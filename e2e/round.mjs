@@ -31,7 +31,7 @@ page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
 await page.goto(URL);
 const shot = async (n) => { if (shots) await page.screenshot({ path: `${shots}/${n}.png` }); };
 const sleep = (ms) => page.waitForTimeout(ms);
-const st = () => page.evaluate(() => { const S = window.__piano.state(); const R = S.round; return { screen: S.screen, task: R && R.task && { title: R.task.title, step: R.task.steps[R.stepIdx], key: R.task.key }, done: R && R.done, n: R && R.results.length, fb: R && R.fb }; });
+const st = () => page.evaluate(() => { const S = window.__piano.state(); const R = S.round; return { screen: S.screen, task: R && R.task && { title: R.task.title, step: R.m.step, key: R.task.key }, done: R && R.done, n: R && R.results.length, fb: R && R.fb }; });
 const tap = async (pcs, { gap = 0, hold = 60, base = 60 } = {}) => {
   for (const m of pcs) { await page.evaluate((m) => window.__fake.on(m), m); if (gap) await sleep(gap); }
   await sleep(hold);
@@ -87,6 +87,7 @@ ok((await page.evaluate(() => document.querySelectorAll('.kpi')[0].textContent))
 await shot('05-summary');
 let stored = await page.evaluate(() => JSON.parse(localStorage.getItem('piano.data.v1')));
 ok(stored.rounds.length === 1 && stored.rounds[0].n === 20 && stored.rounds[0].ok === 20, 'round saved to localStorage (20/20)');
+ok(Array.isArray(stored.log) && stored.log.length === 20 && stored.log[0].keys.length >= 1 && stored.log[0].first === 1, 'attempt log has 20 entries with key events');
 ok(Object.keys(stored.items).length >= 3 && Object.values(stored.items).every((i) => i.n >= 1), 'item stats saved');
 
 // 4. wrong key, held key from previous task (ghost), then correct
@@ -206,6 +207,12 @@ ok(Object.keys(stored.items).length > 0, 'merged items are stored');
 await page.click('[data-act=undo-merge]');
 stored = await page.evaluate(() => JSON.parse(localStorage.getItem('piano.data.v1')));
 ok(Object.keys(stored.items).length === 0, 'undo restores the previous data');
+
+// 10b. full stats export
+await page.click('.bbar .nav:nth-child(5)');
+const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-act=export-stats]')]);
+const full = JSON.parse(require('fs').readFileSync(await dl.path(), 'utf8'));
+ok(full.v === 1 && full.log && full.items && full.rounds !== undefined && /^piano-stats-\d{4}-\d\d-\d\d\.json$/.test(dl.suggestedFilename()), 'full stats export downloads valid JSON');
 
 // 11. unplug
 await page.click('.bbar .nav:nth-child(1)');

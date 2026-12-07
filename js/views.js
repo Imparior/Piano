@@ -152,7 +152,7 @@ export function vProgress(S, d, cfg) {
    <div class="blk flush"><p class="cap" style="padding-top:10px">Coverage</p>${kinds}</div></div>
    <div class="grid g2"><div class="blk flush"><p class="cap" style="padding-top:10px">Weak points</p>${weak.length ? weak.map((k) => row(esc(E.itemLabel(k, cfg.blackNames)), '', `<span class="meta num">${pct(d.items[k].first, d.items[k].n)} · ${d.items[k].avg ? fmt(d.items[k].avg) : '—'}</span>`)).join('') : '<div class="empty">Nothing weak yet.</div>'}</div>
    <div class="blk flush"><p class="cap" style="padding-top:10px">History</p>${empty ? '<div class="empty">No rounds yet.</div>' : d.rounds.slice(-10).reverse().map(roundRow).join('')}</div></div>
-   <div class="btns"><button class="btn" data-act="sheet" data-v="export">Back up progress</button><button class="btn" data-act="sheet" data-v="import">Restore</button></div></div>`;
+   <div class="btns"><button class="btn" data-act="sheet" data-v="export">Back up progress</button><button class="btn" data-act="sheet" data-v="import">Restore</button><button class="btn" data-act="export-stats">Export full stats</button></div></div>`;
 }
 
 export function vSettings(S, cfg) {
@@ -160,7 +160,7 @@ export function vSettings(S, cfg) {
    <div class="blk flush"><p class="cap" style="padding-top:10px">Training</p>${row('Auto-next', 'Move on after a correct answer', sw('autoNext', cfg.autoNext))}${row('Chord window', 'Time allowed between key presses', seg('window', [[150, '150'], [250, '250'], [400, '400 ms']], cfg.window))}${row('Black key names', '', seg('blackNames', [['sharp', '♯'], ['flat', '♭'], ['both', 'Both']], cfg.blackNames))}${row('Round length', '', seg('round', [[10, '10'], [20, '20'], [30, '30']], cfg.round))}</div>
    <div class="blk flush"><p class="cap" style="padding-top:10px">Appearance</p>${row('Theme', '', seg('theme', [['graphite', 'Graphite'], ['light', 'Light']], cfg.theme))}</div></div>
    <div class="grid"><div class="blk flush"><p class="cap" style="padding-top:10px">Piano</p>${row('Device', '', chip(S.midi))}</div>
-   <div class="blk flush"><p class="cap" style="padding-top:10px">Data</p>${tapRow('data-act="sheet" data-v="export"', 'Back up progress', 'Copy as JSON', '<span class="meta">›</span>')}${tapRow('data-act="sheet" data-v="import"', 'Restore', 'Paste JSON, merge with this device', '<span class="meta">›</span>')}${row('Version', '', `<span class="meta num">${APP_VERSION}</span>`)}</div></div></div></div>`;
+   <div class="blk flush"><p class="cap" style="padding-top:10px">Data</p>${tapRow('data-act="sheet" data-v="export"', 'Back up progress', 'Copy as JSON', '<span class="meta">›</span>')}${tapRow('data-act="export-stats"', 'Export full stats', 'Every attempt and setting as JSON, for analysis', '<span class="meta">›</span>')}${tapRow('data-act="sheet" data-v="import"', 'Restore', 'Paste JSON, merge with this device', '<span class="meta">›</span>')}${row('Version', '', `<span class="meta num">${APP_VERSION}</span>`)}</div></div></div></div>`;
 }
 
 export function vSheet(S, d) {

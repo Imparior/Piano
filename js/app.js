@@ -60,7 +60,7 @@ function note(m, on, src = 'screen', vel = 64, t = performance.now()) {
     held.delete(m);
     addLog(`OFF  ${E.noteName(m)} ${m} held ${Math.round(t - h.t)} ms`, t);
   }
-  if (S.screen === 'train') trainKey(m, on, t);
+  if (S.screen === 'train') trainKey(m, on, t, vel);
   else if (S.screen === 'play') paintPlay();
 }
 
@@ -206,7 +206,7 @@ function startRound(kind) {
   if (!pool.length) { toast('Nothing to practice. Turn on at least one option.'); return; }
   cfg.lastKind = kind;
   saveCfg();
-  S.round = { kind, pool, total: cfg.round, results: [], task: null, stepIdx: 0, m: E.createMatcher({ windowMs: cfg.window }), t0: 0, hint: 0, errs: 0, wrong: [], fb: '', fbc: '', done: false, finished: false, tm: 0, avoid: null };
+  S.round = { kind, pool, total: cfg.round, results: [], task: null, m: E.createMatcher({ windowMs: cfg.window }), t0: 0, hint: 0, errs: 0, wrong: [], fb: '', fbc: '', done: false, finished: false, tm: 0, avoid: null };
   go('train');
 }
 
@@ -217,17 +217,16 @@ function nextTask() {
   const key = E.pickItem(R.pool, data.items, { avoid: R.avoid, unlock: R.kind !== 'weak' });
   R.avoid = key;
   R.task = E.makeTask(key, cfg);
-  R.stepIdx = 0;
-  R.m.start(R.task.steps[0], [...held.keys()]);
+  R.m.startTask(R.task, [...held.keys()]);
   R.hint = 0; R.errs = 0; R.wrong = []; R.fb = ''; R.fbc = ''; R.done = false;
   R.t0 = performance.now();
   paintTrain();
 }
 
-function trainKey(m, on, t) {
+function trainKey(m, on, t, vel) {
   const R = S.round;
   if (!R || !R.task || R.finished) return;
-  const r = on ? R.m.press(m, t) : R.m.release(m, t);
+  const r = on ? R.m.press(m, t, vel) : R.m.release(m, t);
   if (r.type === 'wrong') {
     R.errs++;
     if (r.id !== undefined) R.wrong.push(r.id);
@@ -236,24 +235,27 @@ function trainKey(m, on, t) {
     if (R.errs === 3 && R.hint < 1) R.hint = 1;
   } else if (r.type === 'release' && R.fbc === 'bad' && !Object.values(R.m.view()).includes('bad')) {
     R.fb = ''; R.fbc = '';
+  } else if (r.type === 'step') {
+    R.fb = ''; R.fbc = '';
   } else if (r.type === 'done') {
     stepDone(t);
   }
   paintTrain();
 }
 
+// One place that stores an answered or skipped task: item stats plus the raw attempt log.
+function record(res) {
+  const R = S.round;
+  E.recordAnswer(data.items, R.task.key, res);
+  E.logAttempt(data, E.attemptEntry({ task: R.task, res, trace: R.m.trace, shownAt: R.t0, now: Date.now(), mode: R.kind === 'weak' ? 'weak' : 'practice' }));
+  saveData();
+}
+
 function stepDone(t) {
   const R = S.round;
-  if (R.stepIdx + 1 < R.task.steps.length) {
-    R.stepIdx++;
-    R.m.start(R.task.steps[R.stepIdx], [...held.keys()]);
-    R.fb = ''; R.fbc = '';
-    return;
-  }
   const ms = Math.max(0, t - R.t0);
   const first = !R.errs && !R.hint;
-  E.recordAnswer(data.items, R.task.key, { ms, errs: R.errs, hints: R.hint, skipped: false, wrong: R.wrong });
-  saveData();
+  record({ ms, errs: R.errs, hints: R.hint, skipped: false, wrong: R.wrong });
   R.results.push({ key: R.task.key, title: R.task.title, ms, errs: R.errs, hints: R.hint, first, skipped: false });
   R.done = true;
   R.fb = 'Correct · ' + V.fmt(ms) + (first ? ' · first try' : '');
@@ -267,8 +269,7 @@ function stepDone(t) {
 function skip() {
   const R = S.round;
   if (!R.done) {
-    E.recordAnswer(data.items, R.task.key, { ms: 0, errs: R.errs, hints: R.hint, skipped: true, wrong: R.wrong });
-    saveData();
+    record({ ms: 0, errs: R.errs, hints: R.hint, skipped: true, wrong: R.wrong });
     R.results.push({ key: R.task.key, title: R.task.title, ms: 0, errs: Math.max(1, R.errs), hints: R.hint, first: false, skipped: true });
   }
   nextTask();
@@ -284,7 +285,7 @@ function finishRound() {
 }
 
 function trainView() {
-  const R = S.round, st = R.task.steps[R.stepIdx], o = {}, labels = {};
+  const R = S.round, st = R.m.step, o = {}, labels = {};
   if (st.root !== undefined) { o[st.root] = 'root'; labels[st.root] = (st.hintLab || {})[st.root]; }
   if (R.hint >= 1) for (let m = kb.lo; m <= kb.hi; m++) if (![0, 2, 4, 5, 7, 9, 11].includes(m % 12)) o[m] = 'grp';
   if (R.hint >= 2) st.disp.forEach((m) => [m - 1, m, m + 1].forEach((x) => { if (!o[x] || o[x] === 'grp') o[x] = 'need'; }));
@@ -347,7 +348,7 @@ document.addEventListener('click', async (e) => {
     case 'ptab': S.ptab = v; show('practice'); break;
     case 'start': startRound(t.dataset.kind); break;
     case 'hint': if (S.round.hint < 3) { S.round.hint++; paintTrain(); } break;
-    case 'listen': tones(S.round.task.steps[S.round.stepIdx].disp); break;
+    case 'listen': tones(S.round.m.step.disp); break;
     case 'skip': skip(); break;
     case 'next': nextTask(); break;
     case 'midi-connect': midi.connect(); break;
@@ -356,6 +357,7 @@ document.addEventListener('click', async (e) => {
     case 'clear': held.clear(); qDown.clear(); addLog('Cleared held notes'); paintPlay(); break;
     case 'copylog': toast((await copyText(S.log.slice().reverse().join('\n'))) ? 'Log copied' : 'Copy failed'); break;
     case 'sheet': S.sheet = v || null; $('sheet').innerHTML = V.vSheet(S, data); break;
+    case 'export-stats': exportStats(); break;
     case 'copyjson': toast((await copyText(E.toBackup(data))) ? 'Copied ' + Object.keys(data.items).length + ' items' : 'Copy failed'); break;
     case 'merge': merge(); break;
     case 'undo-merge': if (S.undo) { data = S.undo; S.undo = null; saveData(); S.sheet = null; toast('Undone: merge'); show(S.screen); } break;
@@ -367,6 +369,20 @@ document.addEventListener('change', (e) => {
   if (a === 'midi-in') midi.selectInput(e.target.value);
   if (a === 'midi-out') midi.selectOutput(e.target.value || null);
 });
+
+function exportStats() {
+  const text = E.fullStatsJSON(data, { settings: cfg, version: V.APP_VERSION, chordWindowMs: cfg.window });
+  const name = 'piano-stats-' + new Date().toISOString().slice(0, 10) + '.json';
+  try {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    toast('Saved ' + name);
+  } catch (_) { copyText(text).then((ok) => toast(ok ? 'Full stats copied' : 'Export failed')); }
+}
 
 function merge() {
   const inc = E.parseBackup($('sheetText').value);
