@@ -1,19 +1,21 @@
 // Progress data: schema, localStorage, backup (JSON text) and merge. Pure except load/save, which take a Storage.
-// data = { v: 1, items: { [itemKey]: stat }, rounds: [{ t, kind, n, ok, med }] }   (stat: see adaptive.js)
+// data = { v: 1, items: { [itemKey]: stat }, rounds: [{ t, kind, n, ok, med }], log: [attempt] }
+//   stat: see adaptive.js; attempt: see stats.js (raw log of every answer, newest MAX_LOG kept).
 // Each browser (MIDI browser on iPad, Chrome on Fold) keeps its own copy; backup + merge moves progress across.
 
 export const SCHEMA = 1;
 export const STORAGE_KEY = 'piano.data.v1';
 const KEY_RE = /^(note|int|chord):[^:]+(:[^:]+){0,2}$/;
 const MAX_ROUNDS = 300;
+export const MAX_LOG = 3000; // about 1 MB of JSON at most; oldest attempts drop first
 
 export function emptyData() {
-  return { v: SCHEMA, items: {}, rounds: [] };
+  return { v: SCHEMA, items: {}, rounds: [], log: [] };
 }
 
 export function validBackup(o) {
   return !!o && o.v === SCHEMA && typeof o.items === 'object' && o.items !== null && !Array.isArray(o.items) &&
-    (o.rounds === undefined || Array.isArray(o.rounds));
+    (o.rounds === undefined || Array.isArray(o.rounds)) && (o.log === undefined || Array.isArray(o.log));
 }
 
 const num = (x) => (Number.isFinite(x) ? x : 0);
@@ -30,6 +32,7 @@ function clean(o) {
     };
   }
   for (const r of o.rounds || []) if (r && Number.isFinite(r.t)) data.rounds.push(r);
+  for (const a of o.log || []) if (a && Number.isFinite(a.t) && KEY_RE.test(a.key)) data.log.push(a);
   return data;
 }
 
@@ -37,7 +40,7 @@ function clean(o) {
 // Never deletes anything from `local`. Returns { data, added, updated, kept }.
 export function mergeData(local, incoming) {
   const inc = clean(incoming);
-  const data = { v: SCHEMA, items: { ...local.items }, rounds: [...(local.rounds || [])] };
+  const data = { v: SCHEMA, items: { ...local.items }, rounds: [...(local.rounds || [])], log: [...(local.log || [])] };
   let added = 0, updated = 0, kept = 0;
   for (const [k, s] of Object.entries(inc.items)) {
     const cur = data.items[k];
@@ -49,6 +52,10 @@ export function mergeData(local, incoming) {
   for (const r of inc.rounds) if (!have.has(r.t)) data.rounds.push(r);
   data.rounds.sort((a, b) => a.t - b.t);
   data.rounds = data.rounds.slice(-MAX_ROUNDS);
+  const seen = new Set(data.log.map((a) => a.t + a.key));
+  for (const a of inc.log) if (!seen.has(a.t + a.key)) data.log.push(a);
+  data.log.sort((a, b) => a.t - b.t);
+  data.log = data.log.slice(-MAX_LOG);
   return { data, added, updated, kept };
 }
 
@@ -74,12 +81,23 @@ export function loadData(storage) {
   }
 }
 
+// Append one attempt (from attemptEntry in stats.js) to the raw log, keeping the newest MAX_LOG.
+export function logAttempt(data, entry) {
+  (data.log || (data.log = [])).push(entry);
+  if (data.log.length > MAX_LOG) data.log.splice(0, data.log.length - MAX_LOG);
+}
+
+// If storage is full, the oldest half of the raw log is dropped and saving is tried again (stats stay intact).
 export function saveData(storage, data) {
-  try {
-    if (data.rounds.length > MAX_ROUNDS) data.rounds = data.rounds.slice(-MAX_ROUNDS);
-    storage.setItem(STORAGE_KEY, JSON.stringify(data));
-    return true;
-  } catch {
-    return false; // quota or private mode: the session still works, progress is not kept
+  if (data.rounds.length > MAX_ROUNDS) data.rounds = data.rounds.slice(-MAX_ROUNDS);
+  for (let i = 0; i < 4; i++) {
+    try {
+      storage.setItem(STORAGE_KEY, JSON.stringify(data));
+      return true;
+    } catch {
+      if (!data.log || !data.log.length) break;
+      data.log = data.log.slice(Math.floor(data.log.length / 2) || 1);
+    }
   }
+  return false; // quota or private mode: the session still works, progress is not kept
 }

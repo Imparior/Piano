@@ -11,7 +11,7 @@ export const DAY = 86400000;
 // A clean answer faster than this moves the item up a box.
 export const FAST_MS = { note: 3000, interval: 5000, chord: 6000 };
 // Days after which an item in box 0..4 is due again; solid items still come back.
-const DUE_DAYS = [0.25, 1, 3, 7, 21];
+export const DUE_DAYS = [0.25, 1, 3, 7, 21];
 // At most this many unsettled items (box < 2, new included) are in rotation at once.
 export const MAX_OPEN = 3;
 
