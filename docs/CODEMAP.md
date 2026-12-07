@@ -1,0 +1,15 @@
+# Code map
+
+| Feature | Key files | Tests |
+|---|---|---|
+| Answer checking (ghost keys, chord window, extra notes) | `js/engine/matcher.js` | `test/matcher.test.js` |
+| Note spelling, chords, intervals, chord detection | `js/engine/theory.js` | `test/theory.test.js` |
+| Task generation (Note, Interval, Chord) | `js/engine/tasks.js` | `test/tasks.test.js` |
+| Adaptive practice (stats, weights, unlock, pick) | `js/engine/adaptive.js` | `test/adaptive.test.js` |
+| Progress storage, backup, merge | `js/engine/store.js` | `test/store.test.js` |
+| Web MIDI input/output, device select | `js/midi.js` | `e2e/round.mjs` (fake MIDI) |
+| On-screen keyboard, touch and QWERTY input | `js/keyboard.js` | `e2e/round.mjs` |
+| Screens (markup only) | `js/views.js`, `css/style.css` | `e2e/round.mjs` |
+| State, routing, input hub, training flow | `js/app.js` | `e2e/round.mjs` |
+
+Rules of thumb: engine has no DOM and no clock; the UI imports only `js/engine/index.js`; the keyboard SVG is built once per screen and only repainted, so a touch is never interrupted by a re-render.

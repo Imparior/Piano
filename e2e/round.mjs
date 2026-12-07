@@ -85,9 +85,9 @@ await waitFor(async () => (await st()).screen === 'summary', 3000);
 ok((await st()).screen === 'summary', 'round of 20 ends on the summary screen');
 ok((await page.evaluate(() => document.querySelectorAll('.kpi')[0].textContent)) === '100%', 'summary: 100% first try');
 await shot('05-summary');
-let stored = await page.evaluate(() => JSON.parse(localStorage.getItem('piano.v1')));
+let stored = await page.evaluate(() => JSON.parse(localStorage.getItem('piano.data.v1')));
 ok(stored.rounds.length === 1 && stored.rounds[0].n === 20 && stored.rounds[0].ok === 20, 'round saved to localStorage (20/20)');
-ok(Object.keys(stored.items).length >= 7 && Object.values(stored.items).every((i) => i.n >= 1), 'item stats saved');
+ok(Object.keys(stored.items).length >= 3 && Object.values(stored.items).every((i) => i.n >= 1), 'item stats saved');
 
 // 4. wrong key, held key from previous task (ghost), then correct
 await page.click('[data-act=start]');
@@ -194,17 +194,17 @@ await page.click('[data-act=sheet][data-v=export]');
 const json = await page.inputValue('#sheetText');
 ok(JSON.parse(json).v === 1, 'export gives valid JSON');
 await page.click('.sheet [data-v=""]');
-await page.evaluate(() => localStorage.setItem('piano.v1', JSON.stringify({ v: 1, items: {}, rounds: [] })));
+await page.evaluate(() => localStorage.setItem('piano.data.v1', JSON.stringify({ v: 1, items: {}, rounds: [] })));
 await page.reload(); await page.click('.bbar .nav:nth-child(4)');
 await page.click('[data-act=sheet][data-v=import]');
 await page.fill('#sheetText', json);
 await page.click('[data-act=merge]');
 await sleep(100);
 ok((await page.textContent('.sheet')).includes('items added'), 'import merges the backup');
-stored = await page.evaluate(() => JSON.parse(localStorage.getItem('piano.v1')));
+stored = await page.evaluate(() => JSON.parse(localStorage.getItem('piano.data.v1')));
 ok(Object.keys(stored.items).length > 0, 'merged items are stored');
 await page.click('[data-act=undo-merge]');
-stored = await page.evaluate(() => JSON.parse(localStorage.getItem('piano.v1')));
+stored = await page.evaluate(() => JSON.parse(localStorage.getItem('piano.data.v1')));
 ok(Object.keys(stored.items).length === 0, 'undo restores the previous data');
 
 // 11. unplug

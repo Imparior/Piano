@@ -1,5 +1,5 @@
 // App shell: state, storage, routing, input hub (MIDI / screen / QWERTY), training flow.
-import * as E from './engine.js';
+import * as E from './engine/index.js';
 import { createMidi } from './midi.js';
 import { buildKeyboard, attachPointers, rangeForWidth, QWERTY } from './keyboard.js';
 import * as V from './views.js';
@@ -8,16 +8,16 @@ const $ = (id) => document.getElementById(id);
 const appEl = $('app');
 
 /* ---------- storage ---------- */
-const DKEY = 'piano.v1', SKEY = 'piano.settings';
+const SKEY = 'piano.settings';
 const read = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (_) { return d; } };
 const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) { /* private mode or full: keep running */ } };
 const DEFAULTS = { theme: 'graphite', autoNext: true, round: 20, window: 250, blackNames: 'both', lastKind: 'note', notes: { keys: 'White' }, intervals: { max: 7, dir: 'Up' }, chords: { major: true, minor: true }, midiIn: null, midiOut: null };
 const mergeDeep = (a, b) => { const o = { ...a }; for (const k in b) o[k] = a[k] && typeof a[k] === 'object' && b[k] && typeof b[k] === 'object' ? mergeDeep(a[k], b[k]) : b[k]; return o; };
 const cfg = mergeDeep(DEFAULTS, read(SKEY, {}));
-let data = read(DKEY, null);
-if (!data || !E.validBackup(data)) data = E.emptyData();
+let data = E.emptyData();
+try { data = E.loadData(localStorage); } catch (_) { /* storage blocked: run without saving */ }
 const saveCfg = () => write(SKEY, cfg);
-const saveData = () => write(DKEY, data);
+const saveData = () => { try { if (E.saveData(localStorage, data) === false) toast('Storage is full: progress was not saved'); } catch (_) { /* ignore */ } };
 const setPath = (o, path, v) => { const p = path.split('.'); const last = p.pop(); p.forEach((k) => (o = o[k])); o[last] = v; };
 const getPath = (o, path) => path.split('.').reduce((a, k) => a[k], o);
 
@@ -206,7 +206,7 @@ function startRound(kind) {
   if (!pool.length) { toast('Nothing to practice. Turn on at least one option.'); return; }
   cfg.lastKind = kind;
   saveCfg();
-  S.round = { kind, pool, total: cfg.round, results: [], task: null, stepIdx: 0, m: E.createMatcher({ windowMs: cfg.window }), t0: 0, hint: 0, errs: 0, fb: '', fbc: '', done: false, finished: false, tm: 0, avoid: null };
+  S.round = { kind, pool, total: cfg.round, results: [], task: null, stepIdx: 0, m: E.createMatcher({ windowMs: cfg.window }), t0: 0, hint: 0, errs: 0, wrong: [], fb: '', fbc: '', done: false, finished: false, tm: 0, avoid: null };
   go('train');
 }
 
@@ -214,12 +214,12 @@ function nextTask() {
   const R = S.round;
   clearTimeout(R.tm);
   if (R.results.length >= R.total) return finishRound();
-  const key = E.pickItem(R.pool, data.items, { avoid: R.avoid });
+  const key = E.pickItem(R.pool, data.items, { avoid: R.avoid, unlock: R.kind !== 'weak' });
   R.avoid = key;
   R.task = E.makeTask(key, cfg);
   R.stepIdx = 0;
   R.m.start(R.task.steps[0], [...held.keys()]);
-  R.hint = 0; R.errs = 0; R.fb = ''; R.fbc = ''; R.done = false;
+  R.hint = 0; R.errs = 0; R.wrong = []; R.fb = ''; R.fbc = ''; R.done = false;
   R.t0 = performance.now();
   paintTrain();
 }
@@ -230,6 +230,7 @@ function trainKey(m, on, t) {
   const r = on ? R.m.press(m, t) : R.m.release(m, t);
   if (r.type === 'wrong') {
     R.errs++;
+    if (r.id !== undefined) R.wrong.push(r.id);
     R.fb = 'That is ' + E.noteName(m) + (R.errs >= 3 ? '' : '. Try again');
     R.fbc = 'bad';
     if (R.errs === 3 && R.hint < 1) R.hint = 1;
@@ -251,7 +252,7 @@ function stepDone(t) {
   }
   const ms = Math.max(0, t - R.t0);
   const first = !R.errs && !R.hint;
-  E.recordAnswer(data.items, R.task.key, { ms, errs: R.errs, hints: R.hint, skipped: false });
+  E.recordAnswer(data.items, R.task.key, { ms, errs: R.errs, hints: R.hint, skipped: false, wrong: R.wrong });
   saveData();
   R.results.push({ key: R.task.key, title: R.task.title, ms, errs: R.errs, hints: R.hint, first, skipped: false });
   R.done = true;
@@ -266,7 +267,7 @@ function stepDone(t) {
 function skip() {
   const R = S.round;
   if (!R.done) {
-    E.recordAnswer(data.items, R.task.key, { ms: 0, errs: R.errs, hints: R.hint, skipped: true });
+    E.recordAnswer(data.items, R.task.key, { ms: 0, errs: R.errs, hints: R.hint, skipped: true, wrong: R.wrong });
     saveData();
     R.results.push({ key: R.task.key, title: R.task.title, ms: 0, errs: Math.max(1, R.errs), hints: R.hint, first: false, skipped: true });
   }
@@ -355,7 +356,7 @@ document.addEventListener('click', async (e) => {
     case 'clear': held.clear(); qDown.clear(); addLog('Cleared held notes'); paintPlay(); break;
     case 'copylog': toast((await copyText(S.log.slice().reverse().join('\n'))) ? 'Log copied' : 'Copy failed'); break;
     case 'sheet': S.sheet = v || null; $('sheet').innerHTML = V.vSheet(S, data); break;
-    case 'copyjson': toast((await copyText(JSON.stringify(data))) ? 'Copied ' + Object.keys(data.items).length + ' items' : 'Copy failed'); break;
+    case 'copyjson': toast((await copyText(E.toBackup(data))) ? 'Copied ' + Object.keys(data.items).length + ' items' : 'Copy failed'); break;
     case 'merge': merge(); break;
     case 'undo-merge': if (S.undo) { data = S.undo; S.undo = null; saveData(); S.sheet = null; toast('Undone: merge'); show(S.screen); } break;
     case 'reload': location.reload(); break;
@@ -368,9 +369,8 @@ document.addEventListener('change', (e) => {
 });
 
 function merge() {
-  let inc;
-  try { inc = JSON.parse($('sheetText').value); } catch (_) { inc = null; }
-  if (!E.validBackup(inc)) { toast('That is not a Piano backup'); return; }
+  const inc = E.parseBackup($('sheetText').value);
+  if (!inc) { toast('That is not a Piano backup'); return; }
   const r = E.mergeData(data, inc);
   S.undo = data;
   data = r.data;

@@ -1,5 +1,5 @@
 // HTML for every screen. Pure string builders: take state in, return markup. No DOM access, no side effects.
-import * as E from './engine.js';
+import * as E from './engine/index.js';
 
 export const APP_VERSION = '0.1.0';
 export const KIND_LABEL = { note: 'Notes', interval: 'Intervals', chord: 'Chords', weak: 'Weak points' };
@@ -167,7 +167,7 @@ export function vSheet(S, d) {
   const s = S.sheet;
   if (!s) return '';
   const body = {
-    export: `<div class="h2">Back up progress</div><p class="meta" style="margin:0">Each device keeps its own data. Copy this and restore it on another device.</p><textarea class="code" id="sheetText" readonly>${esc(JSON.stringify(d))}</textarea><div class="btns eq"><button class="btn" data-act="sheet" data-v="">Close</button><button class="btn pri" data-act="copyjson">Copy JSON</button></div>`,
+    export: `<div class="h2">Back up progress</div><p class="meta" style="margin:0">Each device keeps its own data. Copy this and restore it on another device.</p><textarea class="code" id="sheetText" readonly>${esc(E.toBackup(d))}</textarea><div class="btns eq"><button class="btn" data-act="sheet" data-v="">Close</button><button class="btn pri" data-act="copyjson">Copy JSON</button></div>`,
     import: `<div class="h2">Restore</div><p class="meta" style="margin:0">Paste a backup. Newer records win per item; nothing on this device is deleted.</p><textarea class="code" id="sheetText" placeholder="Paste JSON here"></textarea><div class="btns eq"><button class="btn" data-act="sheet" data-v="">Cancel</button><button class="btn pri" data-act="merge">Merge</button></div>`,
     done: `<div class="h2">Merged</div><p class="meta" style="margin:0">${S.mergeInfo}</p><div class="btns eq"><button class="btn" data-act="undo-merge">Undo</button><button class="btn pri" data-act="sheet" data-v="">Done</button></div>`,
   }[s];
