@@ -102,10 +102,13 @@ await shot('04-phrase2-both');
 await page.evaluate(() => { __fake.off(55); __fake.off(53); });
 
 // hints off: no target keys painted
-await page.click('[data-act=song-hints][data-v="2"]');
+await page.click('[data-act=song-hide]');
 await sleep(50);
-ok(!(await page.evaluate(() => [...document.querySelectorAll('#kbw rect')].some((r) => /\b(rh|lh)\b/.test(r.getAttribute('class'))))), 'no hints: keyboard shows no target keys');
-await page.click('[data-act=song-hints][data-v="0"]');
+ok(!(await page.evaluate(() => [...document.querySelectorAll('#kbw rect')].some((r) => /\b(rh|lh)\b/.test(r.getAttribute('class'))))), 'Hide hints: keyboard shows no target keys');
+ok((await page.textContent('[data-act=song-hide]')) === 'Show hints', 'button now says Show hints');
+await shot('07-hints-hidden');
+await page.click('[data-act=song-hide]');
+ok(await page.evaluate(() => [...document.querySelectorAll('#kbw rect')].some((r) => /\b(rh|lh)\b/.test(r.getAttribute('class')))), 'Show hints: target keys are back');
 
 // custom range across phrases, tempo, listen through MIDI out
 await page.selectOption('[data-act=song-from]', { value: '2' });

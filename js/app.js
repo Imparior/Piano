@@ -13,12 +13,13 @@ const appEl = $('app');
 const SKEY = 'piano.settings';
 const read = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (_) { return d; } };
 const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) { /* private mode or full: keep running */ } };
-const DEFAULTS = { theme: 'graphite', autoNext: true, round: 20, window: 250, blackNames: 'both', lastKind: 'note', notes: { keys: 'White' }, intervals: { max: 7, dir: 'Up' }, chords: { major: true, minor: true }, midiIn: null, midiOut: null, song: { hands: 'R', hints: 0, metro: false, tempo: {}, solid: 3 } };
+const DEFAULTS = { theme: 'graphite', autoNext: true, round: 20, window: 250, blackNames: 'both', lastKind: 'note', notes: { keys: 'White' }, intervals: { max: 7, dir: 'Up' }, chords: { major: true, minor: true }, midiIn: null, midiOut: null, song: { hands: 'R', hide: false, metro: false, tempo: {}, solid: 3 } };
 const mergeDeep = (a, b) => { const o = { ...a }; for (const k in b) o[k] = a[k] && typeof a[k] === 'object' && b[k] && typeof b[k] === 'object' ? mergeDeep(a[k], b[k]) : b[k]; return o; };
 const cfg = mergeDeep(DEFAULTS, read(SKEY, {}));
 let data = E.emptyData();
 try { data = E.loadData(localStorage); } catch (_) { /* storage blocked: run without saving */ }
 const saveCfg = () => write(SKEY, cfg);
+if (cfg.song.hints !== undefined) { cfg.song.hide = cfg.song.hints === 2; delete cfg.song.hints; } // 0.2.0 had a 3-step hint setting
 /* songs: built-in + imported (own key), practice progress (own key) */
 const LIB_KEY = 'piano.songs.lib';
 SHCHEDRYK.builtin = true;
@@ -400,7 +401,7 @@ function songKey(m, on, t) {
       P.errs++;
       P.missed.push(...st.ids);
       P.wrongT = st.t;
-      P.fb = 'That is ' + E.noteLabel(m, P.song.flats) + '. Next: ' + stepNames(st);
+      P.fb = 'That is ' + E.noteLabel(m, P.song.flats) + (cfg.song.hide ? '' : '. Next: ' + stepNames(st));
       P.fbc = 'bad';
     } else if (r.type === 'step') {
       P.idx = r.index + 1;
@@ -453,15 +454,15 @@ function paintSong() {
   lvEl.textContent = ['New', 'Learning', 'Solid'][lv] + (m ? ' · ' + m.clean + '/' + m.runs + ' clean' : '');
   const f = $('sfb');
   f.className = 'fb ' + P.fbc;
-  f.textContent = P.fb || (cur && P.idx === 0 && !P.runs ? 'Play ' + stepNames(cur) + ' to start. No rush: the next note waits for you.' : ' ');
+  f.textContent = P.fb || (cur && P.idx === 0 && !P.runs ? (cfg.song.hide ? 'Hints are hidden. Play from memory; the timeline is still there.' : 'Play ' + stepNames(cur) + ' to start. No rush: the next note waits for you.') : ' ');
   $('sst').textContent = P.runs ? 'Runs ' + P.runs : '';
   const nx = $('nxBtn');
   nx.hidden = !P.next;
   if (P.next) nx.textContent = 'Next: phrase ' + (P.next.phrase + 1) + ', ' + SV.HAND_LABEL[P.next.hands];
   // keyboard: next keys in hand colours with finger numbers, keys you hold, right and wrong presses
   const o = {}, labels = {};
-  const tgt = P.playT != null ? E.sliceNotes(s, P.from, P.to, P.hands).filter((n) => n.t <= P.playT && P.playT < n.t + n.d) : c.hints < 2 && cur ? cur.notes : [];
-  for (const n of tgt) { o[n.m] = n.h === 'R' ? 'rh' : 'lh'; if (c.hints === 0 && n.f) labels[n.m] = String(n.f); }
+  const tgt = P.playT != null ? E.sliceNotes(s, P.from, P.to, P.hands).filter((n) => n.t <= P.playT && P.playT < n.t + n.d) : !c.hide && cur ? cur.notes : [];
+  for (const n of tgt) { o[n.m] = n.h === 'R' ? 'rh' : 'lh'; if (n.f) labels[n.m] = String(n.f); }
   held.forEach((_, k) => { if (!o[k]) o[k] = 'held'; });
   const v = P.m.view();
   for (const k in v) {
@@ -634,7 +635,7 @@ document.addEventListener('click', async (e) => {
     case 'song-listen': if (listen) stopListen(); else startListen(); paintSong(); break;
     case 'song-restart': S.sp.fb = ''; S.sp.fbc = ''; startRun(); paintSong(); break;
     case 'song-metro': cfg.song.metro = !cfg.song.metro; saveCfg(); t.setAttribute('aria-checked', cfg.song.metro); metro(cfg.song.metro); break;
-    case 'song-hints': cfg.song.hints = +v; saveCfg(); t.parentElement.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b === t)); paintSong(); break;
+    case 'song-hide': cfg.song.hide = !cfg.song.hide; saveCfg(); t.setAttribute('aria-pressed', cfg.song.hide); t.classList.toggle('pri', cfg.song.hide); t.textContent = cfg.song.hide ? 'Show hints' : 'Hide hints'; paintSong(); break;
     case 'song-next': { const n = S.sp.next, p = S.sp.song.phrases[n.phrase]; cfg.song.hands = S.sp.hands = n.hands; saveCfg(); setRange(p.from, p.to); break; }
     case 'song-import': pickMidiFile(); break;
     case 'imp-hand': S.imp.title = $('impTitle').value; S.imp.assign[t.dataset.t] = v; paintSheet(); break;
