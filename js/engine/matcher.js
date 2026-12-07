@@ -18,6 +18,8 @@
 // Results of press/release: { type: 'ok'|'wrong'|'step'|'done'|'ghost'|'neutral'|'release'|'ignored', errs, ... }
 //   wrong carries midi and id (what was pressed, for confusion stats) and reason ('note' | 'bass');
 //   step carries index of the finished step (more steps follow); done means the whole task is answered.
+//
+// trace: every key event since startTask as [t, midi, velocity (0 = release), result type], for the attempt log.
 
 import { pcOf } from './theory.js';
 
@@ -31,6 +33,12 @@ export function createMatcher({ windowMs = 250 } = {}) {
   let errs = 0;
   let done = false;
   let bassErr = false;
+  let trace = [];
+  const MAX_TRACE = 64;
+  const note = (t, m, v, r) => {
+    if (trace.length < MAX_TRACE) trace.push([t, m, v, r.type]);
+    return r;
+  };
 
   const idOf = (m) => (step.exact ? m : pcOf(m));
 
@@ -70,12 +78,40 @@ export function createMatcher({ windowMs = 250 } = {}) {
     return { type: 'done', errs };
   }
 
+  function pressInner(m, t) {
+    if (!step || done) return { type: 'ignored', errs };
+    if (ghost.has(m)) return { type: 'ghost', errs };
+    const id = idOf(m);
+    if (step.neutral.includes(id) && !step.ids.includes(id)) {
+      held.set(m, 'neutral');
+      return { type: 'neutral', errs };
+    }
+    if (!step.ids.includes(id)) {
+      held.set(m, 'bad');
+      errs++;
+      return { type: 'wrong', reason: 'note', midi: m, id, errs };
+    }
+    held.set(m, 'good');
+    recent = recent.filter((r) => t - r.t <= windowMs);
+    recent.push({ id, midi: m, t });
+    return check(t) || { type: 'ok', midi: m, errs };
+  }
+
+  function releaseInner(m, t) {
+    if (ghost.delete(m)) return { type: 'ghost', errs };
+    if (!step || done || !held.has(m)) return { type: 'ignored', errs };
+    held.delete(m);
+    if (!held.size) bassErr = false;
+    return check(t) || { type: 'release', errs };
+  }
+
   const api = {
     // Start a whole task (all its steps). heldNow = keys held right now; they become ghosts.
     startTask(task, heldNow = [], windowOverride) {
       if (windowOverride) windowMs = windowOverride;
       steps = task.steps;
       errs = 0;
+      trace = [];
       done = false;
       begin(0, heldNow);
     },
@@ -83,30 +119,11 @@ export function createMatcher({ windowMs = 250 } = {}) {
     start(s, heldNow = [], windowOverride) {
       api.startTask({ steps: [s] }, heldNow, windowOverride);
     },
-    press(m, t) {
-      if (!step || done) return { type: 'ignored', errs };
-      if (ghost.has(m)) return { type: 'ghost', errs };
-      const id = idOf(m);
-      if (step.neutral.includes(id) && !step.ids.includes(id)) {
-        held.set(m, 'neutral');
-        return { type: 'neutral', errs };
-      }
-      if (!step.ids.includes(id)) {
-        held.set(m, 'bad');
-        errs++;
-        return { type: 'wrong', reason: 'note', midi: m, id, errs };
-      }
-      held.set(m, 'good');
-      recent = recent.filter((r) => t - r.t <= windowMs);
-      recent.push({ id, midi: m, t });
-      return check(t) || { type: 'ok', midi: m, errs };
+    press(m, t, vel = 64) {
+      return note(t, m, vel || 1, pressInner(m, t));
     },
     release(m, t) {
-      if (ghost.delete(m)) return { type: 'ghost', errs };
-      if (!step || done || !held.has(m)) return { type: 'ignored', errs };
-      held.delete(m);
-      if (!held.size) bassErr = false;
-      return check(t) || { type: 'release', errs };
+      return note(t, m, 0, releaseInner(m, t));
     },
     // Display state per held key: 'ok' | 'bad' (ghost and neutral keys are not painted).
     view() {
@@ -118,6 +135,7 @@ export function createMatcher({ windowMs = 250 } = {}) {
     get done() { return done; },
     get stepIndex() { return si; },
     get step() { return steps[si]; },
+    get trace() { return trace; },
   };
   return api;
 }
