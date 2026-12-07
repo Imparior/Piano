@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { parseHand, midiOf, makeSong, bars, sliceNotes, steps, keyRange, suggestPhrases, suggestHands, fromMidi, validSong, noteLabel } from '../js/engine/song.js';
 import { parseMidi, writeMidi } from '../js/engine/midifile.js';
 import { SHCHEDRYK, SHCHEDRYK_TEXT } from '../js/songs/shchedryk.js';
-import { emptyProgress, recordRun, suggestNext, level, rangeKey, modeStat } from '../js/engine/songprogress.js';
+import { emptyProgress, recordRun, suggestNext, level, rangeKey, modeStat, MAX_RUNS } from '../js/engine/songprogress.js';
 
 test('note names to midi', () => {
   assert.equal(midiOf('C4'), 60);
@@ -126,4 +126,15 @@ test('progress: runs, streaks, solid level and what to practice next', () => {
   assert.equal(level(m, { solidStreak: 5 }), 1); // thresholds are configurable
   for (const h of ['L', 'B']) for (let i = 0; i < 3; i++) recordRun(p, 'shchedryk', k, { hands: h, errs: 0, ms: 6000, tempo: 50 });
   assert.deepEqual(suggestNext(SHCHEDRYK, p), { phrase: 1, hands: 'R' });
+});
+
+test('progress: raw run log keeps every key with velocity, newest runs only', () => {
+  const p = emptyProgress();
+  const keys = [[0, 70, 96, 410, 0, 1], [520, 57, 31, 90, 1, 0], [700, 69, 64, 200, 1, 1]];
+  recordRun(p, 'shchedryk', '0-4', { hands: 'R', errs: 1, ms: 3000, tempo: 60, bpm: 72, keys }, 1000);
+  assert.equal(p.log.length, 1);
+  assert.deepEqual(p.log[0], { t: 1000, song: 'shchedryk', range: '0-4', hands: 'R', tempo: 60, bpm: 72, errs: 1, ms: 3000, keys });
+  for (let i = 0; i < MAX_RUNS + 5; i++) recordRun(p, 'shchedryk', '0-4', { hands: 'R', errs: 0, ms: 1, keys: [[0, 70, 80, 100, 0, 1]] }, 2000 + i);
+  assert.equal(p.log.length, MAX_RUNS);
+  assert.equal(p.log[p.log.length - 1].t, 2000 + MAX_RUNS + 4);
 });

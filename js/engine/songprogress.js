@@ -5,13 +5,18 @@
 //     runs: finished runs; clean: runs with no wrong key; streak: clean runs in a row; best: longest streak
 //     errs: wrong keys over all runs; avgMs: mean time per run; bestTempo: highest tempo % of a clean run
 //     missed: expected keys at the steps where a wrong key was played (where it goes wrong)
+// prog.log = newest MAX_RUNS finished runs, raw, for later analysis (dynamics, timing):
+//   { t, song, range, hands, tempo, bpm, errs, ms, keys: [[ms, midi, velocity 1-127, holdMs, stepBeat, result]] }
+//   ms from the first key of the run; holdMs = how long the key was held (null if still down at the end);
+//   stepBeat = beat position (quarter = 1) of the step that was expected; result 1 right, 0 wrong, 2 ignored (held over).
 // Thresholds are settings, not constants: { solidStreak } (default 3 clean runs in a row).
 
 export const SONG_KEY = 'piano.songs.v1';
 export const DEFAULT_THRESHOLDS = { solidStreak: 3 };
 export const rangeKey = (from, to) => from + '-' + to;
 
-export const emptyProgress = () => ({ v: 1, songs: {} });
+export const MAX_RUNS = 500;
+export const emptyProgress = () => ({ v: 1, songs: {}, log: [] });
 
 export function modeStat(prog, songId, key, hands) {
   const s = prog.songs[songId];
@@ -30,6 +35,11 @@ export function recordRun(prog, songId, key, res, now = Date.now()) {
   if (clean) { m.clean++; m.streak++; m.best = Math.max(m.best, m.streak); m.bestTempo = Math.max(m.bestTempo, res.tempo || 0); } else m.streak = 0;
   for (const x of res.missed || []) m.missed[x] = (m.missed[x] || 0) + 1;
   m.last = r.last = s.last = now;
+  if (res.keys) {
+    prog.log = prog.log || [];
+    prog.log.push({ t: now, song: songId, range: key, hands: res.hands, tempo: res.tempo || 0, bpm: res.bpm || 0, errs: res.errs, ms: res.ms || 0, keys: res.keys });
+    if (prog.log.length > MAX_RUNS) prog.log.splice(0, prog.log.length - MAX_RUNS);
+  }
   return m;
 }
 
@@ -58,7 +68,7 @@ export function suggestNext(song, prog, th = DEFAULT_THRESHOLDS) {
 export function loadProgress(storage) {
   try {
     const o = JSON.parse(storage.getItem(SONG_KEY));
-    if (o && o.v === 1 && o.songs && typeof o.songs === 'object') return o;
+    if (o && o.v === 1 && o.songs && typeof o.songs === 'object') { if (!Array.isArray(o.log)) o.log = []; return o; }
   } catch (_) { /* fall through */ }
   return emptyProgress();
 }

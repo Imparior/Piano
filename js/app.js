@@ -74,7 +74,7 @@ function note(m, on, src = 'screen', vel = 64, t = performance.now()) {
   }
   if (S.screen === 'train') trainKey(m, on, t, vel);
   else if (S.screen === 'play') paintPlay();
-  else if (S.screen === 'song') songKey(m, on, t);
+  else if (S.screen === 'song') songKey(m, on, t, vel);
 }
 
 const qDown = new Set();
@@ -385,17 +385,23 @@ function startRun() {
   clearTimeout(P.tm);
   P.steps = E.steps(E.sliceNotes(P.song, P.from, P.to, P.hands));
   P.m.startTask({ steps: P.steps.length ? P.steps.map((x) => ({ ids: x.ids, exact: true })) : [{ ids: [], exact: true }] }, [...held.keys()]);
-  Object.assign(P, { idx: 0, errs: 0, missed: [], t0: 0, wrongT: null, fbc: P.fbc === 'ok' ? 'ok' : '', fb: P.steps.length ? (P.fbc === 'ok' ? P.fb : '') : 'No ' + SV.HAND_LABEL[P.hands] + ' notes in these bars' });
+  Object.assign(P, { idx: 0, errs: 0, missed: [], t0: 0, keys: [], down: new Map(), wrongT: null, fbc: P.fbc === 'ok' ? 'ok' : '', fb: P.steps.length ? (P.fbc === 'ok' ? P.fb : '') : 'No ' + SV.HAND_LABEL[P.hands] + ' notes in these bars' });
 }
 
 const stepNames = (st) => st.notes.map((n) => E.noteLabel(n.m, S.sp.song.flats)).join(' + ');
 
-function songKey(m, on, t) {
+function songKey(m, on, t, vel = 64) {
   const P = S.sp;
   if (!P) return;
   if (P.steps.length && !P.m.done) {
-    const r = on ? P.m.press(m, t) : P.m.release(m, t);
+    const beat = P.steps[P.idx] ? P.steps[P.idx].t : null;
+    const r = on ? P.m.press(m, t, vel) : P.m.release(m, t);
     if (on && !P.t0 && r.type !== 'ghost') P.t0 = t;
+    // raw key log with velocity, for dynamics and timing analysis later
+    if (on && P.t0) {
+      P.down.set(m, P.keys.length);
+      P.keys.push([Math.round(t - P.t0), m, vel, null, beat, r.type === 'wrong' ? 0 : r.type === 'ghost' ? 2 : 1]);
+    }
     if (r.type === 'wrong') {
       const st = P.steps[P.idx];
       P.errs++;
@@ -409,6 +415,13 @@ function songKey(m, on, t) {
       if (P.fbc) { P.fb = ''; P.fbc = ''; }
     } else if (r.type === 'done') finishRun(t);
   }
+  // hold time of a logged key; keys released after the run ended update the stored run
+  if (!on && P.down && P.down.has(m)) {
+    const row = P.keys[P.down.get(m)];
+    row[3] = Math.round(t - P.t0 - row[0]);
+    P.down.delete(m);
+    if (P.m.done) saveProg();
+  }
   paintSong();
 }
 
@@ -417,7 +430,7 @@ function finishRun(t) {
   P.idx = P.steps.length;
   const key = E.rangeKey(P.from, P.to);
   const before = E.level(E.modeStat(prog, P.song.id, key, P.hands), th());
-  const st = E.recordRun(prog, P.song.id, key, { hands: P.hands, errs: P.errs, ms: Math.round(t - (P.t0 || t)), tempo: tempoPct(P.song), missed: [...new Set(P.missed)] });
+  const st = E.recordRun(prog, P.song.id, key, { hands: P.hands, errs: P.errs, ms: Math.round(t - (P.t0 || t)), tempo: tempoPct(P.song), bpm: Math.round((P.song.bpm * tempoPct(P.song)) / 10) / 10, missed: [...new Set(P.missed)], keys: P.keys });
   saveProg();
   P.runs++;
   const solidNow = E.level(st, th()) === 2 && before < 2;
@@ -667,7 +680,7 @@ document.addEventListener('input', (e) => {
 function exportStats() {
   const o = E.fullStats(data, { settings: cfg, version: V.APP_VERSION, chordWindowMs: cfg.window });
   o.songs = {
-    about: 'Song practice. progress.songs[songId].ranges["from-to"] (0-based bars, to exclusive).modes[R|L|B] = runs, clean (no wrong key), streak, best streak, errs, avgMs per run, bestTempo (% of original of a clean run), missed (expected midi -> count at steps where a wrong key was played). A mode is solid at best >= settings.song.solid.',
+    about: 'Song practice. progress.songs[songId].ranges["from-to"] (0-based bars, to exclusive).modes[R|L|B] = runs, clean (no wrong key), streak, best streak, errs, avgMs per run, bestTempo (% of original of a clean run), missed (expected midi -> count at steps where a wrong key was played). A mode is solid at best >= settings.song.solid. progress.log = newest 500 finished runs with every key: [ms from first key, midi, velocity 1-127, hold ms (null = held past the end), beat of the expected step, result 1 right / 0 wrong / 2 held over]. MIDI shows notes, timing and velocity only, not hand position or technique.',
     library: allSongs().map((x) => ({ id: x.id, title: x.title, composer: x.composer, bpm: x.bpm, bars: E.bars(x).length, phrases: x.phrases, builtin: !!x.builtin })),
     progress: prog,
     next: Object.fromEntries(allSongs().map((x) => [x.id, E.suggestNext(x, prog, th())])),

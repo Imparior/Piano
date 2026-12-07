@@ -82,6 +82,10 @@ ok(s.next && s.next.phrase === 0 && s.next.hands === 'L', 'after 3 clean runs: n
 const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('piano.songs.v1')));
 const m = stored.songs.shchedryk.ranges['0-4'].modes.R;
 ok(m.runs === 4 && m.clean === 3 && m.best === 3 && m.missed['70'] === 1, 'progress saved: 4 runs, 3 clean, missed B♭4 once');
+const lg = stored.log;
+ok(lg.length === 4 && lg[0].keys.length === 18 && lg[0].keys.every((k) => k[2] === 80), 'run log: every key with velocity 80 (first run 16 right + 2 wrong)');
+ok(lg[0].keys.filter((k) => k[5] === 0).length === 2 && lg[1].keys.every((k) => Number.isFinite(k[3]) && k[3] >= 30), 'run log: wrong key marked, hold times recorded');
+ok(JSON.stringify(lg[1].keys.slice(0, 4).map((k) => [k[1], k[4]])) === '[[70,0],[69,1],[70,1.5],[67,2]]', 'run log: keys tied to the beat of the expected step');
 
 // both hands, phrase 2: G3 + B♭4 together, LH sustained while RH continues
 await page.click('[data-act=song-ph][data-v="1"]');
