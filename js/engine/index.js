@@ -5,6 +5,9 @@
 //   adaptive.js per-item stats, weights, gradual unlock, weighted pick
 //   store.js    progress schema, localStorage, backup and merge, raw attempt log
 //   stats.js    attempt log entries and the full statistics export for analysis
+//   midifile.js Standard MIDI File reader (and a tiny writer for tests and export)
+//   song.js     songs: text format, bars, phrases, practice steps, MIDI import
+//   songprogress.js  song practice progress per bar range and hand, what to practice next
 // Tests: `npm test` (node --test).
 
 export * from './theory.js';
@@ -13,3 +16,6 @@ export * from './tasks.js';
 export * from './adaptive.js';
 export * from './store.js';
 export * from './stats.js';
+export * from './midifile.js';
+export * from './song.js';
+export * from './songprogress.js';

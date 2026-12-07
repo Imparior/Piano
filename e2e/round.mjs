@@ -50,7 +50,7 @@ ok((await page.textContent('.blk .h2')).includes('Roland FP-10'), 'connect scree
 await shot('02-connect');
 
 // 2. diagnostics: events, velocity, held list, chord detect
-await page.click('.bbar .nav:nth-child(3)');
+await page.click('.bbar [data-go=play]');
 await sleep(100);
 await page.evaluate(() => { __fake.on(60, 71); __fake.on(64, 80); __fake.on(67, 90); });
 await sleep(50);
@@ -65,7 +65,7 @@ ok(/OFF\s+C4 60 held \d+ ms/.test(log), 'diagnostics logs Note Off with duration
 ok((await page.textContent('#pc')) === '—', 'chord cleared after release');
 
 // 3. note round: 20 correct answers in another octave, auto-next, label never stale
-await page.click('.bbar .nav:nth-child(2)');
+await page.click('.bbar [data-go=practice]');
 await page.click('[data-act=start]');
 await sleep(200);
 await shot('04-train-note');
@@ -118,7 +118,7 @@ await page.evaluate((m) => __fake.off(m), gm);
 await page.click('.top .btn.sq');
 
 // 6. chord round: sequential presses with 100 ms gaps (inside the 250 ms window) and a staccato chord
-await page.click('.bbar .nav:nth-child(2)');
+await page.click('.bbar [data-go=practice]');
 await page.click('[data-act=ptab][data-v=chords]');
 await page.click('[data-act=start]');
 await sleep(200);
@@ -147,7 +147,7 @@ await page.evaluate((arr) => arr.forEach((x) => __fake.off(x)), cm);
 await page.click('.top .btn.sq');
 
 // 7. interval round with the reference note pressed first (neutral)
-await page.click('.bbar .nav:nth-child(2)');
+await page.click('.bbar [data-go=practice]');
 await page.click('[data-act=ptab][data-v=intervals]');
 await page.click('[data-act=start]');
 await sleep(200);
@@ -164,7 +164,7 @@ await shot('07-train-interval');
 
 // 8. on-screen keys by pointer, while task changes
 await page.click('.top .btn.sq');
-await page.click('.bbar .nav:nth-child(2)');
+await page.click('.bbar [data-go=practice]');
 await page.click('[data-act=ptab][data-v=notes]');
 await page.click('[data-act=start]');
 await sleep(200);
@@ -179,7 +179,7 @@ if (box) {
 await page.click('.top .btn.sq');
 
 // 9. hint ladder
-await page.click('.bbar .nav:nth-child(2)'); await page.click('[data-act=start]'); await sleep(200);
+await page.click('.bbar [data-go=practice]'); await page.click('[data-act=start]'); await sleep(200);
 await page.click('#hintBtn'); await page.click('#hintBtn'); await page.click('#hintBtn');
 ok((await page.textContent('#hintBtn')).includes('3/3'), 'hint ladder reaches step 3');
 ok((await page.$$eval('#kbw .tgt', (a) => a.length)) >= 1, 'hint 3 lights the target key');
@@ -188,7 +188,7 @@ await page.click('[data-act=skip]');
 await page.click('.top .btn.sq');
 
 // 10. progress + backup/merge + undo
-await page.click('.bbar .nav:nth-child(4)'); await sleep(100);
+await page.click('.bbar [data-go=progress]'); await sleep(100);
 await shot('09-progress');
 ok((await page.textContent('.kpi')).includes('%'), 'progress shows accuracy');
 await page.click('[data-act=sheet][data-v=export]');
@@ -196,7 +196,7 @@ const json = await page.inputValue('#sheetText');
 ok(JSON.parse(json).v === 1, 'export gives valid JSON');
 await page.click('.sheet [data-v=""]');
 await page.evaluate(() => localStorage.setItem('piano.data.v1', JSON.stringify({ v: 1, items: {}, rounds: [] })));
-await page.reload(); await page.click('.bbar .nav:nth-child(4)');
+await page.reload(); await page.click('.bbar [data-go=progress]');
 await page.click('[data-act=sheet][data-v=import]');
 await page.fill('#sheetText', json);
 await page.click('[data-act=merge]');
@@ -209,13 +209,13 @@ stored = await page.evaluate(() => JSON.parse(localStorage.getItem('piano.data.v
 ok(Object.keys(stored.items).length === 0, 'undo restores the previous data');
 
 // 10b. full stats export
-await page.click('.bbar .nav:nth-child(5)');
+await page.click('.bbar [data-go=settings]');
 const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-act=export-stats]')]);
 const full = JSON.parse(require('fs').readFileSync(await dl.path(), 'utf8'));
 ok(full.v === 1 && full.log && full.items && full.rounds !== undefined && /^piano-stats-\d{4}-\d\d-\d\d\.json$/.test(dl.suggestedFilename()), 'full stats export downloads valid JSON');
 
 // 11. unplug
-await page.click('.bbar .nav:nth-child(1)');
+await page.click('.bbar [data-go=home]');
 await page.evaluate(() => __fake.unplug());
 await sleep(150);
 ok((await page.textContent('.banner')).includes('not connected'), 'unplugging shows the banner');

@@ -1,0 +1,211 @@
+// Songs: model, a small text format for arrangements, bars and phrases, practice steps, MIDI import.
+// Pure: no DOM, no clock. Time is in beats (quarter note = 1).
+//
+// song = {
+//   id, title, composer, source, keyName,
+//   bpm,                                  original tempo (quarter notes per minute) = 100 %
+//   tempos: [{ t, bpm }], sigs: [{ t, num, den }],
+//   notes:  [{ m, t, d, h: 'R' | 'L', f }]  midi, start, duration, hand, finger (0 = none); sorted by t, then m
+//   phrases:[{ name, from, to }]           bar indexes, `to` exclusive
+// }
+
+import { parseName, octaveOf } from './theory.js';
+
+const EPS = 1 / 48; // onsets closer than this are simultaneous
+const HANDS = ['R', 'L'];
+
+// ---------- text format ----------
+// One string per hand, bars split by '|', tokens split by spaces. Token = pitch:beats[:finger]
+//   pitch  "Bb4", "F#3", "E♭5", a chord "G3+D4" (fingers "5+1"), or "r" for a rest
+//   beats  quarter = 1, eighth = .5, dotted half = 3
+// Returns { notes, barLens } so callers (and tests) can check that every bar is full.
+export function parseHand(text, h, start = 0) {
+  const notes = [];
+  const barLens = [];
+  let t = start;
+  for (const bar of text.split('|')) {
+    const toks = bar.trim().split(/\s+/).filter(Boolean);
+    if (!toks.length) continue;
+    let len = 0;
+    for (const tok of toks) {
+      const [pitch, beats, fing = ''] = tok.split(':');
+      const d = Number(beats);
+      if (!(d > 0)) throw new Error('Bad duration in "' + tok + '"');
+      if (pitch !== 'r') {
+        const ps = pitch.split('+');
+        const fs = fing.split('+');
+        ps.forEach((pn, i) => notes.push({ m: midiOf(pn), t, d, h, f: Number(fs[i]) || 0 }));
+      }
+      t += d;
+      len += d;
+    }
+    barLens.push(len);
+  }
+  return { notes, barLens };
+}
+
+// "Bb4" -> 70. Middle C is C4 = 60.
+export function midiOf(name) {
+  const mt = /^(.+?)(-?\d)$/.exec(name.trim());
+  const p = mt && parseName(mt[1]);
+  if (!p) throw new Error('Bad note "' + name + '"');
+  const letterPc = [0, 2, 4, 5, 7, 9, 11][p.l];
+  // octave follows the letter, so B#3 = C4 and Cb4 = B3
+  let acc = p.pc - letterPc;
+  if (acc > 6) acc -= 12;
+  if (acc < -6) acc += 12;
+  return (Number(mt[2]) + 1) * 12 + letterPc + acc;
+}
+
+// Note name with octave for a song in a flat or sharp key: label(70, true) = "B♭4".
+const SH = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
+const FL = ['C', 'D♭', 'D', 'E♭', 'E', 'F', 'G♭', 'G', 'A♭', 'A', 'B♭', 'B'];
+export const noteLabel = (m, flats = false) => (flats ? FL : SH)[((m % 12) + 12) % 12] + octaveOf(m);
+
+export function makeSong({ id, title, composer = '', source = '', keyName = '', flats = false, bpm = 100, sig = [4, 4], rh = '', lh = '', phrases = null, tempos = null, sigs = null }) {
+  const notes = [...parseHand(rh, 'R').notes, ...parseHand(lh, 'L').notes];
+  const song = {
+    id, title, composer, source, keyName, flats, bpm,
+    tempos: tempos || [{ t: 0, bpm }],
+    sigs: sigs || [{ t: 0, num: sig[0], den: sig[1] }],
+    notes: sortNotes(notes),
+    phrases: [],
+  };
+  song.phrases = phrases || suggestPhrases(song);
+  return song;
+}
+
+const sortNotes = (ns) => ns.sort((a, b) => a.t - b.t || a.m - b.m);
+export const songEnd = (song) => song.notes.reduce((a, n) => Math.max(a, n.t + n.d), 0);
+
+// ---------- bars ----------
+// [{ i, t, len, num, den }] covering the whole song. len in beats (3/4 = 3, 6/8 = 3).
+export function bars(song) {
+  const end = songEnd(song);
+  const sigs = song.sigs && song.sigs.length ? song.sigs : [{ t: 0, num: 4, den: 4 }];
+  const out = [];
+  let t = 0, si = 0;
+  while (t < end - EPS || !out.length) {
+    while (si + 1 < sigs.length && sigs[si + 1].t <= t + EPS) si++;
+    const s = sigs[si];
+    let len = (s.num * 4) / s.den;
+    // a time signature change in the middle of a bar starts a new bar there
+    if (si + 1 < sigs.length && sigs[si + 1].t < t + len - EPS) len = sigs[si + 1].t - t;
+    out.push({ i: out.length, t, len, num: s.num, den: s.den });
+    t += len;
+    if (out.length > 5000) break;
+  }
+  return out;
+}
+
+const barStart = (bs, i) => (i >= bs.length ? bs[bs.length - 1].t + bs[bs.length - 1].len : bs[Math.max(0, i)].t);
+
+// Notes of bars [from, to) for the hands asked ('R', 'L' or 'B' for both).
+export function sliceNotes(song, from, to, hands = 'B', bs = bars(song)) {
+  const a = barStart(bs, from), b = barStart(bs, to);
+  return song.notes.filter((n) => n.t >= a - EPS && n.t < b - EPS && (hands === 'B' || n.h === hands));
+}
+
+// ---------- phrases ----------
+// Up to `max` bars each. Prefer to end a phrase after a bar that is followed by a rest or a long held note
+// (no new onset for at least a beat), as late as possible. A single leftover bar joins the previous phrase.
+export function suggestPhrases(song, max = 4) {
+  const bs = bars(song);
+  const onsets = [...new Set(song.notes.map((n) => Math.round(n.t * 48) / 48))].sort((a, b) => a - b);
+  const breathAfter = (i) => {
+    const end = barStart(bs, i + 1);
+    const before = onsets.filter((t) => t < end - EPS);
+    const next = onsets.find((t) => t >= end - EPS);
+    if (!before.length || next === undefined) return true;
+    const lastNoteEnd = Math.max(...song.notes.filter((n) => Math.abs(n.t - before[before.length - 1]) < EPS).map((n) => n.t + n.d));
+    return next - before[before.length - 1] >= 2 || next - lastNoteEnd >= 1 - EPS;
+  };
+  const out = [];
+  let from = 0;
+  while (from < bs.length) {
+    let to = Math.min(bs.length, from + max);
+    for (let i = to - 1; i > from; i--) if (i + 1 < to && breathAfter(i) && i + 1 - from >= 2) { to = i + 1; break; }
+    if (bs.length - to === 1 && to - from < max + 1) to = bs.length;
+    out.push({ name: 'Phrase ' + (out.length + 1), from, to });
+    from = to;
+  }
+  return out;
+}
+
+// ---------- practice steps ----------
+// Group notes by onset. A step = keys to press together: { t, ids: [midi], notes: [..], exact: true }.
+export function steps(notes) {
+  const out = [];
+  for (const n of notes) {
+    const last = out[out.length - 1];
+    if (last && Math.abs(n.t - last.t) < EPS) {
+      last.notes.push(n);
+      if (!last.ids.includes(n.m)) last.ids.push(n.m);
+    } else out.push({ t: n.t, ids: [n.m], notes: [n], exact: true });
+  }
+  return out;
+}
+
+// Keyboard range for a set of notes: whole octaves from C to B, at least `minOct` octaves.
+export function keyRange(notes, minOct = 2) {
+  if (!notes.length) return [48, 48 + 12 * minOct - 1];
+  let lo = Math.min(...notes.map((n) => n.m)), hi = Math.max(...notes.map((n) => n.m));
+  lo = lo - (lo % 12);
+  hi = hi - (hi % 12) + 11;
+  while ((hi - lo + 1) / 12 < minOct) { if ((hi - lo + 1) / 12 % 2) lo -= 12; else hi += 12; }
+  return [Math.max(21, lo), Math.min(108, hi)];
+}
+
+// ---------- MIDI import ----------
+const trackPitch = (t) => (t.notes.length ? t.notes.reduce((s, n) => s + n.m, 0) / t.notes.length : 0);
+
+// Suggest a hand per track: 'R', 'L', 'S' (split at middle C) or '-' (skip). Track names win when they say so.
+export function suggestHands(mid) {
+  const withNotes = mid.tracks.filter((t) => t.notes.length);
+  const out = {};
+  for (const t of mid.tracks) out[t.index] = '-';
+  const named = (t) => (/\b(right|rh|r\.?h\.?|treble|melody)\b/i.test(t.name) ? 'R' : /\b(left|lh|l\.?h\.?|bass)\b/i.test(t.name) ? 'L' : '');
+  if (withNotes.length === 1) { out[withNotes[0].index] = named(withNotes[0]) || 'S'; return out; }
+  const sorted = [...withNotes].sort((a, b) => trackPitch(b) - trackPitch(a));
+  sorted.forEach((t, i) => {
+    out[t.index] = named(t) || (sorted.length === 2 ? (i === 0 ? 'R' : 'L') : trackPitch(t) >= 60 ? 'R' : 'L');
+  });
+  return out;
+}
+
+// Build a song from a parsed MIDI file. assign = { [trackIndex]: 'R' | 'L' | 'S' | '-' }.
+// Onsets and durations are rounded to 1/24 beat so slightly loose files still line up.
+export function fromMidi(mid, assign, { id, title = 'Imported song', source = 'MIDI file' } = {}) {
+  const q = (x) => Math.round(x * 24) / 24;
+  const notes = [];
+  for (const t of mid.tracks) {
+    const a = assign[t.index] || '-';
+    if (a === '-') continue;
+    for (const n of t.notes) {
+      const h = a === 'S' ? (n.m >= 60 ? 'R' : 'L') : a;
+      notes.push({ m: n.m, t: q(n.tick / mid.ppq), d: Math.max(1 / 8, q(n.dur / mid.ppq)), h, f: 0 });
+    }
+  }
+  // drop exact duplicates (same key, same hand, same onset)
+  const seen = new Set();
+  const uniq = sortNotes(notes).filter((n) => { const k = n.h + n.m + '@' + n.t; if (seen.has(k)) return false; seen.add(k); return true; });
+  const tempos = mid.tempos.map((x) => ({ t: q(x.tick / mid.ppq), bpm: Math.round((60000000 / x.us) * 10) / 10 }));
+  const sigs = mid.timeSigs.map((x) => ({ t: q(x.tick / mid.ppq), num: x.num, den: x.den }));
+  const song = { id: id || 'midi-' + hash(title + uniq.length + (uniq[0] ? uniq[0].m : '')), title, composer: '', source, keyName: '', flats: false, bpm: tempos[0].bpm, tempos, sigs, notes: uniq, phrases: [] };
+  // start at the first bar that has notes (skip silent lead-in bars)
+  song.phrases = suggestPhrases(song).filter((p) => sliceNotes(song, p.from, p.to).length);
+  return song;
+}
+
+function hash(s) {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  return (h >>> 0).toString(36);
+}
+
+// Is this a song object we can use (for stored and imported songs)?
+export function validSong(s) {
+  return !!s && typeof s.id === 'string' && typeof s.title === 'string' && Number.isFinite(s.bpm) && s.bpm > 0 &&
+    Array.isArray(s.notes) && s.notes.every((n) => Number.isFinite(n.m) && Number.isFinite(n.t) && Number.isFinite(n.d) && HANDS.includes(n.h)) &&
+    Array.isArray(s.phrases) && Array.isArray(s.sigs);
+}

@@ -1,18 +1,19 @@
 // HTML for every screen. Pure string builders: take state in, return markup. No DOM access, no side effects.
 import * as E from './engine/index.js';
 
-export const APP_VERSION = '0.1.0';
+export const APP_VERSION = '0.2.0';
 export const KIND_LABEL = { note: 'Notes', interval: 'Intervals', chord: 'Chords', weak: 'Weak points' };
 const I = {
   home: '<path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>',
   practice: '<path d="M5 6h14M5 12h14M5 18h9"/>',
   play: '<rect x="3.5" y="5.5" width="17" height="13" rx="2"/><path d="M8 5.5v7M12 5.5v13M16 5.5v7"/>',
   chart: '<path d="M5 20V10M12 20V4M19 20v-7"/>',
+  music: '<path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>',
   gear: '<circle cx="12" cy="12" r="3.3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/>',
 };
 const ic = (n) => `<svg viewBox="0 0 24 24">${I[n]}</svg>`;
-export const NAV = [['home', 'Home', 'home'], ['practice', 'Practice', 'practice'], ['play', 'Free play', 'play'], ['progress', 'Progress', 'chart'], ['settings', 'Settings', 'gear']];
-export const NAV_OF = { home: 'home', connect: 'home', train: 'home', summary: 'home', practice: 'practice', play: 'play', progress: 'progress', settings: 'settings' };
+export const NAV = [['home', 'Home', 'home'], ['practice', 'Practice', 'practice'], ['songs', 'Songs', 'music'], ['play', 'Free play', 'play'], ['progress', 'Progress', 'chart'], ['settings', 'Settings', 'gear']];
+export const NAV_OF = { home: 'home', connect: 'home', train: 'home', summary: 'home', practice: 'practice', play: 'play', progress: 'progress', settings: 'settings', songs: 'songs', song: 'songs' };
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 export const fmt = (ms) => (ms / 1000).toFixed(1).replace('.', ',') + ' s';
@@ -36,7 +37,7 @@ const back = (to = 'home') => `<button class="btn sq" data-go="${to}" aria-label
 export function shell(screen, body, banner) {
   const cur = NAV_OF[screen];
   const items = NAV.map((n) => `<button class="nav" data-go="${n[0]}" ${cur === n[0] ? 'aria-current="page"' : ''}>${ic(n[2])}<span>${n[1]}</span></button>`).join('');
-  const full = screen === 'train';
+  const full = screen === 'train' || screen === 'song';
   return `<aside class="side"><div class="brand">Piano</div>${items}</aside><div class="main">${banner || ''}${body}${full ? '' : `<nav class="bbar">${items}</nav>`}</div>`;
 }
 
@@ -157,7 +158,7 @@ export function vProgress(S, d, cfg) {
 
 export function vSettings(S, cfg) {
   return topChip('Settings', S.midi) + `<div class="scroll"><div class="grid g2"><div class="grid">
-   <div class="blk flush"><p class="cap" style="padding-top:10px">Training</p>${row('Auto-next', 'Move on after a correct answer', sw('autoNext', cfg.autoNext))}${row('Chord window', 'Time allowed between key presses', seg('window', [[150, '150'], [250, '250'], [400, '400 ms']], cfg.window))}${row('Black key names', '', seg('blackNames', [['sharp', '♯'], ['flat', '♭'], ['both', 'Both']], cfg.blackNames))}${row('Round length', '', seg('round', [[10, '10'], [20, '20'], [30, '30']], cfg.round))}</div>
+   <div class="blk flush"><p class="cap" style="padding-top:10px">Training</p>${row('Auto-next', 'Move on after a correct answer', sw('autoNext', cfg.autoNext))}${row('Chord window', 'Time allowed between key presses', seg('window', [[150, '150'], [250, '250'], [400, '400 ms']], cfg.window))}${row('Black key names', '', seg('blackNames', [['sharp', '♯'], ['flat', '♭'], ['both', 'Both']], cfg.blackNames))}${row('Round length', '', seg('round', [[10, '10'], [20, '20'], [30, '30']], cfg.round))}${row('Song phrase is solid after', 'Clean runs in a row', seg('song.solid', [[2, '2'], [3, '3'], [5, '5'], [8, '8']], cfg.song.solid))}</div>
    <div class="blk flush"><p class="cap" style="padding-top:10px">Appearance</p>${row('Theme', '', seg('theme', [['graphite', 'Graphite'], ['light', 'Light']], cfg.theme))}</div></div>
    <div class="grid"><div class="blk flush"><p class="cap" style="padding-top:10px">Piano</p>${row('Device', '', chip(S.midi))}</div>
    <div class="blk flush"><p class="cap" style="padding-top:10px">Data</p>${tapRow('data-act="sheet" data-v="export"', 'Back up progress', 'Copy as JSON', '<span class="meta">›</span>')}${tapRow('data-act="export-stats"', 'Export full stats', 'Every attempt and setting as JSON, for analysis', '<span class="meta">›</span>')}${tapRow('data-act="sheet" data-v="import"', 'Restore', 'Paste JSON, merge with this device', '<span class="meta">›</span>')}${row('Version', '', `<span class="meta num">${APP_VERSION}</span>`)}</div></div></div></div>`;

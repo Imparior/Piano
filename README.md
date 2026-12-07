@@ -1,6 +1,6 @@
 # Piano
 
-Personal piano trainer: find a note, find an interval, play a chord, on a real piano over Web MIDI (Roland FP-10 or any MIDI keyboard). Vanilla HTML/CSS/JS, no build step, no backend. Progress lives in `localStorage`; back up and restore it as JSON (Progress or Settings).
+Personal piano trainer: find a note, find an interval, play a chord, learn songs phrase by phrase, on a real piano over Web MIDI (Roland FP-10 or any MIDI keyboard). Vanilla HTML/CSS/JS, no build step, no backend. Progress lives in `localStorage`; back up and restore it as JSON (Progress or Settings).
 
 ## Open it
 - Android (Galaxy Z Fold): Chrome. Windows: Chrome or Edge. Both have Web MIDI.
@@ -8,10 +8,19 @@ Personal piano trainer: find a note, find an interval, play a chord, on a real p
 - No piano: tap the on-screen keys, or press A S D F G H J (white) and W E T Y U (black) on a keyboard.
 - Open Free play for MIDI diagnostics: events, velocity, hold time, held keys, chord name.
 
+## Songs
+- Songs tab: Shchedryk (Carol of the Bells, Leontovych) as an original beginner arrangement, plus any MIDI file you import.
+- A song is split into phrases of up to 4 bars. Pick a phrase or any bar range, the hand (right, left, both) and practise step by step: the next note or chord waits for you, wrong keys are shown but do not stop the run.
+- Timeline: right hand green, left hand blue, width = duration, finger numbers, bar and beat lines. The keyboard below shows the next keys with finger numbers; hints can be reduced to keys only, or off.
+- Listen plays the selection at the chosen tempo (25-100 %) on the piano over MIDI out, or in the browser. Metronome clicks at the same tempo.
+- Progress per phrase and hand is kept in `localStorage` (`piano.songs.v1`) and included in Export full stats. Three clean runs in a row (setting) make a mode solid; Continue suggests the next one that is not.
+- Import MIDI: choose which track is the right and the left hand (or split at middle C); phrases are suggested from bars and rests.
+
 ## Develop
     python3 -m http.server 8123      # any static server; ES modules need http, not file://
     npm test                         # engine unit tests (node --test)
     node e2e/round.mjs               # full rounds in headless Chromium with a fake MIDI piano (needs playwright)
+    node e2e/song.mjs                # song mode at Fold landscape size: steps, hands, ranges, Listen, import
 
 Version is in `VERSION` and `js/views.js` (`APP_VERSION`); bump both, the page shows "New version · tap to update" when they differ.
 

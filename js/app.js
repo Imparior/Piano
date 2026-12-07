@@ -3,6 +3,8 @@ import * as E from './engine/index.js';
 import { createMidi } from './midi.js';
 import { buildKeyboard, attachPointers, rangeForWidth, QWERTY } from './keyboard.js';
 import * as V from './views.js';
+import * as SV from './songview.js';
+import { SHCHEDRYK } from './songs/shchedryk.js';
 
 const $ = (id) => document.getElementById(id);
 const appEl = $('app');
@@ -11,12 +13,21 @@ const appEl = $('app');
 const SKEY = 'piano.settings';
 const read = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (_) { return d; } };
 const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) { /* private mode or full: keep running */ } };
-const DEFAULTS = { theme: 'graphite', autoNext: true, round: 20, window: 250, blackNames: 'both', lastKind: 'note', notes: { keys: 'White' }, intervals: { max: 7, dir: 'Up' }, chords: { major: true, minor: true }, midiIn: null, midiOut: null };
+const DEFAULTS = { theme: 'graphite', autoNext: true, round: 20, window: 250, blackNames: 'both', lastKind: 'note', notes: { keys: 'White' }, intervals: { max: 7, dir: 'Up' }, chords: { major: true, minor: true }, midiIn: null, midiOut: null, song: { hands: 'R', hints: 0, metro: false, tempo: {}, solid: 3 } };
 const mergeDeep = (a, b) => { const o = { ...a }; for (const k in b) o[k] = a[k] && typeof a[k] === 'object' && b[k] && typeof b[k] === 'object' ? mergeDeep(a[k], b[k]) : b[k]; return o; };
 const cfg = mergeDeep(DEFAULTS, read(SKEY, {}));
 let data = E.emptyData();
 try { data = E.loadData(localStorage); } catch (_) { /* storage blocked: run without saving */ }
 const saveCfg = () => write(SKEY, cfg);
+/* songs: built-in + imported (own key), practice progress (own key) */
+const LIB_KEY = 'piano.songs.lib';
+SHCHEDRYK.builtin = true;
+let lib = read(LIB_KEY, []).filter((x) => E.validSong(x));
+let prog = E.emptyProgress();
+try { prog = E.loadProgress(localStorage); } catch (_) { /* storage blocked */ }
+const allSongs = () => [SHCHEDRYK, ...lib];
+const saveProg = () => { if (!E.saveProgress(localStorage, prog)) toast('Storage is full: progress was not saved'); };
+const th = () => ({ solidStreak: cfg.song.solid });
 const saveData = () => { try { if (E.saveData(localStorage, data) === false) toast('Storage is full: progress was not saved'); } catch (_) { /* ignore */ } };
 const setPath = (o, path, v) => { const p = path.split('.'); const last = p.pop(); p.forEach((k) => (o = o[k])); o[last] = v; };
 const getPath = (o, path) => path.split('.').reduce((a, k) => a[k], o);
@@ -62,6 +73,7 @@ function note(m, on, src = 'screen', vel = 64, t = performance.now()) {
   }
   if (S.screen === 'train') trainKey(m, on, t, vel);
   else if (S.screen === 'play') paintPlay();
+  else if (S.screen === 'song') songKey(m, on, t);
 }
 
 const qDown = new Set();
@@ -136,17 +148,23 @@ const BODY = {
   play: () => V.vPlay(S),
   progress: () => V.vProgress(S, data, cfg),
   settings: () => V.vSettings(S, cfg),
+  songs: () => SV.vSongs(S, allSongs(), prog, th()),
+  song: () => SV.vSong(S, cfg, V.chip(S.midi)),
 };
 const banner = () => (S.newVersion ? '<div class="banner" style="margin-top:8px"><div class="g">New version · tap to update</div><button class="btn" data-act="reload">Update</button></div>' : '');
 
 function unmount() {
   releaseVirtual();
   if (S.round) clearTimeout(S.round.tm);
+  stopListen();
+  metro(false);
+  if (S.sp) clearTimeout(S.sp.tm);
   kb = null; kbInput = null;
 }
 
 function show(name) {
   if (!BODY[name]) name = 'home';
+  if (name === 'song' && !S.sp) name = 'songs';
   if ((name === 'train' && (!S.round || S.round.finished)) || (name === 'summary' && !(S.round && S.round.finished))) name = 'home';
   const sc = appEl.querySelector('.scroll');
   const keep = sc && S.screen === name ? sc.scrollTop : 0;
@@ -156,7 +174,8 @@ function show(name) {
   appEl.innerHTML = V.shell(name, BODY[name](), banner());
   const sc2 = appEl.querySelector('.scroll');
   if (sc2 && keep) sc2.scrollTop = keep;
-  $('sheet').innerHTML = V.vSheet(S, data);
+  paintSheet();
+  if (name === 'song') mountSong();
   if (name === 'train') { mountKb(); if (!S.round.task) nextTask(); else paintTrain(); }
   if (name === 'play') { mountKb(); paintPlay(); }
 }
@@ -166,16 +185,24 @@ function go(name) {
 }
 window.addEventListener('hashchange', () => show(location.hash.replace('#/', '') || 'home'));
 
-function mountKb() {
+function paintSheet() {
+  $('sheet').innerHTML = S.sheet === 'songimp' && S.imp ? `<div class="sheetbg" data-act="sheet" data-v="" data-bg><div class="sheet">${SV.vImportSheet(S)}</div></div>` : V.vSheet(S, data);
+}
+
+function mountKb(range) {
   const host = $('kbw');
-  const [lo, hi] = rangeForWidth(host.clientWidth || 360);
-  kb = buildKeyboard(host, lo, hi);
+  const [lo, hi] = range || rangeForWidth(host.clientWidth || 360);
+  // song keyboard: keep it about 150 px tall whatever the range
+  const whites = [...Array(hi - lo + 1)].filter((_, i) => [0, 2, 4, 5, 7, 9, 11].includes((lo + i) % 12)).length;
+  const px = Math.max(110, Math.min(170, window.innerHeight * 0.26));
+  kb = buildKeyboard(host, lo, hi, range ? Math.round((px * whites * 24) / (host.clientWidth || 600)) : 130);
   kbInput = attachPointers(host, () => kb && kb.svg, (m, on) => note(m, on, 'screen'));
 }
 let rz = 0;
 window.addEventListener('resize', () => {
   clearTimeout(rz);
   rz = setTimeout(() => {
+    if (S.screen === 'song') { if (!kbInput || !kbInput.busy()) mountSong(true); return; }
     if (!kb || kbInput.busy()) return;
     const [lo, hi] = rangeForWidth($('kbw').clientWidth);
     if (lo !== kb.lo || hi !== kb.hi) { mountKb(); S.screen === 'train' ? paintTrain() : paintPlay(); }
@@ -321,6 +348,249 @@ function paintTrain() {
   kb.paint(o, labels);
 }
 
+
+/* ---------- songs ---------- */
+const tempoPct = (s) => cfg.song.tempo[s.id] || 60;
+const sbars = () => E.bars(S.sp.song);
+
+function openSong(id, ph, hands) {
+  const song = allSongs().find((x) => x.id === id);
+  if (!song) return;
+  const p = song.phrases[ph || 0] || { from: 0, to: E.bars(song).length };
+  if (hands) { cfg.song.hands = hands; saveCfg(); }
+  S.sp = { song, from: p.from, to: p.to, hands: cfg.song.hands, steps: [], m: E.createMatcher({ windowMs: cfg.window }), idx: 0, errs: 0, missed: [], t0: 0, runs: 0, fb: '', fbc: '', wrongT: null, tm: 0, next: null, playT: null };
+  go('song');
+}
+
+function setRange(from, to) {
+  const n = sbars().length;
+  from = Math.max(0, Math.min(n - 1, from));
+  to = Math.max(from + 1, Math.min(n, to));
+  Object.assign(S.sp, { from, to, runs: 0, next: null });
+  show('song');
+}
+
+function mountSong(resizeOnly) {
+  const P = S.sp;
+  stopListen();
+  mountKb(E.keyRange(E.sliceNotes(P.song, P.from, P.to, 'B')));
+  if (!resizeOnly) startRun();
+  if (cfg.song.metro && !metroTm) metro(true);
+  paintSong();
+}
+
+function startRun() {
+  const P = S.sp;
+  clearTimeout(P.tm);
+  P.steps = E.steps(E.sliceNotes(P.song, P.from, P.to, P.hands));
+  P.m.startTask({ steps: P.steps.length ? P.steps.map((x) => ({ ids: x.ids, exact: true })) : [{ ids: [], exact: true }] }, [...held.keys()]);
+  Object.assign(P, { idx: 0, errs: 0, missed: [], t0: 0, wrongT: null, fbc: P.fbc === 'ok' ? 'ok' : '', fb: P.steps.length ? (P.fbc === 'ok' ? P.fb : '') : 'No ' + SV.HAND_LABEL[P.hands] + ' notes in these bars' });
+}
+
+const stepNames = (st) => st.notes.map((n) => E.noteLabel(n.m, S.sp.song.flats)).join(' + ');
+
+function songKey(m, on, t) {
+  const P = S.sp;
+  if (!P) return;
+  if (P.steps.length && !P.m.done) {
+    const r = on ? P.m.press(m, t) : P.m.release(m, t);
+    if (on && !P.t0 && r.type !== 'ghost') P.t0 = t;
+    if (r.type === 'wrong') {
+      const st = P.steps[P.idx];
+      P.errs++;
+      P.missed.push(...st.ids);
+      P.wrongT = st.t;
+      P.fb = 'That is ' + E.noteLabel(m, P.song.flats) + '. Next: ' + stepNames(st);
+      P.fbc = 'bad';
+    } else if (r.type === 'step') {
+      P.idx = r.index + 1;
+      P.wrongT = null;
+      if (P.fbc) { P.fb = ''; P.fbc = ''; }
+    } else if (r.type === 'done') finishRun(t);
+  }
+  paintSong();
+}
+
+function finishRun(t) {
+  const P = S.sp;
+  P.idx = P.steps.length;
+  const key = E.rangeKey(P.from, P.to);
+  const before = E.level(E.modeStat(prog, P.song.id, key, P.hands), th());
+  const st = E.recordRun(prog, P.song.id, key, { hands: P.hands, errs: P.errs, ms: Math.round(t - (P.t0 || t)), tempo: tempoPct(P.song), missed: [...new Set(P.missed)] });
+  saveProg();
+  P.runs++;
+  const solidNow = E.level(st, th()) === 2 && before < 2;
+  P.fb = P.errs ? `${P.errs} wrong ${P.errs === 1 ? 'key' : 'keys'}. Again` : solidNow ? `Solid: ${st.streak} clean runs in a row` : `Clean · ${st.streak} in a row`;
+  P.fbc = P.errs ? 'bad' : 'ok';
+  if (solidNow) P.next = E.suggestNext(P.song, prog, th());
+  const mine = P;
+  P.tm = setTimeout(() => { if (S.sp === mine && S.screen === 'song') { startRun(); paintSong(); } }, 1300);
+}
+
+function paintSong() {
+  const P = S.sp;
+  if (S.screen !== 'song' || !P || !kb) return;
+  const s = P.song, c = cfg.song;
+  const cur = P.idx < P.steps.length ? P.steps[P.idx] : null;
+  const box = $('tl');
+  const end = P.to >= sbars().length ? Infinity : sbars()[P.to].t;
+  box.innerHTML = SV.timeline(s, { from: P.from, to: P.to, hands: P.hands, curT: P.playT == null && cur ? cur.t : null, doneT: P.playT != null ? null : cur ? cur.t : end, names: true, fingers: true, playT: P.playT, wrongT: P.wrongT, width: box.clientWidth });
+  // when the range is wider than the screen, keep the current step (or playback) in view
+  if (box.scrollWidth > box.clientWidth + 2) {
+    const mark = box.querySelector(P.playT != null ? '.nb.play rect' : '.col');
+    if (mark) {
+      const x = +mark.getAttribute('x');
+      if (x < box.scrollLeft + 40 || x > box.scrollLeft + box.clientWidth - 120) box.scrollLeft = Math.max(0, x - 60);
+    }
+  }
+  const ph = s.phrases.findIndex((p) => p.from === P.from && p.to === P.to);
+  $('phName').textContent = ph >= 0 ? 'Phrase ' + (ph + 1) + ' · ' + s.phrases[ph].name : 'Bars ' + (P.from + 1) + '–' + P.to;
+  $('phMeta').textContent = 'bars ' + (P.from + 1) + '–' + P.to + ' · ' + SV.HAND_LABEL[P.hands] + ' · ' + Math.round((s.bpm * tempoPct(s)) / 100) + ' bpm';
+  const m = E.modeStat(prog, s.id, E.rangeKey(P.from, P.to), P.hands);
+  const lv = E.level(m, th());
+  const lvEl = $('phLv');
+  lvEl.className = 'lvchip lv' + lv;
+  lvEl.textContent = ['New', 'Learning', 'Solid'][lv] + (m ? ' · ' + m.clean + '/' + m.runs + ' clean' : '');
+  const f = $('sfb');
+  f.className = 'fb ' + P.fbc;
+  f.textContent = P.fb || (cur && P.idx === 0 && !P.runs ? 'Play ' + stepNames(cur) + ' to start. No rush: the next note waits for you.' : ' ');
+  $('sst').textContent = P.runs ? 'Runs ' + P.runs : '';
+  const nx = $('nxBtn');
+  nx.hidden = !P.next;
+  if (P.next) nx.textContent = 'Next: phrase ' + (P.next.phrase + 1) + ', ' + SV.HAND_LABEL[P.next.hands];
+  // keyboard: next keys in hand colours with finger numbers, keys you hold, right and wrong presses
+  const o = {}, labels = {};
+  const tgt = P.playT != null ? E.sliceNotes(s, P.from, P.to, P.hands).filter((n) => n.t <= P.playT && P.playT < n.t + n.d) : c.hints < 2 && cur ? cur.notes : [];
+  for (const n of tgt) { o[n.m] = n.h === 'R' ? 'rh' : 'lh'; if (c.hints === 0 && n.f) labels[n.m] = String(n.f); }
+  held.forEach((_, k) => { if (!o[k]) o[k] = 'held'; });
+  const v = P.m.view();
+  for (const k in v) {
+    const n = cur && cur.notes.find((x) => x.m === +k);
+    o[k] = v[k] === 'bad' ? 'bad' : n ? (n.h === 'R' ? 'rh2' : 'lh2') : 'ok';
+  }
+  kb.paint(o, labels);
+}
+
+/* playback of the selected bars and hands, at the chosen tempo: on the piano (MIDI out) or in the browser */
+let listen = null;
+function audio() {
+  actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+  if (actx.state === 'suspended') actx.resume();
+  return actx;
+}
+function tone(m, at, dur, vol = 0.18) {
+  const a = audio(), o = a.createOscillator(), g = a.createGain();
+  o.type = 'triangle';
+  o.frequency.value = 440 * Math.pow(2, (m - 69) / 12);
+  g.gain.setValueAtTime(0.0001, at);
+  g.gain.exponentialRampToValueAtTime(vol, at + 0.015);
+  g.gain.exponentialRampToValueAtTime(0.0001, at + Math.max(0.15, dur));
+  o.connect(g).connect(a.destination);
+  o.start(at);
+  o.stop(at + Math.max(0.15, dur) + 0.05);
+}
+function startListen() {
+  stopListen();
+  const P = S.sp, s = P.song;
+  const notes = E.sliceNotes(s, P.from, P.to, P.hands);
+  if (!notes.length) return;
+  const spb = 60 / ((s.bpm * tempoPct(s)) / 100); // seconds per beat
+  const t0 = sbars()[P.from].t;
+  const end = Math.max(...notes.map((n) => n.t + n.d));
+  const viaMidi = !!(S.midi.outputId && S.midi.outputs.find((x) => x.id === S.midi.outputId && x.connected));
+  const tms = [];
+  let a0 = 0;
+  try { a0 = audio().currentTime + 0.08; } catch (_) { if (!viaMidi) { toast('No sound output available'); return; } }
+  for (const n of notes) {
+    const at = (n.t - t0) * spb, dur = n.d * spb * 0.95;
+    if (viaMidi) tms.push(setTimeout(() => midi.sendNote(n.m, dur * 1000, 70), at * 1000 + 80));
+    else tone(n.m, a0 + at, dur);
+  }
+  const start = performance.now() + 80;
+  listen = { tms, raf: 0 };
+  const frame = () => {
+    const b = t0 + ((performance.now() - start) / 1000) / spb;
+    if (b >= end) { stopListen(); paintSong(); return; }
+    P.playT = Math.max(t0, b);
+    paintSong();
+    listen.raf = requestAnimationFrame(frame);
+  };
+  listen.raf = requestAnimationFrame(frame);
+  const btn = $('lsBtn');
+  if (btn) btn.textContent = 'Stop';
+}
+function stopListen() {
+  if (!listen) return;
+  listen.tms.forEach(clearTimeout);
+  cancelAnimationFrame(listen.raf);
+  listen = null;
+  if (actx && actx.state === 'running') { actx.close(); actx = null; } // cuts notes still scheduled
+  if (S.sp) S.sp.playT = null;
+  const btn = $('lsBtn');
+  if (btn) btn.textContent = 'Listen';
+}
+
+/* metronome: Web Audio clicks scheduled ahead, accent on the first beat of a bar */
+let metroTm = 0;
+function metro(on) {
+  clearInterval(metroTm);
+  metroTm = 0;
+  if (!on || !S.sp) return;
+  let a;
+  try { a = audio(); } catch (_) { toast('No sound output available'); return; }
+  const s = S.sp.song;
+  const perBar = Math.round(sbars()[S.sp.from].len);
+  let beat = 0, next = a.currentTime + 0.1;
+  metroTm = setInterval(() => {
+    if (!actx) { metroTm && metro(true); return; }
+    const spb = 60 / ((s.bpm * tempoPct(s)) / 100);
+    while (next < actx.currentTime + 0.15) {
+      const o = actx.createOscillator(), g = actx.createGain();
+      o.frequency.value = beat % perBar === 0 ? 1600 : 1000;
+      g.gain.setValueAtTime(0.0001, next);
+      g.gain.exponentialRampToValueAtTime(beat % perBar === 0 ? 0.35 : 0.2, next + 0.002);
+      g.gain.exponentialRampToValueAtTime(0.0001, next + 0.05);
+      o.connect(g).connect(actx.destination);
+      o.start(next);
+      o.stop(next + 0.06);
+      next += spb;
+      beat++;
+    }
+  }, 25);
+}
+
+/* MIDI file import */
+function pickMidiFile() {
+  const inp = document.createElement('input');
+  inp.type = 'file';
+  inp.accept = '.mid,.midi,.kar,audio/midi,audio/x-midi';
+  inp.onchange = async () => {
+    const f = inp.files && inp.files[0];
+    if (!f) return;
+    try {
+      const mid = E.parseMidi(new Uint8Array(await f.arrayBuffer()));
+      if (!mid.tracks.some((t) => t.notes.length)) throw new Error('no notes in it');
+      S.imp = { mid, assign: E.suggestHands(mid), title: f.name.replace(/\.(mid|midi|kar)$/i, ''), max: 4 };
+      S.sheet = 'songimp';
+      paintSheet();
+    } catch (e) { toast('Could not read this file: ' + (e.message || 'unknown error')); }
+  };
+  inp.click();
+}
+function importSong() {
+  const I = S.imp;
+  const title = ($('impTitle').value || '').trim() || I.title;
+  const song = E.fromMidi(I.mid, I.assign, { title });
+  if (!song.notes.length) { toast('No notes in the chosen tracks. Pick Right or Left for one.'); return; }
+  if (I.max !== 4) song.phrases = E.suggestPhrases(song, I.max).filter((p) => E.sliceNotes(song, p.from, p.to).length);
+  lib = lib.filter((x) => x.id !== song.id).concat(song);
+  write(LIB_KEY, lib);
+  if (!read(LIB_KEY, []).some((x) => x.id === song.id)) toast('Storage is full: the song works now but is not saved');
+  S.sheet = null; S.imp = null;
+  paintSheet();
+  openSong(song.id, 0);
+}
+
 /* ---------- actions ---------- */
 function setCfg(path, raw) {
   const cur = getPath(cfg, path);
@@ -356,7 +626,20 @@ document.addEventListener('click', async (e) => {
     case 'midi-test': if (!midi.sendNote(60)) toast('No MIDI output selected'); break;
     case 'clear': held.clear(); qDown.clear(); addLog('Cleared held notes'); paintPlay(); break;
     case 'copylog': toast((await copyText(S.log.slice().reverse().join('\n'))) ? 'Log copied' : 'Copy failed'); break;
-    case 'sheet': S.sheet = v || null; $('sheet').innerHTML = V.vSheet(S, data); break;
+    case 'sheet': S.sheet = v || null; paintSheet(); break;
+    case 'song-open': openSong(t.dataset.id, +t.dataset.ph || 0, t.dataset.hands); break;
+    case 'song-ph': { const p = S.sp.song.phrases[+v]; setRange(p.from, p.to); break; }
+    case 'song-all': setRange(0, sbars().length); break;
+    case 'song-hands': cfg.song.hands = S.sp.hands = v; saveCfg(); setRange(S.sp.from, S.sp.to); break;
+    case 'song-listen': if (listen) stopListen(); else startListen(); paintSong(); break;
+    case 'song-restart': S.sp.fb = ''; S.sp.fbc = ''; startRun(); paintSong(); break;
+    case 'song-metro': cfg.song.metro = !cfg.song.metro; saveCfg(); t.setAttribute('aria-checked', cfg.song.metro); metro(cfg.song.metro); break;
+    case 'song-hints': cfg.song.hints = +v; saveCfg(); t.parentElement.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b === t)); paintSong(); break;
+    case 'song-next': { const n = S.sp.next, p = S.sp.song.phrases[n.phrase]; cfg.song.hands = S.sp.hands = n.hands; saveCfg(); setRange(p.from, p.to); break; }
+    case 'song-import': pickMidiFile(); break;
+    case 'imp-hand': S.imp.title = $('impTitle').value; S.imp.assign[t.dataset.t] = v; paintSheet(); break;
+    case 'imp-max': S.imp.title = $('impTitle').value; S.imp.max = +v; paintSheet(); break;
+    case 'imp-go': importSong(); break;
     case 'export-stats': exportStats(); break;
     case 'copyjson': toast((await copyText(E.toBackup(data))) ? 'Copied ' + Object.keys(data.items).length + ' items' : 'Copy failed'); break;
     case 'merge': merge(); break;
@@ -368,10 +651,27 @@ document.addEventListener('change', (e) => {
   const a = e.target.dataset && e.target.dataset.act;
   if (a === 'midi-in') midi.selectInput(e.target.value);
   if (a === 'midi-out') midi.selectOutput(e.target.value || null);
+  if (a === 'song-from') setRange(+e.target.value, Math.max(S.sp.to, +e.target.value + 1));
+  if (a === 'song-to') setRange(S.sp.from, +e.target.value);
+});
+document.addEventListener('input', (e) => {
+  if (e.target.dataset.act !== 'song-tempo' || !S.sp) return;
+  cfg.song.tempo[S.sp.song.id] = +e.target.value;
+  saveCfg();
+  $('tpv').textContent = e.target.value + '%';
+  if (metroTm) metro(true);
+  paintSong();
 });
 
 function exportStats() {
-  const text = E.fullStatsJSON(data, { settings: cfg, version: V.APP_VERSION, chordWindowMs: cfg.window });
+  const o = E.fullStats(data, { settings: cfg, version: V.APP_VERSION, chordWindowMs: cfg.window });
+  o.songs = {
+    about: 'Song practice. progress.songs[songId].ranges["from-to"] (0-based bars, to exclusive).modes[R|L|B] = runs, clean (no wrong key), streak, best streak, errs, avgMs per run, bestTempo (% of original of a clean run), missed (expected midi -> count at steps where a wrong key was played). A mode is solid at best >= settings.song.solid.',
+    library: allSongs().map((x) => ({ id: x.id, title: x.title, composer: x.composer, bpm: x.bpm, bars: E.bars(x).length, phrases: x.phrases, builtin: !!x.builtin })),
+    progress: prog,
+    next: Object.fromEntries(allSongs().map((x) => [x.id, E.suggestNext(x, prog, th())])),
+  };
+  const text = JSON.stringify(o, null, 1);
   const name = 'piano-stats-' + new Date().toISOString().slice(0, 10) + '.json';
   try {
     const a = document.createElement('a');
@@ -405,7 +705,7 @@ async function checkVersion() {
   } catch (_) { /* offline */ }
 }
 
-window.__piano = { state: () => S, note, held };
+window.__piano = { state: () => S, note, held, prog: () => prog };
 show(location.hash.replace('#/', '') || 'home');
 midi.autoConnect();
 checkVersion();

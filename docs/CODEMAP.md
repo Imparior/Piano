@@ -11,5 +11,11 @@
 | On-screen keyboard, touch and QWERTY input | `js/keyboard.js` | `e2e/round.mjs` |
 | Screens (markup only) | `js/views.js`, `css/style.css` | `e2e/round.mjs` |
 | State, routing, input hub, training flow | `js/app.js` | `e2e/round.mjs` |
+| Songs: model, text format, bars, phrases, steps, MIDI import | `js/engine/song.js` | `test/song.test.js` |
+| MIDI file reader (and tiny writer) | `js/engine/midifile.js` | `test/midifile.test.js` |
+| Song progress per bar range and hand, what to practice next | `js/engine/songprogress.js` | `test/song.test.js` |
+| Shchedryk arrangement (data) | `js/songs/shchedryk.js` | `test/song.test.js` |
+| Song screens: timeline, list, import sheet (markup) | `js/songview.js`, `css/style.css` | `e2e/song.mjs` |
+| Song practice flow, Listen, metronome, import | `js/app.js` (section "songs") | `e2e/song.mjs` |
 
 Rules of thumb: engine has no DOM and no clock; the UI imports only `js/engine/index.js`; the keyboard SVG is built once per screen and only repainted, so a touch is never interrupted by a re-render.
