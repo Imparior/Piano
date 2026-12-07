@@ -1,0 +1,123 @@
+// One generic answer matcher for every trainer. Pure logic, no DOM, no clock: callers pass timestamps (ms).
+//
+// A task is steps[]; a step is one expected answer (a note = 1 id, a chord = 3-4 ids, a sequence = several steps):
+//   { ids: [..], exact: false, neutral: [..], bass: null }
+//   ids     what must be played: pitch classes (any octave), or midi numbers when exact = true
+//   neutral keys that are allowed but neither help nor hurt (e.g. the reference note of an interval)
+//   bass    optional pitch class that must be the lowest key (chord inversions)
+//
+// Rules:
+//  - Keys already held when a step starts ("ghost" keys) are ignored until released. This covers keys still held
+//    from the previous task and, in a sequence, from the previous step.
+//  - A key whose id is not in ids is wrong: counted, shown red while held, blocks completion while held.
+//  - A step is complete when every id is covered and no wrong key is held. Covered = held now, or pressed within
+//    `windowMs` of the latest press (so a quick rolled chord counts even if a finger already lifted).
+//    Completion is checked on every press and release (releasing the wrong key can complete the answer).
+//  - Wrong bass counts one error per attempt (until all keys are up).
+//
+// Results of press/release: { type: 'ok'|'wrong'|'step'|'done'|'ghost'|'neutral'|'release'|'ignored', errs, ... }
+//   wrong carries midi and id (what was pressed, for confusion stats) and reason ('note' | 'bass');
+//   step carries index of the finished step (more steps follow); done means the whole task is answered.
+
+import { pcOf } from './theory.js';
+
+export function createMatcher({ windowMs = 250 } = {}) {
+  let steps = [];
+  let si = 0;
+  let step = null;
+  let ghost = new Set();
+  let held = new Map(); // midi -> 'good' | 'bad' | 'neutral'
+  let recent = []; // [{ id, midi, t }] good presses
+  let errs = 0;
+  let done = false;
+  let bassErr = false;
+
+  const idOf = (m) => (step.exact ? m : pcOf(m));
+
+  function begin(i, heldNow) {
+    si = i;
+    const s = steps[i];
+    step = { ids: s.ids, exact: !!s.exact, neutral: s.neutral || [], bass: s.bass ?? null };
+    ghost = new Set(heldNow);
+    held = new Map();
+    recent = [];
+    bassErr = false;
+  }
+
+  function check(now) {
+    if (done) return null;
+    for (const kind of held.values()) if (kind === 'bad') return null;
+    const live = recent.filter((r) => now - r.t <= windowMs);
+    const cov = new Set(live.map((r) => r.id));
+    const good = live.map((r) => r.midi);
+    for (const [m, kind] of held) if (kind === 'good') { cov.add(idOf(m)); good.push(m); }
+    if (!step.ids.every((i) => cov.has(i))) return null;
+    if (step.bass !== null) {
+      const low = Math.min(...good);
+      if (pcOf(low) !== pcOf(step.bass)) {
+        if (bassErr) return null;
+        bassErr = true;
+        errs++;
+        return { type: 'wrong', reason: 'bass', midi: low, id: idOf(low), errs };
+      }
+    }
+    if (si < steps.length - 1) {
+      const index = si;
+      begin(si + 1, [...ghost, ...held.keys()]);
+      return { type: 'step', index, errs };
+    }
+    done = true;
+    return { type: 'done', errs };
+  }
+
+  const api = {
+    // Start a whole task (all its steps). heldNow = keys held right now; they become ghosts.
+    startTask(task, heldNow = [], windowOverride) {
+      if (windowOverride) windowMs = windowOverride;
+      steps = task.steps;
+      errs = 0;
+      done = false;
+      begin(0, heldNow);
+    },
+    // Start a single step (same as a task with one step).
+    start(s, heldNow = [], windowOverride) {
+      api.startTask({ steps: [s] }, heldNow, windowOverride);
+    },
+    press(m, t) {
+      if (!step || done) return { type: 'ignored', errs };
+      if (ghost.has(m)) return { type: 'ghost', errs };
+      const id = idOf(m);
+      if (step.neutral.includes(id) && !step.ids.includes(id)) {
+        held.set(m, 'neutral');
+        return { type: 'neutral', errs };
+      }
+      if (!step.ids.includes(id)) {
+        held.set(m, 'bad');
+        errs++;
+        return { type: 'wrong', reason: 'note', midi: m, id, errs };
+      }
+      held.set(m, 'good');
+      recent = recent.filter((r) => t - r.t <= windowMs);
+      recent.push({ id, midi: m, t });
+      return check(t) || { type: 'ok', midi: m, errs };
+    },
+    release(m, t) {
+      if (ghost.delete(m)) return { type: 'ghost', errs };
+      if (!step || done || !held.has(m)) return { type: 'ignored', errs };
+      held.delete(m);
+      if (!held.size) bassErr = false;
+      return check(t) || { type: 'release', errs };
+    },
+    // Display state per held key: 'ok' | 'bad' (ghost and neutral keys are not painted).
+    view() {
+      const o = {};
+      for (const [m, kind] of held) if (kind !== 'neutral') o[m] = kind === 'good' ? 'ok' : 'bad';
+      return o;
+    },
+    get errs() { return errs; },
+    get done() { return done; },
+    get stepIndex() { return si; },
+    get step() { return steps[si]; },
+  };
+  return api;
+}
