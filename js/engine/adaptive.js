@@ -1,5 +1,6 @@
 // Adaptive practice: per-item stats, weighting, gradual unlock, weighted pick. Pure functions, callers pass `now`.
-// stat = { n, first, err, hints, streak, avg, last, box, conf }
+// stat = { n, first, err, hints, streak, avg, last, box, conf, up }
+//   up = timestamp of the last move to a higher box (see PROMOTE_GAP)
 //   n attempts, first = correct on first try without hints, err = wrong presses, hints = hints used,
 //   avg = smoothed answer time (ms), last = timestamp (ms) of last practice, box = Leitner box 0..4 (4 = solid),
 //   conf = { wrongId: count } what was pressed instead (decays with clean answers).
@@ -12,6 +13,10 @@ export const DAY = 86400000;
 export const FAST_MS = { note: 3000, interval: 5000, chord: 6000 };
 // Days after which an item in box 0..4 is due again; solid items still come back.
 export const DUE_DAYS = [0.25, 1, 3, 7, 21];
+// Time that must pass since the item last moved up before it may enter box i. Boxes 0-2 are reached inside one
+// session; box 3 needs a later session (a night in between, 8 h is the proxy) and box 4 three more days, so
+// "solid" means "still remembered days later", not "answered four times in a row today".
+export const PROMOTE_GAP = [0, 0, 0, 8 * 3600000, 3 * DAY];
 // At most this many unsettled items (box < 2, new included) are in rotation at once.
 export const MAX_OPEN = 3;
 
@@ -21,6 +26,7 @@ export const newStat = () => ({ n: 0, first: 0, err: 0, hints: 0, streak: 0, avg
 export function recordAnswer(items, key, res, now = Date.now()) {
   const s = items[key] || (items[key] = newStat());
   if (!s.conf) s.conf = {};
+  const since = now - (s.up || s.last || 0); // legacy stats have no `up`: their last practice stands in
   const errs = res.errs || 0;
   const clean = !res.skipped && !errs && !res.hints;
   s.n++;
@@ -29,7 +35,7 @@ export function recordAnswer(items, key, res, now = Date.now()) {
   if (clean) {
     s.first++;
     s.streak++;
-    if (res.ms < (FAST_MS[kindOf(key)] || 4000)) s.box = Math.min(4, s.box + 1);
+    if (res.ms < (FAST_MS[kindOf(key)] || 4000) && s.box < 4 && since >= PROMOTE_GAP[s.box + 1]) { s.box++; s.up = now; }
     for (const k in s.conf) if ((s.conf[k] = s.conf[k] >> 1) === 0) delete s.conf[k];
   } else {
     s.streak = 0;

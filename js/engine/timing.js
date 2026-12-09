@@ -1,0 +1,71 @@
+// Rhythm mode for songs: real-time judging against a moving playhead. Pure: no DOM, no clock (callers pass ms).
+//
+// The run has a fixed schedule: beat `fromBeat` of the song sounds at time t0 (ms), one beat lasts beatMs.
+// The playhead does not wait. Every expected note gets exactly one verdict:
+//   ok     pressed within `ok` of a beat (default 15 %, never tighter than okMinMs = 80 ms) of its onset
+//   early  pressed before that window, late = after it, both still within `near` (default 30 % of a beat)
+//   miss   not pressed within `near` after its onset
+// A press that matches no pending note within `near` is an extra key.
+// Hold is judged at release, only for notes of minBeats (1 beat) or longer: released before `hold` (default 60 %)
+// of the written length = short. Holding longer, up to the next note, is never a mistake.
+// Wait mode (Notes) does not use this module: it checks keys only.
+
+export const TIMING_DEFAULTS = { ok: 0.15, okMinMs: 80, near: 0.3, hold: 0.6, minBeats: 1 };
+
+// notes: [{ m, t (beats), d (beats), h, ... }] of the range being played; barOf(note) -> bar index for the summary.
+export function createTiming({ notes, beatMs, t0, fromBeat = 0, ...o } = {}) {
+  const c = { ...TIMING_DEFAULTS, ...o };
+  const st = notes.map((n) => ({ n, at: t0 + (n.t - fromBeat) * beatMs, press: null, rel: null, j: null, d: 0, short: false }));
+  let extra = 0;
+  const near = () => c.near * beatMs;
+  const okWin = () => Math.max(c.okMinMs, c.ok * beatMs);
+
+  return {
+    states: st,
+    get extra() { return extra; },
+    beatAt: (t) => fromBeat + (t - t0) / beatMs,
+    // Key pressed at t. Returns { type: 'note', s } with s.j set, or { type: 'extra' }.
+    press(m, t) {
+      let best = null;
+      for (const s of st) if (s.n.m === m && !s.j && (best === null || Math.abs(t - s.at) < Math.abs(t - best.at))) best = s;
+      if (!best || Math.abs(t - best.at) > near()) { extra++; return { type: 'extra' }; }
+      best.press = t; best.rel = null; best.d = Math.round(t - best.at);
+      best.j = Math.abs(best.d) <= okWin() ? 'ok' : best.d < 0 ? 'early' : 'late';
+      return { type: 'note', s: best };
+    },
+    // Key released at t. Returns the note state it closes (with short set), or null.
+    release(m, t) {
+      const s = st.find((x) => x.n.m === m && x.press !== null && x.rel === null);
+      if (!s) return null;
+      s.rel = t;
+      if (s.n.d >= c.minBeats - 1e-6 && t - s.press < c.hold * s.n.d * beatMs) s.short = true;
+      return s;
+    },
+    // Marks notes the playhead has passed without a press. Returns the newly missed states.
+    tick(t) {
+      const out = [];
+      for (const s of st) if (!s.j && t - s.at > near()) { s.j = 'miss'; out.push(s); }
+      return out;
+    },
+    // How much of the note has been held, 0..1 (for the fill on the note block).
+    fill(s, t) {
+      if (s.press === null) return 0;
+      return Math.max(0, Math.min(1, ((s.rel === null ? t : s.rel) - s.press) / (s.n.d * beatMs)));
+    },
+    // True once the last note has ended (plus the near window).
+    over(t) {
+      const end = Math.max(...notes.map((n) => n.t + n.d), fromBeat);
+      return t > t0 + (end - fromBeat) * beatMs + near();
+    },
+    // { clean, extra, issues: [{ bar, m, h, what: 'early'|'late'|'miss'|'short'|'early+short'|'late+short', ms }] }
+    summary(barOf = (n) => n.bar ?? 0) {
+      const issues = [];
+      for (const s of st) {
+        let what = s.j === 'ok' || s.j === null ? '' : s.j;
+        if (s.short && s.j !== 'miss') what = what ? what + '+short' : 'short';
+        if (what) issues.push({ bar: barOf(s.n), m: s.n.m, h: s.n.h, what, ms: s.d });
+      }
+      return { clean: !issues.length && !extra, extra, issues };
+    },
+  };
+}

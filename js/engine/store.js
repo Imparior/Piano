@@ -28,7 +28,7 @@ function clean(o) {
     for (const [c, n] of Object.entries(s.conf || {})) if (/^\d+$/.test(c) && num(n) > 0) conf[c] = num(n);
     data.items[k] = {
       n: num(s.n), first: num(s.first), err: num(s.err), hints: num(s.hints), streak: num(s.streak),
-      avg: num(s.avg), last: num(s.last), box: Math.max(0, Math.min(4, num(s.box))), conf,
+      avg: num(s.avg), last: num(s.last), box: Math.max(0, Math.min(4, num(s.box))), conf, ...(num(s.up) > 0 ? { up: num(s.up) } : {}),
     };
   }
   for (const r of o.rounds || []) if (r && Number.isFinite(r.t)) data.rounds.push(r);

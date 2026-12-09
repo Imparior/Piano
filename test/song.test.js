@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { parseHand, midiOf, makeSong, bars, sliceNotes, steps, keyRange, suggestPhrases, suggestHands, fromMidi, validSong, noteLabel } from '../js/engine/song.js';
 import { parseMidi, writeMidi } from '../js/engine/midifile.js';
 import { SHCHEDRYK, SHCHEDRYK_TEXT } from '../js/songs/shchedryk.js';
-import { emptyProgress, recordRun, suggestNext, level, rangeKey, modeStat, MAX_RUNS } from '../js/engine/songprogress.js';
+import { emptyProgress, recordRun, suggestNext, level, stage, finalHands, rangeKey, modeStat, MAX_RUNS } from '../js/engine/songprogress.js';
 
 test('note names to midi', () => {
   assert.equal(midiOf('C4'), 60);
@@ -110,22 +110,56 @@ test('MIDI import: two tracks become two hands, ticks become beats', () => {
   assert.deepEqual(fromMidi(one, h1).notes.map((n) => n.h), ['L', 'R']);
 });
 
-test('progress: runs, streaks, solid level and what to practice next', () => {
+test('progress: ladder Notes > Rhythm > fast without hints > next day, and what to practice next', () => {
   const p = emptyProgress();
   const k = rangeKey(0, 4);
-  assert.deepEqual(suggestNext(SHCHEDRYK, p), { phrase: 0, hands: 'R' });
-  recordRun(p, 'shchedryk', k, { hands: 'R', errs: 1, ms: 9000, tempo: 50, missed: [69] });
-  for (let i = 0; i < 3; i++) recordRun(p, 'shchedryk', k, { hands: 'R', errs: 0, ms: 6000, tempo: 50 });
+  const T0 = Date.UTC(2026, 11, 9, 20), H = 3600000;
+  const run = (hands, o, t) => recordRun(p, 'shchedryk', k, { hands, errs: 0, ms: 6000, tempo: 60, ...o }, t);
+  assert.deepEqual(suggestNext(SHCHEDRYK, p, undefined, T0), { phrase: 0, hands: 'R', stage: 0 });
+  run('R', { errs: 1, missed: [69] }, T0);
+  for (let i = 0; i < 3; i++) run('R', {}, T0);
   const m = modeStat(p, 'shchedryk', k, 'R');
   assert.equal(m.runs, 4);
   assert.equal(m.clean, 3);
-  assert.equal(m.streak, 3);
   assert.equal(m.missed[69], 1);
-  assert.equal(level(m), 2);
-  assert.deepEqual(suggestNext(SHCHEDRYK, p), { phrase: 0, hands: 'L' });
-  assert.equal(level(m, { solidStreak: 5 }), 1); // thresholds are configurable
-  for (const h of ['L', 'B']) for (let i = 0; i < 3; i++) recordRun(p, 'shchedryk', k, { hands: h, errs: 0, ms: 6000, tempo: 50 });
-  assert.deepEqual(suggestNext(SHCHEDRYK, p), { phrase: 1, hands: 'R' });
+  assert.equal(stage(m, undefined, false), 1); // notes done, rhythm next
+  assert.equal(level(m, undefined, false), 1);
+  assert.equal(stage(m, { solidStreak: 5 }, false), 0); // thresholds are configurable
+  for (let i = 0; i < 3; i++) run('R', { mode: 'rhythm' }, T0);
+  assert.equal(level(m, undefined, false), 2); // a single hand is solid after Rhythm, the same day
+  assert.deepEqual(suggestNext(SHCHEDRYK, p, undefined, T0), { phrase: 0, hands: 'L', stage: 0 });
+  for (const mode of ['notes', 'rhythm']) for (let i = 0; i < 3; i++) run('L', { mode }, T0);
+  // both hands: the full ladder
+  for (const mode of ['notes', 'rhythm']) for (let i = 0; i < 3; i++) run('B', { mode }, T0);
+  const b = modeStat(p, 'shchedryk', k, 'B');
+  assert.equal(stage(b), 2); // 60 % with hints is not enough
+  for (let i = 0; i < 3; i++) run('B', { mode: 'rhythm', tempo: 80, hide: false }, T0);
+  assert.equal(stage(b), 2);
+  for (let i = 0; i < 3; i++) run('B', { mode: 'rhythm', tempo: 80, hide: true }, T0 + H);
+  assert.equal(stage(b), 3);
+  assert.equal(level(b), 1); // not solid the same day
+  // while it waits for tomorrow the next phrase is suggested
+  assert.deepEqual(suggestNext(SHCHEDRYK, p, undefined, T0 + 2 * H), { phrase: 1, hands: 'R', stage: 0 });
+  run('B', { mode: 'rhythm', tempo: 80, hide: true }, T0 + 3 * H); // same evening: does not confirm
+  assert.equal(stage(b), 3);
+  // next day the check comes first; a run with mistakes keeps it waiting, a clean one confirms
+  assert.deepEqual(suggestNext(SHCHEDRYK, p, undefined, T0 + 20 * H), { phrase: 0, hands: 'B', stage: 3, due: true });
+  run('B', { mode: 'rhythm', tempo: 80, hide: true, errs: 1 }, T0 + 20 * H);
+  assert.equal(stage(b), 3);
+  run('B', { mode: 'rhythm', tempo: 85, hide: true }, T0 + 20 * H);
+  assert.equal(stage(b), 4);
+  assert.equal(level(b), 2);
+  assert.deepEqual(suggestNext(SHCHEDRYK, p, undefined, T0 + 20 * H), { phrase: 1, hands: 'R', stage: 0 });
+});
+
+test('progress: phrases that were solid under the old rule stay solid', () => {
+  const old = { runs: 3, clean: 3, streak: 3, best: 3, errs: 0, avgMs: 6000, bestTempo: 60, last: 1, missed: {} };
+  assert.equal(level(old), 2);
+  const p = emptyProgress();
+  p.songs.shchedryk = { last: 1, ranges: { '0-4': { last: 1, modes: { B: old } } } };
+  recordRun(p, 'shchedryk', '0-4', { hands: 'B', errs: 2, ms: 1, tempo: 60 }, 5);
+  assert.equal(level(modeStat(p, 'shchedryk', '0-4', 'B')), 2);
+  assert.equal(finalHands(SHCHEDRYK), 'B');
 });
 
 test('progress: raw run log keeps every key with velocity, newest runs only', () => {
@@ -133,7 +167,7 @@ test('progress: raw run log keeps every key with velocity, newest runs only', ()
   const keys = [[0, 70, 96, 410, 0, 1], [520, 57, 31, 90, 1, 0], [700, 69, 64, 200, 1, 1]];
   recordRun(p, 'shchedryk', '0-4', { hands: 'R', errs: 1, ms: 3000, tempo: 60, bpm: 72, keys }, 1000);
   assert.equal(p.log.length, 1);
-  assert.deepEqual(p.log[0], { t: 1000, song: 'shchedryk', range: '0-4', hands: 'R', tempo: 60, bpm: 72, errs: 1, rhythm: [], ms: 3000, keys });
+  assert.deepEqual(p.log[0], { t: 1000, song: 'shchedryk', range: '0-4', hands: 'R', mode: 'notes', hide: false, tempo: 60, bpm: 72, errs: 1, rhythm: [], ms: 3000, keys });
   for (let i = 0; i < MAX_RUNS + 5; i++) recordRun(p, 'shchedryk', '0-4', { hands: 'R', errs: 0, ms: 1, keys: [[0, 70, 80, 100, 0, 1]] }, 2000 + i);
   assert.equal(p.log.length, MAX_RUNS);
   assert.equal(p.log[p.log.length - 1].t, 2000 + MAX_RUNS + 4);

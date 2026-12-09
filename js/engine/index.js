@@ -8,6 +8,8 @@
 //   midifile.js Standard MIDI File reader (and a tiny writer for tests and export)
 //   song.js     songs: text format, bars, phrases, practice steps, MIDI import
 //   songprogress.js  song practice progress per bar range and hand, what to practice next
+//   rhythm.js   0.2.x hold and rest check for wait mode (kept; Rhythm mode uses timing.js)
+//   timing.js   Rhythm mode: real-time verdict per note (ok, early, late, miss), hold judged at release
 // Tests: `npm test` (node --test).
 
 export * from './theory.js';
@@ -20,3 +22,4 @@ export * from './midifile.js';
 export * from './song.js';
 export * from './songprogress.js';
 export * from './rhythm.js';
+export * from './timing.js';
