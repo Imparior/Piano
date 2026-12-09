@@ -84,3 +84,13 @@ test('summary lists issues per bar and knows a clean run', () => {
   for (const n of notes()) { C.press(n.m, 10000 + n.t * BEAT); C.release(n.m, 10000 + (n.t + n.d * 0.9) * BEAT); }
   assert.equal(C.summary().clean, true);
 });
+
+test('windows scale with the tempo: at 30 % tempo a note 200 ms off is still on time, at full tempo 120 ms off is late', () => {
+  const slow = createTiming({ notes: [{ m: 60, t: 0, d: 1 }], beatMs: 1667, t0: 0 });
+  assert.equal(slow.press(60, 200).s.j, 'ok');
+  const fast = createTiming({ notes: [{ m: 60, t: 0, d: 1 }], beatMs: 500, t0: 0 });
+  assert.equal(fast.press(60, 120).s.j, 'late');
+  // 40 % of a beat away is not this note: an extra key, and the note stays missed
+  const far = createTiming({ notes: [{ m: 60, t: 0, d: 1 }], beatMs: 1667, t0: 0 });
+  assert.equal(far.press(60, 700).type, 'extra');
+});

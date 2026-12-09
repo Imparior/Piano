@@ -229,7 +229,7 @@ ok((await page.$$eval('#tl .mk.ok', (a) => a.length)) === 4, 'every note carries
 r = await playRhythm([[0, 0, 1350], [1, 110, 1250], [2, 0, 400], [3, 0, 1350]]);
 await sleep(r.wait + 6500);
 r = await rs();
-ok(r.rs === 'done' && /Bar 2: G3 late/.test(r.fb) && /Bar 3: G3 released early/.test(r.fb), 'summary names the bar and the mistake: ' + r.fb);
+ok(r.rs === 'done' && /^2 of 4 notes off\. Fix bar [23]: note 1 \(G3\) (came late|let go too early\. Hold it until the next one)\./.test(r.fb), 'summary names the bar and the mistake: ' + r.fb);
 ok((await page.$$eval('#tl .mk.late', (a) => a.length)) === 1 && (await page.$$eval('#tl .mk.short', (a) => a.length)) === 1, 'marks → late and ⇤ released early are on the notes');
 await shot('11-rhythm-summary');
 ok((await page.textContent('#sumBtns')).includes('Loop bar 2'), 'offers to loop the first bar with a mistake');

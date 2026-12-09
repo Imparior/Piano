@@ -167,7 +167,7 @@ for (let i = 0; i < 4; i++) {
     const tgt = (await st()).task.step.ids[0];
     await tap([tgt]);
     await sleep(40);
-    ok((await page.textContent('#ts')).includes('now both together'), 'interval: third step asks for both notes together');
+    ok((await page.textContent('#ts')).includes('Now both together'), 'interval: third step asks for both notes together');
     await tap([root, tgt]);
   }
   ok(await waitFor(async () => (await st()).n === i + 1, 1500), `interval ${s.task.title} accepted (${i % 2 ? 'second note added to the held first' : 'first, second, both'})`);

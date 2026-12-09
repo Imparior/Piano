@@ -57,13 +57,14 @@ export function createTiming({ notes, beatMs, t0, fromBeat = 0, ...o } = {}) {
       const end = Math.max(...notes.map((n) => n.t + n.d), fromBeat);
       return t > t0 + (end - fromBeat) * beatMs + near();
     },
-    // { clean, extra, issues: [{ bar, m, h, what: 'early'|'late'|'miss'|'short'|'early+short'|'late+short', ms }] }
+    // { clean, extra, issues: [{ bar, m, h, what: 'early'|'late'|'miss'|'short'|'early+short'|'late+short', ms, k }] }
+    // k = index of the note in the run (to number the notes inside a bar)
     summary(barOf = (n) => n.bar ?? 0) {
       const issues = [];
-      for (const s of st) {
+      for (const [k, s] of st.entries()) {
         let what = s.j === 'ok' || s.j === null ? '' : s.j;
         if (s.short && s.j !== 'miss') what = what ? what + '+short' : 'short';
-        if (what) issues.push({ bar: barOf(s.n), m: s.n.m, h: s.n.h, what, ms: s.d });
+        if (what) issues.push({ bar: barOf(s.n), m: s.n.m, h: s.n.h, what, ms: s.d, k });
       }
       return { clean: !issues.length && !extra, extra, issues };
     },

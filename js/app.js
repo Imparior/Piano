@@ -201,7 +201,7 @@ function show(name) {
   if (name !== 'warmups') stopPreview();
   S.screen = name;
   document.title = 'Piano';
-  appEl.innerHTML = V.shell(name, BODY[name](), banner(), S.ses.on && ['train', 'song', 'summary'].includes(name) ? V.sesStrip(S.ses) : '');
+  appEl.innerHTML = V.shell(name, BODY[name](), banner(), S.ses.on && ['train', 'song', 'summary'].includes(name) ? V.sesStrip(S.ses, name === 'song' && S.sp ? S.sp.hands : null) : '');
   paintSesTime();
   const sc2 = appEl.querySelector('.scroll');
   if (sc2 && keep) sc2.scrollTop = keep;
@@ -246,11 +246,14 @@ function paintPlay() {
   const o = {};
   held.forEach((_, m) => (o[m] = 'held'));
   const labels = {};
-  held.forEach((_, m) => (labels[m] = E.SHARP[m % 12]));
-  kb.paint(o, labels);
+  // the notes are named the way the found chord is written: E♭ G B♭, not D♯ G A♯
   const c = E.detectChord([...held.keys()]);
+  const sp = c ? Object.fromEntries(E.chordNames(c.root, c.type).map((n) => [E.parseName(n).pc, n])) : {};
+  const nameOf = (m) => sp[m % 12] || E.SHARP[m % 12];
+  held.forEach((_, m) => (labels[m] = nameOf(m)));
+  kb.paint(o, labels);
   $('pc').textContent = E.chordLabel(c) || '—';
-  const names = [...held.keys()].sort((a, b) => a - b).map((m) => `<span class="chip">${E.noteName(m)}</span>`).join('');
+  const names = [...held.keys()].sort((a, b) => a - b).map((m) => `<span class="chip">${nameOf(m)}${E.octaveOf(m)}</span>`).join('');
   $('ph').innerHTML = names || '<span class="meta">Play any keys. Names appear here.</span>';
   $('pl').textContent = S.log.slice(0, 12).join('\n') || 'Waiting for events…';
   $('pstat').textContent = V.playStatus(S.midi);
@@ -268,7 +271,7 @@ function startRound(kind, list) {
   if (!pools.length) { toast('Nothing to practice. Turn on at least one option.'); return; }
   if (['note', 'interval', 'chord', 'weak'].includes(kind)) { cfg.lastKind = kind; saveCfg(); }
   // pi: which pool is next (mixed rounds take the trainers in turn); queue: missed tasks that come back two tasks later
-  S.round = { kind, pools, pi: Math.floor(Math.random() * pools.length), list: kind === 'again' ? pools[0] : null, total: kind === 'again' ? pools[0].length : cfg.round, results: [], queue: [], served: 0, task: null, m: E.createMatcher({ windowMs: cfg.window }), t0: 0, hint: 0, listens: 0, errs: 0, wrong: [], fb: '', fbc: '', done: false, show: null, again: false, finished: false, tm: 0, avoid: null };
+  S.round = { kind, pools, pi: Math.floor(Math.random() * pools.length), list: kind === 'again' ? pools[0] : null, total: kind === 'again' ? pools[0].length : cfg.round, results: [], queue: [], served: 0, task: null, m: E.createMatcher({ windowMs: cfg.window }), t0: 0, hint: 0, hs: 0, had: 0, pt: 0, flat: false, listens: 0, errs: 0, wrong: [], fb: '', fbc: '', done: false, show: null, again: false, finished: false, tm: 0, avoid: null };
   if (S.screen === 'train') show('train'); else go('train');
 }
 
@@ -293,7 +296,8 @@ function nextTask() {
   R.avoid = key;
   R.task = E.makeTask(key, cfg);
   R.m.startTask(R.task, [...held.keys()]);
-  R.hint = 0; R.listens = 0; R.errs = 0; R.wrong = []; R.fb = ''; R.fbc = ''; R.done = false; R.show = null; R.again = again;
+  R.hint = 0; R.hs = 0; R.had = 0; clearTimeout(R.pt); R.listens = 0; R.errs = 0; R.wrong = []; R.fb = ''; R.fbc = ''; R.done = false; R.show = null; R.again = again;
+  R.flat = isFlatTask(R.task);
   R.t0 = performance.now();
   fitKb(R.task);
   paintTrain();
@@ -308,25 +312,66 @@ function fitKb(task) {
   if (lo !== kb.lo || hi !== kb.hi) mountKb([lo, hi], true);
 }
 
-// What to say after a wrong key: which way to look (single notes) or what does not belong (chords).
+// Names on the screen follow the task: E♭ major says E♭, never D♯. Exact tasks add the octave.
+const isFlatTask = (T) => (T.prog ? /♭/.test(T.steps.map((x) => x.tones).join(' ')) : T.kind === 'chord' ? /♭/.test(T.tones || '') : T.kind === 'interval' ? /♭/.test(T.answer || '') : cfg.blackNames === 'flat');
+const nameOf = (R, st, m, oct = false) => ((st.lab || {})[m % 12] || (R.flat ? E.FLAT : E.SHARP)[m % 12]) + (oct ? E.octaveOf(m) : '');
+const toWord = (n) => (n === 1 ? 'one octave' : n === 2 ? 'two octaves' : n + ' octaves');
+
+// What to say after a wrong key: where the answer is (single notes), what does not belong (chords), what to press (pairs).
 function wrongText(R, st, m, r) {
-  const T = R.task;
+  const T = R.task, N = (k, oct = st.exact) => nameOf(R, st, k, oct);
   if (r.reason === 'bass') return 'Right notes, but ' + ((st.lab || {})[st.bass] || E.SHARP[st.bass]) + ' must be the lowest';
-  const name = st.exact ? E.noteName(m) : E.SHARP[m % 12];
-  if (st.ids.length > 2) {
-    const v = R.m.view();
-    const have = new Set(Object.keys(v).filter((k) => v[k] === 'ok').map((k) => +k % 12));
-    const miss = st.ids.filter((p) => !have.has(p)).map((p) => (st.lab || {})[p] || E.SHARP[p]);
-    return E.SHARP[m % 12] + ' is not in ' + (st.name || T.title) + (R.errs >= 2 && miss.length ? ' · Missing: ' + miss.join(', ') : '');
+  if (st.hv === 'pair') { // the third step of an interval: name every wrong key and the two to press
+    const v = R.m.view(), bad = Object.keys(v).filter((k) => v[k] === 'bad').map(Number);
+    if (!bad.includes(m)) bad.push(m);
+    const [a, b] = st.disp.map((k) => (st.hintLab || {})[k]);
+    return 'That is ' + bad.sort((x, y) => x - y).map((k) => N(k, true)).join(' + ') + '. Press the two lit keys, ' + a + ' and ' + b + ', at the same time.';
   }
-  if (st.ids.length === 2) return 'That is ' + name + '. Press the two notes you just played, together';
-  let best = st.exact ? st.ids[0] : null;
+  if (st.ids.length > 2) {
+    const title = st.name || T.title;
+    return N(m, false) + ' is not in ' + title + (R.errs >= 2 && (st.tones || T.tones) ? ' · ' + title + ' is ' + (st.tones || T.tones) + ' (counts as a hint)' : '');
+  }
+  const pc = m % 12, black = !E.isWhite(m);
+  if (st.any) { // first note of an interval, any octave: how to find the letter
+    const want = st.ids[0];
+    return 'That is ' + N(m, true) + '. First find ' + E.article(E.SHARP[want]) + ': ' + E.landmark(want, 'it');
+  }
+  const want = st.exact ? st.ids[0] : null;
+  if (st.exact && pc === want % 12) { // right letter, other octave
+    const d = Math.round((want - m) / 12);
+    return 'Right note, wrong octave. ' + N(want, true) + ' is ' + toWord(Math.abs(d)) + ' to the ' + (d > 0 ? 'right' : 'left') + '.';
+  }
+  let best = want;
   if (best === null) for (let k = m - 6; k <= m + 6; k++) if (E.pcOf(k) === st.ids[0] && (best === null || Math.abs(k - m) < Math.abs(best - m))) best = k;
-  let wk = 0;
-  for (let k = Math.min(m, best) + 1; k <= Math.max(m, best); k++) if (E.isWhite(k)) wk++;
-  const far = E.isWhite(m) && E.isWhite(best) && wk < 12 ? wk + (wk === 1 ? ' key ' : ' keys ') : '';
-  const subj = T.kind === 'note' && T.title ? T.title.split(' / ')[0] : 'The note';
-  return 'That is ' + name + '. ' + subj + ' is ' + far + (best > m ? 'higher' : 'lower');
+  const subj = T.kind === 'note' && T.title ? T.title.split(' / ')[0] : T.kind === 'interval' ? 'Your second note' : 'The note';
+  const side = best > m ? 'right' : 'left', dist = Math.abs(best - m), tw = E.isWhite(best);
+  let where;
+  if (dist > 12) where = 'more than an octave to the ' + side;
+  else if (black && tw && dist === 1) where = 'the white key just to the ' + side;
+  else if (!black && !tw && dist === 1) where = 'the black key just to the ' + side;
+  else if (!black && tw) { let wk = 0; for (let k = Math.min(m, best) + 1; k <= Math.max(m, best); k++) if (E.isWhite(k)) wk++; where = wk + (wk === 1 ? ' white key' : ' white keys') + ' to the ' + side; }
+  else where = dist + ' keys to the ' + side + ' (black keys count)';
+  return 'That is ' + N(m) + (black ? ' (black key)' : '') + '. ' + subj + ' is ' + where + '.';
+}
+
+// A chord that is only partly down says how many keys are missing; letting go says to hold them.
+function chordNudge(R) {
+  clearTimeout(R.pt);
+  const st = R.m.step;
+  if (!st || st.hv !== 'chord' || R.done || R.show) return;
+  const v = R.m.view();
+  if (!Object.keys(v).some((k) => v[k] === 'ok') || Object.keys(v).some((k) => v[k] === 'bad')) return;
+  const mine = R.task, k = R.m.stepIndex;
+  R.pt = setTimeout(() => {
+    if (S.round !== R || R.task !== mine || R.m.stepIndex !== k || R.done || R.show || S.screen !== 'train') return;
+    const w = R.m.view(), have = [...new Set(Object.keys(w).filter((x) => w[x] === 'ok').map((x) => +x % 12))];
+    if (!have.length || Object.keys(w).some((x) => w[x] === 'bad') || have.length >= st.ids.length) return;
+    const n = st.ids.length, miss = n - have.length, title = st.name || R.task.title, names = have.map((p) => (st.lab || {})[p] || E.SHARP[p]);
+    R.fb = n > 3 ? have.length + ' of ' + n + ' keys. ' + title + ' has ' + (n === 4 ? 'four' : n) + ' notes: add ' + (miss === 1 ? 'one more' : miss + ' more') + '.'
+      : have.length + ' of ' + n + ' keys: ' + names.join(' and ') + '. ' + title + ' has ' + (miss === 1 ? 'one more note' : miss + ' more notes') + '. Keep them down and add ' + (miss === 1 ? 'it' : 'them') + '.';
+    R.fbc = 'warn';
+    paintTrain();
+  }, 1000);
 }
 
 function trainKey(m, on, t, vel) {
@@ -339,12 +384,24 @@ function trainKey(m, on, t, vel) {
     if (r.id !== undefined) R.wrong.push(r.id);
     R.fb = wrongText(R, st, m, r);
     R.fbc = 'bad';
-    if (R.errs === 3 && R.hint < 3) R.hint = 3; // third miss: show the key
+    clearTimeout(R.pt);
+    if (st.hv === 'chord' && R.errs >= 2 && R.hs < 1) { R.hs = 1; R.hint = Math.max(R.hint, 1); } // naming the tones is a hint
+    if (R.errs === 3 && R.hs < 3) { R.hs = 3; R.hint = 3; } // third miss: show the key (the message above says what to play)
   } else if (r.type === 'step') { // the hint text stays after the wrong key is let go: it says where to look
-    R.fb = ''; R.fbc = '';
+    R.fb = ''; R.fbc = ''; R.hs = 0; R.had = 0; clearTimeout(R.pt);
+    if (R.task.kind === 'interval') fitKb(R.task); // the next notes are counted from the key that was pressed
   } else if (r.type === 'done') {
+    clearTimeout(R.pt);
     stepDone(t);
-  }
+  } else if (r.type === 'ok') {
+    R.had++;
+    const v = R.m.view();
+    if (R.fbc && !Object.keys(v).some((k) => v[k] === 'bad')) { R.fb = ''; R.fbc = ''; } // the old message goes with the first good key
+    chordNudge(R);
+  } else if (r.type === 'release' && st.hv === 'chord' && R.had && R.fbc !== 'bad' && !Object.keys(R.m.view()).length) {
+    R.had = 0; clearTimeout(R.pt);
+    R.fb = 'Keep the keys down: all notes of the chord must sound together.'; R.fbc = 'warn';
+  } else if (r.type === 'release') chordNudge(R);
   paintTrain();
 }
 
@@ -373,7 +430,7 @@ function stepDone(t) {
   R.fbc = 'ok';
   if (R.together && key.startsWith('chord:')) { // lesson drill "Chord together": say how far apart the keys were
     const ok = gap <= E.TOGETHER_MS;
-    R.fb = ok ? `Together · ${gap} ms between the keys` : `Key by key · ${gap > 2000 ? V.fmt(gap) : gap + ' ms'} between the keys. Press them in one move`;
+    R.fb = ok ? 'Together ✓' : `Not together: ${(gap / 1000).toFixed(1)} s from first to last key. Put all fingers down at once.`;
     R.fbc = ok ? 'ok' : 'warn';
   }
   if (cfg.autoNext) {
@@ -403,7 +460,7 @@ function skip() {
 function listenTask() {
   const R = S.round, st = R.show || R.m.step;
   if (R.task.kind === 'interval') tones(R.task.steps[2].disp, 450); else tones(st.disp);
-  if (!R.done && !R.show) { R.listens++; R.fb = 'Listened · counts as a hint'; R.fbc = ''; paintTrain(); }
+  if (!R.done && !R.show) { R.listens++; R.fb = 'Listen counts as a hint for this task.'; R.fbc = ''; paintTrain(); }
 }
 
 function finishRound() {
@@ -417,21 +474,31 @@ function finishRound() {
   go('summary');
 }
 
+// The hint ladder. Only the answer is ever orange; every step also writes a line in the message field (hintLine).
+//   notes:     1 outline of the black-key group next to the answer, 2 letters on the white keys, 3 the key
+//   intervals: 1 the rule in words, 2 the keys counted 1, 2, 3 from the first note, 3 the second key
+//   chords:    1 the notes in words, 2 letters on the white keys, 3 the keys of the chord
 function trainView() {
-  const R = S.round, st = R.show || R.m.step, o = {}, labels = {};
+  const R = S.round, st = R.show || R.m.step, o = {}, labels = {}, h = R.show ? 3 : R.hs;
+  const lab = (m) => nameOf(R, st, m, !!(st.exact || st.any));
   if (st.root !== undefined) { o[st.root] = 'root'; labels[st.root] = (st.hintLab || {})[st.root]; }
-  if (R.hint >= 1) for (let m = kb.lo; m <= kb.hi; m++) if (![0, 2, 4, 5, 7, 9, 11].includes(m % 12)) o[m] = 'grp';
-  if (R.hint >= 2) st.disp.forEach((m) => [m - 1, m, m + 1].forEach((x) => { if (!o[x] || o[x] === 'grp') o[x] = 'need'; }));
-  if (R.hint >= 3 || R.show) { st.disp.forEach((m) => (o[m] = 'tgt')); Object.assign(labels, st.hintLab); }
+  if (st.hv === 'land' && h >= 1 && h < 3) { // outline the black keys that surround the answer
+    const m0 = st.disp[0], c = Math.floor(m0 / 12) * 12;
+    for (const pc of E.groupSize(m0) === 2 ? [1, 3] : [6, 8, 10]) if (c + pc >= kb.lo && c + pc <= kb.hi) o[c + pc] = 'grp';
+  }
+  if (h === 2 && (st.hv === 'land' || st.hv === 'chord')) for (let m = kb.lo; m <= kb.hi; m++) if (E.isWhite(m)) labels[m] = m % 12 === 0 ? 'C' + E.octaveOf(m) : E.SHARP[m % 12];
+  if (st.hv === 'count' && h >= 2) (st.count || []).forEach((c) => { o[c.m] = 'cnt'; labels[c.m] = String(c.n); });
+  if (h >= 3 || st.hv === 'pair') { st.disp.forEach((m) => (o[m] = 'tgt')); Object.assign(labels, st.hintLab); }
   const v = R.m.view();
-  for (const m in v) { o[m] = v[m]; labels[m] = E.SHARP[m % 12]; }
+  for (const m in v) { o[m] = v[m]; labels[m] = lab(+m); }
   return [o, labels];
 }
+const hintLine = (R, st) => (R.hs && !R.done && !R.show && (st.hints || [])[R.hs - 1] ? 'Hint ' + R.hs + ' · ' + st.hints[R.hs - 1] : '');
 
 function paintTrain() {
   const R = S.round;
   if (S.screen !== 'train' || !R || !R.task || !kb) return;
-  const T = R.task, st = R.show || R.m.step, open = R.hint || R.done || R.show;
+  const T = R.task, st = R.show || R.m.step, open = R.hs || R.done || R.show;
   $('tk').textContent = (R.again ? 'Again · ' : '') + T.k;
   const withStaff = T.staff && (T.kind === 'note' || cfg.intervals.prompt === 'Staff');
   const sb = $('tstaff'), sk = withStaff ? T.key + T.title : '';
@@ -443,14 +510,14 @@ function paintTrain() {
   const tones = st.tones || T.tones;
   $('ts').textContent = T.prog ? (open ? tones + ' · ' : '') + 'chord ' + (R.m.stepIndex + 1) + ' of ' + T.prog.length + ' · ' + T.sub
     : T.kind === 'chord' ? (open ? tones + ' · ' : '') + T.sub
-      : T.kind === 'interval' ? T.sub + ' · ' + (R.done ? 'done' : st.say) : T.sub;
-  const f = $('tf');
-  f.className = 'fb ' + R.fbc;
-  f.textContent = R.fb || ' ';
+      : T.kind === 'interval' ? (R.done ? T.summary : st.say) : T.sub;
+  const f = $('tf'), hl = R.fb ? '' : hintLine(R, st);
+  f.className = 'fb ' + (hl ? 'hint' : R.fbc);
+  f.textContent = R.fb || hl || ' ';
   const n = counted(R);
   $('pbar').style.width = (n / R.total) * 100 + '%';
   $('pcount').textContent = Math.min(n + (R.again ? 0 : 1), R.total) + ' / ' + R.total;
-  $('hintBtn').textContent = 'Hint' + (R.hint ? ' · ' + R.hint + '/3' : '');
+  $('hintBtn').textContent = 'Hint' + (R.hs ? ' · ' + R.hs + '/3' : '');
   $('nextBtn').hidden = !((R.done && !cfg.autoNext) || R.show);
   const own = R.results.filter((r) => !r.again);
   const firsts = own.filter((r) => r.first).length;
@@ -514,15 +581,15 @@ function sesGo(i) {
   if (r.type === 'round') {
     const keys = [...r.keys];
     if (r.fill && keys.length < r.fill) { // not enough is due yet: fill up with mixed tasks, the trainers in turn
-      const pools = E.mixPools(cfg);
-      for (let k = 0; keys.length < r.fill && k < 60 && pools.length; k++) { const key = E.pickItem(pools[k % pools.length], data.items, { avoid: keys[keys.length - 1] }); if (key && !keys.includes(key)) keys.push(key); }
+      const pool = E.reviewPool(ses.n); // only what the lessons so far have taught: the notes C to G, then chords
+      for (let k = 0; keys.length < r.fill && k < 60; k++) { const key = E.pickItem(pool, data.items, { avoid: keys[keys.length - 1] }); if (key && (!keys.includes(key) || pool.length < r.fill)) keys.push(key); }
     }
     if (!keys.length) { sesGo(i + 1); return; }
     startRound('again', keys);
     S.round.together = !!r.together;
   } else {
     if (r.mode === 'notes' && !cfg.song.tempo[r.song]) cfg.song.tempo[r.song] = 60;
-    openSong(r.song, null, r.hands, { from: r.from, to: r.to, mode: r.mode, hide: !!r.hide, metro: !!r.metro });
+    openSong(r.song, null, r.hands, { from: r.from, to: r.to, mode: r.mode, hide: !!r.hide && playedClean(r.song, r.from, r.to, r.hands), metro: !!r.metro });
   }
   paintSesTime();
 }
@@ -540,16 +607,37 @@ function blockRes() {
   return P ? { runs: P.runs, clean: P.cleans || 0, rate: P.runs ? (P.cleans || 0) / P.runs : 0, even: !!P.evens, tempo: Math.round((P.song.bpm * tempoPct(P.song)) / 100) } : null;
 }
 // The block is over (time is up, its tasks ran out, or Next was pressed): keep its result and offer the next block.
-function sesBlockDone() {
+function sesBlockDone(manual = false) {
   const ses = S.ses;
   if (!ses.on || ses.wait) return;
+  ses.why = ses.over ? 'time' : S.screen === 'train' && S.round && S.round.finished ? 'tasks' : 'next'; // what the sheet says
   ses.wait = true;
   ses.res[ses.block] = blockRes();
   if (S.round) clearTimeout(S.round.tm);
   if (S.screen === 'song') { abandon(); clearTimeout(S.sp.tm); stopListen(); metro(false); if (S.sp) { S.sp.rs = 'idle'; S.sp.T = null; } }
-  if (ses.block >= ses.blocks.length - 1) { sesEnd(true); return; }
+  if (ses.block >= ses.blocks.length - 1 && manual) { sesEnd(true); return; } // Finish pressed
   S.sheet = 'lesnext';
   paintSheet();
+}
+// "+2 min" / "+5 min" / "+5 tasks" on the sheet at the end of a block: the same block goes on where it stopped.
+function sesExtend(arg) {
+  const ses = S.ses;
+  if (!ses.on || !ses.wait) return;
+  const b = ses.blocks[ses.block], now = performance.now();
+  S.sheet = null; ses.wait = false; ses.over = false;
+  ses.bEnd = arg === 'tasks' ? Math.max(ses.bEnd, now + 60000) : now + +arg * 60000;
+  if (S.screen === 'train' && S.round) {
+    const R = S.round, add = arg === 'tasks' ? 5 : +arg * 2;
+    if (R.finished || counted(R) + R.queue.length >= R.total || arg === 'tasks') { // more tasks of the same kind
+      const pool = b.run.fill ? E.reviewPool(ses.n) : [...new Set(R.list)], more = [];
+      for (let i = 0; i < add; i++) more.push((b.run.fill && E.pickItem(pool, data.items, { avoid: more[more.length - 1] || R.avoid })) || pool[i % pool.length]);
+      R.list.push(...more); R.total += add; R.finished = false;
+    }
+    paintSheet();
+    if (R.done || R.show || !R.task) nextTask(); else paintTrain();
+  } else if (S.screen === 'song' && S.sp) { paintSheet(); mountSong(); } // the song goes on from the start of the same bars; Rhythm waits for Start
+  else paintSheet();
+  paintSesTime();
 }
 // Store the lesson (number, blocks, results, passed or not) and show its summary.
 function sesEnd(done) {
@@ -666,12 +754,40 @@ function startRun() {
   P.notes = E.sliceNotes(P.song, P.from, P.to, P.hands);
   P.steps = E.steps(P.notes);
   P.m.startTask({ steps: P.steps.length ? P.steps.map((x) => ({ ids: x.ids, exact: true })) : [{ ids: [], exact: true }] }, [...held.keys()]);
-  Object.assign(P, { st: new Map(), rs: 'idle', T: null, click: null, idx: 0, errs: 0, missed: [], t0: 0, keys: [], down: new Map(), extra: new Set(), wrongT: null, live: false, fbc: P.fbc === 'ok' ? 'ok' : '', fb: P.steps.length ? (P.fbc === 'ok' ? P.fb : '') : 'No ' + SV.HAND_LABEL[P.hands] + ' notes in these bars' });
+  Object.assign(P, { eN: 0, eIdx: -1, st: new Map(), rs: 'idle', T: null, click: null, idx: 0, errs: 0, missed: [], t0: 0, keys: [], down: new Map(), extra: new Set(), wrongT: null, live: false, fbc: P.fbc === 'ok' ? 'ok' : '', fb: P.steps.length ? (P.fbc === 'ok' ? P.fb : '') : 'No ' + SV.HAND_LABEL[P.hands] + ' notes in these bars' });
   dirty = true;
 }
 
 const stepNames = (st) => st.notes.map((n) => E.noteLabel(n.m, S.sp.song.flats)).join(' + ');
 const nm = (m) => E.noteLabel(m, S.sp.song.flats);
+const FINGER = ['', 'thumb', 'index finger', 'middle finger', 'ring finger', 'little finger'];
+// After a wrong key in a song: with hints visible the next note; with hints hidden the note is named after the second
+// mistake on it; in warm-ups it is always named, with the hand and the finger.
+function wrongSongTail(P, st) {
+  if (P.song.warm) {
+    const parts = st.notes.map((n) => nm(n.m) + (st.notes.length > 1 ? ' (' + (n.h === 'L' ? 'left' : 'right') + ' hand)' : ': ' + (n.h === 'L' ? 'left' : 'right') + ' hand' + (n.f ? ', ' + FINGER[n.f] : '')));
+    return '. Now ' + parts.join(' + ') + '.';
+  }
+  if (!cfg.song.hide) return '. Next: ' + stepNames(st);
+  return P.eN >= 2 ? '. Needed: ' + stepNames(st) + '.' : '';
+}
+// Circle progression: what each hand plays in the chord of the current bar.
+function chordText(P, ci) {
+  const s = P.song, b = sbars()[ci], inBar = s.notes.filter((n) => n.t >= b.t - 1e-6 && n.t < b.t + b.len - 1e-6).sort((a, c) => a.t - c.t);
+  const L = inBar.filter((n) => n.h === 'L'), R = inBar.filter((n) => n.h === 'R'), [r, t, f] = s.chordTones[ci];
+  const low = s.level === 2 ? 'left hand plays ' + L.map((n) => nm(n.m)).join(' ') : 'left hand holds ' + nm(L[0].m);
+  const rm = [...new Set(R.map((n) => n.m))];
+  const hi = 'right hand plays ' + rm.map(nm).join(' and ') + ' in turn' + (s.level === 2 ? '' : ', ' + R.length + ' times');
+  return s.chords[ci] + ' = ' + r + ' · ' + t + ' · ' + f + ' — ' + (P.hands === 'L' ? low : P.hands === 'R' ? hi : low + ', ' + hi);
+}
+// First line of a phrase that has not been played yet. A black first key gets its place on the keyboard.
+function startLine(cur) {
+  const n = cur.notes.length === 1 ? cur.notes[0] : null;
+  if (n && !E.isWhite(n.m)) return nm(n.m) + ' is the black key just left of ' + E.SHARP[(n.m + 1) % 12] + '. Play ' + nm(n.m) + ' to start.';
+  return 'Play ' + stepNames(cur) + ' to start. No rush: the next note waits for you.';
+}
+// Hints stay on until the phrase was played clean twice in this mode (a lesson may ask for hidden hints from the start).
+const playedClean = (id, from, to, hands) => { const m = E.modeStat(prog, id, E.rangeKey(from, to), hands); return !!(m && m.clean >= 2); };
 
 function songKey(m, on, t, vel = 64) {
   const P = S.sp;
@@ -695,7 +811,8 @@ function songKey(m, on, t, vel = 64) {
       P.errs++;
       P.missed.push(...st.ids);
       P.wrongT = st.t;
-      P.fb = 'That is ' + nm(m) + (cfg.song.hide ? '' : '. Next: ' + stepNames(st));
+      P.eN = P.eIdx === P.idx ? P.eN + 1 : 1; P.eIdx = P.idx;
+      P.fb = 'That is ' + nm(m) + wrongSongTail(P, st);
       P.fbc = 'bad';
     } else if (r.type === 'step') {
       P.idx = r.index + 1;
@@ -804,6 +921,36 @@ function rhythmKey(m, on, t, vel) {
   P.keys.push([Math.round(t - P.t0), m, vel, null, r.type === 'note' ? r.s.n.t : null, r.type === 'note' ? 1 : 0]);
   if (r.type === 'extra') P.extra.add(m);
 }
+// Result of a Rhythm run in words: per bar, which notes (numbered inside the bar) were early, late, missed or let go too soon.
+function rhythmText(P, sum, stg) {
+  const seen = new Map(), num = new Map();
+  P.T.states.forEach((x, k) => { const key = barAt(x.n.t) + (P.hands === 'B' ? x.n.h : ''); seen.set(key, (seen.get(key) || 0) + 1); num.set(k, seen.get(key)); });
+  const list = (items) => {
+    const ns = items.map((i) => num.get(i.k)).sort((a, b) => a - b), last = ns[ns.length - 1];
+    const run = ns.every((x, i) => !i || x === ns[i - 1] + 1);
+    const nums = ns.length === 1 ? 'note ' + ns[0] : 'notes ' + (run ? (ns.length === 2 ? ns[0] + ' and ' + last : ns[0] + '–' + last) : ns.slice(0, -1).join(', ') + ' and ' + last);
+    const names = [...new Set(items.map((i) => nm(i.m)))];
+    return (P.hands === 'B' ? (items[0].h === 'L' ? 'LH ' : 'RH ') : '') + nums + (names.length <= 3 ? ' (' + names.join(', ') + ')' : '');
+  };
+  const KINDS = [['short', 'let go too early', (n) => (n > 1 ? ' Hold each one until the next.' : ' Hold it until the next one.'), (w) => /short/.test(w)], ['miss', 'missed', () => '', (w) => w === 'miss'], ['early', 'came early', () => '', (w) => /^early/.test(w)], ['late', 'came late', () => '', (w) => /^late/.test(w)]];
+  const by = new Map();
+  for (const i of sum.issues) by.set(i.bar, (by.get(i.bar) || []).concat(i));
+  // one bar to fix: the one with most mistakes (the Loop button takes you there)
+  const [wb, is] = [...by.entries()].sort((x, y) => y[1].length - x[1].length || x[0] - y[0])[0] || [null, []];
+  const total = P.T.states.length, misses = sum.issues.filter((i) => i.what === 'miss').length;
+  const sent = [];
+  for (const [, word, tip, test] of KINDS) {
+    for (const h of P.hands === 'B' ? ['L', 'R'] : [null]) {
+      const g = is.filter((i) => test(i.what) && (h === null || i.h === h));
+      if (g.length) sent.push(list(g) + ' ' + word + '.' + tip(g.length));
+    }
+  }
+  const verdict = sum.issues.length + ' of ' + total + ' notes off' + (sum.extra ? ', ' + sum.extra + (sum.extra === 1 ? ' extra key' : ' extra keys') : '') + '.';
+  const detail = wb === null ? '' : ' Fix bar ' + (wb + 1) + ': ' + sent.map((x, i) => (i && !/^[LR]H /.test(x) ? x[0].toUpperCase() + x.slice(1) : x)).join(' ');
+  // one tip: the line does not wait; Notes first; the beat
+  const tipText = misses + sum.extra >= total / 2 ? ' The line does not wait: press each note when the line reaches it, not before.' : stg === 0 ? ' Learn the notes in Notes mode first: there the next note waits for you.' : !cfg.song.metro ? ' Turn the metronome on to hear the beat.' : '';
+  return { text: verdict + detail + tipText, bar: wb };
+}
 function rhythmEnd(t) {
   const P = S.sp, s = P.song;
   const sum = P.T.summary((n) => barAt(n.t));
@@ -835,15 +982,10 @@ function rhythmEnd(t) {
     return;
   }
   P.rclean = 0;
-  const WORD = { early: 'early', late: 'late', miss: 'missed', short: 'released early', 'early+short': 'early, released early', 'late+short': 'late, released early' };
-  const by = new Map();
-  for (const i of sum.issues) by.set(i.bar, (by.get(i.bar) || []).concat((P.hands === 'B' ? (i.h === 'L' ? 'LH ' : 'RH ') : '') + nm(i.m) + ' ' + WORD[i.what]));
-  const parts = [...by.entries()].slice(0, 2).map(([b, a]) => 'Bar ' + (b + 1) + ': ' + a.slice(0, 2).join(', ') + (a.length > 2 ? ' +' + (a.length - 2) : ''));
-  if (by.size > 2) parts.push('+' + (by.size - 2) + ' more bars');
-  if (sum.extra) parts.push(sum.extra + (sum.extra === 1 ? ' extra key' : ' extra keys'));
-  P.fb = parts.join(' · ');
+  const rt = rhythmText(P, sum, after);
+  P.fb = rt.text;
   P.fbc = sum.extra || sum.issues.some((i) => i.what === 'miss') ? 'bad' : 'warn';
-  P.sumBar = sum.issues.length ? sum.issues[0].bar : null;
+  P.sumBar = rt.bar;
 }
 
 // Runs while the song screen is open: moves the Rhythm line, schedules clicks, and repaints while a note fills.
@@ -888,23 +1030,31 @@ function paintSong() {
     }
   }
   const ph = s.phrases.findIndex((p) => p.from === P.from && p.to === P.to);
-  $('phName').textContent = P.loop ? 'Bar ' + (P.from + 1) + ' · loop' : ph >= 0 ? 'Phrase ' + (ph + 1) + ' · ' + s.phrases[ph].name : 'Bars ' + (P.from + 1) + '–' + P.to;
-  // Circle progression: the screen names the chord to build, not its notes
-  if (s.chords) { const st = smode() === 'notes' ? P.steps[Math.min(P.idx, P.steps.length - 1)] : null; $('phName').textContent = 'Chord: ' + s.chords[Math.min(s.chords.length - 1, st ? barAt(st.t) : P.T && P.rs === 'run' ? barAt(P.T.beatAt(performance.now())) : 0)]; }
+  $('phName').textContent = P.loop ? 'Bar ' + (P.from + 1) + ' · loop' : ph >= 0 ? 'Phrase ' + (ph + 1) + ' · ' + s.phrases[ph].name : P.to - P.from === 1 ? 'Bar ' + (P.from + 1) : 'Bars ' + (P.from + 1) + '–' + P.to;
+  // Circle progression: the screen names the chord and says what each hand plays in it
+  let chordLine = '';
+  if (s.chords) {
+    const st = smode() === 'notes' ? P.steps[Math.min(P.idx, P.steps.length - 1)] : null;
+    const ci = Math.min(s.chords.length - 1, st ? barAt(st.t) : P.T && P.rs === 'run' ? barAt(P.T.beatAt(performance.now())) : 0);
+    const long = /m$/.test(s.chords[ci]) ? ' (' + s.chordTones[ci][0] + ' minor)' : '';
+    $('phName').textContent = 'Chord: ' + s.chords[ci] + (!P.runs ? long : '');
+    chordLine = chordText(P, ci);
+  }
+  { const cl = $('chln'); if (cl.hidden !== !chordLine) cl.hidden = !chordLine; if (cl.textContent !== chordLine) cl.textContent = chordLine; }
   $('phMeta').textContent = 'bars ' + (P.from + 1) + '–' + P.to + ' · ' + SV.HAND_LABEL[P.hands] + ' · ' + Math.round((s.bpm * tempoPct(s)) / 100) + ' bpm';
   // learning ladder of this phrase and hand
   const m = E.modeStat(prog, s.id, E.rangeKey(P.from, P.to), P.hands), full = P.hands === E.finalHands(s);
   const stg = E.stage(m, th(), full), need = c.solid;
-  const lad = [['Notes', m && m.n ? m.n.streak : 0], ['Rhythm', m && m.r ? m.r.streak : 0]].concat(full ? [[E.FAST_TEMPO + ' %, no hints', m && m.r ? m.r.fast : 0], ['Next day', null]] : []);
-  const path = lad.map(([l, n], i) => `<span class="${stg > i ? 'done' : stg === i ? 'cur' : ''}">${l}${stg === i && n !== null ? ' ' + Math.min(n, need) + '/' + need : ''}</span>`).join('') + (stg === 4 ? '<span class="done">Solid</span>' : '');
-  const pe = $('path');
+  const lad = [['Notes', m && m.n ? m.n.streak : 0], ['Rhythm', m && m.r ? m.r.streak : 0]].concat(full ? [[E.FAST_TEMPO + ' % tempo, no hints', m && m.r ? m.r.fast : 0], ['Next day', null]] : []);
+  const path = s.warm ? '' : lad.map(([l, n], i) => `<span class="${stg > i ? 'done' : stg === i ? 'cur' : ''}">${l}${stg === i && n !== null ? ' ' + Math.min(n, need) + '/' + need : ''}</span>`).join('') + (stg === 4 ? '<span class="done">Solid</span>' : '');
+  const pe = $('path'); // warm-ups are not scored: no ladder
   if (pe.dataset.k !== path) { pe.dataset.k = path; pe.innerHTML = path; }
   const f = $('sfb');
   let txt = P.fb, cls = P.fbc;
   if (rh && P.rs !== 'done') {
     cls = P.steps.length ? '' : P.fbc;
-    txt = !P.steps.length ? P.fb : P.rs === 'idle' ? (stg === 3 && m.r.q && Date.now() - m.r.q < E.CONFIRM_GAP ? 'Done for today. One clean run tomorrow makes it solid.' : 'Press Start. One bar of count-in, then play with the line.') : P.rs === 'count' ? 'Count in…' : 'Keep going, the line does not wait.';
-  } else if (!txt) txt = cur && P.idx === 0 && !P.runs ? (c.hide ? 'Hints are hidden. Play from memory.' : 'Play ' + stepNames(cur) + ' to start. No rush: the next note waits for you.') : ' ';
+    txt = !P.steps.length ? P.fb : P.rs === 'idle' ? (stg === 3 && m.r.q && Date.now() - m.r.q < E.CONFIRM_GAP ? 'Done for today. One clean run tomorrow makes it solid.' : stg === 0 ? 'Rhythm does not wait for you. Learn the notes in Notes mode first. Press Start when you are ready: one bar of count-in.' : 'Press Start. One bar of count-in, then play with the line.') : P.rs === 'count' ? 'Count in…' : 'Keep going, the line does not wait.';
+  } else if (!txt) txt = cur && P.idx === 0 && !P.runs ? (c.hide ? 'Hints are off. Tap Show hints if you get stuck.' : startLine(cur)) : ' ';
   f.className = 'fb ' + cls;
   f.textContent = txt;
   $('sst').textContent = P.runs ? 'Runs ' + P.runs : '';
@@ -926,11 +1076,11 @@ function paintSong() {
   nx.hidden = !P.next;
   if (P.next) nx.textContent = 'Next: phrase ' + (P.next.phrase + 1) + ', ' + SV.HAND_LABEL[P.next.hands];
   // keyboard: next keys in hand colours with finger numbers, keys you hold, right and wrong presses
-  const o = {}, labels = {};
+  const o = {}, labels = {}, fingers = {};
   let tgt = [];
   if (P.playT != null) tgt = P.notes.filter((n) => n.t <= P.playT && P.playT < n.t + n.d);
   else if (!c.hide) tgt = rh ? (phT != null && P.rs === 'run' ? P.notes.filter((n) => n.t <= phT + 0.05 && phT < n.t + n.d) : P.rs === 'done' || !P.steps.length ? [] : P.steps[0].notes) : cur ? cur.notes : [];
-  for (const n of tgt) { o[n.m] = n.h === 'R' ? 'rh' : 'lh'; if (n.f) labels[n.m] = String(n.f); }
+  for (const n of tgt) { o[n.m] = n.h === 'R' ? 'rh' : 'lh'; labels[n.m] = E.noteLabel(n.m, s.flats).replace(/\d+$/, ''); if (n.f) fingers[n.m] = String(n.f); }
   held.forEach((_, k) => { if (!o[k]) o[k] = 'held'; });
   if (rh) {
     for (const [n, x] of P.st) if (x.press != null && x.rel == null && held.has(n.m)) o[n.m] = n.h === 'R' ? 'rh2' : 'lh2';
@@ -943,7 +1093,9 @@ function paintSong() {
     }
     for (const [n, x] of P.st) if (x.rel == null && held.has(n.m) && o[n.m] !== 'bad') o[n.m] = n.h === 'R' ? 'rh2' : 'lh2';
   }
-  kb.paint(o, labels);
+  kb.paint(o, labels, fingers);
+  const fl = $('fleg'), showFl = !c.hide && tgt.some((n) => n.f);
+  if (fl.hidden === showFl) fl.hidden = !showFl;
 }
 
 /* playback of the selected bars and hands, at the chosen tempo: on the piano (MIDI out) or in the browser */
@@ -1094,12 +1246,14 @@ document.addEventListener('click', async (e) => {
     case 'start-again': startRound('again', [...new Set(S.round.results.filter((r) => !r.first).map((r) => r.key))]); break;
     case 'ses-start': sesStart(); break;
     case 'ses-resume': if (S.ses.wait) { S.sheet = 'lesnext'; paintSheet(); } else { const R = S.ses.blocks[S.ses.block].run; go(R.type === 'round' && S.round && !S.round.finished ? 'train' : R.type === 'song' && S.sp ? 'song' : 'home'); } break;
-    case 'ses-next': sesBlockDone(); break;
+    case 'ses-next': sesBlockDone(true); break;
+    case 'ses-extend': sesExtend(t.dataset.v); break;
+    case 'ses-finish': sesEnd(true); break;
     case 'ses-cont': sesGo(S.ses.block + 1); break;
     case 'ses-plus': S.ses.bEnd = Math.max(S.ses.bEnd, performance.now()) + 60000; S.ses.over = false; paintSesTime(); break;
     case 'ses-end': sesEnd(false); break;
     case 'preview': preview(t.dataset.id); break;
-    case 'hint': if (S.round.hint < 3 && !S.round.done && !S.round.show) { S.round.hint++; paintTrain(); } break;
+    case 'hint': { const R = S.round; if (R.hs < 3 && !R.done && !R.show) { R.hs++; R.hint = Math.max(R.hint, R.hs); R.fb = ''; R.fbc = ''; paintTrain(); } break; }
     case 'listen': listenTask(); break;
     case 'skip': skip(); break;
     case 'next': nextTask(); break;
@@ -1109,7 +1263,7 @@ document.addEventListener('click', async (e) => {
     case 'clear': held.clear(); qDown.clear(); addLog('Cleared held notes'); paintPlay(); break;
     case 'copylog': toast((await copyText(S.log.slice().reverse().join('\n'))) ? 'Log copied' : 'Copy failed'); break;
     case 'sheet': S.sheet = v || null; paintSheet(); break;
-    case 'song-open': if (t.dataset.warm) { const w = allSongs().find((x) => x.id === t.dataset.id); openSong(w.id, 0, t.dataset.hands, { from: 0, to: E.bars(w).length, mode: 'notes', hide: !!w.hide, metro: true }); } else openSong(t.dataset.id, +t.dataset.ph || 0, t.dataset.hands); break;
+    case 'song-open': if (t.dataset.warm) { const w = allSongs().find((x) => x.id === t.dataset.id); openSong(w.id, 0, t.dataset.hands, { from: 0, to: E.bars(w).length, mode: 'notes', hide: !!w.hide && playedClean(w.id, 0, E.bars(w).length, t.dataset.hands), metro: true }); } else openSong(t.dataset.id, +t.dataset.ph || 0, t.dataset.hands); break;
     case 'song-ph': { const p = S.sp.song.phrases[+v]; setRange(p.from, p.to); break; }
     case 'song-mode': if (smode() !== v) { cfg.song.mode = v; saveCfg(); S.sp.fb = ''; S.sp.fbc = ''; show('song'); } break;
     case 'song-start': if (running(S.sp)) { S.sp.fb = ''; S.sp.fbc = ''; startRun(); } else rhythmStart(); paintSong(); break;
@@ -1243,7 +1397,7 @@ window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); inst
 window.addEventListener('appinstalled', () => { installEv = null; toast('Installed'); if (S.screen === 'settings') show('settings'); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && swReg) swReg.update().catch(() => {}); });
 
-window.__piano = { state: () => S, note, held, prog: () => prog, data: () => data, cfg: () => cfg };
+window.__piano = { state: () => S, note, held, prog: () => prog, data: () => data, cfg: () => cfg, E, startRound, nextTask, show, go, openSong, sesStart, sesGo, sesBlockDone, skip, listenTask, paintTrain, paintSong, fitKb, setRange, rhythmStart, allSongs, kb: () => kb }; // handles for the e2e checks
 show(location.hash.replace('#/', '') || 'home');
 midi.autoConnect();
 initSW().then(() => checkUpdate(false));

@@ -87,12 +87,15 @@ textarea.code{height:110px;resize:none;color:var(--ink)}
 .kb .ok{fill:var(--pos)!important;stroke:var(--pos)}
 .kb .bad{fill:var(--neg)!important;stroke:var(--neg)}
 .kb .tgt{fill:var(--accfill)!important;stroke:var(--accfill)}
-.kb .root{fill:var(--accsoft)!important;stroke:var(--acc);stroke-width:2}
-.kb .need{fill:var(--accsoft)!important;stroke:var(--acc);stroke-dasharray:4 3}
-.kb .grp{fill:var(--accfill)!important}
+.kb .root{fill:#fbefe2!important;stroke:var(--acc);stroke-width:3}
+.kb .grp{stroke:var(--acc);stroke-width:2.5}
+.kb .cnt{fill:#f6e9da!important;stroke:var(--acc);stroke-dasharray:4 3}
+.kb .bk.cnt{fill:var(--bk)!important}
 .kb .held{fill:var(--accfill)!important}
 .kb text{font:500 9px 'Inter Tight',sans-serif;text-anchor:middle;fill:var(--keyink);pointer-events:none}
 .kb text.d{fill:#fff}
+.kb .fc{fill:#17181c;stroke:#f1f1f2;stroke-width:1;pointer-events:none}
+.kb text.fn{font:700 7.5px 'Inter Tight',sans-serif;fill:#f1f1f2}
 /* song keys: next keys in hand colours, pressed right keys solid */
 .kb .rh{fill:var(--rh)!important;stroke:var(--rh);fill-opacity:.55}
 .kb .lh{fill:var(--lh)!important;stroke:var(--lh);fill-opacity:.55}
@@ -175,7 +178,7 @@ textarea.code{height:110px;resize:none;color:var(--ink)}
 .prompt .big{font-size:clamp(44px,13vw,92px);font-weight:600;letter-spacing:-.03em;line-height:1.05;font-variant-numeric:tabular-nums}
 .prompt .s{color:var(--mut);font-size:14px;min-height:20px}
 .prompt .fb{min-height:22px;font-weight:500;font-size:14px;margin-top:4px}
-.fb.ok{color:var(--pos)}.fb.bad{color:var(--neg)}.fb.warn{color:var(--warn)}
+.fb.ok{color:var(--pos)}.fb.bad{color:var(--neg)}.fb.warn{color:var(--warn)}.fb.hint{color:var(--acc)}
 .prompt .big.sm{font-size:clamp(24px,5.5vw,46px)}
 .pchips{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin:6px 0 2px}
 .pchips:empty{display:none}
@@ -234,3 +237,6 @@ textarea.code{height:110px;resize:none;color:var(--ink)}
 .wrow b{font-weight:500}
 .sumrow{padding:10px 0;border-bottom:1px solid var(--line)}
 .sumrow small{display:block;color:var(--dim);font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;margin-bottom:2px}
+
+.chln{margin:2px 0 10px;color:var(--ink);font-size:15px}
+.fleg{margin:-4px 2px 8px}

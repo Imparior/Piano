@@ -116,7 +116,7 @@ const shareOf = (a, fn) => (a.length ? a.filter(fn).length / a.length : 0);
 
 // Candidates, best first. Looks at the last `days` days of the attempt log and the song run log.
 // Each: { id, key, score, title, text, why, run }. `key` names the exact target so history can follow one weak spot.
-export function weakSpots({ items = {}, log = [], prog = { log: [] }, songs = [], hist = [], now = Date.now(), days = 3, blackNames = 'both' } = {}) {
+export function weakSpots({ items = {}, log = [], prog = { log: [] }, songs = [], hist = [], now = Date.now(), days = 3, blackNames = 'both', n = 99 } = {}) {
   const since = now - days * DAY, out = [];
   const recent = log.filter((a) => a.t >= since && !a.skip);
 
@@ -175,7 +175,8 @@ export function weakSpots({ items = {}, log = [], prog = { log: [] }, songs = []
   // fallback: the weakest items overall
   const weak = weakest(items, 6, now);
   if (weak.length >= 3) out.push({ id: 'items', key: 'items', score: 0.2, title: 'Weakest items', text: weak.slice(0, 3).map((k) => itemLabel(k, blackNames)).join(', ') + (weak.length > 3 ? ' and more' : ''), why: 'These have the most mistakes or are the slowest.', run: { type: 'round', keys: [...weak, ...weak].slice(0, 10) } });
-  if (!out.length) out.push({ id: 'together', key: 'together:' + C, score: 0.1, title: 'Chord together: C major', text: 'Press all the keys of the chord at the same moment', why: 'No statistics yet. Pressing a chord in one move is the first habit to build.', run: { type: 'round', keys: rep(C, 10), together: true } });
+  if (!out.length && n < 2) out.push({ id: 'notes', key: 'notes:cg', score: 0.1, title: 'Find the notes C to G · no weak spots yet', text: 'The five notes under your hand, mixed', why: 'No statistics yet. The C chord comes in lesson 2; until then the five notes of the hand position are the thing to know by heart.', run: { type: 'round', keys: ['note:0', 'note:4', 'note:2', 'note:7', 'note:5', 'note:0', 'note:7', 'note:2', 'note:5', 'note:4'] } });
+  else if (!out.length) out.push({ id: 'together', key: 'together:' + C, score: 0.1, title: 'Chord together: C major', text: 'Press all the keys of the chord at the same moment', why: 'No statistics yet. Pressing a chord in one move is the first habit to build.', run: { type: 'round', keys: rep(C, 10), together: true } });
 
   // History: a weak spot that reached 85 % in two lessons in a row is closed for now; the same one is not
   // given more than three lessons in a row.
@@ -192,13 +193,26 @@ export function weakSpots({ items = {}, log = [], prog = { log: [] }, songs = []
 
 /* ---------- the lesson plan ---------- */
 const HL = { R: 'right hand', L: 'left hand', B: 'both hands' };
+const reviewWhat = (n) => ([...taughtKeys(n)].some((k) => !k.startsWith('note:')) ? 'notes and chords you have learned' : 'notes you have learned');
 const rangeText = (s, from, to) => (from === 0 && to >= bars(s).length ? 'all' : 'bars ' + (from + 1) + '–' + to);
 
-// Review list: what the previous lesson taught first, then the items that are due, at most three single notes.
+// What a lesson may ask in Review: the five notes C D E F G (lesson 1 sits the hand on them) and every task a lesson
+// before it taught (chords, progressions, staff). Intervals are not taught by any lesson, so they never appear.
+export const REVIEW_NOTES = ['note:0', 'note:2', 'note:4', 'note:5', 'note:7'];
+export function taughtKeys(n) {
+  const set = new Set(REVIEW_NOTES);
+  for (const l of LESSONS) if (l.n < n && l.nw && l.nw.keys) l.nw.keys.forEach((k) => set.add(k));
+  return set;
+}
+// Pool for filling a Review block: the notes first, then what was taught, in teaching order.
+export const reviewPool = (n) => [...taughtKeys(n)];
+
+// Review list: what the previous lesson taught first, then the items that are due and already taught, at most three single notes.
 export function reviewKeys({ items = {}, lesson, now = Date.now(), count = 9 } = {}) {
   const prev = LESSONS[lesson.n - 2];
   const first = prev && prev.nw && prev.nw.keys ? [...new Set(prev.nw.keys)] : [];
-  const due = Object.entries(items).filter(([, s]) => s.n > 0 && (now - s.last) / DAY >= DUE_DAYS[s.box]).sort((a, b) => weight(b[1], now) - weight(a[1], now)).map(([k]) => k);
+  const ok = taughtKeys(lesson.n);
+  const due = Object.entries(items).filter(([k, s]) => ok.has(k) && s.n > 0 && (now - s.last) / DAY >= DUE_DAYS[s.box]).sort((a, b) => weight(b[1], now) - weight(a[1], now)).map(([k]) => k);
   const out = [];
   let notes = 0;
   for (const k of [...first, ...due]) {
@@ -236,12 +250,12 @@ export function planLesson({ n, minutes = 20, extra = false, items = {}, log = [
   const w = pick === 'circle' ? circleNext(songs, prog, th) : songs.find((x) => x.id === 'wu-' + pick);
   if (w && min[0]) {
     const hands = pick === lesson.warm && pick !== 'circle' ? lesson.warmHands : w.hands || 'R';
-    out.push({ id: 'warm', title: 'Warm-up', text: `${w.title} · ${HL[hands]} · with the metronome`, min: min[0], run: { type: 'song', song: w.id, from: 0, to: bars(w).length, hands, mode: 'notes', hide: !!w.hide, metro: true } });
+    out.push({ id: 'warm', title: 'Warm-up', text: `${w.title} · ${HL[hands]}${pick === 'four' && hands === 'L' ? ': bass notes C G A F' : ''} · with the metronome`, min: min[0], run: { type: 'song', song: w.id, from: 0, to: bars(w).length, hands, mode: 'notes', hide: !!w.hide, metro: true } });
   }
 
   if (min[1]) {
     const keys = reviewKeys({ items, lesson, now });
-    out.push({ id: 'review', title: 'Review', text: (keys.length >= 6 ? keys.length + ' tasks due' : 'Mixed tasks') + ': notes, intervals, chords', min: min[1], run: { type: 'round', keys, fill: 9 } });
+    out.push({ id: 'review', title: 'Review', text: 'Review: ' + reviewWhat(lesson.n) + (keys.length >= 6 ? ' · ' + keys.length + ' tasks due' : ''), min: min[1], run: { type: 'round', keys, fill: 9 } });
   }
 
   if (withNew) {
@@ -249,7 +263,7 @@ export function planLesson({ n, minutes = 20, extra = false, items = {}, log = [
     else { const r = songRun(lesson.nw, songs, prog, th); if (r) out.push({ id: 'new', title: 'New', text: lesson.title, min: min[2], run: r.run }); }
   }
 
-  const spots = weakSpots({ items, log, prog, songs: songs.filter((s) => !s.warm && !s.drill), hist, now, blackNames });
+  const spots = weakSpots({ items, log, prog, songs: songs.filter((s) => !s.warm && !s.drill), hist, now, blackNames, n: lesson.n });
   const weakBlock = (c) => ({ id: 'weak', title: 'Weak spot', text: c.title, why: c.why, key: c.key, last: c.last, min: min[3], run: c.run });
   if (min[3]) out.push(weakBlock(spots[0]));
 
@@ -259,7 +273,7 @@ export function planLesson({ n, minutes = 20, extra = false, items = {}, log = [
   if (minutes === 30) {
     // a second weak spot, or more mixed review when the statistics name only one; then the song once more
     if (spots[1]) out.push(weakBlock(spots[1]));
-    else out.push({ id: 'review', title: 'Review', text: 'More mixed tasks: notes, intervals, chords', min: min[3], run: { type: 'round', keys: [], fill: 9 } });
+    else out.push({ id: 'review', title: 'Review', text: 'More review: ' + reviewWhat(lesson.n), min: min[3], run: { type: 'round', keys: [], fill: 9 } });
     if (sg) out.push({ ...songBlock(), text: songBlock().text + ' · once more' });
   }
 
@@ -295,6 +309,14 @@ const resText = (b) => {
   if (r.together !== undefined) return `${r.together} of ${r.n} together`;
   return r.n ? `${r.ok} of ${r.n} first try` : 'Not played';
 };
+// One line about a finished block for the sheet between blocks: "Five-finger walk · 4 runs, 3 clean".
+export function blockLine(b, r) {
+  const head = (b.text || b.title).split(' · ')[0];
+  if (!r) return head;
+  if (r.runs !== undefined) return head + ' · ' + r.runs + (r.runs === 1 ? ' run' : ' runs') + ', ' + r.clean + ' clean';
+  if (r.together !== undefined) return head + ' · ' + r.together + ' of ' + r.n + ' together';
+  return head + ' · ' + r.ok + ' of ' + r.n + ' first try';
+}
 // Three lines for the end of a lesson. rec = the stored lesson record, hist = records before it.
 export function lessonSummary(rec, hist = []) {
   const blocks = rec.blocks.map((b) => ({ ...b, line: resText(b) }));
