@@ -726,7 +726,9 @@ document.addEventListener('click', async (e) => {
     case 'copyjson': toast((await copyText(E.toBackup(data))) ? 'Copied ' + Object.keys(data.items).length + ' items' : 'Copy failed'); break;
     case 'merge': merge(); break;
     case 'undo-merge': if (S.undo) { data = S.undo; S.undo = null; saveData(); S.sheet = null; toast('Undone: merge'); show(S.screen); } break;
-    case 'reload': location.reload(); break;
+    case 'reload': applyUpdate(); break;
+    case 'check-update': checkUpdate(true); break;
+    case 'install': installApp(); break;
   }
 });
 document.addEventListener('change', (e) => {
@@ -781,15 +783,62 @@ function merge() {
 }
 
 /* ---------- boot ---------- */
-async function checkVersion() {
+let swReg = null;
+let installEv = null;
+const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const installInfo = () => ({ standalone: standalone(), ios: isIOS(), canInstall: !!installEv, checking: S.checking });
+S.install = installInfo;
+
+function watchWaiting(reg) {
+  const flag = () => { if (reg.waiting && navigator.serviceWorker.controller) { S.newVersion = true; show(S.screen); } };
+  flag();
+  reg.addEventListener('updatefound', () => {
+    const w = reg.installing;
+    if (w) w.addEventListener('statechange', () => { if (w.state === 'installed') flag(); });
+  });
+}
+async function initSW() {
+  if (!('serviceWorker' in navigator)) return;
+  let reloading = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (!reloading) { reloading = true; location.reload(); } });
+  try { swReg = await navigator.serviceWorker.register('sw.js'); watchWaiting(swReg); } catch (_) { /* http or blocked */ }
+}
+async function remoteVersion() {
   try {
     const r = await fetch('VERSION', { cache: 'no-store' });
     const v = (await r.text()).trim();
-    if (r.ok && /^\d+\.\d+\.\d+$/.test(v) && v !== V.APP_VERSION) { S.newVersion = true; show(S.screen); }
-  } catch (_) { /* offline */ }
+    return r.ok && /^\d+\.\d+\.\d+$/.test(v) ? v : null;
+  } catch (_) { return null; }
 }
+async function applyUpdate() {
+  if (swReg && swReg.waiting) { swReg.waiting.postMessage('SKIP_WAITING'); setTimeout(() => location.reload(), 3000); return; }
+  if (swReg) { try { await swReg.update(); } catch (_) { /* offline */ } if (swReg.waiting) return applyUpdate(); }
+  location.reload();
+}
+async function checkUpdate(manual) {
+  if (manual) { S.checking = true; show(S.screen); }
+  let v = null;
+  try { if (swReg) await swReg.update(); } catch (_) { /* offline */ }
+  v = await remoteVersion();
+  S.checking = false;
+  const waiting = !!(swReg && (swReg.waiting || swReg.installing));
+  if ((v && v !== V.APP_VERSION) || waiting) { S.newVersion = true; if (manual) toast(waiting && swReg.waiting ? 'New version ready' : 'New version found, downloading'); }
+  else if (manual) toast(v ? 'Up to date · ' + V.APP_VERSION : 'Could not check, offline?');
+  show(S.screen);
+}
+async function installApp() {
+  if (!installEv) return;
+  installEv.prompt();
+  await installEv.userChoice.catch(() => {});
+  installEv = null;
+  show(S.screen);
+}
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEv = e; if (S.screen === 'settings') show('settings'); });
+window.addEventListener('appinstalled', () => { installEv = null; toast('Installed'); if (S.screen === 'settings') show('settings'); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && swReg) swReg.update().catch(() => {}); });
 
 window.__piano = { state: () => S, note, held, prog: () => prog };
 show(location.hash.replace('#/', '') || 'home');
 midi.autoConnect();
-checkVersion();
+initSW().then(() => checkUpdate(false));

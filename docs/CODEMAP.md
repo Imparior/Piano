@@ -20,3 +20,4 @@
 | Song practice flow, Listen, metronome, import | `js/app.js` (section "songs") | `e2e/song.mjs` |
 
 Rules of thumb: engine has no DOM and no clock; the UI imports only `js/engine/index.js`; the keyboard SVG is built once per screen and only repainted, so a touch is never interrupted by a re-render.
+| Install as app, offline cache, update banner and Check for updates | `sw.js`, `manifest.webmanifest`, `icons/`, `js/app.js` (initSW, checkUpdate), `js/views.js` (installRow) | `test/pwa.test.js`, `e2e/pwa.mjs` |

@@ -22,6 +22,6 @@ Personal piano trainer: find a note, find an interval, play a chord, learn songs
     node e2e/round.mjs               # full rounds in headless Chromium with a fake MIDI piano (needs playwright)
     node e2e/song.mjs                # song mode at Fold landscape size: steps, hands, ranges, Listen, import
 
-Version is in `VERSION` and `js/views.js` (`APP_VERSION`); bump both, the page shows "New version · tap to update" when they differ.
+Version lives in three places: `VERSION`, `js/views.js` (`APP_VERSION`) and `sw.js` (`VERSION`); bump all three (`npm test` checks they match). A new service worker installs in the background and the page shows "New version · tap to update"; Settings has Install app and Check for updates. PWA scope is relative, so it works under `/Piano/`.
 
 See `docs/CODEMAP.md` for where things live.
