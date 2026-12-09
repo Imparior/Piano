@@ -242,7 +242,7 @@ function nextTask() {
   const R = S.round;
   clearTimeout(R.tm);
   if (R.results.length >= R.total) return finishRound();
-  const key = E.pickItem(R.pool, data.items, { avoid: R.avoid, unlock: R.kind !== 'weak' });
+  const key = E.pickItem(R.pool, data.items, { avoid: R.avoid, unlock: R.kind !== 'weak', open: R.pool[0] && R.pool[0].startsWith('pitch:') ? 5 : undefined });
   R.avoid = key;
   R.task = E.makeTask(key, cfg);
   R.m.startTask(R.task, [...held.keys()]);

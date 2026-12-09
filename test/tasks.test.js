@@ -136,6 +136,12 @@ _t('exact octave: pool starts at middle C and stays inside the span', () => {
   _assert.equal(new Set(pool).size, pool.length);
 });
 
+_t('exact octave: the first items already spread over several octaves of the chosen range', () => {
+  const pool = _pool('note', { notes: { keys: 'White', octave: 'Exact', span: 'full' } });
+  _assert.deepEqual(pool.slice(0, 10).map((k) => _label(k)), ['C4', 'F4', 'C3', 'E4', 'F3', 'C5', 'B4', 'E3', 'F5', 'C2']);
+  _assert.equal(new Set(pool.slice(0, 10).map((k) => _label(k).slice(-1))).size, 4);
+});
+
 _t('exact octave: full span covers A0..C8 with all keys', () => {
     const pool = _pool('note', { notes: { keys: 'All', octave: 'Exact', span: 'full' } });
     _assert.equal(pool.length, 88);

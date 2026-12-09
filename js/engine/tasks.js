@@ -51,9 +51,12 @@ export function poolFor(kind, opts) {
       const ok = (m) => k === 'All' || (k === 'White') === isWhite(m);
       const ms = [];
       for (let m = lo; m <= hi; m++) if (ok(m)) ms.push(m);
-      // Start around middle C and move outwards: C4 octave, then C3 and C5, ...
-      const rank = (m) => [Math.abs(octaveOf(m) - 4), octaveOf(m), order.indexOf(pcOf(m))];
-      ms.sort((a, b) => { const x = rank(a), y = rank(b); return x[0] - y[0] || x[1] - y[1] || x[2] - y[2]; });
+      // Spread over the chosen range from the start: octaves near middle C first, note letters in teaching order,
+      // taken diagonally (C4; C3, F4; C5, F3, E4; C2, F5, E3, B4; ...). A plain octave-by-octave order kept a whole
+      // round inside octave 4 even with "All 88" chosen.
+      const octs = [...new Set(ms.map(octaveOf))].sort((a, b) => Math.abs(a - 4) - Math.abs(b - 4) || a - b);
+      const rank = (m) => { const o = octs.indexOf(octaveOf(m)), p = order.indexOf(pcOf(m)); return [o + p, o]; };
+      ms.sort((a, b) => { const x = rank(a), y = rank(b); return x[0] - y[0] || x[1] - y[1]; });
       return ms.map((m) => 'pitch:' + m);
     }
     const pcs = k === 'White' ? WHITE_ORDER : k === 'Black' ? BLACK_ORDER : [...WHITE_ORDER, ...BLACK_ORDER];

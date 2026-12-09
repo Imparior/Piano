@@ -102,9 +102,10 @@ export function median(a) {
 }
 
 // Weighted random pick. opts.avoid = last key (not repeated if anything else is available);
-// opts.unlock = false serves the whole pool (quick check, weak points).
-export function pickItem(pool, items, { now = Date.now(), rnd = Math.random, avoid = null, unlock = true } = {}) {
-  const act = unlock ? activePool(pool, items) : pool;
+// opts.unlock = false serves the whole pool (quick check, weak points); opts.open = how many unsettled items are
+// in rotation (exact-octave practice uses 5: the letter is known, only the octave is new).
+export function pickItem(pool, items, { now = Date.now(), rnd = Math.random, avoid = null, unlock = true, open = MAX_OPEN } = {}) {
+  const act = unlock ? activePool(pool, items, open) : pool;
   const cands = act.length > 1 ? act.filter((k) => k !== avoid) : act;
   if (!cands.length) return null;
   const ref = median(cands.map((k) => items[k]?.avg).filter((x) => x > 0)) || 2000;
