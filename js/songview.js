@@ -142,7 +142,8 @@ export function vSong(S, cfg, chip) {
     <div class="seg" id="phSeg">${ph}<button aria-pressed="${P.from === 0 && P.to === bs.length}" data-act="song-all">All</button></div>
     <label class="bars meta">Bars <select data-act="song-from" aria-label="From bar">${opts(P.from, 0)}</select>–<select data-act="song-to" aria-label="To bar">${bs.map((b) => `<option value="${b.i + 1}" ${b.i + 1 === P.to ? 'selected' : ''} ${b.i + 1 <= P.from ? 'disabled' : ''}>${b.i + 1}</option>`).join('')}</select></label>
    </div>
-   <div class="blk tlw"><div class="tlh"><b id="phName"></b><span class="meta" id="phMeta"></span><span class="sp"></span><span class="path" id="path"></span></div><div class="tlbox" id="tl"></div></div>
+   <div class="blk tlw"><div class="tlh"><b id="phName"></b><span class="meta" id="phMeta"></span><span class="sp"></span><span class="path" id="path"></span></div><div class="chln" id="chln" hidden></div><div class="tlbox" id="tl"></div></div>
+   <div class="meta fleg" id="fleg" hidden>Fingers: 1 thumb · 2 index · 3 middle · 4 ring · 5 little. Same numbers in both hands.</div>
    <div class="srow">
     <div class="seg">${HANDS.map(([v, l]) => `<button aria-pressed="${P.hands === v}" data-act="song-hands" data-v="${v}" class="h${v}">${l}</button>`).join('')}</div>
     <div class="seg" id="modeSeg">${[['notes', 'Notes'], ['rhythm', 'Rhythm']].map(([v, l]) => `<button aria-pressed="${rh === (v === 'rhythm')}" data-act="song-mode" data-v="${v}" title="${v === 'notes' ? 'The next note waits for you; only the keys are checked' : 'Count-in and a moving line; timing and note length are checked'}">${l}</button>`).join('')}</div>

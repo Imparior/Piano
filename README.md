@@ -20,6 +20,7 @@ Personal piano trainer: find a note, find an interval, play a chord, learn songs
     python3 -m http.server 8123      # any static server; ES modules need http, not file://
     npm test                         # engine unit tests (node --test)
     node e2e/round.mjs               # full rounds in headless Chromium with a fake MIDI piano (needs playwright)
+    node e2e/hints.mjs               # every hint, error text and sheet message of 0.7.0
     node e2e/song.mjs                # song mode at Fold landscape size: steps, hands, ranges, Listen, import
 
 Version lives in three places: `VERSION`, `js/views.js` (`APP_VERSION`) and `sw.js` (`VERSION`); bump all three (`npm test` checks they match). A new service worker installs in the background and the page shows "New version · tap to update"; Settings has Install app and Check for updates. PWA scope is relative, so it works under `/Piano/`.

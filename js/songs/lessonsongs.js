@@ -131,6 +131,6 @@ function circleSong(k, level) {
   notes.push({ m: b, t: 16, d: 4, h: 'L', f: 5 }, { m: b + 12 + last.third, t: 16, d: 4, h: 'R', f: 1 }, { m: b + 19, t: 16, d: 4, h: 'R', f: 3 });
   const s = makeSong({ id: `wu-circle${level === 2 ? '2' : ''}-${k}`, title: 'Circle: ' + ch.map((c) => c.name).join(' – ') + (level === 2 ? ' · rolling bass' : ''), composer: 'Warm-up', source: 'Written for this app', keyName: last.name + ' major', flats, bpm: 100, sig: [4, 4] });
   s.notes = notes.sort((x, y) => x.t - y.t || x.m - y.m);
-  return whole(s, { warm: true, circle: k, level, hide: true, hands: 'B', chords: ch.map((c) => c.name), what: 'Left hand holds the root, right hand rocks between the other two notes. Build each chord yourself from its name' });
+  return whole(s, { warm: true, circle: k, level, hide: true, hands: 'B', chords: ch.map((c) => c.name), chordTones: ch.map((c) => [nm(c.pc), nm(c.pc + c.third), nm(c.pc + 7)]), what: 'Left hand holds the root, right hand rocks between the other two notes. Build each chord yourself from its name' });
 }
 export const CIRCLE = [1, 2].flatMap((lv) => CIRCLE_ROOTS.map((_, k) => circleSong(k, lv)));

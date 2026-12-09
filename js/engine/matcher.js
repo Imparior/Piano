@@ -7,6 +7,9 @@
 //   bass    optional pitch class that must be the lowest key (chord inversions)
 //   keep    keys still held from the previous step that belong to this step count as pressed (common tones of a
 //           chord progression stay down; an interval is finished by adding the second note to the held first one)
+//   derive  optional function(prevMidis) -> fields merged into the step when it begins. prevMidis = [the key that
+//           finished the previous step]. An interval accepts its first note in any octave and derives the second
+//           note from the key that was pressed. The task's steps[i] is replaced by the resolved step.
 //
 // Rules:
 //  - Keys already held when a step starts ("ghost" keys) are ignored until released. This covers keys still held
@@ -35,6 +38,7 @@ export function createMatcher({ windowMs = 250 } = {}) {
   let errs = 0;
   let done = false;
   let bassErr = false;
+  let lastGood = null;
   let trace = [];
   const MAX_TRACE = 64;
   const note = (t, m, v, r) => {
@@ -44,9 +48,10 @@ export function createMatcher({ windowMs = 250 } = {}) {
 
   const idOf = (m) => (step.exact ? m : pcOf(m));
 
-  function begin(i, heldNow) {
+  function begin(i, heldNow, prev = []) {
     si = i;
-    const s = steps[i];
+    let s = steps[i];
+    if (s.derive) s = steps[i] = { ...s, ...s.derive(prev), derive: undefined };
     step = { ids: s.ids, exact: !!s.exact, neutral: s.neutral || [], bass: s.bass ?? null };
     ghost = new Set(heldNow);
     held = new Map();
@@ -74,7 +79,7 @@ export function createMatcher({ windowMs = 250 } = {}) {
     }
     if (si < steps.length - 1) {
       const index = si;
-      begin(si + 1, [...ghost, ...held.keys()]);
+      begin(si + 1, [...ghost, ...held.keys()], lastGood === null ? [] : [lastGood]);
       // with keep, the next step can already be complete (both notes of an interval are down)
       return (steps[si].keep && check(now)) || { type: 'step', index, errs };
     }
@@ -96,6 +101,7 @@ export function createMatcher({ windowMs = 250 } = {}) {
       return { type: 'wrong', reason: 'note', midi: m, id, errs };
     }
     held.set(m, 'good');
+    lastGood = m;
     recent = recent.filter((r) => t - r.t <= windowMs);
     recent.push({ id, midi: m, t });
     return check(t) || { type: 'ok', midi: m, errs };
@@ -114,6 +120,7 @@ export function createMatcher({ windowMs = 250 } = {}) {
     startTask(task, heldNow = [], windowOverride) {
       if (windowOverride) windowMs = windowOverride;
       steps = task.steps;
+      lastGood = null;
       errs = 0;
       trace = [];
       done = false;

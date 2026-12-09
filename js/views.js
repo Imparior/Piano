@@ -1,7 +1,7 @@
 // HTML for every screen. Pure string builders: take state in, return markup. No DOM access, no side effects.
 import * as E from './engine/index.js';
 
-export const APP_VERSION = '0.6.0';
+export const APP_VERSION = '0.7.0';
 export const KIND_LABEL = { note: 'Notes', interval: 'Intervals', chord: 'Chords', weak: 'Weak points', mix: 'Mixed drills', again: 'Repeat of missed' };
 const I = {
   home: '<path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>',
@@ -35,14 +35,20 @@ const topChip = (t, m, left) => top(t, left, chip(m));
 const back = (to = 'home') => `<button class="btn sq" data-go="${to}" aria-label="Back">‹</button>`;
 
 // Lesson strip: shown above the training and song screens while a lesson runs. The clock is the current block's.
-export function sesStrip(ses) {
+const HAND_NAME = { R: 'right hand', L: 'left hand', B: 'both hands' };
+export function sesStrip(ses, hands) {
   const last = ses.block === ses.blocks.length - 1, b = ses.blocks[ses.block];
-  return `<div class="ses"><span class="tag2">${ses.plan.extra ? 'Extra lesson' : 'Lesson ' + ses.n}</span><div class="path">${ses.blocks.map((x, i) => `<span class="${i < ses.block ? 'done' : i === ses.block ? 'cur' : ''}">${x.title}</span>`).join('')}</div><span class="meta sest">${esc(b.text)}${b.why ? ' · ' + esc(b.why) : ''}</span><span class="sp"></span><span class="meta num" id="sesT"></span><button class="btn" data-act="ses-plus">+1 min</button><button class="btn pri" data-act="ses-next">${last ? 'Finish' : 'Next block'}</button><button class="btn" data-act="ses-end">End</button></div>`;
+  // the hand switched on the song screen is the one the strip names; the plan stays in brackets
+  let text = b.text;
+  if (hands && b.run && b.run.type === 'song' && b.run.hands !== hands && text.includes(HAND_NAME[b.run.hands])) text = text.replace(HAND_NAME[b.run.hands], HAND_NAME[hands] + ' (lesson: ' + HAND_NAME[b.run.hands].split(' ')[0] + ')');
+  return `<div class="ses"><span class="tag2">${ses.plan.extra ? 'Extra lesson' : 'Lesson ' + ses.n}</span><div class="path">${ses.blocks.map((x, i) => `<span class="${i < ses.block ? 'done' : i === ses.block ? 'cur' : ''}">${x.title}</span>`).join('')}</div><span class="meta sest">${esc(text)}${b.why ? ' · ' + esc(b.why) : ''}</span><span class="sp"></span><span class="meta num" id="sesT"></span><button class="btn" data-act="ses-plus">+1 min</button><button class="btn pri" data-act="ses-next">${last ? 'Finish' : 'Next block'}</button><button class="btn" data-act="ses-end">End</button></div>`;
 }
-// Between two blocks: what is done, what comes next.
+// Between two blocks: what is done, whether to go on with the same block, what comes next.
 export function vLesNext(ses) {
-  const b = ses.blocks[ses.block], nx = ses.blocks[ses.block + 1];
-  return `<p class="cap" style="margin:0">${esc(b.title)} done</p><div class="h2">Next: ${esc(nx.title)} · ${nx.min} min</div><p class="meta" style="margin:0">${esc(nx.text)}${nx.why ? '<br>' + esc(nx.why) : ''}</p><div class="btns eq"><button class="btn" data-act="ses-end">End lesson</button><button class="btn pri lg" data-act="ses-cont">Continue</button></div>`;
+  const b = ses.blocks[ses.block], nx = ses.blocks[ses.block + 1], r = ses.res[ses.block];
+  const more = ses.why === 'tasks' ? '<button class="btn" data-act="ses-extend" data-v="tasks">+5 tasks</button>' : '<button class="btn" data-act="ses-extend" data-v="2">+2 min</button><button class="btn" data-act="ses-extend" data-v="5">+5 min</button>';
+  const cap = ses.why === 'time' ? 'Time is up · ' + b.title : b.title + ' done';
+  return `<p class="cap" style="margin:0">${esc(cap)}</p><div class="h2">${esc(E.blockLine(b, r))}</div><p class="meta" style="margin:0">Want more? ${ses.why === 'tasks' ? 'Add tasks and keep going.' : 'Add time and keep playing where you are.'}${nx ? ' Next: ' + esc(nx.title) + ' · ' + nx.min + ' min' : ''}${nx && nx.why ? '<br>' + esc(nx.why) : ''}</p><div class="btns eq">${more}</div><div class="btns eq"><button class="btn" data-act="ses-end">End lesson</button>${nx ? `<button class="btn pri lg" data-act="ses-cont">Next: ${esc(nx.title)}</button>` : '<button class="btn pri lg" data-act="ses-finish">Finish lesson</button>'}</div>`;
 }
 
 export function shell(screen, body, banner, strip) {

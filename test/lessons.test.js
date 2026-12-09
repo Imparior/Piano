@@ -143,7 +143,32 @@ test('review: what the last lesson taught first, at most three single notes, kin
   const keys = E.reviewKeys({ items, lesson: E.LESSONS[4], now });
   assert.equal(keys[0], 'chord:major:G', 'lesson 4 taught G');
   assert.equal(keys.filter((k) => k.startsWith('note:')).length, 3);
-  assert.ok(keys.includes('int:+2') && keys.includes('int:+4'));
+  assert.ok(keys.includes('chord:major:C'));
+  assert.ok(!keys.some((k) => k.startsWith('int:')), 'no lesson teaches intervals: they stay out of Review');
+  assert.ok(keys.every((k) => E.taughtKeys(5).has(k)), 'only what lessons 1-4 taught');
+});
+
+test('review pool: notes C to G first, chords only after a lesson taught them', () => {
+  assert.deepEqual(E.reviewPool(1), ['note:0', 'note:2', 'note:4', 'note:5', 'note:7']);
+  assert.ok(!E.reviewPool(2).some((k) => k.startsWith('chord:')));
+  assert.ok(E.reviewPool(3).includes('chord:major:C'));
+  assert.ok(!E.reviewPool(3).includes('chord:major:G'));
+  assert.ok(E.reviewPool(24).includes('staff:60') && E.reviewPool(24).includes('prog:C'));
+  const p1 = E.planLesson({ n: 1, minutes: 20, songs: [], items: { 'int:+2': { ...E.newStat(), n: 5, first: 1, last: 0 }, 'chord:major:F': { ...E.newStat(), n: 5, first: 1, last: 0 } }, now: 99 * E.DAY });
+  const rv = p1.blocks.find((b) => b.id === 'review');
+  assert.equal(rv.text, 'Review: notes you have learned');
+  assert.ok(rv.run.keys.every((k) => k.startsWith('note:')));
+  const wk = E.planLesson({ n: 1, minutes: 20, songs: [], now: 99 * E.DAY }).blocks.find((b) => b.id === 'weak');
+  assert.equal(wk.text, 'Find the notes C to G · no weak spots yet');
+  assert.ok(wk.run.keys.every((k) => k.startsWith('note:')) && !wk.run.together);
+  const p2 = E.planLesson({ n: 2, minutes: 20, songs: [], now: 99 * E.DAY });
+  assert.equal(p2.blocks.find((b) => b.id === 'weak').key, 'together:chord:major:C', 'from lesson 2 on the C chord is known');
+});
+
+test('block line for the sheet between blocks', () => {
+  assert.equal(E.blockLine({ title: 'Warm-up', text: 'Five-finger walk · right hand · with the metronome' }, { runs: 4, clean: 3 }), 'Five-finger walk · 4 runs, 3 clean');
+  assert.equal(E.blockLine({ title: 'Review', text: 'Review: notes you have learned' }, { n: 9, ok: 7 }), 'Review: notes you have learned · 7 of 9 first try');
+  assert.equal(E.blockLine({ title: 'Weak spot', text: 'Chord together: C major' }, { n: 10, ok: 6, together: 8 }), 'Chord together: C major · 8 of 10 together');
 });
 
 test('evenness of a warm-up round', () => {

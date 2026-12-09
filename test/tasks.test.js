@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { poolFor, makeTask, itemLabel, kindOf, mixPools, RANGE } from '../js/engine/tasks.js';
+import { poolFor, makeTask, itemLabel, kindOf, mixPools, RANGE, landmark, groupSize, article } from '../js/engine/tasks.js';
 import { createMatcher } from '../js/engine/matcher.js';
 
 const seq = (vals) => { let i = 0; return () => vals[i++ % vals.length]; };
@@ -58,21 +58,21 @@ test('interval task: spelled target, root neutral, in range', () => {
       assert.ok(target >= RANGE[0] && target <= RANGE[1], key + ' ' + target);
       assert.ok(s.root >= RANGE[0] && s.root <= RANGE[1]);
       assert.equal(Math.abs(target - s.root), +key.slice(5));
-      assert.deepEqual(t.steps.map((x) => x.ids), [[s.root], [target], [s.root, target]]);
+      assert.deepEqual(t.steps.map((x) => x.ids), [[s.root % 12], [target], [s.root, target]]);
     }
   }
   const t = makeTask('int:+3', {}, seq([0]));
   assert.equal(t.title, 'Minor 3rd up from C'); // named, not "+3 from C"
   assert.equal(t.answer, 'E♭');
   assert.equal(t.sub, '3 semitones');
-  assert.deepEqual(t.steps.map((x) => x.say), ['play C first', 'now the note a 3rd higher', 'now both together']);
+  assert.deepEqual(t.steps.map((x) => x.say), ['Start on any C · then 3 semitones up (count black keys too)', 'You played C4 · now 3 semitones up', 'Now both together: C4 + E♭4']);
   assert.deepEqual(t.staff, [{ m: 60, name: 'C' }, { m: 63, name: 'E♭' }]);
-  assert.equal(t.steps[0].hintLab[63], 'E♭');
+  assert.equal(t.steps[1].hintLab[63], 'E♭4');
   assert.deepEqual(t.steps[1].neutral, [60]);
   const o = makeTask('int:+12', {}, seq([0]));
   assert.deepEqual(o.steps[1].ids, [72]);
   assert.equal(o.title, 'Octave up from C');
-  assert.equal(o.steps[1].say, 'now the note an octave higher');
+  assert.equal(o.steps[1].say, 'You played C4 · now 12 semitones up');
   const d = makeTask('int:-1', {}, seq([0]));
   assert.equal(d.title, 'Minor 2nd down from D');
   assert.equal(d.sub, '1 semitone');
@@ -99,7 +99,8 @@ test('staff tasks: landmarks first, exact key, the name is the answer', () => {
   const t = makeTask('staff:53');
   assert.equal(t.title, '');
   assert.equal(t.answer, 'Bass F · F3');
-  assert.deepEqual(t.steps[0], { ids: [53], exact: true, neutral: [], disp: [53], hintLab: { 53: 'F' } });
+  assert.deepEqual({ ...t.steps[0], hints: undefined }, { ids: [53], exact: true, neutral: [], disp: [53], hintLab: { 53: 'F' }, hv: 'land', hints: undefined });
+  assert.match(t.steps[0].hints[0], /F sits left of the three black keys\. You need octave 3/);
   assert.equal(kindOf('staff:53'), 'note');
   assert.equal(itemLabel('staff:53'), 'F3 on the staff');
 });
@@ -107,7 +108,9 @@ test('staff tasks: landmarks first, exact key, the name is the answer', () => {
 test('progression: I IV I V7 I, common tones may stay down', () => {
   const t = makeTask('prog:C');
   assert.deepEqual(t.prog, ['C', 'F', 'C', 'G7', 'C']);
-  assert.deepEqual(t.steps.map((s) => s.ids), [[0, 4, 7], [5, 9, 0], [0, 4, 7], [7, 11, 2, 5], [0, 4, 7]]);
+  assert.deepEqual(t.steps.map((s) => s.ids), [[0, 4, 7], [0, 5, 9], [0, 4, 7], [11, 2, 5, 7], [0, 4, 7]]);
+  // close position: the hand barely moves (C E G, C F A, C E G, B D F G)
+  assert.deepEqual(t.steps.map((s) => s.disp), [[60, 64, 67], [60, 65, 69], [60, 64, 67], [59, 62, 65, 67], [60, 64, 67]]);
   assert.deepEqual(makeTask('prog:F').steps.map((s) => s.name), ['F major', 'B♭ major', 'F major', 'C7', 'F major']);
   const m = createMatcher();
   m.startTask(t, []);
@@ -212,4 +215,54 @@ _t('exact octave: task needs the exact key, label has octave', () => {
 
 _t('any octave pool is unchanged', () => {
   _assert.equal(_pool('note', { notes: { keys: 'White' } })[0], 'note:0');
+});
+
+test('interval: the first note is accepted in any octave, the next ones are counted from the key pressed', () => {
+  const t = makeTask('int:-2', {}, seq([0.9])); // root nominal A5
+  const m = createMatcher();
+  m.startTask(t, []);
+  assert.equal(m.press(57, 0).type, 'step'); // A3, another octave than the one shown
+  assert.equal(m.step.say, 'You played A3 · now 2 semitones down');
+  assert.deepEqual(m.step.disp, [55]);
+  assert.deepEqual(m.step.count.map((c) => [c.m, c.n]), [[56, 1], [55, 2]]);
+  assert.equal(m.press(81 - 2, 400).type, 'wrong'); // the note counted from the shown A would be wrong now
+  m.release(79, 450); m.release(57, 480);
+  assert.equal(m.press(55, 600).type, 'step');
+  assert.equal(m.step.say, 'Now both together: A3 + G3');
+  assert.deepEqual(m.step.ids, [57, 55]);
+  assert.equal(m.press(57, 700).type, 'done');
+  // a letter that is not the root is wrong in the first step
+  const m2 = createMatcher();
+  m2.startTask(makeTask('int:+4', {}, seq([0])), []);
+  assert.equal(m2.press(61, 0).type, 'wrong');
+});
+
+test('every task step carries three hints; only the last one gives the key away', () => {
+  for (const key of ['note:7', 'note:1', 'pitch:55', 'staff:67', 'int:+3', 'int:-7', 'chord:major:E♭', 'chord:dom7:G', 'prog:C']) {
+    const t = makeTask(key, {}, seq([0.3]));
+    for (const st of t.steps) {
+      assert.equal(st.hints.length, 3, key);
+      assert.ok(st.hv, key);
+    }
+  }
+  const g = makeTask('note:7').steps[0].hints;
+  assert.deepEqual(g, ['G sits between the 1st and 2nd of the three black keys.', 'Letters are on the white keys. Any G counts.', 'Here is a G. Any G on the keyboard counts.']);
+  assert.equal(makeTask('note:1', { blackNames: 'sharp' }).steps[0].hints[0], 'C♯ is the 1st of the two black keys.');
+  assert.equal(makeTask('chord:minor:A').steps[0].hints[0], 'A – C – E: press them all together, any octave.');
+});
+
+test('landmarks of the twelve notes and the interval rules', () => {
+  const L = [0, 2, 4, 5, 7, 9, 11].map((pc) => landmark(pc));
+  assert.deepEqual(L, ['C sits left of the two black keys.', 'D sits between the two black keys.', 'E sits right of the two black keys.', 'F sits left of the three black keys.', 'G sits between the 1st and 2nd of the three black keys.', 'A sits between the 2nd and 3rd of the three black keys.', 'B sits right of the three black keys.']);
+  assert.equal(landmark(3, 'D♯ / E♭'), 'D♯ / E♭ is the 2nd of the two black keys.');
+  assert.equal(groupSize(7), 3); assert.equal(groupSize(2), 2); assert.equal(groupSize(1), 2);
+  assert.equal(article('G'), 'a G'); assert.equal(article('A'), 'an A');
+  const rule = (k) => makeTask(k, {}, seq([0.3])).steps[1].hints[0];
+  assert.equal(rule('int:+1').slice(0, 24), 'The very next key to the');
+  assert.match(rule('int:+2'), /^A 2nd is the next letter: \w → \w\. Major 2nd = 2 semitones\.$/);
+  assert.match(rule('int:+3'), /^A 3rd skips one letter: \w → \w \(\w is skipped\)\. Minor 3rd = 3 semitones\.$/);
+  assert.match(rule('int:+7'), /^Count 5 letters: (\w ){4}\w\. Perfect 5th = 7 semitones\.$/);
+  assert.match(rule('int:-5'), /^Count 4 letters down: /);
+  assert.match(rule('int:+6'), /halfway to the octave/);
+  assert.match(rule('int:+12'), /^The same letter, 12 semitones away/);
 });

@@ -72,7 +72,7 @@ let pc = s.step.ids[0];
 await page.evaluate((m) => __fake.on(m), 60 + ((pc + 2) % 12 === 1 || (pc + 2) % 12 === 3 || (pc + 2) % 12 === 6 || (pc + 2) % 12 === 8 || (pc + 2) % 12 === 10 ? pc + 1 : pc + 2));
 await sleep(60);
 let fb = await page.textContent('#tf');
-ok(/^That is .+\. .+ is (\d keys? )?(lower|higher)$/.test(fb), 'wrong note: says which way to look: ' + fb);
+ok(/^That is .+\. .+ is .*(left|right).*\.$/.test(fb), 'wrong note: says which way to look: ' + fb);
 await shot('04-note-wrong');
 await page.evaluate(() => { for (let m = 48; m < 84; m++) __fake.off(m); });
 const firstKey = s.key;
@@ -132,7 +132,7 @@ await page.click('[data-act=cfg][data-p="intervals.prompt"][data-v=Staff]');
 await page.click('[data-act=start]');
 await sleep(200);
 ok((await page.$$eval('#tstaff .nh', (a) => a.length)) === 2 && / (up|down) from [A-G]/.test(await page.textContent('#tt')), 'interval: name in the prompt, both notes on the staff: ' + (await page.textContent('#tt')));
-ok(/semitones? · play [A-G] first/.test(await page.textContent('#ts')), 'interval: first step is the first note: ' + (await page.textContent('#ts')));
+ok(/^Start on any [A-G] · then \d+ semitones? (up|down) \(count black keys too\)$/.test(await page.textContent('#ts')), 'interval: first step is the first note: ' + (await page.textContent('#ts')));
 await shot('08-interval');
 await page.click('.top .btn.sq');
 
@@ -148,7 +148,7 @@ const bad = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].filter((p) => !s.step.ids.inc
 await tap([60 + s.step.ids[0], 60 + bad[0]]);
 ok(/ is not in /.test(await page.textContent('#tf')), 'chord: the error names the key that does not belong: ' + (await page.textContent('#tf')));
 await tap([60 + bad[1]]);
-ok(/Missing: /.test(await page.textContent('#tf')), 'chord: from the second miss it also says what is missing: ' + (await page.textContent('#tf')));
+ok(/ is .* – .* \(counts as a hint\)$/.test(await page.textContent('#tf')), 'chord: from the second miss it names the tones and counts as a hint: ' + (await page.textContent('#tf')));
 await page.click('#hintBtn');
 ok(/ – .* · any octave/.test(await page.textContent('#ts')), 'chord tones appear with a hint: ' + (await page.textContent('#ts')));
 await shot('09-chord');

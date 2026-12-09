@@ -111,6 +111,53 @@ const cap = (s) => s[0].toUpperCase() + s.slice(1);
 // "5th" from "perfect 5th"; "octave", "tritone" stay
 const shortInt = (semis) => INTERVALS[semis].name.split(' ').pop();
 
+// Where a note sits among the black keys: the hint of a beginner who looks for "G" by its neighbours.
+const LAND = {
+  0: ['left of the two black keys', 2], 2: ['between the two black keys', 2], 4: ['right of the two black keys', 2],
+  5: ['left of the three black keys', 3], 7: ['between the 1st and 2nd of the three black keys', 3],
+  9: ['between the 2nd and 3rd of the three black keys', 3], 11: ['right of the three black keys', 3],
+  1: ['the 1st of the two black keys', 2], 3: ['the 2nd of the two black keys', 2],
+  6: ['the 1st of the three black keys', 3], 8: ['the 2nd of the three black keys', 3], 10: ['the 3rd of the three black keys', 3],
+};
+// "G sits between the 1st and 2nd of the three black keys." / "C♯ / D♭ is the 1st of the two black keys."
+export const landmark = (pc, name) => {
+  pc = pcOf(pc);
+  const n = name || SHARP[pc];
+  return n + (isWhite(pc) ? ' sits ' : ' is ') + LAND[pc][0] + '.';
+};
+// How many black keys are in the group that note belongs to (the group gets the outline in Hint 1).
+export const groupSize = (pc) => LAND[pcOf(pc)][1];
+export const article = (n) => (/^[AEF]/.test(n) ? 'an ' : 'a ') + n;
+const octLab = (m, n) => n + octaveOf(m);
+
+// The three hints of a key that must be found with its octave (exact tasks, staff reading).
+const exactHints = (m, name) => [
+  landmark(pcOf(m), name.replace(/\d+/g, '')) + ' You need octave ' + octaveOf(m) + ': it starts at the key labelled C' + octaveOf(m) + '.',
+  'Letters are on the white keys. Find ' + name + '.',
+  'Here is ' + name + '.',
+];
+
+// The three hints of a note in any octave.
+const anyHints = (pc, name) => [
+  landmark(pc, name),
+  isWhite(pc) ? 'Letters are on the white keys. Any ' + name + ' counts.' : 'Letters are on the white keys. ' + name + ' is the black key between ' + SHARP[pcOf(pc - 1)] + ' and ' + SHARP[pcOf(pc + 1)] + '.',
+  'Here is ' + (isWhite(pc) ? article(name) : name) + '. Any ' + name + ' on the keyboard counts.',
+];
+
+// Hint 1 of an interval: the rule in letters. rn/tn = names of the first and the second note.
+function intervalRule(semis, up, rn, tn) {
+  const { steps } = INTERVALS[semis], name = cap(INTERVALS[semis].name), side = up ? 'right' : 'left';
+  const li = parseName(rn).l;
+  const letters = (n) => Array.from({ length: n }, (_, i) => 'CDEFGAB'[(((li + (up ? i : -i)) % 7) + 7) % 7]);
+  const tail = ' ' + name + ' = ' + plural(semis, 'semitone') + '.';
+  if (semis === 1) return 'The very next key to the ' + side + ', black or white: 1 semitone.';
+  if (semis === 6) return 'Tritone = 6 semitones, halfway to the octave. Count them to the ' + side + ', black keys too.';
+  if (semis === 12) return 'The same letter, 12 semitones away, to the ' + side + '.';
+  if (steps === 1) return 'A 2nd is the next letter: ' + letters(2).join(' → ') + '.' + tail;
+  if (steps === 2) { const l = letters(3); return 'A 3rd skips one letter: ' + l[0] + ' → ' + l[2] + ' (' + l[1] + ' is skipped).' + tail; }
+  return 'Count ' + (steps + 1) + ' letters' + (up ? '' : ' down') + ': ' + letters(steps + 1).join(' ') + '.' + tail;
+}
+
 // Exact key with octave: "C4", "F♯3", or "F♯3 / G♭3" when both black key names are on.
 export function pitchLabel(m, style = 'both') {
   if (isWhite(m) || style !== 'both') return noteName(m, style === 'flat' ? 'flat' : 'sharp');
@@ -148,7 +195,7 @@ export function makeTask(key, opts, rnd = Math.random) {
     return {
       key, kind, k: 'Find this note', title: '', answer: (STAFF_NAMES[m] ? STAFF_NAMES[m] + ' · ' : '') + noteName(m),
       sub: 'exact key', staff: [{ m, name: noteName(m) }],
-      steps: [{ ids: [m], exact: true, neutral: [], disp: [m], hintLab: { [m]: SHARP[pcOf(m)] } }],
+      steps: [{ ids: [m], exact: true, neutral: [], disp: [m], hintLab: { [m]: SHARP[pcOf(m)] }, hv: 'land', hints: exactHints(m, noteName(m)) }],
     };
   }
 
@@ -157,7 +204,7 @@ export function makeTask(key, opts, rnd = Math.random) {
     const nm = pitchLabel(m, o.blackNames);
     return {
       key, kind, k: 'Find the key', title: nm, sub: (isWhite(pc) ? 'white key' : 'black key') + ' · exact octave',
-      steps: [{ ids: [m], exact: true, neutral: [], disp: [m], hintLab: { [m]: noteName(m, o.blackNames === 'flat' ? 'flat' : 'sharp') } }],
+      steps: [{ ids: [m], exact: true, neutral: [], disp: [m], hintLab: { [m]: noteName(m, o.blackNames === 'flat' ? 'flat' : 'sharp') }, hv: 'land', hints: exactHints(m, nm) }],
     };
   }
 
@@ -173,24 +220,47 @@ export function makeTask(key, opts, rnd = Math.random) {
       const m = pick(cands, rnd);
       return {
         key, kind, k: 'Find the note', title: pcName(pc, o.blackNames), sub: color + ' · octave ' + (Math.floor(m / 12) - 1),
-        steps: [{ ids: [m], exact: true, neutral: [], disp: [m], hintLab: { [m]: keyLab(pc, o.blackNames) } }],
+        steps: [{ ids: [m], exact: true, neutral: [], disp: [m], hintLab: { [m]: keyLab(pc, o.blackNames) }, hv: 'land', hints: exactHints(m, pcName(pc, o.blackNames).split(' / ')[0] + octaveOf(m)) }],
       };
     }
     return {
       key, kind, k: 'Find the note', title: pcName(pc, o.blackNames), sub: color + ' · any octave',
-      steps: [{ ids: [pc], exact: false, neutral: [], disp: [60 + pc], hintLab: { [60 + pc]: keyLab(pc, o.blackNames) } }],
+      steps: [{ ids: [pc], exact: false, neutral: [], disp: [60 + pc], hintLab: { [60 + pc]: keyLab(pc, o.blackNames) }, hv: 'land', hints: anyHints(pc, pcName(pc, o.blackNames)) }],
     };
   }
 
   if (key.startsWith('prog:')) {
     const tonic = parseName(key.slice(5));
-    const chords = [[0, 'major'], [5, 'major'], [0, 'major'], [7, 'dom7'], [0, 'major']].map(([up, type]) => {
-      const root = rootFor((tonic.pc + up) % 12, type);
-      const { midis, names } = chordNotes(root, type, 60, 0);
-      const disp = midis.map((m) => (m > RANGE[1] ? m - 12 : m));
+    const defs = [[0, 'major'], [5, 'major'], [0, 'major'], [7, 'dom7'], [0, 'major']];
+    // Close position, as the songs and lessons teach it: each chord is the inversion that sits nearest to the tonic
+    // chord (C E G, C F A, B D F G), so the hand barely moves. Any order of the notes is accepted.
+    const roots = defs.map(([up, type]) => rootFor((tonic.pc + up) % 12, type));
+    const first = chordNotes(roots[0], 'major', 60, 0);
+    const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
+    const target = mean(first.midis);
+    const voiced = defs.map(([, type], i) => {
+      let best = null;
+      for (let inv = 0; inv < CHORDS[type].length; inv++) {
+        const cn = chordNotes(roots[i], type, 60, inv);
+        let shift = 0;
+        while (mean(cn.midis) + shift - target > 6) shift -= 12;
+        while (target - (mean(cn.midis) + shift) > 6) shift += 12;
+        const d = Math.abs(mean(cn.midis) + shift - target);
+        if (!best || d < best.d - 1e-9) best = { d, midis: cn.midis.map((m) => m + shift), names: cn.names };
+      }
+      return best;
+    });
+    const line = voiced.map((v) => v.names.join(' ')).join(' → ');
+    const chords = defs.map(([, type], i) => {
+      const { midis: disp, names } = voiced[i];
+      const root = roots[i];
       const hintLab = {}, lab = {};
-      disp.forEach((m, i) => { hintLab[m] = names[i]; lab[pcOf(m)] = names[i]; });
-      return { ids: [...new Set(disp.map(pcOf))], exact: false, neutral: [], disp, hintLab, lab, keep: true, name: chordTitle(root.n, type), tones: names.join(' – '), short: root.n + (type === 'dom7' ? '7' : '') };
+      disp.forEach((m, j) => { hintLab[m] = names[j]; lab[pcOf(m)] = names[j]; });
+      const name = chordTitle(root.n, type);
+      return {
+        ids: [...new Set(disp.map(pcOf))], exact: false, neutral: [], disp, hintLab, lab, keep: true, name, tones: names.join(' – '), short: root.n + (type === 'dom7' ? '7' : ''),
+        hv: 'chord', hints: [line + ' · the hand barely moves', 'Letters are on the white keys. Any octave, any order.', 'The keys of ' + name + ' are lit.'],
+      };
     });
     return {
       key, kind, k: 'Play the progression', title: chords[0].name, sub: PROG_ROMAN + ' in ' + tonic.n,
@@ -211,18 +281,32 @@ export function makeTask(key, opts, rnd = Math.random) {
     const r = { l: LETTER_PC.indexOf(pcOf(root)), pc: pcOf(root) };
     const rn = SHARP[r.pc];
     const tn = intervalNote(r, semis, up ? 1 : -1);
-    const hintLab = { [root]: rn, [target]: tn };
-    const dir = up ? 'higher' : 'lower';
-    const s = shortInt(semis);
+    const dir = up ? 'up' : 'down', side = up ? 'right' : 'left';
+    const move = plural(semis, 'semitone') + ' ' + dir;
+    // The first note is accepted in any octave: the task says "from G", not "from this G". The second note and the pair
+    // are counted from the key that was actually pressed (derive runs when the step before is finished).
+    const ctx = { root, target };
+    const counts = (r0) => Array.from({ length: semis }, (_, i) => ({ m: up ? r0 + i + 1 : r0 - i - 1, n: i + 1 }));
+    const second = (r0, t0) => ({
+      ids: [t0], neutral: [r0], disp: [t0], root: r0, hintLab: { [r0]: octLab(r0, rn), [t0]: octLab(t0, tn) },
+      say: 'You played ' + octLab(r0, rn) + ' · now ' + move,
+      count: counts(r0), hv: 'count',
+      hints: [intervalRule(semis, up, rn, tn), 'Count to the ' + side + ' from ' + octLab(r0, rn) + ', black keys too: ' + (semis <= 4 ? Array.from({ length: semis }, (_, i) => i + 1).join(', ') : '1, 2, 3 … ' + semis) + '.', 'Here is ' + octLab(t0, tn) + '.'],
+    });
+    const both = (r0, t0) => ({
+      ids: [r0, t0], neutral: [], disp: [r0, t0], hintLab: { [r0]: octLab(r0, rn), [t0]: octLab(t0, tn) },
+      say: 'Now both together: ' + octLab(r0, rn) + ' + ' + octLab(t0, tn), hv: 'pair',
+      hints: Array(3).fill('Press ' + octLab(r0, rn) + ' and ' + octLab(t0, tn) + ' together.'),
+    });
     // Three steps so the hand learns the distance: the first note, the second note, then both together.
-    // The interval is named; semitones are a detail in the second line.
+    // The interval is named; the second line says what to do in semitones.
     return {
       key, kind, k: 'Play the interval', title: cap(INTERVALS[semis].name) + (up ? ' up' : ' down') + ' from ' + rn,
-      sub: plural(semis, 'semitone'), answer: tn, staff: [{ m: root, name: rn }, { m: target, name: tn }],
+      sub: plural(semis, 'semitone'), answer: tn, semis, summary: cap(INTERVALS[semis].name) + ' = ' + plural(semis, 'semitone'), staff: [{ m: root, name: rn }, { m: target, name: tn }],
       steps: [
-        { ids: [root], exact: true, neutral: [], disp: [root], root, hintLab, say: 'play ' + rn + ' first' },
-        { ids: [target], exact: true, neutral: [root], disp: [target], root, hintLab, say: 'now the note ' + (/^\d/.test(s) ? 'a ' + s : s === 'octave' ? 'an octave' : 'a ' + s) + ' ' + dir },
-        { ids: [root, target], exact: true, neutral: [], disp: [root, target], hintLab, keep: true, say: 'now both together' },
+        { ids: [r.pc], exact: false, neutral: [], disp: [root], root, any: true, hintLab: { [root]: octLab(root, rn) }, say: 'Start on any ' + rn + ' · then ' + move + ' (count black keys too)', hv: 'land', hints: anyHints(r.pc, rn) },
+        { exact: true, ...second(root, target), derive: (prev) => { ctx.root = prev[0]; ctx.target = up ? prev[0] + semis : prev[0] - semis; return second(ctx.root, ctx.target); } },
+        { exact: true, keep: true, ...both(root, target), derive: () => both(ctx.root, ctx.target) },
       ],
     };
   }
@@ -243,6 +327,7 @@ export function makeTask(key, opts, rnd = Math.random) {
     // the tones are the answer: the screen shows them only after a hint, a skip or the answer itself
     sub: inv ? names[0] + ' lowest' : 'any octave, any order', tones: names.join(' – '),
     steps: [{
+      hv: 'chord', hints: [names.join(' – ') + ': press them all together, any octave.', 'Letters are on the white keys. Any octave, any order.', 'The keys of ' + title + ' are lit.' + (inv ? ' ' + names[0] + ' is the lowest.' : '')],
       ids: [...new Set(midis.map(pcOf))], exact: false, neutral: [], disp: midis, hintLab, name: title,
       lab: Object.fromEntries(midis.map((m, i) => [pcOf(m), names[i]])),
       ...(inv ? { bass: pcOf(midis[0]) } : {}),

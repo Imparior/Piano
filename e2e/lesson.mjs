@@ -57,7 +57,7 @@ await sleep(400);
 // ---- Today
 ok((await page.textContent('#lesTitle')) === 'C position: finger numbers, left hand', 'Today shows lesson 1 and what is new');
 let rows = await page.$$eval('.blk:first-child .rows .row', (a) => a.map((x) => x.textContent));
-ok(rows.length === 6 && /^Warm-up.*Five-finger walk.*3 min$/.test(rows[0]) && /^New/.test(rows[2]) && /Chord together: C major/.test(rows[3]) && /Shchedryk/.test(rows[4]), 'six blocks with minutes: ' + rows.map((r) => r.slice(0, 14)).join(' | '));
+ok(rows.length === 6 && /^Warm-up.*Five-finger walk.*3 min$/.test(rows[0]) && /^New/.test(rows[2]) && /Find the notes C to G/.test(rows[3]) && /Shchedryk/.test(rows[4]), 'six blocks with minutes: ' + rows.map((r) => r.slice(0, 14)).join(' | '));
 await shot('01-today');
 await page.click('[data-p=lesLen][data-v="10"]');
 await sleep(150);
@@ -88,19 +88,45 @@ ok(/^Even · 100 bpm/.test(p.fb), 'a round on the beat: ' + p.fb);
 await nextBlock();
 ok(/Warm-up done/.test(await page.textContent('#sheet')) && /Next: Review · 3 min/.test(await page.textContent('#sheet')), 'between blocks: what is done and what is next');
 await shot('03-next-block');
+{ // a song block can be extended too: the same bars again, runs and clean runs are kept
+  const before = await sp();
+  await page.click('[data-act=ses-extend][data-v="5"]');
+  await sleep(350);
+  const after = await sp(), left = await page.evaluate(() => window.__piano.state().ses.bEnd - performance.now());
+  ok(after.screen === 'song' && after.id === 'wu-walk' && after.runs === before.runs && (await ses()).block === 0 && left > 295000, 'warm-up: +5 min goes on with the same song and keeps its runs: ' + before.runs + ' → ' + after.runs);
+  await playSong(560);
+  ok((await sp()).runs === before.runs + 1, 'and one more run counts');
+  await nextBlock();
+}
 // ---- block 2: review
 await cont();
 let t = await st();
 ok(t.screen === 'train' && t.total === 9 && (await ses()).block === 1, 'block 2: review, 9 mixed tasks');
 const kinds = new Set();
 for (let i = 0; i < 4; i++) { t = await st(); kinds.add(t.key.split(':')[0]); await answer(); await nextReady(t.n + 1); }
-ok(kinds.size >= 2, 'review mixes task kinds: ' + [...kinds].join(', '));
+ok([...kinds].join() === 'note', 'review asks only what lesson 1 teaches (notes C to G, no intervals, no chords): ' + [...kinds].join(', '));
 await shot('04-review');
 // the block clock: when the time is up the lesson moves on between two tasks
 await page.evaluate(() => { window.__piano.state().ses.bEnd = performance.now() - 1; });
-ok(await waitFor(async () => /Review done/.test(await page.textContent('#sheet')), 4000), 'time is up: the next block is offered');
+ok(await waitFor(async () => /Time is up · Review/.test(await page.textContent('#sheet')), 4000), 'time is up: the next block is offered');
 s = await ses();
 ok(s.res[1] && s.res[1].n === 4 && s.res[1].ok === 4, 'review result kept: ' + JSON.stringify(s.res[1]));
+{ // +2 min on the sheet: the same block goes on, the clock restarts
+  const sheet = await page.textContent('#sheet');
+  ok(/\+2 min/.test(sheet) && /\+5 min/.test(sheet) && /Next: New/.test(sheet) && /End lesson/.test(sheet) && /Review: notes you have learned · 4 of 4 first try/.test(sheet), 'sheet at the end of a block: +2 min, +5 min, Next, End lesson: ' + sheet.replace(/\s+/g, ' ').slice(0, 160));
+  await shot('03b-time-is-up');
+  await page.click('[data-act=ses-extend][data-v="2"]');
+  await sleep(300);
+  s = await ses();
+  const left = await page.evaluate(() => window.__piano.state().ses.bEnd - performance.now());
+  t = await st();
+  ok(s.block === 1 && !s.wait && (await page.textContent('#sheet')).trim() === '' && left > 115000 && left <= 120000 && t.screen === 'train', 'the sheet closes, block 2 goes on with a clock of +2 min: ' + Math.round(left / 1000) + ' s');
+  await answer(); await nextReady(5);
+  await page.evaluate(() => { window.__piano.state().ses.bEnd = performance.now() - 1; });
+  ok(await waitFor(async () => /Time is up · Review/.test(await page.textContent('#sheet')), 4000), 'time is up again');
+  s = await ses();
+  ok(s.res[1] && s.res[1].n === 5, 'the extended block counts one more task: ' + JSON.stringify(s.res[1]));
+}
 // ---- block 3: new
 await cont();
 p = await sp();
@@ -111,19 +137,15 @@ await nextBlock();
 // ---- block 4: weak spot
 await cont();
 t = await st();
-ok(t.screen === 'train' && t.key === 'chord:major:C' && t.total === 10, 'block 4: weak spot Chord together, C major, ten times');
-await tap([60, 64, 67], 80);
-await sleep(150);
-ok(/^Together · \d+ ms/.test(await page.textContent('#tf')), 'chord in one move: ' + (await page.textContent('#tf')));
+ok(t.screen === 'train' && /^note:/.test(t.key) && t.total === 10, 'block 4: no statistics yet, so a round of the notes C to G, ten times: ' + t.key);
+ok(/Find the notes C to G · no weak spots yet/.test(await page.textContent('.ses .sest')), 'the strip says why: ' + (await page.textContent('.ses .sest')));
+await answer();
 await shot('06-weak-spot');
-await nextReady(2);
-await page.evaluate(() => __fake.on(60)); await sleep(200); await page.evaluate(() => __fake.on(64)); await sleep(200); await page.evaluate(() => __fake.on(67)); await sleep(80);
-await page.evaluate(() => [60, 64, 67].forEach((m) => __fake.off(m)));
-await sleep(100);
-ok(/^Key by key · \d+ ms/.test(await page.textContent('#tf')), 'chord key by key: ' + (await page.textContent('#tf')));
+await nextReady(1);
+await answer();
 await nextBlock();
 s = await ses();
-ok(s.res[3].n === 2 && s.res[3].together === 1, 'weak spot result counts chords pressed together: ' + JSON.stringify(s.res[3]));
+ok(s.res[3].n === 2 && s.res[3].ok === 2, 'weak spot result kept: ' + JSON.stringify(s.res[3]));
 // ---- block 5: song, block 6: play
 await cont();
 p = await sp();
@@ -166,8 +188,26 @@ await sleep(150);
 await page.click('.wrow:nth-child(5) [data-act=song-open]');
 await sleep(350);
 p = await sp();
-ok(p.id === 'wu-circle-0' && p.hands === 'B' && p.hide === true && /Am – Dm – G – C/.test(await page.textContent('.top h1')), 'Circle progression opens with hints hidden and the chord names in the title');
+ok(p.id === 'wu-circle-0' && p.hands === 'B' && p.hide === false && /Am – Dm – G – C/.test(await page.textContent('.top h1')), 'Circle progression opens with hints on until it was played clean twice');
+ok((await page.textContent('#phName')) === 'Chord: Am (A minor)', 'the chord is named in full the first time: ' + (await page.textContent('#phName')));
+ok((await page.textContent('#chln')) === 'Am = A · C · E — left hand holds A2, right hand plays C4 and E4 in turn, 8 times', 'one line says what each hand plays: ' + (await page.textContent('#chln')));
+ok(!(await page.$('#path .done, #path .cur')), 'a warm-up has no ladder');
+await tap([52]);
+await sleep(100);
+ok(/^That is E3\. Now A2 \(left hand\) \+ C4 \(right hand\)\.$/.test(await page.textContent('#sfb')), 'a wrong key in a warm-up names the keys, the hand and the finger: ' + (await page.textContent('#sfb')));
 await shot('12-circle');
+// "Chord together" feedback in words
+await page.evaluate(() => { const P = window.__piano; P.startRound('again', ['chord:major:C', 'chord:major:C']); P.state().round.together = true; });
+await sleep(300);
+await tap([60, 64, 67], 80);
+await sleep(150);
+ok((await page.textContent('#tf')) === 'Together ✓', 'chord in one move: ' + (await page.textContent('#tf')));
+await sleep(1300);
+await page.evaluate(() => __fake.on(60)); await sleep(200); await page.evaluate(() => __fake.on(64)); await sleep(200); await page.evaluate(() => __fake.on(67)); await sleep(80);
+await page.evaluate(() => [60, 64, 67].forEach((m) => __fake.off(m)));
+await sleep(100);
+ok(/^Not together: 0\.[234] s from first to last key\. Put all fingers down at once\.$/.test(await page.textContent('#tf')), 'chord key by key: ' + (await page.textContent('#tf')));
+await go('home');
 // an ended lesson with nothing played stores nothing
 await go('home');
 await page.click('[data-act=ses-start]');

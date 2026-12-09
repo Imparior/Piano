@@ -3,7 +3,7 @@ const W = 24; // white key width in viewBox units
 const WHITE = [0, 2, 4, 5, 7, 9, 11];
 const isWhite = (m) => WHITE.includes(m % 12);
 const SVGNS = 'http://www.w3.org/2000/svg';
-const DARK = new Set(['ok', 'bad', 'tgt', 'held', 'grp']);
+const DARK = new Set(['ok', 'bad', 'tgt', 'held']);
 
 // Choose a C-aligned range from the available width. Between 2 and 7 octaves, centred around C4.
 export function rangeForWidth(px) {
@@ -38,27 +38,34 @@ export function buildKeyboard(host, lo, hi, height = 130) {
       keys.set(m, { r: mk('rect', { class: 'bk', 'data-m': m, x, y: 0, width: W * 0.62, height: bh, rx: 2 }, svg), cx: x + W * 0.31, y: bh - 8 });
     }
   }
-  // labels on top of all keys
+  // labels on top of all keys; a small circle with the finger number sits at the top of the lit part of the key
   for (const [m, k] of keys) {
     k.t = mk('text', { x: k.cx, y: k.y }, svg);
     k.black = !isWhite(m);
+    const fy = k.black ? 11 : bh + 10;
+    k.fc = mk('circle', { class: 'fc', cx: k.cx, cy: fy, r: 5.8, visibility: 'hidden' }, svg);
+    k.ft = mk('text', { class: 'fn', x: k.cx, y: fy + 2.8, visibility: 'hidden' }, svg);
   }
   host.replaceChildren(svg);
   const prev = new Map();
 
   return {
     svg, lo, hi, height,
-    // states: {midi: 'ok'|'bad'|'tgt'|'root'|'need'|'grp'|'held'}; labels: {midi: text}
-    paint(states = {}, labels = {}) {
+    // states: {midi: 'ok'|'bad'|'tgt'|'root'|'cnt'|'grp'|'held'}; labels: {midi: text}; fingers: {midi: 1..5}
+    paint(states = {}, labels = {}, fingers = {}) {
       for (const [m, k] of keys) {
         const st = states[m] || '';
         const lb = labels[m] || (!k.black && m % 12 === 0 ? 'C' + (Math.floor(m / 12) - 1) : '');
-        const sig = st + '|' + lb;
+        const fg = fingers[m] || '';
+        const sig = st + '|' + lb + '|' + fg;
         if (prev.get(m) === sig) continue;
         prev.set(m, sig);
+        k.fc.setAttribute('visibility', fg ? 'visible' : 'hidden');
+        k.ft.setAttribute('visibility', fg ? 'visible' : 'hidden');
+        k.ft.textContent = fg;
         k.r.setAttribute('class', (k.black ? 'bk ' : 'wk ') + st);
         k.t.textContent = lb;
-        k.t.setAttribute('class', DARK.has(st) ? 'd' : '');
+        k.t.setAttribute('class', DARK.has(st) || (k.black && (st === 'cnt' || st === 'grp')) ? 'd' : '');
       }
     },
   };
