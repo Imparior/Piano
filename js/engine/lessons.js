@@ -1,0 +1,325 @@
+// Lessons: a numbered course of 24 lessons. One button starts a lesson of short timed blocks:
+//   warm    a warm-up pattern that sounds like music, with the metronome; only evenness is reported
+//   review  a few mixed tasks whose review time has come (what the previous lesson taught comes first)
+//   new     the one new thing of this lesson (absent in a 10-minute lesson and in a second lesson of the day)
+//   weak    one drill picked from the statistics (weakSpots)
+//   song    the lesson's song phrase: Notes first, then Rhythm
+//   play    something already learned, played through with the metronome
+// Pure: no DOM, no clock. Songs are referenced by id (js/songs/lessonsongs.js, js/songs/shchedryk.js).
+// A block: { id, title, text, min, run } with run = { type: 'song', song, from, to, hands, mode, hide, metro, loop }
+// or { type: 'round', keys: [item keys in order], fill, together }.
+
+import { DAY, DUE_DAYS, weight, weakest } from './adaptive.js';
+import { itemLabel } from './tasks.js';
+import { modeStat, stage, rangeKey, DEFAULT_THRESHOLDS } from './songprogress.js';
+import { bars } from './song.js';
+
+const rep = (k, n) => Array(n).fill(k);
+const C = 'chord:major:C', F = 'chord:major:F', G = 'chord:major:G', Am = 'chord:minor:A', G7 = 'chord:dom7:G', Dm = 'chord:minor:D', Em = 'chord:minor:E';
+const song = (id, from, to, hands, mode = 'auto', hide = false) => ({ song: id, from, to, hands, mode, hide });
+const items = (keys) => ({ keys });
+
+// [warm-up id, warm-up hands, what is new, new block, song block]. A warm-up id of '' = the app picks one already seen.
+// Order follows a usual adult method: C position, the chord C, note lengths, G, F, I-IV-V, eighths, A minor,
+// the pop progression, broken chords, the staff, G7, D minor and E minor, 3/4, the C major scale.
+const L = [
+  ['walk', 'R', 'C position: finger numbers, left hand', song('wu-walk', 0, 4, 'L', 'notes'), song('shchedryk', 0, 4, 'R')],
+  ['walk', 'B', 'C chord: three keys at once', items(rep(C, 6)), song('ode', 0, 4, 'R', 'notes')],
+  ['mirror', 'B', 'Quarter and half notes: counting', song('dr-count', 0, 4, 'R', 'rhythm'), song('ode', 0, 4, 'R', 'rhythm')],
+  ['skips', 'R', 'G chord and the C–G change', items([G, G, G, C, G, C, G, C, G]), song('ode', 4, 8, 'R')],
+  ['broken', 'R', 'Melody over one bass note', song('dr-bass', 0, 4, 'B', 'notes'), song('ode', 0, 4, 'B')],
+  ['circle', 'B', '', null, song('ode', 0, 8, 'B')],
+  ['harp', 'B', 'F chord', items([F, F, F, C, F, C, F, G, C]), song('jingle', 0, 8, 'R', 'notes')],
+  ['broken', 'B', 'C–F–C–G–C progression', items(rep('prog:C', 3)), song('jingle', 0, 8, 'R', 'rhythm')],
+  ['harp', 'B', 'Whole notes: a chord for a whole bar', song('dr-whole', 0, 4, 'L', 'rhythm'), song('jingle', 0, 8, 'L')],
+  ['skips', 'B', 'Melody and a chord on beat one', song('dr-both', 0, 4, 'B', 'notes'), song('jingle', 0, 8, 'B')],
+  ['hanon', 'R', 'Eighth notes: counting 1-and', song('dr-eighths', 0, 4, 'R', 'rhythm'), song('shchedryk', 0, 4, 'R', 'rhythm')],
+  ['circle', 'B', '', null, song('jingle', 0, 16, 'B')],
+  ['four', 'L', 'A minor chord', items([Am, Am, Am, C, Am, F, Am, G, Am]), song('saints', 0, 8, 'R', 'notes')],
+  ['four', 'B', 'C–G–Am–F progression', items([C, G, Am, F, C, G, Am, F, C, G, Am, F]), song('saints', 0, 8, 'R', 'rhythm')],
+  ['alberti', 'L', 'Broken chord in the left hand', song('wu-alberti', 0, 5, 'B', 'notes'), song('saints', 0, 15, 'L')],
+  ['hanon', 'B', 'Staff landmarks: C4, G4, F3', items(['staff:60', 'staff:67', 'staff:53', 'staff:67', 'staff:60', 'staff:53', 'staff:60', 'staff:53', 'staff:67']), song('saints', 0, 8, 'B')],
+  ['harp', 'B', 'Pickup notes and rests', song('dr-rests', 0, 4, 'R', 'rhythm'), song('shchedryk', 0, 8, 'B')],
+  ['circle', 'B', '', null, song('saints', 0, 15, 'B')],
+  ['canon', 'L', 'G7 and the G7–C resolution', items([G7, G7, G7, C, G7, C, G7, C]), song('ode2', 0, 8, 'B')],
+  ['canon', 'B', 'D minor and E minor chords', items([Dm, Dm, Dm, Em, Em, Em, Dm, Em, Am, Dm]), song('jingle2', 0, 8, 'B')],
+  ['alberti', 'B', '3/4 time and moving the hand', song('dr-34', 0, 5, 'R', 'notes'), song('shchedryk', 0, 12, 'B', 'rhythm', true)],
+  ['scale', 'R', 'C major scale, right hand', song('wu-scale', 0, 5, 'R', 'rhythm'), song('ode2', 8, 16, 'B')],
+  ['scale', 'L', 'C major scale, left hand', song('wu-scale', 0, 5, 'L', 'rhythm'), song('jingle', 8, 16, 'B')],
+  ['circle', 'B', '', null, song('saints', 0, 15, 'B')],
+];
+export const WEEKS = ['Hand and C position', 'F and the three main chords', 'A minor and the pop progression', 'Flow'];
+export const LESSONS = L.map(([warm, wh, title, nw, sg], i) => ({ n: i + 1, week: Math.floor(i / 6), warm, warmHands: wh, title: title || (i === 23 ? 'Mini concert, nothing new' : 'Review lesson, nothing new'), nw, song: sg }));
+export const LESSON_COUNT = LESSONS.length;
+export const LENGTHS = [10, 20, 30];
+// minutes per block: warm, review, new, weak, song, play
+const MIN = { 10: [2, 0, 0, 3, 4, 1], 20: [3, 3, 4, 3, 5, 2], 30: [3, 3, 4, 3, 5, 4] };
+export const NEW_PASS = 0.8; // share of first-try answers in the New block that opens the next lesson
+
+/* ---------- history ---------- */
+// data.lessons = [{ t, n, min, extra, passed, ms, blocks: [{ id, key, text, res }] }], oldest first.
+export const cleanLessons = (a) => (Array.isArray(a) ? a.filter((x) => x && Number.isFinite(x.t) && Number.isFinite(x.n)) : []);
+// The lesson to take now: the one after the last passed lesson (the last lesson stays when the course is done).
+export function currentLesson(hist = []) {
+  const top = hist.reduce((a, x) => (x.passed ? Math.max(a, x.n) : a), 0);
+  return Math.min(LESSON_COUNT, top + 1);
+}
+export const attemptsOf = (hist, n) => hist.filter((x) => x.n === n && !x.extra).length;
+const dayOf = (t, tzMin) => Math.floor((t - tzMin * 60000) / DAY);
+// A lesson with new material was already taken today: the next one today is an extra lesson without New.
+export const isExtra = (hist, now, tzMin = 0) => hist.some((x) => !x.extra && x.min >= 20 && dayOf(x.t, tzMin) === dayOf(now, tzMin));
+
+/* ---------- warm-ups ---------- */
+export const WARM_ORDER = ['walk', 'mirror', 'skips', 'broken', 'circle', 'harp', 'hanon', 'four', 'alberti', 'canon', 'scale'];
+
+// Circle progression (songs with .circle = key index 0..11 and .level 1 | 2): the first chain that is not yet steady
+// (solidStreak clean runs in a row with both hands); every key at level 1 first, then level 2 (rolling bass).
+export function circleNext(songs, prog, th = DEFAULT_THRESHOLDS) {
+  const all = songs.filter((s) => s.circle !== undefined).sort((a, b) => a.level - b.level || a.circle - b.circle);
+  const open = all.find((s) => { const m = modeStat(prog, s.id, rangeKey(0, bars(s).length), 'B'); return !(m && ((m.n && m.n.best >= th.solidStreak) || (m.r && m.r.best >= th.solidStreak))); });
+  return open || all[all.length - 1] || null;
+}
+// Warm-ups a lesson may use: every one introduced up to this lesson.
+export function warmupsUpTo(n) {
+  const seen = new Set();
+  for (const l of LESSONS) if (l.n <= n && l.warm) seen.add(l.warm);
+  return WARM_ORDER.filter((w) => seen.has(w));
+}
+// The lesson's own warm-up the first time; another one already seen when the lesson is repeated or has none.
+export function pickWarmup(lesson, attempt = 0, extraToday = 0) {
+  const pool = warmupsUpTo(lesson.n);
+  if (lesson.warm && !attempt && !extraToday) return lesson.warm;
+  const base = lesson.warm ? pool.indexOf(lesson.warm) : pool.length - 1;
+  return pool[(((base - attempt - extraToday) % pool.length) + pool.length) % pool.length];
+}
+
+// How even a run was. onsets = [{ ms, beat }] of the steps in order (the first press of each step).
+// ratio = median of played gap / written gap: below 0.85 the playing runs ahead of the metronome, above 1.2 it drags.
+// spread = mean distance from that median: above 0.2 the notes are uneven.
+export function evenness(onsets, beatMs) {
+  const r = [];
+  for (let i = 1; i < onsets.length; i++) {
+    const db = onsets[i].beat - onsets[i - 1].beat;
+    if (db > 0) r.push((onsets[i].ms - onsets[i - 1].ms) / (db * beatMs));
+  }
+  if (r.length < 3) return { ratio: 1, spread: 0, verdict: 'even', n: r.length };
+  const s = [...r].sort((a, b) => a - b), ratio = s[Math.floor(s.length / 2)];
+  const spread = r.reduce((a, x) => a + Math.abs(x - ratio), 0) / r.length / ratio;
+  const verdict = spread > 0.2 ? 'uneven' : ratio < 0.85 ? 'rushing' : ratio > 1.2 ? 'slow' : 'even';
+  return { ratio: Math.round(ratio * 100) / 100, spread: Math.round(spread * 100) / 100, verdict, n: r.length };
+}
+
+/* ---------- weak spots ---------- */
+export const TOGETHER_MS = 150; // a chord whose keys are further apart than this was built key by key
+const BASIC = [C, F, G, Am];
+const shareOf = (a, fn) => (a.length ? a.filter(fn).length / a.length : 0);
+
+// Candidates, best first. Looks at the last `days` days of the attempt log and the song run log.
+// Each: { id, key, score, title, text, why, run }. `key` names the exact target so history can follow one weak spot.
+export function weakSpots({ items = {}, log = [], prog = { log: [] }, songs = [], hist = [], now = Date.now(), days = 3, blackNames = 'both' } = {}) {
+  const since = now - days * DAY, out = [];
+  const recent = log.filter((a) => a.t >= since && !a.skip);
+
+  // chords built key by key
+  const ch = recent.filter((a) => a.kind === 'chord' && Array.isArray(a.gaps) && a.gaps.length);
+  if (ch.length >= 10) {
+    const slow = ch.filter((a) => Math.max(...a.gaps) > TOGETHER_MS);
+    const share = slow.length / ch.length;
+    if (share > 0.3) {
+      const by = {};
+      for (const a of slow) if (BASIC.includes(a.key)) by[a.key] = (by[a.key] || 0) + 1;
+      const key = Object.keys(by).sort((a, b) => by[b] - by[a])[0] || C;
+      out.push({ id: 'together', key: 'together:' + key, score: 0.5 + share / 2, title: 'Chord together: ' + itemLabel(key, blackNames), text: 'Press all the keys of the chord at the same moment',
+        why: `${slow.length} of ${ch.length} chords were built key by key. Goal: under ${TOGETHER_MS} ms between the keys.`, run: { type: 'round', keys: rep(key, 10), together: true } });
+    }
+  }
+
+  // one bar of a song that collects the timing and hold mistakes
+  const bar = {};
+  for (const r of prog.log || []) {
+    if (r.t < since || r.ab || !Array.isArray(r.rhythm)) continue;
+    for (const i of r.rhythm) { const k = r.song + '|' + i.bar + '|' + r.hands; (bar[k] = bar[k] || { n: 0, what: {} }).n++; bar[k].what[i.what] = (bar[k].what[i.what] || 0) + 1; }
+  }
+  const bk = Object.keys(bar).sort((a, b) => bar[b].n - bar[a].n)[0];
+  if (bk && bar[bk].n >= 5) {
+    const [id, b, hands] = bk.split('|'), s = songs.find((x) => x.id === id);
+    if (s && +b < bars(s).length) {
+      const what = Object.keys(bar[bk].what).sort((x, y) => bar[bk].what[y] - bar[bk].what[x])[0];
+      const word = /short/.test(what) ? 'notes released early' : what === 'miss' ? 'missed notes' : 'notes off the beat';
+      out.push({ id: 'loopbar', key: 'loopbar:' + bk, score: Math.min(0.95, 0.4 + bar[bk].n / 40), title: `Loop bar ${+b + 1}: ${s.title}`, text: 'One bar in a loop, in Rhythm mode, until it is on time',
+        why: `Bar ${+b + 1} gave ${bar[bk].n} mistakes in the last ${days} days, mostly ${word}.`, run: { type: 'song', song: id, from: +b, to: +b + 1, hands, mode: 'rhythm', hide: false, metro: false, loop: true } });
+    }
+  }
+
+  // one note mixed up with its neighbours
+  const notes = Object.entries(items).filter(([k, s]) => k.startsWith('note:') && s.n >= 10 && s.first / s.n < 0.85).sort((a, b) => a[1].first / a[1].n - b[1].first / b[1].n);
+  if (notes.length) {
+    const [k, s] = notes[0], pc = +k.slice(5);
+    const conf = Object.entries(s.conf || {}).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([id]) => 'note:' + (((+id % 12) + 12) % 12));
+    const set = [...new Set([k, ...conf, 'note:' + ((pc + 2) % 12), 'note:' + ((pc + 10) % 12)])].filter((x) => [0, 2, 4, 5, 7, 9, 11].includes(+x.slice(5)) || x === k).slice(0, 3);
+    const keys = [];
+    for (let i = 0; i < 12; i++) keys.push(set[(i * 2 + (i % 3 === 0 ? 0 : 1)) % set.length]);
+    for (let i = 1; i < keys.length; i++) if (keys[i] === keys[i - 1]) keys[i] = set[(set.indexOf(keys[i]) + 1) % set.length];
+    out.push({ id: 'neighbours', key: 'neighbours:' + k, score: 0.35 + (1 - s.first / s.n), title: 'Neighbours: ' + set.map((x) => itemLabel(x, blackNames)).join(', '), text: 'Only these keys, mixed',
+      why: `${itemLabel(k, blackNames)} was right first try ${Math.round((s.first / s.n) * 100)} % of the time; it gets mixed up with the keys next to it.`, run: { type: 'round', keys } });
+  }
+
+  // a basic chord that is still often wrong
+  const chords = Object.entries(items).filter(([k, s]) => k.startsWith('chord:') && s.n >= 5 && s.first / s.n < 0.7).sort((a, b) => a[1].first / a[1].n - b[1].first / b[1].n);
+  if (chords.length) {
+    const [k, s] = chords[0], other = k === C ? G : C;
+    out.push({ id: 'chord', key: 'chord:' + k, score: 0.3 + (1 - s.first / s.n) / 2, title: 'Chord: ' + itemLabel(k, blackNames), text: 'This chord again and again, with one you know in between',
+      why: `${itemLabel(k, blackNames)} was right first try ${s.first} of ${s.n} times.`, run: { type: 'round', keys: [k, k, other, k, other, k, k, other, k, k] } });
+  }
+
+  // fallback: the weakest items overall
+  const weak = weakest(items, 6, now);
+  if (weak.length >= 3) out.push({ id: 'items', key: 'items', score: 0.2, title: 'Weakest items', text: weak.slice(0, 3).map((k) => itemLabel(k, blackNames)).join(', ') + (weak.length > 3 ? ' and more' : ''), why: 'These have the most mistakes or are the slowest.', run: { type: 'round', keys: [...weak, ...weak].slice(0, 10) } });
+  if (!out.length) out.push({ id: 'together', key: 'together:' + C, score: 0.1, title: 'Chord together: C major', text: 'Press all the keys of the chord at the same moment', why: 'No statistics yet. Pressing a chord in one move is the first habit to build.', run: { type: 'round', keys: rep(C, 10), together: true } });
+
+  // History: a weak spot that reached 85 % in two lessons in a row is closed for now; the same one is not
+  // given more than three lessons in a row.
+  const past = hist.map((h) => (h.blocks || []).find((b) => b.id === 'weak')).filter(Boolean);
+  for (const c of out) {
+    const mine = past.filter((b) => b.key === c.key).slice(-2);
+    if (mine.length === 2 && mine.every((b) => b.res && b.res.rate >= 0.85)) c.score *= 0.3;
+    const last3 = past.slice(-3);
+    if (last3.length === 3 && last3.every((b) => b.key === c.key) && out.length > 1) c.score *= 0.2;
+    c.last = mine.length ? mine[mine.length - 1].res : null;
+  }
+  return out.sort((a, b) => b.score - a.score);
+}
+
+/* ---------- the lesson plan ---------- */
+const HL = { R: 'right hand', L: 'left hand', B: 'both hands' };
+const rangeText = (s, from, to) => (from === 0 && to >= bars(s).length ? 'all' : 'bars ' + (from + 1) + '–' + to);
+
+// Review list: what the previous lesson taught first, then the items that are due, at most three single notes.
+export function reviewKeys({ items = {}, lesson, now = Date.now(), count = 9 } = {}) {
+  const prev = LESSONS[lesson.n - 2];
+  const first = prev && prev.nw && prev.nw.keys ? [...new Set(prev.nw.keys)] : [];
+  const due = Object.entries(items).filter(([, s]) => s.n > 0 && (now - s.last) / DAY >= DUE_DAYS[s.box]).sort((a, b) => weight(b[1], now) - weight(a[1], now)).map(([k]) => k);
+  const out = [];
+  let notes = 0;
+  for (const k of [...first, ...due]) {
+    if (out.includes(k)) continue;
+    if (/^(note|pitch):/.test(k) && ++notes > 3) continue;
+    out.push(k);
+    if (out.length >= count) break;
+  }
+  // do not put two tasks of one kind next to each other when there is a choice
+  const kind = (k) => k.split(':')[0];
+  for (let i = 1; i < out.length - 1; i++) if (kind(out[i]) === kind(out[i - 1])) { const j = out.findIndex((k, x) => x > i && kind(k) !== kind(out[i])); if (j > 0) [out[i], out[j]] = [out[j], out[i]]; }
+  return out;
+}
+
+const songRun = (spec, songs, prog, th) => {
+  const s = songs.find((x) => x.id === spec.song);
+  if (!s) return null;
+  const to = Math.min(spec.to, bars(s).length);
+  let mode = spec.mode;
+  if (mode === 'auto') mode = stage(modeStat(prog, s.id, rangeKey(spec.from, to), spec.hands), th, false) === 0 ? 'notes' : 'rhythm';
+  return { s, run: { type: 'song', song: s.id, from: spec.from, to, hands: spec.hands, mode, hide: !!spec.hide, metro: mode === 'notes' } };
+};
+
+// The blocks of one lesson. n = lesson number, minutes = 10 | 20 | 30, extra = a second lesson of the day.
+export function planLesson({ n, minutes = 20, extra = false, items = {}, log = [], prog = { songs: {}, log: [] }, songs = [], hist = [], th = DEFAULT_THRESHOLDS, now = Date.now(), blackNames = 'both' } = {}) {
+  const lesson = LESSONS[Math.max(1, Math.min(LESSON_COUNT, n)) - 1];
+  const min = [...(MIN[minutes] || MIN[20])];
+  const withNew = !!lesson.nw && !extra && min[2] > 0;
+  if (!withNew && min[2]) { min[4] += min[2] - 1; min[1] += 1; min[2] = 0; }
+  const out = [];
+  const attempt = attemptsOf(hist, lesson.n);
+
+  // a second lesson of the day warms up with the Circle progression; otherwise the lesson's own warm-up
+  const pick = extra ? 'circle' : pickWarmup(lesson, attempt, 0);
+  const w = pick === 'circle' ? circleNext(songs, prog, th) : songs.find((x) => x.id === 'wu-' + pick);
+  if (w && min[0]) {
+    const hands = pick === lesson.warm && pick !== 'circle' ? lesson.warmHands : w.hands || 'R';
+    out.push({ id: 'warm', title: 'Warm-up', text: `${w.title} · ${HL[hands]} · with the metronome`, min: min[0], run: { type: 'song', song: w.id, from: 0, to: bars(w).length, hands, mode: 'notes', hide: !!w.hide, metro: true } });
+  }
+
+  if (min[1]) {
+    const keys = reviewKeys({ items, lesson, now });
+    out.push({ id: 'review', title: 'Review', text: (keys.length >= 6 ? keys.length + ' tasks due' : 'Mixed tasks') + ': notes, intervals, chords', min: min[1], run: { type: 'round', keys, fill: 9 } });
+  }
+
+  if (withNew) {
+    if (lesson.nw.keys) out.push({ id: 'new', title: 'New', text: lesson.title, min: min[2], run: { type: 'round', keys: lesson.nw.keys } });
+    else { const r = songRun(lesson.nw, songs, prog, th); if (r) out.push({ id: 'new', title: 'New', text: lesson.title, min: min[2], run: r.run }); }
+  }
+
+  const spots = weakSpots({ items, log, prog, songs: songs.filter((s) => !s.warm && !s.drill), hist, now, blackNames });
+  const weakBlock = (c) => ({ id: 'weak', title: 'Weak spot', text: c.title, why: c.why, key: c.key, last: c.last, min: min[3], run: c.run });
+  if (min[3]) out.push(weakBlock(spots[0]));
+
+  const sg = songRun(lesson.song, songs, prog, th);
+  const songBlock = () => ({ id: 'song', title: 'Song', text: `${sg.s.title} · ${rangeText(sg.s, sg.run.from, sg.run.to)} · ${HL[sg.run.hands]} · ${sg.run.mode === 'notes' ? 'Notes, then Rhythm' : 'Rhythm'}`, min: min[4], run: sg.run });
+  if (sg && min[4]) out.push(songBlock());
+  if (minutes === 30) {
+    // a second weak spot, or more mixed review when the statistics name only one; then the song once more
+    if (spots[1]) out.push(weakBlock(spots[1]));
+    else out.push({ id: 'review', title: 'Review', text: 'More mixed tasks: notes, intervals, chords', min: min[3], run: { type: 'round', keys: [], fill: 9 } });
+    if (sg) out.push({ ...songBlock(), text: songBlock().text + ' · once more' });
+  }
+
+  // Play: the song of the previous lesson (already learned); in lesson 1 the warm-up with both hands.
+  const prev = LESSONS[lesson.n - 2];
+  const pl = prev ? songRun({ ...prev.song, mode: 'notes', hide: false }, songs, prog, th) : w ? { s: w, run: { type: 'song', song: w.id, from: 0, to: bars(w).length, hands: 'B', mode: 'notes', hide: false, metro: true } } : null;
+  if (pl && min[5]) out.push({ id: 'play', title: 'Play', text: `${pl.s.title} · ${rangeText(pl.s, pl.run.from, pl.run.to)} · ${HL[pl.run.hands]} · play it through with the metronome`, min: min[5], run: { ...pl.run, metro: true } });
+  // the blocks always add up to the chosen length: the last song block takes the difference
+  const diff = minutes - out.reduce((x, b) => x + b.min, 0), ls = [...out].reverse().find((b) => b.id === 'song');
+  if (diff && ls) ls.min = Math.max(2, ls.min + diff);
+  return { lesson, extra, minutes, withNew, blocks: out };
+}
+
+// Did the New block go well enough to open the next lesson? res = { n, ok } for tasks or { runs, clean } for a drill.
+export function newPassed(res) {
+  if (!res) return false;
+  if (res.runs !== undefined) return res.clean >= 1;
+  return res.n >= 3 && res.ok / res.n >= NEW_PASS;
+}
+// A lesson counts as passed when its New block went well; a lesson without new material when it was played to the end.
+export function lessonPassed(plan, results, finished) {
+  if (plan.extra) return false;
+  if (!plan.lesson.nw) return !!finished && plan.minutes >= 20;
+  if (!plan.withNew) return false;
+  const i = plan.blocks.findIndex((b) => b.id === 'new');
+  return newPassed(results[i]);
+}
+
+const resText = (b) => {
+  const r = b.res;
+  if (!r) return 'Skipped';
+  if (r.runs !== undefined) return b.id === 'warm' ? (r.even ? `Even · ${r.tempo} bpm` : r.runs ? `${r.runs} ${r.runs === 1 ? 'round' : 'rounds'} · not even yet` : 'Not played') : b.id === 'play' ? (r.runs ? 'Played' : 'Not played') : r.runs ? `${r.clean} clean of ${r.runs} ${r.runs === 1 ? 'run' : 'runs'}` : 'Not played';
+  if (r.together !== undefined) return `${r.together} of ${r.n} together`;
+  return r.n ? `${r.ok} of ${r.n} first try` : 'Not played';
+};
+// Three lines for the end of a lesson. rec = the stored lesson record, hist = records before it.
+export function lessonSummary(rec, hist = []) {
+  const blocks = rec.blocks.map((b) => ({ ...b, line: resText(b) }));
+  const weak = rec.blocks.find((b) => b.id === 'weak' && b.res && b.res.n);
+  const before = weak && [...hist].reverse().map((h) => (h.blocks || []).find((b) => b.id === 'weak' && b.key === weak.key && b.res && b.res.n)).find(Boolean);
+  const wl = (b) => (b.res.together !== undefined ? `${b.res.together} of ${b.res.n} together` : `${b.res.ok} of ${b.res.n}`);
+  let better = '';
+  if (weak && before && weak.res.rate > before.res.rate) better = `${weak.text}: ${wl(weak)}, was ${wl(before)}.`;
+  else {
+    const good = rec.blocks.find((b) => b.id === 'new' && newPassed(b.res)) || rec.blocks.find((b) => b.id === 'song' && b.res && b.res.clean) || rec.blocks.find((b) => b.id === 'warm' && b.res && b.res.even) || rec.blocks.find((b) => b.res && b.res.n && b.res.rate >= 0.8);
+    better = good ? `${good.title} · ${good.text}: ${resText(good).toLowerCase()}.` : 'You sat down and played. That is what counts today.';
+  }
+  const nw = rec.blocks.find((b) => b.id === 'new');
+  let weakLine = '';
+  if (nw && !newPassed(nw.res)) weakLine = `${nw.text}: not steady yet.`;
+  else {
+    const bad = rec.blocks.filter((b) => b.res && ((b.res.n && b.res.rate < 0.7) || (b.id === 'song' && b.res.runs && !b.res.clean))).sort((a, b) => (a.res.rate || 0) - (b.res.rate || 0))[0];
+    weakLine = bad ? `${bad.title} · ${bad.text}: ${resText(bad).toLowerCase()}.` : 'Nothing stood out today.';
+  }
+  const next = LESSONS[Math.min(LESSON_COUNT, rec.n + 1) - 1], same = LESSONS[rec.n - 1];
+  const tomorrow = rec.extra ? `Lesson ${currentLesson([...hist, rec])}: ${LESSONS[currentLesson([...hist, rec]) - 1].title}.`
+    : rec.passed ? (rec.n >= LESSON_COUNT ? 'The course is done. Lessons go on as review with your weak spots.' : `Lesson ${next.n}: ${next.title}.`)
+      : `Lesson ${same.n} again with a different warm-up${same.nw ? '. Nothing new until “' + same.title + '” is steady' : ''}.`;
+  return { blocks, better, weak: weakLine, tomorrow };
+}
+
+// Display name of a warm-up id as used in LESSONS (the library itself lives in js/songs/lessonsongs.js).
+export const WARM_TITLE = { walk: 'Five-finger walk', mirror: 'Mirror', skips: 'Skips', broken: 'Broken chords', circle: 'Circle progression', harp: 'Harp', hanon: 'Hanon lite', four: 'Four chords', alberti: 'Alberti', canon: 'Canon', scale: 'Scale song' };

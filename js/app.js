@@ -5,6 +5,7 @@ import { buildKeyboard, attachPointers, rangeForWidth, QWERTY } from './keyboard
 import * as V from './views.js';
 import * as SV from './songview.js';
 import { SHCHEDRYK } from './songs/shchedryk.js';
+import { LESSON_SONGS, WARMUPS, DRILLS, CIRCLE } from './songs/lessonsongs.js';
 
 const $ = (id) => document.getElementById(id);
 const appEl = $('app');
@@ -13,7 +14,7 @@ const appEl = $('app');
 const SKEY = 'piano.settings';
 const read = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (_) { return d; } };
 const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) { /* private mode or full: keep running */ } };
-const DEFAULTS = { theme: 'graphite', autoNext: true, round: 20, window: 250, blackNames: 'both', lastKind: 'note', notes: { keys: 'White', octave: 'Any', span: 'wide', prompt: 'Letter' }, intervals: { max: 7, dir: 'Up', prompt: 'Name' }, chords: { major: true, minor: true, dom7: true, mode: 'Single' }, sesDone: 0, midiIn: null, midiOut: null, song: { hands: 'R', hide: false, metro: false, mode: 'notes', tempo: {}, solid: 3 } };
+const DEFAULTS = { theme: 'graphite', lesLen: 20, autoNext: true, round: 20, window: 250, blackNames: 'both', lastKind: 'note', notes: { keys: 'White', octave: 'Any', span: 'wide', prompt: 'Letter' }, intervals: { max: 7, dir: 'Up', prompt: 'Name' }, chords: { major: true, minor: true, dom7: true, mode: 'Single' }, sesDone: 0, midiIn: null, midiOut: null, song: { hands: 'R', hide: false, metro: false, mode: 'notes', tempo: {}, solid: 3 } };
 const mergeDeep = (a, b) => { const o = { ...a }; for (const k in b) o[k] = a[k] && typeof a[k] === 'object' && b[k] && typeof b[k] === 'object' ? mergeDeep(a[k], b[k]) : b[k]; return o; };
 const cfg = mergeDeep(DEFAULTS, read(SKEY, {}));
 let data = E.emptyData();
@@ -24,11 +25,12 @@ delete cfg.song.rhythm; // 0.2.x toggle of the hold check in wait mode; 0.5.0 ha
 if (cfg.intervals.max === 3) cfg.intervals.max = 4; else if (cfg.intervals.max === 5) cfg.intervals.max = 7; // the choice is by interval name now
 /* songs: built-in + imported (own key), practice progress (own key) */
 const LIB_KEY = 'piano.songs.lib';
-SHCHEDRYK.builtin = true;
+[SHCHEDRYK, ...LESSON_SONGS, ...WARMUPS, ...DRILLS, ...CIRCLE].forEach((s) => { s.builtin = true; });
 let lib = read(LIB_KEY, []).filter((x) => E.validSong(x));
 let prog = E.emptyProgress();
 try { prog = E.loadProgress(localStorage); } catch (_) { /* storage blocked */ }
-const allSongs = () => [SHCHEDRYK, ...lib];
+const realSongs = () => [SHCHEDRYK, ...LESSON_SONGS, ...lib]; // what the Songs screen lists
+const allSongs = () => [...realSongs(), ...WARMUPS, ...CIRCLE, ...DRILLS]; // plus warm-ups and lesson drills, which open in the same player
 const saveProg = () => { if (!E.saveProgress(localStorage, prog)) toast('Storage is full: progress was not saved'); };
 const th = () => ({ solidStreak: cfg.song.solid });
 let sessDirty = false; // keys were played since data was last saved
@@ -37,11 +39,12 @@ const setPath = (o, path, v) => { const p = path.split('.'); const last = p.pop(
 const getPath = (o, path) => path.split('.').reduce((a, k) => a[k], o);
 
 /* ---------- state ---------- */
-const S = { screen: '', midi: null, round: null, ptab: 'notes', sheet: null, mergeInfo: '', undo: null, log: [], newVersion: false, ses: { on: false, block: 0, blocks: [], end: 0 } };
+const S = { screen: '', midi: null, round: null, ptab: 'notes', sheet: null, mergeInfo: '', undo: null, log: [], newVersion: false, lesDone: null, pv: null, ses: { on: false, block: 0, blocks: [], res: [], bEnd: 0 } };
 const held = new Map(); // midi -> { t, vel } for every key currently down (piano, screen, QWERTY)
 const t0 = performance.now();
 let kb = null, kbInput = null, toastTm = 0;
 
+cfg.theme = 'graphite'; // dark only (Viktor, 2026-12-09)
 document.documentElement.dataset.pal = cfg.theme;
 
 /* ---------- MIDI ---------- */
@@ -160,7 +163,10 @@ function updateChips() {
 /* ---------- screens ---------- */
 const BODY = {
   home: () => V.vHome(S, data, cfg, todayInfo()),
-  path: () => V.vPath(S, E.pathState({ items: data.items, prog, songs: allSongs(), th: th() })),
+  path: () => V.vPath(S, E.pathState({ items: data.items, prog, songs: realSongs(), th: th() })),
+  lessons: () => V.vLessons(S, todayInfo()),
+  warmups: () => V.vWarmups(S, [...WARMUPS.slice(0, 4), E.circleNext(CIRCLE, prog, th()), ...WARMUPS.slice(4)], E.warmupsUpTo(E.currentLesson(data.lessons || []))),
+  lesdone: () => V.vLessonDone(S, S.lesDone),
   connect: () => V.vConnect(S),
   train: () => V.vTrain(S, cfg),
   summary: () => V.vSummary(S, cfg),
@@ -168,7 +174,7 @@ const BODY = {
   play: () => V.vPlay(S),
   progress: () => V.vProgress(S, data, cfg),
   settings: () => V.vSettings(S, cfg),
-  songs: () => SV.vSongs(S, allSongs(), prog, th()),
+  songs: () => SV.vSongs(S, realSongs(), prog, th()),
   song: () => SV.vSong(S, cfg, V.chip(S.midi)),
 };
 const banner = () => (S.newVersion ? '<div class="banner" style="margin-top:8px"><div class="g">New version · tap to update</div><button class="btn" data-act="reload">Update</button></div>' : '');
@@ -187,10 +193,12 @@ function unmount() {
 function show(name) {
   if (!BODY[name]) name = 'home';
   if (name === 'song' && !S.sp) name = 'songs';
+  if (name === 'lesdone' && !S.lesDone) name = 'home';
   if ((name === 'train' && (!S.round || S.round.finished)) || (name === 'summary' && !(S.round && S.round.finished))) name = 'home';
   const sc = appEl.querySelector('.scroll');
   const keep = sc && S.screen === name ? sc.scrollTop : 0;
   unmount();
+  if (name !== 'warmups') stopPreview();
   S.screen = name;
   document.title = 'Piano';
   appEl.innerHTML = V.shell(name, BODY[name](), banner(), S.ses.on && ['train', 'song', 'summary'].includes(name) ? V.sesStrip(S.ses) : '');
@@ -209,7 +217,7 @@ function go(name) {
 window.addEventListener('hashchange', () => show(location.hash.replace('#/', '') || 'home'));
 
 function paintSheet() {
-  $('sheet').innerHTML = S.sheet === 'songimp' && S.imp ? `<div class="sheetbg" data-act="sheet" data-v="" data-bg><div class="sheet">${SV.vImportSheet(S)}</div></div>` : V.vSheet(S, data);
+  $('sheet').innerHTML = S.sheet === 'lesnext' && S.ses.on ? `<div class="sheetbg"><div class="sheet">${V.vLesNext(S.ses)}</div></div>` : S.sheet === 'songimp' && S.imp ? `<div class="sheetbg" data-act="sheet" data-v="" data-bg><div class="sheet">${SV.vImportSheet(S)}</div></div>` : V.vSheet(S, data);
 }
 
 function mountKb(range, plain) {
@@ -260,7 +268,7 @@ function startRound(kind, list) {
   if (!pools.length) { toast('Nothing to practice. Turn on at least one option.'); return; }
   if (['note', 'interval', 'chord', 'weak'].includes(kind)) { cfg.lastKind = kind; saveCfg(); }
   // pi: which pool is next (mixed rounds take the trainers in turn); queue: missed tasks that come back two tasks later
-  S.round = { kind, pools, pi: Math.floor(Math.random() * pools.length), list: kind === 'again' ? pools[0] : null, total: kind === 'again' ? pools[0].length : S.ses.on ? 12 : cfg.round, results: [], queue: [], served: 0, task: null, m: E.createMatcher({ windowMs: cfg.window }), t0: 0, hint: 0, listens: 0, errs: 0, wrong: [], fb: '', fbc: '', done: false, show: null, again: false, finished: false, tm: 0, avoid: null };
+  S.round = { kind, pools, pi: Math.floor(Math.random() * pools.length), list: kind === 'again' ? pools[0] : null, total: kind === 'again' ? pools[0].length : cfg.round, results: [], queue: [], served: 0, task: null, m: E.createMatcher({ windowMs: cfg.window }), t0: 0, hint: 0, listens: 0, errs: 0, wrong: [], fb: '', fbc: '', done: false, show: null, again: false, finished: false, tm: 0, avoid: null };
   if (S.screen === 'train') show('train'); else go('train');
 }
 
@@ -269,6 +277,7 @@ function nextTask() {
   const R = S.round;
   clearTimeout(R.tm);
   const n = counted(R);
+  if (S.ses.on && S.ses.over && !S.ses.wait) return sesBlockDone(); // the block's time is up: stop between two tasks
   if (n >= R.total) return finishRound();
   let key, again = false;
   const q = R.queue.findIndex((x) => x.at <= R.served);
@@ -356,11 +365,17 @@ function stepDone(t) {
   const first = !R.errs && !hints;
   const tm = E.answerTiming(R.m.trace, R.t0, R.m.step.ids.length);
   record({ ms, errs: R.errs, hints, listens: R.listens, skipped: false, wrong: R.wrong, span: tm.span, again: R.again });
-  R.results.push({ key, title: E.itemLabel(key, cfg.blackNames), ms, errs: R.errs, hints, first, skipped: false, again: R.again });
+  const gap = tm.gaps.length ? Math.max(...tm.gaps) : 0; // ms between the keys of a chord
+  R.results.push({ key, title: E.itemLabel(key, cfg.blackNames), ms, errs: R.errs, hints, first, skipped: false, again: R.again, gap });
   if (R.errs && !R.again) R.queue.push({ at: R.served + 2, key });
   R.done = true;
   R.fb = 'Correct · ' + V.fmt(ms) + (first ? ' · first try' : '') + (key.startsWith('chord:') && tm.span > E.CHORD_SPAN_MS ? ' · next time press it in one move' : '');
   R.fbc = 'ok';
+  if (R.together && key.startsWith('chord:')) { // lesson drill "Chord together": say how far apart the keys were
+    const ok = gap <= E.TOGETHER_MS;
+    R.fb = ok ? `Together · ${gap} ms between the keys` : `Key by key · ${gap > 2000 ? V.fmt(gap) : gap + ' ms'} between the keys. Press them in one move`;
+    R.fbc = ok ? 'ok' : 'warn';
+  }
   if (cfg.autoNext) {
     const mine = R;
     R.tm = setTimeout(() => { if (S.round === mine && S.screen === 'train') nextTask(); }, 1000);
@@ -398,6 +413,7 @@ function finishRound() {
   data.rounds.push({ t: Date.now(), kind: R.kind, n: own.length, ok: own.filter((r) => r.first).length, med: E.median(R.results.filter((r) => !r.skipped).map((r) => r.ms)) });
   data.rounds = data.rounds.slice(-300);
   saveData();
+  if (S.ses.on) return sesBlockDone(); // in a lesson the next block follows, the lesson has its own summary
   go('summary');
 }
 
@@ -448,46 +464,143 @@ function paintTrain() {
   kb.paint(o, labels);
 }
 
-/* ---------- today: session by blocks ---------- */
+/* ---------- today: the lesson, block by block ---------- */
 let sesTm = 0;
+const tzNow = () => new Date().getTimezoneOffset();
+function lessonPlan() {
+  const hist = data.lessons || [], now = Date.now();
+  return E.planLesson({ n: E.currentLesson(hist), minutes: cfg.lesLen, extra: E.isExtra(hist, now, tzNow()), items: data.items, log: data.log, prog, songs: allSongs(), hist, th: th(), now, blackNames: cfg.blackNames });
+}
 function todayInfo() {
-  const now = Date.now(), tz = new Date().getTimezoneOffset(), songs = allSongs();
+  const now = Date.now(), tz = tzNow(), songs = realSongs(), hist = data.lessons || [];
   return {
-    plan: S.ses.on ? S.ses.blocks : E.planSession({ items: data.items, prog, songs, th: th(), now, tzMin: tz }),
+    plan: S.ses.on ? S.ses.plan : lessonPlan(),
+    hist, cur: E.currentLesson(hist), len: cfg.lesLen,
+    spots: E.weakSpots({ items: data.items, log: data.log, prog, songs, hist, now, blackNames: cfg.blackNames }).filter((x) => x.score > 0.1).slice(0, 3),
     path: E.pathState({ items: data.items, prog, songs, th: th() }),
     streak: E.dayStreak(TIMES(), now, tz),
-    done: !!cfg.sesDone && E.dayOf(cfg.sesDone, tz) === E.dayOf(now, tz),
+    today: hist.filter((x) => E.dayOf(x.t, tz) === E.dayOf(now, tz)).length,
+    lessonList: E.LESSONS.map((l) => ({ ...l, songTitle: (allSongs().find((x) => x.id === l.song.song) || { title: '' }).title })),
     ses: S.ses,
     weak: E.weakest(data.items, 10).length,
     songsIn: songs.filter((s) => prog.songs[s.id]).length,
   };
 }
 function sesStart() {
-  const blocks = E.planSession({ items: data.items, prog, songs: allSongs(), th: th(), tzMin: new Date().getTimezoneOffset() });
-  S.ses = { on: true, block: 0, blocks, end: performance.now() + 20 * 60000 };
+  const plan = lessonPlan();
+  S.ses = { on: true, plan, n: plan.lesson.n, blocks: plan.blocks, block: 0, res: [], t0: Date.now(), bEnd: 0, over: false, wait: false };
   clearInterval(sesTm);
-  sesTm = setInterval(paintSesTime, 1000);
+  let last = performance.now();
+  sesTm = setInterval(() => {
+    const now = performance.now(), ses = S.ses;
+    if (!['train', 'song'].includes(S.screen) || ses.wait) ses.bEnd += now - last; // the block clock stops outside the exercise
+    last = now;
+    paintSesTime();
+    if (ses.wait || now < ses.bEnd || !['train', 'song'].includes(S.screen)) return;
+    ses.over = true;
+    // soft end: a song run or a task that is under way may finish (up to 30 s), then the next block is offered
+    const busy = S.screen === 'song' ? S.sp && S.sp.live : S.round && S.round.task && !S.round.done && !S.round.show && S.round.m.trace.length > 0;
+    if (!busy || now > ses.bEnd + 30000) sesBlockDone();
+  }, 500);
   sesGo(0);
 }
 function sesGo(i) {
   const ses = S.ses;
+  S.sheet = null;
   if (i >= ses.blocks.length) { sesEnd(true); return; }
-  ses.block = i;
-  const b = ses.blocks[i];
-  if (b.id === 'drills') startRound('mix');
-  else openSong(b.song, null, b.hands, { from: b.from, to: b.to, mode: b.mode, hide: !!b.hide, metro: b.metro });
+  ses.block = i; ses.over = false; ses.wait = false;
+  ses.bEnd = performance.now() + ses.blocks[i].min * 60000;
+  const b = ses.blocks[i], r = b.run;
+  if (r.type === 'round') {
+    const keys = [...r.keys];
+    if (r.fill && keys.length < r.fill) { // not enough is due yet: fill up with mixed tasks, the trainers in turn
+      const pools = E.mixPools(cfg);
+      for (let k = 0; keys.length < r.fill && k < 60 && pools.length; k++) { const key = E.pickItem(pools[k % pools.length], data.items, { avoid: keys[keys.length - 1] }); if (key && !keys.includes(key)) keys.push(key); }
+    }
+    if (!keys.length) { sesGo(i + 1); return; }
+    startRound('again', keys);
+    S.round.together = !!r.together;
+  } else {
+    if (r.mode === 'notes' && !cfg.song.tempo[r.song]) cfg.song.tempo[r.song] = 60;
+    openSong(r.song, null, r.hands, { from: r.from, to: r.to, mode: r.mode, hide: !!r.hide, metro: !!r.metro });
+  }
+  paintSesTime();
 }
+// What the current block produced: tasks { n, ok, rate, together } or song runs { runs, clean, rate, even, tempo }.
+function blockRes() {
+  const b = S.ses.blocks[S.ses.block];
+  if (b.run.type === 'round') {
+    const R = S.round, own = R ? R.results.filter((x) => !x.again && !x.skipped) : [];
+    const ok = own.filter((x) => x.first).length;
+    const res = { n: own.length, ok, rate: own.length ? ok / own.length : 0 };
+    if (b.run.together) { res.together = own.filter((x) => x.gap <= E.TOGETHER_MS).length; res.rate = own.length ? res.together / own.length : 0; }
+    return res;
+  }
+  const P = S.sp;
+  return P ? { runs: P.runs, clean: P.cleans || 0, rate: P.runs ? (P.cleans || 0) / P.runs : 0, even: !!P.evens, tempo: Math.round((P.song.bpm * tempoPct(P.song)) / 100) } : null;
+}
+// The block is over (time is up, its tasks ran out, or Next was pressed): keep its result and offer the next block.
+function sesBlockDone() {
+  const ses = S.ses;
+  if (!ses.on || ses.wait) return;
+  ses.wait = true;
+  ses.res[ses.block] = blockRes();
+  if (S.round) clearTimeout(S.round.tm);
+  if (S.screen === 'song') { abandon(); clearTimeout(S.sp.tm); stopListen(); metro(false); if (S.sp) { S.sp.rs = 'idle'; S.sp.T = null; } }
+  if (ses.block >= ses.blocks.length - 1) { sesEnd(true); return; }
+  S.sheet = 'lesnext';
+  paintSheet();
+}
+// Store the lesson (number, blocks, results, passed or not) and show its summary.
 function sesEnd(done) {
-  S.ses.on = false;
+  const ses = S.ses;
+  if (!ses.on) return;
+  if (!done && !ses.wait && ['train', 'song'].includes(S.screen)) ses.res[ses.block] = blockRes();
+  ses.on = false;
   clearInterval(sesTm);
-  if (done) { cfg.sesDone = Date.now(); saveCfg(); }
-  go('home');
+  S.sheet = null;
+  const blocks = ses.blocks.map((b, i) => ({ id: b.id, title: b.title, key: b.key || null, text: b.text, res: ses.res[i] || null }));
+  if (!blocks.some((b) => b.res && (b.res.n || b.res.runs))) { go('home'); return; } // ended before anything was played
+  const hist = data.lessons || (data.lessons = []);
+  const rec = { t: Date.now(), n: ses.n, min: ses.plan.minutes, extra: !!ses.plan.extra, passed: E.lessonPassed(ses.plan, ses.res, done), done: !!done, ms: Date.now() - ses.t0, blocks };
+  S.lesDone = { rec, sum: E.lessonSummary(rec, hist) };
+  hist.push(rec);
+  cfg.sesDone = rec.t;
+  saveCfg();
+  saveData();
+  go('lesdone');
 }
 function paintSesTime() {
   const el = $('sesT');
   if (!el || !S.ses.on) return;
-  const left = Math.max(0, S.ses.end - performance.now());
-  el.textContent = Math.floor(left / 60000) + ':' + String(Math.floor(left / 1000) % 60).padStart(2, '0') + ' left';
+  const left = Math.max(0, S.ses.bEnd - performance.now());
+  el.textContent = left ? Math.floor(left / 60000) + ':' + String(Math.floor(left / 1000) % 60).padStart(2, '0') : 'Time is up';
+}
+
+/* warm-up library: Listen plays a pattern at 80 % of its tempo */
+function stopPreview() {
+  if (!S.pv) return;
+  S.pv.tms.forEach(clearTimeout);
+  S.pv = null;
+  if (actx && actx.state === 'running') { actx.close(); actx = null; }
+}
+function preview(id) {
+  const was = S.pv && S.pv.id;
+  stopPreview();
+  const s = allSongs().find((x) => x.id === id);
+  if (s && was !== id) {
+    const spb = 60 / (s.bpm * 0.8), viaMidi = !!(S.midi.outputId && S.midi.outputs.find((x) => x.id === S.midi.outputId && x.connected));
+    let a0 = 0;
+    try { a0 = audio().currentTime + 0.08; } catch (_) { if (!viaMidi) { toast('No sound output available'); return; } }
+    const tms = [];
+    for (const n of s.notes) {
+      if (viaMidi) tms.push(setTimeout(() => midi.sendNote(n.m, n.d * spb * 950, 70), n.t * spb * 1000 + 80));
+      else tone(n.m, a0 + n.t * spb, n.d * spb * 1.3, n.h === 'L' ? 0.14 : 0.18);
+    }
+    tms.push(setTimeout(() => { S.pv = null; if (S.screen === 'warmups') show('warmups'); }, E.songEnd(s) * spb * 1000 + 600));
+    S.pv = { id, tms };
+  }
+  if (S.screen === 'warmups') show('warmups');
 }
 
 /* ---------- songs ---------- */
@@ -615,9 +728,41 @@ function finishRun(t) {
   const after = E.stage(st, th(), full);
   P.fb = P.errs ? `${P.errs} wrong ${P.errs === 1 ? 'key' : 'keys'}. Again` : after > before && after === 1 ? 'Notes are clean · now the rhythm' : `Clean · ${st.n.streak} in a row`;
   P.fbc = P.errs ? 'bad' : 'ok';
-  if (after === 4 && before < 4) P.next = E.suggestNext(s, prog, th());
+  if (!P.errs) P.cleans = (P.cleans || 0) + 1;
+  if (s.warm && !P.errs) warmVerdict(P);
+  if (after === 4 && before < 4 && !s.warm && !s.drill) P.next = E.suggestNext(s, prog, th());
   const mine = P;
-  P.tm = setTimeout(() => { if (S.sp === mine && S.screen === 'song' && smode() === 'notes') { startRun(); paintSong(); } }, 1300);
+  P.tm = setTimeout(() => {
+    if (S.sp !== mine || S.screen !== 'song' || smode() !== 'notes') return;
+    if (S.ses.on && S.ses.over) { sesBlockDone(); return; }
+    startRun(); paintSong();
+  }, s.warm ? 1800 : 1300);
+}
+
+// Warm-ups are not scored: a clean round only says how even it was against the click. Two even rounds raise the tempo.
+function warmVerdict(P) {
+  const s = P.song, seen = new Set(), on = [];
+  for (const k of P.keys) if (k[5] === 1 && k[4] != null && !seen.has(k[4])) { seen.add(k[4]); on.push({ ms: k[0], beat: k[4] }); }
+  const ev = E.evenness(on, beatMsOf(s)), bpm = Math.round((s.bpm * tempoPct(s)) / 100);
+  if (ev.verdict !== 'even') {
+    P.evenRow = 0;
+    P.fb = { rushing: 'Clean, but ahead of the click. Wait for each beat', slow: 'Clean. Now keep up with the click', uneven: 'Clean, but the notes are uneven. Listen to the click' }[ev.verdict];
+    P.fbc = 'warn';
+    return;
+  }
+  P.evens = (P.evens || 0) + 1;
+  P.evenRow = (P.evenRow || 0) + 1;
+  P.fb = `Even · ${bpm} bpm`;
+  if (P.evenRow >= 2 && tempoPct(s) < 100) {
+    P.evenRow = 0;
+    cfg.song.tempo[s.id] = Math.min(100, tempoPct(s) + 10);
+    saveCfg();
+    P.fb += ` · two even rounds, tempo up to ${Math.round((s.bpm * tempoPct(s)) / 100)} bpm`;
+    const tv = $('tpv'), ti = document.querySelector('[data-act=song-tempo]');
+    if (tv) tv.textContent = tempoPct(s) + '%';
+    if (ti) ti.value = tempoPct(s);
+    if (metroTm) metro(true);
+  }
 }
 
 /* Rhythm mode: one bar of count-in, then the line moves at the tempo and does not wait. */
@@ -671,9 +816,11 @@ function rhythmEnd(t) {
   touch('run');
   P.runs++;
   const after = E.stage(st, th(), full);
-  if (after === 4 && before < 4) P.next = E.suggestNext(s, prog, th());
+  if (after === 4 && before < 4 && !s.warm && !s.drill) P.next = E.suggestNext(s, prog, th());
   P.sumBar = null;
+  if (S.ses.on && S.ses.over) setTimeout(() => { if (S.sp === P && S.screen === 'song') sesBlockDone(); }, 1500);
   if (sum.clean) {
+    P.cleans = (P.cleans || 0) + 1;
     P.rclean++;
     const up = after > before ? [, , ' · next: 80 % tempo, hints hidden', ' · play it once tomorrow to confirm', ' · Solid'][after] || '' : '';
     P.fb = 'Clean and on time · ' + st.r.streak + ' in a row' + up;
@@ -735,6 +882,8 @@ function paintSong() {
   }
   const ph = s.phrases.findIndex((p) => p.from === P.from && p.to === P.to);
   $('phName').textContent = P.loop ? 'Bar ' + (P.from + 1) + ' · loop' : ph >= 0 ? 'Phrase ' + (ph + 1) + ' · ' + s.phrases[ph].name : 'Bars ' + (P.from + 1) + '–' + P.to;
+  // Circle progression: the screen names the chord to build, not its notes
+  if (s.chords) { const st = smode() === 'notes' ? P.steps[Math.min(P.idx, P.steps.length - 1)] : null; $('phName').textContent = 'Chord: ' + s.chords[Math.min(s.chords.length - 1, st ? barAt(st.t) : P.T && P.rs === 'run' ? barAt(P.T.beatAt(performance.now())) : 0)]; }
   $('phMeta').textContent = 'bars ' + (P.from + 1) + '–' + P.to + ' · ' + SV.HAND_LABEL[P.hands] + ' · ' + Math.round((s.bpm * tempoPct(s)) / 100) + ' bpm';
   // learning ladder of this phrase and hand
   const m = E.modeStat(prog, s.id, E.rangeKey(P.from, P.to), P.hands), full = P.hands === E.finalHands(s);
@@ -915,7 +1064,6 @@ function setCfg(path, raw) {
   const cur = getPath(cfg, path);
   setPath(cfg, path, typeof cur === 'number' ? +raw : raw);
   saveCfg();
-  if (path === 'theme') document.documentElement.dataset.pal = cfg.theme;
   show(S.screen);
 }
 
@@ -938,9 +1086,12 @@ document.addEventListener('click', async (e) => {
     case 'start': startRound(t.dataset.kind); break;
     case 'start-again': startRound('again', [...new Set(S.round.results.filter((r) => !r.first).map((r) => r.key))]); break;
     case 'ses-start': sesStart(); break;
-    case 'ses-resume': sesGo(S.ses.block); break;
-    case 'ses-next': sesGo(S.ses.block + 1); break;
+    case 'ses-resume': if (S.ses.wait) { S.sheet = 'lesnext'; paintSheet(); } else { const R = S.ses.blocks[S.ses.block].run; go(R.type === 'round' && S.round && !S.round.finished ? 'train' : R.type === 'song' && S.sp ? 'song' : 'home'); } break;
+    case 'ses-next': sesBlockDone(); break;
+    case 'ses-cont': sesGo(S.ses.block + 1); break;
+    case 'ses-plus': S.ses.bEnd = Math.max(S.ses.bEnd, performance.now()) + 60000; S.ses.over = false; paintSesTime(); break;
     case 'ses-end': sesEnd(false); break;
+    case 'preview': preview(t.dataset.id); break;
     case 'hint': if (S.round.hint < 3 && !S.round.done && !S.round.show) { S.round.hint++; paintTrain(); } break;
     case 'listen': listenTask(); break;
     case 'skip': skip(); break;
@@ -951,7 +1102,7 @@ document.addEventListener('click', async (e) => {
     case 'clear': held.clear(); qDown.clear(); addLog('Cleared held notes'); paintPlay(); break;
     case 'copylog': toast((await copyText(S.log.slice().reverse().join('\n'))) ? 'Log copied' : 'Copy failed'); break;
     case 'sheet': S.sheet = v || null; paintSheet(); break;
-    case 'song-open': openSong(t.dataset.id, +t.dataset.ph || 0, t.dataset.hands); break;
+    case 'song-open': if (t.dataset.warm) { const w = allSongs().find((x) => x.id === t.dataset.id); openSong(w.id, 0, t.dataset.hands, { from: 0, to: E.bars(w).length, mode: 'notes', hide: !!w.hide, metro: true }); } else openSong(t.dataset.id, +t.dataset.ph || 0, t.dataset.hands); break;
     case 'song-ph': { const p = S.sp.song.phrases[+v]; setRange(p.from, p.to); break; }
     case 'song-mode': if (smode() !== v) { cfg.song.mode = v; saveCfg(); S.sp.fb = ''; S.sp.fbc = ''; show('song'); } break;
     case 'song-start': if (running(S.sp)) { S.sp.fb = ''; S.sp.fbc = ''; startRun(); } else rhythmStart(); paintSong(); break;
@@ -1000,9 +1151,9 @@ function exportStats() {
   const o = E.fullStats(data, { settings: cfg, version: V.APP_VERSION, chordWindowMs: cfg.window, tzMin: new Date().getTimezoneOffset() });
   o.songs = {
     about: 'Song practice. progress.songs[songId].ranges["from-to"] (0-based bars, to exclusive).modes[R|L|B] = runs, clean, streak, best streak, errs, avgMs per run, bestTempo (% of original of a clean run), missed (expected midi -> count where it went wrong), n = { streak, best } of Notes mode, r = { runs, clean, streak, best, bestTempo, fast, q, conf } of Rhythm mode. Notes mode (wait mode): the next note waits, only keys are checked, clean = no wrong key. Rhythm mode: one bar of count-in, fixed tempo; every expected note gets a verdict: ok within ' + Math.round(E.TIMING_DEFAULTS.ok * 100) + ' % of a beat (at least ' + E.TIMING_DEFAULTS.okMinMs + ' ms), early or late within ' + Math.round(E.TIMING_DEFAULTS.near * 100) + ' %, else miss; notes of 1 beat or longer released before ' + Math.round(E.TIMING_DEFAULTS.hold * 100) + ' % of their length are short; a key that matches no note is extra. Ladder per phrase and hand: Notes (settings.song.solid clean runs in a row), Rhythm (same), then for the final hand mode ' + E.FAST_TEMPO + ' % tempo with hints hidden, then one more such run at least ' + E.CONFIRM_GAP / 3600000 + ' h later = solid. progress.log = newest ' + E.MAX_RUNS + ' runs: mode notes|rhythm, hide (hints hidden), metro (metronome on), loop (one bar repeated after a mistake), tempo %, bpm, errs, rhythm = issues [{ bar, m, h, what, ms off the beat }], dev = ms off the beat per expected note (null = missed), keys = [ms from the first key (Notes) or from the first beat (Rhythm, negative = during count-in), midi, velocity 1-127, hold ms (null = held past the end), beat of the expected note, result 1 right / 0 wrong or extra / 2 held over]. ab: 1 = run not finished (restarted, stopped or left), bar = 0-based bar where it stopped, step of steps. Runs without a mode field are from before 0.5.0 (wait mode with a hold check: rhythm = [{type hold|early, ...}]). MIDI shows notes, timing and velocity only, not hand position or technique.',
-    library: allSongs().map((x) => ({ id: x.id, title: x.title, composer: x.composer, bpm: x.bpm, bars: E.bars(x).length, phrases: x.phrases, builtin: !!x.builtin })),
+    library: allSongs().filter((x) => !x.drill).map((x) => ({ id: x.id, title: x.title, composer: x.composer, bpm: x.bpm, bars: E.bars(x).length, phrases: x.phrases, builtin: !!x.builtin })),
     progress: prog,
-    next: Object.fromEntries(allSongs().map((x) => [x.id, E.suggestNext(x, prog, th())])),
+    next: Object.fromEntries(realSongs().map((x) => [x.id, E.suggestNext(x, prog, th())])),
   };
   const text = JSON.stringify(o, null, 1);
   const name = 'piano-stats-' + new Date().toISOString().slice(0, 10) + '.json';
