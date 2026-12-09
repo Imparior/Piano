@@ -14,6 +14,7 @@ const FILES = [
   'js/engine/matcher.js',
   'js/engine/midifile.js',
   'js/engine/rhythm.js',
+  'js/engine/timing.js',
   'js/engine/song.js',
   'js/engine/songprogress.js',
   'js/engine/stats.js',
