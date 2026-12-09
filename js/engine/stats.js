@@ -3,7 +3,8 @@
 // UI flow per answered task:  logAttempt(data, attemptEntry({ task, res, trace: matcher.trace, shownAt, now }))
 // Export button:              fullStatsJSON(data, { settings, version, now })  -> text to copy or download.
 
-import { FAST_MS, MAX_OPEN, DUE_DAYS, weight, mastery, median } from './adaptive.js';
+import { FAST_MS, MAX_OPEN, DUE_DAYS, PROMOTE_GAP, CHORD_SPAN_MS, weight, mastery, median } from './adaptive.js';
+import { dayStats, SESSION_GAP } from './session.js';
 import { itemLabel, kindOf, RANGE } from './tasks.js';
 import { MAX_LOG, SCHEMA } from './store.js';
 
@@ -11,8 +12,20 @@ const MAX_KEYS = 40;
 
 // One raw attempt. task from makeTask; res = { ms, errs, hints, skipped, wrong } (same object as for recordAnswer);
 // trace = matcher.trace ([t, midi, vel, result]); shownAt = time the task appeared, same clock as trace.
+// Timing of the keys that made the answer, from the matcher trace: t1 = ms from the task appearing to the first
+// right key; gaps = ms between the right keys of the last step in the order they were pressed (a chord pressed in
+// one move has gaps of a few ms, a chord built key by key has gaps of seconds); span = their sum.
+export function answerTiming(trace = [], shownAt = 0, size = 1) {
+  const good = trace.filter(([, , v, r]) => v > 0 && (r === 'ok' || r === 'step' || r === 'done'));
+  if (!good.length) return { t1: null, gaps: [], span: 0 };
+  const last = good.slice(-Math.max(1, size));
+  const gaps = last.slice(1).map((e, i) => Math.round(e[0] - last[i][0]));
+  return { t1: Math.round(good[0][0] - shownAt), gaps, span: gaps.reduce((a, b) => a + b, 0) };
+}
+
 export function attemptEntry({ task, res, trace = [], shownAt = 0, now = Date.now(), mode = null }) {
   const clean = !res.skipped && !res.errs && !res.hints;
+  const tm = answerTiming(trace, shownAt, task.steps[task.steps.length - 1].ids.length);
   return {
     t: now,
     kind: task.kind,
@@ -23,6 +36,10 @@ export function attemptEntry({ task, res, trace = [], shownAt = 0, now = Date.no
     ms: Math.round(res.ms || 0),
     errs: res.errs || 0,
     hints: res.hints || 0,
+    listens: res.listens || 0,
+    again: res.again ? 1 : 0,
+    t1: tm.t1,
+    ...(task.kind === 'chord' ? { gaps: tm.gaps } : {}),
     skip: res.skipped ? 1 : 0,
     first: clean ? 1 : 0,
     wrong: res.wrong || [],
@@ -32,20 +49,30 @@ export function attemptEntry({ task, res, trace = [], shownAt = 0, now = Date.no
 
 const FIELDS = {
   about: 'Piano trainer progress for one browser. Times are ms; timestamps are ms since 1970 (UTC). ' +
-    'MIDI 60 = C4. Pitch class (pc) 0..11, 0 = C. Item keys: note:<pc>, int:<+|-><semitones>, chord:<type>:<root>[:<inversion>].',
+    'MIDI 60 = C4. Pitch class (pc) 0..11, 0 = C. Item keys: note:<pc>, pitch:<midi> (exact octave), staff:<midi> (read from the staff), ' +
+    'int:<+|-><semitones>, chord:<type>:<root>[:<inversion>], prog:<key> (I-IV-I-V7-I).',
   engine: 'Rules that decide what is shown next. box = Leitner level 0..4: a clean answer faster than fastMs moves up, ' +
     'an error or skip moves down. Due days per box: item is due again after that many days. maxOpen = unsettled items ' +
     '(box < 2) allowed in rotation; new items unlock in teaching order when fewer are open. chordWindowMs = presses ' +
-    'that close together count as one chord.',
+    'that close together count as one chord. promoteGapMs[box] = time since the last move up before an item may enter that box ' +
+    '(box 3 needs a later session, box 4 three more days). chordSpanMs: a chord whose tones took longer than this from first to ' +
+    'last is counted as correct but does not move up (still searching key by key).',
   items: 'Per item: n attempts, first = clean first-try answers (no errors, no hints), err = wrong presses, hints, ' +
     'streak, avg = smoothed answer time, last = last practice, box, conf = {wrong id: count} what was pressed instead ' +
     '(decays with clean answers). Derived: label, mastery 0 new/1 weak/2 learning/3 solid, weight = current pick weight, accuracy.',
   rounds: 'Finished rounds: t, kind, n tasks, ok first-try, med = median answer time.',
-  log: 'Every answered task, oldest first (newest ' + MAX_LOG + ' kept): t, kind, key, mode (continue/practice/weak), ' +
+  log: 'Every answered task, oldest first (newest ' + MAX_LOG + ' kept): t, kind, key, mode (practice/weak/mix/again/session), ' +
     'exp = expected ids per step (pitch classes, or midi when exact = 1), ms answer time, errs, hints, skip, ' +
+    'listens = taps on Listen (each use also counts as one hint), again = 1 when the task came back after a mistake, ' +
+    't1 = ms to the first right key, gaps (chords) = ms between the right keys of the answer in press order, ' +
     'first = clean first try, wrong = ids pressed instead, keys = key events [ms since task shown, midi, velocity (0 = release), ' +
     'result: ok/wrong/step/done/ghost (held from before, ignored)/neutral/release/ignored].',
   summary: 'Per trainer: attempts, first-try accuracy, median time, median time of first-try answers, errors per attempt.',
+  sessions: 'Practice sessions, oldest first: a = start, b = last activity, ms = active time (pauses up to ' + SESSION_GAP / 60000 +
+    ' min count, a longer pause starts a new session), keys = key presses, tasks = answered trainer tasks, runs = finished song runs, ' +
+    'dev = { w, h viewport px, land = landscape, os, app = installed app }, in = MIDI input name, lag = delay of MIDI events ' +
+    '(time received minus the event timestamp, ms): n events, sum, max, off = events whose timestamp was on another clock.',
+  days: 'Active time per local calendar day, from sessions: day, ms, sessions, keys, tasks, runs.',
 };
 
 function summarize(log) {
@@ -66,7 +93,7 @@ function summarize(log) {
 }
 
 // Everything in one object. settings = the UI's settings object (names, round length, chord window...).
-export function fullStats(data, { settings = {}, version = null, now = Date.now(), chordWindowMs = 250 } = {}) {
+export function fullStats(data, { settings = {}, version = null, now = Date.now(), chordWindowMs = 250, tzMin = 0 } = {}) {
   const items = {};
   for (const [k, s] of Object.entries(data.items)) {
     items[k] = {
@@ -79,12 +106,14 @@ export function fullStats(data, { settings = {}, version = null, now = Date.now(
   return {
     format: 'piano-full-stats', v: SCHEMA, version, exportedAt: now, // v: this file also works as a backup for Restore
     fields: FIELDS,
-    engine: { fastMs: FAST_MS, dueDays: DUE_DAYS, maxOpen: MAX_OPEN, chordWindowMs, taskRange: RANGE },
+    engine: { fastMs: FAST_MS, dueDays: DUE_DAYS, maxOpen: MAX_OPEN, promoteGapMs: PROMOTE_GAP, chordSpanMs: CHORD_SPAN_MS, chordWindowMs, taskRange: RANGE },
     settings,
     summary: summarize(log),
     items,
     rounds: data.rounds || [],
     log,
+    sessions: data.sessions || [],
+    days: dayStats(data.sessions || [], tzMin),
   };
 }
 

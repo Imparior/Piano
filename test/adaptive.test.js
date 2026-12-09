@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  recordAnswer, weight, mastery, activePool, pickItem, weakest, median, topConfusion, newStat, DAY,
+  recordAnswer, weight, mastery, activePool, pickItem, weakest, median, topConfusion, newStat, DAY, PROMOTE_GAP,
 } from '../js/engine/adaptive.js';
 import { poolFor } from '../js/engine/tasks.js';
 
@@ -11,7 +11,7 @@ const lcg = (seed = 1) => () => ((seed = (seed * 1103515245 + 12345) % 214748364
 test('recordAnswer: clean fast answer moves up a box, error moves down and records confusion', () => {
   const items = {};
   recordAnswer(items, 'note:5', { ms: 1200, errs: 0, hints: 0 }, T0);
-  assert.deepEqual(items['note:5'], { n: 1, first: 1, err: 0, hints: 0, streak: 1, avg: 1200, last: T0, box: 1, conf: {} });
+  assert.deepEqual(items['note:5'], { n: 1, first: 1, err: 0, hints: 0, streak: 1, avg: 1200, last: T0, box: 1, conf: {}, up: T0 });
   recordAnswer(items, 'note:5', { ms: 1200 }, T0 + 1);
   assert.equal(items['note:5'].box, 2);
   recordAnswer(items, 'note:5', { ms: 2500, errs: 1, wrong: [4] }, T0 + 2);
@@ -24,6 +24,28 @@ test('recordAnswer: clean fast answer moves up a box, error moves down and recor
   recordAnswer(items, 'note:5', { ms: 1000 }, T0 + 3); // clean answer decays confusion
   assert.deepEqual(items['note:5'].conf, {});
   assert.equal(topConfusion(items['note:5']), null);
+});
+
+test('recordAnswer: boxes 3 and 4 need time, not just more clean answers in one round', () => {
+  const items = {}, k = 'note:0', ok = { ms: 1000 };
+  for (let i = 0; i < 6; i++) recordAnswer(items, k, ok, T0 + i * 1000);
+  assert.equal(items[k].box, 2); // stops at 2 inside one session
+  assert.equal(mastery(items[k]), 2); // learning, not solid
+  recordAnswer(items, k, ok, T0 + PROMOTE_GAP[3] - 60000);
+  assert.equal(items[k].box, 2);
+  recordAnswer(items, k, ok, T0 + DAY); // next day
+  assert.equal(items[k].box, 3);
+  assert.equal(mastery(items[k]), 3);
+  recordAnswer(items, k, ok, T0 + 2 * DAY);
+  assert.equal(items[k].box, 3); // box 4 needs three more days
+  recordAnswer(items, k, ok, T0 + 4 * DAY + 1000);
+  assert.equal(items[k].box, 4);
+  // stats saved before this rule have no `up`: the last practice time stands in
+  const old = { 'note:2': { ...newStat(), n: 4, first: 4, box: 2, last: T0 } };
+  recordAnswer(old, 'note:2', ok, T0 + 1000);
+  assert.equal(old['note:2'].box, 2);
+  recordAnswer(old, 'note:2', ok, T0 + DAY);
+  assert.equal(old['note:2'].box, 3);
 });
 
 test('recordAnswer: slow, hinted and skipped answers', () => {

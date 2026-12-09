@@ -11,7 +11,7 @@ const memStorage = () => {
 };
 
 test('empty data and validation', () => {
-  assert.deepEqual(emptyData(), { v: 1, items: {}, rounds: [], log: [] });
+  assert.deepEqual(emptyData(), { v: 1, items: {}, rounds: [], log: [], sessions: [] });
   assert.ok(validBackup(emptyData()));
   assert.ok(!validBackup(null));
   assert.ok(!validBackup({ v: 2, items: {}, rounds: [] }));

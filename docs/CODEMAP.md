@@ -4,7 +4,10 @@
 |---|---|---|
 | Answer checking (ghost keys, chord window, extra notes) | `js/engine/matcher.js` | `test/matcher.test.js` |
 | Note spelling, chords, intervals, chord detection | `js/engine/theory.js` | `test/theory.test.js` |
-| Task generation (Note incl. exact octave, Interval, Chord) | `js/engine/tasks.js`, `js/app.js` (fitKb) | `test/tasks.test.js` |
+| Task generation: notes (letter, exact octave, staff), named intervals in three steps, chords (basics first: C F G Am), progressions, mixed pools | `js/engine/tasks.js`, `js/app.js` (fitKb), `js/views.js` (staff) | `test/tasks.test.js` |
+| Trainer flow: direction in the error text, Skip shows the answer, Listen counts as a hint, a missed task returns two tasks later, Practice these now | `js/app.js` (section "training") | `e2e/learn.mjs`, `e2e/round.mjs` |
+| Today (session by blocks) and Path (six stages) | `js/engine/plan.js`, `js/app.js` (section "today"), `js/views.js` (vHome, vPath, sesStrip) | `test/stats.test.js`, `e2e/learn.mjs` |
+| Practice sessions: active time, days, device, MIDI delay; abandoned song runs; chord tone gaps | `js/engine/session.js`, `js/engine/stats.js`, `js/engine/songprogress.js` (logAbandoned), `js/midi.js` (lag) | `test/stats.test.js`, `e2e/song.mjs` |
 | Adaptive practice (stats, weights, unlock, pick) | `js/engine/adaptive.js` | `test/adaptive.test.js` |
 | Progress storage, backup, merge | `js/engine/store.js` | `test/store.test.js` |
 | Web MIDI input/output, device select | `js/midi.js` | `e2e/round.mjs` (fake MIDI) |
@@ -14,7 +17,9 @@
 | Songs: model, text format, bars, phrases, steps, MIDI import | `js/engine/song.js` | `test/song.test.js` |
 | MIDI file reader (and tiny writer) | `js/engine/midifile.js` | `test/midifile.test.js` |
 | Song progress per bar range and hand, what to practice next | `js/engine/songprogress.js` | `test/song.test.js` |
-| Song rhythm check: hold length of long notes (by length x tempo, live with the slider), rushed rests, "Rhythm" toggle, one hold bar per held note | `js/engine/rhythm.js`, `js/app.js` (rhythmIssues, paintHold), `js/midi.js` (event time) | `test/rhythm.test.js`, `e2e/song.mjs` |
+| Song modes: Notes (wait mode, keys only) and Rhythm (count-in, moving line, verdict per note, hold judged at release, summary by bar, loop a bar, tempo +10 %) | `js/engine/timing.js`, `js/app.js` (songKey, rhythmStart, rhythmEnd, songFrame), `js/songview.js` (timeline: note fill, marks) | `test/timing.test.js`, `e2e/song.mjs` |
+| Song ladder per phrase and hand: Notes, Rhythm, 80 % without hints, next day | `js/engine/songprogress.js` (stage, suggestNext) | `test/song.test.js` |
+| 0.2.x hold check for wait mode (kept, not used by the UI) | `js/engine/rhythm.js` | `test/rhythm.test.js` |
 | Shchedryk arrangement (data) | `js/songs/shchedryk.js` | `test/song.test.js` |
 | Song screens: timeline, list, import sheet (markup) | `js/songview.js`, `css/style.css` | `e2e/song.mjs` |
 | Song practice flow, Listen, metronome, import | `js/app.js` (section "songs") | `e2e/song.mjs` |

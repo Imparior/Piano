@@ -5,8 +5,12 @@ import * as E from './engine/index.js';
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const EPS = 1 / 48;
 
-// opts: { from, to, hands ('R'|'L'|'B'), curT (onset of the current step, or null), doneT (onsets before this are played),
-//         names, fingers (show labels), playT (playback position, beats), wrongT (onset where a wrong key was played) }
+// opts: { from, to, hands ('R'|'L'|'B'), curT (onset of the current step in wait mode, or null),
+//         names, fingers (show labels), playT (Listen position, beats), wrongT (onset where a wrong key was played),
+//         st: Map(note -> { press, rel, j, short }) what was played in this run (ms; j = Rhythm verdict),
+//         now (ms), beatMs, phT (Rhythm playhead, beats, or null) }
+// A note block fills from the left while its key is held (press..rel against the note's length at the tempo).
+const MARK = { ok: '✓', early: '←', late: '→', miss: '✕', short: '⇤' };
 export function timeline(song, o) {
   const bs = E.bars(song);
   const t0 = bs[o.from].t;
@@ -15,25 +19,23 @@ export function timeline(song, o) {
   // pixels per beat: fill the given width, but never narrower than 52 px per beat (then the box scrolls sideways)
   const PX = Math.max(52, Math.floor(((o.width || 768) - 2) / beats));
   const W = beats * PX;
-  const HEAD = 20, TRK = 66, GAP = 8, LBL = 0;
+  const HEAD = 20, TRK = 66, GAP = 8;
   const H = HEAD + TRK * 2 + GAP;
-  const x = (t) => LBL + (t - t0) * PX;
+  const x = (t) => (t - t0) * PX;
+  const st = o.st || new Map(), now = o.now || 0, bm = o.beatMs || 500;
   const out = [];
   out.push(`<svg class="tl" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Timeline, bars ${o.from + 1} to ${o.to}">`);
-  // track backgrounds
   const trackY = { R: HEAD, L: HEAD + TRK + GAP };
   for (const h of ['R', 'L']) {
     const off = o.hands !== 'B' && o.hands !== h;
     out.push(`<rect class="trk ${h === 'R' ? 'rh' : 'lh'}${off ? ' off' : ''}" x="0" y="${trackY[h]}" width="${W}" height="${TRK}" rx="10"/>`);
   }
-  // beats and bars
   for (const b of bs) {
     if (b.t < t0 - EPS || b.t >= tEnd - EPS) continue;
     const step = (4 / b.den) * (b.den === 8 && b.num % 3 === 0 ? 3 : 1); // 6/8 counts in dotted quarters
     for (let k = step; k < b.len - EPS; k += step) out.push(`<line class="beat" x1="${x(b.t + k)}" x2="${x(b.t + k)}" y1="${HEAD - 4}" y2="${H}"/>`);
     out.push(`<line class="barl" x1="${x(b.t)}" x2="${x(b.t)}" y1="0" y2="${H}"/><text class="barn" x="${x(b.t) + 5}" y="13">${b.i + 1}</text>`);
   }
-  // current step column
   if (o.curT != null) {
     const nxt = song.notes.filter((n) => n.t > o.curT + EPS && n.t < tEnd - EPS && (o.hands === 'B' || n.h === o.hands)).map((n) => n.t);
     const w = ((nxt.length ? Math.min(...nxt) : tEnd) - o.curT) * PX;
@@ -57,6 +59,7 @@ export function timeline(song, o) {
     if (!groups.has(k)) groups.set(k, []);
     groups.get(k).push(n);
   }
+  let id = 0;
   for (const g of groups.values()) {
     g.sort((a, b) => b.m - a.m);
     const h = g[0].h;
@@ -64,19 +67,33 @@ export function timeline(song, o) {
     const hh = (TRK - 8) / g.length;
     g.forEach((n, i) => {
       const bx = x(n.t) + 2, bw = Math.max(8, Math.min(n.d, tEnd - n.t) * PX - 4), by = trackY[h] + 4 + i * hh, bh = hh - 3;
-      const done = o.doneT != null && n.t < o.doneT - EPS;
-      const cur = o.curT != null && Math.abs(n.t - o.curT) < EPS;
+      const s = off ? null : st.get(n);
+      let frac = 0;
+      if (s && s.press != null) frac = Math.max(0.06, Math.min(1, ((s.rel == null ? now : s.rel) - s.press) / (n.d * bm)));
+      const cur = o.curT != null && Math.abs(n.t - o.curT) < EPS && !off;
       const play = o.playT != null && n.t <= o.playT + EPS && o.playT < n.t + n.d - EPS;
+      if (play) frac = Math.max(0.06, Math.min(1, (o.playT - n.t) / n.d));
       const bad = o.wrongT != null && Math.abs(n.t - o.wrongT) < EPS;
-      const cls = ['nb', h === 'R' ? 'rh' : 'lh', off ? 'off' : '', done ? 'done' : '', cur ? 'cur' : '', play ? 'play' : '', bad && cur ? 'bad' : ''].filter(Boolean).join(' ');
+      const past = s && s.press != null && s.rel != null;
+      const cls = ['nb', h === 'R' ? 'rh' : 'lh', off ? 'off' : '', past ? 'past' : '', cur ? 'cur' : '', play ? 'play' : '', bad && cur ? 'bad' : '', s && s.j ? 'j-' + s.j : '', s && s.short ? 'short' : ''].filter(Boolean).join(' ');
       const big = Math.max(g.length > 2 ? 9 : 11, Math.min(g.length === 1 ? 15 : g.length === 2 ? 12 : 10, Math.floor((bw - 6) / 2.2)));
-      const tx = bw < 40 ? 4 : 7;
-      out.push(`<g class="${cls}"><rect x="${bx}" y="${by}" width="${bw}" height="${bh}" rx="7"/>`);
-      if (o.names && bw >= 20) out.push(`<text class="nn" x="${bx + tx}" y="${by + bh / 2 + big / 3}" style="font-size:${big}px">${esc(E.noteLabel(n.m, song.flats))}</text>`);
-      if (o.fingers && n.f && bw >= 30) out.push(`<text class="fg" x="${bx + bw - 7}" y="${by + (g.length === 1 ? 15 : bh / 2 + 4)}">${n.f}</text>`);
+      const tx = bw < 40 ? 4 : 7, fw = bw * frac, k = id++, ty = by + bh / 2 + big / 3;
+      out.push(`<g class="${cls}"><clipPath id="tla${k}"><rect x="${bx}" y="${by}" width="${fw}" height="${bh}"/></clipPath><clipPath id="tlb${k}"><rect x="${bx + fw}" y="${by}" width="${bw - fw}" height="${bh}"/></clipPath><clipPath id="tlr${k}"><rect x="${bx}" y="${by}" width="${bw}" height="${bh}" rx="7"/></clipPath>`);
+      out.push(`<rect class="base" x="${bx}" y="${by}" width="${bw}" height="${bh}" rx="7"/><g clip-path="url(#tlr${k})"><rect class="fill" x="${bx}" y="${by}" width="${fw}" height="${bh}"/></g>`);
+      const two = (c, a) => `<text class="${c} t0" clip-path="url(#tlb${k})" ${a}</text><text class="${c} t1" clip-path="url(#tla${k})" ${a}</text>`;
+      if (o.names && bw >= 20) out.push(two('nn', `x="${bx + tx}" y="${ty}" style="font-size:${big}px">${esc(E.noteLabel(n.m, song.flats))}`));
+      if (o.fingers && n.f && bw >= 30) out.push(two('fg', `x="${bx + bw - 7}" y="${by + (g.length === 1 ? 15 : bh / 2 + 4)}">${n.f}`));
+      out.push(`<rect class="edge" x="${bx}" y="${by}" width="${bw}" height="${bh}" rx="7"/>`);
+      if (s && (s.j || s.short) && bh >= 20) {
+        const kind = s.j === 'ok' && s.short ? 'short' : s.j || 'short';
+        const both = s.short && (s.j === 'early' || s.j === 'late');
+        const mw = both ? 34 : 20, mx = bx + Math.max(1, Math.min(bw - mw - 3, 5));
+        out.push(`<rect class="mkb" x="${mx}" y="${by + bh - 21}" width="${mw}" height="18" rx="9"/><text class="mk ${kind}" x="${mx + mw / 2}" y="${by + bh - 7.5}">${MARK[kind]}${both ? ' ⇤' : ''}</text>`);
+      }
       out.push('</g>');
     });
   }
+  if (o.phT != null && o.phT >= t0 - EPS) { const px = x(Math.min(o.phT, tEnd)); out.push(`<line class="ph" x1="${px}" x2="${px}" y1="${HEAD - 6}" y2="${H}"/>`); }
   out.push('</svg>');
   return out.join('');
 }
@@ -89,7 +106,8 @@ const LV_TEXT = ['new', 'learning', 'solid'];
 // Level of one phrase per hand mode, for dots: [R, L, B]
 export function phraseLevels(song, prog, p, th) {
   const k = E.rangeKey(p.from, p.to);
-  return ['R', 'L', 'B'].map((h) => E.level(E.modeStat(prog, song.id, k, h), th));
+  const fin = E.finalHands(song);
+  return ['R', 'L', 'B'].map((h) => E.level(E.modeStat(prog, song.id, k, h), th, h === fin));
 }
 const dots = (lv) => `<span class="dots">${lv.map((l, i) => `<i class="${LV[l]} ${'rlb'[i]}"></i>`).join('')}</span>`;
 
@@ -106,7 +124,7 @@ export function vSongs(S, songs, prog, th) {
   }).join('');
   return `<div class="top"><h1>Songs</h1><button class="btn" data-act="song-import">Import MIDI</button></div>
   <div class="scroll"><div class="grid g2"><div class="grid">${rows}</div>
-  <div class="grid"><div class="blk"><p class="cap">How it works</p><div class="meta">Each song is split into short phrases. Learn a phrase with the right hand, then the left, then both, with no time pressure: the next note waits for you. Three clean runs in a row make a mode solid; solid ones are not suggested again.</div>
+  <div class="grid"><div class="blk"><p class="cap">How it works</p><div class="meta">Each song is split into short phrases. Learn a phrase with the right hand, then the left, then both. Notes first: the next note waits for you and only the keys are checked. Then Rhythm: a count-in, a moving line, and every note is marked on time, early, late or released early. Both hands are solid after clean runs at 80 % tempo without hints and one more the next day.</div>
   <div class="legend meta"><span>${dots([2, 0, 0])} right</span><span>${dots([0, 2, 0])} left</span><span>${dots([0, 0, 2])} both</span><span><i class="lgd lv1"></i>learning</span><span><i class="lgd lv2"></i>solid</span></div></div>
   <div class="blk"><p class="cap">Import</p><div class="meta">A standard MIDI file (.mid). You choose which track is the right and the left hand; phrases are suggested from bars and rests.</div></div></div></div></div>`;
 }
@@ -117,23 +135,25 @@ export function vSong(S, cfg, chip) {
   const tempo = c.tempo[s.id] || 60;
   const opts = (cur, min) => bs.map((b) => `<option value="${b.i}" ${b.i === cur ? 'selected' : ''} ${b.i < min ? 'disabled' : ''}>${b.i + 1}</option>`).join('');
   const ph = s.phrases.map((p, i) => `<button aria-pressed="${p.from === P.from && p.to === P.to}" data-act="song-ph" data-v="${i}" title="${esc(p.name)}">${i + 1}</button>`).join('');
+  const rh = c.mode === 'rhythm';
   return `<div class="top"><button class="btn sq" data-go="songs" aria-label="Close">×</button><h1>${esc(s.title)}</h1>${chip}</div>
   <div class="scroll songsc">
    <div class="srow">
     <div class="seg" id="phSeg">${ph}<button aria-pressed="${P.from === 0 && P.to === bs.length}" data-act="song-all">All</button></div>
     <label class="bars meta">Bars <select data-act="song-from" aria-label="From bar">${opts(P.from, 0)}</select>–<select data-act="song-to" aria-label="To bar">${bs.map((b) => `<option value="${b.i + 1}" ${b.i + 1 === P.to ? 'selected' : ''} ${b.i + 1 <= P.from ? 'disabled' : ''}>${b.i + 1}</option>`).join('')}</select></label>
    </div>
-   <div class="blk tlw"><div class="tlh"><b id="phName"></b><span class="meta" id="phMeta"></span><span class="sp"></span><span class="lvchip" id="phLv"></span></div><div class="tlbox" id="tl"></div></div>
+   <div class="blk tlw"><div class="tlh"><b id="phName"></b><span class="meta" id="phMeta"></span><span class="sp"></span><span class="path" id="path"></span></div><div class="tlbox" id="tl"></div></div>
    <div class="srow">
     <div class="seg">${HANDS.map(([v, l]) => `<button aria-pressed="${P.hands === v}" data-act="song-hands" data-v="${v}" class="h${v}">${l}</button>`).join('')}</div>
+    <div class="seg" id="modeSeg">${[['notes', 'Notes'], ['rhythm', 'Rhythm']].map(([v, l]) => `<button aria-pressed="${rh === (v === 'rhythm')}" data-act="song-mode" data-v="${v}" title="${v === 'notes' ? 'The next note waits for you; only the keys are checked' : 'Count-in and a moving line; timing and note length are checked'}">${l}</button>`).join('')}</div>
+    ${rh ? '<button class="btn pri" data-act="song-start" id="runBtn">Start</button>' : '<button class="btn" data-act="song-restart" id="runBtn">Restart</button>'}
     <button class="btn" data-act="song-listen" id="lsBtn">Listen</button>
-    <button class="btn" data-act="song-restart">Restart</button>
     <label class="tempo meta"><span class="num" id="tpv">${tempo}%</span><input type="range" min="25" max="100" step="5" value="${tempo}" data-act="song-tempo" aria-label="Tempo"></label>
-    <span class="metro meta">Metronome ${`<button class="sw" role="switch" aria-checked="${!!c.metro}" data-act="song-metro"></button>`}</span>
-    <button class="btn${c.rhythm !== false ? ' pri' : ''}" data-act="song-rhythm" aria-pressed="${c.rhythm !== false}" title="Check that notes are held for their full length and rests are not rushed">${c.rhythm !== false ? 'Rhythm: on' : 'Rhythm: off'}</button>
+    <span class="metro meta">Metronome ${`<button class="sw" role="switch" aria-checked="${!!c.metro}" data-act="song-metro" aria-label="Metronome"></button>`}</span>
     <button class="btn${c.hide ? ' pri' : ''}" data-act="song-hide" id="hideBtn" aria-pressed="${!!c.hide}">${c.hide ? 'Show hints' : 'Hide hints'}</button>
    </div>
-   <div class="fbline"><span class="fb" id="sfb">&nbsp;</span><span class="holds" id="hb" hidden></span><span class="sp"></span><span class="meta num" id="sst"></span><button class="btn pri" id="nxBtn" data-act="song-next" hidden></button></div>
+   <div class="fbline"><span class="fb" id="sfb">&nbsp;</span><span class="sp"></span><span class="meta num" id="sst"></span><span class="btns" id="sumBtns"></span><button class="btn pri" id="nxBtn" data-act="song-next" hidden></button></div>
+   ${rh ? '<div class="legend tlg"><span><b class="mk ok">✓</b> on time</span><span><b class="mk early">←</b> early</span><span><b class="mk late">→</b> late</span><span><b class="mk miss">✕</b> missed</span><span><b class="mk short">⇤</b> released early</span></div>' : ''}
    <div class="blk kbblk"><div class="kb" id="kbw"></div></div>
   </div>`;
 }

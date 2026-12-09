@@ -39,7 +39,7 @@ test('attempt entry: what was expected, played, wrong, timing', () => {
   assert.equal(data.log.length, 1);
   assert.deepEqual(data.log[0], {
     t: 5000, kind: 'note', key: 'note:5', mode: 'practice', exp: [[5]], exact: 0, ms: 900, errs: 1, hints: 0,
-    skip: 0, first: 0, wrong: [4], keys: [[100, 64, 80, 'wrong'], [200, 64, 0, 'release'], [900, 65, 80, 'done']],
+    listens: 0, again: 0, t1: 900, skip: 0, first: 0, wrong: [4], keys: [[100, 64, 80, 'wrong'], [200, 64, 0, 'release'], [900, 65, 80, 'done']],
   });
 });
 
@@ -85,4 +85,80 @@ test('log is capped, and a full storage drops old log entries before giving up',
   assert.equal(saveData(tight, data), true);
   assert.ok(calls > 1 && data.log.length < MAX_LOG && data.log.length > 0);
   assert.equal(data.log[data.log.length - 1].t, MAX_LOG + 9); // newest kept
+});
+
+test('0.5.0 stats: Listen is a hint, chord gaps, sessions, MIDI delay, days', async () => {
+  const { answerTiming, touchSession, sessionLag, dayStats, dayStreak, SESSION_GAP, loadData, CHORD_SPAN_MS } = await import('../js/engine/index.js');
+  // chord built key by key: gaps are logged and the item does not move up
+  const task = makeTask('chord:major:C', {}, () => 0);
+  const m = createMatcher({ windowMs: 250 });
+  m.startTask(task, []);
+  m.press(60, 2000); m.press(64, 3500); const r = m.press(67, 5200);
+  assert.equal(r.type, 'done');
+  const tm = answerTiming(m.trace, 1000, 3);
+  assert.deepEqual(tm, { t1: 1000, gaps: [1500, 1700], span: 3200 });
+  const e = attemptEntry({ task, res: { ms: 4200, errs: 0, hints: 1, listens: 1 }, trace: m.trace, shownAt: 1000, now: 9 });
+  assert.deepEqual([e.listens, e.hints, e.first, e.t1, e.gaps], [1, 1, 0, 1000, [1500, 1700]]);
+  const items = {};
+  assert.ok(tm.span > CHORD_SPAN_MS);
+  assert.equal(recordAnswer(items, 'chord:major:C', { ms: 4200, errs: 0, span: tm.span }, 10).box, 0); // still searching
+  assert.equal(recordAnswer(items, 'chord:major:C', { ms: 2500, errs: 0, span: 600 }, 20).box, 1); // quick arpeggio counts
+  // sessions: a pause over 2 min starts a new one; shorter pauses are active time
+  const d = emptyData();
+  const dev = { w: 882, h: 690, land: true, os: 'android', app: true };
+  touchSession(d, 1000, 'key', { dev, in: 'Roland FP-10' });
+  touchSession(d, 61000, 'task');
+  const s = touchSession(d, 61000 + SESSION_GAP, 'run');
+  assert.deepEqual([s.ms, s.keys, s.tasks, s.runs, s.in], [60000 + SESSION_GAP, 1, 1, 1, 'Roland FP-10']);
+  touchSession(d, s.b + SESSION_GAP + 1, 'key');
+  assert.equal(d.sessions.length, 2);
+  sessionLag(s, 12.4); sessionLag(s, 30); sessionLag(s, 99999); sessionLag(s, NaN);
+  assert.deepEqual(s.lag, { n: 2, sum: 42.4, max: 30, off: 1 });
+  // sessions survive save, load and merge; the export has them and the day totals
+  const store = { v: null, getItem() { return this.v; }, setItem(k, v) { this.v = v; } };
+  saveData(store, d);
+  assert.equal(loadData(store).sessions.length, 2);
+  assert.equal(mergeData(emptyData(), d).data.sessions.length, 2);
+  assert.equal(mergeData(d, d).data.sessions.length, 2);
+  const f = fullStats(d, { tzMin: 0 });
+  assert.equal(f.sessions.length, 2);
+  assert.deepEqual(f.days, [{ day: '1970-01-01', ms: 60000 + SESSION_GAP, sessions: 2, keys: 2, tasks: 1, runs: 1 }]);
+  assert.ok(f.fields.sessions && f.fields.days && f.engine.promoteGapMs && f.engine.chordSpanMs);
+  assert.deepEqual(dayStats([{ a: 5 * 3600000, ms: 10 }], 300), [{ day: '1970-01-01', ms: 10, sessions: 1, keys: 0, tasks: 0, runs: 0 }]);
+  const DAY = 86400000;
+  assert.deepEqual(dayStreak([DAY * 10 + 5, DAY * 11 + 5, DAY * 12 + 5], DAY * 12 + 9), { days: 3, streak: 3, today: true });
+  assert.deepEqual(dayStreak([DAY * 10 + 5, DAY * 11 + 5], DAY * 12 + 9), { days: 2, streak: 2, today: false });
+  assert.deepEqual(dayStreak([DAY * 8], DAY * 12), { days: 1, streak: 0, today: false });
+});
+
+test('exact-octave, staff and progression items survive a reload (pitch: was dropped before 0.5.0)', async () => {
+  const { loadData } = await import('../js/engine/index.js');
+  const d = emptyData();
+  for (const k of ['pitch:60', 'staff:67', 'prog:C', 'note:0']) recordAnswer(d.items, k, { ms: 900, errs: 0 });
+  const store = { v: null, getItem() { return this.v; }, setItem(k, v) { this.v = v; } };
+  saveData(store, d);
+  assert.deepEqual(Object.keys(loadData(store).items).sort(), ['note:0', 'pitch:60', 'prog:C', 'staff:67']);
+});
+
+test('path and session plan', async () => {
+  const E = await import('../js/engine/index.js');
+  const { SHCHEDRYK } = await import('../js/songs/shchedryk.js');
+  const songs = [SHCHEDRYK], prog = E.emptyProgress(), DAY = 86400000;
+  let p = E.pathState({ items: {}, prog, songs });
+  assert.equal(p.cur, 0);
+  assert.deepEqual(p.stages.map((s) => s.state), ['now', 'later', 'later', 'later', 'later', 'later']);
+  const items = {};
+  for (const pc of [0, 2, 4, 5, 7, 9, 11]) items['note:' + pc] = { n: 5, first: 5, err: 0, hints: 0, streak: 5, avg: 1500, last: 1, box: 2, conf: {} };
+  p = E.pathState({ items, prog, songs });
+  assert.deepEqual([p.cur, p.stages[0].state, p.stages[0].got], [1, 'done', 7]);
+  // first day: no check block; drills, song (Notes first), finish
+  let plan = E.planSession({ items, prog, songs, now: DAY * 100 });
+  assert.deepEqual(plan.map((b) => b.id), ['drills', 'song', 'finish']);
+  assert.deepEqual([plan[1].from, plan[1].to, plan[1].hands, plan[1].mode, plan[2].mode, plan[2].metro], [0, 4, 'R', 'notes', 'rhythm', true]);
+  // a run yesterday: today starts with a check of that phrase without hints
+  E.recordRun(prog, SHCHEDRYK.id, '0-4', { hands: 'R', errs: 0, ms: 1, mode: 'notes', keys: [] }, DAY * 100 + 5);
+  plan = E.planSession({ items, prog, songs, now: DAY * 101 + 5 });
+  assert.deepEqual(plan.map((b) => b.id), ['check', 'drills', 'song', 'finish']);
+  assert.deepEqual([plan[0].hands, plan[0].mode, plan[0].hide], ['R', 'notes', true]);
+  assert.equal(E.planSession({ items, prog, songs, now: DAY * 100 + 9 })[0].id, 'drills'); // same day: nothing to check yet
 });

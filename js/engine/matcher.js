@@ -5,6 +5,8 @@
 //   ids     what must be played: pitch classes (any octave), or midi numbers when exact = true
 //   neutral keys that are allowed but neither help nor hurt (e.g. the reference note of an interval)
 //   bass    optional pitch class that must be the lowest key (chord inversions)
+//   keep    keys still held from the previous step that belong to this step count as pressed (common tones of a
+//           chord progression stay down; an interval is finished by adding the second note to the held first one)
 //
 // Rules:
 //  - Keys already held when a step starts ("ghost" keys) are ignored until released. This covers keys still held
@@ -48,6 +50,7 @@ export function createMatcher({ windowMs = 250 } = {}) {
     step = { ids: s.ids, exact: !!s.exact, neutral: s.neutral || [], bass: s.bass ?? null };
     ghost = new Set(heldNow);
     held = new Map();
+    if (s.keep && i > 0) for (const m of heldNow) if (step.ids.includes(idOf(m))) { ghost.delete(m); held.set(m, 'good'); }
     recent = [];
     bassErr = false;
   }
@@ -72,7 +75,8 @@ export function createMatcher({ windowMs = 250 } = {}) {
     if (si < steps.length - 1) {
       const index = si;
       begin(si + 1, [...ghost, ...held.keys()]);
-      return { type: 'step', index, errs };
+      // with keep, the next step can already be complete (both notes of an interval are down)
+      return (steps[si].keep && check(now)) || { type: 'step', index, errs };
     }
     done = true;
     return { type: 'done', errs };

@@ -1,21 +1,25 @@
 // Progress data: schema, localStorage, backup (JSON text) and merge. Pure except load/save, which take a Storage.
-// data = { v: 1, items: { [itemKey]: stat }, rounds: [{ t, kind, n, ok, med }], log: [attempt] }
+// data = { v: 1, items: { [itemKey]: stat }, rounds: [{ t, kind, n, ok, med }], log: [attempt], sessions: [session] }
+//   session: see session.js (practice sessions with active time, device and MIDI delay; newest MAX_SESSIONS kept).
 //   stat: see adaptive.js; attempt: see stats.js (raw log of every answer, newest MAX_LOG kept).
 // Each browser (MIDI browser on iPad, Chrome on Fold) keeps its own copy; backup + merge moves progress across.
 
 export const SCHEMA = 1;
 export const STORAGE_KEY = 'piano.data.v1';
-const KEY_RE = /^(note|int|chord):[^:]+(:[^:]+){0,2}$/;
+// pitch: (exact octave) was missing here until 0.5.0, so exact-octave progress was dropped on every reload.
+const KEY_RE = /^(note|pitch|staff|int|chord|prog):[^:]+(:[^:]+){0,2}$/;
+export const MAX_SESSIONS = 400;
 const MAX_ROUNDS = 300;
 export const MAX_LOG = 3000; // about 1 MB of JSON at most; oldest attempts drop first
 
 export function emptyData() {
-  return { v: SCHEMA, items: {}, rounds: [], log: [] };
+  return { v: SCHEMA, items: {}, rounds: [], log: [], sessions: [] };
 }
 
 export function validBackup(o) {
   return !!o && o.v === SCHEMA && typeof o.items === 'object' && o.items !== null && !Array.isArray(o.items) &&
-    (o.rounds === undefined || Array.isArray(o.rounds)) && (o.log === undefined || Array.isArray(o.log));
+    (o.rounds === undefined || Array.isArray(o.rounds)) && (o.log === undefined || Array.isArray(o.log)) &&
+    (o.sessions === undefined || Array.isArray(o.sessions));
 }
 
 const num = (x) => (Number.isFinite(x) ? x : 0);
@@ -28,11 +32,12 @@ function clean(o) {
     for (const [c, n] of Object.entries(s.conf || {})) if (/^\d+$/.test(c) && num(n) > 0) conf[c] = num(n);
     data.items[k] = {
       n: num(s.n), first: num(s.first), err: num(s.err), hints: num(s.hints), streak: num(s.streak),
-      avg: num(s.avg), last: num(s.last), box: Math.max(0, Math.min(4, num(s.box))), conf,
+      avg: num(s.avg), last: num(s.last), box: Math.max(0, Math.min(4, num(s.box))), conf, ...(num(s.up) > 0 ? { up: num(s.up) } : {}),
     };
   }
   for (const r of o.rounds || []) if (r && Number.isFinite(r.t)) data.rounds.push(r);
   for (const a of o.log || []) if (a && Number.isFinite(a.t) && KEY_RE.test(a.key)) data.log.push(a);
+  for (const s of o.sessions || []) if (s && Number.isFinite(s.a) && Number.isFinite(s.b) && s.b >= s.a) data.sessions.push(s);
   return data;
 }
 
@@ -40,7 +45,7 @@ function clean(o) {
 // Never deletes anything from `local`. Returns { data, added, updated, kept }.
 export function mergeData(local, incoming) {
   const inc = clean(incoming);
-  const data = { v: SCHEMA, items: { ...local.items }, rounds: [...(local.rounds || [])], log: [...(local.log || [])] };
+  const data = { v: SCHEMA, items: { ...local.items }, rounds: [...(local.rounds || [])], log: [...(local.log || [])], sessions: [...(local.sessions || [])] };
   let added = 0, updated = 0, kept = 0;
   for (const [k, s] of Object.entries(inc.items)) {
     const cur = data.items[k];
@@ -56,6 +61,10 @@ export function mergeData(local, incoming) {
   for (const a of inc.log) if (!seen.has(a.t + a.key)) data.log.push(a);
   data.log.sort((a, b) => a.t - b.t);
   data.log = data.log.slice(-MAX_LOG);
+  const sess = new Set(data.sessions.map((s) => s.a));
+  for (const s of inc.sessions) if (!sess.has(s.a)) data.sessions.push(s);
+  data.sessions.sort((a, b) => a.a - b.a);
+  data.sessions = data.sessions.slice(-MAX_SESSIONS);
   return { data, added, updated, kept };
 }
 

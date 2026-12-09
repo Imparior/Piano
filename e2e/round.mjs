@@ -126,7 +126,7 @@ await shot('06-train-chord');
 for (let i = 0; i < 6; i++) {
   s = await st();
   if (i % 2) { // staccato: each note released before the next one
-    for (const m of answerMidis(s.task.step)) { await page.evaluate((m) => __fake.on(m), m); await sleep(30); await page.evaluate((m) => __fake.off(m), m); await sleep(60); }
+    for (const m of answerMidis(s.task.step)) { await page.evaluate((m) => __fake.on(m), m); await sleep(25); await page.evaluate((m) => __fake.off(m), m); await sleep(25); }
   } else await tap(answerMidis(s.task.step), { gap: 100 });
   const good = await waitFor(async () => (await st()).n === i + 1, 1500);
   ok(good, `chord ${s.task.title} accepted (${i % 2 ? 'staccato' : 'rolled'})`);
@@ -138,7 +138,7 @@ const cm = answerMidis(s.task.step);
 const extra = 60 + ((s.task.step.ids[0] + 6) % 12);
 await page.evaluate(([a, b, x]) => { __fake.on(a); __fake.on(x); __fake.on(b); }, [cm[0], cm[1], extra]);
 await sleep(80);
-await page.evaluate((m) => __fake.on(m), cm[2]);
+await page.evaluate((rest) => rest.forEach((m) => __fake.on(m)), cm.slice(2));
 await sleep(80);
 ok(!(await st()).done, 'chord with an extra note held is not accepted');
 await page.evaluate((m) => __fake.off(m), extra);
@@ -153,11 +153,24 @@ await page.click('[data-act=start]');
 await sleep(200);
 for (let i = 0; i < 4; i++) {
   s = await st();
-  await page.evaluate((r) => __fake.on(r), s.task.step.root);
-  await sleep(60);
-  await tap(answerMidis(s.task.step));
-  await page.evaluate((r) => __fake.off(r), s.task.step.root);
-  ok(await waitFor(async () => (await st()).n === i + 1, 1500), `interval ${s.task.title} accepted with the root pressed first`);
+  const root = s.task.step.root;
+  ok(/^(Minor|Major|Perfect|Tritone|Octave)/.test(s.task.title) && !/[+−]\d/.test(s.task.title), `interval is named, not counted in semitones: ${s.task.title}`);
+  if (i % 2) { // legato: hold the first note and add the second
+    await page.evaluate((r) => __fake.on(r), root);
+    await sleep(60);
+    const tgt = (await st()).task.step.ids[0];
+    await tap([tgt]);
+    await page.evaluate((r) => __fake.off(r), root);
+  } else { // one after the other, then both together
+    await tap([root]);
+    await sleep(40);
+    const tgt = (await st()).task.step.ids[0];
+    await tap([tgt]);
+    await sleep(40);
+    ok((await page.textContent('#ts')).includes('now both together'), 'interval: third step asks for both notes together');
+    await tap([root, tgt]);
+  }
+  ok(await waitFor(async () => (await st()).n === i + 1, 1500), `interval ${s.task.title} accepted (${i % 2 ? 'second note added to the held first' : 'first, second, both'})`);
   await waitFor(async () => !(await st()).done && (await st()).screen === 'train', 2500);
 }
 await shot('07-train-interval');

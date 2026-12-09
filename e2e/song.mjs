@@ -50,10 +50,10 @@ await shot('01-songs');
 
 await page.click('[data-act=song-open].pri');
 await sleep(250);
-// the older checks below tap notes for 40 ms: switch the rhythm check off for them, test it at the end
-ok((await page.textContent('[data-act=song-rhythm]')) === 'Rhythm: on', 'Rhythm check is on by default');
-await page.click('[data-act=song-rhythm]');
-ok((await page.textContent('[data-act=song-rhythm]')) === 'Rhythm: off', 'Rhythm button switches it off');
+// Notes mode is the default: it waits and checks keys only, so the 40 ms taps below are fine
+ok((await page.textContent('#modeSeg [aria-pressed=true]')) === 'Notes', 'song opens in Notes mode');
+ok(!(await page.$('#hb')) && !(await page.$('[data-act=song-rhythm]')), 'no separate hold bar row and no Rhythm on/off button');
+ok((await page.textContent('#path')).includes('Notes 0/3'), 'ladder shows Notes 0/3: ' + (await page.textContent('#path')));
 let s = await sp();
 ok(s && s.from === 0 && s.to === 4 && s.hands === 'R' && s.n === 16, 'phrase 1 right hand: 16 steps');
 ok((await page.$$eval('#tl .nb', (a) => a.length)) === 20, 'timeline shows 20 note blocks (16 RH + 4 LH)');
@@ -82,10 +82,12 @@ await sleep(1400);
 for (let i = 0; i < 3; i++) { await playRun(); await sleep(1400); }
 s = await sp();
 ok(s.runs === 4, 'four runs done (' + s.runs + ')');
-ok(s.next && s.next.phrase === 0 && s.next.hands === 'L', 'after 3 clean runs: next suggestion is phrase 1, left hand');
+ok(!s.next && (await page.textContent('#sumBtns')).includes('Go to Rhythm'), 'after 3 clean Notes runs: the next step is Rhythm, not the next phrase');
+ok(/Notes.*Rhythm 0\/3/.test(await page.textContent('#path')), 'ladder: Notes done, Rhythm 0/3: ' + (await page.textContent('#path')));
 const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('piano.songs.v1')));
 const m = stored.songs.shchedryk.ranges['0-4'].modes.R;
-ok(m.runs === 4 && m.clean === 3 && m.best === 3 && m.missed['70'] === 1, 'progress saved: 4 runs, 3 clean, missed B♭4 once');
+ok(m.runs === 4 && m.clean === 3 && m.best === 3 && m.n.best === 3 && m.missed['70'] === 1, 'progress saved: 4 runs, 3 clean, missed B♭4 once');
+ok(stored.log.every((r) => r.mode === 'notes' && r.metro === false && r.hide === false && r.loop === false), 'run log has mode, metronome, hints and loop flags');
 const lg = stored.log;
 ok(lg.length === 4 && lg[0].keys.length === 18 && lg[0].keys.every((k) => k[2] === 80), 'run log: every key with velocity 80 (first run 16 right + 2 wrong)');
 ok(lg[0].keys.filter((k) => k[5] === 0).length === 2 && lg[1].keys.every((k) => Number.isFinite(k[3]) && k[3] >= 30), 'run log: wrong key marked, hold times recorded');
@@ -165,127 +167,97 @@ await page.goto(URL + '#/songs');
 await sleep(200);
 ok((await page.$$eval('.blk .h2', (a) => a.map((x) => x.textContent))).includes('Test tune'), 'imported song stays in the list');
 
-// rhythm check: left hand, phrase 1 = one dotted half per bar (3 beats, 72 bpm at 60 % -> 70 % of 2.5 s = 1.75 s)
+// note fill: in Notes mode the note block itself fills while the key is held; a short note is not a mistake
 await page.goto(URL + '#/songs');
 await sleep(200);
 await page.click('[data-act=song-open].pri');
 await sleep(250);
-await page.click('[data-act=song-rhythm]');
 await page.click('[data-act=song-hands][data-v=L]');
 await sleep(200);
-await page.$eval('[data-act=song-tempo]', (el) => { el.value = '60'; el.dispatchEvent(new Event('input', { bubbles: true })); });
-await page.click('[data-act=song-restart]');
-await sleep(100);
+await page.$eval('[data-act=song-tempo]', (el) => { el.value = '100'; el.dispatchEvent(new Event('input', { bubbles: true })); });
 s = await sp();
-ok(s.hands === 'L' && s.n === 4, 'rhythm: left hand phrase 1 has 4 long notes');
-await press(s.ids, 300);
-s = await sp();
-ok(s.errs === 0 && /let go too early/.test(await page.textContent('#sfb')), 'rhythm: dotted half held 0.3 s is flagged: ' + (await page.textContent('#sfb')));
-await page.evaluate((m) => __fake.on(m), s.ids[0]);
-await sleep(600);
-ok(await page.isVisible('#hb'), 'rhythm: "hold" bar is shown while the note is down');
-await shot('08-hold-bar');
-await sleep(1400);
-ok((await page.textContent('#hb b')).includes('Long enough'), 'rhythm: bar says Long enough after 70 %');
-await page.evaluate((m) => __fake.off(m), s.ids[0]);
-await sleep(30);
-for (let k = 0; k < 2; k++) { s = await sp(); await press(s.ids, 1900); }
-await sleep(150);
-s = await sp();
-ok(s.runs === 1 && /rhythm mistake/.test(s.fb), 'rhythm: run with a short hold is not clean: ' + s.fb);
-await sleep(1500);
-for (let k = 0; k < 4; k++) { s = await sp(); await press(s.ids, 1900); }
-await sleep(100);
-s = await sp();
-ok(s.runs === 2 && /^Clean/.test(s.fb), 'rhythm: all notes held long enough = clean run: ' + s.fb);
-const lg2 = await page.evaluate(() => JSON.parse(localStorage.getItem('piano.songs.v1')).log);
-ok(lg2.some((r) => r.rhythm && r.rhythm.length && r.rhythm[0].type === 'hold'), 'rhythm: mistakes saved in the run log');
-// last note of a run: the run waits until it has been held long enough
-await sleep(1500);
-for (let k = 0; k < 3; k++) { s = await sp(); await press(s.ids, 1900); }
-s = await sp();
+ok(s.hands === 'L' && s.n === 4, 'left hand phrase 1 has 4 long notes');
+const fillW = () => page.evaluate(() => Math.max(...[...document.querySelectorAll('#tl .nb.lh .fill')].map((r) => +r.getAttribute('width'))));
 await page.evaluate((m) => __fake.on(m), s.ids[0]);
 await sleep(300);
-ok((await sp()).runs === 2, 'rhythm: run does not finish while the last note is still too short');
-await sleep(1700);
-ok((await sp()).runs === 3, 'rhythm: run finishes when the last note has been held long enough');
+const w1 = await fillW();
+await sleep(500);
+const w2 = await fillW();
+ok(w1 > 5 && w2 > w1 + 20, `the note block fills while the key is held (${Math.round(w1)} -> ${Math.round(w2)} px)`);
+await shot('08-note-fill');
 await page.evaluate((m) => __fake.off(m), s.ids[0]);
+await sleep(60);
+s = await sp();
+ok(s.idx === 1 && s.errs === 0 && !/too early|rest/.test(await page.textContent('#sfb')), 'Notes mode: a dotted half let go after 0.8 s is not a mistake, the next note is up');
+for (let k = 0; k < 3; k++) { s = await sp(); await press(s.ids, 60); }
+await sleep(100);
+ok(/^Clean/.test((await sp()).fb), 'Notes mode: short taps on the right keys make a clean run: ' + (await sp()).fb);
 
-// 0.2.2: hold time follows each note's length, the hand and the tempo slider (phrase 2: LH G3 dotted half, RH Bb4 quarter)
-const needs = () => page.$$eval('#hb .holdbar', (a) => a.map((x) => [+x.dataset.m, +x.dataset.need, x.className.replace('holdbar ', '')]));
-const setTempo = (v) => page.$eval('[data-act=song-tempo]', (el, v) => { el.value = String(v); el.dispatchEvent(new Event('input', { bubbles: true })); }, v);
-const down = (ids) => page.evaluate((a) => a.forEach((m) => __fake.on(m)), ids);
-const up = (ids) => page.evaluate((a) => a.forEach((m) => __fake.off(m)), ids);
-const fbText = () => page.textContent('#sfb');
-const openPh2 = async (hands, tempo) => {
-  await page.click('[data-act=song-ph][data-v="1"]');
-  await page.click(`[data-act=song-hands][data-v=${hands}]`);
-  await setTempo(tempo);
-  await page.click('[data-act=song-restart]');
-  await sleep(120);
-};
-await openPh2('B', 60);
-s = await sp();
-ok(s.from === 4 && s.hands === 'B' && s.ids.includes(55) && s.ids.includes(70), 'phrase 2 both hands starts with G3 + B♭4');
-await down([55, 70]);
-await sleep(300);
-let nd = await needs();
-ok(JSON.stringify(nd.map((x) => x.slice(0, 2)).sort()) === JSON.stringify([[55, 1750], [70, 583]]), 'both hands 60 %: G3 dotted half needs 1.75 s, B♭4 quarter 0.58 s: ' + JSON.stringify(nd));
-ok(nd.find((x) => x[0] === 55)[2].includes('lh') && nd.find((x) => x[0] === 70)[2].includes('rh'), 'hold bars in hand colours (G3 blue, B♭4 green)');
-await shot('09-hold-both-60');
-await sleep(400);
-// play on through bar 5 (not rushed below 60 % of a beat), reach bar 6 at 1.4 s with G3 still down, then let G3 go
-await page.evaluate(() => { __fake.off(70); __fake.on(69); });
-await sleep(150); await up([69]); await down([70]); await sleep(150); await up([70]); await down([67]);
-await sleep(520); await up([67]);
-s = await sp();
-await down(s.ids);
-await sleep(30);
-await up([55]);
-await sleep(50);
-ok(/G3 let go too early: held 1\.[3-7] s, keep it down 1\.8 s/.test(await fbText()), 'long G3 is not "held" just because the next bar was reached: ' + (await fbText()));
-await up(s.ids);
-await sleep(50);
-// tempo 25 %: everything needs proportionally longer, also a note that is down while the slider moves
-await openPh2('B', 25);
-await down([55, 70]);
+// Rhythm mode: count-in, moving line, verdict per note, summary by bar, loop the bar, abandoned runs
+await page.click('[data-act=song-mode][data-v=rhythm]');
 await sleep(200);
-nd = await needs();
-ok(JSON.stringify(nd.map((x) => x.slice(0, 2)).sort()) === JSON.stringify([[55, 4200], [70, 1400]]), 'both hands 25 % (30 bpm): G3 needs 4.2 s, B♭4 1.4 s: ' + JSON.stringify(nd));
-await setTempo(60);
-await sleep(100);
-nd = await needs();
-ok(nd.find((x) => x[0] === 55)[1] === 1750, 'slider moved while G3 is down: its hold follows at once (4.2 s -> 1.75 s)');
-await setTempo(25);
-await sleep(1500);
-await shot('10-hold-both-25');
-ok((await page.textContent('#hb')).includes('B♭4 · Long enough') && /Hold G3 · [12]\.\d s \/ 4\.2 s/.test(await page.textContent('#hb')), 'after 1.5 s at 25 %: B♭4 long enough, G3 still filling: ' + (await page.textContent('#hb')));
-await up([55, 70]);
-await sleep(50);
-// right hand only at 25 %: quarter B♭4 1.4 s; 1 s is short, 1.5 s is fine
-await openPh2('R', 25);
-s = await sp();
-await down(s.ids); await sleep(150);
-nd = await needs();
-ok(nd.length === 1 && nd[0][0] === 70 && nd[0][1] === 1400, 'right hand 25 %: B♭4 needs 1.4 s: ' + JSON.stringify(nd));
-await sleep(850); await up(s.ids); await sleep(50);
-ok(/B♭4 let go too early: held 1\.0 s, keep it down 1\.4 s/.test(await fbText()), 'right hand 25 %: B♭4 held 1 s is flagged: ' + (await fbText()));
-await openPh2('R', 25);
-s = await sp();
-await down(s.ids); await sleep(1500); await up(s.ids); await sleep(50);
-ok(!/too early/.test(await fbText()), 'right hand 25 %: B♭4 held 1.5 s is fine');
-// left hand at 25 % and 100 %
-await openPh2('L', 25);
-s = await sp();
-await down(s.ids); await sleep(150);
-ok((await needs())[0][1] === 4200, 'left hand 25 %: G3 needs 4.2 s');
-await up(s.ids);
-await openPh2('L', 100);
-s = await sp();
-await down(s.ids); await sleep(150);
-ok((await needs())[0][1] === 1050, 'left hand 100 %: G3 needs 1.05 s');
-await up(s.ids);
-await sleep(50);
+ok((await page.textContent('#runBtn')) === 'Start' && /Press Start/.test(await page.textContent('#sfb')), 'Rhythm mode waits for Start');
+ok((await page.$$eval('.legend.tlg span', (a) => a.length)) === 5, 'legend explains the five marks');
+const rs = () => page.evaluate(() => { const P = window.__piano.state().sp; return { rs: P.rs, wait: P.t0 - performance.now(), bm: P.bm, fb: P.fb, fbc: P.fbc, from: P.from, to: P.to, loop: !!P.loop, runs: P.runs }; });
+// plan = [[bar, offset ms, hold ms]]: one left-hand note per bar (3 beats of 500 ms at 100 %)
+const LH = [55, 55, 55, 55]; // phrase 1: G3 under every bar
+const playRhythm = async (plan) => {
+  await page.click('[data-act=song-start]');
+  await sleep(60);
+  const r = await rs();
+  await page.evaluate(({ plan, LH, wait }) => {
+    const t0 = performance.now() + wait;
+    for (const [bar, off, hold] of plan) {
+      setTimeout(() => __fake.on(LH[bar]), t0 + bar * 1500 + off - performance.now());
+      setTimeout(() => __fake.off(LH[bar]), t0 + bar * 1500 + off + hold - performance.now());
+    }
+  }, { plan, LH, wait: r.wait });
+  return r;
+};
+let r = await playRhythm([[0, 0, 1350], [1, 0, 1350], [2, 0, 1350], [3, 0, 1350]]);
+ok(r.rs === 'count' && r.wait > 1300 && r.wait < 1700 && r.bm === 500, `Start gives one bar of count-in (${Math.round(r.wait)} ms at 120 bpm)`);
+ok(/^[123]$/.test(await page.textContent('#tl .count')), 'count-in number is shown over the timeline');
+await shot('09-count-in');
+await sleep(r.wait + 2200);
+ok((await rs()).rs === 'run' && (await page.$('#tl .ph')) && (await page.textContent('#runBtn')) === 'Stop', 'the line moves and the button says Stop');
+await shot('10-rhythm-run');
+await sleep(4600);
+r = await rs();
+ok(r.rs === 'done' && r.fbc === 'ok' && /^Clean and on time · 1 in a row/.test(r.fb), 'four notes on time and held = clean: ' + r.fb);
+ok((await page.$$eval('#tl .mk.ok', (a) => a.length)) === 4, 'every note carries a ✓ mark');
+// second run: bar 2 late by 110 ms, bar 3 released after 0.4 s of 1.5 s
+r = await playRhythm([[0, 0, 1350], [1, 110, 1250], [2, 0, 400], [3, 0, 1350]]);
+await sleep(r.wait + 6500);
+r = await rs();
+ok(r.rs === 'done' && /Bar 2: G3 late/.test(r.fb) && /Bar 3: G3 released early/.test(r.fb), 'summary names the bar and the mistake: ' + r.fb);
+ok((await page.$$eval('#tl .mk.late', (a) => a.length)) === 1 && (await page.$$eval('#tl .mk.short', (a) => a.length)) === 1, 'marks → late and ⇤ released early are on the notes');
+await shot('11-rhythm-summary');
+ok((await page.textContent('#sumBtns')).includes('Loop bar 2'), 'offers to loop the first bar with a mistake');
+await page.click('[data-act=song-loop]');
+await sleep(150);
+r = await rs();
+ok(r.from === 1 && r.to === 2 && r.loop && r.rs === 'count', 'Loop bar 2: one bar, the run starts at once');
+await sleep(400);
+await page.click('[data-act=song-start]'); // Stop
+await sleep(80);
+await page.click('[data-act=song-unloop]');
+await sleep(200);
+r = await rs();
+ok(r.from === 0 && r.to === 4 && !r.loop, 'Back to phrase restores bars 1-4');
+const lg2 = await page.evaluate(() => window.__piano.prog().log);
+const rr = lg2.filter((x) => x.mode === 'rhythm' && !x.ab);
+ok(rr.length === 2 && rr[0].errs === 0 && rr[1].errs === 2 && rr[1].rhythm.map((i) => i.what).join() === 'late,short' && rr[1].rhythm[0].m === 55 && rr[1].rhythm[0].bar === 1 && rr[1].dev.length === 4, 'run log: Rhythm runs with issues (bar, note, what) and the offset of every note');
+const ab = lg2.filter((x) => x.ab && x.mode === 'rhythm');
+ok(ab.length === 1 && ab[0].bar === 1 && ab[0].mode === 'rhythm' && ab[0].loop === true, 'stopped run is logged as abandoned with its bar: ' + JSON.stringify(ab.map((x) => [x.bar, x.mode, x.step, x.steps])));
+// three clean runs in a row: Rhythm stage passes for the left hand (hands apart are solid after Rhythm)
+for (let k = 0; k < 3; k++) { r = await playRhythm([[0, 0, 1350], [1, 0, 1350], [2, 0, 1350], [3, 0, 1350]]); await sleep(r.wait + 6500); }
+r = await rs();
+ok(/^Clean and on time · 3 in a row/.test(r.fb), 'three clean Rhythm runs in a row: ' + r.fb);
+ok((await page.textContent('#path')).includes('Solid'), 'left hand alone is solid after Notes and Rhythm: ' + (await page.textContent('#path')));
+ok(!(await page.textContent('#sumBtns')).includes('Tempo'), 'no faster tempo is offered at 100 %');
+await shot('12-rhythm-solid');
+const ses = await page.evaluate(() => window.__piano.data().sessions);
+ok(ses.length >= 1 && ses[0].keys > 20 && ses[0].runs >= 5 && ses[0].in === 'Roland FP-10' && ses[0].dev.w === W && ses[0].lag.n > 20, 'session log: keys, runs, device, MIDI input and delay: ' + JSON.stringify(ses[0]));
 
 ok(!errors.length, 'no page errors' + (errors.length ? ': ' + errors.join(' | ') : ''));
 await browser.close();

@@ -44,7 +44,7 @@ export function createRhythm({ beatMs, hold = RHYTHM_DEFAULTS.hold, early = RHYT
         const want = (step.t - prev.beat) * beatMs * early;
         if (t - prev.t < want) {
           // the same rush as a note just let go too early: already counted
-          if (!holdSincePrev) out.push({ type: 'early', beat: step.t, ms: Math.round(t - prev.t), need: Math.round(want) });
+          if (!holdSincePrev) out.push({ type: 'early', m: step.ids[0], ids: step.ids, beat: step.t, ms: Math.round(t - prev.t), need: Math.round(want) });
           for (const p of pend.values()) if (!p.ok && p.beat + p.d <= step.t + EPS) p.rushed = true;
         }
       }
