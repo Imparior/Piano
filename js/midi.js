@@ -27,7 +27,8 @@ export function createMidi({ onNote, onChange, onLog, store }) {
   function handle(e) {
     const [st, a, b] = e.data;
     const cmd = st & 0xf0;
-    if (cmd === 0x90 && b > 0) onNote({ midi: a, on: true, vel: b, t: when(e), src: 'midi' });
+    // lag: how long the event took to reach the page (receive time - the event's own time stamp); raw, for the stats
+    if (cmd === 0x90 && b > 0) onNote({ midi: a, on: true, vel: b, t: when(e), src: 'midi', lag: performance.now() - e.timeStamp });
     else if (cmd === 0x80 || (cmd === 0x90 && b === 0)) onNote({ midi: a, on: false, vel: b, t: when(e), src: 'midi' });
     else if (cmd === 0xb0 && a === 64) onLog('Pedal ' + (b >= 64 ? 'down' : 'up'));
   }

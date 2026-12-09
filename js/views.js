@@ -1,8 +1,8 @@
 // HTML for every screen. Pure string builders: take state in, return markup. No DOM access, no side effects.
 import * as E from './engine/index.js';
 
-export const APP_VERSION = '0.4.1';
-export const KIND_LABEL = { note: 'Notes', interval: 'Intervals', chord: 'Chords', weak: 'Weak points' };
+export const APP_VERSION = '0.5.0';
+export const KIND_LABEL = { note: 'Notes', interval: 'Intervals', chord: 'Chords', weak: 'Weak points', mix: 'Mixed drills', again: 'Repeat of missed' };
 const I = {
   home: '<path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>',
   practice: '<path d="M5 6h14M5 12h14M5 18h9"/>',
@@ -13,7 +13,7 @@ const I = {
 };
 const ic = (n) => `<svg viewBox="0 0 24 24">${I[n]}</svg>`;
 export const NAV = [['home', 'Home', 'home'], ['practice', 'Practice', 'practice'], ['songs', 'Songs', 'music'], ['play', 'Free play', 'play'], ['progress', 'Progress', 'chart'], ['settings', 'Settings', 'gear']];
-export const NAV_OF = { home: 'home', connect: 'home', train: 'home', summary: 'home', practice: 'practice', play: 'play', progress: 'progress', settings: 'settings', songs: 'songs', song: 'songs' };
+export const NAV_OF = { home: 'home', path: 'home', connect: 'home', train: 'home', summary: 'home', practice: 'practice', play: 'play', progress: 'progress', settings: 'settings', songs: 'songs', song: 'songs' };
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 export const fmt = (ms) => (ms / 1000).toFixed(1).replace('.', ',') + ' s';
@@ -34,27 +34,67 @@ const top = (t, left, right) => `<div class="top">${left || ''}<h1>${t}</h1>${ri
 const topChip = (t, m, left) => top(t, left, chip(m));
 const back = (to = 'home') => `<button class="btn sq" data-go="${to}" aria-label="Back">‹</button>`;
 
-export function shell(screen, body, banner) {
+// Session strip: shown above the training and song screens while a Today session runs.
+export function sesStrip(ses) {
+  const last = ses.block === ses.blocks.length - 1;
+  return `<div class="ses"><span class="tag2">Session</span><div class="path">${ses.blocks.map((b, i) => `<span class="${i < ses.block ? 'done' : i === ses.block ? 'cur' : ''}">${i + 1} ${b.title}</span>`).join('')}</div><span class="meta sest">${esc(ses.blocks[ses.block].text)}</span><span class="sp"></span><span class="meta num" id="sesT"></span><button class="btn pri" data-act="ses-next">${last ? 'Finish' : 'Next block'}</button></div>`;
+}
+
+export function shell(screen, body, banner, strip) {
   const cur = NAV_OF[screen];
   const items = NAV.map((n) => `<button class="nav" data-go="${n[0]}" ${cur === n[0] ? 'aria-current="page"' : ''}>${ic(n[2])}<span>${n[1]}</span></button>`).join('');
   const full = screen === 'train' || screen === 'song';
-  return `<aside class="side"><div class="brand">Piano</div>${items}</aside><div class="main">${banner || ''}${body}${full ? '' : `<nav class="bbar">${items}</nav>`}</div>`;
+  return `<aside class="side"><div class="brand">Piano</div>${items}</aside><div class="main">${banner || ''}${strip || ''}${body}${full ? '' : `<nav class="bbar">${items}</nav>`}</div>`;
 }
 
-export function vHome(S, d, cfg) {
+// Grand staff with one or two notes. notes = [{ m: midi, name: 'E♭' }]; the name decides the line (E♭ sits on E).
+const LET = 'CDEFGAB';
+const stepOf = (n) => {
+  const li = Math.max(0, LET.indexOf((n.name || 'C')[0])), nat = [0, 2, 4, 5, 7, 9, 11][li];
+  const acc = /♯|#/.test(n.name || '') ? 1 : /♭/.test(n.name || '') ? -1 : 0;
+  return { st: (Math.round((n.m - acc - nat) / 12) - 5) * 7 + li, acc };
+};
+export function staff(notes) {
+  const w = 250, y = (st) => 75 - st * 5, o = [`<svg class="staff" viewBox="0 0 ${w} 150" role="img" aria-label="Grand staff">`];
+  for (const st of [2, 4, 6, 8, 10, -2, -4, -6, -8, -10]) o.push(`<line class="sl" x1="10" x2="${w - 10}" y1="${y(st)}" y2="${y(st)}"/>`);
+  o.push(`<line class="sl" x1="10" x2="10" y1="25" y2="125"/><line class="sl" x1="${w - 10}" x2="${w - 10}" y1="25" y2="125"/>`);
+  o.push('<path class="clef" transform="translate(20,25)" d="M9,54 C5,58 12,63 14,56 L10,-6 C9,-15 17,-17 17,-6 C17,5 2,13 2,27 C2,38 11,43 16,40 C23,36 21,26 14,25 C8,24 5,31 10,35"/>');
+  o.push('<path class="clef" transform="translate(20,85)" d="M5,12 C4,4 15,1 19,9 C23,19 12,29 3,35"/><circle class="cd" cx="25.5" cy="97" r="2.8"/><circle class="cd" cx="48" cy="90" r="2.2"/><circle class="cd" cx="48" cy="100" r="2.2"/>');
+  notes.forEach((n, i) => {
+    const { st, acc } = stepOf(n), x = w / 2 + 10 + (notes.length > 1 ? (i - 0.5) * 50 : 0);
+    const led = st === 0 ? [0] : st > 10 ? [...Array(Math.floor((st - 10) / 2))].map((_, k) => 12 + k * 2) : st < -10 ? [...Array(Math.floor((-st - 10) / 2))].map((_, k) => -12 - k * 2) : [];
+    for (const l of led) o.push(`<line class="sl" x1="${x - 13}" x2="${x + 13}" y1="${y(l)}" y2="${y(l)}"/>`);
+    if (acc) o.push(`<text class="acc" x="${x - 19}" y="${y(st) + 6}">${acc > 0 ? '♯' : '♭'}</text>`);
+    o.push(`<ellipse class="nh" cx="${x}" cy="${y(st)}" rx="7.2" ry="5.2" transform="rotate(-20 ${x} ${y(st)})"/>`);
+  });
+  return o.join('') + '</svg>';
+}
+
+// Today: one 20-minute session by blocks instead of Quick start. T = { plan, path, streak, done, ses, weak, songsIn }.
+export function vHome(S, d, cfg, T) {
   const m = S.midi;
-  const weak = E.weakest(d.items, 10);
-  const last = cfg.lastKind;
-  const desc = { note: 'Notes · ' + cfg.notes.keys.toLowerCase() + ' keys' + (cfg.notes.octave === 'Exact' ? ' · exact octave' : ''), interval: 'Intervals · up to ' + cfg.intervals.max + ' semitones', chord: 'Chords · ' + ['major', 'minor'].filter((t) => cfg.chords[t]).join(' and '), weak: 'Weak points' }[last] || 'Notes';
-  const recent = d.rounds.slice(-3).reverse();
-  return topChip('Piano', m) + (midiOk(m) ? '' : `<div class="banner neg"><div class="g"><b>Piano not connected.</b> Connect it, or play on the on-screen keys.</div><button class="btn" data-go="connect">Connect</button></div>`) + `
+  const st = T.streak, cur = T.path.stages[T.path.cur];
+  const days = (n) => n + (n === 1 ? ' day' : ' days') + ' in a row';
+  const head = T.done ? (st.streak ? days(st.streak) : 'Done today') : !st.days ? 'First session' : 'Day ' + (st.days + (st.today ? 0 : 1)) + (st.streak ? ' · ' + days(st.streak) : '');
+  const song = T.plan.find((b) => b.id === 'song');
+  const on = T.ses.on;
+  return topChip('Today', m) + (midiOk(m) ? '' : `<div class="banner neg"><div class="g"><b>Piano not connected.</b> Connect it, or play on the on-screen keys.</div><button class="btn" data-go="connect">Connect</button></div>`) + `
   <div class="scroll"><div class="grid g21"><div class="grid">
-    <div class="blk"><p class="cap">Quick start</p><div class="h2" style="margin-bottom:4px">${esc(desc)}</div><div class="meta" style="margin-bottom:12px">${cfg.round} tasks. Weaker items come up more often.</div><button class="btn pri lg" data-act="start" data-kind="${last}">Play</button></div>
-    <div class="tiles"><button class="tile" data-go="practice"><b>Practice</b><span class="meta">Pick a topic</span></button><button class="tile" data-act="start" data-kind="weak" ${weak.length ? '' : 'disabled'}><b>Weak points</b><span class="meta">${weak.length ? weak.length + ' items' : 'None yet'}</span></button><button class="tile" data-go="play"><b>Free play</b><span class="meta">Chord names</span></button></div>
+    ${T.done && !on ? `<div class="banner pos" style="margin:0"><div class="g"><b>Done today.</b> ${song ? 'Tomorrow starts with a check of today’s phrase without hints.' : ''}</div></div>` : ''}
+    <div class="blk"><p class="cap">${T.done ? 'Session done' : 'Session · about 20 min'}</p><div class="h2">${esc(head)}</div>
+     <div class="rows">${T.plan.map((b, i) => row(`${i + 1} · ${b.title}`, esc(b.text), `<span class="meta num">${b.min} min</span>`)).join('')}</div>
+     <div class="btns eq" style="margin-top:12px">${on ? '<button class="btn" data-act="ses-end">End session</button>' : ''}<button class="btn pri lg" data-act="${on ? 'ses-resume' : 'ses-start'}">${on ? 'Resume session' : T.done ? 'One more session' : 'Start session'}</button></div></div>
+    <div class="tiles t2"><button class="tile" data-go="practice"><b>Practice</b><span class="meta">Pick a topic</span></button><button class="tile" data-go="songs"><b>Songs</b><span class="meta">${T.songsIn ? T.songsIn + ' in progress' : 'Learn by phrases'}</span></button><button class="tile" data-act="start" data-kind="weak" ${T.weak ? '' : 'disabled'}><b>Weak points</b><span class="meta">${T.weak ? T.weak + ' items' : 'None yet'}</span></button><button class="tile" data-go="play"><b>Free play</b><span class="meta">Chord names</span></button></div>
   </div><div class="grid">
-    <div class="blk"><p class="cap">Weak points</p>${weak.length ? `<div class="chips">${weak.slice(0, 6).map((k) => `<span class="chip">${esc(E.itemLabel(k, cfg.blackNames))}</span>`).join('')}</div>` : '<div class="empty">Notes and chords you miss will appear here after your first round.</div>'}</div>
-    <div class="blk flush"><p class="cap" style="padding-top:10px">Recent rounds</p>${recent.length ? recent.map(roundRow).join('') : '<div class="empty">No rounds yet.</div>'}</div>
+    <div class="blk"><p class="cap">Your path</p><div class="h2">Stage ${T.path.cur + 1} of ${T.path.stages.length} · ${esc(cur.title)}</div><div class="bar" style="margin:10px 0 8px"><i style="width:${Math.round((cur.got / cur.of) * 100)}%"></i></div><div class="meta">To move on: ${esc(cur.crit[0].toLowerCase() + cur.crit.slice(1))}.</div><button class="btn" data-go="path" style="margin-top:12px">See the path</button></div>
+    <div class="blk"><p class="cap">Before you play</p><div class="meta">Sit tall, wrists level, fingers curved. Stop before you get tired.</div></div>
   </div></div></div>`;
+}
+
+export function vPath(S, path) {
+  const chipOf = (p) => `<span class="lvchip ${p.state === 'done' ? 'lv2' : p.state === 'now' ? 'lv1' : ''}">${p.state === 'done' ? 'Done' : p.state === 'now' ? 'Now' + (p.of > 1 ? ' · ' + p.got + '/' + p.of : '') : p.soon ? 'Not in the app yet' : 'Later'}</span>`;
+  return top('Your path', back(), '') + `<div class="scroll"><div class="blk flush">${path.stages.map((p, i) => row(`${i + 1} · ${esc(p.title)}`, `${esc(p.what)}<br><b>To move on:</b> ${esc(p.crit)}`, chipOf(p))).join('')}</div>
+   <div class="meta" style="padding:0 4px">Practice and Songs stay open at every stage. The path only decides what Today suggests.</div></div>`;
 }
 
 const roundRow = (r) => row(KIND_LABEL[r.kind] || r.kind, when(r.t), `<div class="num">${pct(r.ok, r.n)}</div><div class="meta num" style="width:48px;text-align:right">${r.med ? fmt(r.med) : '—'}</div>`);
@@ -81,7 +121,7 @@ export function vTrain(S, cfg) {
   const R = S.round;
   return `<div class="top"><button class="btn sq" data-go="home" aria-label="Close">×</button><div class="bar"><i id="pbar" style="width:0%"></i></div><span class="meta num" id="pcount"></span>${chip(S.midi)}</div>
   <div class="scroll"><div class="train"><div class="grid">
-   <div class="blk"><div class="prompt"><div class="k" id="tk"></div><div class="big" id="tt"></div><div class="s" id="ts"></div><div class="fb" id="tf">&nbsp;</div></div></div>
+   <div class="blk"><div class="prompt"><div class="k" id="tk"></div><div id="tstaff"></div><div class="big" id="tt"></div><div class="pchips" id="tp"></div><div class="s" id="ts"></div><div class="fb" id="tf">&nbsp;</div></div></div>
    <div class="blk" style="padding:12px"><div class="kb" id="kbw"></div></div>
    <div class="btns eq"><button class="btn" data-act="hint" id="hintBtn">Hint</button><button class="btn" data-act="listen">Listen</button><button class="btn" data-act="skip">Skip</button><button class="btn pri" data-act="next" id="nextBtn" hidden>Next</button></div>
    <div class="stats"><span id="sAcc"></span><span id="sMed"></span><span style="display:flex;align-items:center;gap:8px">Auto-next ${sw('autoNext', cfg.autoNext)}</span></div>
@@ -89,32 +129,38 @@ export function vTrain(S, cfg) {
 }
 
 export function answersLog(results) {
-  return results.slice(-8).reverse().map((r) => `<div class="row" style="min-height:40px"><div class="g">${esc(r.title)}</div><span class="meta num">${r.skipped ? 'skipped' : fmt(r.ms)}</span><span style="color:var(--${r.first ? 'pos' : 'neg'});width:14px;text-align:right">${r.first ? '✓' : '×'}</span></div>`).join('');
+  return results.slice(-8).reverse().map((r) => `<div class="row" style="min-height:40px"><div class="g">${esc(r.title)}</div><span class="meta num">${r.again ? 'again · ' : ''}${r.skipped ? 'skipped' : fmt(r.ms)}</span><span style="color:var(--${r.first ? 'pos' : 'neg'});width:14px;text-align:right">${r.first ? '✓' : '×'}</span></div>`).join('');
 }
 
 export function vSummary(S, cfg) {
   const R = S.round;
   const firsts = R.results.filter((r) => r.first).length;
   const med = E.median(R.results.filter((r) => !r.skipped).map((r) => r.ms));
-  const slow = R.results.filter((r) => !r.first || r.ms > 2500).sort((a, b) => b.errs - a.errs || b.ms - a.ms).slice(0, 6);
+  const seen = new Set();
+  const slow = R.results.filter((r) => !r.first || r.ms > 2500).sort((a, b) => b.errs - a.errs || b.ms - a.ms).filter((r) => !seen.has(r.key) && seen.add(r.key)).slice(0, 6);
+  const missed = R.results.some((r) => !r.first);
   return top('Round done', back(), '') + `<div class="scroll"><div class="grid g2"><div class="grid">
    <div class="blk"><p class="cap">${KIND_LABEL[R.kind]}</p><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px"><div><div class="kpi num">${pct(firsts, R.results.length)}</div><div class="meta">first try</div></div><div><div class="kpi num">${med ? fmt(med) : '—'}</div><div class="meta">median</div></div><div><div class="kpi num">${firsts}/${R.results.length}</div><div class="meta">clean</div></div></div></div>
    <div class="blk"><p class="cap">Missed or slow</p>${slow.length ? `<div class="chips">${slow.map((r) => `<span class="chip acc">${esc(r.title)} · ${r.skipped ? 'skipped' : fmt(r.ms)}</span>`).join('')}</div>` : '<div class="empty">Everything was quick and clean.</div>'}</div>
-   <div class="btns eq"><button class="btn" data-go="home">Home</button><button class="btn pri" data-act="start" data-kind="${R.kind}">Another round</button></div>
+   <div class="btns eq">${S.ses && S.ses.on ? '' : '<button class="btn" data-go="home">Home</button>'}${missed ? '<button class="btn pri" data-act="start-again">Practice these now</button>' : ''}<button class="btn${missed ? '' : ' pri'}" data-act="start" data-kind="${R.kind === 'again' ? 'mix' : R.kind}">Another round</button></div>
   </div></div></div>`;
 }
 
 export function vPractice(S, cfg) {
   const t = S.ptab;
-  const tabs = [['notes', 'Notes'], ['intervals', 'Intervals'], ['chords', 'Chords']];
+  const tabs = [['notes', 'Notes'], ['intervals', 'Intervals'], ['chords', 'Chords'], ['mix', 'Mixed']];
+  const stf = cfg.notes.prompt === 'Staff', prg = cfg.chords.mode === 'Progression';
   const body = {
-    notes: row('Keys', '', seg('notes.keys', [['White', 'White'], ['Black', 'Black'], ['All', 'All']], cfg.notes.keys)) + row('Octave', cfg.notes.octave === 'Exact' ? 'Find the key in the right octave, e.g. C4 or B6' : 'Any octave counts', seg('notes.octave', [['Any', 'Any'], ['Exact', 'Exact']], cfg.notes.octave)) + (cfg.notes.octave === 'Exact' ? row('Range', 'Middle C is C4', seg('notes.span', [['near', 'C3–B5'], ['wide', 'C2–B6'], ['full', 'All 88']], cfg.notes.span)) : '') + row('Black key names', '', seg('blackNames', [['sharp', '♯'], ['flat', '♭'], ['both', 'Both']], cfg.blackNames)),
-    intervals: row('Up to', 'Semitones', seg('intervals.max', [[3, '3'], [5, '5'], [7, '7'], [12, '12']], cfg.intervals.max)) + row('Direction', '', seg('intervals.dir', [['Up', 'Up'], ['Down', 'Down'], ['Both', 'Both']], cfg.intervals.dir)),
-    chords: row('Major', '0 4 7', sw('chords.major', cfg.chords.major)) + row('Minor', '0 3 7', sw('chords.minor', cfg.chords.minor)) + row('Roots', 'C F G D A E♭ B♭ E', '<span class="chip acc">8 roots</span>'),
+    notes: row('Prompt', stf ? 'A note on the grand staff: Middle C, Treble G and Bass F first' : 'The note name', seg('notes.prompt', [['Letter', 'Letter'], ['Staff', 'Staff']], cfg.notes.prompt))
+      + (stf ? '' : row('Keys', '', seg('notes.keys', [['White', 'White'], ['Black', 'Black'], ['All', 'All']], cfg.notes.keys)) + row('Octave', cfg.notes.octave === 'Exact' ? 'Find the key in the right octave, e.g. C4 or B6' : 'Any octave counts', seg('notes.octave', [['Any', 'Any'], ['Exact', 'Exact']], cfg.notes.octave)) + (cfg.notes.octave === 'Exact' ? row('Range', 'Middle C is C4', seg('notes.span', [['near', 'C3–B5'], ['wide', 'C2–B6'], ['full', 'All 88']], cfg.notes.span)) : '') + row('Black key names', '', seg('blackNames', [['sharp', '♯'], ['flat', '♭'], ['both', 'Both']], cfg.blackNames))),
+    intervals: row('Up to', 'First note, second note, then both together', seg('intervals.max', [[2, '2nd'], [4, '3rd'], [7, '5th'], [12, 'Octave']], cfg.intervals.max)) + row('Direction', '', seg('intervals.dir', [['Up', 'Up'], ['Down', 'Down'], ['Both', 'Both']], cfg.intervals.dir)) + row('Show', 'Staff adds the two notes on the grand staff', seg('intervals.prompt', [['Name', 'Name'], ['Staff', 'Staff']], cfg.intervals.prompt)),
+    chords: row('Task', prg ? 'I – IV – I – V7 – I in C, G and F, chord after chord' : 'One chord at a time', seg('chords.mode', [['Single', 'Single'], ['Progression', 'Progression']], cfg.chords.mode))
+      + (prg ? '' : row('Major', 'C and F come first', sw('chords.major', cfg.chords.major)) + row('Minor', '', sw('chords.minor', cfg.chords.minor)) + row('Seventh', 'G7 comes third', sw('chords.dom7', cfg.chords.dom7)) + row('Roots', 'C F G D A E♭ B♭ E', '<span class="chip acc">8 roots</span>')),
+    mix: row('Notes, intervals and chords in turn', 'With the settings of each tab. What is due comes first.', ''),
   }[t];
-  const kind = { notes: 'note', intervals: 'interval', chords: 'chord' }[t];
+  const kind = { notes: 'note', intervals: 'interval', chords: 'chord', mix: 'mix' }[t];
   return topChip('Practice', S.midi) + `<div class="scroll"><div class="grid g21"><div class="grid"><div class="seg">${tabs.map(([v, l]) => `<button aria-pressed="${v === t}" data-act="ptab" data-v="${v}">${l}</button>`).join('')}</div><div class="blk flush">${body}</div></div>
-  <div class="blk" style="align-self:start"><p class="cap">Round</p><div class="h2" style="margin-bottom:4px">${cfg.round} tasks</div><p class="meta" style="margin:0 0 14px">Weaker items come up more often. Mastered ones return now and then.</p><button class="btn pri lg" data-act="start" data-kind="${kind}" style="width:100%">Start</button></div></div></div>`;
+  <div class="blk" style="align-self:start"><p class="cap">Round</p><div class="h2" style="margin-bottom:4px">${cfg.round} tasks</div><p class="meta" style="margin:0 0 14px">Weaker items come up more often. A task you miss comes back two tasks later.</p><button class="btn pri lg" data-act="start" data-kind="${kind}" style="width:100%">Start</button></div></div></div>`;
 }
 
 export function vPlay(S) {
@@ -141,7 +187,7 @@ export function vProgress(S, d, cfg) {
   const colr = ['var(--dim)', 'var(--neg)', 'var(--acc)', 'var(--pos)'];
   const heat = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((pc) => `<div style="background:${colr[E.mastery(d.items['note:' + pc])]}">${E.SHARP[pc]}</div>`).join('');
   const kinds = [['note', 'Notes'], ['interval', 'Intervals'], ['chord', 'Chords']].map(([k, l]) => {
-    const all = E.poolFor(k, { ...cfg, notes: { keys: 'All' }, intervals: { max: 12, dir: 'Both' }, chords: { major: true, minor: true } });
+    const all = E.poolFor(k, { ...cfg, notes: { keys: 'All' }, intervals: { max: 12, dir: 'Both' }, chords: { major: true, minor: true, dom7: !!cfg.chords.dom7 } });
     return row(l, '', `<span class="meta num">${all.filter((x) => E.mastery(d.items[x]) === 3).length} of ${all.length} solid</span>`);
   }).join('');
   const weak = E.weakest(d.items, 6);
@@ -172,7 +218,7 @@ const midiErr = (e) => e === 'InvalidStateError'
 
 export function vSettings(S, cfg) {
   return topChip('Settings', S.midi) + `<div class="scroll"><div class="grid g2"><div class="grid">
-   <div class="blk flush"><p class="cap" style="padding-top:10px">Training</p>${row('Auto-next', 'Move on after a correct answer', sw('autoNext', cfg.autoNext))}${row('Chord window', 'Time allowed between key presses', seg('window', [[150, '150'], [250, '250'], [400, '400 ms']], cfg.window))}${row('Black key names', '', seg('blackNames', [['sharp', '♯'], ['flat', '♭'], ['both', 'Both']], cfg.blackNames))}${row('Round length', '', seg('round', [[10, '10'], [20, '20'], [30, '30']], cfg.round))}${row('Song phrase is solid after', 'Clean runs in a row', seg('song.solid', [[2, '2'], [3, '3'], [5, '5'], [8, '8']], cfg.song.solid))}</div>
+   <div class="blk flush"><p class="cap" style="padding-top:10px">Training</p>${row('Auto-next', 'Move on after a correct answer', sw('autoNext', cfg.autoNext))}${row('Chord window', 'Time allowed between key presses', seg('window', [[150, '150'], [250, '250'], [400, '400 ms']], cfg.window))}${row('Black key names', '', seg('blackNames', [['sharp', '♯'], ['flat', '♭'], ['both', 'Both']], cfg.blackNames))}${row('Round length', '', seg('round', [[10, '10'], [20, '20'], [30, '30']], cfg.round))}${row('Song stage is passed after', 'Clean runs in a row, for Notes and for Rhythm', seg('song.solid', [[2, '2'], [3, '3'], [5, '5'], [8, '8']], cfg.song.solid))}</div>
    <div class="blk flush"><p class="cap" style="padding-top:10px">Appearance</p>${row('Theme', '', seg('theme', [['graphite', 'Graphite'], ['light', 'Light']], cfg.theme))}</div></div>
    <div class="grid"><div class="blk flush"><p class="cap" style="padding-top:10px">Piano</p>${row('Device', '', chip(S.midi))}</div>
    <div class="blk flush"><p class="cap" style="padding-top:10px">App</p>${installRow(S)}${tapRow('data-act="check-update"', 'Check for updates', S.checking ? 'Checking…' : 'Version ' + APP_VERSION, '<span class="meta">' + (S.newVersion ? 'Update ready' : '›') + '</span>')}${S.newVersion ? tapRow('data-act="reload"', 'Update now', 'Reload with the new version', '<span class="meta">›</span>') : ''}</div>

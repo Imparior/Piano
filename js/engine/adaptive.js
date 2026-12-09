@@ -11,6 +11,11 @@ const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 export const DAY = 86400000;
 // A clean answer faster than this moves the item up a box.
 export const FAST_MS = { note: 3000, interval: 5000, chord: 6000 };
+// Reading a note from the staff, the three steps of an interval and a five-chord progression take longer.
+export const fastMs = (key) => (key.startsWith('staff:') ? 4000 : key.startsWith('int:') ? 8000 : key.startsWith('prog:') ? 25000 : FAST_MS[kindOf(key)] || 4000);
+// A chord whose tones were found one by one over more than this (first to last tone, ms) is still being searched
+// for: the answer counts, but the item does not move up a box. A quick even arpeggio stays well under it.
+export const CHORD_SPAN_MS = 1500;
 // Days after which an item in box 0..4 is due again; solid items still come back.
 export const DUE_DAYS = [0.25, 1, 3, 7, 21];
 // Time that must pass since the item last moved up before it may enter box i. Boxes 0-2 are reached inside one
@@ -22,7 +27,7 @@ export const MAX_OPEN = 3;
 
 export const newStat = () => ({ n: 0, first: 0, err: 0, hints: 0, streak: 0, avg: 0, last: 0, box: 0, conf: {} });
 
-// Mutates items[key]. res = { ms, errs, hints, skipped, wrong: [ids pressed instead] }
+// Mutates items[key]. res = { ms, errs, hints, skipped, wrong: [ids pressed instead], span (chords: ms from first to last tone) }
 export function recordAnswer(items, key, res, now = Date.now()) {
   const s = items[key] || (items[key] = newStat());
   if (!s.conf) s.conf = {};
@@ -35,7 +40,8 @@ export function recordAnswer(items, key, res, now = Date.now()) {
   if (clean) {
     s.first++;
     s.streak++;
-    if (res.ms < (FAST_MS[kindOf(key)] || 4000) && s.box < 4 && since >= PROMOTE_GAP[s.box + 1]) { s.box++; s.up = now; }
+    const searching = key.startsWith('chord:') && (res.span || 0) > CHORD_SPAN_MS;
+    if (res.ms < fastMs(key) && !searching && s.box < 4 && since >= PROMOTE_GAP[s.box + 1]) { s.box++; s.up = now; }
     for (const k in s.conf) if ((s.conf[k] = s.conf[k] >> 1) === 0) delete s.conf[k];
   } else {
     s.streak = 0;

@@ -6,7 +6,13 @@
 //     errs: wrong keys over all runs; avgMs: mean time per run; bestTempo: highest tempo % of a clean run
 //     missed: expected keys at the steps where a wrong key was played (where it goes wrong)
 // prog.log = newest MAX_RUNS finished runs, raw, for later analysis (dynamics, timing):
-//   { t, song, range, hands, tempo, bpm, errs (wrong keys + rhythm mistakes), rhythm: [{type 'hold'|'early', m, beat, ms, need}], ms, keys: [[ms, midi, velocity 1-127, holdMs, stepBeat, result]] }
+//   { t, song, range, hands, mode 'notes'|'rhythm', hide (hints hidden), metro (metronome on), loop (a bar looped after a mistake),
+//     tempo, bpm, errs, rhythm: [issue], dev, ms, keys: [[ms, midi, velocity 1-127, holdMs, stepBeat, result]] }
+//   Rhythm mode: rhythm = [{ bar, m, h, what 'early'|'late'|'miss'|'short'|'early+short'|'late+short', ms off the beat }],
+//     dev = ms off the beat for every expected note in order (null = missed), errs = issues + extra keys, extra = extra keys.
+//   Runs before 0.5.0 (no mode field): wait mode with the old hold check, rhythm = [{type 'hold'|'early', m, beat, ms, need}].
+//   An abandoned run (restarted, stopped or left before the end) has ab: 1, bar = 0-based bar where it stopped,
+//     step / steps = how far it got; it changes no streak or counter.
 //   ms from the first key of the run; holdMs = how long the key was held (null if still down at the end);
 //   stepBeat = beat position (quarter = 1) of the step that was expected; result 1 right, 0 wrong, 2 ignored (held over).
 // Thresholds are settings, not constants: { solidStreak } (default 3 clean runs in a row).
@@ -77,10 +83,23 @@ export function recordRun(prog, songId, key, res, now = Date.now()) {
   m.last = r.last = s.last = now;
   if (res.keys) {
     prog.log = prog.log || [];
-    prog.log.push({ t: now, song: songId, range: key, hands: res.hands, mode: res.mode || 'notes', hide: !!res.hide, tempo: res.tempo || 0, bpm: res.bpm || 0, errs: res.errs, rhythm: res.rhythm || [], ms: res.ms || 0, keys: res.keys });
+    prog.log.push({ ...runEntry(songId, key, res, now), errs: res.errs, rhythm: res.rhythm || [], ...(res.dev ? { dev: res.dev, extra: res.extra || 0 } : {}) });
     if (prog.log.length > MAX_RUNS) prog.log.splice(0, prog.log.length - MAX_RUNS);
   }
   return m;
+}
+
+const runEntry = (songId, key, res, now) => ({
+  t: now, song: songId, range: key, hands: res.hands, mode: res.mode || 'notes', hide: !!res.hide, metro: !!res.metro, loop: !!res.loop,
+  tempo: res.tempo || 0, bpm: res.bpm || 0, ms: res.ms || 0, keys: res.keys || [],
+});
+
+// A run that was not finished: restarted, stopped, or the screen was left. Logged only (no stats change), so the
+// analysis sees where runs break off. res = recordRun's res plus { bar, step, steps, errs }.
+export function logAbandoned(prog, songId, key, res, now = Date.now()) {
+  prog.log = prog.log || [];
+  prog.log.push({ ...runEntry(songId, key, res, now), ab: 1, bar: res.bar ?? null, step: res.step || 0, steps: res.steps || 0, errs: res.errs || 0 });
+  if (prog.log.length > MAX_RUNS) prog.log.splice(0, prog.log.length - MAX_RUNS);
 }
 
 // 0 new, 1 learning (played), 2 solid
