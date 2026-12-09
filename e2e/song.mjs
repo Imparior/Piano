@@ -237,7 +237,14 @@ await page.click('[data-act=song-loop]');
 await sleep(150);
 r = await rs();
 ok(r.from === 1 && r.to === 2 && r.loop && r.rs === 'count', 'Loop bar 2: one bar, the run starts at once');
-await sleep(400);
+// the bar loop restarts by itself: the first run (nothing played) ends, the marks stay, then a new count-in begins
+await sleep(1500 + 1500 + 600);
+r = await rs();
+ok(r.rs === 'done' && r.loop && r.runs >= 1, 'loop run ended, result stays on screen');
+await sleep(2000);
+r = await rs();
+ok(r.rs === 'count' && r.loop, 'loop restarts by itself (count-in), no Again press needed');
+await sleep(300);
 await page.click('[data-act=song-start]'); // Stop
 await sleep(80);
 await page.click('[data-act=song-unloop]');
@@ -246,7 +253,7 @@ r = await rs();
 ok(r.from === 0 && r.to === 4 && !r.loop, 'Back to phrase restores bars 1-4');
 const lg2 = await page.evaluate(() => window.__piano.prog().log);
 const rr = lg2.filter((x) => x.mode === 'rhythm' && !x.ab);
-ok(rr.length === 2 && rr[0].errs === 0 && rr[1].errs === 2 && rr[1].rhythm.map((i) => i.what).join() === 'late,short' && rr[1].rhythm[0].m === 55 && rr[1].rhythm[0].bar === 1 && rr[1].dev.length === 4, 'run log: Rhythm runs with issues (bar, note, what) and the offset of every note');
+ok(rr.length === 3 && rr[0].errs === 0 && rr[1].errs === 2 && rr[1].rhythm.map((i) => i.what).join() === 'late,short' && rr[1].rhythm[0].m === 55 && rr[1].rhythm[0].bar === 1 && rr[1].dev.length === 4, 'run log: Rhythm runs with issues (bar, note, what) and the offset of every note');
 const ab = lg2.filter((x) => x.ab && x.mode === 'rhythm');
 ok(ab.length === 1 && ab[0].bar === 1 && ab[0].mode === 'rhythm' && ab[0].loop === true, 'stopped run is logged as abandoned with its bar: ' + JSON.stringify(ab.map((x) => [x.bar, x.mode, x.step, x.steps])));
 // three clean runs in a row: Rhythm stage passes for the left hand (hands apart are solid after Rhythm)

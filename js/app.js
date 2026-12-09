@@ -818,6 +818,13 @@ function rhythmEnd(t) {
   const after = E.stage(st, th(), full);
   if (after === 4 && before < 4 && !s.warm && !s.drill) P.next = E.suggestNext(s, prog, th());
   P.sumBar = null;
+  // a bar loop restarts by itself: the result marks stay about 2 s, then the count-in begins. Stop / leaving the screen / changing the range clears P.tm.
+  if (P.loop && !(S.ses.on && S.ses.over)) {
+    P.tm = setTimeout(() => {
+      if (S.sp !== P || S.screen !== 'song' || smode() !== 'rhythm' || P.rs !== 'done' || !P.loop) return;
+      rhythmStart(); paintSong();
+    }, 2000);
+  }
   if (S.ses.on && S.ses.over) setTimeout(() => { if (S.sp === P && S.screen === 'song') sesBlockDone(); }, 1500);
   if (sum.clean) {
     P.cleans = (P.cleans || 0) + 1;
