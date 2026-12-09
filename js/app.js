@@ -319,7 +319,15 @@ function wrongText(R, st, m, r) {
     const miss = st.ids.filter((p) => !have.has(p)).map((p) => (st.lab || {})[p] || E.SHARP[p]);
     return E.SHARP[m % 12] + ' is not in ' + (st.name || T.title) + (R.errs >= 2 && miss.length ? ' · Missing: ' + miss.join(', ') : '');
   }
-  if (st.ids.length === 2) return 'That is ' + name + '. Press the two notes you just played, together';
+  // exact steps (intervals, exact-octave notes): name the key to press, with its octave
+  const lab = (k) => ((st.hintLab || {})[k] || E.SHARP[k % 12]) + (Math.floor(k / 12) - 1);
+  if (st.exact && st.ids.length === 2) return 'That is ' + name + '. Press ' + lab(st.ids[0]) + ' and ' + lab(st.ids[1]) + ' together (lit keys)';
+  if (st.exact && st.ids.length === 1) {
+    const want = st.ids[0], same = E.pcOf(m) === E.pcOf(want);
+    const rel = st.root !== undefined && want !== st.root ? ' (' + Math.abs(want - st.root) + ' semitones ' + (want > st.root ? 'above ' : 'below ') + lab(st.root) + ')' : '';
+    return (same ? name + ' is the right note in the wrong octave. ' : 'That is ' + name + '. ') + 'Play ' + lab(want) + rel;
+  }
+  if (st.ids.length === 2) return 'That is ' + name + '. Press both notes of the answer together';
   let best = st.exact ? st.ids[0] : null;
   if (best === null) for (let k = m - 6; k <= m + 6; k++) if (E.pcOf(k) === st.ids[0] && (best === null || Math.abs(k - m) < Math.abs(best - m))) best = k;
   let wk = 0;
@@ -339,7 +347,7 @@ function trainKey(m, on, t, vel) {
     if (r.id !== undefined) R.wrong.push(r.id);
     R.fb = wrongText(R, st, m, r);
     R.fbc = 'bad';
-    if (R.errs === 3 && R.hint < 3) R.hint = 3; // third miss: show the key
+    if (R.errs === 3 && R.hint < 3) R.hint = 3; // third miss: show the key (the message above says what to play)
   } else if (r.type === 'step') { // the hint text stays after the wrong key is let go: it says where to look
     R.fb = ''; R.fbc = '';
   } else if (r.type === 'done') {
@@ -420,8 +428,9 @@ function finishRound() {
 function trainView() {
   const R = S.round, st = R.show || R.m.step, o = {}, labels = {};
   if (st.root !== undefined) { o[st.root] = 'root'; labels[st.root] = (st.hintLab || {})[st.root]; }
-  if (R.hint >= 1) for (let m = kb.lo; m <= kb.hi; m++) if (![0, 2, 4, 5, 7, 9, 11].includes(m % 12)) o[m] = 'grp';
-  if (R.hint >= 2) st.disp.forEach((m) => [m - 1, m, m + 1].forEach((x) => { if (!o[x] || o[x] === 'grp') o[x] = 'need'; }));
+  // Hint 1: letters on the white keys. Hint 2: the octave group of the answer is lit. Hint 3: the answer itself.
+  if (R.hint >= 1) for (let m = kb.lo; m <= kb.hi; m++) if (E.isWhite(m) && !labels[m]) labels[m] = E.SHARP[m % 12];
+  if (R.hint >= 2) st.disp.forEach((t) => { const c = Math.floor(t / 12) * 12; for (let m = c; m < c + 12; m++) if (E.isWhite(m) && m >= kb.lo && m <= kb.hi && !o[m]) o[m] = 'need'; });
   if (R.hint >= 3 || R.show) { st.disp.forEach((m) => (o[m] = 'tgt')); Object.assign(labels, st.hintLab); }
   const v = R.m.view();
   for (const m in v) { o[m] = v[m]; labels[m] = E.SHARP[m % 12]; }
@@ -670,6 +679,12 @@ function startRun() {
   dirty = true;
 }
 
+// "Am = A C E · left hand holds A · right hand plays C and E, eight notes" (Circle progression)
+function chordText(s, i, hands) {
+  const [r, t, f] = s.chordTones[i], low = s.level === 2 ? 'left hand plays ' + [r, t, f, t].join(' ') : 'left hand holds ' + r;
+  const hi = 'right hand alternates ' + t + ' and ' + f + ' ×8';
+  return s.chords[i] + ' = ' + r + ' ' + t + ' ' + f + ' · ' + (hands === 'L' ? low : hands === 'R' ? hi : low + ' · ' + hi);
+}
 const stepNames = (st) => st.notes.map((n) => E.noteLabel(n.m, S.sp.song.flats)).join(' + ');
 const nm = (m) => E.noteLabel(m, S.sp.song.flats);
 
@@ -695,7 +710,7 @@ function songKey(m, on, t, vel = 64) {
       P.errs++;
       P.missed.push(...st.ids);
       P.wrongT = st.t;
-      P.fb = 'That is ' + nm(m) + (cfg.song.hide ? '' : '. Next: ' + stepNames(st));
+      P.fb = 'That is ' + nm(m) + (cfg.song.hide && !P.song.chords ? '' : '. Needed now: ' + stepNames(st) + (P.song.chords ? ' (' + P.song.chords[Math.min(P.song.chords.length - 1, barAt(st.t))] + ')' : ''));
       P.fbc = 'bad';
     } else if (r.type === 'step') {
       P.idx = r.index + 1;
@@ -889,8 +904,10 @@ function paintSong() {
   }
   const ph = s.phrases.findIndex((p) => p.from === P.from && p.to === P.to);
   $('phName').textContent = P.loop ? 'Bar ' + (P.from + 1) + ' · loop' : ph >= 0 ? 'Phrase ' + (ph + 1) + ' · ' + s.phrases[ph].name : 'Bars ' + (P.from + 1) + '–' + P.to;
-  // Circle progression: the screen names the chord to build, not its notes
-  if (s.chords) { const st = smode() === 'notes' ? P.steps[Math.min(P.idx, P.steps.length - 1)] : null; $('phName').textContent = 'Chord: ' + s.chords[Math.min(s.chords.length - 1, st ? barAt(st.t) : P.T && P.rs === 'run' ? barAt(P.T.beatAt(performance.now())) : 0)]; }
+  // Circle progression: the screen names the chord and says which of its notes each hand plays; the note blocks stay hidden
+  let chordLine = '';
+  if (s.chords) { const st = smode() === 'notes' ? P.steps[Math.min(P.idx, P.steps.length - 1)] : null; const ci = Math.min(s.chords.length - 1, st ? barAt(st.t) : P.T && P.rs === 'run' ? barAt(P.T.beatAt(performance.now())) : 0); $('phName').textContent = 'Chord: ' + s.chords[ci]; chordLine = chordText(s, ci, P.hands); }
+  { const cl = $('chln'); cl.hidden = !chordLine; cl.textContent = chordLine; }
   $('phMeta').textContent = 'bars ' + (P.from + 1) + '–' + P.to + ' · ' + SV.HAND_LABEL[P.hands] + ' · ' + Math.round((s.bpm * tempoPct(s)) / 100) + ' bpm';
   // learning ladder of this phrase and hand
   const m = E.modeStat(prog, s.id, E.rangeKey(P.from, P.to), P.hands), full = P.hands === E.finalHands(s);
@@ -1099,7 +1116,7 @@ document.addEventListener('click', async (e) => {
     case 'ses-plus': S.ses.bEnd = Math.max(S.ses.bEnd, performance.now()) + 60000; S.ses.over = false; paintSesTime(); break;
     case 'ses-end': sesEnd(false); break;
     case 'preview': preview(t.dataset.id); break;
-    case 'hint': if (S.round.hint < 3 && !S.round.done && !S.round.show) { S.round.hint++; paintTrain(); } break;
+    case 'hint': if (S.round.hint < 3 && !S.round.done && !S.round.show) { const R = S.round; R.hint++; R.fb = ['', 'Hint 1: letters are on the white keys', 'Hint 2: the answer is inside the lit keys', 'Hint 3: the answer is lit'][R.hint]; R.fbc = ''; paintTrain(); } break;
     case 'listen': listenTask(); break;
     case 'skip': skip(); break;
     case 'next': nextTask(); break;

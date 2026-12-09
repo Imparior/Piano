@@ -234,3 +234,4 @@ textarea.code{height:110px;resize:none;color:var(--ink)}
 .wrow b{font-weight:500}
 .sumrow{padding:10px 0;border-bottom:1px solid var(--line)}
 .sumrow small{display:block;color:var(--dim);font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;margin-bottom:2px}
+.chln{margin:2px 0 8px;color:var(--ink);font-size:15px}
