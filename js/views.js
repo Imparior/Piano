@@ -1,8 +1,8 @@
 // HTML for every screen. Pure string builders: take state in, return markup. No DOM access, no side effects.
 import * as E from './engine/index.js';
 
-export const APP_VERSION = '0.7.0';
-export const KIND_LABEL = { note: 'Notes', interval: 'Intervals', chord: 'Chords', weak: 'Weak points', mix: 'Mixed drills', again: 'Repeat of missed' };
+export const APP_VERSION = '0.8.0';
+export const KIND_LABEL = { note: 'Notes', interval: 'Intervals', chord: 'Chords', weak: 'Weak points', mix: 'Mixed drills', again: 'Repeat of missed', read: 'Read notes', staff: 'Play from the staff' };
 const I = {
   home: '<path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>',
   practice: '<path d="M5 6h14M5 12h14M5 18h9"/>',
@@ -13,7 +13,7 @@ const I = {
 };
 const ic = (n) => `<svg viewBox="0 0 24 24">${I[n]}</svg>`;
 export const NAV = [['home', 'Home', 'home'], ['practice', 'Practice', 'practice'], ['songs', 'Songs', 'music'], ['play', 'Free play', 'play'], ['progress', 'Progress', 'chart'], ['settings', 'Settings', 'gear']];
-export const NAV_OF = { home: 'home', path: 'home', connect: 'home', train: 'home', summary: 'home', lessons: 'home', warmups: 'home', lesdone: 'home', practice: 'practice', play: 'play', progress: 'progress', settings: 'settings', songs: 'songs', song: 'songs' };
+export const NAV_OF = { home: 'home', path: 'home', connect: 'home', train: 'home', summary: 'home', lessons: 'home', warmups: 'home', lesdone: 'home', read: 'practice', readdone: 'practice', practice: 'practice', play: 'play', progress: 'progress', settings: 'settings', songs: 'songs', song: 'songs' };
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 export const fmt = (ms) => (ms / 1000).toFixed(1).replace('.', ',') + ' s';
@@ -54,7 +54,7 @@ export function vLesNext(ses) {
 export function shell(screen, body, banner, strip) {
   const cur = NAV_OF[screen];
   const items = NAV.map((n) => `<button class="nav" data-go="${n[0]}" ${cur === n[0] ? 'aria-current="page"' : ''}>${ic(n[2])}<span>${n[1]}</span></button>`).join('');
-  const full = screen === 'train' || screen === 'song';
+  const full = screen === 'train' || screen === 'song' || screen === 'read';
   return `<aside class="side"><div class="brand">Piano</div>${items}</aside><div class="main">${banner || ''}${strip || ''}${body}${full ? '' : `<nav class="bbar">${items}</nav>`}</div>`;
 }
 
@@ -65,14 +65,19 @@ const stepOf = (n) => {
   const acc = /♯|#/.test(n.name || '') ? 1 : /♭/.test(n.name || '') ? -1 : 0;
   return { st: (Math.round((n.m - acc - nat) / 12) - 5) * 7 + li, acc };
 };
-export function staff(notes) {
-  const w = 250, y = (st) => 75 - st * 5, o = [`<svg class="staff" viewBox="0 0 ${w} 150" role="img" aria-label="Grand staff">`];
-  for (const st of [2, 4, 6, 8, 10, -2, -4, -6, -8, -10]) o.push(`<line class="sl" x1="10" x2="${w - 10}" y1="${y(st)}" y2="${y(st)}"/>`);
-  o.push(`<line class="sl" x1="10" x2="10" y1="25" y2="125"/><line class="sl" x1="${w - 10}" x2="${w - 10}" y1="25" y2="125"/>`);
-  o.push('<path class="clef" transform="translate(20,25)" d="M9,54 C5,58 12,63 14,56 L10,-6 C9,-15 17,-17 17,-6 C17,5 2,13 2,27 C2,38 11,43 16,40 C23,36 21,26 14,25 C8,24 5,31 10,35"/>');
-  o.push('<path class="clef" transform="translate(20,85)" d="M5,12 C4,4 15,1 19,9 C23,19 12,29 3,35"/><circle class="cd" cx="25.5" cy="97" r="2.8"/><circle class="cd" cx="48" cy="90" r="2.2"/><circle class="cd" cx="48" cy="100" r="2.2"/>');
+// clef 'grand' (default) draws both staves; 'treble' or 'bass' draws one, bigger, with room for ledger lines.
+export function staff(notes, clef = 'grand') {
+  const one = clef !== 'grand', w = one ? 200 : 250, y = (st) => 75 - st * 5;
+  const vb = !one ? `0 0 ${w} 150` : clef === 'treble' ? `5 -8 ${w - 10} 100` : `5 62 ${w - 10} 100`;
+  const o = [`<svg class="staff${one ? ' one' : ''}" viewBox="${vb}" role="img" aria-label="${one ? (clef === 'treble' ? 'Treble' : 'Bass') + ' staff' : 'Grand staff'}">`];
+  const lines = clef === 'treble' ? [2, 4, 6, 8, 10] : clef === 'bass' ? [-2, -4, -6, -8, -10] : [2, 4, 6, 8, 10, -2, -4, -6, -8, -10];
+  for (const st of lines) o.push(`<line class="sl" x1="10" x2="${w - 10}" y1="${y(st)}" y2="${y(st)}"/>`);
+  const [t0, t1] = clef === 'treble' ? [25, 65] : clef === 'bass' ? [85, 125] : [25, 125];
+  o.push(`<line class="sl" x1="10" x2="10" y1="${t0}" y2="${t1}"/><line class="sl" x1="${w - 10}" x2="${w - 10}" y1="${t0}" y2="${t1}"/>`);
+  if (clef !== 'bass') o.push('<path class="clef" transform="translate(20,25)" d="M9,54 C5,58 12,63 14,56 L10,-6 C9,-15 17,-17 17,-6 C17,5 2,13 2,27 C2,38 11,43 16,40 C23,36 21,26 14,25 C8,24 5,31 10,35"/>');
+  if (clef !== 'treble') o.push('<path class="clef" transform="translate(20,85)" d="M5,12 C4,4 15,1 19,9 C23,19 12,29 3,35"/><circle class="cd" cx="25.5" cy="97" r="2.8"/><circle class="cd" cx="48" cy="90" r="2.2"/><circle class="cd" cx="48" cy="100" r="2.2"/>');
   notes.forEach((n, i) => {
-    const { st, acc } = stepOf(n), x = w / 2 + 10 + (notes.length > 1 ? (i - 0.5) * 50 : 0);
+    const { st, acc } = stepOf(n), x = one ? 128 : w / 2 + 10 + (notes.length > 1 ? (i - 0.5) * 50 : 0);
     const led = st === 0 ? [0] : st > 10 ? [...Array(Math.floor((st - 10) / 2))].map((_, k) => 12 + k * 2) : st < -10 ? [...Array(Math.floor((-st - 10) / 2))].map((_, k) => -12 - k * 2) : [];
     for (const l of led) o.push(`<line class="sl" x1="${x - 13}" x2="${x + 13}" y1="${y(l)}" y2="${y(l)}"/>`);
     if (acc) o.push(`<text class="acc" x="${x - 19}" y="${y(st) + 6}">${acc > 0 ? '♯' : '♭'}</text>`);
@@ -91,13 +96,15 @@ export function vHome(S, d, cfg, T) {
   const wk = L.week * 6, passed = new Set(T.hist.filter((x) => x.passed).map((x) => x.n));
   const dots = [1, 2, 3, 4, 5, 6].map((i) => `<i class="ld ${passed.has(wk + i) ? 'on' : wk + i === T.cur ? 'now' : ''}"></i>`).join('');
   const note = P.extra ? 'Second lesson today: more practice, nothing new. New material comes once a day.' : P.minutes === 10 && L.nw ? `A 10 minute lesson has no new material. Lesson ${L.n} stays for next time.` : E.attemptsOf(T.hist, L.n) && L.nw ? `Lesson ${L.n} again: “${L.title}” was not steady yet.` : '';
+  const rd = E.readProgress(d.items, cfg.read.clef);
+  const readTile = `<button class="tile wide" data-act="start" data-kind="read"><span class="rdic"><svg viewBox="0 0 24 24"><path d="M3 7h18M3 10h18M3 13h18M3 16h18M3 19h18"/><ellipse cx="14" cy="10" rx="2.6" ry="1.9" transform="rotate(-20 14 10)"/></svg></span><b>Read notes</b><span class="meta">${rd.done ? 'All ' + rd.all + ' notes known' : esc(rd.title) + ' · ' + rd.got + ' of ' + rd.of + ' known'} · no piano needed</span></button>`;
   return topChip('Today', m) + (midiOk(m) ? '' : `<div class="banner neg"><div class="g"><b>Piano not connected.</b> Connect it, or play on the on-screen keys.</div><button class="btn" data-go="connect">Connect</button></div>`) + `
   <div class="scroll"><div class="grid g21"><div class="grid">
     <div class="blk"><p class="cap">${P.extra ? 'Extra lesson' : `Lesson ${L.n} of ${E.LESSON_COUNT}`} · Week ${L.week + 1} · ${esc(E.WEEKS[L.week])}</p><div class="h1b" id="lesTitle">${esc(P.extra ? 'More practice, nothing new' : L.title)}</div>
      <div class="rows">${blockRows(P.blocks)}</div>
      ${note ? `<div class="meta" style="margin-top:8px">${esc(note)}</div>` : ''}
      <div class="lesgo">${on ? '<button class="btn" data-act="ses-end">End lesson</button>' : seg('lesLen', E.LENGTHS.map((n) => [n, n + ' min']), T.len)}<span class="sp"></span><span class="meta num">${total} min</span><button class="btn pri lg" data-act="${on ? 'ses-resume' : 'ses-start'}">${on ? 'Resume lesson' : 'Start lesson'}</button></div></div>
-    <div class="tiles t2"><button class="tile" data-go="practice"><b>Practice</b><span class="meta">Pick a topic</span></button><button class="tile" data-go="songs"><b>Songs</b><span class="meta">${T.songsIn ? T.songsIn + ' in progress' : 'Learn by phrases'}</span></button><button class="tile" data-go="warmups"><b>Warm-ups</b><span class="meta">Listen and play</span></button><button class="tile" data-go="play"><b>Free play</b><span class="meta">Chord names</span></button></div>
+    <div class="tiles t2">${readTile}<button class="tile" data-go="practice"><b>Practice</b><span class="meta">Pick a topic</span></button><button class="tile" data-go="songs"><b>Songs</b><span class="meta">${T.songsIn ? T.songsIn + ' in progress' : 'Learn by phrases'}</span></button><button class="tile" data-go="warmups"><b>Warm-ups</b><span class="meta">Listen and play</span></button><button class="tile" data-go="play"><b>Free play</b><span class="meta">Chord names</span></button></div>
   </div><div class="grid">
     <div class="blk"><p class="cap">This week</p><div class="lesgo" style="margin:0"><span class="lds">${dots}</span><span class="meta">${[1, 2, 3, 4, 5, 6].filter((i) => passed.has(wk + i)).length} of 6 lessons${st.streak ? ' · ' + days(st.streak) : ''}${T.today ? ' · ' + T.today + ' today' : ''}</span><span class="sp"></span><button class="btn" data-go="lessons">All lessons</button></div></div>
     <div class="blk"><p class="cap">Weak spots now</p>${T.spots.length ? `<div class="rows" style="margin:0">${T.spots.map((x, i) => row(esc(x.title), esc(x.why), `<span class="meta">${i ? 'later' : 'in lesson'}</span>`)).join('')}</div>` : '<div class="meta">Nothing yet. They show up after a few lessons.</div>'}${T.weak ? '<button class="btn" data-act="start" data-kind="weak" style="margin-top:10px">Practice weak items</button>' : ''}</div>
@@ -186,21 +193,49 @@ export function vSummary(S, cfg) {
   </div></div></div>`;
 }
 
+// Read notes: the staff, the letter buttons, one line of feedback. Painted by paintRead (app.js), never re-rendered per answer.
+export function vRead(S, cfg) {
+  return `<div class="top"><button class="btn sq" data-go="home" aria-label="Close">×</button><div class="bar"><i id="pbar" style="width:0%"></i></div><span class="meta num" id="pcount"></span></div>
+  <div class="scroll"><div class="train rd"><div class="grid rdmain">
+   <div class="blk"><div class="prompt"><div class="k" id="rk"></div><div id="rstaff"></div><div class="s" id="rs"></div><div class="fb" id="rf">&nbsp;</div></div></div>
+   <div class="pad" id="rpad">${E.LETTERS.map((l) => `<button class="lt" data-act="read-ans" data-v="${l}" aria-label="${l}">${l}</button>`).join('')}</div>
+   <div class="stats"><span id="rAcc"></span><button class="btn ghost" data-act="read-skip" id="rskip">Don't know</button><span id="rMed"></span></div>
+  </div><div class="side2"><div class="blk"><p class="cap">This round</p><div class="kpi num" id="sAcc2">—</div><div class="meta">first-try accuracy</div></div><div class="blk flush"><p class="cap" style="padding-top:10px">Answers</p><div id="alog"></div></div></div></div></div>`;
+}
+
+export function vReadDone(S, cfg, data) {
+  const R = S.read, rs = R.results, own = rs.filter((r) => !r.again);
+  const firsts = own.filter((r) => r.first).length;
+  const med = E.median(rs.filter((r) => !r.skipped).map((r) => r.ms));
+  const seen = new Set();
+  const slow = rs.filter((r) => !r.first || r.ms > 2500).sort((a, b) => b.errs - a.errs || b.ms - a.ms).filter((r) => !seen.has(r.key) && seen.add(r.key)).slice(0, 6);
+  const missed = rs.some((r) => !r.first), rp = E.readProgress(data.items, cfg.read.clef);
+  return top('Round done', back(), '') + `<div class="scroll"><div class="grid g2"><div class="grid">
+   <div class="blk"><p class="cap">Read notes</p><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px"><div><div class="kpi num">${pct(firsts, own.length)}</div><div class="meta">first try</div></div><div><div class="kpi num">${med ? fmt(med) : '—'}</div><div class="meta">median</div></div><div><div class="kpi num">${own.length}</div><div class="meta">notes</div></div></div></div>
+   <div class="blk"><p class="cap">Missed or slow</p>${slow.length ? `<div class="chips">${slow.map((r) => `<span class="chip acc">${esc(r.title)} · ${r.skipped ? 'skipped' : fmt(r.ms)}</span>`).join('')}</div>` : '<div class="empty">Everything was quick and clean.</div>'}</div>
+   <div class="blk"><p class="cap">Where you are</p><div class="h2">${rp.done ? 'All ' + rp.all + ' notes known' : esc(rp.title) + ' · ' + rp.got + ' of ' + rp.of + ' known'}</div><div class="bar" style="margin:10px 0 0"><i style="width:${Math.round((rp.total / rp.all) * 100)}%"></i></div></div>
+   <div class="btns eq"><button class="btn" data-go="home">Home</button>${missed ? '<button class="btn pri" data-act="read-again">Practice these now</button>' : ''}<button class="btn${missed ? '' : ' pri'}" data-act="start" data-kind="read">Another round</button></div>
+  </div></div></div>`;
+}
+
 export function vPractice(S, cfg) {
   const t = S.ptab;
-  const tabs = [['notes', 'Notes'], ['intervals', 'Intervals'], ['chords', 'Chords'], ['mix', 'Mixed']];
-  const stf = cfg.notes.prompt === 'Staff', prg = cfg.chords.mode === 'Progression';
+  const tabs = [['read', 'Read notes'], ['notes', 'Notes'], ['intervals', 'Intervals'], ['chords', 'Chords'], ['mix', 'Mixed']];
+  const stf = cfg.notes.prompt === 'Staff', hnd = cfg.notes.hands === 'Both', prg = cfg.chords.mode === 'Progression';
   const body = {
-    notes: row('Prompt', stf ? 'A note on the grand staff: Middle C, Treble G and Bass F first' : 'The note name', seg('notes.prompt', [['Letter', 'Letter'], ['Staff', 'Staff']], cfg.notes.prompt))
-      + (stf ? '' : row('Keys', '', seg('notes.keys', [['White', 'White'], ['Black', 'Black'], ['All', 'All']], cfg.notes.keys)) + row('Octave', cfg.notes.octave === 'Exact' ? 'Find the key in the right octave, e.g. C4 or B6' : 'Any octave counts', seg('notes.octave', [['Any', 'Any'], ['Exact', 'Exact']], cfg.notes.octave)) + (cfg.notes.octave === 'Exact' ? row('Range', 'Middle C is C4', seg('notes.span', [['near', 'C3–B5'], ['wide', 'C2–B6'], ['full', 'All 88']], cfg.notes.span)) : '') + row('Black key names', '', seg('blackNames', [['sharp', '♯'], ['flat', '♭'], ['both', 'Both']], cfg.blackNames))),
+    read: row('Clef', 'Auto starts with the treble clef and adds the bass clef as the notes settle in', seg('read.clef', E.READ_CLEFS.map((c) => [c, c]), cfg.read.clef))
+      + row('Round', 'Notes per round', seg('read.len', [[10, '10'], [20, '20'], [40, '40']], cfg.read.len))
+      + row('Answer with', cfg.read.input === 'Piano' ? 'Play the key on the piano or the on-screen keys. Exact octave.' : 'Tap the letter. No piano and no MIDI needed.', seg('read.input', [['Buttons', 'Buttons'], ['Piano', 'Piano']], cfg.read.input)),
+    notes: row('Prompt', stf ? 'A note on the staff: play that key on the piano. The same notes as Read notes' : 'The note name', seg('notes.prompt', [['Letter', 'Letter'], ['Staff', 'Staff']], cfg.notes.prompt))
+      + (stf ? row('Clef', 'Auto adds the bass clef as the notes settle in', seg('read.clef', E.READ_CLEFS.map((c) => [c, c]), cfg.read.clef)) : row('Hands', hnd ? 'The same note in two octaves at once: left hand the lower, right hand the higher' : 'One note, one hand', seg('notes.hands', [['One', 'One'], ['Both', 'Both']], cfg.notes.hands)) + row('Keys', '', seg('notes.keys', [['White', 'White'], ['Black', 'Black'], ['All', 'All']], cfg.notes.keys)) + (hnd ? '' : row('Octave', cfg.notes.octave === 'Exact' ? 'Find the key in the right octave, e.g. C4 or B6' : 'Any octave counts', seg('notes.octave', [['Any', 'Any'], ['Exact', 'Exact']], cfg.notes.octave)) + (cfg.notes.octave === 'Exact' ? row('Range', 'Middle C is C4', seg('notes.span', [['near', 'C3–B5'], ['wide', 'C2–B6'], ['full', 'All 88']], cfg.notes.span)) : '')) + row('Black key names', '', seg('blackNames', [['sharp', '♯'], ['flat', '♭'], ['both', 'Both']], cfg.blackNames))),
     intervals: row('Up to', 'First note, second note, then both together', seg('intervals.max', [[2, '2nd'], [4, '3rd'], [7, '5th'], [12, 'Octave']], cfg.intervals.max)) + row('Direction', '', seg('intervals.dir', [['Up', 'Up'], ['Down', 'Down'], ['Both', 'Both']], cfg.intervals.dir)) + row('Show', 'Staff adds the two notes on the grand staff', seg('intervals.prompt', [['Name', 'Name'], ['Staff', 'Staff']], cfg.intervals.prompt)),
     chords: row('Task', prg ? 'I – IV – I – V7 – I in C, G and F, chord after chord' : 'One chord at a time', seg('chords.mode', [['Single', 'Single'], ['Progression', 'Progression']], cfg.chords.mode))
       + (prg ? '' : row('Major', '', sw('chords.major', cfg.chords.major)) + row('Minor', '', sw('chords.minor', cfg.chords.minor)) + row('Seventh', '', sw('chords.dom7', cfg.chords.dom7)) + row('Order', 'Basics first: C, F, G, Am, then G7, Dm, Em, then D, E, A; rarer chords after them', '<span class="chip acc">8 roots</span>')),
     mix: row('Notes, intervals and chords in turn', 'With the settings of each tab. What is due comes first.', ''),
   }[t];
-  const kind = { notes: 'note', intervals: 'interval', chords: 'chord', mix: 'mix' }[t];
+  const kind = { read: cfg.read.input === 'Piano' ? 'staff' : 'read', notes: 'note', intervals: 'interval', chords: 'chord', mix: 'mix' }[t];
   return topChip('Practice', S.midi) + `<div class="scroll"><div class="grid g21"><div class="grid"><div class="seg">${tabs.map(([v, l]) => `<button aria-pressed="${v === t}" data-act="ptab" data-v="${v}">${l}</button>`).join('')}</div><div class="blk flush">${body}</div></div>
-  <div class="blk" style="align-self:start"><p class="cap">Round</p><div class="h2" style="margin-bottom:4px">${cfg.round} tasks</div><p class="meta" style="margin:0 0 14px">Weaker items come up more often. A task you miss comes back two tasks later.</p><button class="btn pri lg" data-act="start" data-kind="${kind}" style="width:100%">Start</button></div></div></div>`;
+  <div class="blk" style="align-self:start"><p class="cap">Round</p><div class="h2" style="margin-bottom:4px">${t === 'read' ? cfg.read.len : cfg.round} ${t === 'read' ? 'notes' : 'tasks'}</div><p class="meta" style="margin:0 0 14px">Weaker items come up more often. A task you miss comes back two tasks later.</p><button class="btn pri lg" data-act="start" data-kind="${kind}" style="width:100%">Start</button></div></div></div>`;
 }
 
 export function vPlay(S) {

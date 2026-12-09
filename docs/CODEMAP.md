@@ -3,6 +3,8 @@
 | Feature | Key files | Tests |
 |---|---|---|
 | Answer checking (ghost keys, chord window, extra notes) | `js/engine/matcher.js` | `test/matcher.test.js` |
+| Read notes: staff stages, tasks, answer check, task groups for runs | `js/engine/read.js`, screen in `js/app.js` (section read notes), `vRead`, `staff()` in `js/views.js` | `test/read.test.js`, `e2e/read.mjs` |
+| Same note with both hands (`hands:<pc>`, matcher step `pair`) | `js/engine/tasks.js`, `js/engine/matcher.js` | `test/tasks.test.js`, `test/matcher.test.js`, `e2e/hands.mjs` |
 | Note spelling, chords, intervals, chord detection | `js/engine/theory.js` | `test/theory.test.js` |
 | Task generation: notes (letter, exact octave, staff), named intervals in three steps, chords (basics first: C F G Am), progressions, mixed pools | `js/engine/tasks.js`, `js/app.js` (fitKb), `js/views.js` (staff) | `test/tasks.test.js` |
 | Trainer flow: direction in the error text, Skip shows the answer, Listen counts as a hint, a missed task returns two tasks later, Practice these now | `js/app.js` (section "training") | `e2e/learn.mjs`, `e2e/round.mjs` |

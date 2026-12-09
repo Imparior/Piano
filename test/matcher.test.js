@@ -162,3 +162,24 @@ test('start resets errors and state', () => {
   assert.deepEqual(m.view(), {});
   assert.equal(m.press(62, 10).type, 'done');
 });
+
+test('pair: the same note twice, two octaves, either order', () => {
+  const m = createMatcher();
+  const step = { ids: [7], exact: false, pair: true, neutral: [] };
+  m.start(step);
+  assert.equal(m.press(55, 0).type, 'ok'); // G3 alone is not enough
+  assert.equal(m.release(55, 40).type, 'release');
+  assert.equal(m.press(55, 3000).type, 'ok');
+  assert.equal(m.press(55, 3010).type, 'ok'); // the same key again adds nothing
+  const r = m.press(67, 3100);
+  assert.equal(r.type, 'done');
+});
+
+test('pair: a wrong key still counts, the two keys may be an octave or more apart', () => {
+  const m = createMatcher();
+  m.start({ ids: [7], exact: false, pair: true, neutral: [] });
+  assert.equal(m.press(67, 0).type, 'ok');
+  assert.equal(m.press(60, 50).type, 'wrong');
+  assert.equal(m.release(60, 100).type !== 'done', true);
+  assert.equal(m.press(43, 150).type, 'done'); // G2 + G4: two octaves apart
+});

@@ -189,6 +189,24 @@ textarea.code{height:110px;resize:none;color:var(--ink)}
 .staff .clef{fill:none;stroke:var(--ink);stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
 .staff .cd,.staff .nh,.staff .acc{fill:var(--ink)}
 .staff .acc{font:500 17px 'Inter Tight',sans-serif;text-anchor:middle}
+/* read notes */
+.tile.wide{grid-column:1/-1;position:relative;padding-left:58px;min-height:72px}
+.rdic{position:absolute;left:16px;top:50%;transform:translateY(-50%);display:flex}
+.rdic svg{width:28px;height:28px;stroke:var(--acc);fill:none;stroke-width:1.1}
+.rdic ellipse{fill:var(--acc);stroke:none}
+.staff.one{width:min(100%,460px)}
+.scroll:has(.rd){padding-bottom:calc(14px + env(safe-area-inset-bottom))}
+.rd .rdmain{grid-template-rows:minmax(0,1fr) auto auto;align-content:stretch}
+.rd .rdmain>.blk{display:flex;flex-direction:column;justify-content:center}
+.rd .prompt{padding:8px 4px 4px}
+.rd .prompt .s{min-height:40px;font-size:13px;line-height:1.3}
+.pad{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+.pad .lt{height:clamp(64px,11vh,92px);padding:0;border:0;border-radius:14px;background:var(--blk2);color:var(--ink);font-size:26px;font-weight:600;touch-action:manipulation;transition:background .12s,transform .08s}
+.pad .lt:active{transform:scale(.95)}
+.pad .lt.ok{background:var(--pos);color:#10301c}
+.pad .lt.bad{background:var(--neg);color:#3a1212;opacity:.8}
+.pad .lt.tgt{background:var(--accfill);color:var(--accink)}
+.pad .lt:disabled{pointer-events:none}
 /* today, session */
 .ses{flex:none;display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 12px;border-bottom:1px solid var(--line)}
 .tag2{font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--dim);font-weight:500}
@@ -206,6 +224,8 @@ textarea.code{height:110px;resize:none;color:var(--ink)}
 .empty{color:var(--mut);padding:10px 0;font-size:13.5px}
 .num{font-variant-numeric:tabular-nums}
 @media (min-width:900px){
+  .rd .rdmain{grid-template-rows:none;align-content:start}
+  .staff.one{width:min(100%,560px)}
   .side{display:flex}.bbar{display:none}.scroll{padding:4px 20px 24px}.top{padding:0 20px;height:60px}.ses{padding:8px 20px}
   .side2{display:flex;flex-direction:column;gap:12px}
   .train{grid-template-columns:minmax(0,1fr) 300px;align-content:start}

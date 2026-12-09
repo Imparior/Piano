@@ -12,6 +12,7 @@
 //   timing.js   Rhythm mode: real-time verdict per note (ok, early, late, miss), hold judged at release
 //   session.js  practice sessions: active time, device, MIDI delay, days in a row
 //   plan.js     learning path (six stages) and the plan of today's session
+//   read.js     Read notes: staff reading with letter buttons, no piano (stages, tasks, answer check)
 // Tests: `npm test` (node --test).
 
 export * from './theory.js';
@@ -28,3 +29,4 @@ export * from './timing.js';
 export * from './session.js';
 export * from './plan.js';
 export * from './lessons.js';
+export * from './read.js';

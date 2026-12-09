@@ -49,7 +49,7 @@ export function attemptEntry({ task, res, trace = [], shownAt = 0, now = Date.no
 
 const FIELDS = {
   about: 'Piano trainer progress for one browser. Times are ms; timestamps are ms since 1970 (UTC). ' +
-    'MIDI 60 = C4. Pitch class (pc) 0..11, 0 = C. Item keys: note:<pc>, pitch:<midi> (exact octave), staff:<midi> (read from the staff), ' +
+    'MIDI 60 = C4. Pitch class (pc) 0..11, 0 = C. Item keys: note:<pc>, pitch:<midi> (exact octave), staff:<midi> (read from the staff; answered on the piano or with letter buttons), hands:<pc> (the same note in two octaves at once, one per hand), ' +
     'int:<+|-><semitones>, chord:<type>:<root>[:<inversion>], prog:<key> (I-IV-I-V7-I).',
   engine: 'Rules that decide what is shown next. box = Leitner level 0..4: a clean answer faster than fastMs moves up, ' +
     'an error or skip moves down. Due days per box: item is due again after that many days. maxOpen = unsettled items ' +
@@ -61,7 +61,7 @@ const FIELDS = {
     'streak, avg = smoothed answer time, last = last practice, box, conf = {wrong id: count} what was pressed instead ' +
     '(decays with clean answers). Derived: label, mastery 0 new/1 weak/2 learning/3 solid, weight = current pick weight, accuracy.',
   rounds: 'Finished rounds: t, kind, n tasks, ok first-try, med = median answer time.',
-  log: 'Every answered task, oldest first (newest ' + MAX_LOG + ' kept): t, kind, key, mode (practice/weak/mix/again/session), ' +
+  log: 'Every answered task, oldest first (newest ' + MAX_LOG + ' kept): t, kind, key, mode (practice/weak/mix/again/session/read; read = answered with the letter buttons on the phone, no piano: keys is empty and wrong holds the nearest key of the wrong letter), ' +
     'exp = expected ids per step (pitch classes, or midi when exact = 1), ms answer time, errs, hints, skip, ' +
     'listens = taps on Listen (each use also counts as one hint), again = 1 when the task came back after a mistake, ' +
     't1 = ms to the first right key, gaps (chords) = ms between the right keys of the answer in press order, ' +

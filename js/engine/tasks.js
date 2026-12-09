@@ -2,7 +2,8 @@
 // makeTask turns a key into a concrete task with steps[] the matcher understands.
 //   note:<pc>                       note:1 (any octave)
 //   pitch:<midi>                    pitch:60 (exact key, C4; used when notes.octave is 'Exact')
-//   staff:<midi>                    staff:67 (read the note from the grand staff, exact key)
+//   staff:<midi>                    staff:67 (read the note from the staff, play that exact key; same items as Read notes)
+//   hands:<pc>                      hands:7 (the same note in two octaves at once, left hand lower, right hand higher)
 //   int:<+|-><semitones>            int:+4
 //   chord:<type>:<root>[:<inv>]     chord:major:E♭, chord:minor:A:1 (1st inversion)
 //   prog:<key>                      prog:C (I – IV – I – V7 – I in C major, one chord per step)
@@ -10,7 +11,7 @@
 // opts (all optional): {
 //   blackNames: 'sharp'|'flat'|'both',
 //   notes:     { keys: 'White'|'Black'|'All', octave: 'Any'|'Exact', span: 'near'|'wide'|'full', range: 'Any' | [loMidi, hiMidi],
-//                prompt: 'Letter'|'Staff' },
+//                prompt: 'Letter'|'Staff', hands: 'One'|'Both' },
 //   intervals: { max: 1..12, dir: 'Up'|'Down'|'Both' },
 //   chords:    { major, minor, diminished, augmented, sus2, sus4, dom7, maj7, min7: bool, inversions: false,
 //                mode: 'Single'|'Progression' },
@@ -20,6 +21,7 @@ import {
   CHORDS, ROOTS, INTERVALS, LETTER_PC, chordNotes, chordTitle, intervalNote, isWhite, noteName, octaveOf, parseName, pcName, pcOf,
   rootFor, SHARP, FLAT,
 } from './theory.js';
+import { readPool, clefOf } from './read.js';
 
 export const RANGE = [60, 83]; // midi range every task target stays inside (C4..B5)
 
@@ -31,8 +33,7 @@ const TYPE_ORDER = ['major', 'minor', 'dom7', 'diminished', 'augmented', 'sus2',
 // Ranges for exact-octave practice (scientific pitch notation, middle C = C4, FP-10 = A0..C8).
 export const SPANS = { near: [48, 83], wide: [36, 95], full: [21, 108] }; // C3-B5, C2-B6, A0-C8
 
-// Staff reading: landmarks first (Middle C, Treble G, Bass F, the two outer Cs), then their neighbours. White keys.
-export const STAFF_ORDER = [60, 67, 53, 72, 48, 64, 62, 65, 69, 57, 59, 71, 55, 52, 50, 74, 76, 77, 45, 43];
+// Staff reading: the stages of read.js (treble clef, ledger lines above, bass clef, below the bass staff), white keys.
 const STAFF_NAMES = { 60: 'Middle C', 67: 'Treble G', 53: 'Bass F' };
 export const CHORD_FIRST = ['major:C', 'major:F', 'major:G', 'minor:A', 'dom7:G', 'minor:D', 'minor:E', 'major:D', 'major:E', 'major:A', 'dom7:C', 'dom7:D'];
 // Keys for chord progressions, easiest first.
@@ -41,7 +42,8 @@ const PROG_ROMAN = 'I – IV – I – V7 – I';
 
 const DEFAULTS = {
   blackNames: 'both',
-  notes: { keys: 'White', octave: 'Any', span: 'wide', range: 'Any', prompt: 'Letter' },
+  notes: { keys: 'White', octave: 'Any', span: 'wide', range: 'Any', prompt: 'Letter', hands: 'One' },
+  read: { clef: 'Auto' },
   intervals: { max: 7, dir: 'Up' },
   chords: { major: true, minor: true, inversions: false, mode: 'Single' },
 };
@@ -50,6 +52,7 @@ const withDefaults = (o = {}) => ({
   notes: { ...DEFAULTS.notes, ...o.notes },
   intervals: { ...DEFAULTS.intervals, ...o.intervals },
   chords: { ...DEFAULTS.chords, ...o.chords },
+  read: { ...DEFAULTS.read, ...o.read },
 });
 
 // Item keys for a trainer, in teaching order (the adaptive picker unlocks them in this order).
@@ -57,7 +60,8 @@ export function poolFor(kind, opts) {
   const o = withDefaults(opts);
   if (kind === 'note') {
     const k = o.notes.keys;
-    if (o.notes.prompt === 'Staff') return STAFF_ORDER.map((m) => 'staff:' + m);
+    if (o.notes.prompt === 'Staff') return readPool(o.read.clef);
+    if (o.notes.hands === 'Both') return (k === 'Black' ? BLACK_ORDER : k === 'All' ? [...WHITE_ORDER, ...BLACK_ORDER] : WHITE_ORDER).map((p) => 'hands:' + p);
     if (o.notes.octave === 'Exact') {
       const [lo, hi] = SPANS[o.notes.span] || SPANS.wide;
       const order = [...WHITE_ORDER, ...BLACK_ORDER];
@@ -101,7 +105,7 @@ export function poolFor(kind, opts) {
 }
 
 export function kindOf(key) {
-  return key.startsWith('note:') || key.startsWith('pitch:') || key.startsWith('staff:') ? 'note' : key.startsWith('int:') ? 'interval' : 'chord';
+  return key.startsWith('note:') || key.startsWith('pitch:') || key.startsWith('staff:') || key.startsWith('hands:') ? 'note' : key.startsWith('int:') ? 'interval' : 'chord';
 }
 
 const pick = (a, rnd) => a[Math.floor(rnd() * a.length) % a.length];
@@ -171,6 +175,7 @@ export function itemLabel(key, blackNames = 'both') {
     return pitchLabel(+key.slice(6), blackNames);
   }
   if (key.startsWith('staff:')) return noteName(+key.slice(6)) + ' on the staff';
+  if (key.startsWith('hands:')) return pcName(+key.slice(6), blackNames).split(' / ')[0] + ' with both hands';
   if (key.startsWith('prog:')) return PROG_ROMAN + ' in ' + key.slice(5);
   if (kind === 'note') return pcName(+key.slice(5), blackNames);
   if (kind === 'interval') return cap(INTERVALS[+key.slice(5)].name) + (key[4] === '+' ? ' up' : ' down');
@@ -193,9 +198,19 @@ export function makeTask(key, opts, rnd = Math.random) {
   if (key.startsWith('staff:')) {
     const m = +key.slice(6);
     return {
-      key, kind, k: 'Find this note', title: '', answer: (STAFF_NAMES[m] ? STAFF_NAMES[m] + ' · ' : '') + noteName(m),
-      sub: 'exact key', staff: [{ m, name: noteName(m) }],
+      key, kind, k: 'Play the note on the staff', title: '', answer: (STAFF_NAMES[m] ? STAFF_NAMES[m] + ' · ' : '') + noteName(m),
+      sub: 'exact key', staff: [{ m, name: noteName(m) }], clef: clefOf(m),
       steps: [{ ids: [m], exact: true, neutral: [], disp: [m], hintLab: { [m]: SHARP[pcOf(m)] }, hv: 'land', hints: exactHints(m, noteName(m)) }],
+    };
+  }
+
+  if (key.startsWith('hands:')) {
+    const pc = +key.slice(6), nm = pcName(pc, o.blackNames), lo = 48 + pc, hi = 60 + pc;
+    const one = nm.split(' / ')[0], L = noteName(lo, o.blackNames === 'flat' ? 'flat' : 'sharp'), H = noteName(hi, o.blackNames === 'flat' ? 'flat' : 'sharp');
+    return {
+      key, kind, k: 'Find the note with both hands', title: nm, sub: 'left hand the lower one, right hand the higher one · any two octaves',
+      steps: [{ ids: [pc], exact: false, pair: true, neutral: [], disp: [lo, hi], hintLab: { [lo]: keyLab(pc, o.blackNames), [hi]: keyLab(pc, o.blackNames) }, hv: 'hands', one,
+        hints: [landmark(pc, one) + ' Find it in two octaves.', 'Letters are on the white keys. Find ' + one + ' twice: the left hand takes the lower one, the right hand the higher one.', 'Here are two ' + one + 's. Left hand ' + L + ', right hand ' + H + '. Any two octaves count.'] }],
     };
   }
 

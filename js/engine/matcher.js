@@ -5,6 +5,8 @@
 //   ids     what must be played: pitch classes (any octave), or midi numbers when exact = true
 //   neutral keys that are allowed but neither help nor hurt (e.g. the reference note of an interval)
 //   bass    optional pitch class that must be the lowest key (chord inversions)
+//   pair    the one id must be played twice, two different keys with the same pitch class (the same note in two
+//           octaves, one per hand)
 //   keep    keys still held from the previous step that belong to this step count as pressed (common tones of a
 //           chord progression stay down; an interval is finished by adding the second note to the held first one)
 //   derive  optional function(prevMidis) -> fields merged into the step when it begins. prevMidis = [the key that
@@ -52,7 +54,7 @@ export function createMatcher({ windowMs = 250 } = {}) {
     si = i;
     let s = steps[i];
     if (s.derive) s = steps[i] = { ...s, ...s.derive(prev), derive: undefined };
-    step = { ids: s.ids, exact: !!s.exact, neutral: s.neutral || [], bass: s.bass ?? null };
+    step = { ids: s.ids, exact: !!s.exact, neutral: s.neutral || [], bass: s.bass ?? null, pair: !!s.pair };
     ghost = new Set(heldNow);
     held = new Map();
     if (s.keep && i > 0) for (const m of heldNow) if (step.ids.includes(idOf(m))) { ghost.delete(m); held.set(m, 'good'); }
@@ -68,6 +70,7 @@ export function createMatcher({ windowMs = 250 } = {}) {
     const good = live.map((r) => r.midi);
     for (const [m, kind] of held) if (kind === 'good') { cov.add(idOf(m)); good.push(m); }
     if (!step.ids.every((i) => cov.has(i))) return null;
+    if (step.pair && new Set(good).size < 2) return null;
     if (step.bass !== null) {
       const low = Math.min(...good);
       if (pcOf(low) !== pcOf(step.bass)) {
