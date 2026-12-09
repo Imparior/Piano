@@ -1,18 +1,19 @@
 // Task generation. An item key identifies one thing to learn (adaptive stats are kept per key);
 // makeTask turns a key into a concrete task with steps[] the matcher understands.
-//   note:<pc>                       note:1
+//   note:<pc>                       note:1 (any octave)
+//   pitch:<midi>                    pitch:60 (exact key, C4; used when notes.octave is 'Exact')
 //   int:<+|-><semitones>            int:+4
 //   chord:<type>:<root>[:<inv>]     chord:major:E♭, chord:minor:A:1 (1st inversion)
 //
 // opts (all optional): {
 //   blackNames: 'sharp'|'flat'|'both',
-//   notes:     { keys: 'White'|'Black'|'All', range: 'Any' | [loMidi, hiMidi] },
+//   notes:     { keys: 'White'|'Black'|'All', octave: 'Any'|'Exact', span: 'near'|'wide'|'full', range: 'Any' | [loMidi, hiMidi] },
 //   intervals: { max: 1..12, dir: 'Up'|'Down'|'Both', names: false },
 //   chords:    { major, minor, diminished, augmented, sus2, sus4, dom7, maj7, min7: bool, inversions: false },
 // }
 
 import {
-  CHORDS, ROOTS, INTERVALS, LETTER_PC, chordNotes, chordTitle, intervalNote, isWhite, parseName, pcName, pcOf,
+  CHORDS, ROOTS, INTERVALS, LETTER_PC, chordNotes, chordTitle, intervalNote, isWhite, noteName, octaveOf, parseName, pcName, pcOf,
   rootFor, SHARP, FLAT,
 } from './theory.js';
 
@@ -23,9 +24,12 @@ const WHITE_ORDER = [0, 5, 4, 11, 2, 7, 9]; // C F E B D G A
 const BLACK_ORDER = [6, 10, 1, 3, 8]; // F♯ B♭ C♯ E♭ A♭
 const TYPE_ORDER = ['major', 'minor', 'dom7', 'diminished', 'augmented', 'sus2', 'sus4', 'maj7', 'min7'];
 
+// Ranges for exact-octave practice (scientific pitch notation, middle C = C4, FP-10 = A0..C8).
+export const SPANS = { near: [48, 83], wide: [36, 95], full: [21, 108] }; // C3-B5, C2-B6, A0-C8
+
 const DEFAULTS = {
   blackNames: 'both',
-  notes: { keys: 'White', range: 'Any' },
+  notes: { keys: 'White', octave: 'Any', span: 'wide', range: 'Any' },
   intervals: { max: 7, dir: 'Up', names: false },
   chords: { major: true, minor: true, inversions: false },
 };
@@ -41,6 +45,17 @@ export function poolFor(kind, opts) {
   const o = withDefaults(opts);
   if (kind === 'note') {
     const k = o.notes.keys;
+    if (o.notes.octave === 'Exact') {
+      const [lo, hi] = SPANS[o.notes.span] || SPANS.wide;
+      const order = [...WHITE_ORDER, ...BLACK_ORDER];
+      const ok = (m) => k === 'All' || (k === 'White') === isWhite(m);
+      const ms = [];
+      for (let m = lo; m <= hi; m++) if (ok(m)) ms.push(m);
+      // Start around middle C and move outwards: C4 octave, then C3 and C5, ...
+      const rank = (m) => [Math.abs(octaveOf(m) - 4), octaveOf(m), order.indexOf(pcOf(m))];
+      ms.sort((a, b) => { const x = rank(a), y = rank(b); return x[0] - y[0] || x[1] - y[1] || x[2] - y[2]; });
+      return ms.map((m) => 'pitch:' + m);
+    }
     const pcs = k === 'White' ? WHITE_ORDER : k === 'Black' ? BLACK_ORDER : [...WHITE_ORDER, ...BLACK_ORDER];
     return pcs.map((p) => 'note:' + p);
   }
@@ -65,16 +80,25 @@ export function poolFor(kind, opts) {
 }
 
 export function kindOf(key) {
-  return key.startsWith('note:') ? 'note' : key.startsWith('int:') ? 'interval' : 'chord';
+  return key.startsWith('note:') || key.startsWith('pitch:') ? 'note' : key.startsWith('int:') ? 'interval' : 'chord';
 }
 
 const pick = (a, rnd) => a[Math.floor(rnd() * a.length) % a.length];
 const ORD = ['', '1st', '2nd', '3rd'];
 const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
 
+// Exact key with octave: "C4", "F♯3", or "F♯3 / G♭3" when both black key names are on.
+export function pitchLabel(m, style = 'both') {
+  if (isWhite(m) || style !== 'both') return noteName(m, style === 'flat' ? 'flat' : 'sharp');
+  return noteName(m, 'sharp') + ' / ' + noteName(m, 'flat');
+}
+
 // Short human name of an item for chips and lists (weak points, round summary).
 export function itemLabel(key, blackNames = 'both') {
   const kind = kindOf(key);
+  if (key.startsWith('pitch:')) {
+    return pitchLabel(+key.slice(6), blackNames);
+  }
   if (kind === 'note') return pcName(+key.slice(5), blackNames);
   if (kind === 'interval') return (key[4] === '+' ? '+' : '−') + key.slice(5);
   const [, type, root, inv] = key.split(':');
@@ -87,6 +111,15 @@ const keyLab = (pc, style) => (style === 'flat' ? FLAT : SHARP)[pcOf(pc)];
 export function makeTask(key, opts, rnd = Math.random) {
   const o = withDefaults(opts);
   const kind = kindOf(key);
+
+  if (key.startsWith('pitch:')) {
+    const m = +key.slice(6), pc = pcOf(m);
+    const nm = pitchLabel(m, o.blackNames);
+    return {
+      key, kind, k: 'Find the key', title: nm, sub: (isWhite(pc) ? 'white key' : 'black key') + ' · exact octave',
+      steps: [{ ids: [m], exact: true, neutral: [], disp: [m], hintLab: { [m]: noteName(m, o.blackNames === 'flat' ? 'flat' : 'sharp') } }],
+    };
+  }
 
   if (kind === 'note') {
     const pc = +key.slice(5);
