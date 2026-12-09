@@ -1,7 +1,7 @@
 // HTML for every screen. Pure string builders: take state in, return markup. No DOM access, no side effects.
 import * as E from './engine/index.js';
 
-export const APP_VERSION = '0.4.0';
+export const APP_VERSION = '0.4.1';
 export const KIND_LABEL = { note: 'Notes', interval: 'Intervals', chord: 'Chords', weak: 'Weak points' };
 const I = {
   home: '<path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>',
@@ -65,7 +65,7 @@ export function vConnect(S) {
   if (!m.supported) {
     body = `<div class="blk"><div class="h2">This browser cannot talk to a piano</div><p class="meta" style="margin:6px 0 12px">Web MIDI is missing in Safari and Chrome on iPad and iPhone. Open this page in a MIDI browser, or use Chrome on Android or Windows.</p><div class="chips"><span class="chip acc">iPad: MIDIWeb Browser</span><span class="chip">Android, Windows: Chrome</span></div><div class="btns" style="margin-top:14px"><button class="btn pri" data-go="play">Play on screen</button></div></div>`;
   } else if (!m.access) {
-    body = `<div class="blk"><div class="h2">Allow MIDI access</div><p class="meta" style="margin:6px 0 12px">${m.error ? 'Access failed: ' + esc(m.error) + '. Allow MIDI in the site settings of this browser, then try again.' : 'The browser will ask for permission to use MIDI devices. Tap Allow, then pick your piano.'}</p><div class="btns"><button class="btn pri" data-act="midi-connect">Allow MIDI</button></div></div>`;
+    body = `<div class="blk"><div class="h2">Allow MIDI access</div><p class="meta" style="margin:6px 0 12px">${m.error ? midiErr(m.error) : 'The browser will ask for permission to use MIDI devices. Tap Allow, then pick your piano.'}</p><div class="btns"><button class="btn pri" data-act="midi-connect">Allow MIDI</button></div></div>`;
   } else if (!m.inputs.length) {
     const steps = [['Piano is on, Bluetooth is on', 'FP-10: hold the Bluetooth button until the light blinks.'], ['iPad', 'Pair inside the MIDI browser (Bluetooth MIDI dialog), then reload.'], ['Android', 'Connect in the Roland app or use a USB cable, then reload.'], ['Windows', 'Use a USB cable; Bluetooth MIDI is unreliable here.']];
     body = `<div class="blk"><div class="h2">No piano found</div><p class="meta" style="margin:6px 0 0">Check these in order:</p></div><div class="blk flush">${steps.map((s) => row(s[0], s[1])).join('')}</div><div class="btns"><button class="btn pri" data-act="midi-scan">Scan again</button><button class="btn ghost" data-go="play">Play on screen</button></div>`;
@@ -163,6 +163,12 @@ function installRow(S) {
   if (i.ios) return row('Install app', 'Share › Add to Home Screen. Web MIDI does not work in iOS Safari or its installed app; use a MIDI browser for the piano.', '');
   return row('Install app', 'Use the browser menu › Install app or Add to Home screen', '');
 }
+
+const midiErr = (e) => e === 'InvalidStateError'
+  ? 'Chrome could not start MIDI (InvalidStateError). The Android MIDI service is stuck. In MIDI BLE Connect tap the red cross next to the piano and connect it again, close Chrome completely (recent apps, swipe away), open Piano, tap Allow MIDI.'
+  : e === 'SecurityError' || e === 'NotAllowedError'
+    ? 'MIDI is blocked for this site. Tap the lock icon next to the address, Permissions, allow MIDI, then try again.'
+    : 'Access failed: ' + esc(e) + '. Allow MIDI in the site settings of this browser, then try again.';
 
 export function vSettings(S, cfg) {
   return topChip('Settings', S.midi) + `<div class="scroll"><div class="grid g2"><div class="grid">

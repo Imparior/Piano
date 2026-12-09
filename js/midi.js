@@ -49,22 +49,36 @@ export function createMidi({ onNote, onChange, onLog, store }) {
     emit();
   }
 
-  async function connect() {
-    if (!state.supported) return;
-    try {
-      acc = await navigator.requestMIDIAccess({ sysex: false });
-      state.access = true;
-      state.error = '';
-      acc.onstatechange = (e) => {
-        const p = e.port;
-        onLog((p.state === 'connected' ? 'Connected: ' : 'Disconnected: ') + p.name + ' (' + p.type + ')');
+  let connecting = null;
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  // Chrome Android sometimes throws InvalidStateError while its MIDI service is starting or a BLE-MIDI
+  // device is mid-connect; it is transient, so retry a few times. One request at a time.
+  function connect() {
+    if (!state.supported) return Promise.resolve();
+    if (!connecting) connecting = doConnect().finally(() => { connecting = null; });
+    return connecting;
+  }
+  async function doConnect() {
+    for (let i = 0; i < 4; i++) {
+      try {
+        if (typeof document !== 'undefined' && document.hidden) await new Promise((r) => document.addEventListener('visibilitychange', r, { once: true }));
+        acc = await navigator.requestMIDIAccess({ sysex: false });
+        state.access = true;
+        state.error = '';
+        acc.onstatechange = (e) => {
+          const p = e.port;
+          onLog((p.state === 'connected' ? 'Connected: ' : 'Disconnected: ') + p.name + ' (' + p.type + ')');
+          refresh();
+        };
         refresh();
-      };
-      refresh();
-    } catch (err) {
-      state.error = (err && err.name) || 'Error';
-      emit();
+        return;
+      } catch (err) {
+        state.error = (err && err.name) || 'Error';
+        if (state.error !== 'InvalidStateError' || i === 3) break;
+        await sleep(600 * (i + 1));
+      }
     }
+    emit();
   }
 
   // If the site already has MIDI permission, connect without a tap.
