@@ -276,7 +276,9 @@ function nextTask() {
   else if (R.list) key = R.list[n];
   else {
     const pool = R.pools[R.pi++ % R.pools.length];
-    key = E.pickItem(pool, data.items, { avoid: R.avoid, unlock: R.kind !== 'weak', open: pool[0].startsWith('pitch:') ? 5 : undefined });
+    // progressions: stay in one key until it is settled (C, then G, then F), then mix
+    const fresh = pool[0].startsWith('prog:') ? pool.find((k) => !(data.items[k] && data.items[k].box >= 2)) : null;
+    key = fresh || E.pickItem(pool, data.items, { avoid: R.avoid, unlock: R.kind !== 'weak', open: pool[0].startsWith('pitch:') ? 5 : undefined });
   }
   R.served++;
   R.avoid = key;
@@ -329,9 +331,7 @@ function trainKey(m, on, t, vel) {
     R.fb = wrongText(R, st, m, r);
     R.fbc = 'bad';
     if (R.errs === 3 && R.hint < 3) R.hint = 3; // third miss: show the key
-  } else if (r.type === 'release' && R.fbc === 'bad' && !Object.values(R.m.view()).includes('bad')) {
-    R.fb = ''; R.fbc = '';
-  } else if (r.type === 'step') {
+  } else if (r.type === 'step') { // the hint text stays after the wrong key is let go: it says where to look
     R.fb = ''; R.fbc = '';
   } else if (r.type === 'done') {
     stepDone(t);

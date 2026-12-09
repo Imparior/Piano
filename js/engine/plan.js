@@ -10,7 +10,7 @@ export const PATH = [
   { title: 'Keyboard', what: 'All white keys, black key groups, finger numbers', crit: 'Every white key found first try, under 2 s on average' },
   { title: 'One hand at a time', what: 'Five-finger position, note lengths, landmarks on the staff', crit: 'A song phrase with each hand: Notes and Rhythm clean 3 times in a row' },
   { title: 'Both hands', what: 'Melody over long left-hand notes, intervals from 2nd to 5th', crit: 'A phrase with both hands at 80 % tempo without hints, clean again the next day' },
-  { title: 'Chords C, F, G7', what: 'Block chords, nearest shapes, the I – IV – I – V7 – I progression', crit: 'C, F and G7 steady, the progression in C played clean' },
+  { title: 'Chords C, F, G, Am', what: 'The four chords of most songs, then G7, Dm, Em and the I – IV – I – V7 – I progression', crit: 'C, F, G and A minor steady, the progression in C played clean' },
   { title: 'Scales and keys', what: 'C, G and F scales over one octave, A minor and D minor', crit: 'Each scale with each hand, even, at 80 bpm', soon: true },
   { title: 'Pieces and reading', what: 'A new piece every week or two, a little sight-reading every day', crit: 'A Book 1 level piece from the page in one session', soon: true },
 ];
@@ -24,8 +24,8 @@ export function pathState({ items = {}, prog, songs = [], th = DEFAULT_THRESHOLD
   const whites = WHITE.filter((pc) => { const x = items['note:' + pc]; return x && x.n >= 3 && x.box >= 2 && x.avg > 0 && x.avg < 2000; }).length;
   const apart = phr((s, k) => ['R', 'L'].every((h) => !s.notes.some((n) => n.h === h) || st(s, k, h) >= 2));
   const both = phr((s, k) => finalHands(s) === 'B' && st(s, k, 'B') === 4);
-  const ch = ['chord:major:C', 'chord:major:F', 'chord:dom7:G'].filter((k) => mastery(items[k]) >= 2).length + (items['prog:C'] && items['prog:C'].first ? 1 : 0);
-  const got = [[whites, 7], [Math.min(apart, 1), 1], [Math.min(both, 1), 1], [ch, 4], [0, 1], [0, 1]];
+  const ch = ['chord:major:C', 'chord:major:F', 'chord:major:G', 'chord:minor:A'].filter((k) => mastery(items[k]) >= 2).length + (items['prog:C'] && items['prog:C'].first ? 1 : 0);
+  const got = [[whites, 7], [Math.min(apart, 1), 1], [Math.min(both, 1), 1], [ch, 5], [0, 1], [0, 1]];
   let cur = got.findIndex(([a, b]) => a < b);
   if (cur < 0) cur = PATH.length - 1;
   return { cur, stages: PATH.map((p, i) => ({ ...p, got: got[i][0], of: got[i][1], state: i < cur ? 'done' : i === cur ? 'now' : 'later' })) };

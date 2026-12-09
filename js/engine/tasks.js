@@ -34,6 +34,7 @@ export const SPANS = { near: [48, 83], wide: [36, 95], full: [21, 108] }; // C3-
 // Staff reading: landmarks first (Middle C, Treble G, Bass F, the two outer Cs), then their neighbours. White keys.
 export const STAFF_ORDER = [60, 67, 53, 72, 48, 64, 62, 65, 69, 57, 59, 71, 55, 52, 50, 74, 76, 77, 45, 43];
 const STAFF_NAMES = { 60: 'Middle C', 67: 'Treble G', 53: 'Bass F' };
+export const CHORD_FIRST = ['major:C', 'major:F', 'major:G', 'minor:A', 'dom7:G', 'minor:D', 'minor:E', 'major:D', 'major:E', 'major:A', 'dom7:C', 'dom7:D'];
 // Keys for chord progressions, easiest first.
 export const PROG_KEYS = ['C', 'G', 'F'];
 const PROG_ROMAN = 'I – IV – I – V7 – I';
@@ -92,8 +93,10 @@ export function poolFor(kind, opts) {
       if (o.chords.inversions) for (let i = 1; i < CHORDS[t].length; i++) keys.push('chord:' + t + ':' + name + ':' + i);
     }
   }
-  // The three chords of C major come first (C, F, G7): with them a beginner can already accompany a melody.
-  const first = ['chord:major:C', 'chord:major:F', 'chord:dom7:G'].filter((k) => keys.includes(k));
+  // The basics first, by how often a beginner meets them: the four chords of most songs in C (C, F, G, Am),
+  // then G7, Dm, Em, then D, E, A. Rarer ones (Cm, Fm, E♭...) follow in root order. Stats are per item, so a
+  // new order never loses progress: what was already practiced stays in rotation.
+  const first = CHORD_FIRST.map((k) => 'chord:' + k).filter((k) => keys.includes(k));
   return [...first, ...keys.filter((k) => !first.includes(k))];
 }
 

@@ -21,15 +21,16 @@ test('interval pools', () => {
 test('chord pools: default major and minor on 8 roots, spelled roots', () => {
   const p = poolFor('chord', { chords: { major: true, minor: true } });
   assert.equal(p.length, 16);
-  // C and F first (with G7 when sevenths are on), then the rest root by root
-  assert.deepEqual(p.slice(0, 4), ['chord:major:C', 'chord:major:F', 'chord:minor:C', 'chord:minor:F']);
-  assert.deepEqual(poolFor('chord', { chords: { major: true, minor: true, dom7: true } }).slice(0, 3), ['chord:major:C', 'chord:major:F', 'chord:dom7:G']);
+  // basics first: C, F, G, Am, (G7), Dm, Em, D, E, A; rarer chords such as Cm, Fm, E♭ after them
+  assert.deepEqual(p.slice(0, 9), ['chord:major:C', 'chord:major:F', 'chord:major:G', 'chord:minor:A', 'chord:minor:D', 'chord:minor:E', 'chord:major:D', 'chord:major:E', 'chord:major:A']);
+  assert.ok(p.indexOf('chord:minor:C') > 8 && p.indexOf('chord:minor:F') > 8 && p.indexOf('chord:major:E♭') > 8);
+  assert.deepEqual(poolFor('chord', { chords: { major: true, minor: true, dom7: true } }).slice(0, 5), ['chord:major:C', 'chord:major:F', 'chord:major:G', 'chord:minor:A', 'chord:dom7:G']);
   assert.deepEqual(poolFor('chord', { chords: { major: true, mode: 'Progression' } }), ['prog:C', 'prog:G', 'prog:F']);
   assert.ok(p.includes('chord:major:E♭') && p.includes('chord:minor:B♭'));
   const d = poolFor('chord', { chords: { major: false, minor: false, diminished: true } });
   assert.ok(d.includes('chord:diminished:D♯')); // not E♭ G♭ B𝄫
   const inv = poolFor('chord', { chords: { major: true, minor: false, inversions: true } });
-  assert.deepEqual(inv.slice(0, 4), ['chord:major:C', 'chord:major:F', 'chord:major:C:1', 'chord:major:C:2']);
+  assert.deepEqual(inv.slice(0, 5), ['chord:major:C', 'chord:major:F', 'chord:major:G', 'chord:major:D', 'chord:major:E']);
 });
 
 test('note task', () => {
