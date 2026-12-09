@@ -8,6 +8,13 @@ Personal piano trainer: find a note, find an interval, play a chord, learn songs
 - No piano: tap the on-screen keys, or press A S D F G H J (white) and W E T Y U (black) on a keyboard.
 - Open Free play for MIDI diagnostics: events, velocity, hold time, held keys, chord name.
 
+## Read notes (no piano)
+- Home > Read notes, or Practice > Read notes. A note appears on the staff, tap its letter C D E F G A B. Works on a phone with no piano and no MIDI, in 2-5 minutes; on a keyboard the keys C to G answer too.
+- Order: treble clef C4-G5, ledger lines above (A5-C6), then the bass clef (G2-B3) and below it (C2-F2). The next note opens when fewer than three are unsettled, so the bass clef starts by mastery. Practice > Read notes > Clef can limit it to one clef.
+- Practice > Read notes > Answer with Piano plays the same notes on the piano: the exact key is needed. Same item keys (`staff:<midi>`) as the Notes trainer with Prompt Staff, so both feed the same stats and weak spots.
+- Practice > Notes > Hands > Both: the same note in two octaves at once, left hand the lower, right hand the higher (`hands:<pc>`).
+- Rounds that mix kinds (Mixed, Weak points, lesson Review) serve one kind for 5-8 tasks, headed "Now: ...", then the next kind.
+
 ## Songs
 - Songs tab: Shchedryk (Carol of the Bells, Leontovych) as an original beginner arrangement, plus any MIDI file you import.
 - A song is split into phrases of up to 4 bars. Pick a phrase or any bar range, the hand (right, left, both) and practise step by step: the next note or chord waits for you, wrong keys are shown but do not stop the run.
@@ -21,6 +28,8 @@ Personal piano trainer: find a note, find an interval, play a chord, learn songs
     npm test                         # engine unit tests (node --test)
     node e2e/round.mjs               # full rounds in headless Chromium with a fake MIDI piano (needs playwright)
     node e2e/hints.mjs               # every hint, error text and sheet message of 0.7.0
+    node e2e/read.mjs                # Read notes with no piano (phone size; W=360 H=640 etc.)
+    node e2e/hands.mjs               # both hands, play from the staff, runs of one kind
     node e2e/song.mjs                # song mode at Fold landscape size: steps, hands, ranges, Listen, import
 
 Version lives in three places: `VERSION`, `js/views.js` (`APP_VERSION`) and `sw.js` (`VERSION`); bump all three (`npm test` checks they match). A new service worker installs in the background and the page shows "New version · tap to update"; Settings has Install app and Check for updates. PWA scope is relative, so it works under `/Piano/`.

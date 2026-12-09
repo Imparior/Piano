@@ -12,7 +12,7 @@ export const DAY = 86400000;
 // A clean answer faster than this moves the item up a box.
 export const FAST_MS = { note: 3000, interval: 5000, chord: 6000 };
 // Reading a note from the staff, the three steps of an interval and a five-chord progression take longer.
-export const fastMs = (key) => (key.startsWith('staff:') ? 4000 : key.startsWith('int:') ? 8000 : key.startsWith('prog:') ? 25000 : FAST_MS[kindOf(key)] || 4000);
+export const fastMs = (key) => (key.startsWith('staff:') ? 4000 : key.startsWith('hands:') ? 6000 : key.startsWith('int:') ? 8000 : key.startsWith('prog:') ? 25000 : FAST_MS[kindOf(key)] || 4000);
 // A chord whose tones were found one by one over more than this (first to last tone, ms) is still being searched
 // for: the answer counts, but the item does not move up a box. A quick even arpeggio stays well under it.
 export const CHORD_SPAN_MS = 1500;

@@ -93,13 +93,17 @@ test('interval answer: one after the other, and holding the first note while add
   assert.equal(m2.press(67, 950).type, 'done');
 });
 
-test('staff tasks: landmarks first, exact key, the name is the answer', () => {
+test('staff tasks: the Read notes stages (treble, ledger lines, bass), exact key, the name is the answer', () => {
   const p = poolFor('note', { notes: { prompt: 'Staff' } });
-  assert.deepEqual(p.slice(0, 3), ['staff:60', 'staff:67', 'staff:53']);
+  assert.deepEqual(p.slice(0, 3), ['staff:67', 'staff:60', 'staff:72']);
+  assert.deepEqual(p, poolFor('note', { notes: { prompt: 'Staff' }, read: { clef: 'Auto' } }));
+  assert.ok(poolFor('note', { notes: { prompt: 'Staff' }, read: { clef: 'Bass' } }).every((k) => +k.slice(6) < 60));
   const t = makeTask('staff:53');
   assert.equal(t.title, '');
   assert.equal(t.answer, 'Bass F · F3');
   assert.deepEqual({ ...t.steps[0], hints: undefined }, { ids: [53], exact: true, neutral: [], disp: [53], hintLab: { 53: 'F' }, hv: 'land', hints: undefined });
+  assert.equal(t.clef, 'bass');
+  assert.equal(makeTask('staff:67').clef, 'treble');
   assert.match(t.steps[0].hints[0], /F sits left of the three black keys\. You need octave 3/);
   assert.equal(kindOf('staff:53'), 'note');
   assert.equal(itemLabel('staff:53'), 'F3 on the staff');
@@ -265,4 +269,28 @@ test('landmarks of the twelve notes and the interval rules', () => {
   assert.match(rule('int:-5'), /^Count 4 letters down: /);
   assert.match(rule('int:+6'), /halfway to the octave/);
   assert.match(rule('int:+12'), /^The same letter, 12 semitones away/);
+});
+
+test('both hands: the same note in two octaves', () => {
+  const p = poolFor('note', { notes: { hands: 'Both' } });
+  assert.deepEqual(p.slice(0, 3), ['hands:0', 'hands:5', 'hands:4']);
+  assert.ok(poolFor('note', { notes: { hands: 'Both', keys: 'All' } }).length === 12);
+  assert.deepEqual(poolFor('note', { notes: { hands: 'Both', prompt: 'Staff' } })[0], 'staff:67'); // the staff prompt wins
+  const t = makeTask('hands:7');
+  assert.equal(t.kind, 'note'); assert.equal(kindOf('hands:7'), 'note');
+  assert.equal(t.title, 'G'); assert.equal(t.k, 'Find the note with both hands');
+  const s = t.steps[0];
+  assert.deepEqual([s.ids, s.exact, s.pair, s.disp], [[7], false, true, [55, 67]]);
+  assert.equal(s.hints.length, 3);
+  assert.match(s.hints[2], /Left hand G3, right hand G4/);
+  assert.equal(itemLabel('hands:7'), 'G with both hands');
+  assert.equal(itemLabel('hands:1', 'flat'), 'D♭ with both hands');
+});
+
+test('groups: a list is grouped by kind, runs are 5-8 tasks', async () => {
+  const R = await import('../js/engine/read.js');
+  assert.deepEqual(['note:0', 'hands:0', 'staff:60', 'pitch:60', 'int:+4', 'chord:major:C', 'prog:C'].map(R.groupOf), ['note', 'hands', 'staff', 'pitch', 'interval', 'chord', 'prog']);
+  assert.deepEqual(R.groupKeys(['note:0', 'chord:major:C', 'note:5', 'hands:4', 'chord:minor:A', 'note:2']), ['note:0', 'note:5', 'note:2', 'chord:major:C', 'chord:minor:A', 'hands:4']);
+  assert.equal(R.runLength(20, 3), 7); assert.equal(R.runLength(10, 3), 5); assert.equal(R.runLength(40, 3), 8); assert.equal(R.runLength(20, 4), 5);
+  for (const g of Object.keys(R.GROUP_LABEL)) assert.ok(R.GROUP_LABEL[g].length);
 });
