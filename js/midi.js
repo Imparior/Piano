@@ -17,11 +17,18 @@ export function createMidi({ onNote, onChange, onLog, store }) {
   const list = (map) => [...map.values()].map((p) => ({ id: p.id, name: p.name || 'MIDI device', connected: p.state === 'connected' }));
   const emit = () => onChange({ ...state });
 
+  // One clock for everything: hold times are compared with performance.now() (hold bar, end of run).
+  // Bluetooth MIDI event times on Android can be on another base or far off; use them only when they are plausible.
+  function when(e) {
+    const now = performance.now(), ts = e.timeStamp;
+    return Number.isFinite(ts) && ts <= now + 5 && ts >= now - 300 ? Math.min(ts, now) : now;
+  }
+
   function handle(e) {
     const [st, a, b] = e.data;
     const cmd = st & 0xf0;
-    if (cmd === 0x90 && b > 0) onNote({ midi: a, on: true, vel: b, t: e.timeStamp, src: 'midi' });
-    else if (cmd === 0x80 || (cmd === 0x90 && b === 0)) onNote({ midi: a, on: false, vel: b, t: e.timeStamp, src: 'midi' });
+    if (cmd === 0x90 && b > 0) onNote({ midi: a, on: true, vel: b, t: when(e), src: 'midi' });
+    else if (cmd === 0x80 || (cmd === 0x90 && b === 0)) onNote({ midi: a, on: false, vel: b, t: when(e), src: 'midi' });
     else if (cmd === 0xb0 && a === 64) onLog('Pedal ' + (b >= 64 ? 'down' : 'up'));
   }
 

@@ -352,6 +352,7 @@ function paintTrain() {
 
 /* ---------- songs ---------- */
 const tempoPct = (s) => cfg.song.tempo[s.id] || 60;
+const beatMsOf = (s) => 60000 / ((s.bpm * tempoPct(s)) / 100); // ms per beat at the chosen tempo
 const sbars = () => E.bars(S.sp.song);
 
 function openSong(id, ph, hands) {
@@ -387,8 +388,7 @@ function startRun() {
   P.m.startTask({ steps: P.steps.length ? P.steps.map((x) => ({ ids: x.ids, exact: true })) : [{ ids: [], exact: true }] }, [...held.keys()]);
   stopHoldCue();
   clearTimeout(P.rhT);
-  const beatMs = 60000 / ((P.song.bpm * tempoPct(P.song)) / 100);
-  Object.assign(P, { rh: cfg.song.rhythm === false ? null : E.createRhythm({ beatMs }), on: new Map(), off: new Map(), finishing: false, rerrs: 0, rtxt: [], idx: 0, errs: 0, missed: [], t0: 0, keys: [], down: new Map(), wrongT: null, fbc: P.fbc === 'ok' ? 'ok' : '', fb: P.steps.length ? (P.fbc === 'ok' ? P.fb : '') : 'No ' + SV.HAND_LABEL[P.hands] + ' notes in these bars' });
+  Object.assign(P, { rh: cfg.song.rhythm === false ? null : E.createRhythm({ beatMs: beatMsOf(P.song) }), on: new Map(), off: new Map(), finishing: false, rerrs: 0, rtxt: [], idx: 0, errs: 0, missed: [], t0: 0, keys: [], down: new Map(), wrongT: null, fbc: P.fbc === 'ok' ? 'ok' : '', fb: P.steps.length ? (P.fbc === 'ok' ? P.fb : '') : 'No ' + SV.HAND_LABEL[P.hands] + ' notes in these bars' });
 }
 
 const stepNames = (st) => st.notes.map((n) => E.noteLabel(n.m, S.sp.song.flats)).join(' + ');
@@ -442,7 +442,7 @@ function songKey(m, on, t, vel = 64) {
 }
 
 const nm = (m) => E.noteLabel(m, S.sp.song.flats);
-const sec = (ms) => (Math.round(ms / 100) / 10) + ' s';
+const sec = (ms) => (ms < 10000 ? (Math.round(ms / 100) / 10).toFixed(1) : Math.round(ms / 1000)) + ' s';
 // rhythm mistakes: they make the run not clean, never block the next step
 function rhythmIssues(list, st) {
   const P = S.sp;
@@ -468,18 +468,15 @@ function scheduleFinish() {
 /* "keep holding" cue: a bar fills while a long note must stay down */
 let holdTm = 0;
 function startHoldCue() { if (!holdTm) holdTm = setInterval(paintHold, 70); paintHold(); }
-function stopHoldCue() { clearInterval(holdTm); holdTm = 0; const b = $('hb'); if (b) b.hidden = true; }
+function stopHoldCue() { clearInterval(holdTm); holdTm = 0; const b = $('hb'); if (b) { b.hidden = true; b.innerHTML = ''; } }
 function paintHold() {
   const P = S.sp, b = $('hb');
   if (!P || !P.rh || S.screen !== 'song' || !b) { stopHoldCue(); return; }
   const pend = P.rh.tick(performance.now());
   if (!pend.length) { stopHoldCue(); return; }
-  const wait = pend.filter((x) => !x.ok);
   b.hidden = false;
-  const lead = wait.length ? wait.reduce((a, x) => (x.frac < a.frac ? x : a)) : pend[0];
-  b.className = 'holdbar' + (wait.length ? '' : ' ok');
-  b.querySelector('i').style.width = Math.round(lead.frac * 100) + '%';
-  b.querySelector('b').textContent = wait.length ? 'Hold ' + wait.map((x) => nm(x.m)).join(' + ') : 'Long enough';
+  // one bar per note that is down: it fills over that note's own hold time (length x tempo)
+  b.innerHTML = pend.map((x) => `<span class="holdbar ${x.h === 'L' ? 'lh' : 'rh'}${x.ok ? ' ok' : ''}" data-m="${x.m}" data-need="${x.need}"><i style="width:${Math.round(Math.min(1, x.frac) * 100)}%"></i><b>${x.ok ? nm(x.m) + ' · Long enough' : 'Hold ' + nm(x.m) + ' · ' + sec(x.ms) + ' / ' + sec(x.need)}</b></span>`).join('');
 }
 
 function finishRun(t) {
@@ -734,6 +731,8 @@ document.addEventListener('input', (e) => {
   cfg.song.tempo[S.sp.song.id] = +e.target.value;
   saveCfg();
   $('tpv').textContent = e.target.value + '%';
+  // the hold and rest check follow the slider at once, also for notes that are down now
+  if (S.sp.rh) { S.sp.rh.setBeatMs(beatMsOf(S.sp.song)); if (S.sp.finishing) scheduleFinish(); paintHold(); }
   if (metroTm) metro(true);
   paintSong();
 });
@@ -741,7 +740,7 @@ document.addEventListener('input', (e) => {
 function exportStats() {
   const o = E.fullStats(data, { settings: cfg, version: V.APP_VERSION, chordWindowMs: cfg.window });
   o.songs = {
-    about: 'Song practice. progress.songs[songId].ranges["from-to"] (0-based bars, to exclusive).modes[R|L|B] = runs, clean (no wrong key), streak, best streak, errs, avgMs per run, bestTempo (% of original of a clean run), missed (expected midi -> count at steps where a wrong key was played). Rhythm (settings.song.rhythm, default on): a note of 1 beat or longer must be held 70 % of its length at the chosen tempo (or until the step where it ends is played), and a gap of 1 beat or more before a step must not be rushed below 60 %; mistakes count as errs and are listed in progress.log[].rhythm. A mode is solid at best >= settings.song.solid. progress.log = newest 500 finished runs with every key: [ms from first key, midi, velocity 1-127, hold ms (null = held past the end), beat of the expected step, result 1 right / 0 wrong / 2 held over]. MIDI shows notes, timing and velocity only, not hand position or technique.',
+    about: 'Song practice. progress.songs[songId].ranges["from-to"] (0-based bars, to exclusive).modes[R|L|B] = runs, clean (no wrong key), streak, best streak, errs, avgMs per run, bestTempo (% of original of a clean run), missed (expected midi -> count at steps where a wrong key was played). Rhythm (settings.song.rhythm, default on): a note of 1 beat or longer must be held 70 % of its length at the chosen tempo (need = 0.7 x beats x ms per beat, follows the tempo slider; playing on into the next notes does not shorten it), and a gap of 1 beat or more before a step must not be rushed below 60 %; mistakes count as errs and are listed in progress.log[].rhythm. A mode is solid at best >= settings.song.solid. progress.log = newest 500 finished runs with every key: [ms from first key, midi, velocity 1-127, hold ms (null = held past the end), beat of the expected step, result 1 right / 0 wrong / 2 held over]. MIDI shows notes, timing and velocity only, not hand position or technique.',
     library: allSongs().map((x) => ({ id: x.id, title: x.title, composer: x.composer, bpm: x.bpm, bars: E.bars(x).length, phrases: x.phrases, builtin: !!x.builtin })),
     progress: prog,
     next: Object.fromEntries(allSongs().map((x) => [x.id, E.suggestNext(x, prog, th())])),
