@@ -31,7 +31,8 @@ try { prog = E.loadProgress(localStorage); } catch (_) { /* storage blocked */ }
 const allSongs = () => [SHCHEDRYK, ...lib];
 const saveProg = () => { if (!E.saveProgress(localStorage, prog)) toast('Storage is full: progress was not saved'); };
 const th = () => ({ solidStreak: cfg.song.solid });
-const saveData = () => { try { if (E.saveData(localStorage, data) === false) toast('Storage is full: progress was not saved'); } catch (_) { /* ignore */ } };
+let sessDirty = false; // keys were played since data was last saved
+const saveData = () => { sessDirty = false; try { if (E.saveData(localStorage, data) === false) toast('Storage is full: progress was not saved'); } catch (_) { /* ignore */ } };
 const setPath = (o, path, v) => { const p = path.split('.'); const last = p.pop(); p.forEach((k) => (o = o[k])); o[last] = v; };
 const getPath = (o, path) => path.split('.').reduce((a, k) => a[k], o);
 
@@ -68,6 +69,7 @@ const osName = () => { const u = navigator.userAgent; return /Android/.test(u) ?
 function touch(kind) {
   E.touchSession(data, Date.now(), kind, { dev: { w: window.innerWidth, h: window.innerHeight, land: window.innerWidth > window.innerHeight, os: osName(), app: matchMedia('(display-mode: standalone)').matches || navigator.standalone === true }, in: S.midi && V.midiOk(S.midi) ? V.midiName(S.midi) : '' });
   if (kind !== 'key') return;
+  sessDirty = true;
   clearTimeout(sessTm);
   sessTm = setTimeout(saveData, 20000); // free play and songs do not save data.* by themselves
 }
@@ -105,8 +107,9 @@ document.addEventListener('keyup', (e) => {
 });
 const releaseVirtual = () => { qDown.forEach((m) => note(m, false, 'keyboard')); qDown.clear(); if (kbInput) kbInput.releaseAll(); };
 window.addEventListener('blur', releaseVirtual);
-document.addEventListener('visibilitychange', () => { if (document.hidden) { releaseVirtual(); if (S.screen === 'song' && S.sp && running(S.sp)) { startRun(); paintSong(); } saveData(); } });
-window.addEventListener('pagehide', () => { if (S.screen === 'song') abandon(); saveData(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { releaseVirtual(); if (S.screen === 'song' && S.sp && running(S.sp)) { startRun(); paintSong(); } flushSession(); } });
+window.addEventListener('pagehide', () => { if (S.screen === 'song') abandon(); flushSession(); });
+const flushSession = () => { if (sessDirty) saveData(); };
 
 /* ---------- audio (Listen) ---------- */
 let actx = null;
@@ -614,7 +617,7 @@ function finishRun(t) {
   P.fbc = P.errs ? 'bad' : 'ok';
   if (after === 4 && before < 4) P.next = E.suggestNext(s, prog, th());
   const mine = P;
-  P.tm = setTimeout(() => { if (S.sp === mine && S.screen === 'song' && smode() === 'notes') { startRun(); paintSong(); } }, 1500);
+  P.tm = setTimeout(() => { if (S.sp === mine && S.screen === 'song' && smode() === 'notes') { startRun(); paintSong(); } }, 1300);
 }
 
 /* Rhythm mode: one bar of count-in, then the line moves at the tempo and does not wait. */
@@ -720,7 +723,7 @@ function paintSong() {
   const phT = rh && running(P) ? P.T.beatAt(now) : null;
   const sl = box.scrollLeft;
   box.innerHTML = SV.timeline(s, { from: P.from, to: P.to, hands: P.hands, curT: P.playT == null && cur ? cur.t : null, names: !c.hide, fingers: !c.hide, playT: P.playT, wrongT: P.wrongT, width: box.clientWidth, st: P.st, now, beatMs: P.T ? P.bm : beatMsOf(s), phT })
-    + (P.rs === 'count' ? `<div class="count num">${Math.max(1, Math.ceil((P.t0 - now) / P.bm))}</div>` : '');
+    + (P.rs === 'count' ? `<div class="count num">${Math.max(1, Math.min(P.click.perBar, Math.ceil((P.t0 - now) / P.bm)))}</div>` : '');
   box.scrollLeft = sl;
   // when the range is wider than the screen, keep the current step, the line or the playback in view
   if (box.scrollWidth > box.clientWidth + 2) {

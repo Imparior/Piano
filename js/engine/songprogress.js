@@ -47,8 +47,10 @@ export const STAGES = ['Notes', 'Rhythm', 'Fast', 'Next day', 'Solid'];
 export function stage(m, th = DEFAULT_THRESHOLDS, full = true) {
   if (!m || !m.runs) return 0;
   if (m.old || (m.v !== 2 && m.best >= th.solidStreak)) return 4;
-  if (!m.n || m.n.best < th.solidStreak) return 0;
-  if (!m.r || m.r.best < th.solidStreak) return 1;
+  // clean Rhythm runs prove the notes too: whoever starts in Rhythm does not have to go back to Notes
+  const rOk = !!m.r && m.r.best >= th.solidStreak;
+  if (!rOk && (!m.n || m.n.best < th.solidStreak)) return 0;
+  if (!rOk) return 1;
   if (!full) return 4;
   if (!m.r.q) return 2;
   return m.r.conf ? 4 : 3;
@@ -74,7 +76,7 @@ export function recordRun(prog, songId, key, res, now = Date.now()) {
     if (clean) { x.clean++; x.streak++; x.best = Math.max(x.best, x.streak); x.bestTempo = Math.max(x.bestTempo, res.tempo || 0); } else x.streak = 0;
     if (x.q && !x.conf && fast && now - x.q >= CONFIRM_GAP) x.conf = now;
     x.fast = fast ? x.fast + 1 : 0;
-    if (!x.q && x.fast >= need && m.n && m.n.best >= need) x.q = now;
+    if (!x.q && x.fast >= need) x.q = now;
   } else {
     const x = (m.n = m.n || { streak: 0, best: 0 });
     if (clean) { x.streak++; x.best = Math.max(x.best, x.streak); } else x.streak = 0;

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { parseHand, midiOf, makeSong, bars, sliceNotes, steps, keyRange, suggestPhrases, suggestHands, fromMidi, validSong, noteLabel } from '../js/engine/song.js';
 import { parseMidi, writeMidi } from '../js/engine/midifile.js';
 import { SHCHEDRYK, SHCHEDRYK_TEXT } from '../js/songs/shchedryk.js';
-import { emptyProgress, recordRun, suggestNext, level, stage, finalHands, rangeKey, modeStat, MAX_RUNS } from '../js/engine/songprogress.js';
+import { emptyProgress, recordRun, logAbandoned, suggestNext, level, stage, finalHands, rangeKey, modeStat, MAX_RUNS } from '../js/engine/songprogress.js';
 
 test('note names to midi', () => {
   assert.equal(midiOf('C4'), 60);
@@ -167,7 +167,12 @@ test('progress: raw run log keeps every key with velocity, newest runs only', ()
   const keys = [[0, 70, 96, 410, 0, 1], [520, 57, 31, 90, 1, 0], [700, 69, 64, 200, 1, 1]];
   recordRun(p, 'shchedryk', '0-4', { hands: 'R', errs: 1, ms: 3000, tempo: 60, bpm: 72, keys }, 1000);
   assert.equal(p.log.length, 1);
-  assert.deepEqual(p.log[0], { t: 1000, song: 'shchedryk', range: '0-4', hands: 'R', mode: 'notes', hide: false, tempo: 60, bpm: 72, errs: 1, rhythm: [], ms: 3000, keys });
+  assert.deepEqual(p.log[0], { t: 1000, song: 'shchedryk', range: '0-4', hands: 'R', mode: 'notes', hide: false, metro: false, loop: false, tempo: 60, bpm: 72, ms: 3000, keys, errs: 1, rhythm: [] });
+  // an abandoned run is logged with the bar where it stopped and changes no counter
+  logAbandoned(p, 'shchedryk', '0-4', { hands: 'R', mode: 'rhythm', metro: true, tempo: 60, bar: 2, step: 7, steps: 16, errs: 1, keys }, 1500);
+  assert.deepEqual([p.log[1].ab, p.log[1].bar, p.log[1].step, p.log[1].steps, p.log[1].mode, p.log[1].metro], [1, 2, 7, 16, 'rhythm', true]);
+  assert.equal(p.songs.shchedryk.ranges['0-4'].modes.R.runs, 1);
+  p.log.pop();
   for (let i = 0; i < MAX_RUNS + 5; i++) recordRun(p, 'shchedryk', '0-4', { hands: 'R', errs: 0, ms: 1, keys: [[0, 70, 80, 100, 0, 1]] }, 2000 + i);
   assert.equal(p.log.length, MAX_RUNS);
   assert.equal(p.log[p.log.length - 1].t, 2000 + MAX_RUNS + 4);
