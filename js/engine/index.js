@@ -19,3 +19,4 @@ export * from './stats.js';
 export * from './midifile.js';
 export * from './song.js';
 export * from './songprogress.js';
+export * from './rhythm.js';

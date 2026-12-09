@@ -6,7 +6,7 @@
 //     errs: wrong keys over all runs; avgMs: mean time per run; bestTempo: highest tempo % of a clean run
 //     missed: expected keys at the steps where a wrong key was played (where it goes wrong)
 // prog.log = newest MAX_RUNS finished runs, raw, for later analysis (dynamics, timing):
-//   { t, song, range, hands, tempo, bpm, errs, ms, keys: [[ms, midi, velocity 1-127, holdMs, stepBeat, result]] }
+//   { t, song, range, hands, tempo, bpm, errs (wrong keys + rhythm mistakes), rhythm: [{type 'hold'|'early', m, beat, ms, need}], ms, keys: [[ms, midi, velocity 1-127, holdMs, stepBeat, result]] }
 //   ms from the first key of the run; holdMs = how long the key was held (null if still down at the end);
 //   stepBeat = beat position (quarter = 1) of the step that was expected; result 1 right, 0 wrong, 2 ignored (held over).
 // Thresholds are settings, not constants: { solidStreak } (default 3 clean runs in a row).
@@ -37,7 +37,7 @@ export function recordRun(prog, songId, key, res, now = Date.now()) {
   m.last = r.last = s.last = now;
   if (res.keys) {
     prog.log = prog.log || [];
-    prog.log.push({ t: now, song: songId, range: key, hands: res.hands, tempo: res.tempo || 0, bpm: res.bpm || 0, errs: res.errs, ms: res.ms || 0, keys: res.keys });
+    prog.log.push({ t: now, song: songId, range: key, hands: res.hands, tempo: res.tempo || 0, bpm: res.bpm || 0, errs: res.errs, rhythm: res.rhythm || [], ms: res.ms || 0, keys: res.keys });
     if (prog.log.length > MAX_RUNS) prog.log.splice(0, prog.log.length - MAX_RUNS);
   }
   return m;

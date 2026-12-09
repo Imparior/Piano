@@ -14,6 +14,7 @@
 | Songs: model, text format, bars, phrases, steps, MIDI import | `js/engine/song.js` | `test/song.test.js` |
 | MIDI file reader (and tiny writer) | `js/engine/midifile.js` | `test/midifile.test.js` |
 | Song progress per bar range and hand, what to practice next | `js/engine/songprogress.js` | `test/song.test.js` |
+| Song rhythm check: hold length of long notes, rushed rests, "Rhythm" toggle, hold bar | `js/engine/rhythm.js`, `js/app.js` (rhythmIssues, hold cue) | `test/rhythm.test.js`, `e2e/song.mjs` |
 | Shchedryk arrangement (data) | `js/songs/shchedryk.js` | `test/song.test.js` |
 | Song screens: timeline, list, import sheet (markup) | `js/songview.js`, `css/style.css` | `e2e/song.mjs` |
 | Song practice flow, Listen, metronome, import | `js/app.js` (section "songs") | `e2e/song.mjs` |

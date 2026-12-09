@@ -133,7 +133,7 @@ test('progress: raw run log keeps every key with velocity, newest runs only', ()
   const keys = [[0, 70, 96, 410, 0, 1], [520, 57, 31, 90, 1, 0], [700, 69, 64, 200, 1, 1]];
   recordRun(p, 'shchedryk', '0-4', { hands: 'R', errs: 1, ms: 3000, tempo: 60, bpm: 72, keys }, 1000);
   assert.equal(p.log.length, 1);
-  assert.deepEqual(p.log[0], { t: 1000, song: 'shchedryk', range: '0-4', hands: 'R', tempo: 60, bpm: 72, errs: 1, ms: 3000, keys });
+  assert.deepEqual(p.log[0], { t: 1000, song: 'shchedryk', range: '0-4', hands: 'R', tempo: 60, bpm: 72, errs: 1, rhythm: [], ms: 3000, keys });
   for (let i = 0; i < MAX_RUNS + 5; i++) recordRun(p, 'shchedryk', '0-4', { hands: 'R', errs: 0, ms: 1, keys: [[0, 70, 80, 100, 0, 1]] }, 2000 + i);
   assert.equal(p.log.length, MAX_RUNS);
   assert.equal(p.log[p.log.length - 1].t, 2000 + MAX_RUNS + 4);

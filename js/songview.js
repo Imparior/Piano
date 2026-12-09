@@ -130,9 +130,10 @@ export function vSong(S, cfg, chip) {
     <button class="btn" data-act="song-restart">Restart</button>
     <label class="tempo meta"><span class="num" id="tpv">${tempo}%</span><input type="range" min="25" max="100" step="5" value="${tempo}" data-act="song-tempo" aria-label="Tempo"></label>
     <span class="metro meta">Metronome ${`<button class="sw" role="switch" aria-checked="${!!c.metro}" data-act="song-metro"></button>`}</span>
+    <button class="btn${c.rhythm !== false ? ' pri' : ''}" data-act="song-rhythm" aria-pressed="${c.rhythm !== false}" title="Check that notes are held for their full length and rests are not rushed">${c.rhythm !== false ? 'Rhythm: on' : 'Rhythm: off'}</button>
     <button class="btn${c.hide ? ' pri' : ''}" data-act="song-hide" id="hideBtn" aria-pressed="${!!c.hide}">${c.hide ? 'Show hints' : 'Hide hints'}</button>
    </div>
-   <div class="fbline"><span class="fb" id="sfb">&nbsp;</span><span class="sp"></span><span class="meta num" id="sst"></span><button class="btn pri" id="nxBtn" data-act="song-next" hidden></button></div>
+   <div class="fbline"><span class="fb" id="sfb">&nbsp;</span><span class="holdbar" id="hb" hidden><i></i><b></b></span><span class="sp"></span><span class="meta num" id="sst"></span><button class="btn pri" id="nxBtn" data-act="song-next" hidden></button></div>
    <div class="blk kbblk"><div class="kb" id="kbw"></div></div>
   </div>`;
 }
