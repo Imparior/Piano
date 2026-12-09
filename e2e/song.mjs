@@ -211,6 +211,82 @@ await sleep(1700);
 ok((await sp()).runs === 3, 'rhythm: run finishes when the last note has been held long enough');
 await page.evaluate((m) => __fake.off(m), s.ids[0]);
 
+// 0.2.2: hold time follows each note's length, the hand and the tempo slider (phrase 2: LH G3 dotted half, RH Bb4 quarter)
+const needs = () => page.$$eval('#hb .holdbar', (a) => a.map((x) => [+x.dataset.m, +x.dataset.need, x.className.replace('holdbar ', '')]));
+const setTempo = (v) => page.$eval('[data-act=song-tempo]', (el, v) => { el.value = String(v); el.dispatchEvent(new Event('input', { bubbles: true })); }, v);
+const down = (ids) => page.evaluate((a) => a.forEach((m) => __fake.on(m)), ids);
+const up = (ids) => page.evaluate((a) => a.forEach((m) => __fake.off(m)), ids);
+const fbText = () => page.textContent('#sfb');
+const openPh2 = async (hands, tempo) => {
+  await page.click('[data-act=song-ph][data-v="1"]');
+  await page.click(`[data-act=song-hands][data-v=${hands}]`);
+  await setTempo(tempo);
+  await page.click('[data-act=song-restart]');
+  await sleep(120);
+};
+await openPh2('B', 60);
+s = await sp();
+ok(s.from === 4 && s.hands === 'B' && s.ids.includes(55) && s.ids.includes(70), 'phrase 2 both hands starts with G3 + B♭4');
+await down([55, 70]);
+await sleep(300);
+let nd = await needs();
+ok(JSON.stringify(nd.map((x) => x.slice(0, 2)).sort()) === JSON.stringify([[55, 1750], [70, 583]]), 'both hands 60 %: G3 dotted half needs 1.75 s, B♭4 quarter 0.58 s: ' + JSON.stringify(nd));
+ok(nd.find((x) => x[0] === 55)[2].includes('lh') && nd.find((x) => x[0] === 70)[2].includes('rh'), 'hold bars in hand colours (G3 blue, B♭4 green)');
+await shot('09-hold-both-60');
+await sleep(400);
+// play on through bar 5 (not rushed below 60 % of a beat), reach bar 6 at 1.4 s with G3 still down, then let G3 go
+await page.evaluate(() => { __fake.off(70); __fake.on(69); });
+await sleep(150); await up([69]); await down([70]); await sleep(150); await up([70]); await down([67]);
+await sleep(520); await up([67]);
+s = await sp();
+await down(s.ids);
+await sleep(30);
+await up([55]);
+await sleep(50);
+ok(/G3 let go too early: held 1\.[3-7] s, keep it down 1\.8 s/.test(await fbText()), 'long G3 is not "held" just because the next bar was reached: ' + (await fbText()));
+await up(s.ids);
+await sleep(50);
+// tempo 25 %: everything needs proportionally longer, also a note that is down while the slider moves
+await openPh2('B', 25);
+await down([55, 70]);
+await sleep(200);
+nd = await needs();
+ok(JSON.stringify(nd.map((x) => x.slice(0, 2)).sort()) === JSON.stringify([[55, 4200], [70, 1400]]), 'both hands 25 % (30 bpm): G3 needs 4.2 s, B♭4 1.4 s: ' + JSON.stringify(nd));
+await setTempo(60);
+await sleep(100);
+nd = await needs();
+ok(nd.find((x) => x[0] === 55)[1] === 1750, 'slider moved while G3 is down: its hold follows at once (4.2 s -> 1.75 s)');
+await setTempo(25);
+await sleep(1500);
+await shot('10-hold-both-25');
+ok((await page.textContent('#hb')).includes('B♭4 · Long enough') && /Hold G3 · [12]\.\d s \/ 4\.2 s/.test(await page.textContent('#hb')), 'after 1.5 s at 25 %: B♭4 long enough, G3 still filling: ' + (await page.textContent('#hb')));
+await up([55, 70]);
+await sleep(50);
+// right hand only at 25 %: quarter B♭4 1.4 s; 1 s is short, 1.5 s is fine
+await openPh2('R', 25);
+s = await sp();
+await down(s.ids); await sleep(150);
+nd = await needs();
+ok(nd.length === 1 && nd[0][0] === 70 && nd[0][1] === 1400, 'right hand 25 %: B♭4 needs 1.4 s: ' + JSON.stringify(nd));
+await sleep(850); await up(s.ids); await sleep(50);
+ok(/B♭4 let go too early: held 1\.0 s, keep it down 1\.4 s/.test(await fbText()), 'right hand 25 %: B♭4 held 1 s is flagged: ' + (await fbText()));
+await openPh2('R', 25);
+s = await sp();
+await down(s.ids); await sleep(1500); await up(s.ids); await sleep(50);
+ok(!/too early/.test(await fbText()), 'right hand 25 %: B♭4 held 1.5 s is fine');
+// left hand at 25 % and 100 %
+await openPh2('L', 25);
+s = await sp();
+await down(s.ids); await sleep(150);
+ok((await needs())[0][1] === 4200, 'left hand 25 %: G3 needs 4.2 s');
+await up(s.ids);
+await openPh2('L', 100);
+s = await sp();
+await down(s.ids); await sleep(150);
+ok((await needs())[0][1] === 1050, 'left hand 100 %: G3 needs 1.05 s');
+await up(s.ids);
+await sleep(50);
+
 ok(!errors.length, 'no page errors' + (errors.length ? ': ' + errors.join(' | ') : ''));
 await browser.close();
 console.log(fails ? `${fails} FAILED` : 'ALL PASSED');

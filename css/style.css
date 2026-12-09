@@ -166,9 +166,12 @@ textarea.code{height:110px;resize:none;color:var(--ink)}
 .prompt .big{font-size:clamp(44px,13vw,92px);font-weight:600;letter-spacing:-.03em;line-height:1.05;font-variant-numeric:tabular-nums}
 .prompt .s{color:var(--mut);font-size:14px;min-height:20px}
 .prompt .fb{min-height:22px;font-weight:500;font-size:14px;margin-top:4px}
-.holdbar{position:relative;display:inline-flex;align-items:center;min-width:150px;height:28px;border-radius:14px;background:var(--blk2);overflow:hidden;padding:0 12px;font-size:13px;font-weight:600}
-.holdbar[hidden]{display:none}
+.holds{display:inline-flex;flex-wrap:wrap;gap:6px}
+.holds[hidden]{display:none}
+.holdbar{position:relative;display:inline-flex;align-items:center;min-width:170px;height:28px;border-radius:14px;background:var(--blk2);overflow:hidden;padding:0 12px;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
 .holdbar i{position:absolute;left:0;top:0;bottom:0;width:0;background:var(--accfill);opacity:.55}
+.holdbar.rh i{background:var(--rh)}
+.holdbar.lh i{background:var(--lh)}
 .holdbar.ok i{background:var(--pos);opacity:.5}
 .holdbar b{position:relative;font-weight:600}
 .fb.ok{color:var(--pos)}.fb.bad{color:var(--neg)}

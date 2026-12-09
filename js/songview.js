@@ -133,7 +133,7 @@ export function vSong(S, cfg, chip) {
     <button class="btn${c.rhythm !== false ? ' pri' : ''}" data-act="song-rhythm" aria-pressed="${c.rhythm !== false}" title="Check that notes are held for their full length and rests are not rushed">${c.rhythm !== false ? 'Rhythm: on' : 'Rhythm: off'}</button>
     <button class="btn${c.hide ? ' pri' : ''}" data-act="song-hide" id="hideBtn" aria-pressed="${!!c.hide}">${c.hide ? 'Show hints' : 'Hide hints'}</button>
    </div>
-   <div class="fbline"><span class="fb" id="sfb">&nbsp;</span><span class="holdbar" id="hb" hidden><i></i><b></b></span><span class="sp"></span><span class="meta num" id="sst"></span><button class="btn pri" id="nxBtn" data-act="song-next" hidden></button></div>
+   <div class="fbline"><span class="fb" id="sfb">&nbsp;</span><span class="holds" id="hb" hidden></span><span class="sp"></span><span class="meta num" id="sst"></span><button class="btn pri" id="nxBtn" data-act="song-next" hidden></button></div>
    <div class="blk kbblk"><div class="kb" id="kbw"></div></div>
   </div>`;
 }
