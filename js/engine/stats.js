@@ -72,6 +72,9 @@ const FIELDS = {
     ' min count, a longer pause starts a new session), keys = key presses, tasks = answered trainer tasks, runs = finished song runs, ' +
     'dev = { w, h viewport px, land = landscape, os, app = installed app }, in = MIDI input name, lag = delay of MIDI events ' +
     '(time received minus the event timestamp, ms): n events, sum, max, off = events whose timestamp was on another clock.',
+  lessons: 'Lessons taken, oldest first: t, n = lesson number, min = planned minutes, extra = second lesson of the day (no new material), ' +
+    'passed = the new material went well and the next lesson opened, ms = time spent, blocks = [{ id: warm|review|new|weak|song|play, key (weak spot id), text, ' +
+    'res: tasks { n, ok, rate, together } or runs { runs, clean, even, tempo } }].',
   days: 'Active time per local calendar day, from sessions: day, ms, sessions, keys, tasks, runs.',
 };
 
@@ -113,6 +116,7 @@ export function fullStats(data, { settings = {}, version = null, now = Date.now(
     rounds: data.rounds || [],
     log,
     sessions: data.sessions || [],
+    lessons: data.lessons || [],
     days: dayStats(data.sessions || [], tzMin),
   };
 }

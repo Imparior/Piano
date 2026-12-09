@@ -9,11 +9,12 @@ export const STORAGE_KEY = 'piano.data.v1';
 // pitch: (exact octave) was missing here until 0.5.0, so exact-octave progress was dropped on every reload.
 const KEY_RE = /^(note|pitch|staff|int|chord|prog):[^:]+(:[^:]+){0,2}$/;
 export const MAX_SESSIONS = 400;
+export const MAX_LESSONS = 400; // lesson records (number, blocks, results)
 const MAX_ROUNDS = 300;
 export const MAX_LOG = 3000; // about 1 MB of JSON at most; oldest attempts drop first
 
 export function emptyData() {
-  return { v: SCHEMA, items: {}, rounds: [], log: [], sessions: [] };
+  return { v: SCHEMA, items: {}, rounds: [], log: [], sessions: [], lessons: [] };
 }
 
 export function validBackup(o) {
@@ -38,6 +39,7 @@ function clean(o) {
   for (const r of o.rounds || []) if (r && Number.isFinite(r.t)) data.rounds.push(r);
   for (const a of o.log || []) if (a && Number.isFinite(a.t) && KEY_RE.test(a.key)) data.log.push(a);
   for (const s of o.sessions || []) if (s && Number.isFinite(s.a) && Number.isFinite(s.b) && s.b >= s.a) data.sessions.push(s);
+  for (const l of o.lessons || []) if (l && Number.isFinite(l.t) && Number.isFinite(l.n) && Array.isArray(l.blocks)) data.lessons.push(l);
   return data;
 }
 
@@ -45,7 +47,7 @@ function clean(o) {
 // Never deletes anything from `local`. Returns { data, added, updated, kept }.
 export function mergeData(local, incoming) {
   const inc = clean(incoming);
-  const data = { v: SCHEMA, items: { ...local.items }, rounds: [...(local.rounds || [])], log: [...(local.log || [])], sessions: [...(local.sessions || [])] };
+  const data = { v: SCHEMA, items: { ...local.items }, rounds: [...(local.rounds || [])], log: [...(local.log || [])], sessions: [...(local.sessions || [])], lessons: [...(local.lessons || [])] };
   let added = 0, updated = 0, kept = 0;
   for (const [k, s] of Object.entries(inc.items)) {
     const cur = data.items[k];
@@ -65,6 +67,10 @@ export function mergeData(local, incoming) {
   for (const s of inc.sessions) if (!sess.has(s.a)) data.sessions.push(s);
   data.sessions.sort((a, b) => a.a - b.a);
   data.sessions = data.sessions.slice(-MAX_SESSIONS);
+  const les = new Set(data.lessons.map((l) => l.t));
+  for (const l of inc.lessons) if (!les.has(l.t)) data.lessons.push(l);
+  data.lessons.sort((a, b) => a.t - b.t);
+  data.lessons = data.lessons.slice(-MAX_LESSONS);
   return { data, added, updated, kept };
 }
 

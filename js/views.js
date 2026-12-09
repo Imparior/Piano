@@ -1,7 +1,7 @@
 // HTML for every screen. Pure string builders: take state in, return markup. No DOM access, no side effects.
 import * as E from './engine/index.js';
 
-export const APP_VERSION = '0.5.0';
+export const APP_VERSION = '0.6.0';
 export const KIND_LABEL = { note: 'Notes', interval: 'Intervals', chord: 'Chords', weak: 'Weak points', mix: 'Mixed drills', again: 'Repeat of missed' };
 const I = {
   home: '<path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>',
@@ -13,7 +13,7 @@ const I = {
 };
 const ic = (n) => `<svg viewBox="0 0 24 24">${I[n]}</svg>`;
 export const NAV = [['home', 'Home', 'home'], ['practice', 'Practice', 'practice'], ['songs', 'Songs', 'music'], ['play', 'Free play', 'play'], ['progress', 'Progress', 'chart'], ['settings', 'Settings', 'gear']];
-export const NAV_OF = { home: 'home', path: 'home', connect: 'home', train: 'home', summary: 'home', practice: 'practice', play: 'play', progress: 'progress', settings: 'settings', songs: 'songs', song: 'songs' };
+export const NAV_OF = { home: 'home', path: 'home', connect: 'home', train: 'home', summary: 'home', lessons: 'home', warmups: 'home', lesdone: 'home', practice: 'practice', play: 'play', progress: 'progress', settings: 'settings', songs: 'songs', song: 'songs' };
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 export const fmt = (ms) => (ms / 1000).toFixed(1).replace('.', ',') + ' s';
@@ -34,10 +34,15 @@ const top = (t, left, right) => `<div class="top">${left || ''}<h1>${t}</h1>${ri
 const topChip = (t, m, left) => top(t, left, chip(m));
 const back = (to = 'home') => `<button class="btn sq" data-go="${to}" aria-label="Back">‹</button>`;
 
-// Session strip: shown above the training and song screens while a Today session runs.
+// Lesson strip: shown above the training and song screens while a lesson runs. The clock is the current block's.
 export function sesStrip(ses) {
-  const last = ses.block === ses.blocks.length - 1;
-  return `<div class="ses"><span class="tag2">Session</span><div class="path">${ses.blocks.map((b, i) => `<span class="${i < ses.block ? 'done' : i === ses.block ? 'cur' : ''}">${i + 1} ${b.title}</span>`).join('')}</div><span class="meta sest">${esc(ses.blocks[ses.block].text)}</span><span class="sp"></span><span class="meta num" id="sesT"></span><button class="btn pri" data-act="ses-next">${last ? 'Finish' : 'Next block'}</button></div>`;
+  const last = ses.block === ses.blocks.length - 1, b = ses.blocks[ses.block];
+  return `<div class="ses"><span class="tag2">${ses.plan.extra ? 'Extra lesson' : 'Lesson ' + ses.n}</span><div class="path">${ses.blocks.map((x, i) => `<span class="${i < ses.block ? 'done' : i === ses.block ? 'cur' : ''}">${x.title}</span>`).join('')}</div><span class="meta sest">${esc(b.text)}${b.why ? ' · ' + esc(b.why) : ''}</span><span class="sp"></span><span class="meta num" id="sesT"></span><button class="btn" data-act="ses-plus">+1 min</button><button class="btn pri" data-act="ses-next">${last ? 'Finish' : 'Next block'}</button><button class="btn" data-act="ses-end">End</button></div>`;
+}
+// Between two blocks: what is done, what comes next.
+export function vLesNext(ses) {
+  const b = ses.blocks[ses.block], nx = ses.blocks[ses.block + 1];
+  return `<p class="cap" style="margin:0">${esc(b.title)} done</p><div class="h2">Next: ${esc(nx.title)} · ${nx.min} min</div><p class="meta" style="margin:0">${esc(nx.text)}${nx.why ? '<br>' + esc(nx.why) : ''}</p><div class="btns eq"><button class="btn" data-act="ses-end">End lesson</button><button class="btn pri lg" data-act="ses-cont">Continue</button></div>`;
 }
 
 export function shell(screen, body, banner, strip) {
@@ -70,25 +75,54 @@ export function staff(notes) {
   return o.join('') + '</svg>';
 }
 
-// Today: one 20-minute session by blocks instead of Quick start. T = { plan, path, streak, done, ses, weak, songsIn }.
+// Today: one button starts the lesson. T = { plan, hist, cur, len, spots, path, streak, today, ses, weak, songsIn }.
+const blockRows = (blocks) => blocks.map((b) => row(esc(b.title), (b.id === 'new' ? '<span class="newtag">New</span> · ' : '') + esc(b.text), `<span class="meta num">${b.min} min</span>`)).join('');
 export function vHome(S, d, cfg, T) {
-  const m = S.midi;
+  const m = S.midi, P = T.plan, L = P.lesson, on = T.ses.on;
   const st = T.streak, cur = T.path.stages[T.path.cur];
   const days = (n) => n + (n === 1 ? ' day' : ' days') + ' in a row';
-  const head = T.done ? (st.streak ? days(st.streak) : 'Done today') : !st.days ? 'First session' : 'Day ' + (st.days + (st.today ? 0 : 1)) + (st.streak ? ' · ' + days(st.streak) : '');
-  const song = T.plan.find((b) => b.id === 'song');
-  const on = T.ses.on;
+  const total = P.blocks.reduce((a, b) => a + b.min, 0);
+  const wk = L.week * 6, passed = new Set(T.hist.filter((x) => x.passed).map((x) => x.n));
+  const dots = [1, 2, 3, 4, 5, 6].map((i) => `<i class="ld ${passed.has(wk + i) ? 'on' : wk + i === T.cur ? 'now' : ''}"></i>`).join('');
+  const note = P.extra ? 'Second lesson today: more practice, nothing new. New material comes once a day.' : P.minutes === 10 && L.nw ? `A 10 minute lesson has no new material. Lesson ${L.n} stays for next time.` : E.attemptsOf(T.hist, L.n) && L.nw ? `Lesson ${L.n} again: “${L.title}” was not steady yet.` : '';
   return topChip('Today', m) + (midiOk(m) ? '' : `<div class="banner neg"><div class="g"><b>Piano not connected.</b> Connect it, or play on the on-screen keys.</div><button class="btn" data-go="connect">Connect</button></div>`) + `
   <div class="scroll"><div class="grid g21"><div class="grid">
-    ${T.done && !on ? `<div class="banner pos" style="margin:0"><div class="g"><b>Done today.</b> ${song ? 'Tomorrow starts with a check of today’s phrase without hints.' : ''}</div></div>` : ''}
-    <div class="blk"><p class="cap">${T.done ? 'Session done' : 'Session · about 20 min'}</p><div class="h2">${esc(head)}</div>
-     <div class="rows">${T.plan.map((b, i) => row(`${i + 1} · ${b.title}`, esc(b.text), `<span class="meta num">${b.min} min</span>`)).join('')}</div>
-     <div class="btns eq" style="margin-top:12px">${on ? '<button class="btn" data-act="ses-end">End session</button>' : ''}<button class="btn pri lg" data-act="${on ? 'ses-resume' : 'ses-start'}">${on ? 'Resume session' : T.done ? 'One more session' : 'Start session'}</button></div></div>
-    <div class="tiles t2"><button class="tile" data-go="practice"><b>Practice</b><span class="meta">Pick a topic</span></button><button class="tile" data-go="songs"><b>Songs</b><span class="meta">${T.songsIn ? T.songsIn + ' in progress' : 'Learn by phrases'}</span></button><button class="tile" data-act="start" data-kind="weak" ${T.weak ? '' : 'disabled'}><b>Weak points</b><span class="meta">${T.weak ? T.weak + ' items' : 'None yet'}</span></button><button class="tile" data-go="play"><b>Free play</b><span class="meta">Chord names</span></button></div>
+    <div class="blk"><p class="cap">${P.extra ? 'Extra lesson' : `Lesson ${L.n} of ${E.LESSON_COUNT}`} · Week ${L.week + 1} · ${esc(E.WEEKS[L.week])}</p><div class="h1b" id="lesTitle">${esc(P.extra ? 'More practice, nothing new' : L.title)}</div>
+     <div class="rows">${blockRows(P.blocks)}</div>
+     ${note ? `<div class="meta" style="margin-top:8px">${esc(note)}</div>` : ''}
+     <div class="lesgo">${on ? '<button class="btn" data-act="ses-end">End lesson</button>' : seg('lesLen', E.LENGTHS.map((n) => [n, n + ' min']), T.len)}<span class="sp"></span><span class="meta num">${total} min</span><button class="btn pri lg" data-act="${on ? 'ses-resume' : 'ses-start'}">${on ? 'Resume lesson' : 'Start lesson'}</button></div></div>
+    <div class="tiles t2"><button class="tile" data-go="practice"><b>Practice</b><span class="meta">Pick a topic</span></button><button class="tile" data-go="songs"><b>Songs</b><span class="meta">${T.songsIn ? T.songsIn + ' in progress' : 'Learn by phrases'}</span></button><button class="tile" data-go="warmups"><b>Warm-ups</b><span class="meta">Listen and play</span></button><button class="tile" data-go="play"><b>Free play</b><span class="meta">Chord names</span></button></div>
   </div><div class="grid">
+    <div class="blk"><p class="cap">This week</p><div class="lesgo" style="margin:0"><span class="lds">${dots}</span><span class="meta">${[1, 2, 3, 4, 5, 6].filter((i) => passed.has(wk + i)).length} of 6 lessons${st.streak ? ' · ' + days(st.streak) : ''}${T.today ? ' · ' + T.today + ' today' : ''}</span><span class="sp"></span><button class="btn" data-go="lessons">All lessons</button></div></div>
+    <div class="blk"><p class="cap">Weak spots now</p>${T.spots.length ? `<div class="rows" style="margin:0">${T.spots.map((x, i) => row(esc(x.title), esc(x.why), `<span class="meta">${i ? 'later' : 'in lesson'}</span>`)).join('')}</div>` : '<div class="meta">Nothing yet. They show up after a few lessons.</div>'}${T.weak ? '<button class="btn" data-act="start" data-kind="weak" style="margin-top:10px">Practice weak items</button>' : ''}</div>
     <div class="blk"><p class="cap">Your path</p><div class="h2">Stage ${T.path.cur + 1} of ${T.path.stages.length} · ${esc(cur.title)}</div><div class="bar" style="margin:10px 0 8px"><i style="width:${Math.round((cur.got / cur.of) * 100)}%"></i></div><div class="meta">To move on: ${esc(cur.crit[0].toLowerCase() + cur.crit.slice(1))}.</div><button class="btn" data-go="path" style="margin-top:12px">See the path</button></div>
     <div class="blk"><p class="cap">Before you play</p><div class="meta">Sit tall, wrists level, fingers curved. Stop before you get tired.</div></div>
   </div></div></div>`;
+}
+
+// All 24 lessons by week: done, today, later.
+export function vLessons(S, T) {
+  const passed = new Set(T.hist.filter((x) => x.passed).map((x) => x.n));
+  const card = (l) => { const stt = passed.has(l.n) ? 'done' : l.n === T.cur ? 'now' : 'lock'; return `<div class="lcard ${stt}"><small>${stt === 'done' ? 'Done' : stt === 'now' ? 'Today' : 'Lesson'} · ${l.n}</small><b>${esc(l.title)}</b><small class="m">${esc(E.WARM_TITLE[l.warm] || 'Warm-up of your choice')} · ${esc(l.songTitle)}</small></div>`; };
+  return top('Lessons', back(), '<button class="btn" data-go="warmups">Warm-ups</button>') + `<div class="scroll">${E.WEEKS.map((w, k) => `<p class="cap" style="margin:8px 4px 0">Week ${k + 1} · ${esc(w)}</p><div class="lgrid">${T.lessonList.slice(k * 6, k * 6 + 6).map(card).join('')}</div>`).join('')}
+   <div class="meta" style="padding:0 4px">The next lesson opens when the new material of the current one is steady. Until then the lesson repeats with another warm-up.</div></div>`;
+}
+
+// Warm-up library. open = ids (without "wu-") already used in lessons; the rest can be listened to and tried too.
+export function vWarmups(S, list, open) {
+  return top('Warm-ups', back(), '') + `<div class="scroll"><div class="lgrid w">${list.filter(Boolean).map((w, i) => `<div class="blk wrow"><div class="g"><b>${i + 1} · ${esc(w.circle !== undefined ? 'Circle progression' : w.title)}</b><div class="meta">${esc(w.circle !== undefined ? w.chords.join(' – ') + ' · ' + w.what : w.what)}</div></div><button class="btn${S.pv && S.pv.id === w.id ? '' : ' pri'}" data-act="preview" data-id="${esc(w.id)}">${S.pv && S.pv.id === w.id ? 'Stop' : 'Listen'}</button><button class="btn" data-act="song-open" data-id="${esc(w.id)}" data-hands="${w.hands || 'R'}" data-warm="1">Play</button></div>`).join('')}</div>
+   <div class="meta" style="padding:0 4px">Warm-ups are not scored. Play with the metronome; after two even rounds the tempo goes up by itself. Listen plays through your piano when a MIDI output is selected, otherwise through this device.</div></div>`;
+}
+
+// End of a lesson. D = { rec, sum } from the engine (lessonSummary).
+export function vLessonDone(S, D) {
+  const { rec, sum } = D;
+  const line = (cap, text) => `<div class="sumrow"><small>${cap}</small>${esc(text)}</div>`;
+  return top((rec.extra ? 'Extra lesson' : 'Lesson ' + rec.n) + ' · ' + (rec.done ? 'done' : 'ended early'), back(), '') + `<div class="scroll"><div class="grid g21"><div class="blk">
+    <p class="cap">${Math.max(1, Math.round(rec.ms / 60000))} min · ${rec.blocks.filter((b) => b.res).length} blocks${rec.passed ? ' · lesson passed' : ''}</p>
+    ${line('Better', sum.better)}${line('Still weak', sum.weak)}${line('Tomorrow', sum.tomorrow)}
+    <div class="btns" style="margin-top:14px"><button class="btn pri" data-go="home">Done</button><button class="btn" data-go="lessons">All lessons</button></div></div>
+   <div class="blk"><p class="cap">Blocks</p><div class="rows" style="margin:0">${sum.blocks.map((b) => row(esc(b.title), esc(b.text), `<span class="meta">${esc(b.line)}</span>`)).join('')}</div></div></div></div>`;
 }
 
 export function vPath(S, path) {
@@ -219,7 +253,7 @@ const midiErr = (e) => e === 'InvalidStateError'
 export function vSettings(S, cfg) {
   return topChip('Settings', S.midi) + `<div class="scroll"><div class="grid g2"><div class="grid">
    <div class="blk flush"><p class="cap" style="padding-top:10px">Training</p>${row('Auto-next', 'Move on after a correct answer', sw('autoNext', cfg.autoNext))}${row('Chord window', 'Time allowed between key presses', seg('window', [[150, '150'], [250, '250'], [400, '400 ms']], cfg.window))}${row('Black key names', '', seg('blackNames', [['sharp', '♯'], ['flat', '♭'], ['both', 'Both']], cfg.blackNames))}${row('Round length', '', seg('round', [[10, '10'], [20, '20'], [30, '30']], cfg.round))}${row('Song stage is passed after', 'Clean runs in a row, for Notes and for Rhythm', seg('song.solid', [[2, '2'], [3, '3'], [5, '5'], [8, '8']], cfg.song.solid))}</div>
-   <div class="blk flush"><p class="cap" style="padding-top:10px">Appearance</p>${row('Theme', '', seg('theme', [['graphite', 'Graphite'], ['light', 'Light']], cfg.theme))}</div></div>
+   </div>
    <div class="grid"><div class="blk flush"><p class="cap" style="padding-top:10px">Piano</p>${row('Device', '', chip(S.midi))}</div>
    <div class="blk flush"><p class="cap" style="padding-top:10px">App</p>${installRow(S)}${tapRow('data-act="check-update"', 'Check for updates', S.checking ? 'Checking…' : 'Version ' + APP_VERSION, '<span class="meta">' + (S.newVersion ? 'Update ready' : '›') + '</span>')}${S.newVersion ? tapRow('data-act="reload"', 'Update now', 'Reload with the new version', '<span class="meta">›</span>') : ''}</div>
    <div class="blk flush"><p class="cap" style="padding-top:10px">Data</p>${tapRow('data-act="sheet" data-v="export"', 'Back up progress', 'Copy as JSON', '<span class="meta">›</span>')}${tapRow('data-act="export-stats"', 'Export full stats', 'Every attempt and setting as JSON, for analysis', '<span class="meta">›</span>')}${tapRow('data-act="sheet" data-v="import"', 'Restore', 'Paste JSON, merge with this device', '<span class="meta">›</span>')}</div></div></div></div>`;

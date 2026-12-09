@@ -1,4 +1,4 @@
-// Learning flow check (0.5.0) with a fake Web MIDI piano: Today session by blocks, Path, trainer behaviour
+// Learning flow check with a fake Web MIDI piano: Today, Path, trainer behaviour
 // (direction in the error, Skip shows the answer, Listen is a hint, missed task comes back, staff, progression, mixed).
 // Run: python3 -m http.server 8123 & node e2e/learn.mjs   (SHOTS=dir saves screenshots; W, H, PAL set size and theme)
 import { createRequire } from 'module';
@@ -49,9 +49,9 @@ await page.goto(URL);
 await sleep(400);
 // ---- Today and Path
 ok((await page.textContent('.top h1')) === 'Today', 'home is the Today screen');
-const rows = await page.$$eval('.rows .row .t', (a) => a.map((x) => x.textContent));
-ok(rows.join('|') === '1 · Drills|2 · Song|3 · Finish', 'first day: session of three blocks (nothing to check from yesterday): ' + rows.join('|'));
-ok((await page.textContent('.blk .h2')) === 'First session' && (await page.textContent('[data-act=ses-start]')) === 'Start session', 'one Start session button');
+const rows = await page.$$eval('.blk:first-child .rows .row .t', (a) => a.map((x) => x.textContent));
+ok(rows.join('|') === 'Warm-up|Review|New|Weak spot|Song|Play', 'first day: lesson 1 of six blocks: ' + rows.join('|'));
+ok((await page.textContent('#lesTitle')).startsWith('C position') && (await page.textContent('[data-act=ses-start]')) === 'Start lesson', 'one Start lesson button');
 ok(/Stage 1 of 6 · Keyboard/.test(await page.textContent('.main')), 'Your path shows stage 1 of 6');
 await shot('01-today');
 await page.click('[data-go=path]');
@@ -178,32 +178,7 @@ await go('practice');
 await page.click('[data-act=ptab][data-v=chords]');
 await page.click('[data-act=cfg][data-p="chords.mode"][data-v=Single]');
 
-// ---- Session: blocks in order, strip with Next block, finish
-await go('home');
-await sleep(150);
-await page.click('[data-act=ses-start]');
-await sleep(250);
-s = await st();
-ok(s.screen === 'train' && s.kind === 'mix' && s.total === 12 && s.ses === 0, 'session block 1: mixed drills, 12 tasks');
-ok((await page.textContent('.ses .path .cur')) === '1 Drills' && /left$/.test(await page.textContent('#sesT')), 'session strip shows the block and the time left');
-const kinds = new Set();
-for (let i = 0; i < 6; i++) { s = await st(); kinds.add(s.key.split(':')[0]); await answer(); await nextReady(s.n + 1); }
-ok(kinds.size >= 3, 'mixed round takes notes, intervals and chords in turn: ' + [...kinds].join(', '));
-await shot('11-session-drills');
-await page.click('[data-act=ses-next]');
-await sleep(300);
-let sp = await page.evaluate(() => { const S = window.__piano.state(); return { screen: S.screen, from: S.sp.from, to: S.sp.to, hands: S.sp.hands, mode: window.__piano.cfg().song.mode }; });
-ok(sp.screen === 'song' && sp.from === 0 && sp.to === 4 && sp.hands === 'R' && sp.mode === 'notes', 'session block 2: song phrase 1, right hand, Notes');
-await shot('12-session-song');
-await page.click('[data-act=ses-next]');
-await sleep(300);
-sp = await page.evaluate(() => ({ mode: window.__piano.cfg().song.mode, metro: window.__piano.cfg().song.metro, btn: document.querySelector('.ses [data-act=ses-next]').textContent }));
-ok(sp.mode === 'rhythm' && sp.metro === true && sp.btn === 'Finish', 'session block 3: Rhythm with the metronome, button says Finish');
-await shot('13-session-finish');
-await page.click('[data-act=ses-next]');
-await sleep(300);
-ok((await st()).screen === 'home' && /Done today/.test(await page.textContent('.banner.pos')) && (await page.textContent('[data-act=ses-start]')) === 'One more session', 'after Finish: Today says Done today');
-await shot('14-today-done');
+// The lesson itself (blocks, timer, summary) is checked in e2e/lesson.mjs.
 const full = await page.evaluate(() => window.__piano.data().sessions.length);
 ok(full >= 1, 'practice session recorded');
 ok(!over.length, 'nothing sticks out of the screen' + (over.length ? ': ' + over.join(', ') : ''));
