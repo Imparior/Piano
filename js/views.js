@@ -1,7 +1,7 @@
 // HTML for every screen. Pure string builders: take state in, return markup. No DOM access, no side effects.
 import * as E from './engine/index.js';
 
-export const APP_VERSION = '0.3.0';
+export const APP_VERSION = '0.4.0';
 export const KIND_LABEL = { note: 'Notes', interval: 'Intervals', chord: 'Chords', weak: 'Weak points' };
 const I = {
   home: '<path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>',
@@ -156,12 +156,21 @@ export function vProgress(S, d, cfg) {
    <div class="btns"><button class="btn" data-act="sheet" data-v="export">Back up progress</button><button class="btn" data-act="sheet" data-v="import">Restore</button><button class="btn" data-act="export-stats">Export full stats</button></div></div>`;
 }
 
+function installRow(S) {
+  const i = S.install ? S.install() : {};
+  if (i.standalone) return row('Install app', 'Running as an installed app', '<span class="meta">Installed</span>');
+  if (i.canInstall) return tapRow('data-act="install"', 'Install app', 'Add Piano to the home screen, works offline', '<span class="meta">›</span>');
+  if (i.ios) return row('Install app', 'Share › Add to Home Screen. Web MIDI does not work in iOS Safari or its installed app; use a MIDI browser for the piano.', '');
+  return row('Install app', 'Use the browser menu › Install app or Add to Home screen', '');
+}
+
 export function vSettings(S, cfg) {
   return topChip('Settings', S.midi) + `<div class="scroll"><div class="grid g2"><div class="grid">
    <div class="blk flush"><p class="cap" style="padding-top:10px">Training</p>${row('Auto-next', 'Move on after a correct answer', sw('autoNext', cfg.autoNext))}${row('Chord window', 'Time allowed between key presses', seg('window', [[150, '150'], [250, '250'], [400, '400 ms']], cfg.window))}${row('Black key names', '', seg('blackNames', [['sharp', '♯'], ['flat', '♭'], ['both', 'Both']], cfg.blackNames))}${row('Round length', '', seg('round', [[10, '10'], [20, '20'], [30, '30']], cfg.round))}${row('Song phrase is solid after', 'Clean runs in a row', seg('song.solid', [[2, '2'], [3, '3'], [5, '5'], [8, '8']], cfg.song.solid))}</div>
    <div class="blk flush"><p class="cap" style="padding-top:10px">Appearance</p>${row('Theme', '', seg('theme', [['graphite', 'Graphite'], ['light', 'Light']], cfg.theme))}</div></div>
    <div class="grid"><div class="blk flush"><p class="cap" style="padding-top:10px">Piano</p>${row('Device', '', chip(S.midi))}</div>
-   <div class="blk flush"><p class="cap" style="padding-top:10px">Data</p>${tapRow('data-act="sheet" data-v="export"', 'Back up progress', 'Copy as JSON', '<span class="meta">›</span>')}${tapRow('data-act="export-stats"', 'Export full stats', 'Every attempt and setting as JSON, for analysis', '<span class="meta">›</span>')}${tapRow('data-act="sheet" data-v="import"', 'Restore', 'Paste JSON, merge with this device', '<span class="meta">›</span>')}${row('Version', '', `<span class="meta num">${APP_VERSION}</span>`)}</div></div></div></div>`;
+   <div class="blk flush"><p class="cap" style="padding-top:10px">App</p>${installRow(S)}${tapRow('data-act="check-update"', 'Check for updates', S.checking ? 'Checking…' : 'Version ' + APP_VERSION, '<span class="meta">' + (S.newVersion ? 'Update ready' : '›') + '</span>')}${S.newVersion ? tapRow('data-act="reload"', 'Update now', 'Reload with the new version', '<span class="meta">›</span>') : ''}</div>
+   <div class="blk flush"><p class="cap" style="padding-top:10px">Data</p>${tapRow('data-act="sheet" data-v="export"', 'Back up progress', 'Copy as JSON', '<span class="meta">›</span>')}${tapRow('data-act="export-stats"', 'Export full stats', 'Every attempt and setting as JSON, for analysis', '<span class="meta">›</span>')}${tapRow('data-act="sheet" data-v="import"', 'Restore', 'Paste JSON, merge with this device', '<span class="meta">›</span>')}</div></div></div></div>`;
 }
 
 export function vSheet(S, d) {
