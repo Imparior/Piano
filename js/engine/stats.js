@@ -4,7 +4,7 @@
 // Export button:              fullStatsJSON(data, { settings, version, now })  -> text to copy or download.
 
 import { FAST_MS, MAX_OPEN, DUE_DAYS, PROMOTE_GAP, CHORD_SPAN_MS, weight, mastery, median } from './adaptive.js';
-import { dayStats, SESSION_GAP } from './session.js';
+import { practiceReport, SESSION_GAP } from './session.js';
 import { itemLabel, kindOf, RANGE } from './tasks.js';
 import { MAX_LOG, SCHEMA } from './store.js';
 
@@ -75,7 +75,7 @@ const FIELDS = {
   lessons: 'Lessons taken, oldest first: t, n = lesson number, min = planned minutes, extra = second lesson of the day (no new material), ' +
     'passed = the new material went well and the next lesson opened, ms = time spent, blocks = [{ id: warm|review|new|weak|song|play, key (weak spot id), text, ' +
     'res: tasks { n, ok, rate, together } or runs { runs, clean, even, tempo } }].',
-  days: 'Active time per local calendar day, from sessions: day, ms, sessions, keys, tasks, runs.',
+  days: 'Per local calendar day with practice, oldest first: day, ms (active time of sessions that started that day), sessions, keys, tasks, runs (finished song runs), n and ok (answers and first-try answers in finished rounds, null if none), lessons (lessons finished).',
 };
 
 function summarize(log) {
@@ -117,7 +117,7 @@ export function fullStats(data, { settings = {}, version = null, now = Date.now(
     log,
     sessions: data.sessions || [],
     lessons: data.lessons || [],
-    days: dayStats(data.sessions || [], tzMin),
+    days: practiceReport(data, now, tzMin).days.reverse(),
   };
 }
 

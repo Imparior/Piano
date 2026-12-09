@@ -1,7 +1,7 @@
 // HTML for every screen. Pure string builders: take state in, return markup. No DOM access, no side effects.
 import * as E from './engine/index.js';
 
-export const APP_VERSION = '0.8.0';
+export const APP_VERSION = '0.9.0';
 export const KIND_LABEL = { note: 'Notes', interval: 'Intervals', chord: 'Chords', weak: 'Weak points', mix: 'Mixed drills', again: 'Repeat of missed', read: 'Read notes', staff: 'Play from the staff' };
 const I = {
   home: '<path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>',
@@ -251,8 +251,50 @@ export function playStatus(m) {
   return midiOk(m) ? 'Input: ' + midiName(m) + ' · output: ' + ((m.outputs.find((o) => o.id === m.outputId) || {}).name || 'none') : 'No piano found. Open Connect.';
 }
 
+// Time as "2 h 05 min", "42 min", "<1 min". Total time never rounds a minute up to a fake hour.
+export function dur(ms) {
+  const m = Math.floor((ms || 0) / 60000);
+  if (m < 1) return ms > 0 ? '<1 min' : '0 min';
+  return m >= 60 ? Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0') + ' min' : m + ' min';
+}
+const DAY_MS = 86400000;
+const dayTitle = (day, today) => {
+  const n = Math.round((Date.parse(today) - Date.parse(day)) / DAY_MS);
+  const nm = new Date(day + 'T00:00:00Z').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
+  return n === 0 ? 'Today · ' + nm : n === 1 ? 'Yesterday · ' + nm : nm;
+};
+const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
+
+// Practice time block: total, last 7 days, days in a row, bars for the last 14 days, one row per day.
+export function practiceBlock(S, rep, today) {
+  if (!rep.days.length) return `<div class="blk"><p class="cap">Practice time</p><div class="empty">Play something and the time you practise is counted here, day by day.</div></div>`;
+  const tn = Date.parse(today);
+  const byDay = new Map(rep.days.map((x) => [x.day, x]));
+  const last = [];
+  for (let i = 13; i >= 0; i--) { const day = new Date(tn - i * DAY_MS).toISOString().slice(0, 10); last.push(byDay.get(day) || { day, ms: 0 }); }
+  const mx = Math.max(60000, ...last.map((x) => x.ms));
+  const bars = last.map((x) => `<div class="db${x.day === today ? ' now' : ''}" title="${esc(dayTitle(x.day, today))} · ${dur(x.ms)}"><i style="height:${x.ms ? Math.max(4, Math.round((x.ms / mx) * 100)) : 0}%"></i><span>${+x.day.slice(8)}</span></div>`).join('');
+  const shown = S.daysAll ? rep.days : rep.days.slice(0, 14);
+  const rows = shown.map((x) => {
+    const parts = [];
+    if (x.tasks) parts.push(plural(x.tasks, 'task') + (x.n ? ' · ' + Math.round((x.ok / x.n) * 100) + '%' : ''));
+    if (x.runs) parts.push(plural(x.runs, 'song run'));
+    if (x.lessons) parts.push(plural(x.lessons, 'lesson'));
+    return row(esc(dayTitle(x.day, today)), parts.length ? parts.join(' · ') : 'Keys only', `<span class="num dtime">${dur(x.ms)}</span>`);
+  }).join('');
+  const more = rep.days.length > 14 ? `<button class="btn" data-act="days-all" style="margin:8px 0 10px">${S.daysAll ? 'Show last 14 days' : 'Show all ' + rep.days.length + ' days'}</button>` : '';
+  return `<div class="grid g3 ptime">
+   <div class="blk"><p class="cap">Practice time · total</p><div class="kpi num" id="ptTotal">${dur(rep.totalMs)}</div><div class="meta">${plural(rep.activeDays, 'day')} since ${esc(dayTitle(rep.since, today).replace(/^(Today|Yesterday) · /, ''))}</div></div>
+   <div class="blk"><p class="cap">Last 7 days</p><div class="kpi num">${dur(rep.weekMs)}</div><div class="meta">${rep.weekMs ? 'about ' + dur(Math.round(rep.weekMs / 7)) + ' a day' : 'nothing yet'}</div></div>
+   <div class="blk"><p class="cap">Days in a row</p><div class="kpi num">${rep.streak}</div><div class="meta">${rep.today ? 'including today' : rep.streak ? 'practise today to keep it' : 'practise today to start'}</div></div></div>
+   <div class="blk"><p class="cap">Minutes per day · 14 days</p><div class="dbars" role="img" aria-label="Practice minutes per day, last 14 days">${bars}</div></div>
+   <div class="blk flush"><p class="cap" style="padding-top:10px">By day</p>${rows}${more}<div class="meta" style="padding:4px 0 10px">Counts time with keys or answers; a pause over 2 min is not counted. Each day is by this device's clock.</div></div>`;
+}
+
 export function vProgress(S, d, cfg) {
   const now = Date.now();
+  const rep = E.practiceReport(d, now, (t) => new Date(t).getTimezoneOffset());
+  const today = E.dayLabel(E.dayOf(now, (t) => new Date(t).getTimezoneOffset()));
   const wk = d.rounds.filter((r) => now - r.t < 7 * 86400000);
   const acc = wk.reduce((a, r) => a + r.ok, 0), tot = wk.reduce((a, r) => a + r.n, 0);
   const med = E.median(wk.filter((r) => r.med).map((r) => r.med));
@@ -266,7 +308,7 @@ export function vProgress(S, d, cfg) {
     return row(l, '', `<span class="meta num">${all.filter((x) => E.mastery(d.items[x]) === 3).length} of ${all.length} solid</span>`);
   }).join('');
   const weak = E.weakest(d.items, 6);
-  return topChip('Progress', S.midi) + `<div class="scroll"><div class="grid g3">
+  return topChip('Progress', S.midi) + `<div class="scroll">${practiceBlock(S, rep, today)}<div class="grid g3">
    <div class="blk"><p class="cap">Accuracy · 7 days</p><div class="kpi num">${pct(acc, tot)}</div><svg class="spark" viewBox="0 0 300 56">${last.length ? `<polyline points="${pts.join(' ')}" fill="none" stroke="var(--acc)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>` : ''}</svg></div>
    <div class="blk"><p class="cap">Median time · 7 days</p><div class="kpi num">${med ? fmt(med) : '—'}</div><div class="meta">${empty ? 'Play a round to see it.' : 'per answer'}</div></div>
    <div class="blk"><p class="cap">Rounds</p><div class="kpi num">${d.rounds.length}</div><div class="meta">${wk.length} this week</div></div></div>

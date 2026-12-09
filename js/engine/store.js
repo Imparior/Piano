@@ -8,7 +8,7 @@ export const SCHEMA = 1;
 export const STORAGE_KEY = 'piano.data.v1';
 // pitch: (exact octave) was missing here until 0.5.0, so exact-octave progress was dropped on every reload.
 const KEY_RE = /^(note|pitch|staff|hands|int|chord|prog):[^:]+(:[^:]+){0,2}$/;
-export const MAX_SESSIONS = 400;
+export const MAX_SESSIONS = 1500; // about 300 KB; the practice-time total is the sum of these, so it covers about a year
 export const MAX_LESSONS = 400; // lesson records (number, blocks, results)
 const MAX_ROUNDS = 300;
 export const MAX_LOG = 3000; // about 1 MB of JSON at most; oldest attempts drop first

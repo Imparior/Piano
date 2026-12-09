@@ -122,7 +122,7 @@ test('0.5.0 stats: Listen is a hint, chord gaps, sessions, MIDI delay, days', as
   assert.equal(mergeData(d, d).data.sessions.length, 2);
   const f = fullStats(d, { tzMin: 0 });
   assert.equal(f.sessions.length, 2);
-  assert.deepEqual(f.days, [{ day: '1970-01-01', ms: 60000 + SESSION_GAP, sessions: 2, keys: 2, tasks: 1, runs: 1 }]);
+  assert.deepEqual(f.days, [{ day: '1970-01-01', ms: 60000 + SESSION_GAP, sessions: 2, keys: 2, tasks: 1, runs: 1, n: null, ok: null, lessons: 0 }]);
   assert.ok(f.fields.sessions && f.fields.days && f.engine.promoteGapMs && f.engine.chordSpanMs);
   assert.deepEqual(dayStats([{ a: 5 * 3600000, ms: 10 }], 300), [{ day: '1970-01-01', ms: 10, sessions: 1, keys: 0, tasks: 0, runs: 0 }]);
   const DAY = 86400000;
@@ -161,4 +161,42 @@ test('path and session plan', async () => {
   assert.deepEqual(plan.map((b) => b.id), ['check', 'drills', 'song', 'finish']);
   assert.deepEqual([plan[0].hands, plan[0].mode, plan[0].hide], ['R', 'notes', true]);
   assert.equal(E.planSession({ items, prog, songs, now: DAY * 100 + 9 })[0].id, 'drills'); // same day: nothing to check yet
+});
+
+test('0.9.0 practice report: total time, days with answers and lessons, week, streak, summer-time offset', async () => {
+  const { practiceReport, dayOf, dayLabel } = await import('../js/engine/index.js');
+  const H = 3600000, DAY = 86400000;
+  const base = DAY * 20; // 20 days after 1970-01-01, midnight UTC
+  const data = {
+    sessions: [
+      { a: base + 2 * H, b: base + 3 * H, ms: 40 * 60000, keys: 100, tasks: 30, runs: 1 },
+      { a: base + 5 * H, b: base + 5 * H, ms: 5 * 60000, keys: 10, tasks: 0, runs: 2 },
+      { a: base - DAY + 9 * H, b: base - DAY + 10 * H, ms: 20 * 60000, keys: 50, tasks: 10, runs: 0 },
+      { a: base - 9 * DAY + 9 * H, b: base - 9 * DAY + 10 * H, ms: 15 * 60000, keys: 5, tasks: 5, runs: 0 },
+    ],
+    rounds: [{ t: base + 2.5 * H, n: 20, ok: 15 }, { t: base + 2.7 * H, n: 10, ok: 10 }, { t: base - 9 * DAY + 9.5 * H, n: 5, ok: 4 }],
+    lessons: [{ t: base + 2.9 * H }],
+  };
+  const r = practiceReport(data, base + 6 * H, 0);
+  assert.equal(r.totalMs, 80 * 60000);
+  assert.equal(r.sessions, 4);
+  assert.equal(r.activeDays, 3);
+  assert.equal(r.since, dayLabel(20 - 9));
+  assert.equal(r.weekMs, 65 * 60000); // today + yesterday; the day 9 days ago is out
+  assert.equal(r.streak, 2); assert.equal(r.today, true);
+  assert.deepEqual(r.days.map((d) => d.day), [dayLabel(20), dayLabel(19), dayLabel(11)]); // newest first
+  assert.deepEqual(r.days[0], { day: dayLabel(20), ms: 45 * 60000, sessions: 2, keys: 110, tasks: 30, runs: 3, n: 30, ok: 25, lessons: 1 });
+  assert.equal(r.days[1].n, null); assert.equal(r.days[1].ok, null);
+  // nothing yet
+  const e = practiceReport({ sessions: [], rounds: [], lessons: [] }, base, 0);
+  assert.deepEqual([e.totalMs, e.since, e.activeDays, e.streak, e.days.length], [0, null, 0, 0, 0]);
+  // a round on a day without a session still gets its own day; time stays 0
+  const only = practiceReport({ sessions: [], rounds: [{ t: base + H, n: 4, ok: 3 }] }, base + 2 * H, 0);
+  assert.equal(only.days[0].ms, 0); assert.equal(only.days[0].n, 4);
+  // local time: 11:30 PM New York (UTC-5 in winter) belongs to that evening's date; offset may be a function
+  const t = Date.UTC(2026, 11, 9, 4, 30); // 2026-12-09 04:30 UTC = Dec 8, 11:30 PM EST
+  assert.equal(dayLabel(dayOf(t, 300)), '2026-12-08');
+  assert.equal(dayLabel(dayOf(t, () => 300)), '2026-12-08');
+  const sum = Date.UTC(2026, 6, 10, 3, 30); // summer: UTC-4, 11:30 PM Jul 9
+  assert.equal(dayLabel(dayOf(sum, (x) => (x < Date.UTC(2026, 10, 1) ? 240 : 300))), '2026-07-09');
 });
