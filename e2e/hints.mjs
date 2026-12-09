@@ -274,6 +274,11 @@ ok(verdict.length < 330 && !/\+\d+ more/.test(verdict), 'and it is short');
 await shot('song-rhythm-verdict');
 const loopBtn = await text('sumBtns');
 ok(/Loop bar 1[3-6]/.test(loopBtn), 'the Loop button points at the same bar: ' + loopBtn);
+// slow line (30 % of Shchedryk = 36 bpm): the click stays on with the metronome switch off; a range change resets the clean counters together with the runs
+ok(await page.evaluate(() => window.__piano.state().sp.click.always === true && window.__piano.cfg().song.metro === false), 'Rhythm below 60 bpm clicks even with the metronome off');
+ok(!/Turn the metronome on/.test(verdict), 'and the tip does not tell you to turn it on');
+await page.evaluate(() => { const P = window.__piano, sp = P.state().sp; sp.cleans = 3; sp.evens = 2; sp.evenRow = 1; P.setRange(sp.from, sp.to); });
+ok(await page.evaluate(() => { const sp = window.__piano.state().sp; return sp.runs === 0 && sp.cleans === 0 && sp.evens === 0 && sp.evenRow === 0; }), 'a new range starts runs, clean and even counters from zero together');
 // ---------- the sheet at the end of a block: +2 / +5 min
 await page.evaluate(() => (location.hash = '#/home'));
 await sleep(250);

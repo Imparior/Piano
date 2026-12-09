@@ -5,7 +5,10 @@
 //   ok     pressed within `ok` of a beat (default 15 %, never tighter than okMinMs = 80 ms) of its onset
 //   early  pressed before that window, late = after it, both still within `near` (default 30 % of a beat)
 //   miss   not pressed within `near` after its onset
-// A press that matches no pending note within `near` is an extra key.
+// A press that matches no pending note within `near` is an extra key, with two exceptions:
+//   - the right pitch pressed late for a note already marked miss (within one beat of its onset) turns that miss into 'late'
+//     (the note was played, just far off), not into miss + extra
+//   - with `loop` on, a key at the very end of the run that matches one of the first notes is the start of the next repeat: ignored
 // Hold is judged at release, only for notes of minBeats (1 beat) or longer: released before `hold` (default 60 %)
 // of the written length = short. Holding longer, up to the next note, is never a mistake.
 // Wait mode (Notes) does not use this module: it checks keys only.
@@ -18,6 +21,9 @@ export function createTiming({ notes, beatMs, t0, fromBeat = 0, ...o } = {}) {
   const st = notes.map((n) => ({ n, at: t0 + (n.t - fromBeat) * beatMs, press: null, rel: null, j: null, d: 0, short: false }));
   let extra = 0;
   const near = () => c.near * beatMs;
+  const firstBeat = notes.length ? Math.min(...notes.map((n) => n.t)) : 0;
+  const firstMs = new Set(notes.filter((n) => n.t < firstBeat + 1 - 1e-6).map((n) => n.m));
+  const endAt = () => t0 + (Math.max(...notes.map((n) => n.t + n.d), fromBeat) - fromBeat) * beatMs;
   const okWin = () => Math.max(c.okMinMs, c.ok * beatMs);
 
   return {
@@ -28,7 +34,13 @@ export function createTiming({ notes, beatMs, t0, fromBeat = 0, ...o } = {}) {
     press(m, t) {
       let best = null;
       for (const s of st) if (s.n.m === m && !s.j && (best === null || Math.abs(t - s.at) < Math.abs(t - best.at))) best = s;
-      if (!best || Math.abs(t - best.at) > near()) { extra++; return { type: 'extra' }; }
+      if (!best || Math.abs(t - best.at) > near()) {
+        let late = null;
+        for (const s of st) if (s.n.m === m && s.j === 'miss' && s.press === null && t - s.at > 0 && t - s.at <= beatMs && (late === null || s.at > late.at)) late = s;
+        if (late && !(best && Math.abs(t - best.at) <= Math.abs(t - late.at))) { late.press = t; late.d = Math.round(t - late.at); late.j = 'late'; return { type: 'note', s: late, veryLate: true }; }
+        if (c.loop && t > endAt() - near() && firstMs.has(m)) return { type: 'ignored' };
+        extra++; return { type: 'extra' };
+      }
       best.press = t; best.rel = null; best.d = Math.round(t - best.at);
       best.j = Math.abs(best.d) <= okWin() ? 'ok' : best.d < 0 ? 'early' : 'late';
       return { type: 'note', s: best };
