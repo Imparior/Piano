@@ -122,3 +122,36 @@ test('itemLabel', () => {
   assert.equal(itemLabel('chord:minor:A'), 'A minor');
   assert.equal(itemLabel('chord:major:C:2'), 'C major · 2nd inv.');
 });
+
+import { poolFor as _pool, makeTask as _make, itemLabel as _label, kindOf as _kind, SPANS as _SPANS } from '../js/engine/index.js';
+import { test as _t } from 'node:test';
+import _assert from 'node:assert/strict';
+
+_t('exact octave: pool starts at middle C and stays inside the span', () => {
+  const pool = _pool('note', { notes: { keys: 'White', octave: 'Exact', span: 'wide' } });
+  _assert.equal(pool[0], 'pitch:60');
+
+  const [lo, hi] = _SPANS.wide;
+  _assert.ok(pool.every((k) => { const m = +k.slice(6); return m >= lo && m <= hi && [0, 2, 4, 5, 7, 9, 11].includes(m % 12); }));
+  _assert.equal(new Set(pool).size, pool.length);
+});
+
+_t('exact octave: full span covers A0..C8 with all keys', () => {
+    const pool = _pool('note', { notes: { keys: 'All', octave: 'Exact', span: 'full' } });
+    _assert.equal(pool.length, 88);
+  });
+
+_t('exact octave: task needs the exact key, label has octave', () => {
+  const t = _make('pitch:60', { notes: { octave: 'Exact' } });
+  _assert.equal(t.title, 'C4');
+  _assert.deepEqual(t.steps[0].ids, [60]);
+  _assert.equal(t.steps[0].exact, true);
+  _assert.equal(_kind('pitch:60'), 'note');
+  _assert.equal(_label('pitch:95'), 'B6');
+  _assert.equal(_label('pitch:63', 'flat'), 'E♭4');
+  _assert.equal(_make('pitch:61').title, 'C♯4 / D♭4');
+});
+
+_t('any octave pool is unchanged', () => {
+  _assert.equal(_pool('note', { notes: { keys: 'White' } })[0], 'note:0');
+});

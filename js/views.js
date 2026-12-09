@@ -1,7 +1,7 @@
 // HTML for every screen. Pure string builders: take state in, return markup. No DOM access, no side effects.
 import * as E from './engine/index.js';
 
-export const APP_VERSION = '0.2.2';
+export const APP_VERSION = '0.3.0';
 export const KIND_LABEL = { note: 'Notes', interval: 'Intervals', chord: 'Chords', weak: 'Weak points' };
 const I = {
   home: '<path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>',
@@ -45,7 +45,7 @@ export function vHome(S, d, cfg) {
   const m = S.midi;
   const weak = E.weakest(d.items, 10);
   const last = cfg.lastKind;
-  const desc = { note: 'Notes · ' + cfg.notes.keys.toLowerCase() + ' keys', interval: 'Intervals · up to ' + cfg.intervals.max + ' semitones', chord: 'Chords · ' + ['major', 'minor'].filter((t) => cfg.chords[t]).join(' and '), weak: 'Weak points' }[last] || 'Notes';
+  const desc = { note: 'Notes · ' + cfg.notes.keys.toLowerCase() + ' keys' + (cfg.notes.octave === 'Exact' ? ' · exact octave' : ''), interval: 'Intervals · up to ' + cfg.intervals.max + ' semitones', chord: 'Chords · ' + ['major', 'minor'].filter((t) => cfg.chords[t]).join(' and '), weak: 'Weak points' }[last] || 'Notes';
   const recent = d.rounds.slice(-3).reverse();
   return topChip('Piano', m) + (midiOk(m) ? '' : `<div class="banner neg"><div class="g"><b>Piano not connected.</b> Connect it, or play on the on-screen keys.</div><button class="btn" data-go="connect">Connect</button></div>`) + `
   <div class="scroll"><div class="grid g21"><div class="grid">
@@ -108,7 +108,7 @@ export function vPractice(S, cfg) {
   const t = S.ptab;
   const tabs = [['notes', 'Notes'], ['intervals', 'Intervals'], ['chords', 'Chords']];
   const body = {
-    notes: row('Keys', '', seg('notes.keys', [['White', 'White'], ['Black', 'Black'], ['All', 'All']], cfg.notes.keys)) + row('Black key names', '', seg('blackNames', [['sharp', '♯'], ['flat', '♭'], ['both', 'Both']], cfg.blackNames)),
+    notes: row('Keys', '', seg('notes.keys', [['White', 'White'], ['Black', 'Black'], ['All', 'All']], cfg.notes.keys)) + row('Octave', cfg.notes.octave === 'Exact' ? 'Find the key in the right octave, e.g. C4 or B6' : 'Any octave counts', seg('notes.octave', [['Any', 'Any'], ['Exact', 'Exact']], cfg.notes.octave)) + (cfg.notes.octave === 'Exact' ? row('Range', 'Middle C is C4', seg('notes.span', [['near', 'C3–B5'], ['wide', 'C2–B6'], ['full', 'All 88']], cfg.notes.span)) : '') + row('Black key names', '', seg('blackNames', [['sharp', '♯'], ['flat', '♭'], ['both', 'Both']], cfg.blackNames)),
     intervals: row('Up to', 'Semitones', seg('intervals.max', [[3, '3'], [5, '5'], [7, '7'], [12, '12']], cfg.intervals.max)) + row('Direction', '', seg('intervals.dir', [['Up', 'Up'], ['Down', 'Down'], ['Both', 'Both']], cfg.intervals.dir)),
     chords: row('Major', '0 4 7', sw('chords.major', cfg.chords.major)) + row('Minor', '0 3 7', sw('chords.minor', cfg.chords.minor)) + row('Roots', 'C F G D A E♭ B♭ E', '<span class="chip acc">8 roots</span>'),
   }[t];

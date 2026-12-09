@@ -13,7 +13,7 @@ const appEl = $('app');
 const SKEY = 'piano.settings';
 const read = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (_) { return d; } };
 const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) { /* private mode or full: keep running */ } };
-const DEFAULTS = { theme: 'graphite', autoNext: true, round: 20, window: 250, blackNames: 'both', lastKind: 'note', notes: { keys: 'White' }, intervals: { max: 7, dir: 'Up' }, chords: { major: true, minor: true }, midiIn: null, midiOut: null, song: { hands: 'R', hide: false, metro: false, rhythm: true, tempo: {}, solid: 3 } };
+const DEFAULTS = { theme: 'graphite', autoNext: true, round: 20, window: 250, blackNames: 'both', lastKind: 'note', notes: { keys: 'White', octave: 'Any', span: 'wide' }, intervals: { max: 7, dir: 'Up' }, chords: { major: true, minor: true }, midiIn: null, midiOut: null, song: { hands: 'R', hide: false, metro: false, rhythm: true, tempo: {}, solid: 3 } };
 const mergeDeep = (a, b) => { const o = { ...a }; for (const k in b) o[k] = a[k] && typeof a[k] === 'object' && b[k] && typeof b[k] === 'object' ? mergeDeep(a[k], b[k]) : b[k]; return o; };
 const cfg = mergeDeep(DEFAULTS, read(SKEY, {}));
 let data = E.emptyData();
@@ -177,7 +177,7 @@ function show(name) {
   if (sc2 && keep) sc2.scrollTop = keep;
   paintSheet();
   if (name === 'song') mountSong();
-  if (name === 'train') { mountKb(); if (!S.round.task) nextTask(); else paintTrain(); }
+  if (name === 'train') { mountKb(); if (!S.round.task) nextTask(); else { fitKb(S.round.task); paintTrain(); } }
   if (name === 'play') { mountKb(); paintPlay(); }
 }
 function go(name) {
@@ -190,13 +190,13 @@ function paintSheet() {
   $('sheet').innerHTML = S.sheet === 'songimp' && S.imp ? `<div class="sheetbg" data-act="sheet" data-v="" data-bg><div class="sheet">${SV.vImportSheet(S)}</div></div>` : V.vSheet(S, data);
 }
 
-function mountKb(range) {
+function mountKb(range, plain) {
   const host = $('kbw');
   const [lo, hi] = range || rangeForWidth(host.clientWidth || 360);
   // song keyboard: keep it about 150 px tall whatever the range
   const whites = [...Array(hi - lo + 1)].filter((_, i) => [0, 2, 4, 5, 7, 9, 11].includes((lo + i) % 12)).length;
   const px = Math.max(110, Math.min(170, window.innerHeight * 0.26));
-  kb = buildKeyboard(host, lo, hi, range ? Math.round((px * whites * 24) / (host.clientWidth || 600)) : 130);
+  kb = buildKeyboard(host, lo, hi, range && !plain ? Math.round((px * whites * 24) / (host.clientWidth || 600)) : 130);
   kbInput = attachPointers(host, () => kb && kb.svg, (m, on) => note(m, on, 'screen'));
 }
 let rz = 0;
@@ -206,7 +206,7 @@ window.addEventListener('resize', () => {
     if (S.screen === 'song') { if (!kbInput || !kbInput.busy()) mountSong(true); return; }
     if (!kb || kbInput.busy()) return;
     const [lo, hi] = rangeForWidth($('kbw').clientWidth);
-    if (lo !== kb.lo || hi !== kb.hi) { mountKb(); S.screen === 'train' ? paintTrain() : paintPlay(); }
+    if (lo !== kb.lo || hi !== kb.hi) { mountKb(); if (S.screen === 'train' && S.round && S.round.task) fitKb(S.round.task); S.screen === 'train' ? paintTrain() : paintPlay(); }
   }, 150);
 });
 
@@ -248,7 +248,17 @@ function nextTask() {
   R.m.startTask(R.task, [...held.keys()]);
   R.hint = 0; R.errs = 0; R.wrong = []; R.fb = ''; R.fbc = ''; R.done = false;
   R.t0 = performance.now();
+  fitKb(R.task);
   paintTrain();
+}
+
+// Exact-octave tasks: slide the on-screen keyboard by whole octaves so the target key is on it.
+function fitKb(task) {
+  if (!kb || S.screen !== 'train' || (kbInput && kbInput.busy())) return;
+  const t = task.steps[0].exact ? Math.min(...task.steps[0].disp) : null;
+  let [lo, hi] = rangeForWidth($('kbw').clientWidth || 360);
+  if (t !== null) { while (t < lo && lo > 21) { lo -= 12; hi -= 12; } while (t > hi && hi < 108) { lo += 12; hi += 12; } }
+  if (lo !== kb.lo || hi !== kb.hi) mountKb([lo, hi], true);
 }
 
 function trainKey(m, on, t, vel) {
