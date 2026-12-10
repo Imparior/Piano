@@ -13,6 +13,7 @@
 //   session.js  practice sessions: active time, device, MIDI delay, days in a row
 //   plan.js     learning path (six stages) and the plan of today's session
 //   read.js     Read notes: staff reading with letter buttons, no piano (stages, tasks, answer check)
+//   feel.js     By feel: notes on a beat without looking, steps by octave and hand, tempo per step
 // Tests: `npm test` (node --test).
 
 export * from './theory.js';
@@ -30,3 +31,4 @@ export * from './session.js';
 export * from './plan.js';
 export * from './lessons.js';
 export * from './read.js';
+export * from './feel.js';

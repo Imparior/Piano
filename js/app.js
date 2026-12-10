@@ -15,7 +15,7 @@ const appEl = $('app');
 const SKEY = 'piano.settings';
 const read = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (_) { return d; } };
 const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) { /* private mode or full: keep running */ } };
-const DEFAULTS = { theme: 'graphite', lesLen: 20, autoNext: true, round: 20, window: 250, blackNames: 'both', lastKind: 'note', read: { clef: 'Auto', len: 20, input: 'Buttons' }, notes: { keys: 'White', octave: 'Any', span: 'wide', prompt: 'Letter', hands: 'One' }, intervals: { max: 7, dir: 'Up', prompt: 'Name' }, chords: { major: true, minor: true, dom7: true, mode: 'Single' }, sesDone: 0, midiIn: null, midiOut: null, song: { hands: 'R', hide: false, metro: false, mode: 'notes', tempo: {}, solid: 3 } };
+const DEFAULTS = { theme: 'graphite', lesLen: 20, autoNext: true, round: 20, window: 250, blackNames: 'both', lastKind: 'note', read: { clef: 'Auto', len: 20, input: 'Buttons' }, notes: { keys: 'White', octave: 'Any', span: 'wide', prompt: 'Letter', hands: 'One', mode: 'classic' }, feel: { keys: 'White' }, intervals: { max: 7, dir: 'Up', prompt: 'Name' }, chords: { major: true, minor: true, dom7: true, mode: 'Single' }, sesDone: 0, midiIn: null, midiOut: null, song: { hands: 'R', hide: false, metro: false, mode: 'notes', tempo: {}, solid: 3 } };
 const mergeDeep = (a, b) => { const o = { ...a }; for (const k in b) o[k] = a[k] && typeof a[k] === 'object' && b[k] && typeof b[k] === 'object' ? mergeDeep(a[k], b[k]) : b[k]; return o; };
 const cfg = mergeDeep(DEFAULTS, read(SKEY, {}));
 let data = E.emptyData();
@@ -98,6 +98,7 @@ function note(m, on, src = 'screen', vel = 64, t = performance.now()) {
   if (S.screen === 'train') trainKey(m, on, t, vel);
   else if (S.screen === 'play') paintPlay();
   else if (S.screen === 'song') songKey(m, on, t, vel);
+  else if (S.screen === 'feel') feelKey(m, on, t);
 }
 
 document.addEventListener('keydown', (e) => { // Read notes: the keys C D E F G A B answer too (desktop)
@@ -119,7 +120,7 @@ document.addEventListener('keyup', (e) => {
 });
 const releaseVirtual = () => { qDown.forEach((m) => note(m, false, 'keyboard')); qDown.clear(); if (kbInput) kbInput.releaseAll(); };
 window.addEventListener('blur', releaseVirtual);
-document.addEventListener('visibilitychange', () => { if (document.hidden) { releaseVirtual(); if (S.screen === 'song' && S.sp && running(S.sp)) { startRun(); paintSong(); } flushSession(); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { releaseVirtual(); if (S.screen === 'feel') feelPause(); if (S.screen === 'song' && S.sp && running(S.sp)) { startRun(); paintSong(); } flushSession(); } });
 window.addEventListener('pagehide', () => { if (S.screen === 'song') abandon(); flushSession(); });
 const flushSession = () => { if (sessDirty) saveData(); };
 
@@ -181,7 +182,9 @@ const BODY = {
   read: () => V.vRead(S, cfg),
   readdone: () => V.vReadDone(S, cfg, data),
   summary: () => V.vSummary(S, cfg),
-  practice: () => V.vPractice(S, cfg),
+  practice: () => V.vPractice(S, cfg, data),
+  feel: () => V.vFeel(S),
+  feeldone: () => V.vFeelDone(S, cfg.blackNames),
   play: () => V.vPlay(S),
   progress: () => V.vProgress(S, data, cfg),
   settings: () => V.vSettings(S, cfg),
@@ -199,6 +202,7 @@ function unmount() {
   stopListen();
   metro(false);
   if (S.sp) clearTimeout(S.sp.tm);
+  if (S.screen === 'feel') feelPause();
   kb = null; kbInput = null;
 }
 
@@ -207,6 +211,7 @@ function show(name) {
   if (name === 'song' && !S.sp) name = 'songs';
   if (name === 'lesdone' && !S.lesDone) name = 'home';
   if ((name === 'read' && (!S.read || S.read.finished)) || (name === 'readdone' && !(S.read && S.read.finished))) name = 'home';
+  if ((name === 'feel' && (!S.feel || S.feel.finished)) || (name === 'feeldone' && !S.feelSum)) name = 'practice';
   if ((name === 'train' && (!S.round || S.round.finished)) || (name === 'summary' && !(S.round && S.round.finished))) name = 'home';
   const sc = appEl.querySelector('.scroll');
   const keep = sc && S.screen === name ? sc.scrollTop : 0;
@@ -223,6 +228,7 @@ function show(name) {
   if (name === 'read') { if (!S.read.task) readNext(); else paintRead(); }
   if (name === 'train') { mountKb(); if (!S.round.task) nextTask(); else { fitKb(S.round.task); paintTrain(); } }
   if (name === 'play') { mountKb(); paintPlay(); }
+  if (name === 'feel') { if (S.feel.started) feelPaint(); else feelCount(); }
 }
 function go(name) {
   S.sheet = null;
@@ -666,6 +672,141 @@ function paintRead() {
   $('rMed').textContent = 'Median ' + (med ? V.fmt(med) : '—');
   $('sAcc2').textContent = acc;
   $('alog').innerHTML = V.answersLog(R.results);
+}
+
+/* ---------- By feel: notes on a beat, without looking (0.12.0) ---------- */
+// One note per beat. A right key before the ring closes is clean; the next note still waits for the next beat.
+// Too late or a wrong key: the name turns red and a small keyboard shows the key for two beats; the note returns two later.
+let feelRaf = 0, feelTm = 0;
+const feelBeat = () => 60000 / S.feel.bpm;
+const FEEL_GRACE = 90; // ms: a brushed neighbour key is forgiven when the right key follows this fast
+const FEEL_EXTRA = 10; // missed notes that come back: at most this many on top of the round
+function feelStop() { cancelAnimationFrame(feelRaf); clearTimeout(feelTm); if (S.feel) clearTimeout(S.feel.graceTm); }
+function feelStart(step) {
+  feelStop();
+  const keys = cfg.feel.keys === 'All' ? 'All' : 'White', lad = E.feelLadder(data.feel, keys);
+  step = Math.max(0, Math.min(step || 0, lad.open - 1));
+  S.feelSel = step;
+  const q = E.feelRound(step, keys);
+  S.feel = { step, keys, bpm: E.feelStep(lad, step).bpm, q, i: 0, total: q.length, res: [], st: 'count', count: 3, paused: false, started: false, finished: false, cur: null, frac: 0, ms: 0, wrong: null, grace: null, graceTm: 0 };
+  if (S.screen === 'feel') show('feel'); else go('feel');
+}
+function feelCount() {
+  const D = S.feel;
+  D.started = true; D.st = 'count';
+  feelPaint(true);
+  const tick = () => { if (D.paused || S.feel !== D || S.screen !== 'feel') return; if (D.count <= 1) return feelNext(); D.count--; feelPaint(true); feelTm = setTimeout(tick, feelBeat()); };
+  feelTm = setTimeout(tick, feelBeat());
+}
+function feelNext() {
+  const D = S.feel;
+  feelStop();
+  if (D.i >= D.q.length) return feelDone(true);
+  D.cur = D.q[D.i++]; D.st = 'wait'; D.t0 = performance.now(); D.frac = 0; D.ms = 0; D.wrong = null; D.grace = null;
+  feelPaint(true);
+  feelLoop();
+}
+function feelLoop() {
+  const D = S.feel;
+  const f = () => {
+    if (D.paused || S.feel !== D || S.screen !== 'feel') return;
+    const t = performance.now() - D.t0, b = feelBeat();
+    D.frac = Math.min(1, t / b);
+    const p = $('prg');
+    if (p) { p.setAttribute('stroke-dashoffset', V.FEEL_C * (1 - D.frac)); if (D.st === 'wait') p.setAttribute('class', 'pr' + (D.frac > 0.75 ? ' warn' : '')); }
+    if (t >= b) { if (D.st === 'wait' && !D.grace) return feelMiss(null); if (D.st === 'ok') return feelNext(); }
+    feelRaf = requestAnimationFrame(f);
+  };
+  feelRaf = requestAnimationFrame(f);
+}
+function feelKey(m, on, t) {
+  const D = S.feel;
+  if (!on || !D || D.paused || D.finished || D.st !== 'wait' || t < D.t0) return;
+  const ms = t - D.t0;
+  if (m === D.cur.m) {
+    clearTimeout(D.graceTm); D.grace = null;
+    D.ms = ms; D.st = 'ok';
+    feelRecord({ ok: true, ms });
+    feelPaint();
+    return;
+  }
+  if (D.grace) return;
+  D.grace = { m, ms };
+  D.graceTm = setTimeout(() => { if (S.feel === D && D.st === 'wait' && D.grace) feelMiss(D.grace.m, D.grace.ms); }, FEEL_GRACE);
+}
+function feelMiss(wrong, ms) {
+  const D = S.feel;
+  feelStop();
+  const late = wrong == null;
+  D.grace = null;
+  D.st = late ? 'late' : 'bad'; D.wrong = late ? null : wrong; D.ms = late ? feelBeat() : ms; D.frac = Math.min(1, D.ms / feelBeat());
+  feelRecord({ ok: false, late, ms: D.ms, wrong: late ? null : wrong });
+  if (D.q.length < E.FEEL.ROUND + FEEL_EXTRA) D.q.splice(Math.min(D.i + 2, D.q.length), 0, { ...D.cur, again: true });
+  D.total = D.q.length;
+  feelPaint();
+  feelTm = setTimeout(() => { if (S.feel === D && !D.paused) feelNext(); }, feelBeat() * 2);
+}
+function feelRecord(res) {
+  const D = S.feel, x = D.cur;
+  D.res.push({ m: x.m, ok: res.ok, ms: res.ms, late: !!res.late, again: !!x.again });
+  E.logAttempt(data, E.feelAttempt({ m: x.m, res, step: D.step, bpm: D.bpm, again: x.again, now: Date.now() }));
+  touch('task'); // saved at the end of the round (or on pause / close), so the ring never waits for storage
+}
+function feelPaint(pulse) {
+  const D = S.feel, el = $('feel');
+  if (!el || S.screen !== 'feel' || !D) return;
+  el.innerHTML = V.feelCard(D, cfg.blackNames);
+  if (pulse) { const r = $('ring'); if (r) { r.classList.remove('beat'); void r.offsetWidth; r.classList.add('beat'); } }
+  const done = D.res.length, clean = D.res.filter((r) => r.ok).length, fast = D.res.filter((r) => r.ok && r.ms < E.FEEL.UNDER).length;
+  const med = E.median(D.res.filter((r) => r.ok).map((r) => r.ms));
+  $('pbar').style.width = Math.round((done / D.total) * 100) + '%';
+  $('pcount').textContent = Math.min(done + 1, D.total) + '/' + D.total;
+  $('sAcc').textContent = done ? clean + '/' + done + ' clean' : '';
+  $('sMed').textContent = med ? 'median ' + V.fmt(med) : '';
+  $('sAcc2').textContent = done ? clean + '/' + done : '—';
+  $('sFast').textContent = done ? fast + '/' + done : '—';
+  if (done) $('alog').innerHTML = V.feelLog(D.res, cfg.blackNames);
+  const pb = $('pauseBtn');
+  if (pb) pb.disabled = !!D.paused;
+}
+function feelPause() {
+  const D = S.feel;
+  if (!D || D.finished || D.paused || !D.started) return;
+  feelStop();
+  if (D.grace) { const g = D.grace; feelMiss(g.m, g.ms); feelStop(); }
+  D.paused = true;
+  flushSession();
+  feelPaint();
+}
+function feelResume() {
+  const D = S.feel;
+  if (!D || !D.paused) return;
+  D.paused = false;
+  if (D.st === 'count') { D.count = 3; return feelCount(); }
+  if (D.st === 'wait' || D.st === 'ok') { D.t0 = performance.now() - (D.frac || 0) * feelBeat(); feelPaint(); feelLoop(); return; }
+  feelPaint();
+  feelTm = setTimeout(() => { if (S.feel === D && !D.paused) feelNext(); }, feelBeat());
+}
+function feelClose() {
+  const D = S.feel;
+  feelStop();
+  if (D) D.finished = true;
+  if (sessDirty || (D && D.res.length)) saveData();
+  go('practice');
+}
+// complete = false: ended from the pause sheet; stored, but never a clean round
+function feelDone(complete) {
+  const D = S.feel;
+  feelStop();
+  D.finished = true;
+  const r = E.feelFinish(data, D.keys, D.step, D.bpm, D.res, complete);
+  const ok = D.res.filter((x) => x.ok).length;
+  data.rounds.push({ t: Date.now(), kind: 'feel', n: D.res.length, ok, med: r.med, bpm: D.bpm, step: D.step });
+  data.rounds = data.rounds.slice(-300);
+  saveData();
+  if (r.unlock != null) S.feelSel = r.unlock;
+  S.feelSum = { ...r, step: D.step, keys: D.keys, open: E.feelLadder(data.feel, D.keys).open, n: D.res.length, ok, miss: D.res.filter((x) => !x.ok || x.ms > E.FEEL.FAST).slice(0, 6) };
+  go('feeldone');
 }
 
 /* ---------- today: the lesson, block by block ---------- */
@@ -1384,6 +1525,13 @@ document.addEventListener('click', async (e) => {
       break;
     }
     case 'ptab': S.ptab = v; show('practice'); break;
+    case 'feel-step': { const lad = E.feelLadder(data.feel, cfg.feel.keys); if (+v >= lad.open) toast('Opens after a clean round at ' + E.FEEL.GOAL + ' bpm on step ' + lad.open); else { S.feelSel = +v; show('practice'); } break; }
+    case 'feel-start': feelStart(+v); break;
+    case 'feel-pause': feelPause(); break;
+    case 'feel-resume': feelResume(); break;
+    case 'feel-end': if (S.feel.res.length) feelDone(false); else feelClose(); break;
+    case 'feel-close': feelClose(); break;
+    case 'feel-back': go('practice'); break;
     case 'start': startRound(t.dataset.kind); break;
     case 'read-ans': readAnswer(v); break;
     case 'read-skip': readSkip(); break;
@@ -1586,7 +1734,7 @@ window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); inst
 window.addEventListener('appinstalled', () => { installEv = null; toast('Installed'); if (S.screen === 'settings') show('settings'); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && swReg) swReg.update().catch(() => {}); });
 
-window.__piano = { state: () => S, note, held, prog: () => prog, data: () => data, cfg: () => cfg, E, startRound, nextTask, show, go, openSong, readStart, readNext, readAnswer, paintRead, sesStart, sesGo, sesBlockDone, skip, listenTask, paintTrain, paintSong, fitKb, setRange, rhythmStart, allSongs, kb: () => kb }; // handles for the e2e checks
+window.__piano = { feelStart, feelNext, state: () => S, note, held, prog: () => prog, data: () => data, cfg: () => cfg, E, startRound, nextTask, show, go, openSong, readStart, readNext, readAnswer, paintRead, sesStart, sesGo, sesBlockDone, skip, listenTask, paintTrain, paintSong, fitKb, setRange, rhythmStart, allSongs, kb: () => kb }; // handles for the e2e checks
 show(location.hash.replace('#/', '') || 'home');
 midi.autoConnect();
 initSW().then(() => checkUpdate(false));

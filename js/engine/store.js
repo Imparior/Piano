@@ -1,8 +1,11 @@
 // Progress data: schema, localStorage, backup (JSON text) and merge. Pure except load/save, which take a Storage.
-// data = { v: 1, items: { [itemKey]: stat }, rounds: [{ t, kind, n, ok, med }], log: [attempt], sessions: [session] }
+// data = { v: 1, items: { [itemKey]: stat }, rounds: [{ t, kind, n, ok, med }], log: [attempt], sessions: [session], feel }
+//   feel: By feel steps and tempo per Keys setting, see feel.js (absent until the first By feel round).
 //   session: see session.js (practice sessions with active time, device and MIDI delay; newest MAX_SESSIONS kept).
 //   stat: see adaptive.js; attempt: see stats.js (raw log of every answer, newest MAX_LOG kept).
 // Each browser (MIDI browser on iPad, Chrome on Fold) keeps its own copy; backup + merge moves progress across.
+
+import { cleanFeel, mergeFeel } from './feel.js';
 
 export const SCHEMA = 1;
 export const STORAGE_KEY = 'piano.data.v1';
@@ -41,6 +44,8 @@ function clean(o) {
   for (const s of o.sessions || []) if (s && Number.isFinite(s.a) && Number.isFinite(s.b) && s.b >= s.a) data.sessions.push(s);
   if (o.est) data.est = 1; // old activity was already turned into estimated sessions (session.js backfillSessions)
   for (const l of o.lessons || []) if (l && Number.isFinite(l.t) && Number.isFinite(l.n) && Array.isArray(l.blocks)) data.lessons.push(l);
+  const feel = cleanFeel(o.feel);
+  if (feel) data.feel = feel;
   return data;
 }
 
@@ -78,6 +83,8 @@ export function mergeData(local, incoming) {
   for (const l of inc.lessons) if (!les.has(l.t)) data.lessons.push(l);
   data.lessons.sort((a, b) => a.t - b.t);
   data.lessons = data.lessons.slice(-MAX_LESSONS);
+  const feel = mergeFeel(local.feel, inc.feel);
+  if (feel) data.feel = feel;
   return { data, added, updated, kept };
 }
 

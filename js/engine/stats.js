@@ -62,7 +62,7 @@ const FIELDS = {
     'streak, avg = smoothed answer time, last = last practice, box, conf = {wrong id: count} what was pressed instead ' +
     '(decays with clean answers). Derived: label, mastery 0 new/1 weak/2 learning/3 solid, weight = current pick weight, accuracy.',
   rounds: 'Finished rounds: t, kind, n tasks, ok first-try, med = median answer time.',
-  log: 'Every answered task, oldest first (newest ' + MAX_LOG + ' kept): t, kind, key, mode (practice/weak/mix/again/session/read; read = answered with the letter buttons on the phone, no piano: keys is empty and wrong holds the nearest key of the wrong letter), ' +
+  log: 'Every answered task, oldest first (newest ' + MAX_LOG + ' kept): t, kind, key, mode (practice/weak/mix/again/session/read/feel; feel = By feel, notes on a beat: bpm, step (0-based), late = 1 when the beat ran out, ms = beat length then; read = answered with the letter buttons on the phone, no piano: keys is empty and wrong holds the nearest key of the wrong letter), ' +
     'exp = expected ids per step (pitch classes, or midi when exact = 1), ms answer time, errs, hints, skip, ' +
     'listens = taps on Listen (each use also counts as one hint), again = 1 when the task came back after a mistake, ' +
     't1 = ms to the first right key, gaps (chords) = ms between the right keys of the answer in press order, ' +
