@@ -36,6 +36,7 @@ const saveProg = () => { if (!E.saveProgress(localStorage, prog)) toast('Storage
 const th = () => ({ solidStreak: cfg.song.solid });
 let sessDirty = false; // keys were played since data was last saved
 const saveData = () => { sessDirty = false; try { if (E.saveData(localStorage, data) === false) toast('Storage is full: progress was not saved'); } catch (_) { /* ignore */ } };
+try { if (!data.est) { E.backfillSessions(data, prog.log || []); saveData(); } } catch (_) { /* never block the app */ } // once: time before 0.5.0 from saved answers
 const setPath = (o, path, v) => { const p = path.split('.'); const last = p.pop(); p.forEach((k) => (o = o[k])); o[last] = v; };
 const getPath = (o, path) => path.split('.').reduce((a, k) => a[k], o);
 
@@ -72,11 +73,14 @@ let sessTm = 0;
 const osName = () => { const u = navigator.userAgent; return /Android/.test(u) ? 'android' : /iPad|iPhone|iPod/.test(u) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ? 'ios' : /Windows/.test(u) ? 'windows' : /Mac/.test(u) ? 'mac' : 'other'; };
 function touch(kind) {
   E.touchSession(data, Date.now(), kind, { dev: { w: window.innerWidth, h: window.innerHeight, land: window.innerWidth > window.innerHeight, os: osName(), app: matchMedia('(display-mode: standalone)').matches || navigator.standalone === true }, in: S.midi && V.midiOk(S.midi) ? V.midiName(S.midi) : '' });
-  if (kind !== 'key') return;
+  if (kind !== 'key' && kind !== 'tap') return;
   sessDirty = true;
   clearTimeout(sessTm);
   sessTm = setTimeout(saveData, 20000); // free play and songs do not save data.* by themselves
 }
+
+// Any tap or click counts as presence in every mode (reading a hint, picking a lesson block, free play); the 2 min pause rule still applies.
+document.addEventListener('pointerdown', () => touch('tap'), true);
 
 /* ---------- input hub ---------- */
 function note(m, on, src = 'screen', vel = 64, t = performance.now()) {

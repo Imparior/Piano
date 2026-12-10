@@ -43,6 +43,42 @@ export function sessionLag(s, lag) {
   l.max = Math.max(l.max, Math.round(lag));
 }
 
+// Old activity -> estimated sessions. Before 0.5.0 nothing measured time, but every answer, round, lesson and song run was
+// saved with its end time and how long it took. Each becomes a span [start, end] (an answer's start is its time to answer, a
+// run's start is its length, each at most a few minutes); spans closer than SESSION_GAP form one session, whose active time
+// is end - start (the same rule as live: pauses under 2 minutes count). Anything near a real session is left to it.
+//   data = { sessions, log, rounds, lessons }, runs = prog.log (song runs). Returns sessions { ..., est: 1 }, oldest first.
+const MAX_ANSWER_SPAN = SESSION_GAP, MAX_RUN_SPAN = 10 * 60000;
+export function estimateSessions(data, runs = []) {
+  const spans = [];
+  for (const a of data.log || []) if (Number.isFinite(a.t)) spans.push({ s: a.t - Math.min(Math.max(a.ms || 0, 0), MAX_ANSWER_SPAN), e: a.t, task: 1 });
+  for (const r of runs) if (Number.isFinite(r.t)) spans.push({ s: r.t - Math.min(Math.max(r.ms || 0, 0), MAX_RUN_SPAN), e: r.t, run: r.ab ? 0 : 1 });
+  for (const r of data.rounds || []) if (Number.isFinite(r.t)) spans.push({ s: r.t, e: r.t });
+  for (const l of data.lessons || []) if (Number.isFinite(l.t)) spans.push({ s: l.t, e: l.t });
+  const real = (data.sessions || []).filter((x) => !x.est);
+  const free = spans.filter((x) => !real.some((r) => x.s <= r.b + SESSION_GAP && x.e >= r.a - SESSION_GAP)).sort((x, y) => x.s - y.s);
+  const out = [];
+  let cur = null;
+  for (const x of free) {
+    if (cur && x.s - cur.b <= SESSION_GAP) { cur.b = Math.max(cur.b, x.e); }
+    else { cur = { a: x.s, b: x.e, ms: 0, keys: 0, tasks: 0, runs: 0, dev: null, in: '', lag: { n: 0, sum: 0, max: 0 }, est: 1 }; out.push(cur); }
+    cur.tasks += x.task || 0; cur.runs += x.run || 0;
+  }
+  for (const o of out) o.ms = Math.round(o.b - o.a);
+  return out;
+}
+
+// Once per device: add the estimated sessions. Returns how many were added (0 if already done). Sets data.est.
+export function backfillSessions(data, runs = []) {
+  if (data.est) return 0;
+  const add = estimateSessions(data, runs);
+  data.est = 1;
+  if (add.length) {
+    data.sessions = [...(data.sessions || []), ...add].sort((x, y) => x.a - y.a).slice(-MAX_SESSIONS);
+  }
+  return add.length;
+}
+
 // Local calendar day number of a timestamp. tzMin = Date#getTimezoneOffset() (minutes, UTC - local), or a function
 // t => offset, so a day that began before a clock change (summer time) still lands on the right date.
 export const dayOf = (t, tzMin = 0) => Math.floor((t - (typeof tzMin === 'function' ? tzMin(t) : tzMin) * 60000) / DAY);
@@ -73,24 +109,27 @@ export function dayStreak(times, now, tzMin = 0) {
 // Practice report for the Progress screen, from data.sessions (active time), data.rounds (answers) and data.lessons.
 // A session belongs to the day it started. Time is active time only: pauses over SESSION_GAP are not counted.
 //   { totalMs, sessions, since: 'YYYY-MM-DD' | null, activeDays, streak, today, weekMs, days }
-//   days (newest first, only days with practice): { day, ms, sessions, keys, tasks, runs, n, ok, lessons }
+//   days (newest first, only days with practice): { day, ms, sessions, keys, tasks, runs, n, ok, lessons, estMs }
+//   estMs = part of ms estimated from old saved answers (sessions with est: 1); estimatedMs = the same over all days.
 //   n / ok = answers and first-try answers in finished rounds that day (null when no round was finished).
 export function practiceReport(data, now = 0, tzMin = 0) {
-  const base = dayStats(data.sessions || [], tzMin);
-  const by = new Map(base.map((d) => [d.day, { ...d, n: 0, ok: 0, lessons: 0 }]));
+  const ss = (data.sessions || []).filter((s) => s.ms > 0 || s.keys || s.tasks || s.runs); // one lone tap is not practice
+  const base = dayStats(ss, tzMin);
+  const by = new Map(base.map((d) => [d.day, { ...d, n: 0, ok: 0, lessons: 0, estMs: 0 }]));
+  for (const x of ss) if (x.est) by.get(dayLabel(dayOf(x.a, tzMin))).estMs += x.ms || 0;
   const get = (t) => {
     const day = dayLabel(dayOf(t, tzMin));
-    if (!by.has(day)) by.set(day, { day, ms: 0, sessions: 0, keys: 0, tasks: 0, runs: 0, n: 0, ok: 0, lessons: 0 });
+    if (!by.has(day)) by.set(day, { day, ms: 0, sessions: 0, keys: 0, tasks: 0, runs: 0, n: 0, ok: 0, lessons: 0, estMs: 0 });
     return by.get(day);
   };
   for (const r of data.rounds || []) { const o = get(r.t); o.n += r.n || 0; o.ok += r.ok || 0; }
   for (const l of data.lessons || []) get(l.t).lessons++;
   const days = [...by.values()].sort((a, b) => (a.day < b.day ? 1 : -1)).map((d) => ({ ...d, n: d.n || null, ok: d.n ? d.ok : null }));
-  const ss = data.sessions || [];
   const totalMs = ss.reduce((a, s) => a + (s.ms || 0), 0);
   const times = [...ss.map((s) => s.a), ...(data.rounds || []).map((r) => r.t), ...(data.lessons || []).map((l) => l.t)];
   const st = dayStreak(times, now, tzMin);
   const wk = dayOf(now, tzMin) - 6; // today and the 6 days before
   const weekMs = ss.reduce((a, s) => a + (dayOf(s.a, tzMin) >= wk ? s.ms || 0 : 0), 0);
-  return { totalMs, sessions: ss.length, since: days.length ? days[days.length - 1].day : null, activeDays: days.length, streak: st.streak, today: st.today, weekMs, days };
+  const estimatedMs = ss.reduce((a, s) => a + (s.est ? s.ms || 0 : 0), 0);
+  return { totalMs, estimatedMs, sessions: ss.length, since: days.length ? days[days.length - 1].day : null, activeDays: days.length, streak: st.streak, today: st.today, weekMs, days };
 }

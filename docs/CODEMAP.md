@@ -14,6 +14,7 @@
 | Path (six stages); `planSession` is the 0.5.0 session plan, kept, not used by the UI | `js/engine/plan.js`, `js/app.js` (section "today"), `js/views.js` (vHome, vPath, sesStrip) | `test/stats.test.js`, `e2e/learn.mjs` |
 | Practice sessions: active time, days, device, MIDI delay; abandoned song runs; chord tone gaps | `js/engine/session.js`, `js/engine/stats.js`, `js/engine/songprogress.js` (logAbandoned), `js/midi.js` (lag) | `test/stats.test.js`, `e2e/song.mjs` |
 | Progress practice time (0.9.0): total h min, last 7 days, days in a row, 14-day bars, row per day (time, tasks, accuracy, song runs, lessons); `practiceReport` also feeds the export `days` | `js/engine/session.js` (practiceReport, dayOf with a tz function), `js/views.js` (practiceBlock, dur, vProgress), `js/engine/stats.js` | `test/stats.test.js`, `e2e/progress.mjs` |
+| Practice time before 0.5.0 and in every mode (0.10.1): old answers, rounds, lessons and song runs become estimated sessions once (`est: 1`, `data.est`), any tap counts as presence | `js/engine/session.js` (estimateSessions, backfillSessions), `js/engine/store.js` (merge keeps one copy), `js/app.js` (pointerdown touch, backfill at start) | `test/stats.test.js`, `e2e/progress.mjs` |
 | Adaptive practice (stats, weights, unlock, pick) | `js/engine/adaptive.js` | `test/adaptive.test.js` |
 | Progress storage, backup, merge | `js/engine/store.js` | `test/store.test.js` |
 | Web MIDI input/output, device select | `js/midi.js` | `e2e/round.mjs` (fake MIDI) |

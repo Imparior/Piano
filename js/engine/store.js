@@ -39,6 +39,7 @@ function clean(o) {
   for (const r of o.rounds || []) if (r && Number.isFinite(r.t)) data.rounds.push(r);
   for (const a of o.log || []) if (a && Number.isFinite(a.t) && KEY_RE.test(a.key)) data.log.push(a);
   for (const s of o.sessions || []) if (s && Number.isFinite(s.a) && Number.isFinite(s.b) && s.b >= s.a) data.sessions.push(s);
+  if (o.est) data.est = 1; // old activity was already turned into estimated sessions (session.js backfillSessions)
   for (const l of o.lessons || []) if (l && Number.isFinite(l.t) && Number.isFinite(l.n) && Array.isArray(l.blocks)) data.lessons.push(l);
   return data;
 }
@@ -63,8 +64,14 @@ export function mergeData(local, incoming) {
   for (const a of inc.log) if (!seen.has(a.t + a.key)) data.log.push(a);
   data.log.sort((a, b) => a.t - b.t);
   data.log = data.log.slice(-MAX_LOG);
+  if (local.est) data.est = 1;
+  // Estimated sessions (est: 1) cover the same time as real ones or as each other when two devices estimated the same days:
+  // an incoming estimate is dropped if it touches any session here, and an estimate that a real session now covers goes.
+  const GAP = 2 * 60000, touches = (x, y) => x.a <= y.b + GAP && x.b >= y.a - GAP;
   const sess = new Set(data.sessions.map((s) => s.a));
-  for (const s of inc.sessions) if (!sess.has(s.a)) data.sessions.push(s);
+  const before = [...data.sessions];
+  for (const s of inc.sessions) if (!sess.has(s.a) && !(s.est && before.some((o) => touches(s, o)))) data.sessions.push(s);
+  data.sessions = data.sessions.filter((s) => !s.est || !data.sessions.some((o) => !o.est && touches(s, o)));
   data.sessions.sort((a, b) => a.a - b.a);
   data.sessions = data.sessions.slice(-MAX_SESSIONS);
   const les = new Set(data.lessons.map((l) => l.t));

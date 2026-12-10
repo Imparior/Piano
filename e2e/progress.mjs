@@ -21,10 +21,21 @@ const fakeMidi = () => {
 };
 const browser = await chromium.launch();
 const mk = async (seed) => {
+  const legacy = seed === 'legacy';
   const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: +(process.env.DSF || 1), hasTouch: true, timezoneId: 'America/New_York' });
   await ctx.addInitScript(fakeMidi);
   await ctx.addInitScript(() => { if (!localStorage.getItem('piano.settings')) localStorage.setItem('piano.settings', JSON.stringify({ theme: 'graphite', round: 10 })); });
-  if (seed) await ctx.addInitScript(() => {
+  if (legacy) await ctx.addInitScript(() => { // data from before sessions were measured: answers, rounds and song runs only
+    if (localStorage.getItem('piano.data.v1')) return;
+    const MIN = 60000, now = Date.now(), t0 = new Date(now - 86400000); t0.setHours(20, 30, 0, 0);
+    const log = [], rounds = [], runs = [];
+    for (let i = 0; i < 300; i++) log.push({ t: t0.getTime() + i * 20000, kind: 'note', key: 'note:' + (i % 12), mode: 'practice', exp: [[0]], exact: 0, ms: 2500, errs: 0, hints: 0, listens: 0, again: 0, t1: 900, skip: 0, first: i % 5 ? 1 : 0, wrong: [], keys: [] });
+    rounds.push({ t: t0.getTime() + 20 * MIN, kind: 'note', n: 20, ok: 17, med: 2300 }, { t: t0.getTime() + 40 * MIN, kind: 'note', n: 20, ok: 18, med: 2100 });
+    for (let i = 0; i < 6; i++) runs.push({ t: t0.getTime() + 100 * MIN + i * 90000, song: 'shchedryk', range: '0-4', hands: 'R', mode: 'notes', tempo: 100, bpm: 120, ms: 60000, keys: [] });
+    localStorage.setItem('piano.data.v1', JSON.stringify({ v: 1, items: {}, rounds, log, sessions: [], lessons: [] }));
+    localStorage.setItem('piano.songs.v1', JSON.stringify({ v: 1, songs: {}, log: runs }));
+  });
+  if (seed === true) await ctx.addInitScript(() => {
     if (localStorage.getItem('piano.data.v1')) return;
     const MIN = 60000, DAY = 86400000, now = Date.now(), at = (d, h) => { const t = new Date(now - d * DAY); t.setHours(h, 0, 0, 0); return t.getTime(); };
     const sessions = [], rounds = [], lessons = [];
@@ -99,6 +110,36 @@ const shot = async (page, n) => { if (shots) await page.screenshot({ path: `${sh
   const ex = await page.evaluate(() => JSON.parse(__piano.E.fullStatsJSON(__piano.data(), { tzMin: (t) => new Date(t).getTimezoneOffset() })));
   ok(ex.days.length === exp.days.length && ex.days[0].day < ex.days[ex.days.length - 1].day && 'n' in ex.days[0] && 'lessons' in ex.days[0], 'export days: same list, oldest first, with n, ok, lessons');
   ok(errors.length === 0, 'no page errors (B) ' + errors.join('|'));
+  await ctx.close();
+}
+// C. old data with no sessions: yesterday's time is estimated from saved answers and song runs, once
+{
+  const { ctx, page, errors } = await mk('legacy');
+  await page.click('[data-go=progress]:visible');
+  const rows = await page.$$eval('.blk.flush', (a) => [...a.find((b) => b.textContent.includes('By day')).querySelectorAll('.row')].map((r) => [r.querySelector('.t').textContent.trim(), r.querySelector('.meta').textContent.trim(), r.querySelector('.dtime').textContent.trim()]));
+  const y = rows.find((r) => r[0].startsWith('Yesterday'));
+  ok(y && y[2].startsWith('~') && /\d+ h|\d+ min/.test(y[2]), 'yesterday has an estimated time: ' + JSON.stringify(y));
+  ok(y && /300 tasks/.test(y[1]) && /%/.test(y[1]) && /6 song runs/.test(y[1]) && !/Keys only/.test(y[1]), 'yesterday row shows tasks, accuracy and song runs: ' + (y && y[1]));
+  await shot(page, 'p3-legacy-estimate');
+  ok((await page.textContent('.ptime')).includes('estimate'), 'total says part of it is an estimate');
+  ok((await page.textContent('.scroll')).includes('~ = before time was measured'), 'the ~ is explained');
+  const st = await page.evaluate(() => { const d = __piano.data(); return { est: d.est, n: d.sessions.filter((s) => s.est).length, saved: JSON.parse(localStorage.getItem('piano.data.v1')).est }; });
+  ok(st.est === 1 && st.n >= 1 && st.saved === 1, 'estimated sessions are stored once: ' + JSON.stringify(st));
+  await page.reload(); await page.waitForTimeout(400);
+  const n2 = await page.evaluate(() => __piano.data().sessions.filter((s) => s.est).length);
+  ok(n2 === st.n, 'a reload does not add them again');
+  ok(errors.length === 0, 'no page errors (C) ' + errors.join('|'));
+  await ctx.close();
+}
+// D. taps count in any mode: moving through screens, no key and no answer
+{
+  const { ctx, page, errors } = await mk(false);
+  await page.click('[data-go=songs]:visible'); await page.waitForTimeout(1500);
+  await page.click('[data-go=practice]:visible'); await page.waitForTimeout(1500);
+  await page.click('[data-go=progress]:visible');
+  ok((await page.textContent('#ptTotal')).trim() === '<1 min', 'taps alone count as time');
+  ok((await page.textContent('.scroll')).includes('No exercises'), 'a day with taps only says so, not "Keys only"');
+  ok(errors.length === 0, 'no page errors (D) ' + errors.join('|'));
   await ctx.close();
 }
 await browser.close();
