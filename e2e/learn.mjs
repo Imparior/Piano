@@ -171,7 +171,7 @@ await sleep(200);
 ok((await page.$$eval('#tp span', (a) => a.map((x) => x.textContent).join(' '))) === 'C F C G7 C', 'progression: five chord chips C F C G7 C');
 await tap([60, 64, 67]);
 await sleep(60);
-ok((await page.textContent('#tt')) === 'F major' && (await page.$$eval('#tp .done', (a) => a.length)) === 1, 'progression moves to F major after C');
+ok((await page.textContent('#tt')) === 'F' && (await page.$$eval('#tp .done', (a) => a.length)) === 1, 'progression moves to F after C');
 await shot('10-progression');
 await page.click('.top .btn.sq');
 await go('practice');

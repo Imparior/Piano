@@ -89,6 +89,8 @@ textarea.code{height:110px;resize:none;color:var(--ink)}
 .kb .tgt{fill:var(--accfill)!important;stroke:var(--accfill)}
 .kb .root{fill:#fbefe2!important;stroke:var(--acc);stroke-width:3}
 .kb .grp{stroke:var(--acc);stroke-width:2.5}
+.kb .wk.band{fill:#f6e9da!important}
+.kb .bk.band{fill:#6b5a49!important}
 .kb .cnt{fill:#f6e9da!important;stroke:var(--acc);stroke-dasharray:4 3}
 .kb .bk.cnt{fill:var(--bk)!important}
 .kb .held{fill:var(--accfill)!important}

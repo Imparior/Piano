@@ -10,7 +10,7 @@ export const PATH = [
   { title: 'Keyboard', what: 'All white keys, black key groups, finger numbers', crit: 'Every white key found first try, under 2 s on average' },
   { title: 'One hand at a time', what: 'Five-finger position, note lengths, landmarks on the staff', crit: 'A song phrase with each hand: Notes and Rhythm clean 3 times in a row' },
   { title: 'Both hands', what: 'Melody over long left-hand notes, intervals from 2nd to 5th', crit: 'A phrase with both hands at 80 % tempo without hints, clean again the next day' },
-  { title: 'Chords C, F, G, Am', what: 'The four chords of most songs, then G7, Dm, Em and the I – IV – I – V7 – I progression', crit: 'C, F, G and A minor steady, the progression in C played clean' },
+  { title: 'Chords C, F, G, Am', what: 'The four chords of most songs, then G7, Dm, Em and the I – IV – I – V7 – I progression', crit: 'C, F, G and Am steady, the progression in C played clean' },
   { title: 'Scales and keys', what: 'C, G and F scales over one octave, A minor and D minor', crit: 'Each scale with each hand, even, at 80 bpm', soon: true },
   { title: 'Pieces and reading', what: 'A new piece every week or two, a little sight-reading every day', crit: 'A Book 1 level piece from the page in one session', soon: true },
 ];

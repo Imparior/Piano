@@ -115,7 +115,7 @@ test('progression: I IV I V7 I, common tones may stay down', () => {
   assert.deepEqual(t.steps.map((s) => s.ids), [[0, 4, 7], [0, 5, 9], [0, 4, 7], [11, 2, 5, 7], [0, 4, 7]]);
   // close position: the hand barely moves (C E G, C F A, C E G, B D F G)
   assert.deepEqual(t.steps.map((s) => s.disp), [[60, 64, 67], [60, 65, 69], [60, 64, 67], [59, 62, 65, 67], [60, 64, 67]]);
-  assert.deepEqual(makeTask('prog:F').steps.map((s) => s.name), ['F major', 'B♭ major', 'F major', 'C7', 'F major']);
+  assert.deepEqual(makeTask('prog:F').steps.map((s) => s.name), ['F', 'B♭', 'F', 'C7', 'F']);
   const m = createMatcher();
   m.startTask(t, []);
   m.press(60, 0); m.press(64, 10);
@@ -129,7 +129,7 @@ test('progression: I IV I V7 I, common tones may stay down', () => {
 
 test('chord task: E♭ major, any octave', () => {
   const t = makeTask('chord:major:E♭');
-  assert.equal(t.title, 'E♭ major');
+  assert.equal(t.title, 'E♭');
   assert.equal(t.sub, 'any octave, any order'); // the tones are the answer: not in the prompt
   assert.equal(t.tones, 'E♭ – G – B♭');
   assert.deepEqual(t.steps[0].ids.sort((a, b) => a - b), [3, 7, 10]);
@@ -140,7 +140,7 @@ test('chord task: E♭ major, any octave', () => {
 
 test('chord task: inversion sets bass and stays in range', () => {
   const t = makeTask('chord:major:C:1');
-  assert.equal(t.title, 'C major, 1st inversion');
+  assert.equal(t.title, 'C/E');
   assert.equal(t.sub, 'E lowest');
   assert.equal(t.tones, 'E – G – C');
   assert.equal(t.steps[0].bass, 4);
@@ -178,8 +178,8 @@ test('itemLabel', () => {
   assert.equal(itemLabel('note:10', 'flat'), 'B♭');
   assert.equal(itemLabel('int:+6'), 'Tritone up');
   assert.equal(itemLabel('int:-2'), 'Major 2nd down');
-  assert.equal(itemLabel('chord:minor:A'), 'A minor');
-  assert.equal(itemLabel('chord:major:C:2'), 'C major · 2nd inv.');
+  assert.equal(itemLabel('chord:minor:A'), 'Am');
+  assert.equal(itemLabel('chord:major:C:2'), 'C/G');
 });
 
 import { poolFor as _pool, makeTask as _make, itemLabel as _label, kindOf as _kind, SPANS as _SPANS } from '../js/engine/index.js';
@@ -301,8 +301,8 @@ test('chord rep with an exact octave: exact keys, stats stay on the base chord',
   assert.equal(t.key, 'chord:major:E♭');
   assert.equal(t.rep, 'chord:major:E♭:1@3');
   assert.deepEqual(t.steps[0].ids, [55, 58, 63]);
-  assert.equal(t.title, 'E♭ major · 1st inv.');
-  assert.equal(t.sub, 'left hand · lowest key in octave 3');
+  assert.equal(t.title, 'E♭/G');
+  assert.equal(t.sub, 'from G3');
   assert.equal(t.tones, 'G3 – B♭3 – E♭4');
   const m = createMatcher();
   m.startTask(t);
@@ -311,5 +311,5 @@ test('chord rep with an exact octave: exact keys, stats stay on the base chord',
   m.press(55, 100); m.press(58, 110);
   assert.equal(m.press(63, 120).type, 'done');
   assert.equal(makeTask('chord:minor:A@5').steps[0].ids[0], 81);
-  assert.equal(makeTask('chord:major:C@4').sub, 'right hand · lowest key in octave 4');
+  assert.equal(makeTask('chord:major:C@4').sub, 'from C4');
 });

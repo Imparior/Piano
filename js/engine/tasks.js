@@ -187,7 +187,7 @@ export function itemLabel(key, blackNames = 'both') {
   if (kind === 'note') return pcName(+key.slice(5), blackNames);
   if (kind === 'interval') return cap(INTERVALS[+key.slice(5)].name) + (key[4] === '+' ? ' up' : ' down');
   const [, type, root, inv] = key.split(':');
-  return chordTitle(root, type) + (inv ? ' · ' + ORD[inv] + ' inv.' : '');
+  return chordTitle(root, type) + (inv ? '/' + chordNotes(parseName(root), type, 60, +inv).names[0] : '');
 }
 
 // Label for a key on the screen keyboard (short: one name even for black keys).
@@ -345,12 +345,11 @@ export function makeTask(key, opts, rnd = Math.random) {
     midis = midis.map((m) => m - shift);
     midis.forEach((m, i) => (hintLab[m] = names[i] + octaveOf(m)));
     const full = midis.map((m, i) => names[i] + octaveOf(m));
-    const hand = oct >= 4 ? 'right hand' : 'left hand';
     return {
       key: 'chord:' + type + ':' + rootName, rep: key, kind, k: 'Play the chord',
-      title: title + ' · ' + (inv ? ORD[inv] + ' inv.' : 'root position'),
+      title: title + (inv ? '/' + names[0] : ''),
       // the tones are the answer: the screen shows them only after a hint, a skip or the answer itself
-      sub: hand + ' · lowest key in octave ' + oct, tones: full.join(' – '),
+      sub: 'from ' + full[0], band: oct, tones: full.join(' – '),
       steps: [{
         hv: 'chord', hints: [full.join(' – ') + ': press them all together, in exactly these octaves.', 'Letters are on the white keys. Octave ' + oct + ' starts at the key labelled C' + oct + '. ' + names[0] + ' is the lowest.', 'The keys of ' + title + ' are lit.'],
         ids: midis, exact: true, neutral: [], disp: midis, hintLab, name: title,
@@ -364,7 +363,7 @@ export function makeTask(key, opts, rnd = Math.random) {
   midis.forEach((m, i) => (hintLab[m] = names[i]));
   return {
     key, kind, k: 'Play the chord',
-    title: title + (inv ? ', ' + ORD[inv] + ' inversion' : ''),
+    title: title + (inv ? '/' + names[0] : ''),
     // the tones are the answer: the screen shows them only after a hint, a skip or the answer itself
     sub: inv ? names[0] + ' lowest' : 'any octave, any order', tones: names.join(' – '),
     steps: [{

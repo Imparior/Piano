@@ -209,7 +209,7 @@ test('lesson summary and storage', () => {
   assert.equal(E.fullStats(data).lessons.length, 1);
 });
 
-test('chord drill: every rep differs, exact octave, hands alternate, at least an octave between reps of a chord', () => {
+test('chord drill: every rep differs, root position, exact octave, hands alternate, at least an octave between reps of a chord', () => {
   const keys = E.chordDrill({ weak: ['chord:major:E♭', 'chord:major:D', 'chord:minor:G'], rival: 'chord:major:A♭' });
   assert.equal(keys.length, 12);
   assert.ok(keys.every((k, i) => !i || E.baseKey(k) !== E.baseKey(keys[i - 1])));
@@ -218,18 +218,19 @@ test('chord drill: every rep differs, exact octave, hands alternate, at least an
     mine.forEach((ids, i) => {
       if (!i) return;
       assert.ok(Math.abs(ids[0] - mine[i - 1][0]) >= 12, base + ': lowest key moves by an octave or more');
-      assert.notDeepEqual(ids.map((m) => m % 12), mine[i - 1].map((m) => m % 12), base + ': other inversion');
+      assert.notDeepEqual(ids, mine[i - 1], base + ': other octave');
+      assert.equal(ids[0] % 12, mine[i - 1][0] % 12, base + ': root position only');
     });
     assert.ok(mine.every((ids) => ids[0] >= 36 && ids[0] < 84));
   }
-  assert.ok(keys.some((k) => E.makeTask(k).sub.startsWith('left hand')) && keys.some((k) => E.makeTask(k).sub.startsWith('right hand')));
+  assert.ok(keys.some((k) => E.makeTask(k).steps[0].ids[0] < 60) && keys.some((k) => E.makeTask(k).steps[0].ids[0] >= 60), 'the hands alternate: low (left hand) and high (right hand) octaves');
   const one = E.chordDrill({ weak: ['chord:major:C'], rival: 'chord:major:G' });
   assert.ok(one.every((k, i) => !i || E.baseKey(k) !== E.baseKey(one[i - 1])), 'one weak chord alternates with the rival');
 });
 
 test('chord drill summary: first try on the weak chords, was', () => {
   const rec = { t: 5, n: 4, min: 20, extra: false, passed: true, done: true, ms: 1, blocks: [
-    { id: 'weak', title: 'Weak spot', key: 'chords:a', text: 'Chords: E♭ major', was: { 'chord:major:E♭': { n: 6, ok: 2 } }, res: { n: 6, ok: 4, rate: 4 / 6, by: { 'chord:major:E♭': { n: 6, ok: 4 } } } }] };
-  assert.equal(E.lessonSummary(rec, []).better, 'E♭ major 4 of 6, was 2 of 6.');
-  assert.equal(E.blockLine(rec.blocks[0], rec.blocks[0].res), 'Chords: E♭ major · 4 of 6 first try');
+    { id: 'weak', title: 'Weak spot', key: 'chords:a', text: 'Chords: E♭', was: { 'chord:major:E♭': { n: 6, ok: 2 } }, res: { n: 6, ok: 4, rate: 4 / 6, by: { 'chord:major:E♭': { n: 6, ok: 4 } } } }] };
+  assert.equal(E.lessonSummary(rec, []).better, 'E♭ 4 of 6, was 2 of 6.');
+  assert.equal(E.blockLine(rec.blocks[0], rec.blocks[0].res), 'Chords: E♭ · 4 of 6 first try');
 });
