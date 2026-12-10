@@ -104,8 +104,8 @@ test('detectChord: types, inversions, spelling', () => {
   assert.equal(detectChord([64, 68, 72]).root, 'E'); // augmented: the bass is taken as root
   assert.equal(detectChord([60, 61, 62]), null);
   assert.equal(detectChord([60, 64]), null);
-  assert.equal(chordLabel(detectChord([64, 67, 72])), 'C major · 1st inversion (E in bass)');
-  assert.equal(chordLabel(detectChord([60, 64, 67])), 'C major · root position');
+  assert.equal(chordLabel(detectChord([64, 67, 72])), 'C/E');
+  assert.equal(chordLabel(detectChord([60, 64, 67])), 'C');
   assert.equal(chordTitle('G', 'dom7'), 'G7');
   assert.equal(chordLabel(null), null);
 });

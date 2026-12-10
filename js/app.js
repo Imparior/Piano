@@ -512,6 +512,7 @@ function trainView() {
   }
   if (h === 2 && (st.hv === 'land' || st.hv === 'chord' || st.hv === 'hands')) for (let m = kb.lo; m <= kb.hi; m++) if (E.isWhite(m)) labels[m] = m % 12 === 0 ? 'C' + E.octaveOf(m) : E.SHARP[m % 12];
   if (st.hv === 'count' && h >= 2) (st.count || []).forEach((c) => { o[c.m] = 'cnt'; labels[c.m] = String(c.n); });
+  if (R.task.band !== undefined && st.hv === 'chord' && !R.done && !R.show && h < 3) for (let m = 12 * (R.task.band + 1); m < 12 * (R.task.band + 2); m++) if (m >= kb.lo && m <= kb.hi) o[m] = 'band'; // the octave to play in
   if (h >= 3 || st.hv === 'pair') { st.disp.forEach((m) => (o[m] = 'tgt')); Object.assign(labels, st.hintLab); }
   const v = R.m.view();
   for (const m in v) { o[m] = v[m]; labels[m] = lab(+m); }
@@ -1178,8 +1179,7 @@ function paintSong() {
   if (s.chords) {
     const st = smode() === 'notes' ? P.steps[Math.min(P.idx, P.steps.length - 1)] : null;
     const ci = Math.min(s.chords.length - 1, st ? barAt(st.t) : P.T && P.rs === 'run' ? barAt(P.T.beatAt(performance.now())) : 0);
-    const long = /m$/.test(s.chords[ci]) ? ' (' + s.chordTones[ci][0] + ' minor)' : '';
-    $('phName').textContent = 'Chord: ' + s.chords[ci] + (!P.runs ? long : '');
+    $('phName').textContent = 'Chord: ' + s.chords[ci];
     chordLine = chordText(P, ci);
   }
   { const cl = $('chln'); if (cl.hidden !== !chordLine) cl.hidden = !chordLine; if (cl.textContent !== chordLine) cl.textContent = chordLine; }
