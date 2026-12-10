@@ -150,7 +150,7 @@ export function vSong(S, cfg, chip) {
     ${rh ? '<button class="btn pri" data-act="song-start" id="runBtn">Start</button>' : '<button class="btn" data-act="song-restart" id="runBtn">Restart</button>'}
     <button class="btn" data-act="song-listen" id="lsBtn">Listen</button>
     <label class="tempo meta"><span class="num" id="tpv">${tempo}%</span><input type="range" min="25" max="100" step="5" value="${tempo}" data-act="song-tempo" aria-label="Tempo"></label>
-    <span class="metro meta">Metronome ${`<button class="sw" role="switch" aria-checked="${!!c.metro}" data-act="song-metro" aria-label="Metronome"></button>`}</span>
+    <span class="metro meta"${S.pianoClick ? ' title="The piano clicks (Settings › Metronome on piano)"' : ''}>Metronome ${`<button class="sw" role="switch" aria-checked="${!!c.metro}" data-act="song-metro" aria-label="Metronome"></button>`}</span>
     <button class="btn${c.hide ? ' pri' : ''}" data-act="song-hide" id="hideBtn" aria-pressed="${!!c.hide}">${c.hide ? 'Show hints' : 'Hide hints'}</button>
    </div>
    <div class="fbline"><span class="fb" id="sfb">&nbsp;</span><span class="sp"></span><span class="meta num" id="sst"></span><span class="btns" id="sumBtns"></span><button class="btn pri" id="nxBtn" data-act="song-next" hidden></button></div>

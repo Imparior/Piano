@@ -1,7 +1,7 @@
 // HTML for every screen. Pure string builders: take state in, return markup. No DOM access, no side effects.
 import * as E from './engine/index.js';
 
-export const APP_VERSION = '0.12.0';
+export const APP_VERSION = '0.13.0';
 export const KIND_LABEL = { feel: 'Notes by feel', note: 'Notes', interval: 'Intervals', chord: 'Chords', weak: 'Weak points', mix: 'Mixed drills', again: 'Repeat of missed', read: 'Read notes', staff: 'Play from the staff' };
 const I = {
   home: '<path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>',
@@ -329,6 +329,22 @@ function installRow(S) {
   return row('Install app', 'Use the browser menu › Install app or Add to Home screen', '');
 }
 
+// Metronome on piano (0.13.0, trial): one switch, a status line, and a test once a Roland piano answered.
+function pianoMetroRows(S, cfg) {
+  const m = S.midi, p = S.pm ? S.pm() : { phase: 'off' };
+  const sw2 = `<button class="sw" role="switch" aria-checked="${!!cfg.pianoMetro}" data-act="pm-tog" aria-label="Metronome on piano"></button>`;
+  let meta;
+  if (!cfg.pianoMetro) meta = m.sysexErr ? 'Piano control was not allowed. Tap the lock icon next to the address › Permissions › MIDI › Allow, then switch this on again.' : 'Trial, Roland pianos: songs use the piano\'s own metronome instead of the app click. The app sets its tempo and switches it on and off.';
+  else if (!m.supported || !m.access) meta = 'Connect the piano first.';
+  else if (!m.sysex) meta = 'Waiting for piano control permission.';
+  else if (!midiOk(m) || !m.outputId) meta = 'Choose the piano as input and output.';
+  else if (p.phase === 'ask') meta = 'Asking the piano…';
+  else if (p.phase === 'none') meta = 'No Roland piano answered. Songs use the app click.';
+  else if (p.ready) meta = esc(p.name) + ' answered' + (p.rtt != null ? ' · round trip ' + p.rtt + ' ms' : '') + (p.read != null ? ' · its metronome reads ' + (p.read ? 'on' : 'off') : '') + '. Songs: the Metronome switch now uses the piano.';
+  else meta = 'Waiting for the piano.';
+  return row('Metronome on piano', meta, sw2) + (cfg.pianoMetro && p.ready ? tapRow('data-act="pm-test"', 'Test piano metronome', '8 clicks at 80 bpm on the piano', '<span class="meta">›</span>') : '');
+}
+
 const midiErr = (e) => e === 'InvalidStateError'
   ? 'Chrome could not start MIDI (InvalidStateError). The Android MIDI service is stuck. In MIDI BLE Connect tap the red cross next to the piano and connect it again, close Chrome completely (recent apps, swipe away), open Piano, tap Allow MIDI.'
   : e === 'SecurityError' || e === 'NotAllowedError'
@@ -339,7 +355,7 @@ export function vSettings(S, cfg) {
   return topChip('Settings', S.midi) + `<div class="scroll"><div class="grid g2"><div class="grid">
    <div class="blk flush"><p class="cap" style="padding-top:10px">Training</p>${row('Auto-next', 'Move on after a correct answer', sw('autoNext', cfg.autoNext))}${row('Chord window', 'Time allowed between key presses', seg('window', [[150, '150'], [250, '250'], [400, '400 ms']], cfg.window))}${row('Black key names', '', seg('blackNames', [['sharp', '♯'], ['flat', '♭'], ['both', 'Both']], cfg.blackNames))}${row('Round length', '', seg('round', [[10, '10'], [20, '20'], [30, '30']], cfg.round))}${row('Song stage is passed after', 'Clean runs in a row, for Notes and for Rhythm', seg('song.solid', [[2, '2'], [3, '3'], [5, '5'], [8, '8']], cfg.song.solid))}</div>
    </div>
-   <div class="grid"><div class="blk flush"><p class="cap" style="padding-top:10px">Piano</p>${row('Device', '', chip(S.midi))}</div>
+   <div class="grid"><div class="blk flush"><p class="cap" style="padding-top:10px">Piano</p>${row('Device', '', chip(S.midi))}${pianoMetroRows(S, cfg)}</div>
    <div class="blk flush"><p class="cap" style="padding-top:10px">App</p>${installRow(S)}${tapRow('data-act="check-update"', 'Check for updates', S.checking ? 'Checking…' : 'Version ' + APP_VERSION, '<span class="meta">' + (S.newVersion ? 'Update ready' : '›') + '</span>')}${S.newVersion ? tapRow('data-act="reload"', 'Update now', 'Reload with the new version', '<span class="meta">›</span>') : ''}</div>
    <div class="blk flush"><p class="cap" style="padding-top:10px">Data</p>${tapRow('data-act="sheet" data-v="export"', 'Back up progress', 'Copy as JSON', '<span class="meta">›</span>')}${tapRow('data-act="export-stats"', 'Export full stats', 'Every attempt and setting as JSON, for analysis', '<span class="meta">›</span>')}${tapRow('data-act="sheet" data-v="import"', 'Restore', 'Paste JSON, merge with this device', '<span class="meta">›</span>')}</div></div></div></div>`;
 }

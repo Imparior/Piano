@@ -1,7 +1,8 @@
 // Web MIDI input/output. No DOM. Calls back on notes and on state changes.
 // Works on Chrome/Edge (Android, Windows) and on iPad MIDI browsers (MIDIWeb Browser). Safari/Chrome on iOS have no Web MIDI.
 
-export function createMidi({ onNote, onChange, onLog, store }) {
+// SysEx (0.13.0) is asked for only when Metronome on piano is on (store 'pianoMetro'); if the browser refuses it, plain MIDI goes on.
+export function createMidi({ onNote, onChange, onLog, onSysex, store }) {
   const state = {
     supported: typeof navigator !== 'undefined' && typeof navigator.requestMIDIAccess === 'function',
     access: false,
@@ -10,6 +11,8 @@ export function createMidi({ onNote, onChange, onLog, store }) {
     outputs: [],
     inputId: store.get('midiIn'),
     outputId: store.get('midiOut'),
+    sysex: false, // this access can send and receive SysEx
+    sysexErr: '', // why SysEx was refused (NotAllowedError, SecurityError), '' = not refused
   };
   let acc = null;
   let attached = null;
@@ -25,6 +28,7 @@ export function createMidi({ onNote, onChange, onLog, store }) {
   }
 
   function handle(e) {
+    if (e.data[0] === 0xf0) { if (onSysex) onSysex(e.data, when(e)); return; }
     const [st, a, b] = e.data;
     const cmd = st & 0xf0;
     // lag: how long the event took to reach the page (receive time - the event's own time stamp); raw, for the stats
@@ -54,18 +58,25 @@ export function createMidi({ onNote, onChange, onLog, store }) {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   // Chrome Android sometimes throws InvalidStateError while its MIDI service is starting or a BLE-MIDI
   // device is mid-connect; it is transient, so retry a few times. One request at a time.
-  function connect() {
-    if (!state.supported) return Promise.resolve();
-    if (!connecting) connecting = doConnect().finally(() => { connecting = null; });
+  // sysex: ask for SysEx too (Metronome on piano). A refusal falls back to plain MIDI, or keeps the plain access already open.
+  async function connect(sysex = !!store.get('pianoMetro')) {
+    if (!state.supported) return;
+    while (connecting) await connecting;
+    if (state.access && acc && (state.sysex || !sysex)) return refresh(); // a SysEx access also does plain MIDI
+    connecting = doConnect(sysex).finally(() => { connecting = null; });
     return connecting;
   }
-  async function doConnect() {
+  async function doConnect(sysex) {
     for (let i = 0; i < 4; i++) {
       try {
         if (typeof document !== 'undefined' && document.hidden) await new Promise((r) => document.addEventListener('visibilitychange', r, { once: true }));
-        acc = await navigator.requestMIDIAccess({ sysex: false });
+        const a = await navigator.requestMIDIAccess({ sysex });
+        if (acc && acc !== a) { acc.onstatechange = null; if (attached) attached.onmidimessage = null; attached = null; }
+        acc = a;
         state.access = true;
         state.error = '';
+        state.sysex = sysex;
+        if (sysex) state.sysexErr = '';
         acc.onstatechange = (e) => {
           const p = e.port;
           onLog((p.state === 'connected' ? 'Connected: ' : 'Disconnected: ') + p.name + ' (' + p.type + ')');
@@ -74,7 +85,13 @@ export function createMidi({ onNote, onChange, onLog, store }) {
         refresh();
         return;
       } catch (err) {
-        state.error = (err && err.name) || 'Error';
+        const name = (err && err.name) || 'Error';
+        if (sysex && name !== 'InvalidStateError') {
+          state.sysexErr = name;
+          if (acc) return emit(); // plain MIDI stays as it was
+          sysex = false; i--; continue; // no access yet: try plain MIDI
+        }
+        state.error = name;
         if (state.error !== 'InvalidStateError' || i === 3) break;
         await sleep(600 * (i + 1));
       }
@@ -85,9 +102,15 @@ export function createMidi({ onNote, onChange, onLog, store }) {
   // If the site already has MIDI permission, connect without a tap.
   async function autoConnect() {
     if (!state.supported) return emit();
+    if (store.get('pianoMetro')) {
+      try {
+        const p = await navigator.permissions.query({ name: 'midi', sysex: true });
+        if (p.state === 'granted') return connect(true);
+      } catch (_) { /* fall back to plain MIDI */ }
+    }
     try {
       const p = await navigator.permissions.query({ name: 'midi' });
-      if (p.state === 'granted') return connect();
+      if (p.state === 'granted') return connect(false);
     } catch (_) { /* permissions API for midi is not available everywhere */ }
     emit();
   }
@@ -100,6 +123,12 @@ export function createMidi({ onNote, onChange, onLog, store }) {
     selectInput(id) { state.inputId = id; store.set('midiIn', id); refresh(); },
     selectOutput(id) { state.outputId = id; store.set('midiOut', id); emit(); },
     ready: () => !!state.inputId,
+    // SysEx out to the selected output (Metronome on piano). False when there is no output or no SysEx access.
+    sendSysex(bytes) {
+      const out = acc && state.sysex && state.outputId && acc.outputs.get(state.outputId);
+      if (!out) return false;
+      try { out.send(bytes); return true; } catch (_) { return false; }
+    },
     // Short note out (test sound, Listen). Returns false when there is no output.
     sendNote(m, ms = 500, vel = 90) {
       const out = acc && state.outputId && acc.outputs.get(state.outputId);
