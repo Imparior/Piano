@@ -62,7 +62,7 @@ await shot('01-today');
 await page.click('[data-p=lesLen][data-v="10"]');
 await sleep(150);
 rows = await page.$$eval('.blk:first-child .rows .row .t', (a) => a.map((x) => x.textContent));
-ok(rows.join('|') === 'Warm-up|Weak spot|Song|Play' && /no new material/.test(await page.textContent('.blk')), '10 minutes: four blocks, no new material');
+ok(rows.join('|') === 'Warm-up|New|Weak spot|Song' && !/no new material/.test(await page.textContent('.blk')), '10 minutes (0.14.0): four blocks with New: ' + rows.join('|'));
 await page.click('[data-p=lesLen][data-v="30"]');
 await sleep(150);
 ok((await page.$$eval('.blk:first-child .rows .row .num', (a) => a.reduce((n, x) => n + parseInt(x.textContent), 0))) === 30, '30 minutes add up to 30');

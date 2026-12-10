@@ -1,7 +1,7 @@
 // HTML for every screen. Pure string builders: take state in, return markup. No DOM access, no side effects.
 import * as E from './engine/index.js';
 
-export const APP_VERSION = '0.13.0';
+export const APP_VERSION = '0.14.0';
 export const KIND_LABEL = { feel: 'Notes by feel', note: 'Notes', interval: 'Intervals', chord: 'Chords', weak: 'Weak points', mix: 'Mixed drills', again: 'Repeat of missed', read: 'Read notes', staff: 'Play from the staff' };
 const I = {
   home: '<path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>',
@@ -95,7 +95,7 @@ export function vHome(S, d, cfg, T) {
   const total = P.blocks.reduce((a, b) => a + b.min, 0);
   const wk = L.week * 6, passed = new Set(T.hist.filter((x) => x.passed).map((x) => x.n));
   const dots = [1, 2, 3, 4, 5, 6].map((i) => `<i class="ld ${passed.has(wk + i) ? 'on' : wk + i === T.cur ? 'now' : ''}"></i>`).join('');
-  const note = P.extra ? 'Second lesson today: more practice, nothing new. New material comes once a day.' : P.minutes === 10 && L.nw ? `A 10 minute lesson has no new material. Lesson ${L.n} stays for next time.` : E.attemptsOf(T.hist, L.n) && L.nw ? `Lesson ${L.n} again: “${L.title}” was not steady yet.` : '';
+  const note = P.extra ? 'Second lesson today: more practice, nothing new. New material comes once a day.' : E.attemptsOf(T.hist, L.n) && L.nw ? `Lesson ${L.n} again: “${L.title}” was not steady yet.` : '';
   const rd = E.readProgress(d.items, cfg.read.clef);
   const readTile = `<button class="tile wide" data-act="start" data-kind="read"><span class="rdic"><svg viewBox="0 0 24 24"><path d="M3 7h18M3 10h18M3 13h18M3 16h18M3 19h18"/><ellipse cx="14" cy="10" rx="2.6" ry="1.9" transform="rotate(-20 14 10)"/></svg></span><b>Read notes</b><span class="meta">${rd.done ? 'All ' + rd.all + ' notes known' : esc(rd.title) + ' · ' + rd.got + ' of ' + rd.of + ' known'} · no piano needed</span></button>`;
   return topChip('Today', m) + (midiOk(m) ? '' : `<div class="banner neg"><div class="g"><b>Piano not connected.</b> Connect it, or play on the on-screen keys.</div><button class="btn" data-go="connect">Connect</button></div>`) + `
@@ -389,7 +389,7 @@ function vFeelSetup(S, cfg, data, tabRow) {
   const right = `<div class="blk" style="align-self:start"><p class="cap">Step ${sel + 1} of ${E.LADDER.length}</p><div class="h2">${esc(s.t)}</div><div class="meta" style="margin:2px 0 12px">${s.range} · ${white ? 'white keys' : 'all keys'}</div>
      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px"><div><div class="kpi num">${cur.bpm}</div><div class="meta">bpm, one note per beat</div></div><div><div class="kpi num">${F.ROUND}</div><div class="meta">notes</div></div></div>
      <p class="meta" style="margin:0 0 6px">Keep your eyes on the screen. The keys stay hidden; you see where a key was only after a miss. Too late counts as a miss.</p>
-     <p class="meta" style="margin:0 0 14px">${done ? 'Done at ' + cur.bpm + ' bpm. A clean round adds ' + F.STEP + ' bpm.' : cur.bpm >= F.MAX ? 'Top tempo: ' + F.MAX + ' bpm.' : 'A clean round adds ' + F.STEP + ' bpm. At ' + F.GOAL + ' bpm the next step opens.'}</p>
+     <p class="meta" style="margin:0 0 14px">${done ? 'Done at ' + cur.bpm + ' bpm. ' + feelUpLine(F) : cur.bpm >= F.MAX ? 'Top tempo: ' + F.MAX + ' bpm.' : feelUpLine(F) + ' A clean round at ' + F.GOAL + ' bpm opens the next step.'}</p>
      <button class="btn pri lg" style="width:100%" data-act="feel-start" data-v="${sel}">Start</button></div>`;
   return `<div class="scroll"><div class="grid g21"><div class="grid">${tabRow}${left}</div>${right}</div></div>`;
 }
@@ -442,6 +442,7 @@ export function feelCard(D, bn) {
 }
 export const feelLog = (res, bn) => res.slice(-8).reverse().map((r) => `<div class="row" style="min-height:40px"><div class="g">${esc(feelId(r.m, bn))}</div><span class="meta num">${r.late ? 'late' : fmt(r.ms)}</span><span style="color:var(--${r.ok ? 'pos' : 'neg'});width:14px;text-align:right">${r.ok ? '✓' : '×'}</span></div>`).join('');
 
+const feelUpLine = (F) => `A round with at most ${F.SLIP} miss adds ${F.STEP} bpm.`;
 export function vFeelDone(S, bn) {
   const F = E.FEEL, M = S.feelSum, s = E.LADDER[M.step];
   const hist = M.med ? M.hist.concat(M.med) : M.hist.slice(), mx = Math.max(...hist, 2500);
@@ -450,7 +451,8 @@ export function vFeelDone(S, bn) {
   let verdict;
   if (M.unlock != null) verdict = `<div class="banner pos" style="margin:0"><div class="g"><b>Step ${M.unlock + 1} is open: ${esc(E.LADDER[M.unlock].t)}.</b> Clean round at ${M.bpm} bpm.</div></div>`;
   else if (M.clean) verdict = `<div class="banner pos" style="margin:0"><div class="g"><b>Clean round.</b> ${M.up > M.bpm ? `Next round is faster: ${M.bpm} → ${M.up} bpm.` : `Top tempo: ${M.up} bpm.`}${M.up < F.GOAL && M.step === M.open - 1 && M.step < E.LADDER.length - 1 ? ' Step ' + (M.step + 2) + ' opens at ' + F.GOAL + ' bpm.' : ''}</div></div>`;
-  else verdict = `<div class="banner" style="margin:0"><div class="g"><b>${M.n - M.ok} missed.</b> Tempo stays at ${M.up} bpm. A clean round adds ${F.STEP} bpm.</div></div>`;
+  else if (M.up > M.bpm) verdict = `<div class="banner pos" style="margin:0"><div class="g"><b>${M.miss} missed.</b> Next round is faster: ${M.bpm} → ${M.up} bpm.${M.bpm >= F.GOAL && M.step === M.open - 1 && M.step < E.LADDER.length - 1 ? ' Step ' + (M.step + 2) + ' opens after a clean round.' : ''}</div></div>`;
+  else verdict = `<div class="banner" style="margin:0"><div class="g"><b>${M.n - M.ok} missed.</b> Tempo stays at ${M.up} bpm. ${feelUpLine(F)}</div></div>`;
   const pri = M.unlock != null ? `<button class="btn pri" data-act="feel-start" data-v="${M.unlock}">Step ${M.unlock + 1}</button><button class="btn" data-act="feel-start" data-v="${M.step}">Stay on step ${M.step + 1}</button>` : `<button class="btn pri" data-act="feel-start" data-v="${M.step}">Another round · ${M.up} bpm</button>`;
   const miss = M.miss;
   return top('Round done', '<button class="btn sq" data-act="feel-back" aria-label="Back">‹</button>', '') + `<div class="scroll"><div class="grid g2"><div class="grid">

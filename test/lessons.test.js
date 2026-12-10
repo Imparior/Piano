@@ -75,7 +75,8 @@ test('24 lessons: every block can run, minutes add up, one new thing per lesson'
     assert.equal(p.blocks[p.blocks.length - 1].id, 'play');
   }
   assert.deepEqual(E.planLesson({ n: 4, songs }).blocks.map((b) => [b.id, b.min]), [['warm', 3], ['review', 3], ['new', 4], ['weak', 3], ['song', 5], ['play', 2]]);
-  assert.deepEqual(E.planLesson({ n: 4, songs, minutes: 10 }).blocks.map((b) => b.id), ['warm', 'weak', 'song', 'play']);
+  // 0.14.0: a 10-minute lesson has a short New block, so it can open the next lesson (Viktor was stuck on lesson 2)
+  assert.deepEqual(E.planLesson({ n: 4, songs, minutes: 10 }).blocks.map((b) => [b.id, b.min]), [['warm', 2], ['new', 3], ['weak', 2], ['song', 3]]);
   // basics first: the chords come in the order C, G, F, A minor
   const firstChord = (k) => E.LESSONS.findIndex((l) => l.nw && l.nw.keys && l.nw.keys[0] === k) + 1;
   assert.deepEqual(['chord:major:C', 'chord:major:G', 'chord:major:F', 'chord:minor:A', 'chord:dom7:G'].map(firstChord), [2, 4, 7, 13, 19]);
@@ -88,7 +89,11 @@ test('progress through the lessons: passed opens the next, a failed New repeats 
   const res = (ok) => { const r = []; r[iNew] = { n: 9, ok, rate: ok / 9 }; return r; };
   assert.equal(E.lessonPassed(p4, res(8), true), true);
   assert.equal(E.lessonPassed(p4, res(5), true), false);
-  assert.equal(E.lessonPassed(E.planLesson({ n: 4, songs, minutes: 10 }), [], true), false, 'a 10 minute lesson has no New and does not open the next one');
+  const p10 = E.planLesson({ n: 2, songs, minutes: 10 }), i10 = p10.blocks.findIndex((b) => b.id === 'new');
+  assert.ok(i10 > 0, 'a 10 minute lesson has New');
+  const r10 = []; r10[i10] = { n: 9, ok: 8, rate: 8 / 9 };
+  assert.equal(E.lessonPassed(p10, r10, true), true, 'a 10 minute lesson opens the next one');
+  assert.equal(E.lessonPassed(E.planLesson({ n: 6, songs, minutes: 10 }), [], true), true, 'a 10 minute review lesson passes when played to the end');
   assert.equal(E.lessonPassed(E.planLesson({ n: 6, songs }), [], true), true, 'a review lesson passes when it is played to the end');
   assert.equal(E.lessonPassed(E.planLesson({ n: 6, songs }), [], false), false);
   const hist = [{ t: 1, n: 1, min: 20, passed: true, blocks: [] }, { t: 2, n: 2, min: 20, passed: true, blocks: [] }, { t: 3, n: 3, min: 20, passed: true, blocks: [] }, { t: 4, n: 4, min: 20, passed: false, blocks: [] }];
