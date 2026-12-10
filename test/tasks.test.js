@@ -294,3 +294,22 @@ test('groups: a list is grouped by kind, runs are 5-8 tasks', async () => {
   assert.equal(R.runLength(20, 3), 7); assert.equal(R.runLength(10, 3), 5); assert.equal(R.runLength(40, 3), 8); assert.equal(R.runLength(20, 4), 5);
   for (const g of Object.keys(R.GROUP_LABEL)) assert.ok(R.GROUP_LABEL[g].length);
 });
+
+test('chord rep with an exact octave: exact keys, stats stay on the base chord', async () => {
+  const { createMatcher } = await import('../js/engine/matcher.js');
+  const t = makeTask('chord:major:E♭:1@3');
+  assert.equal(t.key, 'chord:major:E♭');
+  assert.equal(t.rep, 'chord:major:E♭:1@3');
+  assert.deepEqual(t.steps[0].ids, [55, 58, 63]);
+  assert.equal(t.title, 'E♭ major · 1st inv.');
+  assert.equal(t.sub, 'left hand · lowest key in octave 3');
+  assert.equal(t.tones, 'G3 – B♭3 – E♭4');
+  const m = createMatcher();
+  m.startTask(t);
+  assert.equal(m.press(67, 0).type, 'wrong', 'right letter, other octave');
+  m.release(67, 10);
+  m.press(55, 100); m.press(58, 110);
+  assert.equal(m.press(63, 120).type, 'done');
+  assert.equal(makeTask('chord:minor:A@5').steps[0].ids[0], 81);
+  assert.equal(makeTask('chord:major:C@4').sub, 'right hand · lowest key in octave 4');
+});
