@@ -94,6 +94,7 @@ export function recordRun(prog, songId, key, res, now = Date.now()) {
 const runEntry = (songId, key, res, now) => ({
   t: now, song: songId, range: key, hands: res.hands, mode: res.mode || 'notes', hide: !!res.hide, metro: !!res.metro, loop: !!res.loop,
   tempo: res.tempo || 0, bpm: res.bpm || 0, ms: res.ms || 0, keys: res.keys || [],
+  ...(res.pm ? { pm: res.pm } : {}), // Metronome on piano: { rtt, snap }
 });
 
 // A run that was not finished: restarted, stopped, or the screen was left. Logged only (no stats change), so the

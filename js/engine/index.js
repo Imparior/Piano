@@ -14,6 +14,7 @@
 //   plan.js     learning path (six stages) and the plan of today's session
 //   read.js     Read notes: staff reading with letter buttons, no piano (stages, tasks, answer check)
 //   feel.js     By feel: notes on a beat without looking, steps by octave and hand, tempo per step
+//   roland.js   Roland piano SysEx: metronome on/off, tempo and beat (trial, FP-30 protocol), beat grid snap
 // Tests: `npm test` (node --test).
 
 export * from './theory.js';
@@ -32,3 +33,4 @@ export * from './plan.js';
 export * from './lessons.js';
 export * from './read.js';
 export * from './feel.js';
+export * from './roland.js';
