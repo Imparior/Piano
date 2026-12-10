@@ -260,3 +260,13 @@ textarea.code{height:110px;resize:none;color:var(--ink)}
 
 .chln{margin:2px 0 10px;color:var(--ink);font-size:15px}
 .fleg{margin:-4px 2px 8px}
+
+/* Progress: practice time */
+.dbars{display:flex;align-items:flex-end;gap:4px;height:96px}
+.db{flex:1;min-width:0;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px;position:relative}
+.db i{display:block;width:100%;background:var(--accfill);border-radius:4px 4px 2px 2px;min-height:0;opacity:.85}
+.db.now i{opacity:1}
+.db span{font-size:10px;color:var(--dim);line-height:12px;font-variant-numeric:tabular-nums;flex:none}
+.db.now span{color:var(--ink);font-weight:600}
+.dtime{font-size:15px;white-space:nowrap}
+@media (max-width:599px){.ptime{grid-template-columns:1fr 1fr}.ptime>.blk:first-child{grid-column:1/-1}}

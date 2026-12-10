@@ -13,6 +13,7 @@
 | Lesson songs (Ode to Joy, Jingle Bells, When the Saints), warm-up library with Listen, Circle progression in 12 keys, drills for the New block (data) | `js/songs/lessonsongs.js`, `js/app.js` (preview), `js/views.js` (vWarmups) | `test/lessons.test.js`, `e2e/lesson.mjs` |
 | Path (six stages); `planSession` is the 0.5.0 session plan, kept, not used by the UI | `js/engine/plan.js`, `js/app.js` (section "today"), `js/views.js` (vHome, vPath, sesStrip) | `test/stats.test.js`, `e2e/learn.mjs` |
 | Practice sessions: active time, days, device, MIDI delay; abandoned song runs; chord tone gaps | `js/engine/session.js`, `js/engine/stats.js`, `js/engine/songprogress.js` (logAbandoned), `js/midi.js` (lag) | `test/stats.test.js`, `e2e/song.mjs` |
+| Progress practice time (0.9.0): total h min, last 7 days, days in a row, 14-day bars, row per day (time, tasks, accuracy, song runs, lessons); `practiceReport` also feeds the export `days` | `js/engine/session.js` (practiceReport, dayOf with a tz function), `js/views.js` (practiceBlock, dur, vProgress), `js/engine/stats.js` | `test/stats.test.js`, `e2e/progress.mjs` |
 | Adaptive practice (stats, weights, unlock, pick) | `js/engine/adaptive.js` | `test/adaptive.test.js` |
 | Progress storage, backup, merge | `js/engine/store.js` | `test/store.test.js` |
 | Web MIDI input/output, device select | `js/midi.js` | `e2e/round.mjs` (fake MIDI) |

@@ -203,7 +203,8 @@ await page.click('.top .btn.sq');
 // 10. progress + backup/merge + undo
 await page.click('.bbar [data-go=progress]'); await sleep(100);
 await shot('09-progress');
-ok((await page.textContent('.kpi')).includes('%'), 'progress shows accuracy');
+ok((await page.$$eval('.blk', (a) => (a.find((b) => b.textContent.includes('Accuracy')) || { textContent: '' }).querySelector('.kpi').textContent)).includes('%'), 'progress shows accuracy');
+ok(/^(<1 min|\d+ min)$/.test((await page.textContent('#ptTotal')).trim()), 'progress shows total practice time');
 await page.click('[data-act=sheet][data-v=export]');
 const json = await page.inputValue('#sheetText');
 ok(JSON.parse(json).v === 1, 'export gives valid JSON');

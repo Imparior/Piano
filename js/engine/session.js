@@ -43,8 +43,9 @@ export function sessionLag(s, lag) {
   l.max = Math.max(l.max, Math.round(lag));
 }
 
-// Local calendar day number of a timestamp. tzMin = Date#getTimezoneOffset() (minutes, UTC - local).
-export const dayOf = (t, tzMin = 0) => Math.floor((t - tzMin * 60000) / DAY);
+// Local calendar day number of a timestamp. tzMin = Date#getTimezoneOffset() (minutes, UTC - local), or a function
+// t => offset, so a day that began before a clock change (summer time) still lands on the right date.
+export const dayOf = (t, tzMin = 0) => Math.floor((t - (typeof tzMin === 'function' ? tzMin(t) : tzMin) * 60000) / DAY);
 export const dayLabel = (d) => new Date(d * DAY).toISOString().slice(0, 10);
 
 // Active time per local day: [{ day: 'YYYY-MM-DD', ms, sessions, keys, tasks, runs }], oldest first.
@@ -67,4 +68,29 @@ export function dayStreak(times, now, tzMin = 0) {
   let d = set.has(today) ? today : today - 1, streak = 0;
   while (set.has(d)) { streak++; d--; }
   return { days: set.size, streak, today: set.has(today) };
+}
+
+// Practice report for the Progress screen, from data.sessions (active time), data.rounds (answers) and data.lessons.
+// A session belongs to the day it started. Time is active time only: pauses over SESSION_GAP are not counted.
+//   { totalMs, sessions, since: 'YYYY-MM-DD' | null, activeDays, streak, today, weekMs, days }
+//   days (newest first, only days with practice): { day, ms, sessions, keys, tasks, runs, n, ok, lessons }
+//   n / ok = answers and first-try answers in finished rounds that day (null when no round was finished).
+export function practiceReport(data, now = 0, tzMin = 0) {
+  const base = dayStats(data.sessions || [], tzMin);
+  const by = new Map(base.map((d) => [d.day, { ...d, n: 0, ok: 0, lessons: 0 }]));
+  const get = (t) => {
+    const day = dayLabel(dayOf(t, tzMin));
+    if (!by.has(day)) by.set(day, { day, ms: 0, sessions: 0, keys: 0, tasks: 0, runs: 0, n: 0, ok: 0, lessons: 0 });
+    return by.get(day);
+  };
+  for (const r of data.rounds || []) { const o = get(r.t); o.n += r.n || 0; o.ok += r.ok || 0; }
+  for (const l of data.lessons || []) get(l.t).lessons++;
+  const days = [...by.values()].sort((a, b) => (a.day < b.day ? 1 : -1)).map((d) => ({ ...d, n: d.n || null, ok: d.n ? d.ok : null }));
+  const ss = data.sessions || [];
+  const totalMs = ss.reduce((a, s) => a + (s.ms || 0), 0);
+  const times = [...ss.map((s) => s.a), ...(data.rounds || []).map((r) => r.t), ...(data.lessons || []).map((l) => l.t)];
+  const st = dayStreak(times, now, tzMin);
+  const wk = dayOf(now, tzMin) - 6; // today and the 6 days before
+  const weekMs = ss.reduce((a, s) => a + (dayOf(s.a, tzMin) >= wk ? s.ms || 0 : 0), 0);
+  return { totalMs, sessions: ss.length, since: days.length ? days[days.length - 1].day : null, activeDays: days.length, streak: st.streak, today: st.today, weekMs, days };
 }
