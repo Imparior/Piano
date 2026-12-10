@@ -93,13 +93,12 @@ export const CHORDS = {
   maj7: [[0, 0], [2, 4], [4, 7], [6, 11]],
   min7: [[0, 0], [2, 3], [4, 7], [6, 10]],
 };
-// Display: "E♭ major", "G7", "Cmaj7". `space` false glues the name to the root.
+// Lead-sheet names: "E♭" (major), "E♭m", "G7", "Cmaj7", "Bdim". A major chord is just its letter.
 export const CHORD_NAMES = {
-  major: 'major', minor: 'minor', diminished: 'diminished', augmented: 'augmented', sus2: 'sus2', sus4: 'sus4',
+  major: '', minor: 'm', diminished: 'dim', augmented: 'aug', sus2: 'sus2', sus4: 'sus4',
   dom7: '7', maj7: 'maj7', min7: 'm7',
 };
-export const chordTitle = (rootName, type) =>
-  rootName + (CHORDS[type].length > 3 ? '' : ' ') + CHORD_NAMES[type];
+export const chordTitle = (rootName, type) => rootName + CHORD_NAMES[type];
 
 // Roots used by the chord trainer by default, in teaching order (as in the mockup).
 export const ROOTS = ['C', 'F', 'G', 'D', 'A', 'E♭', 'B♭', 'E'].map(parseName);
@@ -173,8 +172,7 @@ export function detectChord(held) {
   return { root: root.n, type: found.type, inversion: inv, bass: names[inv] };
 }
 
-const INV = ['root position', '1st inversion', '2nd inversion', '3rd inversion'];
 export function chordLabel(c) {
   if (!c) return null;
-  return chordTitle(c.root, c.type) + ' · ' + INV[c.inversion] + (c.inversion ? ' (' + c.bass + ' in bass)' : '');
+  return chordTitle(c.root, c.type) + (c.inversion ? '/' + c.bass : ''); // E♭, E♭m, C/E (slash = the lowest note)
 }

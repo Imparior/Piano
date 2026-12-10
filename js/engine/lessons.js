@@ -36,14 +36,14 @@ const L = [
   ['skips', 'B', 'Melody and a chord on beat one', song('dr-both', 0, 4, 'B', 'notes'), song('jingle', 0, 8, 'B')],
   ['hanon', 'R', 'Eighth notes: counting 1-and', song('dr-eighths', 0, 4, 'R', 'rhythm'), song('shchedryk', 0, 4, 'R', 'rhythm')],
   ['circle', 'B', '', null, song('jingle', 0, 16, 'B')],
-  ['four', 'L', 'A minor chord', items([Am, Am, Am, C, Am, F, Am, G, Am]), song('saints', 0, 8, 'R', 'notes')],
+  ['four', 'L', 'Am chord', items([Am, Am, Am, C, Am, F, Am, G, Am]), song('saints', 0, 8, 'R', 'notes')],
   ['four', 'B', 'C–G–Am–F progression', items([C, G, Am, F, C, G, Am, F, C, G, Am, F]), song('saints', 0, 8, 'R', 'rhythm')],
   ['alberti', 'L', 'Broken chord in the left hand', song('wu-alberti', 0, 5, 'B', 'notes'), song('saints', 0, 15, 'L')],
   ['hanon', 'B', 'Staff landmarks: C4, G4, F3', items(['staff:60', 'staff:67', 'staff:53', 'staff:67', 'staff:60', 'staff:53', 'staff:60', 'staff:53', 'staff:67']), song('saints', 0, 8, 'B')],
   ['harp', 'B', 'Pickup notes and rests', song('dr-rests', 0, 4, 'R', 'rhythm'), song('shchedryk', 0, 8, 'B')],
   ['circle', 'B', '', null, song('saints', 0, 15, 'B')],
   ['canon', 'L', 'G7 and the G7–C resolution', items([G7, G7, G7, C, G7, C, G7, C]), song('ode2', 0, 8, 'B')],
-  ['canon', 'B', 'D minor and E minor chords', items([Dm, Dm, Dm, Em, Em, Em, Dm, Em, Am, Dm]), song('jingle2', 0, 8, 'B')],
+  ['canon', 'B', 'Dm and Em chords', items([Dm, Dm, Dm, Em, Em, Em, Dm, Em, Am, Dm]), song('jingle2', 0, 8, 'B')],
   ['alberti', 'B', '3/4 time and moving the hand', song('dr-34', 0, 5, 'R', 'notes'), song('shchedryk', 0, 12, 'B', 'rhythm', true)],
   ['scale', 'R', 'C major scale, right hand', song('wu-scale', 0, 5, 'R', 'rhythm'), song('ode2', 8, 16, 'B')],
   ['scale', 'L', 'C major scale, left hand', song('wu-scale', 0, 5, 'L', 'rhythm'), song('jingle', 8, 16, 'B')],
@@ -134,7 +134,7 @@ function rivalOf(weak, items) {
   return best && bs >= 1 ? best : [C, F, G, Am].find((k) => !weak.includes(k)) || null;
 }
 
-// The reps of a drill, in order. Every rep of a chord differs: another inversion, another octave (the lowest key moves
+// The reps of a drill, in order. Root position only (inversions are a lesson of their own, later). Every rep of a chord differs: another octave (the lowest key moves
 // by at least an octave), the hands alternate (right hand: lowest key in octave 4 or 5, left hand: 2 or 3). The chords
 // are interleaved and never the same one twice in a row (unless there is only one chord).
 export function chordDrill({ weak, rival = null, total = 12 }) {
@@ -143,10 +143,10 @@ export function chordDrill({ weak, rival = null, total = 12 }) {
   const counts = weak.map((_, i) => Math.floor((total - rc) / weak.length) + (i < (total - rc) % weak.length ? 1 : 0));
   if (rival) counts.push(rc);
   const reps = names.map((base, ci) => {
-    const [, type, root] = base.split(':'), nInv = CHORDS[type].length, out = [];
+    const [, type, root] = base.split(':'), out = [];
     let prev = null;
     for (let i = 0; i < counts[ci]; i++) {
-      const inv = (ci + i) % nInv, right = (i + ci) % 2 === 0;
+      const inv = 0, right = (i + ci) % 2 === 0;
       const low = (o) => 12 * (o + 1) + pcOf(chordNotes(parseName(root), type, 60, inv).midis[0]);
       const opts = right ? (i % 4 < 2 ? [4, 5] : [5, 4]) : (i % 4 < 2 ? [3, 2] : [2, 3]);
       let oct = opts[0];
@@ -185,7 +185,7 @@ function weakChords({ items, log, hist, blackNames, now }) {
   }
   const L = (k) => itemLabel(k, blackNames), pct = (k) => `${L(k)} ${items[k].first} of ${items[k].n}`;
   return { id: 'chords', key: 'chords:' + [...weak].sort().join(','), score: 0.3 + (1 - items[weak[0]].first / items[weak[0]].n) / 2,
-    title: 'Chords: ' + weak.map(L).join(', ') + (rival ? ' · with ' + L(rival) : ''), text: 'These chords in other octaves and inversions, mixed. Only the name is shown',
+    title: 'Chords: ' + weak.map(L).join(', ') + (rival ? ' · with ' + L(rival) : ''), text: 'These chords in other octaves, mixed. Only the name is shown',
     why: `Right first try: ${weak.map(pct).join(', ')}.` + (rival ? ` ${L(rival)} comes in as the chord you press instead.` : ''),
     chords: { weak, rival }, was, run: { type: 'round', keys: chordDrill({ weak, rival }) } };
 }
@@ -238,7 +238,7 @@ export function weakSpots({ items = {}, log = [], prog = { log: [] }, songs = []
   if (!out.length && n < 2) out.push({ id: 'notes', key: 'notes:cg', score: 0.1, title: 'Find the notes C to G · no weak spots yet', text: 'The five notes under your hand, mixed', why: 'No statistics yet. The C chord comes in lesson 2; until then the five notes of the hand position are the thing to know by heart.', run: { type: 'round', keys: ['note:0', 'note:4', 'note:2', 'note:7', 'note:5', 'note:0', 'note:7', 'note:2', 'note:5', 'note:4'] } });
   else if (!out.length) {
     const basic = n >= 4 ? [C, G] : [C];
-    out.push({ id: 'chords', key: 'chords:' + basic.join(','), score: 0.1, title: 'Chords: ' + basic.map((k) => itemLabel(k, blackNames)).join(', '), text: 'Chords in other octaves and inversions, mixed', why: 'No statistics yet. Finding a chord in any octave is the first habit to build.',
+    out.push({ id: 'chords', key: 'chords:' + basic.join(','), score: 0.1, title: 'Chords: ' + basic.map((k) => itemLabel(k, blackNames)).join(', '), text: 'Chords in other octaves, mixed', why: 'No statistics yet. Finding a chord in any octave is the first habit to build.',
       chords: { weak: basic, rival: null }, was: null, run: { type: 'round', keys: chordDrill({ weak: basic, rival: null, total: 8 }) } });
   }
 
@@ -366,7 +366,7 @@ export function lessonPassed(plan, results, finished) {
   return newPassed(results[i]);
 }
 
-// "E♭ major 4 of 6, was 2 of 6 · D major 3 of 4" for a chord drill.
+// "E♭ 4 of 6, was 2 of 6 · D 3 of 4" for a chord drill.
 const chordsLine = (r, was) => Object.entries(r.by).map(([k, v]) => `${itemLabel(k)} ${v.ok} of ${v.n}` + (was && was[k] ? `, was ${was[k].ok} of ${was[k].n}` : '')).join(' · ');
 const resText = (b) => {
   const r = b.res;
