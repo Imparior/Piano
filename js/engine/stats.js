@@ -75,6 +75,7 @@ const FIELDS = {
     '(time received minus the event timestamp, ms): n events, sum, max, off = events whose timestamp was on another clock. ' +
     'est: 1 = estimated afterwards from the saved answers, rounds, lessons and song runs of the time before sessions were measured (0.10.1): ' +
     'keys and dev are empty there, ms is the time from the first to the last activity of a stretch with pauses under 2 min.',
+  feel: 'By feel ladder per Keys setting (White, All): open = steps open (1..7), steps[i] (0-based) = { bpm = tempo of the next round, n = rounds played, hist = median answer ms of the last rounds, newest last }. A round with at most 1 miss adds 5 bpm (0.14.0; before: only a clean round); a clean round at 40 bpm opens the next step.',
   lessons: 'Lessons taken, oldest first: t, n = lesson number, min = planned minutes, extra = second lesson of the day (no new material), ' +
     'passed = the new material went well and the next lesson opened, ms = time spent, blocks = [{ id: warm|review|new|weak|song|play, key (weak spot id), text, ' +
     'res: tasks { n, ok, rate, by: { chordKey: { n, ok } } for a chord drill } or runs { runs, clean, even, tempo } }].',
@@ -121,6 +122,7 @@ export function fullStats(data, { settings = {}, version = null, now = Date.now(
     sessions: data.sessions || [],
     lessons: data.lessons || [],
     days: practiceReport(data, now, tzMin).days.reverse(),
+    feel: data.feel || {},
   };
 }
 

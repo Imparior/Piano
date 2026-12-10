@@ -214,6 +214,8 @@ const playRhythm = async (plan) => {
   }, { plan, LH, wait: r.wait });
   return r;
 };
+// count the app's clicks (1000 / 1600 Hz oscillators)
+await page.evaluate(() => { window.__clicks = 0; const st = OscillatorNode.prototype.start; OscillatorNode.prototype.start = function (...a) { if ([1000, 1600].includes(this.frequency.value)) window.__clicks++; return st.apply(this, a); }; });
 let r = await playRhythm([[0, 0, 1350], [1, 0, 1350], [2, 0, 1350], [3, 0, 1350]]);
 ok(r.rs === 'wait' && !(await page.$('#tl .count')) && (await page.$('#tl .ph')) && (await page.textContent('#runBtn')) === 'Stop', 'Start: no count-in, the line stands on the first note and waits, the button says Stop');
 ok(/Play the first note/.test(await page.textContent('#sfb')), 'the screen says the first note starts the line: ' + (await page.textContent('#sfb')));
@@ -222,6 +224,7 @@ await sleep(r.wait + 2200);
 r = await rs();
 ok(r.rs === 'run' && r.bm === 500 && (await page.$('#tl .ph')) && (await page.textContent('#runBtn')) === 'Stop', 'the first key starts the line at the tempo (120 bpm), the button says Stop');
 await shot('10-rhythm-run');
+ok((await page.evaluate(() => window.__clicks)) === 3, 'metronome off: the first bar after the first note clicks (3 beats), then quiet: ' + (await page.evaluate(() => window.__clicks)));
 await sleep(4600);
 r = await rs();
 ok(r.rs === 'done' && r.fbc === 'ok' && /^Clean and on time · 1 in a row/.test(r.fb), 'four notes on time and held = clean: ' + r.fb);

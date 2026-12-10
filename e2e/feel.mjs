@@ -50,8 +50,9 @@ ok(f.st === 'count' && f.bpm === 40, 'count-in at 40 bpm');
 ok((await page.locator('#kbw').count()) === 0 && (await page.locator('.bbar').count()) === 0, 'no on-screen keyboard, no bottom bar');
 await shot('03-count');
 f = await waitSt(['wait']);
-ok(f.st === 'wait' && f.hand === 'r' && f.m === 60, 'first note C4, right hand');
-ok(/C\s*4/.test(await page.textContent('.nname')) && /Right hand/.test(await page.textContent('.hand')), 'shows name, octave and hand');
+ok(f.st === 'wait' && f.hand === 'r' && (f.m === 60 || f.m === 65), 'first note a landmark C4 or F4, right hand');
+const first = f.m === 60 ? 'C' : 'F';
+ok(new RegExp(first + '\\s*4').test(await page.textContent('.nname')) && /Right hand/.test(await page.textContent('.hand')), 'shows name, octave and hand');
 ok((await page.locator('.reveal').count()) === 0, 'no keyboard while waiting');
 await sleep(500); await shot('04-wait');
 // wrong key
@@ -59,7 +60,7 @@ await press(f.m + 2); await sleep(200);
 f = await F();
 ok(f.st === 'bad' && f.total === 21, 'wrong key: miss, note comes back (21 notes)');
 ok((await page.locator('.reveal .kb .tgt').count()) === 1 && (await page.locator('.reveal .kb .bad').count()) === 1, 'mini keyboard: target and wrong key');
-ok(/You played D4/.test(await page.textContent('.fl')), 'says which key was played');
+ok(new RegExp('You played ' + (first === 'C' ? 'D4' : 'G4')).test(await page.textContent('.fl')), 'says which key was played');
 await shot('05-wrong');
 // late
 f = await waitSt(['wait']);
@@ -129,7 +130,7 @@ await shot('11-setup-step2');
 // step 2 drill is left hand, octave 3
 await page.click('[data-act="feel-start"]'); await sleep(200);
 f = await waitSt(['wait'], 9000);
-ok(f.step === 1 && f.hand === 'l' && f.m === 48, 'step 2: C3, left hand ' + JSON.stringify(f));
+ok(f.step === 1 && f.hand === 'l' && (f.m === 48 || f.m === 53), 'step 2: C3 or F3, left hand ' + JSON.stringify(f));
 await sleep(300); await shot('12-wait-lh');
 await page.click('[data-act="feel-close"]'); await sleep(200);
 ok(page.url().endsWith('#/practice'), 'Close goes back to Practice');

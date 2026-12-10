@@ -54,7 +54,7 @@ export const LESSONS = L.map(([warm, wh, title, nw, sg], i) => ({ n: i + 1, week
 export const LESSON_COUNT = LESSONS.length;
 export const LENGTHS = [10, 20, 30];
 // minutes per block: warm, review, new, weak, song, play
-const MIN = { 10: [2, 0, 0, 3, 4, 1], 20: [3, 3, 4, 3, 5, 2], 30: [3, 3, 4, 3, 5, 4] };
+const MIN = { 10: [2, 0, 3, 2, 3, 0], 20: [3, 3, 4, 3, 5, 2], 30: [3, 3, 4, 3, 5, 4] };
 export const NEW_PASS = 0.8; // share of first-try answers in the New block that opens the next lesson
 
 /* ---------- history ---------- */
@@ -360,7 +360,7 @@ export function newPassed(res) {
 // A lesson counts as passed when its New block went well; a lesson without new material when it was played to the end.
 export function lessonPassed(plan, results, finished) {
   if (plan.extra) return false;
-  if (!plan.lesson.nw) return !!finished && plan.minutes >= 20;
+  if (!plan.lesson.nw) return !!finished;
   if (!plan.withNew) return false;
   const i = plan.blocks.findIndex((b) => b.id === 'new');
   return newPassed(results[i]);
