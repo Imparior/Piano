@@ -193,7 +193,7 @@ for (let k = 0; k < 3; k++) { s = await sp(); await press(s.ids, 60); }
 await sleep(100);
 ok(/^Clean/.test((await sp()).fb), 'Notes mode: short taps on the right keys make a clean run: ' + (await sp()).fb);
 
-// Rhythm mode: count-in, moving line, verdict per note, summary by bar, loop the bar, abandoned runs
+// Rhythm mode: starts on the first note (no count-in), moving line, verdict per note, summary by bar, loop the bar, abandoned runs
 await page.click('[data-act=song-mode][data-v=rhythm]');
 await sleep(200);
 ok((await page.textContent('#runBtn')) === 'Start' && /Press Start/.test(await page.textContent('#sfb')), 'Rhythm mode waits for Start');
@@ -204,7 +204,7 @@ const LH = [55, 55, 55, 55]; // phrase 1: G3 under every bar
 const playRhythm = async (plan) => {
   await page.click('[data-act=song-start]');
   await sleep(60);
-  const r = await rs();
+  const r = { ...(await rs()), wait: 300 }; // the line waits for the first key; the plan starts 300 ms later
   await page.evaluate(({ plan, LH, wait }) => {
     const t0 = performance.now() + wait;
     for (const [bar, off, hold] of plan) {
@@ -215,11 +215,12 @@ const playRhythm = async (plan) => {
   return r;
 };
 let r = await playRhythm([[0, 0, 1350], [1, 0, 1350], [2, 0, 1350], [3, 0, 1350]]);
-ok(r.rs === 'count' && r.wait > 1300 && r.wait < 1700 && r.bm === 500, `Start gives one bar of count-in (${Math.round(r.wait)} ms at 120 bpm)`);
-ok(/^[123]$/.test(await page.textContent('#tl .count')), 'count-in number is shown over the timeline');
-await shot('09-count-in');
+ok(r.rs === 'wait' && !(await page.$('#tl .count')) && (await page.$('#tl .ph')) && (await page.textContent('#runBtn')) === 'Stop', 'Start: no count-in, the line stands on the first note and waits, the button says Stop');
+ok(/Play the first note/.test(await page.textContent('#sfb')), 'the screen says the first note starts the line: ' + (await page.textContent('#sfb')));
+await shot('09-wait-first-note');
 await sleep(r.wait + 2200);
-ok((await rs()).rs === 'run' && (await page.$('#tl .ph')) && (await page.textContent('#runBtn')) === 'Stop', 'the line moves and the button says Stop');
+r = await rs();
+ok(r.rs === 'run' && r.bm === 500 && (await page.$('#tl .ph')) && (await page.textContent('#runBtn')) === 'Stop', 'the first key starts the line at the tempo (120 bpm), the button says Stop');
 await shot('10-rhythm-run');
 await sleep(4600);
 r = await rs();
@@ -236,15 +237,21 @@ ok((await page.textContent('#sumBtns')).includes('Loop bar 2'), 'offers to loop 
 await page.click('[data-act=song-loop]');
 await sleep(150);
 r = await rs();
-ok(r.from === 1 && r.to === 2 && r.loop && r.rs === 'count', 'Loop bar 2: one bar, the run starts at once');
-// the bar loop restarts by itself: the first run (nothing played) ends, the marks stay, then a new count-in begins
-await sleep(1500 + 1500 + 600);
+ok(r.from === 1 && r.to === 2 && r.loop && r.rs === 'wait', 'Loop bar 2: one bar, armed at once, waits for the first note');
+await sleep(1500);
+ok((await rs()).rs === 'wait', 'nothing played: the loop keeps waiting, no empty runs');
+// the bar loop restarts by itself: a played pass ends, the marks stay, then it waits for the first note again
+await page.evaluate(() => { __fake.on(55); setTimeout(() => __fake.off(55), 1350); });
+await sleep(1500 + 600);
 r = await rs();
-ok(r.rs === 'done' && r.loop && r.runs >= 1, 'loop run ended, result stays on screen');
+ok(r.rs === 'done' && r.loop && r.runs >= 1 && r.fbc === 'ok', 'loop pass ended clean, result stays on screen: ' + r.fb);
 await sleep(2000);
 r = await rs();
-ok(r.rs === 'count' && r.loop, 'loop restarts by itself (count-in), no Again press needed');
+ok(r.rs === 'wait' && r.loop, 'loop restarts by itself and waits for the first note, no Again press needed');
+await page.evaluate(() => __fake.on(55));
 await sleep(300);
+ok((await rs()).rs === 'run', 'the first note starts the next pass');
+await page.evaluate(() => __fake.off(55));
 await page.click('[data-act=song-start]'); // Stop
 await sleep(80);
 await page.click('[data-act=song-unloop]');
@@ -253,7 +260,7 @@ r = await rs();
 ok(r.from === 0 && r.to === 4 && !r.loop, 'Back to phrase restores bars 1-4');
 const lg2 = await page.evaluate(() => window.__piano.prog().log);
 const rr = lg2.filter((x) => x.mode === 'rhythm' && !x.ab);
-ok(rr.length === 3 && rr[0].errs === 0 && rr[1].errs === 2 && rr[1].rhythm.map((i) => i.what).join() === 'late,short' && rr[1].rhythm[0].m === 55 && rr[1].rhythm[0].bar === 1 && rr[1].dev.length === 4, 'run log: Rhythm runs with issues (bar, note, what) and the offset of every note');
+ok(rr.length === 3 && rr[0].errs === 0 && rr[1].errs === 2 && rr[1].rhythm.map((i) => i.what).join() === 'late,short' && rr[1].rhythm[0].m === 55 && rr[1].rhythm[0].bar === 1 && rr[1].dev.length === 4 && rr[2].loop && rr[2].errs === 0, 'run log: Rhythm runs with issues (bar, note, what) and the offset of every note');
 const ab = lg2.filter((x) => x.ab && x.mode === 'rhythm');
 ok(ab.length === 1 && ab[0].bar === 1 && ab[0].mode === 'rhythm' && ab[0].loop === true, 'stopped run is logged as abandoned with its bar: ' + JSON.stringify(ab.map((x) => [x.bar, x.mode, x.step, x.steps])));
 // three clean runs in a row: Rhythm stage passes for the left hand (hands apart are solid after Rhythm)
