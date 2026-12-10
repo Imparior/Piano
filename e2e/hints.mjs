@@ -265,7 +265,11 @@ await shot('song-rhythm-idle');
 await page.evaluate(() => { const P = window.__piano; P.cfg().song.mode = 'rhythm'; P.cfg().song.metro = false; P.cfg().song.tempo.shchedryk = 30; P.openSong('shchedryk', 3, 'B'); });
 await sleep(400);
 await page.click('[data-act=song-start]');
-await sleep(7600); // the count-in of one bar at 36 bpm
+await sleep(300);
+ok(await page.evaluate(() => window.__piano.state().sp.rs === 'wait'), 'Start arms the run: no count-in, the line waits for the first note');
+// the first note starts the line (no count-in), then he plays at his own pace
+await tap(await page.evaluate(() => { const n = window.__piano.state().sp.notes, t = Math.min(...n.map((x) => x.t)); return n.filter((x) => x.t === t).map((x) => x.m); }), 50);
+await sleep(350);
 for (let i = 0; i < 16; i++) { await tap([74 + (i % 2 ? -2 : 0)], 50); await sleep(350); }
 await sleep(24000);
 const verdict = await text('sfb');

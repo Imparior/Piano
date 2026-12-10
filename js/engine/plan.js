@@ -64,7 +64,7 @@ export function planSession({ items = {}, prog, songs = [], th = DEFAULT_THRESHO
   const stg = nx ? nx.stage : 4;
   const what = nx ? name(song, p.from, p.to) : 'the whole song';
   const mode = stg === 0 ? 'notes' : 'rhythm';
-  out.push({ id: 'song', title: 'Song', text: `${song.title}: ${what}, ${hl[hands]}: ${['Notes first, then Rhythm', 'Rhythm with the count-in', 'Rhythm at 80 % without hints', 'one clean run confirms yesterday', 'keep it fresh'][stg]}`, min: 8, song: song.id, from: p.from, to: p.to, hands, mode, hide: stg >= 2 && stg < 4 });
+  out.push({ id: 'song', title: 'Song', text: `${song.title}: ${what}, ${hl[hands]}: ${['Notes first, then Rhythm', 'Rhythm with the line', 'Rhythm at 80 % without hints', 'one clean run confirms yesterday', 'keep it fresh'][stg]}`, min: 8, song: song.id, from: p.from, to: p.to, hands, mode, hide: stg >= 2 && stg < 4 });
   out.push({ id: 'finish', title: 'Finish', text: `Play ${what} once with the metronome`, min: 2, song: song.id, from: p.from, to: p.to, hands, mode: 'rhythm', metro: true });
   return out;
 }

@@ -124,7 +124,7 @@ export function vSongs(S, songs, prog, th) {
   }).join('');
   return `<div class="top"><h1>Songs</h1><button class="btn" data-act="song-import">Import MIDI</button></div>
   <div class="scroll"><div class="grid g2"><div class="grid">${rows}</div>
-  <div class="grid"><div class="blk"><p class="cap">How it works</p><div class="meta">Each song is split into short phrases. Learn a phrase with the right hand, then the left, then both. Notes first: the next note waits for you and only the keys are checked. Then Rhythm: a count-in, a moving line, and every note is marked on time, early, late or released early. Both hands are solid after clean runs at 80 % tempo without hints and one more the next day.</div>
+  <div class="grid"><div class="blk"><p class="cap">How it works</p><div class="meta">Each song is split into short phrases. Learn a phrase with the right hand, then the left, then both. Notes first: the next note waits for you and only the keys are checked. Then Rhythm: the line starts with your first note, moves at the tempo, and every note is marked on time, early, late or released early. Both hands are solid after clean runs at 80 % tempo without hints and one more the next day.</div>
   <div class="legend meta"><span>${dots([2, 0, 0])} right</span><span>${dots([0, 2, 0])} left</span><span>${dots([0, 0, 2])} both</span><span><i class="lgd lv1"></i>learning</span><span><i class="lgd lv2"></i>solid</span></div></div>
   <div class="blk"><p class="cap">Import</p><div class="meta">A standard MIDI file (.mid). You choose which track is the right and the left hand; phrases are suggested from bars and rests.</div></div></div></div></div>`;
 }
@@ -146,7 +146,7 @@ export function vSong(S, cfg, chip) {
    <div class="meta fleg" id="fleg" hidden>Fingers: 1 thumb · 2 index · 3 middle · 4 ring · 5 little. Same numbers in both hands.</div>
    <div class="srow">
     <div class="seg">${HANDS.map(([v, l]) => `<button aria-pressed="${P.hands === v}" data-act="song-hands" data-v="${v}" class="h${v}">${l}</button>`).join('')}</div>
-    <div class="seg" id="modeSeg">${[['notes', 'Notes'], ['rhythm', 'Rhythm']].map(([v, l]) => `<button aria-pressed="${rh === (v === 'rhythm')}" data-act="song-mode" data-v="${v}" title="${v === 'notes' ? 'The next note waits for you; only the keys are checked' : 'Count-in and a moving line; timing and note length are checked'}">${l}</button>`).join('')}</div>
+    <div class="seg" id="modeSeg">${[['notes', 'Notes'], ['rhythm', 'Rhythm']].map(([v, l]) => `<button aria-pressed="${rh === (v === 'rhythm')}" data-act="song-mode" data-v="${v}" title="${v === 'notes' ? 'The next note waits for you; only the keys are checked' : 'The line starts with your first note and moves; timing and note length are checked'}">${l}</button>`).join('')}</div>
     ${rh ? '<button class="btn pri" data-act="song-start" id="runBtn">Start</button>' : '<button class="btn" data-act="song-restart" id="runBtn">Restart</button>'}
     <button class="btn" data-act="song-listen" id="lsBtn">Listen</button>
     <label class="tempo meta"><span class="num" id="tpv">${tempo}%</span><input type="range" min="25" max="100" step="5" value="${tempo}" data-act="song-tempo" aria-label="Tempo"></label>
