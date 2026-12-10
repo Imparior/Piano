@@ -3,6 +3,7 @@ import * as E from './engine/index.js';
 import { createMidi } from './midi.js';
 import { buildKeyboard, attachPointers, rangeForWidth, QWERTY } from './keyboard.js';
 import * as V from './views.js';
+import * as UPD from './updatescreen.js';
 import * as SV from './songview.js';
 import { SHCHEDRYK } from './songs/shchedryk.js';
 import { LESSON_SONGS, WARMUPS, DRILLS, CIRCLE } from './songs/lessonsongs.js';
@@ -1499,7 +1500,12 @@ function watchWaiting(reg) {
 async function initSW() {
   if (!('serviceWorker' in navigator)) return;
   let reloading = false;
-  navigator.serviceWorker.addEventListener('controllerchange', () => { if (!reloading) { reloading = true; location.reload(); } });
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (reloading) return;
+    reloading = true;
+    if (UPD.isOn()) UPD.set('Reloading…', 'The new version is in');
+    UPD.readyToReload().then(() => location.reload());
+  });
   try { swReg = await navigator.serviceWorker.register('sw.js'); watchWaiting(swReg); } catch (_) { /* http or blocked */ }
 }
 async function remoteVersion() {
@@ -1509,20 +1515,58 @@ async function remoteVersion() {
     return r.ok && /^\d+\.\d+\.\d+$/.test(v) ? v : null;
   } catch (_) { return null; }
 }
+/* resolves true once a new worker waits (downloaded), false after `ms` */
+function waitForWaiting(ms) {
+  return new Promise((ok) => {
+    if (!swReg) return ok(false);
+    if (swReg.waiting) return ok(true);
+    const tm = setTimeout(() => ok(!!swReg.waiting), ms);
+    const watch = (w) => w.addEventListener('statechange', () => { if (w.state === 'installed') { clearTimeout(tm); ok(true); } });
+    if (swReg.installing) watch(swReg.installing);
+    swReg.addEventListener('updatefound', () => swReg.installing && watch(swReg.installing), { once: true });
+  });
+}
+/* tell the waiting worker to take over; the controllerchange handler reloads (3 s fallback) */
+function activateWaiting() {
+  UPD.set('Reloading…', 'The new version is in');
+  swReg.waiting.postMessage('SKIP_WAITING');
+  setTimeout(() => UPD.readyToReload().then(() => location.reload()), 3000);
+}
 async function applyUpdate() {
-  if (swReg && swReg.waiting) { swReg.waiting.postMessage('SKIP_WAITING'); setTimeout(() => location.reload(), 3000); return; }
-  if (swReg) { try { await swReg.update(); } catch (_) { /* offline */ } if (swReg.waiting) return applyUpdate(); }
+  UPD.show('Updating…', 'Applying the new version');
+  if (swReg && swReg.waiting) return activateWaiting();
+  if (swReg) {
+    UPD.set('Checking for updates…');
+    try { await swReg.update(); } catch (_) { /* offline */ }
+    if (!swReg.waiting && swReg.installing) { UPD.set('Downloading the new version…', 'Keep the app open'); await waitForWaiting(20000); }
+    if (swReg.waiting) return activateWaiting();
+  }
+  UPD.set('Reloading…');
+  await UPD.readyToReload();
   location.reload();
 }
 async function checkUpdate(manual) {
-  if (manual) { S.checking = true; show(S.screen); }
+  const t0 = performance.now();
+  if (manual) { S.checking = true; show(S.screen); UPD.show('Checking for updates…', 'Version ' + V.APP_VERSION); }
   let v = null;
   try { if (swReg) await swReg.update(); } catch (_) { /* offline */ }
   v = await remoteVersion();
   S.checking = false;
+  if (manual) await new Promise((r) => setTimeout(r, Math.max(0, 1000 - (performance.now() - t0)))); // "Checking" stays readable
   const waiting = !!(swReg && (swReg.waiting || swReg.installing));
-  if ((v && v !== V.APP_VERSION) || waiting) { S.newVersion = true; if (manual) toast(waiting && swReg.waiting ? 'New version ready' : 'New version found, downloading'); }
-  else if (manual) toast(v ? 'Up to date · ' + V.APP_VERSION : 'Could not check, offline?');
+  const found = (v && v !== V.APP_VERSION) || waiting;
+  if (found) {
+    S.newVersion = true;
+    if (manual) {
+      UPD.set('Downloading version ' + (v || 'update') + '…', 'Keep the app open');
+      const ready = await waitForWaiting(20000);
+      if (ready) { UPD.set('Update downloaded', v ? 'Version ' + v : ''); await new Promise((r) => setTimeout(r, 700)); return activateWaiting(); }
+      UPD.result('Still downloading', 'The update will be ready soon. Tap Update then.', 2600);
+    }
+  } else if (manual) {
+    if (v) UPD.result('Up to date', 'Version ' + V.APP_VERSION, 1800);
+    else UPD.result('Could not check', 'No connection? Try again online.', 2600);
+  }
   show(S.screen);
 }
 async function installApp() {

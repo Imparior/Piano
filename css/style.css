@@ -270,3 +270,10 @@ textarea.code{height:110px;resize:none;color:var(--ink)}
 .db.now span{color:var(--ink);font-weight:600}
 .dtime{font-size:15px;white-space:nowrap}
 @media (max-width:599px){.ptime{grid-template-columns:1fr 1fr}.ptime>.blk:first-child{grid-column:1/-1}}
+/* update screen (js/updatescreen.js): black, copper lion, status words */
+#upd-screen{position:fixed;inset:0;z-index:2147483000;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;touch-action:none;user-select:none;-webkit-user-select:none;padding:24px;text-align:center}
+#upd-screen .upd-mark{width:min(46vw,46vh,240px);aspect-ratio:1;margin-bottom:22px}
+#upd-screen svg{width:100%;height:100%;overflow:visible}
+#upd-screen path{transform-box:fill-box;transform-origin:center}
+#upd-screen .upd-w1{font-size:17px;font-weight:500;color:#f1f1f2}
+#upd-screen .upd-w2{font-size:13px;color:var(--mut);min-height:1.4em}
