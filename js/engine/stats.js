@@ -71,11 +71,13 @@ const FIELDS = {
   sessions: 'Practice sessions, oldest first: a = start, b = last activity, ms = active time (pauses up to ' + SESSION_GAP / 60000 +
     ' min count, a longer pause starts a new session), keys = key presses, tasks = answered trainer tasks, runs = finished song runs, ' +
     'dev = { w, h viewport px, land = landscape, os, app = installed app }, in = MIDI input name, lag = delay of MIDI events ' +
-    '(time received minus the event timestamp, ms): n events, sum, max, off = events whose timestamp was on another clock.',
+    '(time received minus the event timestamp, ms): n events, sum, max, off = events whose timestamp was on another clock. ' +
+    'est: 1 = estimated afterwards from the saved answers, rounds, lessons and song runs of the time before sessions were measured (0.10.1): ' +
+    'keys and dev are empty there, ms is the time from the first to the last activity of a stretch with pauses under 2 min.',
   lessons: 'Lessons taken, oldest first: t, n = lesson number, min = planned minutes, extra = second lesson of the day (no new material), ' +
     'passed = the new material went well and the next lesson opened, ms = time spent, blocks = [{ id: warm|review|new|weak|song|play, key (weak spot id), text, ' +
     'res: tasks { n, ok, rate, together } or runs { runs, clean, even, tempo } }].',
-  days: 'Per local calendar day with practice, oldest first: day, ms (active time of sessions that started that day), sessions, keys, tasks, runs (finished song runs), n and ok (answers and first-try answers in finished rounds, null if none), lessons (lessons finished).',
+  days: 'Per local calendar day with practice, oldest first: day, ms (active time of sessions that started that day), sessions, keys, tasks, runs (finished song runs), n and ok (answers and first-try answers in finished rounds, null if none), lessons (lessons finished), estMs (part of ms that is estimated).',
 };
 
 function summarize(log) {

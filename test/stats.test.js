@@ -122,7 +122,7 @@ test('0.5.0 stats: Listen is a hint, chord gaps, sessions, MIDI delay, days', as
   assert.equal(mergeData(d, d).data.sessions.length, 2);
   const f = fullStats(d, { tzMin: 0 });
   assert.equal(f.sessions.length, 2);
-  assert.deepEqual(f.days, [{ day: '1970-01-01', ms: 60000 + SESSION_GAP, sessions: 2, keys: 2, tasks: 1, runs: 1, n: null, ok: null, lessons: 0 }]);
+  assert.deepEqual(f.days, [{ day: '1970-01-01', ms: 60000 + SESSION_GAP, sessions: 2, keys: 2, tasks: 1, runs: 1, n: null, ok: null, lessons: 0, estMs: 0 }]);
   assert.ok(f.fields.sessions && f.fields.days && f.engine.promoteGapMs && f.engine.chordSpanMs);
   assert.deepEqual(dayStats([{ a: 5 * 3600000, ms: 10 }], 300), [{ day: '1970-01-01', ms: 10, sessions: 1, keys: 0, tasks: 0, runs: 0 }]);
   const DAY = 86400000;
@@ -185,7 +185,7 @@ test('0.9.0 practice report: total time, days with answers and lessons, week, st
   assert.equal(r.weekMs, 65 * 60000); // today + yesterday; the day 9 days ago is out
   assert.equal(r.streak, 2); assert.equal(r.today, true);
   assert.deepEqual(r.days.map((d) => d.day), [dayLabel(20), dayLabel(19), dayLabel(11)]); // newest first
-  assert.deepEqual(r.days[0], { day: dayLabel(20), ms: 45 * 60000, sessions: 2, keys: 110, tasks: 30, runs: 3, n: 30, ok: 25, lessons: 1 });
+  assert.deepEqual(r.days[0], { day: dayLabel(20), ms: 45 * 60000, sessions: 2, keys: 110, tasks: 30, runs: 3, n: 30, ok: 25, lessons: 1, estMs: 0 });
   assert.equal(r.days[1].n, null); assert.equal(r.days[1].ok, null);
   // nothing yet
   const e = practiceReport({ sessions: [], rounds: [], lessons: [] }, base, 0);
@@ -199,4 +199,52 @@ test('0.9.0 practice report: total time, days with answers and lessons, week, st
   assert.equal(dayLabel(dayOf(t, () => 300)), '2026-12-08');
   const sum = Date.UTC(2026, 6, 10, 3, 30); // summer: UTC-4, 11:30 PM Jul 9
   assert.equal(dayLabel(dayOf(sum, (x) => (x < Date.UTC(2026, 10, 1) ? 240 : 300))), '2026-07-09');
+});
+
+test('0.10.1 backfill: old answers, rounds and song runs become estimated sessions; real sessions stay; merge does not double', async () => {
+  const { estimateSessions, backfillSessions, practiceReport, mergeData, emptyData, loadData, saveData, SESSION_GAP } = await import('../js/engine/index.js');
+  const MIN = 60000, H = 3600000, D = 86400000, base = D * 30;
+  const ans = (t, ms = 4000) => ({ t, ms, key: 'note:0' });
+  const d = emptyData();
+  // evening 1: answers every ~10 s for 10 minutes, then 5 min pause, then a song run of 3 min (ms) and a round
+  for (let i = 0; i <= 60; i++) d.log.push(ans(base + 20 * H + i * 10000));
+  const runEnd = base + 20 * H + 10 * MIN + 5 * MIN + 3 * MIN;
+  const runs = [{ t: runEnd, ms: 3 * MIN }, { t: runEnd + 20000, ms: 15000, ab: 1 }];
+  d.rounds.push({ t: base + 20 * H + 10 * MIN, n: 60, ok: 50 });
+  // a real session on the next day, plus an answer inside it: must not be estimated again
+  d.sessions.push({ a: base + D + 19 * H, b: base + D + 19.5 * H, ms: 30 * MIN, keys: 50, tasks: 5, runs: 0 });
+  d.log.push(ans(base + D + 19.2 * H));
+  const est = estimateSessions(d, runs);
+  assert.equal(est.length, 2);
+  assert.ok(est.every((s) => s.est === 1));
+  assert.equal(est[0].a, base + 20 * H - 4000);                // first answer began 4 s before it was logged
+  assert.equal(est[0].b, base + 20 * H + 10 * MIN);            // last answer of the first stretch
+  assert.equal(est[0].ms, 10 * MIN + 4000);
+  assert.equal(est[0].tasks, 61);
+  assert.equal(est[1].runs, 1);                                // the abandoned run is activity but not a finished run
+  assert.equal(est[1].ms, 3 * MIN + 20000);                    // 3 min run, then 20 s later the abandoned run (end of stretch)
+  assert.equal(backfillSessions(d, runs), 2);
+  assert.equal(d.est, 1);
+  assert.equal(backfillSessions(d, runs), 0);                  // once only
+  assert.equal(d.sessions.length, 3);
+  // survives save and load; the report marks it as an estimate
+  const store = { v: null, getItem() { return this.v; }, setItem(k, v) { this.v = v; } };
+  saveData(store, d);
+  const back = loadData(store);
+  assert.equal(back.est, 1); assert.equal(back.sessions.filter((s) => s.est).length, 2);
+  const r = practiceReport(back, base + 2 * D, 0);
+  assert.equal(r.estimatedMs, est[0].ms + est[1].ms);
+  assert.equal(r.totalMs, est[0].ms + est[1].ms + 30 * MIN);
+  const day1 = r.days.find((x) => x.day === '1970-01-31');
+  assert.ok(day1.estMs > 0 && day1.n === 60 && day1.tasks === 61);
+  // merging the same data again, or a device that estimated the same days, adds nothing; an estimate under a real session goes
+  assert.equal(mergeData(back, back).data.sessions.length, 3);
+  const other = JSON.parse(JSON.stringify(back)); other.sessions[0].a += 5000; other.sessions[0].b += 5000;
+  assert.equal(mergeData(back, other).data.sessions.filter((s) => s.est).length, 2);
+  assert.equal(mergeData(emptyData(), back).data.est, undefined); // the flag follows the local data, not the backup
+  const loc = emptyData(); loc.est = 1; loc.sessions.push({ a: est[0].a + MIN, b: est[0].a + 2 * MIN, ms: MIN, keys: 3, tasks: 0, runs: 0 });
+  const mg = mergeData(loc, back).data;
+  assert.equal(mg.sessions.filter((s) => s.est).length, 1);   // the estimate that the real session covers is not added
+  // nothing saved -> nothing estimated, flag still set
+  const none = emptyData(); assert.equal(backfillSessions(none, []), 0); assert.equal(none.est, 1);
 });

@@ -209,7 +209,7 @@ await page.click('[data-act=sheet][data-v=export]');
 const json = await page.inputValue('#sheetText');
 ok(JSON.parse(json).v === 1, 'export gives valid JSON');
 await page.click('.sheet [data-v=""]');
-await page.evaluate(() => localStorage.setItem('piano.data.v1', JSON.stringify({ v: 1, items: {}, rounds: [] })));
+await page.evaluate(() => { window.dispatchEvent(new Event('pagehide')); localStorage.setItem('piano.data.v1', JSON.stringify({ v: 1, items: {}, rounds: [] })); }); // taps mark data as unsaved, so flush first or the reload writes it back
 await page.reload(); await page.click('.bbar [data-go=progress]');
 await page.click('[data-act=sheet][data-v=import]');
 await page.fill('#sheetText', json);
