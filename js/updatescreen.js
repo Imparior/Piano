@@ -1,36 +1,11 @@
 // Full-screen update state: black screen, the copper lion with a wave round its mane, and a status line.
 // Pattern from Imparior packages/ui/update-screen.ts (brain modules/INDEX.md "Update screen with the lion"; Viktor picked "Mane wave", 2026-11-05).
-// Piano has no wave stage file, so the wave is rebuilt here: strands move out 34 units, tilt 14 deg, grow 1.08, phase by angle, 1.6 s round.
-import { LION, LION_VIEWBOX, LION_COLOR } from './lion.js';
+// The lion and wave are a port of the original (js/lionstage.js).
+import { lionSvg, maneWave, stageCss, S, SNAP, WAVE_MS } from './lionstage.js';
 
 const ID = 'upd-screen';
-const WAVE_MS = 1600, MIN_MS = 1200;
-const CX = 628, CY = 584;
+const MIN_MS = 1200, WAVE_AT = 380;
 const calm = () => matchMedia('(prefers-reduced-motion:reduce)').matches;
-const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-
-function lionSvg() {
-  const paths = LION.map(([k, , , d], i) => `<path data-k="${k}" data-i="${i}" d="${d}" fill="${LION_COLOR}" fill-rule="evenodd"/>`).join('');
-  return `<svg viewBox="${LION_VIEWBOX}" aria-hidden="true">${paths}</svg>`;
-}
-
-/** wave round the mane: every strand runs the same move, shifted by its angle round the face (the face stays) */
-function startWave(root) {
-  const anims = [];
-  root.querySelectorAll('path[data-k="mane"]').forEach((p) => {
-    const [, cx, cy] = LION[+p.dataset.i];
-    const ang = Math.atan2(cy - CY, cx - CX);
-    const len = Math.hypot(cx - CX, cy - CY) || 1;
-    const ux = ((cx - CX) / len) * 34, uy = ((cy - CY) / len) * 34;
-    const phase = (ang + Math.PI) / (2 * Math.PI);
-    const out = `translate(${ux.toFixed(1)}px,${uy.toFixed(1)}px) rotate(14deg) scale(1.08)`;
-    anims.push(p.animate(
-      [{ transform: 'none' }, { transform: out, offset: 0.4 }, { transform: 'none' }],
-      { duration: WAVE_MS, delay: -phase * WAVE_MS, iterations: Infinity, easing: 'ease-in-out' },
-    ));
-  });
-  return anims;
-}
 
 let host = null, anims = [], shownAt = 0, waveAt = 0, hideTm = 0;
 
@@ -42,24 +17,29 @@ export function show(line1, line2 = '', opts = {}) {
     host.id = ID;
     host.setAttribute('role', 'status');
     host.setAttribute('aria-live', 'polite');
-    host.innerHTML = `<div class="upd-mark">${lionSvg()}</div><div class="upd-w1"></div><div class="upd-w2"></div>`;
+    host.innerHTML = `<style>${stageCss('#' + ID)}</style><div class="imp-l-mark">${lionSvg()}</div><div class="imp-u-words"><div class="imp-u-w1"></div><div class="imp-u-w2"></div></div>`;
     for (const t of ['pointerdown', 'pointerup', 'click', 'contextmenu', 'wheel', 'touchmove']) host.addEventListener(t, (e) => { e.preventDefault(); e.stopPropagation(); }, { passive: false });
     document.activeElement?.blur?.();
     document.body.appendChild(host);
     shownAt = performance.now();
-    if (!calm()) host.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' });
+    const mark = host.querySelector('.imp-l-mark');
+    if (calm()) mark.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, fill: 'both' });
+    else {
+      host.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' });
+      mark.animate([{ opacity: 0, transform: S(0.9) }, { opacity: 1, transform: S(1) }], { duration: 300, delay: 80, easing: SNAP, fill: 'both' });
+    }
   }
   host.classList.remove('out');
   set(line1, line2);
   if (opts.still) stopWave();
-  else if (!anims.length && !calm()) { anims = startWave(host); waveAt = performance.now(); }
+  else if (!anims.length && !calm()) { const h = host; setTimeout(() => { if (host === h && !anims.length) { anims = maneWave(h); waveAt = performance.now(); } }, Math.max(0, WAVE_AT - (performance.now() - shownAt))); }
 }
 
 /** change the words */
 export function set(line1, line2 = '') {
   if (!host) return;
-  host.querySelector('.upd-w1').textContent = line1;
-  host.querySelector('.upd-w2').textContent = line2;
+  host.querySelector('.imp-u-w1').textContent = line1;
+  host.querySelector('.imp-u-w2').textContent = line2;
 }
 
 function stopWave() { anims.forEach((a) => a.cancel()); anims = []; }
@@ -71,7 +51,8 @@ export function readyToReload() {
   if (!host || document.visibilityState === 'hidden') return Promise.resolve();
   const now = performance.now();
   let t = Math.max(now, shownAt + MIN_MS);
-  if (anims.length) t = waveAt + Math.max(1, Math.ceil((t - waveAt) / WAVE_MS)) * WAVE_MS;
+  const start = anims.length ? waveAt : shownAt + WAVE_AT; // the wave starts WAVE_AT after the screen
+  if (!calm()) t = start + Math.max(1, Math.ceil((t - start) / WAVE_MS)) * WAVE_MS;
   return new Promise((ok) => setTimeout(ok, t - now));
 }
 

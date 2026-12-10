@@ -27,6 +27,7 @@ const FILES = [
   'js/engine/theory.js',
   'js/keyboard.js',
   'js/lion.js',
+  'js/lionstage.js',
   'js/midi.js',
   'js/songs/shchedryk.js',
   'js/songs/lessonsongs.js',

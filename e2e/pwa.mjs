@@ -37,13 +37,13 @@ ok((await txt()).includes('Check for updates') && (await txt()).includes('Versio
 if (shots) await page.screenshot({ path: shots + '/settings-current.png' });
 await page.click('[data-act="check-update"]');
 await page.waitForTimeout(800);
-const upd = () => page.evaluate(() => { const h = document.getElementById('upd-screen'); return h ? h.querySelector('.upd-w1').textContent + ' | ' + h.querySelector('.upd-w2').textContent : null; });
+const upd = () => page.evaluate(() => { const h = document.getElementById('upd-screen'); return h ? h.querySelector('.imp-u-w1').textContent + ' | ' + h.querySelector('.imp-u-w2').textContent : null; });
 const shot = async (n) => { if (shots) await page.screenshot({ path: shots + '/' + n + '.png' }); };
 await page.waitForTimeout(150);
 ok((await upd() || '').startsWith('Checking for updates'), 'manual check shows the lion screen "Checking" ' + await upd());
 ok(await page.evaluate(() => document.querySelectorAll('#upd-screen path').length === 50 && document.getAnimations().length > 30), 'lion has 50 shapes and the mane wave runs');
 await shot('upd-1-checking');
-await page.waitForFunction(() => document.querySelector('#upd-screen .upd-w1')?.textContent === 'Up to date', null, { timeout: 5000 });
+await page.waitForFunction(() => document.querySelector('#upd-screen .imp-u-w1')?.textContent === 'Up to date', null, { timeout: 5000 });
 ok(true, 'screen says Up to date ' + await upd());
 await shot('upd-2-up-to-date');
 await page.waitForFunction(() => !document.getElementById('upd-screen'), null, { timeout: 5000 });
@@ -58,7 +58,7 @@ const ship = (from, to) => {
 ship(CUR, NEXT);
 const seen = new Set();
 await page.exposeFunction('__seen', (t) => seen.add(t));
-await page.evaluate(() => { new MutationObserver(() => { const e = document.querySelector('#upd-screen .upd-w1'); if (e) window.__seen(e.textContent); }).observe(document.body, { subtree: true, childList: true, characterData: true }); });
+await page.evaluate(() => { new MutationObserver(() => { const e = document.querySelector('#upd-screen .imp-u-w1'); if (e) window.__seen(e.textContent); }).observe(document.body, { subtree: true, childList: true, characterData: true }); });
 await page.click('[data-act="check-update"]');
 await page.waitForFunction((n) => document.body.textContent.includes('Version ' + n) && !document.getElementById('upd-screen'), NEXT, { timeout: 15000 });
 console.log('words seen: ' + [...seen].join(' / '));
