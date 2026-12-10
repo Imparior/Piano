@@ -274,3 +274,59 @@ textarea.code{height:110px;resize:none;color:var(--ink)}
 @media (max-width:599px){.ptime{grid-template-columns:1fr 1fr}.ptime>.blk:first-child{grid-column:1/-1}}
 /* update screen (js/updatescreen.js, js/lionstage.js): black, copper lion, status words */
 #upd-screen{position:fixed;inset:0;z-index:2147483000;background:#000;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+
+/* ---- By feel (0.12.0, as in the approved mockup) ---- */
+.lad{display:flex;flex-direction:column}
+.lstep{display:flex;align-items:center;gap:12px;min-height:52px;border:0;border-top:1px solid var(--line);background:none;padding:6px 0;width:100%;text-align:left}
+.lstep:first-of-type{border-top:0}
+.lnum{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:13px;font-weight:600;background:var(--blk2);color:var(--mut);flex:none;font-variant-numeric:tabular-nums}
+.lstep.done .lnum{background:color-mix(in srgb,var(--pos) 20%,transparent);color:var(--pos)}
+.lstep.now .lnum{background:var(--accfill);color:var(--accink)}
+.lstep.sel{background:var(--blk2);border-radius:12px;margin:0 -8px;padding:6px 8px;width:calc(100% + 16px);border-top-color:transparent}
+.lstep.sel+.lstep{border-top-color:transparent}
+.lstep.lock{opacity:.5}
+.lstep .g{flex:1;min-width:0}
+.lstep .t{font-size:15px}
+.lstep .r{font-size:12.5px;color:var(--mut);font-variant-numeric:tabular-nums;white-space:nowrap}
+.lock-i{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:2;vertical-align:-2px}
+.hand{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;border-radius:9px;font-size:13px;font-weight:600}
+.hand.r{background:color-mix(in srgb,var(--rh) 18%,transparent);color:var(--rh)}
+.hand.l{background:color-mix(in srgb,var(--lh) 18%,transparent);color:var(--lh)}
+.hand.b{background:var(--blk2);color:var(--mut)}
+.feel{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:18px 8px;min-height:min(600px,calc(100dvh - 190px));position:relative}
+.feel .k{font-size:12px;letter-spacing:.07em;text-transform:uppercase;color:var(--dim)}
+.ring{position:relative;width:min(64vw,250px);aspect-ratio:1;display:grid;place-items:center}
+.ring svg{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}
+.ring .tr{fill:none;stroke:var(--blk2);stroke-width:5}
+.ring .pr{fill:none;stroke:var(--acc);stroke-width:5;stroke-linecap:round}
+.ring .pr.warn{stroke:var(--warn)}
+.ring .pr.ok{stroke:var(--pos)}.ring .pr.bad{stroke:var(--neg)}
+.ring.beat{animation:beat .28s cubic-bezier(.34,1.5,.64,1)}
+@keyframes beat{40%{transform:scale(1.04)}}
+.nname{font-size:clamp(64px,22vw,120px);font-weight:600;letter-spacing:-.04em;line-height:1;font-variant-numeric:tabular-nums;transition:color .15s}
+.nname sub{font-size:.5em;vertical-align:baseline;color:var(--mut);letter-spacing:0;margin-left:2px}
+.nname.ok{color:var(--pos)}.nname.ok sub{color:var(--pos)}
+.nname.bad{color:var(--neg)}.nname.bad sub{color:var(--neg)}
+.nname.cnt{color:var(--mut)}
+.fl{min-height:22px;font-weight:500;font-size:14px;text-align:center}
+.fl.ok{color:var(--pos)}.fl.bad{color:var(--neg)}.fl.warn{color:var(--warn)}.fl.m{color:var(--mut);font-weight:400}
+.reveal{width:100%;max-width:420px;margin-top:2px}
+.reveal .kb text{font-size:8px}
+.beats{display:flex;gap:6px;justify-content:center}
+.beats i{width:8px;height:8px;border-radius:50%;background:var(--blk2)}
+.beats i.on{background:var(--acc)}
+.phase{display:inline-flex;gap:4px;flex-wrap:wrap;justify-content:center}
+.phase span{font-size:11.5px;padding:3px 8px;border-radius:8px;background:var(--blk2);color:var(--dim)}
+.phase span.cur{background:var(--accsoft);color:var(--acc);font-weight:500}
+.phase span.done{color:var(--mut)}
+.pausebg{position:absolute;inset:0;background:var(--blk);border-radius:18px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;z-index:2}
+.trend{display:flex;align-items:flex-end;gap:6px;height:110px;margin-top:6px}
+.trend .db span.v{color:var(--mut);font-size:10.5px}
+.trend .db.now span.v{color:var(--ink)}
+.trend .db{max-width:56px}
+.trend .db i{background:var(--blk2);opacity:1}
+.trend .db.now i{background:var(--accfill)}
+@media (min-width:900px){.feel{min-height:420px}.ring{width:280px}}
+@media (max-width:899px){.top .bpm{display:none}}
+.nname.long{font-size:clamp(40px,13vw,76px)}
+.reveal .kb svg{max-height:120px}

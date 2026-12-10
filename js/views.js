@@ -1,8 +1,8 @@
 // HTML for every screen. Pure string builders: take state in, return markup. No DOM access, no side effects.
 import * as E from './engine/index.js';
 
-export const APP_VERSION = '0.11.2';
-export const KIND_LABEL = { note: 'Notes', interval: 'Intervals', chord: 'Chords', weak: 'Weak points', mix: 'Mixed drills', again: 'Repeat of missed', read: 'Read notes', staff: 'Play from the staff' };
+export const APP_VERSION = '0.12.0';
+export const KIND_LABEL = { feel: 'Notes by feel', note: 'Notes', interval: 'Intervals', chord: 'Chords', weak: 'Weak points', mix: 'Mixed drills', again: 'Repeat of missed', read: 'Read notes', staff: 'Play from the staff' };
 const I = {
   home: '<path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>',
   practice: '<path d="M5 6h14M5 12h14M5 18h9"/>',
@@ -13,7 +13,7 @@ const I = {
 };
 const ic = (n) => `<svg viewBox="0 0 24 24">${I[n]}</svg>`;
 export const NAV = [['home', 'Home', 'home'], ['practice', 'Practice', 'practice'], ['songs', 'Songs', 'music'], ['play', 'Free play', 'play'], ['progress', 'Progress', 'chart'], ['settings', 'Settings', 'gear']];
-export const NAV_OF = { home: 'home', path: 'home', connect: 'home', train: 'home', summary: 'home', lessons: 'home', warmups: 'home', lesdone: 'home', read: 'practice', readdone: 'practice', practice: 'practice', play: 'play', progress: 'progress', settings: 'settings', songs: 'songs', song: 'songs' };
+export const NAV_OF = { home: 'home', path: 'home', connect: 'home', train: 'home', summary: 'home', lessons: 'home', warmups: 'home', lesdone: 'home', read: 'practice', readdone: 'practice', feel: 'practice', feeldone: 'practice', practice: 'practice', play: 'play', progress: 'progress', settings: 'settings', songs: 'songs', song: 'songs' };
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 export const fmt = (ms) => (ms / 1000).toFixed(1).replace('.', ',') + ' s';
@@ -54,7 +54,7 @@ export function vLesNext(ses) {
 export function shell(screen, body, banner, strip) {
   const cur = NAV_OF[screen];
   const items = NAV.map((n) => `<button class="nav" data-go="${n[0]}" ${cur === n[0] ? 'aria-current="page"' : ''}>${ic(n[2])}<span>${n[1]}</span></button>`).join('');
-  const full = screen === 'train' || screen === 'song' || screen === 'read';
+  const full = screen === 'train' || screen === 'song' || screen === 'read' || screen === 'feel';
   return `<aside class="side"><div class="brand">Piano</div>${items}</aside><div class="main">${banner || ''}${strip || ''}${body}${full ? '' : `<nav class="bbar">${items}</nav>`}</div>`;
 }
 
@@ -218,7 +218,7 @@ export function vReadDone(S, cfg, data) {
   </div></div></div>`;
 }
 
-export function vPractice(S, cfg) {
+export function vPractice(S, cfg, data) {
   const t = S.ptab;
   const tabs = [['read', 'Read notes'], ['notes', 'Notes'], ['intervals', 'Intervals'], ['chords', 'Chords'], ['mix', 'Mixed']];
   const stf = cfg.notes.prompt === 'Staff', hnd = cfg.notes.hands === 'Both', prg = cfg.chords.mode === 'Progression';
@@ -226,7 +226,7 @@ export function vPractice(S, cfg) {
     read: row('Clef', 'Auto starts with the treble clef and adds the bass clef as the notes settle in', seg('read.clef', E.READ_CLEFS.map((c) => [c, c]), cfg.read.clef))
       + row('Round', 'Notes per round', seg('read.len', [[10, '10'], [20, '20'], [40, '40']], cfg.read.len))
       + row('Answer with', cfg.read.input === 'Piano' ? 'Play the key on the piano or the on-screen keys. Exact octave.' : 'Tap the letter. No piano and no MIDI needed.', seg('read.input', [['Buttons', 'Buttons'], ['Piano', 'Piano']], cfg.read.input)),
-    notes: row('Prompt', stf ? 'A note on the staff: play that key on the piano. The same notes as Read notes' : 'The note name', seg('notes.prompt', [['Letter', 'Letter'], ['Staff', 'Staff']], cfg.notes.prompt))
+    notes: feelRow(cfg) + row('Prompt', stf ? 'A note on the staff: play that key on the piano. The same notes as Read notes' : 'The note name', seg('notes.prompt', [['Letter', 'Letter'], ['Staff', 'Staff']], cfg.notes.prompt))
       + (stf ? row('Clef', 'Auto adds the bass clef as the notes settle in', seg('read.clef', E.READ_CLEFS.map((c) => [c, c]), cfg.read.clef)) : row('Hands', hnd ? 'The same note in two octaves at once: left hand the lower, right hand the higher' : 'One note, one hand', seg('notes.hands', [['One', 'One'], ['Both', 'Both']], cfg.notes.hands)) + row('Keys', '', seg('notes.keys', [['White', 'White'], ['Black', 'Black'], ['All', 'All']], cfg.notes.keys)) + (hnd ? '' : row('Octave', cfg.notes.octave === 'Exact' ? 'Find the key in the right octave, e.g. C4 or B6' : 'Any octave counts', seg('notes.octave', [['Any', 'Any'], ['Exact', 'Exact']], cfg.notes.octave)) + (cfg.notes.octave === 'Exact' ? row('Range', 'Middle C is C4', seg('notes.span', [['near', 'C3–B5'], ['wide', 'C2–B6'], ['full', 'All 88']], cfg.notes.span)) : '')) + row('Black key names', '', seg('blackNames', [['sharp', '♯'], ['flat', '♭'], ['both', 'Both']], cfg.blackNames))),
     intervals: row('Up to', 'First note, second note, then both together', seg('intervals.max', [[2, '2nd'], [4, '3rd'], [7, '5th'], [12, 'Octave']], cfg.intervals.max)) + row('Direction', '', seg('intervals.dir', [['Up', 'Up'], ['Down', 'Down'], ['Both', 'Both']], cfg.intervals.dir)) + row('Show', 'Staff adds the two notes on the grand staff', seg('intervals.prompt', [['Name', 'Name'], ['Staff', 'Staff']], cfg.intervals.prompt)),
     chords: row('Task', prg ? 'I – IV – I – V7 – I in C, G and F, chord after chord' : 'One chord at a time', seg('chords.mode', [['Single', 'Single'], ['Progression', 'Progression']], cfg.chords.mode))
@@ -234,7 +234,9 @@ export function vPractice(S, cfg) {
     mix: row('Notes, intervals and chords in turn', 'With the settings of each tab. What is due comes first.', ''),
   }[t];
   const kind = { read: cfg.read.input === 'Piano' ? 'staff' : 'read', notes: 'note', intervals: 'interval', chords: 'chord', mix: 'mix' }[t];
-  return topChip('Practice', S.midi) + `<div class="scroll"><div class="grid g21"><div class="grid"><div class="seg">${tabs.map(([v, l]) => `<button aria-pressed="${v === t}" data-act="ptab" data-v="${v}">${l}</button>`).join('')}</div><div class="blk flush">${body}</div></div>
+  const tabRow = `<div class="seg">${tabs.map(([v, l]) => `<button aria-pressed="${v === t}" data-act="ptab" data-v="${v}">${l}</button>`).join('')}</div>`;
+  if (t === 'notes' && cfg.notes.mode === 'feel') return topChip('Practice', S.midi) + vFeelSetup(S, cfg, data, tabRow);
+  return topChip('Practice', S.midi) + `<div class="scroll"><div class="grid g21"><div class="grid">${tabRow}<div class="blk flush">${body}</div></div>
   <div class="blk" style="align-self:start"><p class="cap">Round</p><div class="h2" style="margin-bottom:4px">${t === 'read' ? cfg.read.len : cfg.round} ${t === 'read' ? 'notes' : 'tasks'}</div><p class="meta" style="margin:0 0 14px">Weaker items come up more often. A task you miss comes back two tasks later.</p><button class="btn pri lg" data-act="start" data-kind="${kind}" style="width:100%">Start</button></div></div></div>`;
 }
 
@@ -351,4 +353,95 @@ export function vSheet(S, d) {
     done: `<div class="h2">Merged</div><p class="meta" style="margin:0">${S.mergeInfo}</p><div class="btns eq"><button class="btn" data-act="undo-merge">Undo</button><button class="btn pri" data-act="sheet" data-v="">Done</button></div>`,
   }[s];
   return `<div class="sheetbg" data-act="sheet" data-v="" data-bg><div class="sheet">${body}</div></div>`;
+}
+
+/* ---------- By feel (0.12.0): Practice > Notes > Mode By feel ---------- */
+const LOCK = '<svg class="lock-i" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
+const feelRow = (cfg) => row('Mode', cfg.notes.mode === 'feel' ? 'Find keys without looking: one note per beat, no keys on the screen' : 'Find the key, with hints and the on-screen keys', seg('notes.mode', [['classic', 'Classic'], ['feel', 'By feel']], cfg.notes.mode === 'feel' ? 'feel' : 'classic'));
+export const feelSel = (S, lad) => Math.max(0, Math.min(S.feelSel == null ? lad.open - 1 : S.feelSel, lad.open - 1));
+
+function vFeelSetup(S, cfg, data, tabRow) {
+  const F = E.FEEL, lad = E.feelLadder(data.feel, cfg.feel.keys), sel = feelSel(S, lad), s = E.LADDER[sel], cur = E.feelStep(lad, sel), white = cfg.feel.keys !== 'All';
+  const steps = E.LADDER.map((x, i) => {
+    const st = E.feelStatus(lad, i), b = E.feelStep(lad, i).bpm;
+    const r = st === 'lock' ? LOCK : st === 'done' ? b + ' bpm · clean' : b + ' of ' + F.GOAL + ' bpm';
+    return `<button class="lstep ${st}${i === sel ? ' sel' : ''}" data-act="feel-step" data-v="${i}"><span class="lnum">${st === 'done' ? '✓' : i + 1}</span><span class="g"><span class="t">${esc(x.t)}</span><div class="meta">${x.range}</div></span><span class="r">${r}</span></button>`;
+  }).join('');
+  const left = `<div class="blk flush">${feelRow(cfg)}${row('Keys', white ? 'White keys only. Black keys come later' : 'White and black keys', seg('feel.keys', [['White', 'White'], ['All', 'All']], white ? 'White' : 'All'))}${row('Black key names', '', seg('blackNames', [['sharp', '♯'], ['flat', '♭'], ['both', 'Both']], cfg.blackNames))}</div>
+    <div class="blk flush"><p class="cap" style="padding-top:10px">Steps</p><div class="lad">${steps}</div><p class="meta" style="margin:4px 0 12px">The next step opens after a clean round at ${F.GOAL} bpm. You can go back to any open step.</p></div>`;
+  const done = E.feelStatus(lad, sel) === 'done';
+  const right = `<div class="blk" style="align-self:start"><p class="cap">Step ${sel + 1} of ${E.LADDER.length}</p><div class="h2">${esc(s.t)}</div><div class="meta" style="margin:2px 0 12px">${s.range} · ${white ? 'white keys' : 'all keys'}</div>
+     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px"><div><div class="kpi num">${cur.bpm}</div><div class="meta">bpm, one note per beat</div></div><div><div class="kpi num">${F.ROUND}</div><div class="meta">notes</div></div></div>
+     <p class="meta" style="margin:0 0 6px">Keep your eyes on the screen. The keys stay hidden; you see where a key was only after a miss. Too late counts as a miss.</p>
+     <p class="meta" style="margin:0 0 14px">${done ? 'Done at ' + cur.bpm + ' bpm. A clean round adds ' + F.STEP + ' bpm.' : cur.bpm >= F.MAX ? 'Top tempo: ' + F.MAX + ' bpm.' : 'A clean round adds ' + F.STEP + ' bpm. At ' + F.GOAL + ' bpm the next step opens.'}</p>
+     <button class="btn pri lg" style="width:100%" data-act="feel-start" data-v="${sel}">Start</button></div>`;
+  return `<div class="scroll"><div class="grid g21"><div class="grid">${tabRow}${left}</div>${right}</div></div>`;
+}
+
+// Drill screen: the frame only. app.js paints #feel (feelCard) and the counters on every beat.
+export function vFeel(S) {
+  const D = S.feel;
+  return `<div class="top"><button class="btn sq" data-act="feel-close" aria-label="Close">×</button><div class="bar"><i id="pbar" style="width:0%"></i></div><span class="meta num" id="pcount"></span><span class="chip acc num bpm">${D.bpm} bpm</span><button class="btn" data-act="feel-pause" id="pauseBtn">Pause</button></div>
+  <div class="scroll"><div class="train"><div class="grid">
+   <div class="blk feel" id="feel"></div>
+   <div class="stats"><span id="sAcc"></span><span class="num">${D.bpm} bpm</span><span id="sMed"></span></div>
+  </div><div class="side2"><div class="blk"><p class="cap">This round</p><div class="kpi num" id="sAcc2">—</div><div class="meta">clean so far</div><div class="kpi num" id="sFast" style="margin-top:12px">—</div><div class="meta">under 1 s</div></div><div class="blk flush"><p class="cap" style="padding-top:10px">Answers</p><div id="alog"><div class="empty">Each answer shows here with its time.</div></div></div></div></div></div>`;
+}
+
+const feelName = (m, bn) => E.pcName(m % 12, bn).replace(' / ', '/');
+const feelId = (m, bn) => feelName(m, bn) + E.octaveOf(m);
+const handTag = (h) => (h === 'r' ? '<span class="hand r">Right hand</span>' : '<span class="hand l">Left hand</span>');
+// Small keyboard of the step's octaves, only after a miss: target orange, a wrong key inside it red.
+function feelKb(step, target, wrong) {
+  const W = 14, H = 52;
+  let x = 0, wk = '', bk = '';
+  for (const o of E.LADDER[step].oct) for (const pc of [0, 2, 4, 5, 7, 9, 11]) {
+    const m = E.feelMidi(pc, o), cls = m === target ? 'tgt' : m === wrong ? 'bad' : '';
+    wk += `<rect class="wk ${cls}" x="${x}" y="0" width="${W}" height="${H}" rx="1.5"/>`;
+    if (pc === 0) wk += `<text x="${x + W / 2}" y="${H - 5}">C${o}</text>`;
+    if (![4, 11].includes(pc)) { const b = m + 1, bc = b === target ? 'tgt' : b === wrong ? 'bad' : ''; bk += `<rect class="bk ${bc}" x="${x + W - 4.5}" y="0" width="9" height="${H * 0.6}" rx="1"/>`; }
+    x += W;
+  }
+  return `<div class="kb"><svg viewBox="-1 -1 ${x + 2} ${H + 2}">${wk}${bk}</svg></div>`;
+}
+export const FEEL_C = 2 * Math.PI * 46;
+export function feelCard(D, bn) {
+  const F = E.FEEL, s = E.LADDER[D.step];
+  const ring = (frac, cls) => `<svg viewBox="0 0 100 100"><circle class="tr" cx="50" cy="50" r="46"/><circle class="pr ${cls || ''}" cx="50" cy="50" r="46" stroke-dasharray="${FEEL_C}" stroke-dashoffset="${FEEL_C * (1 - frac)}" id="prg"/></svg>`;
+  let h;
+  if (D.st === 'count') {
+    h = `<div class="k">Get ready · eyes on the screen</div><div class="ring beat" id="ring">${ring(0)}<div class="nname cnt">${D.count}</div></div><div class="fl m">${s.range} · ${D.bpm} bpm · first note on the next beat</div>`;
+  } else {
+    const x = D.cur, st = D.st, bad = st === 'bad' || st === 'late', c = st === 'ok' ? 'ok' : bad ? 'bad' : '';
+    const nm = feelName(x.m, bn), id = feelId(x.m, bn);
+    const fl = st === 'ok' ? `<div class="fl ok">${fmt(D.ms)}${D.ms < F.UNDER ? ' · under 1 s' : D.ms > F.FAST ? ' · slow' : ''}</div>`
+      : st === 'late' ? `<div class="fl bad">Too late · ${id} is here. It comes back soon</div>`
+      : st === 'bad' ? `<div class="fl bad">You played ${esc(feelId(D.wrong, bn))} · ${id} is here. It comes back soon</div>`
+      : '<div class="fl m">Play before the ring closes</div>';
+    const ph = E.FEEL_PHASES.map((p, i) => (i === 2 && s.oct.length < 2 ? '' : `<span class="${i === x.ph ? 'cur' : i < x.ph ? 'done' : ''}">${p}</span>`)).join('');
+    h = `<div class="k">Step ${D.step + 1} · ${esc(s.t)}</div><div class="phase">${ph}</div>${handTag(x.hand)}<div class="ring" id="ring">${ring(D.frac || 0, c)}<div class="nname ${c}${nm.length > 2 ? ' long' : ''}">${esc(nm)}<sub>${E.octaveOf(x.m)}</sub></div></div>${fl}${bad ? `<div class="reveal">${feelKb(D.step, x.m, D.wrong)}</div>` : ''}`;
+  }
+  if (D.paused) h += `<div class="pausebg"><div class="h2">Paused</div><div class="meta">${D.res.length} of ${D.total} notes played</div><div class="btns"><button class="btn" data-act="feel-end">End round</button><button class="btn pri" data-act="feel-resume">Resume</button></div></div>`;
+  return h;
+}
+export const feelLog = (res, bn) => res.slice(-8).reverse().map((r) => `<div class="row" style="min-height:40px"><div class="g">${esc(feelId(r.m, bn))}</div><span class="meta num">${r.late ? 'late' : fmt(r.ms)}</span><span style="color:var(--${r.ok ? 'pos' : 'neg'});width:14px;text-align:right">${r.ok ? '✓' : '×'}</span></div>`).join('');
+
+export function vFeelDone(S, bn) {
+  const F = E.FEEL, M = S.feelSum, s = E.LADDER[M.step];
+  const hist = M.med ? M.hist.concat(M.med) : M.hist.slice(), mx = Math.max(...hist, 2500);
+  const bars = hist.map((v, i) => { const now = M.med && i === hist.length - 1; return `<div class="db${now ? ' now' : ''}"><span class="v num">${(v / 1000).toFixed(1).replace('.', ',')}</span><i style="height:${Math.max(6, Math.round((v / mx) * 78))}%"></i><span>${now ? 'Now' : '−' + (hist.length - 1 - i - (M.med ? 0 : -1))}</span></div>`; }).join('');
+  const trend = M.hist.length && M.med ? `Median ${fmt(M.hist[0])} → ${fmt(M.med)} over your last ${hist.length} rounds on this step` : 'Your first round on this step. The trend shows after the next one.';
+  let verdict;
+  if (M.unlock != null) verdict = `<div class="banner pos" style="margin:0"><div class="g"><b>Step ${M.unlock + 1} is open: ${esc(E.LADDER[M.unlock].t)}.</b> Clean round at ${M.bpm} bpm.</div></div>`;
+  else if (M.clean) verdict = `<div class="banner pos" style="margin:0"><div class="g"><b>Clean round.</b> ${M.up > M.bpm ? `Next round is faster: ${M.bpm} → ${M.up} bpm.` : `Top tempo: ${M.up} bpm.`}${M.up < F.GOAL && M.step === M.open - 1 && M.step < E.LADDER.length - 1 ? ' Step ' + (M.step + 2) + ' opens at ' + F.GOAL + ' bpm.' : ''}</div></div>`;
+  else verdict = `<div class="banner" style="margin:0"><div class="g"><b>${M.n - M.ok} missed.</b> Tempo stays at ${M.up} bpm. A clean round adds ${F.STEP} bpm.</div></div>`;
+  const pri = M.unlock != null ? `<button class="btn pri" data-act="feel-start" data-v="${M.unlock}">Step ${M.unlock + 1}</button><button class="btn" data-act="feel-start" data-v="${M.step}">Stay on step ${M.step + 1}</button>` : `<button class="btn pri" data-act="feel-start" data-v="${M.step}">Another round · ${M.up} bpm</button>`;
+  const miss = M.miss;
+  return top('Round done', '<button class="btn sq" data-act="feel-back" aria-label="Back">‹</button>', '') + `<div class="scroll"><div class="grid g2"><div class="grid">
+   ${verdict}
+   <div class="blk"><p class="cap">By feel · step ${M.step + 1} · ${esc(s.t)}</p><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px"><div><div class="kpi num">${M.ok}/${M.n}</div><div class="meta">clean</div></div><div><div class="kpi num">${M.med ? fmt(M.med) : '—'}</div><div class="meta">median</div></div><div><div class="kpi num">${M.fast}</div><div class="meta">under 1 s</div></div></div></div>
+   <div class="blk"><p class="cap">Median time · this step</p>${hist.length ? `<div class="trend dbars">${bars}</div>` : ''}<p class="meta" style="margin:8px 0 0">${trend}</p></div>
+   <div class="blk"><p class="cap">Missed or slow</p>${miss.length ? `<div class="chips">${miss.map((r) => `<span class="chip acc">${esc(feelId(r.m, bn))} · ${r.late ? 'late' : r.ok ? fmt(r.ms) : 'wrong key'}</span>`).join('')}</div><p class="meta" style="margin:10px 0 0">Slow means over ${fmt(F.FAST)}.</p>` : '<div class="empty">Everything was on the beat.</div>'}</div>
+   <div class="btns eq"><button class="btn" data-act="feel-back">Steps</button>${pri}</div>
+  </div></div></div>`;
 }
