@@ -349,6 +349,10 @@ function wrongText(R, st, m, r) {
     const [a, b] = st.disp.map((k) => (st.hintLab || {})[k]);
     return 'That is ' + bad.sort((x, y) => x - y).map((k) => N(k, true)).join(' + ') + '. Press the two lit keys, ' + a + ' and ' + b + ', at the same time.';
   }
+  if (st.ids.length > 2 && st.exact && st.hv === 'chord') { // a chord in exact octaves: a right letter in another octave
+    const want = st.ids.find((id) => id % 12 === m % 12);
+    if (want !== undefined) { const d = Math.round((want - m) / 12); return 'Right note, wrong octave. ' + N(want, true) + ' is ' + toWord(Math.abs(d)) + ' to the ' + (d > 0 ? 'right' : 'left') + '.'; }
+  }
   if (st.ids.length > 2) {
     const title = st.name || T.title;
     return N(m, false) + ' is not in ' + title + (R.errs >= 2 && (st.tones || T.tones) ? ' · ' + title + ' is ' + (st.tones || T.tones) + ' (counts as a hint)' : '');
@@ -404,7 +408,7 @@ function trainKey(m, on, t, vel) {
   const r = on ? R.m.press(m, t, vel) : R.m.release(m, t);
   if (r.type === 'wrong') {
     R.errs++;
-    if (r.id !== undefined) R.wrong.push(r.id);
+    if (r.id !== undefined) R.wrong.push(st.exact && R.task.kind === 'chord' ? r.id % 12 : r.id); // what was pressed instead, as a note letter
     R.fb = wrongText(R, st, m, r);
     R.fbc = 'bad';
     clearTimeout(R.pt);
@@ -447,15 +451,10 @@ function stepDone(t) {
   record({ ms, errs: R.errs, hints, listens: R.listens, skipped: false, wrong: R.wrong, span: tm.span, again: R.again });
   const gap = tm.gaps.length ? Math.max(...tm.gaps) : 0; // ms between the keys of a chord
   R.results.push({ key, title: E.itemLabel(key, cfg.blackNames), ms, errs: R.errs, hints, first, skipped: false, again: R.again, gap });
-  if (R.errs && !R.again) R.queue.push({ at: R.served + 2, key });
+  if (R.errs && !R.again) R.queue.push({ at: R.served + 2, key: R.task.rep || key });
   R.done = true;
   R.fb = 'Correct · ' + V.fmt(ms) + (first ? ' · first try' : '') + (key.startsWith('chord:') && tm.span > E.CHORD_SPAN_MS ? ' · next time press it in one move' : '');
   R.fbc = 'ok';
-  if (R.together && key.startsWith('chord:')) { // lesson drill "Chord together": say how far apart the keys were
-    const ok = gap <= E.TOGETHER_MS;
-    R.fb = ok ? 'Together ✓' : `Not together: ${(gap / 1000).toFixed(1)} s from first to last key. Put all fingers down at once.`;
-    R.fbc = ok ? 'ok' : 'warn';
-  }
   if (cfg.autoNext) {
     const mine = R;
     R.tm = setTimeout(() => { if (S.round === mine && S.screen === 'train') nextTask(); }, 1000);
@@ -469,7 +468,7 @@ function skip() {
   const key = R.task.key, hints = hintsOf(R);
   record({ ms: 0, errs: R.errs, hints, listens: R.listens, skipped: true, wrong: R.wrong, again: R.again });
   R.results.push({ key, title: E.itemLabel(key, cfg.blackNames), ms: 0, errs: Math.max(1, R.errs), hints, first: false, skipped: true, again: R.again });
-  if (!R.again) R.queue.push({ at: R.served + 2, key });
+  if (!R.again) R.queue.push({ at: R.served + 2, key: R.task.rep || key });
   const st = R.task.prog ? R.m.step : R.task.steps[R.task.steps.length - 1];
   R.show = st;
   tones(st.disp);
@@ -724,7 +723,6 @@ function sesGo(i) {
     }
     if (!keys.length) { sesGo(i + 1); return; }
     startRound('again', keys);
-    S.round.together = !!r.together;
   } else {
     if (r.mode === 'notes' && !cfg.song.tempo[r.song]) cfg.song.tempo[r.song] = 60;
     openSong(r.song, null, r.hands, { from: r.from, to: r.to, mode: r.mode, hide: !!r.hide && playedClean(r.song, r.from, r.to, r.hands), metro: !!r.metro });
@@ -738,7 +736,11 @@ function blockRes() {
     const R = S.round, own = R ? R.results.filter((x) => !x.again && !x.skipped) : [];
     const ok = own.filter((x) => x.first).length;
     const res = { n: own.length, ok, rate: own.length ? ok / own.length : 0 };
-    if (b.run.together) { res.together = own.filter((x) => x.gap <= E.TOGETHER_MS).length; res.rate = own.length ? res.together / own.length : 0; }
+    if (b.run.chords) { // Weak spot chord drill: the result counts the weak chords, the rival is only there to be told apart
+      const mine = own.filter((x) => b.run.chords.weak.includes(x.key)), by = {};
+      for (const x of mine) { const v = by[x.key] || (by[x.key] = { n: 0, ok: 0 }); v.n++; if (x.first) v.ok++; }
+      res.n = mine.length; res.ok = mine.filter((x) => x.first).length; res.rate = mine.length ? res.ok / mine.length : 0; res.by = by;
+    }
     return res;
   }
   const P = S.sp;
@@ -785,7 +787,7 @@ function sesEnd(done) {
   ses.on = false;
   clearInterval(sesTm);
   S.sheet = null;
-  const blocks = ses.blocks.map((b, i) => ({ id: b.id, title: b.title, key: b.key || null, text: b.text, res: ses.res[i] || null }));
+  const blocks = ses.blocks.map((b, i) => ({ id: b.id, title: b.title, key: b.key || null, text: b.text, ...(b.was ? { was: b.was } : {}), res: ses.res[i] || null }));
   if (!blocks.some((b) => b.res && (b.res.n || b.res.runs))) { go('home'); return; } // ended before anything was played
   const hist = data.lessons || (data.lessons = []);
   const rec = { t: Date.now(), n: ses.n, min: ses.plan.minutes, extra: !!ses.plan.extra, passed: E.lessonPassed(ses.plan, ses.res, done), done: !!done, ms: Date.now() - ses.t0, blocks };

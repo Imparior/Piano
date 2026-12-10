@@ -196,17 +196,28 @@ await tap([52]);
 await sleep(100);
 ok(/^That is E3\. Now A2 \(left hand\) \+ C4 \(right hand\)\.$/.test(await page.textContent('#sfb')), 'a wrong key in a warm-up names the keys, the hand and the finger: ' + (await page.textContent('#sfb')));
 await shot('12-circle');
-// "Chord together" feedback in words
-await page.evaluate(() => { const P = window.__piano; P.startRound('again', ['chord:major:C', 'chord:major:C']); P.state().round.together = true; });
+// Weak spot chord drill: exact octave, name only, stats on the base chord
+await page.evaluate(() => { const P = window.__piano; P.startRound('again', ['chord:major:E♭:1@3', 'chord:major:D@4']); });
 await sleep(300);
-await tap([60, 64, 67], 80);
+ok((await page.textContent('#ts')) === 'left hand · lowest key in octave 3', 'chord rep: hand and octave, no notes shown: ' + (await page.textContent('#ts')));
+await shot('13-chord-drill');
+await tap([67, 70, 75], 80);
 await sleep(150);
-ok((await page.textContent('#tf')) === 'Together ✓', 'chord in one move: ' + (await page.textContent('#tf')));
+ok(/^Right note, wrong octave\./.test(await page.textContent('#tf')), 'right letters, wrong octave: ' + (await page.textContent('#tf')));
+await shot('14-chord-wrong-octave');
+await page.click('button:has-text("Hint")');
+await sleep(200);
+ok(/G3 – B♭3 – E♭4/.test(await page.textContent('#ts')), 'after Hint the notes are named: ' + (await page.textContent('#ts')));
+await shot('14b-chord-hint');
+await sleep(1200);
+await tap([55, 58, 63], 80);
+await sleep(150);
+await shot('15-chord-right');
+ok(/^Correct/.test(await page.textContent('#tf')), 'exact keys G3 B♭3 E♭4 accepted: ' + (await page.textContent('#tf')));
+let its = await page.evaluate(() => Object.keys(window.__piano.data().items).filter((k) => k.startsWith('chord:')));
+ok(its.join() === 'chord:major:E♭', 'stats stay on the base chord: ' + its);
 await sleep(1300);
-await page.evaluate(() => __fake.on(60)); await sleep(200); await page.evaluate(() => __fake.on(64)); await sleep(200); await page.evaluate(() => __fake.on(67)); await sleep(80);
-await page.evaluate(() => [60, 64, 67].forEach((m) => __fake.off(m)));
-await sleep(100);
-ok(/^Not together: 0\.[234] s from first to last key\. Put all fingers down at once\.$/.test(await page.textContent('#tf')), 'chord key by key: ' + (await page.textContent('#tf')));
+ok((await st()).key === 'chord:major:D' && (await page.textContent('#ts')) === 'right hand · lowest key in octave 4', 'next rep: other hand');
 await go('home');
 // an ended lesson with nothing played stores nothing
 await go('home');

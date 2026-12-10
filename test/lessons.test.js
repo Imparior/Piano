@@ -108,14 +108,21 @@ test('progress through the lessons: passed opens the next, a failed New repeats 
 
 test('weak spots come from the statistics', () => {
   const now = 100 * E.DAY;
-  // 62 of 80 chords built key by key -> Chord together on the chord that was slowest most often
-  const log = [];
-  for (let i = 0; i < 80; i++) log.push({ t: now - 3600000, kind: 'chord', key: i % 2 ? 'chord:major:C' : 'chord:major:F', gaps: i < 62 ? [900, 1200] : [20, 30], skip: 0 });
-  let w = E.weakSpots({ log, now });
-  assert.equal(w[0].id, 'together');
-  assert.ok(w[0].run.together && w[0].run.keys.length === 10 && /62 of 80/.test(w[0].why));
-  // old attempts do not count
-  assert.notEqual(E.weakSpots({ log: log.map((a) => ({ ...a, t: now - 5 * E.DAY })), now })[0].why, w[0].why);
+  // chords answered right first try too seldom -> 2-3 of them plus the chord pressed instead
+  const st = (n, first, conf = {}) => ({ ...E.newStat(), n, first, last: now, conf });
+  const citems = { 'chord:major:E♭': st(8, 2, { 4: 4 }), 'chord:major:D': st(8, 3), 'chord:minor:G': st(10, 5), 'chord:major:C': st(20, 19), 'chord:major:A': st(4, 0) };
+  let w = E.weakSpots({ items: citems, now });
+  assert.equal(w[0].id, 'chords');
+  assert.deepEqual(w[0].chords.weak, ['chord:major:E♭', 'chord:major:D', 'chord:minor:G'], 'lowest first-try share first, at least 5 answers (A has 4)');
+  assert.equal(w[0].chords.rival, 'chord:major:E', 'E was pressed instead of E♭');
+  assert.equal(w[0].was['chord:major:E♭'].ok, 2);
+  const keys = w[0].run.keys;
+  assert.ok(keys.length >= 10 && keys.length <= 12 && keys.every((k, i) => !i || E.baseKey(k) !== E.baseKey(keys[i - 1])), 'interleaved, never the same chord twice in a row');
+  assert.ok(keys.every((k) => /@\d$/.test(k)) && new Set(keys).size === keys.length, 'every rep is exact and different');
+  assert.ok(!E.weakSpots({ items: citems, now }).some((x) => x.id === 'together'));
+  // a chord that reached 85 % in its last two drills drops out
+  const h2 = [0, 1].map((i) => ({ t: i, n: 1, blocks: [{ id: 'weak', key: 'x', res: { n: 6, ok: 6, rate: 1, by: { 'chord:major:E♭': { n: 4, ok: 4 } } } }] }));
+  assert.ok(!E.weakSpots({ items: citems, now, hist: h2 })[0].chords.weak.includes('chord:major:E♭'));
   // one bar of a song that collects the hold mistakes -> loop that bar in Rhythm
   const prog = E.emptyProgress();
   for (let i = 0; i < 14; i++) prog.log.push({ t: now - 1000, song: 'shchedryk', range: '4-8', hands: 'R', mode: 'rhythm', rhythm: [{ bar: 5, what: 'short', m: 67 }] });
@@ -133,7 +140,8 @@ test('weak spots come from the statistics', () => {
   const hist = [0.9, 0.9].map((rate, i) => ({ t: i, n: 1, blocks: [{ id: 'weak', key: 'neighbours:note:9', res: { n: 10, ok: 9, rate } }] }));
   assert.ok(E.weakSpots({ items, now, hist })[0].score < w[0].score);
   // nothing known yet: the first habit
-  assert.equal(E.weakSpots({ now })[0].key, 'together:chord:major:C');
+  assert.equal(E.weakSpots({ now, n: 1 })[0].key, 'notes:cg');
+  assert.equal(E.weakSpots({ now, n: 2 })[0].key, 'chords:chord:major:C');
 });
 
 test('review: what the last lesson taught first, at most three single notes, kinds mixed', () => {
@@ -160,9 +168,9 @@ test('review pool: notes C to G first, chords only after a lesson taught them', 
   assert.ok(rv.run.keys.every((k) => k.startsWith('note:')));
   const wk = E.planLesson({ n: 1, minutes: 20, songs: [], now: 99 * E.DAY }).blocks.find((b) => b.id === 'weak');
   assert.equal(wk.text, 'Find the notes C to G · no weak spots yet');
-  assert.ok(wk.run.keys.every((k) => k.startsWith('note:')) && !wk.run.together);
+  assert.ok(wk.run.keys.every((k) => k.startsWith('note:')) && true);
   const p2 = E.planLesson({ n: 2, minutes: 20, songs: [], now: 99 * E.DAY });
-  assert.equal(p2.blocks.find((b) => b.id === 'weak').key, 'together:chord:major:C', 'from lesson 2 on the C chord is known');
+  assert.equal(p2.blocks.find((b) => b.id === 'weak').key, 'chords:chord:major:C', 'from lesson 2 on the C chord is known');
 });
 
 test('block line for the sheet between blocks', () => {
@@ -199,4 +207,29 @@ test('lesson summary and storage', () => {
   assert.equal(E.mergeData(E.emptyData(), back).data.lessons[0].n, 4);
   assert.equal(E.mergeData(data, back).data.lessons.length, 1);
   assert.equal(E.fullStats(data).lessons.length, 1);
+});
+
+test('chord drill: every rep differs, exact octave, hands alternate, at least an octave between reps of a chord', () => {
+  const keys = E.chordDrill({ weak: ['chord:major:E♭', 'chord:major:D', 'chord:minor:G'], rival: 'chord:major:A♭' });
+  assert.equal(keys.length, 12);
+  assert.ok(keys.every((k, i) => !i || E.baseKey(k) !== E.baseKey(keys[i - 1])));
+  for (const base of new Set(keys.map(E.baseKey))) {
+    const mine = keys.filter((k) => E.baseKey(k) === base).map((k) => E.makeTask(k).steps[0].ids);
+    mine.forEach((ids, i) => {
+      if (!i) return;
+      assert.ok(Math.abs(ids[0] - mine[i - 1][0]) >= 12, base + ': lowest key moves by an octave or more');
+      assert.notDeepEqual(ids.map((m) => m % 12), mine[i - 1].map((m) => m % 12), base + ': other inversion');
+    });
+    assert.ok(mine.every((ids) => ids[0] >= 36 && ids[0] < 84));
+  }
+  assert.ok(keys.some((k) => E.makeTask(k).sub.startsWith('left hand')) && keys.some((k) => E.makeTask(k).sub.startsWith('right hand')));
+  const one = E.chordDrill({ weak: ['chord:major:C'], rival: 'chord:major:G' });
+  assert.ok(one.every((k, i) => !i || E.baseKey(k) !== E.baseKey(one[i - 1])), 'one weak chord alternates with the rival');
+});
+
+test('chord drill summary: first try on the weak chords, was', () => {
+  const rec = { t: 5, n: 4, min: 20, extra: false, passed: true, done: true, ms: 1, blocks: [
+    { id: 'weak', title: 'Weak spot', key: 'chords:a', text: 'Chords: E♭ major', was: { 'chord:major:E♭': { n: 6, ok: 2 } }, res: { n: 6, ok: 4, rate: 4 / 6, by: { 'chord:major:E♭': { n: 6, ok: 4 } } } }] };
+  assert.equal(E.lessonSummary(rec, []).better, 'E♭ major 4 of 6, was 2 of 6.');
+  assert.equal(E.blockLine(rec.blocks[0], rec.blocks[0].res), 'Chords: E♭ major · 4 of 6 first try');
 });

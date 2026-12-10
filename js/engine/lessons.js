@@ -7,10 +7,11 @@
 //   play    something already learned, played through with the metronome
 // Pure: no DOM, no clock. Songs are referenced by id (js/songs/lessonsongs.js, js/songs/shchedryk.js).
 // A block: { id, title, text, min, run } with run = { type: 'song', song, from, to, hands, mode, hide, metro, loop }
-// or { type: 'round', keys: [item keys in order], fill, together }.
+// or { type: 'round', keys: [item keys in order], fill }. A chord drill adds chords: { weak, rival } and keys like chord:major:E♭:1@3.
 
 import { DAY, DUE_DAYS, weight, weakest } from './adaptive.js';
-import { itemLabel } from './tasks.js';
+import { itemLabel, repKey, baseKey } from './tasks.js';
+import { CHORDS, chordNotes, parseName, pcOf, rootFor } from './theory.js';
 import { modeStat, stage, rangeKey, DEFAULT_THRESHOLDS } from './songprogress.js';
 import { bars } from './song.js';
 
@@ -110,8 +111,85 @@ export function evenness(onsets, beatMs) {
 }
 
 /* ---------- weak spots ---------- */
-export const TOGETHER_MS = 150; // a chord whose keys are further apart than this was built key by key
-const BASIC = [C, F, G, Am];
+/* ---------- the chord drill ---------- */
+// What is pressed instead of a chord: the chord (major or minor) that holds the most of the wrong keys (its root counts double), ties to the
+// one nearest to the weak chord. Falls back to a basic chord.
+function rivalOf(weak, items) {
+  const conf = {}, own = new Set();
+  for (const k of weak) {
+    const [, type, root] = k.split(':');
+    chordNotes(parseName(root), type).midis.forEach((m) => own.add(pcOf(m)));
+    for (const [id, c] of Object.entries((items[k] || {}).conf || {})) conf[((+id % 12) + 12) % 12] = (conf[((+id % 12) + 12) % 12] || 0) + c;
+  }
+  let best = null, bs = 0;
+  for (const type of ['major', 'minor']) {
+    for (let pc = 0; pc < 12; pc++) {
+      const name = rootFor(pc, type).n, k = 'chord:' + type + ':' + name;
+      if (weak.includes(k)) continue;
+      const pcs = chordNotes(parseName(name), type).midis.map(pcOf);
+      const sc = pcs.reduce((a, p) => a + (conf[p] || 0), 0) + (conf[pc] || 0) + 0.01 * pcs.filter((p) => own.has(p)).length + (type === weak[0].split(':')[1] ? 0.05 : 0);
+      if (sc > bs) { bs = sc; best = k; }
+    }
+  }
+  return best && bs >= 1 ? best : [C, F, G, Am].find((k) => !weak.includes(k)) || null;
+}
+
+// The reps of a drill, in order. Every rep of a chord differs: another inversion, another octave (the lowest key moves
+// by at least an octave), the hands alternate (right hand: lowest key in octave 4 or 5, left hand: 2 or 3). The chords
+// are interleaved and never the same one twice in a row (unless there is only one chord).
+export function chordDrill({ weak, rival = null, total = 12 }) {
+  const names = rival ? [...weak, rival] : [...weak];
+  const rc = rival ? (weak.length === 1 ? Math.floor(total / 2) : 2) : 0;
+  const counts = weak.map((_, i) => Math.floor((total - rc) / weak.length) + (i < (total - rc) % weak.length ? 1 : 0));
+  if (rival) counts.push(rc);
+  const reps = names.map((base, ci) => {
+    const [, type, root] = base.split(':'), nInv = CHORDS[type].length, out = [];
+    let prev = null;
+    for (let i = 0; i < counts[ci]; i++) {
+      const inv = (ci + i) % nInv, right = (i + ci) % 2 === 0;
+      const low = (o) => 12 * (o + 1) + pcOf(chordNotes(parseName(root), type, 60, inv).midis[0]);
+      const opts = right ? (i % 4 < 2 ? [4, 5] : [5, 4]) : (i % 4 < 2 ? [3, 2] : [2, 3]);
+      let oct = opts[0];
+      if (prev !== null) { const far = opts.filter((o) => Math.abs(low(o) - prev) >= 12); oct = far.length ? far[0] : opts.sort((a, b) => Math.abs(low(b) - prev) - Math.abs(low(a) - prev))[0]; }
+      prev = low(oct);
+      out.push(repKey(base, inv, oct));
+    }
+    return out;
+  });
+  // place chord c's j-th rep at the fraction (j + .5) / count of the drill, then undo any pair that touches
+  const slots = [];
+  reps.forEach((r, ci) => r.forEach((k, j) => slots.push({ ci, k, at: (j + 0.5) / r.length + ci * 1e-4 })));
+  slots.sort((a, b) => a.at - b.at);
+  for (let i = 1; i < slots.length; i++) {
+    if (slots[i].ci !== slots[i - 1].ci) continue;
+    const j = slots.findIndex((x, q) => q > i && x.ci !== slots[i].ci && (q + 1 >= slots.length || slots[q + 1].ci !== slots[i].ci));
+    if (j > 0) [slots[i], slots[j]] = [slots[j], slots[i]];
+  }
+  return slots.map((x) => x.k);
+}
+
+// 2-3 chords with the lowest first-try share (at least 5 answers, below 80 %, the weakest below 70 %) plus the rival.
+// A chord that reached 85 % in the last two drills it was in is left out until the Review block finds it weak again.
+function weakChords({ items, log, hist, blackNames, now }) {
+  const closed = (k) => {
+    const mine = hist.map((h) => (h.blocks || []).find((b) => b.id === 'weak' && b.res && b.res.by && b.res.by[k])).filter(Boolean).slice(-2);
+    return mine.length === 2 && mine.every((b) => b.res.by[k].n >= 3 && b.res.by[k].ok / b.res.by[k].n >= 0.85);
+  };
+  const cand = Object.entries(items).filter(([k, s]) => /^chord:[^:]+:[^:]+$/.test(k) && s.n >= 5 && s.first / s.n < 0.8 && !closed(k)).sort((a, b) => a[1].first / a[1].n - b[1].first / b[1].n);
+  if (!cand.length || cand[0][1].first / cand[0][1].n >= 0.7) return null;
+  const weak = cand.slice(0, 3).map(([k]) => k), rival = rivalOf(weak, items);
+  const was = {};
+  for (const k of weak) {
+    const own = log.filter((a) => a.key === k && a.kind === 'chord' && !a.again).sort((a, b) => b.t - a.t).slice(0, 6);
+    was[k] = own.length >= 3 ? { n: own.length, ok: own.filter((a) => a.first).length } : { n: Math.min(6, items[k].n), ok: Math.round((items[k].first / items[k].n) * Math.min(6, items[k].n)) };
+  }
+  const L = (k) => itemLabel(k, blackNames), pct = (k) => `${L(k)} ${items[k].first} of ${items[k].n}`;
+  return { id: 'chords', key: 'chords:' + [...weak].sort().join(','), score: 0.3 + (1 - items[weak[0]].first / items[weak[0]].n) / 2,
+    title: 'Chords: ' + weak.map(L).join(', ') + (rival ? ' · with ' + L(rival) : ''), text: 'These chords in other octaves and inversions, mixed. Only the name is shown',
+    why: `Right first try: ${weak.map(pct).join(', ')}.` + (rival ? ` ${L(rival)} comes in as the chord you press instead.` : ''),
+    chords: { weak, rival }, was, run: { type: 'round', keys: chordDrill({ weak, rival }) } };
+}
+
 const shareOf = (a, fn) => (a.length ? a.filter(fn).length / a.length : 0);
 
 // Candidates, best first. Looks at the last `days` days of the attempt log and the song run log.
@@ -119,20 +197,6 @@ const shareOf = (a, fn) => (a.length ? a.filter(fn).length / a.length : 0);
 export function weakSpots({ items = {}, log = [], prog = { log: [] }, songs = [], hist = [], now = Date.now(), days = 3, blackNames = 'both', n = 99 } = {}) {
   const since = now - days * DAY, out = [];
   const recent = log.filter((a) => a.t >= since && !a.skip);
-
-  // chords built key by key
-  const ch = recent.filter((a) => a.kind === 'chord' && Array.isArray(a.gaps) && a.gaps.length);
-  if (ch.length >= 10) {
-    const slow = ch.filter((a) => Math.max(...a.gaps) > TOGETHER_MS);
-    const share = slow.length / ch.length;
-    if (share > 0.3) {
-      const by = {};
-      for (const a of slow) if (BASIC.includes(a.key)) by[a.key] = (by[a.key] || 0) + 1;
-      const key = Object.keys(by).sort((a, b) => by[b] - by[a])[0] || C;
-      out.push({ id: 'together', key: 'together:' + key, score: 0.5 + share / 2, title: 'Chord together: ' + itemLabel(key, blackNames), text: 'Press all the keys of the chord at the same moment',
-        why: `${slow.length} of ${ch.length} chords were built key by key. Goal: under ${TOGETHER_MS} ms between the keys.`, run: { type: 'round', keys: rep(key, 10), together: true } });
-    }
-  }
 
   // one bar of a song that collects the timing and hold mistakes
   const bar = {};
@@ -164,19 +228,19 @@ export function weakSpots({ items = {}, log = [], prog = { log: [] }, songs = []
       why: `${itemLabel(k, blackNames)} was right first try ${Math.round((s.first / s.n) * 100)} % of the time; it gets mixed up with the keys next to it.`, run: { type: 'round', keys } });
   }
 
-  // a basic chord that is still often wrong
-  const chords = Object.entries(items).filter(([k, s]) => k.startsWith('chord:') && s.n >= 5 && s.first / s.n < 0.7).sort((a, b) => a[1].first / a[1].n - b[1].first / b[1].n);
-  if (chords.length) {
-    const [k, s] = chords[0], other = k === C ? G : C;
-    out.push({ id: 'chord', key: 'chord:' + k, score: 0.3 + (1 - s.first / s.n) / 2, title: 'Chord: ' + itemLabel(k, blackNames), text: 'This chord again and again, with one you know in between',
-      why: `${itemLabel(k, blackNames)} was right first try ${s.first} of ${s.n} times.`, run: { type: 'round', keys: [k, k, other, k, other, k, k, other, k, k] } });
-  }
+  // chords that are still often wrong: 2-3 of them plus the chord you press instead (chordDrill)
+  const pick = weakChords({ items, log, hist, blackNames, now });
+  if (pick) out.push(pick);
 
   // fallback: the weakest items overall
   const weak = weakest(items, 6, now);
   if (weak.length >= 3) out.push({ id: 'items', key: 'items', score: 0.2, title: 'Weakest items', text: weak.slice(0, 3).map((k) => itemLabel(k, blackNames)).join(', ') + (weak.length > 3 ? ' and more' : ''), why: 'These have the most mistakes or are the slowest.', run: { type: 'round', keys: [...weak, ...weak].slice(0, 10) } });
   if (!out.length && n < 2) out.push({ id: 'notes', key: 'notes:cg', score: 0.1, title: 'Find the notes C to G · no weak spots yet', text: 'The five notes under your hand, mixed', why: 'No statistics yet. The C chord comes in lesson 2; until then the five notes of the hand position are the thing to know by heart.', run: { type: 'round', keys: ['note:0', 'note:4', 'note:2', 'note:7', 'note:5', 'note:0', 'note:7', 'note:2', 'note:5', 'note:4'] } });
-  else if (!out.length) out.push({ id: 'together', key: 'together:' + C, score: 0.1, title: 'Chord together: C major', text: 'Press all the keys of the chord at the same moment', why: 'No statistics yet. Pressing a chord in one move is the first habit to build.', run: { type: 'round', keys: rep(C, 10), together: true } });
+  else if (!out.length) {
+    const basic = n >= 4 ? [C, G] : [C];
+    out.push({ id: 'chords', key: 'chords:' + basic.join(','), score: 0.1, title: 'Chords: ' + basic.map((k) => itemLabel(k, blackNames)).join(', '), text: 'Chords in other octaves and inversions, mixed', why: 'No statistics yet. Finding a chord in any octave is the first habit to build.',
+      chords: { weak: basic, rival: null }, was: null, run: { type: 'round', keys: chordDrill({ weak: basic, rival: null, total: 8 }) } });
+  }
 
   // History: a weak spot that reached 85 % in two lessons in a row is closed for now; the same one is not
   // given more than three lessons in a row.
@@ -264,7 +328,7 @@ export function planLesson({ n, minutes = 20, extra = false, items = {}, log = [
   }
 
   const spots = weakSpots({ items, log, prog, songs: songs.filter((s) => !s.warm && !s.drill), hist, now, blackNames, n: lesson.n });
-  const weakBlock = (c) => ({ id: 'weak', title: 'Weak spot', text: c.title, why: c.why, key: c.key, last: c.last, min: min[3], run: c.run });
+  const weakBlock = (c) => ({ id: 'weak', title: 'Weak spot', text: c.title, why: c.why, key: c.key, last: c.last, ...(c.was ? { was: c.was } : {}), min: min[3], run: c.run });
   if (min[3]) out.push(weakBlock(spots[0]));
 
   const sg = songRun(lesson.song, songs, prog, th);
@@ -302,11 +366,14 @@ export function lessonPassed(plan, results, finished) {
   return newPassed(results[i]);
 }
 
+// "E♭ major 4 of 6, was 2 of 6 · D major 3 of 4" for a chord drill.
+const chordsLine = (r, was) => Object.entries(r.by).map(([k, v]) => `${itemLabel(k)} ${v.ok} of ${v.n}` + (was && was[k] ? `, was ${was[k].ok} of ${was[k].n}` : '')).join(' · ');
 const resText = (b) => {
   const r = b.res;
   if (!r) return 'Skipped';
   if (r.runs !== undefined) return b.id === 'warm' ? (r.even ? `Even · ${r.tempo} bpm` : r.runs ? `${r.runs} ${r.runs === 1 ? 'round' : 'rounds'} · not even yet` : 'Not played') : b.id === 'play' ? (r.runs ? 'Played' : 'Not played') : r.runs ? `${r.clean} clean of ${r.runs} ${r.runs === 1 ? 'run' : 'runs'}` : 'Not played';
-  if (r.together !== undefined) return `${r.together} of ${r.n} together`;
+  if (r.together !== undefined) return `${r.together} of ${r.n} together`; // lessons stored before 0.11.0
+  if (r.by) return chordsLine(r, b.was);
   return r.n ? `${r.ok} of ${r.n} first try` : 'Not played';
 };
 // One line about a finished block for the sheet between blocks: "Five-finger walk · 4 runs, 3 clean".
@@ -324,7 +391,9 @@ export function lessonSummary(rec, hist = []) {
   const before = weak && [...hist].reverse().map((h) => (h.blocks || []).find((b) => b.id === 'weak' && b.key === weak.key && b.res && b.res.n)).find(Boolean);
   const wl = (b) => (b.res.together !== undefined ? `${b.res.together} of ${b.res.n} together` : `${b.res.ok} of ${b.res.n}`);
   let better = '';
-  if (weak && before && weak.res.rate > before.res.rate) better = `${weak.text}: ${wl(weak)}, was ${wl(before)}.`;
+  const sum = (o, f) => Object.entries(o).reduce((x, [, v]) => x + v[f], 0);
+  if (weak && weak.res.by && weak.was && sum(weak.res.by, 'n') && sum(weak.res.by, 'ok') / sum(weak.res.by, 'n') > sum(weak.was, 'ok') / Math.max(1, sum(weak.was, 'n'))) better = `${chordsLine(weak.res, weak.was)}.`;
+  else if (weak && before && weak.res.rate > before.res.rate) better = `${weak.text}: ${wl(weak)}, was ${wl(before)}.`;
   else {
     const good = rec.blocks.find((b) => b.id === 'new' && newPassed(b.res)) || rec.blocks.find((b) => b.id === 'song' && b.res && b.res.clean) || rec.blocks.find((b) => b.id === 'warm' && b.res && b.res.even) || rec.blocks.find((b) => b.res && b.res.n && b.res.rate >= 0.8);
     better = good ? `${good.title} · ${good.text}: ${resText(good).toLowerCase()}.` : 'You sat down and played. That is what counts today.';

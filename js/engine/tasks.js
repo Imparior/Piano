@@ -6,6 +6,8 @@
 //   hands:<pc>                      hands:7 (the same note in two octaves at once, left hand lower, right hand higher)
 //   int:<+|-><semitones>            int:+4
 //   chord:<type>:<root>[:<inv>]     chord:major:E♭, chord:minor:A:1 (1st inversion)
+//   chord:<type>:<root>[:<inv>]@<oct>  an exact rep of a chord: the lowest key is in octave <oct> (C4 = 60), every key exact.
+//                                   Used by the Weak spot drill. Stats stay on the base item chord:<type>:<root>.
 //   prog:<key>                      prog:C (I – IV – I – V7 – I in C major, one chord per step)
 //
 // opts (all optional): {
@@ -104,6 +106,10 @@ export function poolFor(kind, opts) {
   return [...first, ...keys.filter((k) => !first.includes(k))];
 }
 
+// "chord:major:E♭:1@3" -> "chord:major:E♭" (the item whose stats a rep feeds); other keys come back as they are.
+export const baseKey = (key) => (key.includes('@') ? key.slice(0, key.indexOf('@')).split(':').slice(0, 3).join(':') : key);
+export const repKey = (base, inv, oct) => base + (inv ? ':' + inv : '') + '@' + oct;
+
 export function kindOf(key) {
   return key.startsWith('note:') || key.startsWith('pitch:') || key.startsWith('staff:') || key.startsWith('hands:') ? 'note' : key.startsWith('int:') ? 'interval' : 'chord';
 }
@@ -171,6 +177,7 @@ export function pitchLabel(m, style = 'both') {
 // Short human name of an item for chips and lists (weak points, round summary).
 export function itemLabel(key, blackNames = 'both') {
   const kind = kindOf(key);
+  if (key.includes('@')) return itemLabel(baseKey(key), blackNames);
   if (key.startsWith('pitch:')) {
     return pitchLabel(+key.slice(6), blackNames);
   }
@@ -326,16 +333,35 @@ export function makeTask(key, opts, rnd = Math.random) {
     };
   }
 
-  const [, type, rootName, invS] = key.split(':');
+  const at = key.indexOf('@'), oct = at >= 0 ? +key.slice(at + 1) : null;
+  const [, type, rootName, invS] = (at >= 0 ? key.slice(0, at) : key).split(':');
   const root = parseName(rootName);
   const inv = +(invS || 0);
   let { midis, names } = chordNotes(root, type, 60, inv);
+  const title = chordTitle(root.n, type);
+  const hintLab = {};
+  if (oct !== null) { // an exact rep: the lowest key sits in octave `oct`, every key must be that one
+    const shift = midis[0] - (12 * (oct + 1) + pcOf(midis[0]));
+    midis = midis.map((m) => m - shift);
+    midis.forEach((m, i) => (hintLab[m] = names[i] + octaveOf(m)));
+    const full = midis.map((m, i) => names[i] + octaveOf(m));
+    const hand = oct >= 4 ? 'right hand' : 'left hand';
+    return {
+      key: 'chord:' + type + ':' + rootName, rep: key, kind, k: 'Play the chord',
+      title: title + ' · ' + (inv ? ORD[inv] + ' inv.' : 'root position'),
+      // the tones are the answer: the screen shows them only after a hint, a skip or the answer itself
+      sub: hand + ' · lowest key in octave ' + oct, tones: full.join(' – '),
+      steps: [{
+        hv: 'chord', hints: [full.join(' – ') + ': press them all together, in exactly these octaves.', 'Letters are on the white keys. Octave ' + oct + ' starts at the key labelled C' + oct + '. ' + names[0] + ' is the lowest.', 'The keys of ' + title + ' are lit.'],
+        ids: midis, exact: true, neutral: [], disp: midis, hintLab, name: title,
+        lab: Object.fromEntries(midis.map((m, i) => [pcOf(m), names[i]])),
+      }],
+    };
+  }
   // Any chord shape spans less than an octave: put the lowest note in C4..B4 and the rest stays inside RANGE.
   const shift = Math.floor((midis[0] - RANGE[0]) / 12) * 12;
   midis = midis.map((m) => m - shift);
-  const hintLab = {};
   midis.forEach((m, i) => (hintLab[m] = names[i]));
-  const title = chordTitle(root.n, type);
   return {
     key, kind, k: 'Play the chord',
     title: title + (inv ? ', ' + ORD[inv] + ' inversion' : ''),
