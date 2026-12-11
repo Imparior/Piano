@@ -42,7 +42,7 @@ export const SERIES = {
   feel: { bpm: 60, n: 20, miss: 1 }, // a By feel round of 20 with at most one miss at 60 bpm
   change: { bpm: 60, n: 8, need: 7 }, // 8 changes at 60 bpm, a chord per two beats, 7 of 8 on the beat
   shift: { bpm: 60, n: 12, miss: 1 },
-  pattern: { share: 0.85, row: 2 }, // two different patterns in a row, 85 % on the beat each
+  pattern: { share: 0.85, row: 2 }, // two different patterns in a row, 85 % on the beat each (check.same: the same one twice)
   recall: { row: 2 }, // two clean Recall runs in a row without Hint
   tempo: { tempo: 70, count: 2 }, // fragment in rhythm: two passes at 70 % tempo
   perf: { tempo: 80, notes: 0.9 }, // Performance without stops: 90 % of the notes and a rhythm pass at 80 % tempo
@@ -62,7 +62,7 @@ const n = (pcs) => pcs.map((pc) => 'note:' + pc);
 const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
 const CH = { C: 'major:C', F: 'major:F', G: 'major:G', Am: 'minor:A', G7: 'dom7:G', Dm: 'minor:D', Em: 'minor:E' };
 const chordName = (k) => { const [type, root] = k.split(':'); return chordTitle(root, type); };
-const pat = (tags, songs = []) => ({ type: 'pattern', tags, songs });
+const pat = (tags, songs = [], extra = {}) => ({ type: 'pattern', tags, songs, ...extra });
 const play = (songs, hands) => ({ type: 'runs', songs, ...(hands ? { hands } : {}) });
 const both = (feature, songs = []) => ({ type: 'runs', songs, feature, hands: 'B' });
 const song = (id) => ['song', { song: id }];
@@ -90,7 +90,7 @@ const ROWS = [
   ['kb.dynamics', 'kb', 5, 'Soft and loud', ['kb.feel.two'], LATER, []],
   ['kb.legato', 'kb', 5, 'Legato: joined notes', ['kb.scale.C'], LATER, []],
   // ---- Rhythm
-  ['rh.pulse', 'rh', 1, 'A steady pulse with the click', [], pat(['pulse'], ['dr-count']), [['patterns', { tags: ['pulse'] }], song('dr-count')]],
+  ['rh.pulse', 'rh', 1, 'A steady pulse with the click', [], pat(['pulse'], ['dr-count'], { same: true }), [['patterns', { tags: ['pulse'] }], song('dr-count')]], // a pulse is one pattern: two good runs of it in a row
   ['rh.quarters', 'rh', 1, 'Quarter and half notes', ['rh.pulse'], pat(['quarters'], ['dr-count']), [['patterns', { tags: ['quarters'] }], song('dr-count')]],
   ['rh.44', 'rh', 1, 'Counting in 4/4', ['rh.pulse'], pat(['4/4'], ['dr-count', 'dr-bass']), [['patterns', { tags: ['4/4'] }], song('dr-bass')]],
   ['rh.eighths', 'rh', 2, 'Eighth notes in pairs', ['rh.quarters'], pat(['eighths'], ['dr-eighths']), [['patterns', { tags: ['eighths'] }], song('dr-eighths')]],
@@ -147,12 +147,14 @@ const ROWS = [
   ['re.jingle2', 're', 4, 'Jingle Bells with broken chords', ['re.jingle', 'co.pattern'], { type: 'perf', song: 'jingle2', hands: 'B' }, []],
   ['re.byheart', 're', 5, 'Whole pieces by heart, without the app', ['re.shch'], LATER, []],
   ['re.chart', 're', 5, 'Pieces from a chord chart', ['ha.chart'], LATER, []],
-  // ---- Reading (blocks nothing: no skill of another track needs it)
-  ['rd.landmarks', 'rd', 1, 'Three landmarks on the staff: Middle C, treble G, bass F', [], { type: 'tasks', keys: ['staff:60', 'staff:67', 'staff:53'], ...SERIES.one, med: 4000 }, [['read', { notes: [60, 67, 53] }]]],
-  ['rd.steps', 'rd', 2, 'Steps and skips from the landmarks', ['rd.landmarks'], { type: 'tasks', keys: [60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77].map((m) => 'staff:' + m), ...SERIES.name, med: 4000 }, [['read', { stage: 'treble' }]]],
+  // ---- Reading (blocks nothing: no skill of another track needs it). Single notes are read and played on the piano
+  // (Read notes on the piano, one note at a time); the letter buttons of Read notes name a note without playing it, so
+  // their answers only introduce a skill (evidenceIndex) and are the drill of an app that has no `readplay`.
+  ['rd.landmarks', 'rd', 1, 'Three landmarks on the staff: Middle C, treble G, bass F', [], { type: 'tasks', keys: ['staff:60', 'staff:67', 'staff:53'], ...SERIES.one, med: 4000 }, [['readplay', { notes: [60, 67, 53] }], ['read', { notes: [60, 67, 53] }]]],
+  ['rd.steps', 'rd', 2, 'Steps and skips from the landmarks', ['rd.landmarks'], { type: 'tasks', keys: [60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77].map((m) => 'staff:' + m), ...SERIES.name, med: 4000 }, [['readplay', { stage: 'treble' }], ['read', { stage: 'treble' }]]],
   ['rd.phrases', 'rd', 2, 'Playing 2 to 4 note phrases from the staff', ['rd.steps'], { type: 'tasks', keys: ['phrase:'], prefix: true, ...SERIES.one, med: 0 }, [['readplay', {}]]],
   ['rd.melody', 'rd', 3, 'Right-hand melodies of known pieces from the staff', ['rd.phrases'], LATER, []],
-  ['rd.bass', 'rd', 4, 'Bass clef', ['rd.steps'], { type: 'tasks', keys: [53, 48, 55, 57, 50, 52, 59, 43, 45, 47].map((m) => 'staff:' + m), ...SERIES.name, med: 4000 }, [['read', { stage: 'bass' }]]],
+  ['rd.bass', 'rd', 4, 'Bass clef', ['rd.steps'], { type: 'tasks', keys: [53, 48, 55, 57, 50, 52, 59, 43, 45, 47].map((m) => 'staff:' + m), ...SERIES.name, med: 4000 }, [['readplay', { stage: 'bass' }], ['read', { stage: 'bass' }]]],
   ['rd.grand', 'rd', 4, 'Simple pieces on two staves', ['rd.bass', 'rd.melody'], LATER, []],
   ['rd.sight', 'rd', 5, 'Sight-reading simple pieces with both hands', ['rd.grand'], LATER, []],
 ];
@@ -227,7 +229,7 @@ export function evidenceIndex(data = {}, prog = null, songs = []) {
       cur.t = e.t;
       continue;
     }
-    if (e.kind === 'drill') { drills.push({ t: e.t, id: e.key, bpm: e.bpm || 0, n: e.n || 0, hits: e.ok || 0, tags: e.tags || [], dep: e.dep || [], done: true }); continue; }
+    if (e.kind === 'drill') { drills.push({ t: e.t, id: e.key, bpm: e.bpm || 0, n: e.n || 0, hits: e.ok || 0, tags: e.tags || [], dep: e.dep || [], done: true, ...(e.pass !== undefined ? { pass: !!e.pass } : {}) }); continue; }
     const id = baseKey(e.key);
     // Entries written before schema 2 have no `dep`: the old flags and "same key as the one before" stand in.
     const dep = e.dep ? [...e.dep] : [];
@@ -253,6 +255,8 @@ export function evidenceIndex(data = {}, prog = null, songs = []) {
   return { tasks, drills, rounds, runs, prog, songs: new Map(songs.map((s) => [s.id, s])), feat: new Map() };
 }
 
+// One Rhythm pattern run, good or not: d = { n, hits, pass } (a log entry: n, ok = on the beat, pass).
+export const patOk = (d) => (d.pass !== undefined ? !!d.pass : d.n > 0 && (d.hits !== undefined ? d.hits : d.ok || 0) / d.n >= SERIES.pattern.share - 1e-9);
 const covers = (r, c, total) => r.song === c.song && r.from <= (c.from || 0) && r.to >= (c.to || total || r.to) && (r.hands === c.hands || r.hands === 'B');
 const songBars = (ix, id) => { const s = ix.songs.get(id); return s ? bars(s).length : 0; };
 
@@ -267,7 +271,9 @@ export function skillUnits(skill, ix) {
   } else if (c.type === 'drill') {
     out = ix.drills.filter((d) => c.keys.includes(d.id)).map((d) => ({ ...d, ok: d.n >= c.n && d.bpm >= c.bpm && d.hits >= (c.need !== undefined ? c.need : d.n - c.miss) }));
   } else if (c.type === 'pattern') {
-    out = ix.drills.filter((d) => d.id.startsWith('pat:') && c.tags.some((t) => d.tags.includes(t))).map((d) => ({ ...d, ok: d.n > 0 && d.hits / d.n >= SERIES.pattern.share - 1e-9 }));
+    // a run is good when the Rhythm screen said "pass" (85 % on the beat, no note left out, at most one extra key): the
+    // map never says Practiced after runs the screen called "not yet"; entries without that verdict go by the share
+    out = ix.drills.filter((d) => d.id.startsWith('pat:') && c.tags.some((t) => d.tags.includes(t))).map((d) => ({ ...d, ok: patOk(d) }));
     out.push(...ix.runs.filter((r) => c.songs.includes(r.song) && r.mode === 'r').map((r) => ({ t: r.t, id: 'run:' + r.song + ':' + r.t, ok: r.pass, dep: r.hint ? ['hint'] : [], done: !r.ab })));
   } else if (c.type === 'runs') {
     // A both-hands run of a real piece counts when the bars played need this very skill (long bass, chord on one...).
@@ -331,7 +337,7 @@ export function seriesPass(skill, units, ix, since = 0) {
   const row = c.type === 'pattern' ? SERIES.pattern.row : c.type === 'recall' ? SERIES.recall.row : SERIES.runs.row;
   const tail = us.slice(-row);
   if (tail.length < row || !tail.every((u) => u.ok)) return 0;
-  if (c.type === 'pattern' && tail.every((u) => u.id.startsWith('pat:')) && new Set(tail.map((u) => u.id)).size < row) return 0;
+  if (c.type === 'pattern' && !c.same && tail.every((u) => u.id.startsWith('pat:')) && new Set(tail.map((u) => u.id)).size < row) return 0;
   return last;
 }
 

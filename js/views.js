@@ -59,9 +59,10 @@ export function vSesNext(ses, line) {
   const cap = ses.why === 'time' ? 'Time is up · ' + b.title : b.title + ' done';
   return `<p class="cap" style="margin:0">${esc(cap)}</p><div class="h2">${esc(line)}</div>${nextLine(nx)}<div class="btns eq"><button class="btn" data-act="ses-extend" data-v="2">+2 min</button><button class="btn" data-act="ses-extend" data-v="5">+5 min</button></div>${nextBtns(nx)}`;
 }
-// Too easy: the block closes early, its minutes go to the next one.
-export function vSesEarly(ses, line, left, nx) {
-  return `<p class="cap" style="margin:0">Too easy · block closes early</p><div class="h2">${esc(line)}</div><p class="meta" style="margin:0">${nx ? 'The ' + left + ' min left go to the next block.' : 'The session can end here.'}</p>${nextLine(nx)}<div class="btns eq"><button class="btn" data-act="ses-extend" data-v="2">Stay 2 more min</button></div><div class="btns eq"><button class="btn" data-act="ses-end">End session</button>${nx ? `<button class="btn pri lg" data-act="ses-early">Next: ${esc(nx.title)}</button>` : '<button class="btn pri lg" data-act="ses-early">Finish session</button>'}</div>`;
+// The block may close early (too easy, its series passed, six rounds of the same): its minutes go to the next block
+// (bonus = that block when it can use them, nx = the block that follows).
+export function vSesEarly(ses, line, left, bonus, cap, nx = bonus) {
+  return `<p class="cap" style="margin:0">${esc(cap || 'Too easy · block closes early')}</p><div class="h2">${esc(line)}</div><p class="meta" style="margin:0">${bonus ? 'The ' + left + ' min left go to the next block.' : nx ? 'The next block follows.' : 'The session can end here.'}</p>${nextLine(nx)}<div class="btns eq"><button class="btn" data-act="ses-extend" data-v="2">Stay 2 more min</button></div><div class="btns eq"><button class="btn" data-act="ses-end">End session</button>${nx ? `<button class="btn pri lg" data-act="ses-early">Next: ${esc(nx.title)}</button>` : '<button class="btn pri lg" data-act="ses-early">Finish session</button>'}</div>`;
 }
 // Two misses in a row: step back (first option suggested), or keep as is.
 export function vSesStep(opts, pick) {

@@ -21,7 +21,7 @@ const errors = []; page.on('pageerror', (e) => errors.push(e.message));
 const sleep = (ms) => page.waitForTimeout(ms);
 await page.goto(process.env.URL || 'http://localhost:8123/'); await sleep(400);
 await page.click('.top .chip'); await page.click('[data-act=midi-connect]'); await sleep(200);
-const parts = [{ part: 'tech', min: 4, track: 'kb', skill: 'kb.black.10', title: 'B♭', drill: { kind: 'notes', pcs: [10] }, src: 'piece', why: 'Needed for bars 1–4 of Shchedryk' }, { part: 'free', min: 1, song: 'ode', from: 0, to: 2, hands: 'R' }];
+const parts = [{ part: 'tech', min: 4, track: 'kb', skill: 'kb.black.10', title: 'B♭', drill: { kind: 'notes', pcs: [10] }, src: 'piece', why: 'Needed for bars 1–4 of Shchedryk' }, { part: 'piece', min: 4, song: 'ode', mode: 'n', from: 0, to: 2, hands: 'R', why: 'The next step of Ode to Joy' }];
 await page.evaluate((parts) => {
   const P = window.__piano, S = P.state(), E = P.E, data = P.data(), songs = P.allSongs();
   P.sesStart();

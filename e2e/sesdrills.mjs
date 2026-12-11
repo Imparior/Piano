@@ -159,6 +159,8 @@ for (let n = 0; n < 20; n++) {
 await waitFor(async () => (await ses()).n > 0, 4000);
 s = await ses();
 ok(s.n === 16 && s.ok === 16 && s.u === 'moves', 'block: 16 of 16 moves clean ' + JSON.stringify(s));
+// the round passed the skill's control series: the block may close early (0.22.4; it used to repeat until the clock ended)
+ok(s.sheet === 'early' && /Series passed · Practiced/i.test(await page.textContent('#sheet')) && /16 of 16 moves clean/.test(await page.textContent('#sheet')), 'series passed: the early-close sheet says so: ' + (await page.textContent('#sheet')).replace(/\s+/g, ' ').slice(0, 120));
 ok((await page.evaluate(() => window.__piano.data().log.filter((e) => e.key === 'shift:pos').length)) === 1, 'round logged as shift:pos');
 
 // ---- 5. Read notes on the piano: 2-note phrases
@@ -172,9 +174,12 @@ ok((await screen()) === 'readp' && r.step === 1 && r.notes.length === 2, 'block 
 ok(await strip(), 'session strip on Read on the piano');
 await shot('s05-readp');
 const tap1 = (m) => page.evaluate((m) => { const P = window.__piano; P.note(m, true, 'midi', 70, performance.now()); P.note(m, false, 'midi', 0, performance.now() + 30); }, m);
-for (let n = 0; n < 14; n++) {
+let early = '';
+for (let n = 0; n < 16; n++) {
   r = await RP();
   if (!r || r.finished || (await screen()) !== 'readp' || (await ses()).n > 0) break;
+  // phrases are judged like tasks now: after the first right and fast ones the block may close early; "Stay" goes on
+  if ((await ses()).sheet === 'early') { early = (await page.textContent('#sheet')).replace(/\s+/g, ' '); await page.click('[data-act=ses-extend]'); await sleep(300); continue; }
   if (r.st === 'done') { await sleep(1300); continue; }
   for (const m of r.notes.slice(r.k)) { await tap1(m); await sleep(40); }
   await sleep(1300);
@@ -182,6 +187,7 @@ for (let n = 0; n < 14; n++) {
 await waitFor(async () => (await ses()).n > 0, 4000);
 s = await ses();
 ok(s.n === 10 && s.ok === 10, 'block: 10 of 10 phrases first try ' + JSON.stringify(s));
+ok(/block closes early|Series passed/i.test(early) && /first try/.test(early), 'phrases right and fast: the early-close sheet came once, Stay went on with the next phrase: ' + early.slice(0, 110));
 ok((await page.evaluate(() => window.__piano.data().log.filter((e) => e.mode === 'readplay' && /^phrase:/.test(e.key)).length)) >= 10, 'phrases logged');
 
 // ---- summary: every block with its own unit

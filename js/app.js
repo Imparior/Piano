@@ -47,11 +47,12 @@ function findSong(id) {
 const barsOf = (id) => { const s = findSong(id); return s ? E.bars(s) : null; };
 let prog = E.emptyProgress();
 try { prog = E.loadProgress(localStorage, barsOf); } catch (_) { /* storage blocked */ } // schema 1 is migrated to 2 here (backup copy kept)
-const saveProg = () => { if (!E.saveProgress(localStorage, prog)) toast('Storage is full: progress was not saved'); };
+const saveProg = () => { if (!E.saveProgress(localStorage, prog)) toast('Storage is full: progress was not saved'); else stale = false; };
 const th = () => ({ solidStreak: cfg.song.solid });
 let sessDirty = false; // keys were played since data was last saved
+let stale = false; // another window of the app saved after this one loaded (see the storage listener in the input hub)
 // Never silent: a full storage either drops the oldest answers of the raw log (item stats stay) or saves nothing.
-const saveData = () => { sessDirty = false; try { const r = E.saveData(localStorage, data); if (r === false) toast('Storage is full: progress was not saved'); else if (r === 'cut') toast('Storage is full: the oldest answers of the log were dropped, your stats are kept'); } catch (_) { /* ignore */ } };
+const saveData = () => { sessDirty = false; try { const r = E.saveData(localStorage, data); if (r === false) toast('Storage is full: progress was not saved'); else { stale = false; if (r === 'cut') toast('Storage is full: the oldest answers of the log were dropped, your stats are kept'); } } catch (_) { /* ignore */ } };
 try { if (!data.est) { E.backfillSessions(data, prog.log || []); saveData(); } } catch (_) { /* never block the app */ } // once: time before 0.5.0 from saved answers
 // once: the skill map is placed from the history (Practiced at most; cold checks count from now on)
 try { if (!data.skills || !Object.keys(data.skills).length) { E.seedSkills(data, { prog: E.skillProg(prog, allSongs()), songs: allSongs(), now: Date.now(), tzMin: new Date().getTimezoneOffset() }); saveData(); } } catch (_) { /* never block the app */ }
@@ -60,7 +61,7 @@ const getPath = (o, path) => path.split('.').reduce((a, k) => a[k], o);
 
 /* ---------- state ---------- */
 const S = { screen: '', midi: null, round: null, ptab: 'notes', sheet: null, mergeInfo: '', undo: null, log: [], newVersion: false, lesDone: null, pv: null, ses: { on: false, block: 0, blocks: [], res: [], bEnd: 0 } };
-const held = new Map(); // midi -> { t, vel } for every key currently down (piano, screen, QWERTY)
+const held = new Map(); // midi -> { t, vel, src } for every key currently down (piano, screen, QWERTY)
 const t0 = performance.now();
 let kb = null, kbInput = null, toastTm = 0;
 
@@ -90,7 +91,11 @@ const midi = createMidi({
   onSysex: (d, t) => pm.handle(d, t),
   onPedal: (down, t) => songPedal(down, t), // CC64 (0.20.0): the Pedal observation in Rhythm and Performance
   onChange: (m) => {
+    // the piano went away or another input took over: its keys that were down are let go (their note-off never
+    // comes, and a key left "down" swallows its next press and blocks the right answer as a wrong key)
+    const was = S.midi && S.midi.inputId, gone = was && (m.inputId !== was || !(m.inputs || []).some((x) => x.id === was && x.connected !== false));
     S.midi = m;
+    if (gone) [...held].filter(([, h]) => h.src === 'midi').forEach(([k]) => note(k, false, 'midi'));
     pmLink(m);
     if (['home', 'connect', 'settings'].includes(S.screen)) show(S.screen); else updateChips();
   },
@@ -122,8 +127,9 @@ document.addEventListener('pointerdown', () => touch('tap'), true);
 /* ---------- input hub ---------- */
 function note(m, on, src = 'screen', vel = 64, t = performance.now()) {
   if (on) {
-    if (held.has(m)) return;
-    held.set(m, { t, vel });
+    // a second note-on from the piano for a key that is still down means its note-off was lost: let it go first
+    if (held.has(m)) { if (src !== 'midi' || held.get(m).src !== 'midi') return; note(m, false, 'midi', 0, t); }
+    held.set(m, { t, vel, src });
     touch('key');
     addLog(`ON   ${E.noteName(m)} ${m} v${vel}${src === 'midi' ? '' : ' (' + src + ')'}`, t);
   } else {
@@ -168,12 +174,52 @@ document.addEventListener('keyup', (e) => {
 });
 const releaseVirtual = () => { qDown.forEach((m) => note(m, false, 'keyboard')); qDown.clear(); if (kbInput) kbInput.releaseAll(); };
 window.addEventListener('blur', releaseVirtual);
+// The app goes to the background (phone locked, another app) and comes back. Everything that runs on a clock stops
+// while it is away: timers and frames are throttled or halted there, and what they would do on return (a burst of
+// clicks, chords marked as missed, a minute that ran out) is not his playing. One handler for all drills.
+const away = { metro: false, t: 0 };
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { releaseVirtual(); if (S.screen === 'feel') feelPause(); if (S.screen === 'shift') shPause(); if (S.screen === 'rhy') rhyPause(); if (S.screen === 'song' && S.sp && (running(S.sp) || armed(S.sp))) { startRun(); paintSong(); } pm.stop(); flushSession(); }
-  else if (S.screen === 'song' && metroPiano) metro(true); // the piano's metronome was stopped while the app was away
+  if (document.hidden) {
+    releaseVirtual();
+    away.t = performance.now();
+    if (S.screen === 'feel') feelPause();
+    if (S.screen === 'shift') shPause();
+    if (S.screen === 'rhy') rhyPause();
+    // Changes on the beat has no pause: the round ends here and nothing of it is counted (as when he leaves the screen)
+    if (S.screen === 'beat' && S.beat && !S.beat.done) { beatStop(); S.beat.done = true; S.beat.away = true; }
+    if (S.screen === 'song' && S.sp && (running(S.sp) || armed(S.sp))) { startRun(); paintSong(); }
+    away.metro = S.screen === 'song' && metroOn();
+    if (away.metro) metro(false); // the app's own click too, not only the piano's
+    pm.stop();
+    flushSession();
+    return;
+  }
+  const gone = away.t ? performance.now() - away.t : 0;
+  away.t = 0;
+  if (stale) { staleReload(); return; }
+  if (away.metro && S.screen === 'song' && S.sp) metro(true);
+  away.metro = false;
+  // the one-minute check: its minute does not run while the app is away
+  if (S.screen === 'check' && S.ck && !S.ck.done && S.ck.start) { S.ck.start += gone; S.ck.t0 += gone; }
+  if (S.beat && S.beat.away) {
+    S.beat.away = false;
+    if (sesOwn(S.beat)) { S.beat.sesRun.void = true; toast('The round stopped while the app was away · not counted'); sesRunDone(); }
+    else if (S.screen === 'beat') { toast('The round stopped while the app was away · not counted'); go('practice'); }
+  }
 });
+// Two windows of the app on one device (the installed app and a browser tab) each hold their own copy of the progress
+// and save all of it: the stale one would wipe what the other recorded. A window that learns the other one saved
+// loads again as soon as nothing runs in it; while a drill runs here it goes on and reloads when the drill is left.
+const busyNow = () => BUSY.includes(S.screen) || S.ses.on;
+function staleReload() { if (!stale || busyNow()) return false; flushSession = () => {}; location.reload(); return true; }
+window.addEventListener('storage', (e) => {
+  if (e.storageArea !== localStorage || (e.key !== E.STORAGE_KEY && e.key !== E.SONG_KEY) || e.newValue === e.oldValue) return;
+  stale = true;
+  if (document.hidden) staleReload(); // in the background: at once; in view: with his next tap, or when it comes back
+});
+document.addEventListener('pointerdown', (e) => { if (stale && !busyNow()) { e.preventDefault(); e.stopPropagation(); staleReload(); } }, true);
 window.addEventListener('pagehide', () => { if (S.screen === 'song') abandon(); pm.stop(); flushSession(); });
-const flushSession = () => { if (sessDirty) saveData(); };
+let flushSession = () => { if (sessDirty) saveData(); };
 
 /* ---------- audio (Listen) ---------- */
 let actx = null;
@@ -296,7 +342,7 @@ function show(name) {
   if (name !== 'warmups') stopPreview();
   S.screen = name;
   document.title = 'Piano';
-  appEl.innerHTML = V.shell(name, BODY[name](), banner(), S.ses.on && SES_SCREENS.includes(name) ? V.sesStrip(S.ses, name === 'song' && S.sp ? S.sp.hands : null) : '');
+  appEl.innerHTML = V.shell(name, BODY[name](), banner(), S.ses.on && SES_SCREENS.includes(name) && inSes(sesObj(name)) ? V.sesStrip(S.ses, name === 'song' && S.sp ? S.sp.hands : null) : '');
   paintSesTime();
   const sc2 = appEl.querySelector('.scroll');
   if (sc2 && keep) sc2.scrollTop = keep;
@@ -313,11 +359,17 @@ function show(name) {
   if (name === 'readp') { if (!S.rp2.ph) rp2Next(); else { rp2Kb(); rp2Paint(); } }
   if (name === 'check') ckMount();
 }
+let goHash = ''; // the hash go() asked for last: any other hash change is Back / Forward
 function go(name) {
   S.sheet = null;
-  if (location.hash === '#/' + name) show(name); else location.hash = '#/' + name;
+  if (location.hash === '#/' + name) show(name); else { goHash = '#/' + name; location.hash = goHash; }
 }
-window.addEventListener('hashchange', () => show(location.hash.replace('#/', '') || 'home'));
+// Back (browser, Android) changes the hash without go(): a sheet that was open belongs to the screen he left and
+// closes. The session's own sheets stay: they wait for an answer.
+window.addEventListener('hashchange', () => {
+  if (location.hash !== goHash && S.sheet && !['lesnext', 'early', 'stepback', 'prereq'].includes(S.sheet)) S.sheet = null;
+  show(location.hash.replace('#/', '') || 'home');
+});
 
 function paintSheet() {
   if (S.sheet !== 'songcal' && cal) calStop(); // the delay calibration ends with its sheet
@@ -337,7 +389,7 @@ function sesSheet() {
   if (ses.on && ['lesnext', 'early', 'stepback', 'prereq'].includes(k)) {
     const b = ses.blocks[ses.block], nx = ses.blocks[ses.block + 1];
     if (k === 'lesnext') return { html: V.vSesNext(ses, sesLine(b)) };
-    if (k === 'early') return { html: V.vSesEarly(ses, b.early || sesLine(b), Math.max(1, Math.round((ses.bEnd - (ses.sheetAt || performance.now())) / 60000)), nx) };
+    if (k === 'early') return { html: V.vSesEarly(ses, b.early || sesLine(b), Math.max(1, Math.round((ses.bEnd - (ses.sheetAt || performance.now())) / 60000)), nx && nx.p.part !== 'free' ? nx : null, b.earlyCap, nx) };
     if (k === 'stepback') return { html: V.vSesStep(stepOptions(b), S.pick || 0) };
     if (k === 'prereq') { const p = prereqFor(b); return p ? { html: V.vSesPrereq(p) } : null; }
   }
@@ -426,7 +478,7 @@ function nextTask() {
   const R = S.round;
   clearTimeout(R.tm);
   const n = counted(R);
-  if (S.ses.on && S.ses.over && !S.ses.wait) return sesBlockDone(); // the block's time is up: stop between two tasks
+  if (S.ses.over && sesOwn(R)) return sesBlockDone(); // the block's time is up: stop between two tasks
   if (n >= R.total) return finishRound();
   let key, again = false;
   if (R.multi && !R.list && R.run.left <= 0) { R.run.pi++; R.run.left = R.runLen; } // the next kind starts
@@ -577,7 +629,7 @@ function record(res) {
   R.dep = E.depReasons({ again: R.again, same: R.same, hint: res.hints > 0 && (!R.errs || R.hintBeforeErr), teach: R.teach });
   res.dep = R.dep;
   E.recordAnswer(data.items, R.task.key, res);
-  const ent = E.attemptEntry({ task: R.task, res, trace: R.m.trace, shownAt: R.t0, now: Date.now(), mode: R.h ? 'harmony' : S.ses.on ? 'session' : ['weak', 'mix', 'again'].includes(R.kind) ? R.kind : 'practice' });
+  const ent = E.attemptEntry({ task: R.task, res, trace: R.m.trace, shownAt: R.t0, now: Date.now(), mode: R.h ? 'harmony' : inSes(R) ? 'session' : ['weak', 'mix', 'again'].includes(R.kind) ? R.kind : 'practice' });
   if (R.h) { ent.dep = [...(R.dep || [])]; ent.hs = R.h.kind + ':' + (R.h.id ? R.h.id + ':' : '') + R.h.step; }
   E.logAttempt(data, ent);
   touch('task');
@@ -637,7 +689,7 @@ function finishRound() {
   data.rounds.push({ t: Date.now(), kind: R.kind, n: own.length, ok: own.filter((r) => r.first).length, med: E.median(R.results.filter((r) => !r.skipped).map((r) => r.ms)), ni: ind.length, oki: ind.filter((r) => r.first).length });
   data.rounds = data.rounds.slice(-300);
   saveData();
-  if (S.ses.on) return sesBlockDone(); // in a lesson the next block follows, the lesson has its own summary
+  if (inSes(R)) return sesBlockDone(); // in a session the next block follows, the session has its own summary
   go('summary');
 }
 
@@ -1061,10 +1113,12 @@ const feelBeat = () => 60000 / S.feel.bpm;
 const FEEL_GRACE = 90; // ms: a brushed neighbour key is forgiven when the right key follows this fast
 const FEEL_EXTRA = 10; // missed notes that come back: at most this many on top of the round
 function feelStop() { cancelAnimationFrame(feelRaf); clearTimeout(feelTm); if (S.feel) clearTimeout(S.feel.graceTm); }
-function feelStart(step) {
+// force (a session's choice, as shStart): the step the skill asks for, also when the Practice ladder has not opened it
+// yet; feelFinish opens nothing from a step above the ladder.
+function feelStart(step, force) {
   feelStop();
   const keys = cfg.feel.keys === 'All' ? 'All' : 'White', lad = E.feelLadder(data.feel, keys);
-  step = Math.max(0, Math.min(step || 0, lad.open - 1));
+  step = Math.max(0, Math.min(step || 0, force ? E.LADDER.length - 1 : lad.open - 1));
   S.feelSel = step;
   const q = E.feelRound(step, keys);
   S.feel = { step, keys, bpm: E.feelStep(lad, step).bpm, q, i: 0, total: q.length, res: [], st: 'count', count: 3, paused: false, started: false, finished: false, cur: null, frac: 0, ms: 0, wrong: null, grace: null, graceTm: 0 };
@@ -1777,6 +1831,7 @@ const tzNow = () => new Date().getTimezoneOffset();
 // Harmony (chord steps, Build a chord, Changes on the beat), Rhythm patterns, Shifts, Read notes on the piano.
 const SES_DRILLS = E.DRILLS_ALL;
 const LIVE = ['train', 'song', 'read', 'feel', 'beat', 'rhy', 'shift', 'readp'];
+const BUSY = [...LIVE, 'check']; // screens where something runs: nothing from outside repaints or reloads them
 const SES_SCREENS = [...LIVE, 'summary', 'readdone', 'feeldone'];
 let skSig = '';
 // Brings data.skills up to date with the logs (repeatable, cheap when nothing changed). Returns the changes.
@@ -1787,11 +1842,31 @@ function syncSk(force) {
   skSig = sig;
   try { return E.syncSkills(data, { prog: E.skillProg(prog, allSongs()), songs: allSongs(), now: Date.now(), tzMin: tzNow() }); } catch (err) { addLog('skills: ' + err.message); return []; }
 }
-const genSession = (min, cold) => E.buildSession({ data, prog: E.skillProg(prog, allSongs()), songs: allSongs(), minutes: min, now: Date.now(), tzMin: tzNow(), drills: SES_DRILLS, ahead: cfg.song.lhAhead || null, ...(cold ? { cold } : {}) });
-let planCache = null; // the plan on Today stays the same until the data, the length or the day changes
+// The progress the plan, the piece block and the piece card read. As E.skillProg, and a piece whose picked left-hand
+// pattern is stored under its own id (`shchedryk~fifth`, `ode~chord1`) shows the runs of that pattern under the
+// piece's id: right hand from the piece, left and both hands from the pattern, exactly what the song screen reads
+// (PV). Without it the plan asked for bar 1 forever while he played another left hand. The skill checks keep
+// E.skillProg (syncSk): the map rows name their arrangement.
+function planProg() {
+  const base = E.skillProg(prog, allSongs());
+  let out = base;
+  for (const s of realSongs()) {
+    if (!E.hasPatterns(s)) continue;
+    const v = findSong(s.id);
+    if (!v || v.id === s.id || (!s.lhp.keep && v.pat === s.lhp.pat0)) continue; // stored under the piece's id, or filed there by skillProg
+    if (out === base) out = { ...base, songs: { ...base.songs }, log: base.log || [] };
+    out.songs[s.id] = E.patProg(prog, v).songs[v.id] || { last: 0, ranges: {}, bars: {} };
+    out.log = out.log.map((e) => (e && e.song === v.id ? { ...e, song: s.id } : e));
+  }
+  return out;
+}
+// "Another 10 min" is a one-off (for that day): the length picked on Today stays as it was.
+const sesLen = () => (S.lenOnce && S.lenDay === E.dayOf(Date.now(), tzNow()) ? S.lenOnce : cfg.lesLen);
+const genSession = (min, cold, song) => E.buildSession({ data, prog: planProg(), songs: allSongs(), minutes: min, now: Date.now(), tzMin: tzNow(), drills: SES_DRILLS, ahead: cfg.song.lhAhead || null, ...(cold ? { cold } : {}), ...(song ? { song } : {}) });
+let planCache = null; // the plan on Today stays the same until the data, the length, the left-hand patterns or the day changes
 function todayPlan() {
-  const key = cfg.lesLen + ':' + skSig + ':' + (data.lessons || []).length;
-  if (!planCache || planCache.key !== key) planCache = { key, ses: genSession(cfg.lesLen) };
+  const key = sesLen() + ':' + skSig + ':' + (data.lessons || []).length + ':' + JSON.stringify(cfg.song.lh || {});
+  if (!planCache || planCache.key !== key) planCache = { key, ses: genSession(sesLen()) };
   return planCache.ses;
 }
 const skillsIn = (ses) => ses.parts.flatMap((p) => (p.skill ? [p.skill] : (p.items || []).map((x) => x.skill)));
@@ -1799,13 +1874,15 @@ function todayInfo() {
   syncSk();
   const now = Date.now(), tz = tzNow(), songs = allSongs(), on = S.ses.on;
   const ses = on ? { ...S.ses.gen, parts: S.ses.blocks.map((b) => b.p) } : todayPlan();
-  const kind = E.dayKind({ data, prog, now, tzMin: tz, songs });
-  const last = E.lastSession(data.lessons || []);
+  // the record of the running session is written block by block (sesStore): it is not "done today" or "last session" yet
+  const hist = on ? (data.lessons || []).filter((x) => !(x && x.course === 2 && x.t === S.ses.t0)) : data.lessons || [];
+  const kind = E.dayKind({ data: on ? { ...data, lessons: hist } : data, prog, now, tzMin: tz, songs });
+  const last = E.lastSession(hist);
   return {
-    ses: S.ses, plan: ses, kind, len: cfg.lesLen,
+    ses: S.ses, plan: ses, kind, len: sesLen(),
     rows: on ? S.ses.blocks : E.planRows(ses, { songs, data }),
     title: E.planTitle(ses, kind.kind, songs),
-    piece: E.pieceCard(ses, { songs, prog }),
+    piece: E.pieceCard(ses, { songs, prog: planProg() }),
     last, lastWhen: last ? E.whenText(last.t, now, tz) : '',
     tracks: E.nextPerTrack(data, { songs, now, tzMin: tz, inSession: skillsIn(ses) }),
     songsIn: realSongs().filter((s) => prog.songs[s.id]).length,
@@ -1826,28 +1903,43 @@ function skillInfo(id) {
 function histInfo() { return { days: E.historyDays(data.lessons || [], { now: Date.now(), tzMin: tzNow() }) }; }
 
 // Starts one run of a block (or, without a session, a drill on its own).
+let sesNow = null; // the run being started: the drill gets its sesRun only when its start call is back, the screen is drawn before
 function runStart(r) {
-  r.seen = 0; r.collected = false; r.res = null;
+  Object.assign(r, { seen: 0, cn: 0, cok: 0, okSeen: 0, doneAt: 0, ending: false, judged: false, void: false, res: null });
+  sesNow = r;
+  try { runOpen(r); } finally { sesNow = null; }
+}
+function runOpen(r) {
   if (r.type === 'round' && r.h) { hRound(r.h.kind, r.h.id, r.h.step); if (S.round) S.round.sesRun = r; }
   else if (r.type === 'round') { const pr = S.round, b = S.ses.on && S.ses.blocks[S.ses.block], prev = pr && b && pr.sesRun && b.runs.includes(pr.sesRun) ? pr.avoid : null; startRound('again', [...r.keys], { teach: !!r.teach, avoid: prev }); if (S.round) S.round.sesRun = r; } // the next series never opens with the item that ended the last one
   else if (r.type === 'beat') { beatStart(r.bt, [...r.arg]); if (S.beat) S.beat.sesRun = r; }
-  else if (r.type === 'pattern') { const p = E.BASICS.find((x) => x.id === r.pat); if (p) { rpStart(p, { drop: !!r.drop }); S.rr.sesRun = r; } }
+  else if (r.type === 'pattern') { const p = r.p || E.BASICS.find((x) => x.id === r.pat); if (p) { rpStart(p, { drop: !!r.drop }); S.rr.sesRun = r; } } // r.p: a random pattern or a bar rhythm of a piece
   else if (r.type === 'shift') { shStart(r.step, true); S.sh.sesRun = r; }
-  else if (r.type === 'readp') { rp2Start(r.step, r.n ? rp2List(r.step, r.n) : null, true); S.rp2.sesRun = r; }
+  else if (r.type === 'readp') { rp2Start(r.step, r.keys ? r.keys.map(notePhrase) : r.n ? rp2List(r.step, r.n) : null, true); S.rp2.sesRun = r; }
   else if (r.type === 'read') { readStart([...r.keys]); if (S.read) S.read.sesRun = r; }
-  else if (r.type === 'feel') { feelStart(r.step); if (S.feel) S.feel.sesRun = r; }
-  else { openSong(r.song, null, r.hands, { from: r.from, to: r.to, mode: r.mode, hide: !!r.hide, metro: !!r.metro }); if (S.sp) { S.sp.sesRun = r; r.r0 = S.sp.runs || 0; r.c0 = S.sp.cleans || 0; } }
+  else if (r.type === 'feel') { feelStart(r.step, true); if (S.feel) S.feel.sesRun = r; }
+  else { openSong(r.own ? ownArr(r.song) : r.song, null, r.hands, { from: r.from, to: r.to, mode: r.mode, hide: !!r.hide, metro: !!r.metro }); if (S.sp) { S.sp.sesRun = r; r.r0 = S.sp.runs || 0; r.c0 = S.sp.cleans || 0; } }
 }
+// One staff note as a Read-on-the-piano phrase (the Reading skills are played, one note at a time).
+const notePhrase = (key) => { const m = +String(key).slice(6), name = E.noteName(m); return { id: 'staff:' + m, notes: [{ m, name }], clef: E.clefOf(m), barAt: [], title: name }; };
+// A check of a piece plays the left hand its map row names (the written one, or the default pattern), whatever
+// pattern is picked for learning now: that is where its runs are read from.
+const ownArr = (id) => { const s = allSongs().find((x) => x.id === id); return s && E.hasPatterns(s) ? id + '~' + (s.lhp.keep || s.lhp.pat0) : id; };
 function setBlocks(parts, from) {
   const songs = allSongs(), rows = E.planRows({ parts }, { songs, data });
-  const made = parts.slice(from).map((p, i) => ({ ...rows[from + i], p, runs: E.partRuns(p, { data, songs }), ri: -1, run: null, ms: 0, n: 0, ok: 0, res: [], adj: '', bonus: 0, closed: '', steps: [] }));
+  const made = parts.slice(from).map((p, i) => ({ ...rows[from + i], p, runs: E.partRuns(p, { data, songs }).map((r) => (p.part === 'cold' && r.type === 'song' ? { ...r, own: true } : r)), ri: -1, run: null, ms: 0, n: 0, ok: 0, res: [], adj: '', bonus: 0, closed: '', steps: [] }));
   S.ses.blocks.splice(from, S.ses.blocks.length - from, ...made);
 }
+// The drill on a screen belongs to the running session (it was started by one of its blocks). A session left open
+// while he practices something else on his own waits on Today's Resume: no strip, no clock, no session sheets there.
+const sesObj = (name) => ({ train: S.round, summary: S.round, read: S.read, readdone: S.read, feel: S.feel, feeldone: S.feel, beat: S.beat, rhy: S.rr, shift: S.sh, readp: S.rp2, song: S.sp }[name] || null);
+const inSes = (o) => { const r = sesNow || (o && o.sesRun); return !!(S.ses.on && r && S.ses.blocks.some((b) => b.runs.includes(r))); };
+const sesActive = () => inSes(sesObj(S.screen));
 function sesStart() {
   syncSk(true);
-  const gen = genSession(cfg.lesLen);
+  const gen = genSession(sesLen());
   planCache = null;
-  S.ses = { on: true, gen, blocks: [], block: 0, t0: Date.now(), bEnd: 0, last: performance.now(), over: false, wait: false, why: '', changes: [], replanned: false };
+  S.ses = { on: true, gen, blocks: [], block: 0, t0: Date.now(), bEnd: 0, last: performance.now(), over: false, wait: false, why: '', changes: [], replanned: false, tempo0: {} };
   setBlocks(gen.parts, 0);
   clearInterval(sesTm);
   sesTm = setInterval(sesTick, 500);
@@ -1857,13 +1949,17 @@ function sesTick() {
   const ses = S.ses;
   if (!ses.on) { clearInterval(sesTm); return; }
   const now = performance.now(), b = ses.blocks[ses.block];
-  const live = LIVE.includes(S.screen) && !ses.wait && !S.sheet && !(S.feel && S.feel.paused && S.screen === 'feel') && !(S.rr && S.rr.paused && S.screen === 'rhy') && !(S.sh && S.sh.paused && S.screen === 'shift');
+  // in the background (phone locked, another app) timers stop or crawl: hidden, or a gap of more than 3 s between two
+  // ticks, is time away and never practice
+  const here = !document.hidden && now - ses.last < 3000;
+  const live = here && LIVE.includes(S.screen) && sesActive() && !ses.wait && !S.sheet && !(S.feel && S.feel.paused && S.screen === 'feel') && !(S.rr && S.rr.paused && S.screen === 'rhy') && !(S.sh && S.sh.paused && S.screen === 'shift');
   if (live) b.ms += now - ses.last; else ses.bEnd += now - ses.last; // the block clock stops outside the exercise
   ses.last = now;
+  if (!here) { paintSesTime(); return; }
   paintSesTime();
   if (ses.wait || S.sheet) return;
   if ((S.screen === 'feeldone' && b.run && S.feel && S.feel.sesRun === b.run) || (S.screen === 'readdone' && b.run && S.read && S.read.sesRun === b.run)) { sesRunDone(); return; }
-  if (!live) return;
+  if (!live) { if (ses.over && !ses.wait && !sesActive()) ses.over = false; return; } // he left the block: it ends when he is back in it
   if (sesWatch()) return;
   if (now < ses.bEnd) return;
   ses.over = true;
@@ -1876,10 +1972,11 @@ function sesTick() {
 // New results of the running block: kept for the record and judged (adaptBlock). True when a sheet or a new run took over.
 function sesWatch() {
   const ses = S.ses, b = ses.blocks[ses.block], r = b && b.run;
-  if (!r) return false;
+  if (!r || r.void) return false;
   let fresh = [];
   if (r.type === 'round' && S.round && S.round.sesRun === r) { fresh = S.round.results.slice(r.seen).map((x) => ({ ok: !!x.first, fast: x.ms < 3000, dep: x.dep || (x.again ? ['again'] : []), id: E.baseKey(x.key) })); r.seen = S.round.results.length; }
   else if (r.type === 'read' && S.read && S.read.sesRun === r) { fresh = S.read.results.slice(r.seen).map((x) => ({ ok: !!x.first, fast: x.ms < 4000, dep: x.dep || (x.again ? ['again'] : []), id: x.key })); r.seen = S.read.results.length; }
+  else if (r.type === 'readp' && S.rp2 && S.rp2.sesRun === r) { fresh = S.rp2.res.slice(r.seen).map((x) => ({ ok: !!x.first, fast: x.ms < 4000 * x.notes.length, dep: x.again ? ['again'] : [], id: x.id })); r.seen = S.rp2.res.length; }
   else if (r.type === 'song' && S.sp && S.sp.sesRun === r) {
     const runs = (S.sp.runs || 0) - r.r0;
     for (let k = r.seen; k < runs; k++) fresh.push({ ok: (S.sp.cleans || 0) - r.c0 > (r.okSeen || 0), id: r.song + ':' + S.sp.from + '-' + S.sp.to });
@@ -1888,43 +1985,106 @@ function sesWatch() {
   }
   if (!fresh.length) return false;
   b.res.push(...fresh);
+  // the piece engine's repeat rules read every run of the block: { mode n|c|r|p, from, to, hands, ok }
+  if (r.type === 'song' && b.p.part === 'piece') for (const f of fresh) b.steps.push({ mode: MODE_CODE[r.mode] || 'n', from: r.from, to: r.to, hands: r.hands, ok: !!f.ok });
   if (r.teach || b.p.part === 'cold' || b.p.part === 'free' || r.max) return false; // checks and teaching repeats are not judged
-  if (r.type === 'song' && b.p.part === 'piece' && pieceMove(b, r)) return true;
-  const kind = r.type === 'song' ? 'runs' : 'tasks';
-  const a = E.adaptBlock(b.res, { kind, can: kind === 'runs' ? backWays(r) : ['hint'] });
-  // too easy: the first five right and fast, or (tasks) above 90 % over the last ten after an early miss
-  if ((a.act === 'close' || (a.act === 'harder' && kind === 'tasks')) && !b.closeAsked && (kind === 'tasks' || b.res.length === 1)) { b.closeAsked = true; b.early = b.title + ': ' + sesLine(b); return sheetOn('early'); }
-  if (a.act === 'back') { b.how = a.how; S.pick = 0; return sheetOn('stepback'); }
-  if (a.act === 'prereq' && prereqFor(b)) return sheetOn('prereq');
+  return judge(b, r, fresh);
+}
+// What the block does with fresh results. Only an independent result is a reason to ask (an answer with a hint, a
+// retry or a taught one never brings a sheet back), and only what came after the last sheet is counted again.
+//   the piece: two clean runs in a row open the next step (pieceMove); it never closes early
+//   technique: the control series passed (seriesDone), or too easy (tasks: the first five right and fast, or above
+//   90 % of the last ten) = the block may close early; two misses in a row = a step back; one more miss right after
+//   a step back = the prerequisite; under 70 % of the last ten = a step back too
+function judge(b, r, fresh) {
+  const ind = fresh.filter((x) => !(x.dep && x.dep.length));
+  if (!ind.length) return false;
+  const song = r.type === 'song', tech = b.p.part === 'tech';
+  if (song && b.p.part === 'piece' && pieceMove(b, r)) return true;
+  if (tech && ind.some((x) => x.ok) && seriesDone(b)) return true;
+  const kind = song ? 'runs' : 'tasks';
+  const a = E.adaptBlock(b.res.slice(b.mark || 0), { kind, can: song ? backWays(r) : ['hint'] });
+  const ask = (name) => { b.mark = b.res.length; return sheetOn(name); };
+  if (b.afterBack) { b.afterBack = false; if (!ind[0].ok && !b.preAsked && prereqFor(b)) { b.preAsked = true; return ask('prereq'); } }
+  if (tech && kind === 'tasks' && (a.act === 'close' || a.act === 'harder') && !b.closeAsked) return earlyOn(b, 'Too easy · block closes early');
+  if (tech && song && a.act === 'change' && !b.closeAsked) return earlyOn(b, 'Six rounds of the same · enough for now');
+  if (a.act === 'back' || a.act === 'prereq' || a.act === 'easier') {
+    if (stepOptions(b).length) { b.how = a.how; S.pick = 0; return ask('stepback'); }
+    if (!b.preAsked && prereqFor(b)) { b.preAsked = true; return ask('prereq'); }
+    b.mark = b.res.length; // nothing easier to offer: count again from here
+  }
   return false;
+}
+// The early-close sheet, once per block.
+function earlyOn(b, cap) {
+  if (b.closeAsked) return false;
+  b.closeAsked = true;
+  b.earlyCap = cap;
+  b.early = b.title + ': ' + sesLine(b);
+  return sheetOn('early');
+}
+// The block's skill passed its control series in this block (the map says Practiced): nothing left to prove today,
+// the block may close and its minutes go on. True when the sheet is up.
+function seriesDone(b) {
+  if (b.closeAsked || b.done0 || !b.p.skill) return false;
+  S.ses.changes.push(...syncSk(true));
+  const rec = (data.skills || {})[b.p.skill];
+  if (!rec || !'PR'.includes(rec.s) || rec.fail) return false;
+  return earlyOn(b, 'Series passed · Practiced');
+}
+// A drill run that ended by itself (a Rhythm pattern, a round of changes, Shifts, By feel) is one result of the block.
+function drillResult(b) {
+  const r = b.run;
+  if (!r || r.judged || r.void || r.teach || r.max || b.p.part !== 'tech' || !['pattern', 'beat', 'shift', 'feel'].includes(r.type)) return null;
+  const d = drillTally(r);
+  if (!d || !d.n) return null;
+  r.judged = true;
+  const res = { ok: r.type === 'pattern' ? d.ok > 0 : d.ok >= d.n - 1, id: r.type === 'pattern' ? 'pat:' + r.pat : r.type === 'beat' ? 'beat:' + r.arg.join('>') : r.type + ':' + r.step };
+  b.res.push(res);
+  return res;
+}
+// Two failed runs in a row offer the drill slower (where it can be made slower: a Rhythm pattern; By feel, Shifts and
+// Changes lower their own tempo); six runs of the same thing in a row are enough for one block.
+function drillAdapt(b, res) {
+  const a = E.adaptBlock(b.res.slice(b.mark || 0), { kind: 'runs', can: ['slower'] });
+  if (!res.ok && ['back', 'prereq', 'easier'].includes(a.act) && stepOptions(b).length) { b.how = 'slower'; S.pick = 0; b.mark = b.res.length; return sheetOn('stepback'); }
+  let same = 0;
+  for (let i = b.res.length - 1; i >= 0 && b.res[i].id === res.id; i--) same++;
+  return same >= E.ADAPT.same ? earlyOn(b, 'Six rounds of the same · enough for now') : false;
 }
 function sheetOn(name) {
   const ses = S.ses;
   if (S.round) clearTimeout(S.round.tm);
   if (S.read) clearTimeout(S.read.tm);
+  if (S.rp2) clearTimeout(S.rp2.tm);
   if (S.screen === 'feel' && S.feel && !S.feel.finished) feelPause();
   ses.sheetAt = performance.now();
   S.sheet = name;
   paintSheet();
   return true;
 }
-// The piece follows the piece engine: two clean runs in a row of the step, and the next step opens in the same block.
+// The piece follows the piece engine: two clean runs in a row of the step and the next step opens in the same block;
+// six runs of the same step in a row and the engine changes it (piece.js, opts.recent = b.steps). The engine reads the
+// progress the plan read (planProg: the left-hand pattern he plays), never the raw store.
 function pieceMove(b, r) {
-  const last = b.res.slice(-2);
-  if (last.length < 2 || !last.every((x) => x.ok) || b.res.length - (b.moved || 0) < 2) return false;
-  const song = allSongs().find((s) => s.id === r.song);
+  const ses = S.ses, song = allSongs().find((s) => s.id === r.song);
   if (!song) return false;
-  const st = E.pieceStep(song, prog, { now: Date.now(), tzMin: tzNow(), drills: SES_DRILLS, recent: b.steps });
+  const last = b.res.slice(-2), two = last.length === 2 && last.every((x) => x.ok) && b.res.length - (b.moved || 0) >= 2;
+  const st = E.pieceStep(song, planProg(), { now: Date.now(), tzMin: tzNow(), drills: SES_DRILLS, recent: b.steps });
   const mode = E.SONG_MODE[st.mode] || 'notes';
   if (st.from === r.from && st.to === r.to && st.hands === r.hands && mode === r.mode) return false;
-  b.steps.push({ from: r.from, to: r.to, hands: r.hands, mode: r.mode });
-  b.moved = b.res.length;
+  if (!two && st.changed !== 'repeats') return false; // after misses the step-back sheet asks first
+  b.moved = b.mark = b.res.length;
+  b.afterBack = false;
   const nr = { type: 'song', song: r.song, from: st.from, to: st.to, hands: st.hands, mode, hide: !!st.hide, metro: st.mode === 'r' };
   collectRun(b);
   b.runs.splice(b.ri + 1, 0, nr);
+  b.ri++; b.run = nr;
   b.adj = E.barsText(st.from, st.to) + ' · ' + (st.why || 'next step');
-  toast('2 clean in a row · next: ' + E.barsText(st.from, st.to));
-  setTimeout(() => { if (S.ses.on && S.ses.blocks[S.ses.block] === b && !S.ses.wait) { b.ri++; b.run = nr; runStart(nr); } }, 1400);
+  toast((two ? '2 clean in a row' : 'Six runs of the same bars') + ' · next: ' + E.barsText(st.from, st.to));
+  // the finished run stays on screen for a moment; if he left the song screen meanwhile, Resume starts the new step
+  clearTimeout(ses.moveTm);
+  ses.moveTm = setTimeout(() => { if (S.ses.on && S.ses.blocks[S.ses.block] === b && b.run === nr && !S.ses.wait && !S.sheet && S.screen === 'song' && !(S.sp && S.sp.sesRun === nr)) runStart(nr); }, 1400);
   return true;
 }
 // Ways a song block can be made easier now, the generator's suggestion first.
@@ -1936,19 +2096,27 @@ function backWays(r) {
   if (r.hide || r.mode === 'recall' || r.mode === 'perf') w.push('hint');
   return w.length ? w : ['shorter'];
 }
-// Step-back options for the sheet: [{ id, title, text }].
+// The items of a task run, the ones missed in this block first.
+function ownKeys(b, r) {
+  const missed = new Set(b.res.filter((x) => !x.ok && x.id).map((x) => x.id)), own = [...new Set(r.keys || [])];
+  return [...own.filter((k) => missed.has(E.baseKey(k))), ...own.filter((k) => !missed.has(E.baseKey(k)))];
+}
+const patSlower = (id) => { const bpm = E.patBpm(data, id); return { bpm, slow: Math.max(E.PAT.MIN, Math.round(bpm / E.PAT.UP)) }; };
+// Step-back options for the sheet: [{ id, title, text }]; none = nothing easier to offer.
 function stepOptions(b) {
   const r = b.run;
   if (r.h && r.h.kind === 'chord') return [{ id: 'teach', title: r.h.id + ': shape and fingers again', text: 'The keys are shown, then ' + (r.h.step >= 4 ? 'mixed' : 'by name') + ' again' }];
-  if (r.h) {
-    const help = { id: 'teach', title: 'Learn it again with help', text: 'Hints allowed, then this step again' };
-    return r.h.step > 1 ? [{ id: 'easier', title: 'Build a chord · ' + E.H_BUILD[r.h.step - 2].t, text: 'The step before, then this one again' }, help] : [help];
-  }
+  // Build a chord has no round with help: the step before is the way back
+  if (r.h) return r.h.step > 1 ? [{ id: 'easier', title: 'Build a chord · ' + E.H_BUILD[r.h.step - 2].t, text: 'The step before, then this one again' }] : [];
+  if (r.type === 'pattern') { const t = patSlower(r.pat); return t.slow < t.bpm ? [{ id: 'slower', title: 'Slower: ' + t.bpm + ' → ' + t.slow + ' bpm', text: 'The same pattern, more time between the clicks' }] : []; }
   if (r.type !== 'song') {
-    const own = [...new Set(r.keys)].slice(0, 2);
-    return [{ id: 'teach', title: 'Learn it again with help', text: 'The same items with hints allowed, then the mixed series again' }, { id: 'fewer', title: 'Fewer at once', text: own.map((k) => E.itemLabel(k, cfg.blackNames)).join(', ') + ' only, then the others come back' }];
+    if (!r.keys) return [];
+    const own = ownKeys(b, r), out = [];
+    if (r.type === 'round') out.push({ id: 'teach', title: 'Learn it again with help', text: 'The same items with the keys shown, then the mixed series again' });
+    if (own.length > 2) out.push({ id: 'fewer', title: 'Fewer at once', text: own.slice(0, 2).map((k) => E.itemLabel(k, cfg.blackNames)).join(', ') + ' only, then the others come back' });
+    return out;
   }
-  const pct = tempoPct(allSongs().find((s) => s.id === r.song));
+  const sng = findSong(r.song), pct = tempoPct(sng);
   const half = Math.max(r.from + 1, Math.floor((r.from + r.to) / 2));
   const all = {
     slower: { id: 'slower', title: 'Slower: ' + pct + ' → ' + Math.max(30, pct - 10) + ' %', text: 'Same bars, more time between clicks' },
@@ -1956,7 +2124,7 @@ function stepOptions(b) {
     shorter: { id: 'shorter', title: E.barsText(r.from, half).replace(/^b/, 'B') + ' only', text: 'Shorter, then the rest comes back' },
     hint: { id: 'hint', title: 'With the timeline and hints', text: 'Learn mode where the misses are, then from memory again' },
   };
-  const ways = backWays(r);
+  const ways = backWays(r).filter((x) => x !== 'slower' || pct > 30);
   const first = ways.includes(b.how) ? b.how : ways[0];
   return [first, ...ways.filter((x) => x !== first)].map((x) => all[x]);
 }
@@ -1965,23 +2133,40 @@ function stepBack(id) {
   S.sheet = null; paintSheet();
   let nr = null;
   if (r.h) {
-    nr = id === 'easier' ? { type: 'round', h: { ...r.h, step: r.h.step - 1 } } : r.h.kind === 'chord' ? { type: 'round', h: { kind: 'chord', id: r.h.id, step: 2 }, teach: true } : { ...r, teach: true };
-    b.adj = id === 'easier' ? 'The step before' : r.h.kind === 'chord' ? 'Shape and fingers again' : 'With help again';
+    nr = id === 'easier' ? { type: 'round', h: { ...r.h, step: r.h.step - 1 } } : { type: 'round', h: { kind: 'chord', id: r.h.id, step: 2 }, teach: true };
+    b.adj = id === 'easier' ? 'The step before' : 'Shape and fingers again';
     b.runs.splice(b.ri + 1, 0, nr, { type: 'round', h: { ...r.h } });
+  } else if (r.type === 'pattern') {
+    // the pattern's own tempo goes one step down; two passes in a row take it up again (patterns.js)
+    const t = patSlower(r.pat), pat = data.pat || (data.pat = {});
+    pat[r.pat] = { n: 0, best: 0, ...(pat[r.pat] || {}), bpm: t.slow, pass: 0 };
+    nr = { ...r };
+    b.adj = 'Slower: ' + t.slow + ' bpm';
+    b.runs.splice(b.ri + 1, 0, nr);
   } else if (r.type !== 'song') {
-    const own = [...new Set(r.keys)];
-    nr = id === 'teach' ? { type: r.type, keys: E.spread([...own.slice(0, 3), ...own.slice(0, 3)]), teach: true } : { type: r.type, keys: E.spread([...own.slice(0, 2), ...own.slice(0, 2), ...own.slice(0, 2)]) };
+    // both are teaching repeats (keys shown, or two items only): they are not judged and count for nothing
+    const own = ownKeys(b, r), few = id === 'teach' ? own.slice(0, 3) : own.slice(0, 2);
+    nr = { type: r.type, ...(r.type === 'readp' ? { step: 0 } : {}), keys: E.spread(id === 'teach' ? [...few, ...few] : [...few, ...few, ...few]), teach: true };
     b.adj = id === 'teach' ? 'With help again' : 'Fewer at once';
     b.runs.splice(b.ri + 1, 0, nr, ...E.partRuns(b.p, { data, songs: allSongs() }));
   } else {
     nr = { ...r };
-    if (id === 'slower') { const s = allSongs().find((x) => x.id === r.song); cfg.song.tempo[r.song] = Math.max(30, tempoPct(s) - 10); saveCfg(); b.adj = 'Slower: ' + cfg.song.tempo[r.song] + ' %'; }
+    if (id === 'slower') {
+      // for this session only: the tempo he set for the piece in Songs comes back when the session ends (sesEnd)
+      const sng = findSong(r.song), k = tid(sng), v = Math.max(30, tempoPct(sng) - 10);
+      if (!ses.tempo0[k]) ses.tempo0[k] = { was: cfg.song.tempo[k] };
+      ses.tempo0[k].set = v;
+      setTempo(sng, v);
+      b.adj = 'Slower: ' + v + ' %';
+    }
     if (id === 'one hand') { nr.hands = 'R'; b.adj = 'Right hand only'; }
     if (id === 'shorter') { nr.to = Math.max(r.from + 1, Math.floor((r.from + r.to) / 2)); b.adj = E.barsText(nr.from, nr.to) + ' only'; }
     if (id === 'hint') { nr.hide = false; if (nr.mode === 'recall' || nr.mode === 'perf') nr.mode = 'notes'; b.adj = 'With the timeline'; }
     b.runs.splice(b.ri + 1, 0, nr);
   }
   collectRun(b);
+  b.mark = b.res.length;
+  b.afterBack = !nr.teach; // one more miss right after the step back leads to the prerequisite
   b.ri++; b.run = nr;
   runStart(nr);
 }
@@ -2012,16 +2197,23 @@ function prereqGo() {
   toast('2 min on ' + p.title + ', then back');
   runStart(b.run);
 }
-// What the running run produced so far, added to the block once.
-function collectRun(b) {
-  const r = b.run;
-  if (!r || r.collected) return;
-  r.collected = true;
+// What a run produced so far: { n (independent tries, or runs), ok (good ones), u (unit, E.UNIT) }; null = nothing to read.
+function runTally(r) {
+  if (!r || r.void) return null; // void: stopped while the app was away, counted nowhere
   const own = (rs) => rs.filter((x) => !x.again && !(x.dep && x.dep.length));
-  if (r.type === 'round' && S.round && S.round.sesRun === r) { const o = own(S.round.results); b.n += o.length; b.ok += o.filter((x) => x.first).length; }
-  else if (r.type === 'read' && S.read && S.read.sesRun === r) { const o = own(S.read.results); b.n += o.length; b.ok += o.filter((x) => x.first).length; }
-  else if (r.type === 'song' && S.sp && S.sp.sesRun === r) { b.n += (S.sp.runs || 0) - r.r0; b.ok += (S.sp.cleans || 0) - r.c0; }
-  else { const d = drillTally(r); if (d) { b.n += d.n; b.ok += d.ok; if (d.u !== 'first' && d.n) b.u = b.u || d.u; } }
+  if (r.type === 'round' && S.round && S.round.sesRun === r) { const o = own(S.round.results); return { n: o.length, ok: o.filter((x) => x.first).length, u: 'first' }; }
+  if (r.type === 'read' && S.read && S.read.sesRun === r) { const o = own(S.read.results); return { n: o.length, ok: o.filter((x) => x.first).length, u: 'first' }; }
+  if (r.type === 'song' && S.sp && S.sp.sesRun === r) return { n: (S.sp.runs || 0) - r.r0, ok: (S.sp.cleans || 0) - r.c0, u: 'clean' };
+  return drillTally(r);
+}
+// Adds to the block what the running run gave since it was read last (r.cn / r.cok = what is in the block already):
+// a block that goes on after "+2 min" is read again at its end and nothing is counted twice.
+function collectRun(b) {
+  const r = b.run, d = runTally(r);
+  if (!d) return;
+  b.n += d.n - (r.cn || 0); b.ok += d.ok - (r.cok || 0);
+  r.cn = d.n; r.cok = d.ok;
+  if (d.u !== 'first' && d.u !== 'clean' && d.n) b.u = b.u || d.u;
 }
 // What a drill run that is not a task round, Read notes or a song gave so far: { n, ok, u } (u = unit, E.UNIT), else null.
 function drillTally(r) {
@@ -2049,20 +2241,42 @@ function stopActivity() {
 function sesGo(i) {
   const ses = S.ses;
   S.sheet = null;
+  clearTimeout(ses.moveTm);
   if (i >= ses.blocks.length) { sesEnd(true); return; }
   if (i > 0 && !ses.replanned && ses.blocks[0].p.part === 'cold') { // the check decides the rest: failed checks land in this session
     ses.replanned = true;
     ses.changes.push(...syncSk(true));
-    try { const g = genSession(ses.gen.min, ses.blocks[0].p); ses.gen = g; setBlocks(g.parts, 1); } catch (err) { addLog('plan: ' + err.message); }
+    // the piece stays the one the plan promised, whatever piece the check played
+    try { const g = genSession(ses.gen.min, ses.blocks[0].p, ses.gen.song); ses.gen = g; setBlocks(g.parts, 1); } catch (err) { addLog('plan: ' + err.message); }
     if (i >= ses.blocks.length) { sesEnd(true); return; }
   }
+  freeReplan(i);
   ses.block = i; ses.over = false; ses.wait = false; ses.last = performance.now();
   const b = ses.blocks[i];
   if (!b.runs.length) { sesGo(i + 1); return; }
   ses.bEnd = performance.now() + b.min * 60000 + (b.bonus || 0);
+  const rec = b.p.skill && (data.skills || {})[b.p.skill];
+  b.done0 = !!(rec && 'PR'.includes(rec.s) && !rec.fail); // its series stood before this block: nothing to wait for
   b.ri = 0; b.run = b.runs[0];
   runStart(b.run);
   paintSesTime();
+}
+// The closing play-through is planned again when its block starts: with the bars the piece block really worked on
+// today (it may have moved on from the step of the plan) and with what is clean from memory by now.
+function freeReplan(i) {
+  const ses = S.ses, b = ses.blocks[i];
+  if (!b || b.p.part !== 'free' || b.fresh) return;
+  b.fresh = true;
+  const songs = allSongs(), song = songs.find((x) => x.id === b.p.song), pb = ses.blocks.slice(0, i).reverse().find((x) => x.p.part === 'piece' && x.p.song === b.p.song);
+  if (!song || !pb) return;
+  const ok = pb.steps.filter((x) => x.ok), ref = ok[ok.length - 1] || pb.steps[pb.steps.length - 1] || pb.p;
+  let from = ref.from, to = ref.to;
+  // the other bars played clean today with the same hands join in while they touch (bar 1, then bar 2 = bars 1–2)
+  for (let grown = true; grown;) { grown = false; for (const x of ok) if (x.hands === ref.hands && x.from <= to && x.to >= from && (x.from < from || x.to > to)) { from = Math.min(from, x.from); to = Math.max(to, x.to); grown = true; } }
+  let p = null;
+  try { p = E.freePart(song, planProg(), { from, to, hands: ref.hands }, { drills: SES_DRILLS, min: b.p.min, now: Date.now(), tzMin: tzNow() }); } catch (err) { addLog('plan: ' + err.message); }
+  if (!p) return;
+  Object.assign(b, E.planRows({ parts: [p] }, { songs, data })[0], { p, runs: E.partRuns(p, { data, songs }) });
 }
 // A run of the block ended by itself (a round, a By feel round, the song runs it was given): the next run, another
 // series while the block has time, or the sheet between blocks.
@@ -2070,7 +2284,11 @@ function sesRunDone() {
   const ses = S.ses, b = ses.blocks[ses.block];
   if (!ses.on || ses.wait) return;
   if (sesWatch()) return; // a sheet asks first; closing it moves on
+  // a drill that ends by itself is judged here: its series passed = the block may close; two failed runs = slower;
+  // six runs of the same = enough
+  const res = drillResult(b);
   collectRun(b);
+  if (res && ((res.ok && seriesDone(b)) || drillAdapt(b, res))) return;
   if (b.ri + 1 < b.runs.length) { b.ri++; b.run = b.runs[b.ri]; runStart(b.run); return; }
   if (b.p.part === 'tech' && ses.bEnd - performance.now() > 45000) { // time left: another series of the same skill
     const more = E.partRuns(b.p, { data, songs: allSongs() });
@@ -2089,14 +2307,17 @@ const runOver = () => {
 function sesBlockDone(manual = false, why = '') {
   const ses = S.ses;
   if (!ses.on || ses.wait) return;
+  if (!manual && !why && !sesActive()) return; // a drill of his own asked, not the session's
   if (!manual && !why && !ses.over && runOver()) { sesRunDone(); return; } // a round ended inside a block that goes on
   const b = ses.blocks[ses.block];
   ses.why = why || (ses.over ? 'time' : manual ? 'next' : 'tasks');
   ses.wait = true;
+  clearTimeout(ses.moveTm);
   collectRun(b);
   b.closed = b.closed || (ses.why === 'early' ? 'early' : '');
   stopActivity();
   ses.changes.push(...syncSk(true));
+  sesStore(false);
   saveData();
   if (ses.block >= ses.blocks.length - 1 && manual) { sesEnd(true); return; } // Finish pressed
   S.sheet = 'lesnext';
@@ -2108,43 +2329,77 @@ function sesExtend(arg) {
   if (!ses.on) return;
   const b = ses.blocks[ses.block], now = performance.now();
   S.sheet = null; ses.over = false;
-  if (!ses.wait) { // the too-easy sheet: stay that long, the rest of the block still goes to the next one
+  if (!ses.wait) { // the early-close sheet: stay that long, the rest of the block still goes to the next one
     const nx = ses.blocks[ses.block + 1], keep = now + +arg * 60000;
-    if (nx && ses.bEnd > keep) nx.bonus = (nx.bonus || 0) + ses.bEnd - keep;
+    if (nx && nx.p.part !== 'free' && ses.bEnd > keep) nx.bonus = (nx.bonus || 0) + ses.bEnd - keep; // the play-through is one run: more minutes are no use to it
     ses.bEnd = keep;
   } else ses.bEnd = Math.max(ses.bEnd, now) + +arg * 60000;
   paintSheet(); paintSesTime();
-  if (!ses.wait) { if (S.screen === 'feel' && S.feel && S.feel.paused) feelResume(); else if (S.screen === 'train' && S.round && (S.round.done || S.round.show)) nextTask(); return; } // the early-close sheet: keep going
+  if (!ses.wait) { sesCarryOn(); return; } // the early-close sheet: keep going
   ses.wait = false;
   const r = b.run;
   const finished = !r || runOver() || (r.type === 'song' && r.max);
   if (finished) { const more = b.p.part === 'tech' || b.p.part === 'cold' ? E.partRuns(b.p, { data, songs: allSongs() }).map((x) => ({ ...x, max: undefined })) : [{ ...r, max: undefined }]; b.runs.push(...more); b.ri++; b.run = b.runs[b.ri]; runStart(b.run); return; }
-  r.collected = false; // the run goes on: its results are read again at the end
-  if (r.type === 'song' && S.sp) { r.r0 = S.sp.runs || 0; r.c0 = S.sp.cleans || 0; r.seen = 0; r.okSeen = 0; show('song'); }
-  else show(S.screen);
+  // the run goes on where it stopped (collectRun adds only what is new)
+  if (r.type === 'song' && !(S.sp && S.sp.sesRun === r)) runStart(r); // the song screen went to another piece meanwhile
+  else show(r.type === 'song' ? 'song' : S.screen);
 }
 // Early close: the minutes left go to the next block.
 function sesEarlyNext() {
   const ses = S.ses, b = ses.blocks[ses.block], nx = ses.blocks[ses.block + 1];
-  if (nx) nx.bonus = (nx.bonus || 0) + Math.max(0, ses.bEnd - performance.now());
+  if (nx && nx.p.part !== 'free') nx.bonus = (nx.bonus || 0) + Math.max(0, ses.bEnd - performance.now());
   b.closed = 'early';
   collectRun(b);
   stopActivity();
   ses.changes.push(...syncSk(true));
+  sesStore(false);
   saveData();
   S.sheet = null; paintSheet();
   if (nx) sesGo(ses.block + 1); else sesEnd(true);
+}
+// "Skip this block" on the prerequisite sheet.
+function sesSkip() {
+  const ses = S.ses, b = ses.blocks[ses.block];
+  collectRun(b);
+  stopActivity();
+  ses.changes.push(...syncSk(true));
+  sesStore(false);
+  saveData();
+  S.sheet = null; paintSheet();
+  sesGo(ses.block + 1);
 }
 // A sheet from inside the block was closed without a change: the drill goes on (or its finished run moves on).
 function sesResume() {
   S.sheet = null; paintSheet();
   if (!S.ses.on || S.ses.wait) return;
+  sesCarryOn();
+}
+// The drill a sheet interrupted picks up where it was (the sheet cleared its own timer to the next task); a run that
+// had ended moves on to the next one.
+function sesCarryOn() {
   if (runOver()) { sesRunDone(); return; }
   if (S.screen === 'feel' && S.feel && S.feel.paused) feelResume();
   else if (S.screen === 'train' && S.round && (S.round.done || S.round.show)) nextTask();
   else if (S.screen === 'read' && S.read && (S.read.done || S.read.show)) readNext();
+  else if (S.screen === 'readp' && S.rp2 && S.rp2.st === 'done') rp2Next();
 }
-// Store the session (history course 2, blocks, results, the three lines) and show its summary.
+// The record of the running session (history course 2: blocks, results), written after every block and at the end.
+// Until the end it says done: false, so a reload or the app dropped in the background keeps what was played: in
+// History, and in "done today" of the next plan. Returns { rec, gen, results }, or null when nothing was played yet.
+function sesStore(done) {
+  const ses = S.ses, hist = data.lessons || (data.lessons = []);
+  const results = ses.blocks.map((x, i) => (i > ses.block ? {} : { ms: Math.round(x.ms), n: x.n, ok: x.ok, ...(x.u ? { u: x.u } : {}), ...(x.closed ? { closed: x.closed } : {}) }));
+  const at = hist.findIndex((x) => x && x.course === 2 && x.t === ses.t0);
+  if (!results.some((r) => r.n || r.ms > 20000)) { if (at >= 0) hist.splice(at, 1); return null; }
+  const gen = { ...ses.gen, t: ses.t0, parts: ses.blocks.map((x) => x.p) };
+  const rec = E.sessionRecord(gen, results, Date.now());
+  rec.done = !!done;
+  rec.reached = ses.block + 1;
+  rec.titles = ses.blocks.map((x) => x.title);
+  if (at >= 0) hist[at] = rec; else hist.push(rec);
+  return { rec, gen, results };
+}
+// The end of the session: its record with the three lines, and the summary.
 function sesEnd(done) {
   const ses = S.ses;
   if (!ses.on) return;
@@ -2153,25 +2408,23 @@ function sesEnd(done) {
   stopActivity();
   ses.on = false;
   clearInterval(sesTm);
+  clearTimeout(ses.moveTm);
   S.sheet = null;
-  const results = ses.blocks.map((x, i) => (i > ses.block ? {} : { ms: Math.round(x.ms), n: x.n, ok: x.ok, ...(x.u ? { u: x.u } : {}), ...(x.closed ? { closed: x.closed } : {}) }));
-  if (!results.some((r) => r.n || r.ms > 20000)) { saveData(); go('home'); return; } // ended before anything was played
+  // "Slower" in a block was for this session: the tempo he set in Songs comes back (unless it was changed again since)
+  for (const [k, v] of Object.entries(ses.tempo0 || {})) if (cfg.song.tempo[k] === v.set) { if (v.was === undefined) delete cfg.song.tempo[k]; else cfg.song.tempo[k] = v.was; }
+  S.lenOnce = 0;
   const changes = [...ses.changes, ...syncSk(true)];
-  const gen = { ...ses.gen, parts: ses.blocks.map((x) => x.p) };
-  const hist = data.lessons || (data.lessons = []);
-  const rec = E.sessionRecord(gen, results, Date.now());
-  rec.done = !!done;
-  rec.reached = ses.block + 1;
-  hist.push(rec);
+  const st = sesStore(done);
+  planCache = null;
+  if (!st) { saveCfg(); saveData(); go('home'); return; } // ended before anything was played
+  const { rec, gen, results } = st;
   let next = null;
-  try { next = genSession(cfg.lesLen); } catch (_) { /* summary without "next time" */ }
+  try { next = genSession(sesLen()); } catch (_) { /* summary without "next time" */ }
   rec.sum = E.sessionSummary(gen, results, { changes, next, songs: allSongs() });
   rec.moved = E.movedLines(changes).map(({ id, text }) => ({ id, text }));
-  rec.titles = ses.blocks.map((x) => x.title);
   cfg.sesDone = rec.t;
   saveCfg();
   saveData();
-  planCache = null;
   S.sesDone = { rec, fresh: true };
   go('sesdone');
 }
@@ -2184,18 +2437,11 @@ function paintSesTime() {
 }
 // One line about a block for the sheets: "5 of 6 first try", "2 of 3 runs clean".
 function sesLine(b) {
-  const r = b.run, live = { n: b.n, ok: b.ok };
-  if (r && !r.collected) {
-    const own = (rs) => rs.filter((x) => !x.again && !(x.dep && x.dep.length));
-    if (r.type === 'round' && S.round && S.round.sesRun === r) { const o = own(S.round.results); live.n += o.length; live.ok += o.filter((x) => x.first).length; }
-    if (r.type === 'read' && S.read && S.read.sesRun === r) { const o = own(S.read.results); live.n += o.length; live.ok += o.filter((x) => x.first).length; }
-    if (r.type === 'song' && S.sp && S.sp.sesRun === r) { live.n += (S.sp.runs || 0) - r.r0; live.ok += (S.sp.cleans || 0) - r.c0; }
-    const d = drillTally(r);
-    if (d) { live.n += d.n; live.ok += d.ok; }
-  }
-  const song = r && r.type === 'song' && b.p.part !== 'cold', d = r && drillTally(r);
-  if (!live.n) return song || (r && r.type === 'pattern') ? 'No runs yet' : 'No answers yet';
-  return live.ok + ' of ' + live.n + ' ' + E.unitText(song ? 'clean' : (d && d.u) || b.u, live.n);
+  const r = b.run, d = runTally(r);
+  const n = b.n + (d ? d.n - (r.cn || 0) : 0), ok = b.ok + (d ? d.ok - (r.cok || 0) : 0);
+  const song = r && r.type === 'song' && b.p.part !== 'cold';
+  if (!n) return song || (r && r.type === 'pattern') ? 'No runs yet' : 'No answers yet';
+  return ok + ' of ' + n + ' ' + E.unitText(song ? 'clean' : (d && d.u !== 'clean' && d.u) || b.u, n);
 }
 // Resume from Today: back to the drill screen of the running block, or the sheet between blocks.
 function sesResumeGo() {
@@ -2208,7 +2454,7 @@ function sesResumeGo() {
 }
 // Outside a session: the piece's next step, or a skill's drill from the map.
 function pieceGo() {
-  const c = E.pieceCard(todayPlan(), { songs: allSongs(), prog: E.skillProg(prog, allSongs()) });
+  const c = E.pieceCard(todayPlan(), { songs: allSongs(), prog: planProg() });
   if (!c) { go('songs'); return; }
   const p = c.part;
   openSong(p.song, null, p.hands, { from: p.from, to: p.to, mode: E.SONG_MODE[p.mode] || 'notes', hide: !!p.hide, metro: p.mode === 'r' });
@@ -3281,7 +3527,7 @@ document.addEventListener('click', async (e) => {
   if (t.dataset.go) { go(t.dataset.go); return; }
   const a = t.dataset.act, v = t.dataset.v;
   switch (a) {
-    case 'cfg': setCfg(t.dataset.p, v); break;
+    case 'cfg': if (t.dataset.p === 'lesLen') S.lenOnce = 0; setCfg(t.dataset.p, v); break;
     case 'tog': {
       setPath(cfg, t.dataset.p, !getPath(cfg, t.dataset.p));
       saveCfg();
@@ -3311,11 +3557,17 @@ document.addEventListener('click', async (e) => {
     case 'ses-end': sesEnd(false); break;
     case 'ses-early': sesEarlyNext(); break;
     case 'ses-keep': sesResume(); break;
-    case 'ses-pick': S.pick = +v; document.querySelectorAll('#opts .opt').forEach((o, i) => o.setAttribute('aria-checked', String(i === S.pick))); break;
+    case 'ses-pick': { // the button takes the picked option (it kept the first one before)
+      S.pick = +v;
+      document.querySelectorAll('#opts .opt').forEach((o, i) => o.setAttribute('aria-checked', String(i === S.pick)));
+      const so = stepOptions(S.ses.blocks[S.ses.block])[S.pick], sg = $('stepGo');
+      if (so && sg) sg.dataset.v = so.id;
+      break;
+    }
     case 'ses-step': stepBack(v); break;
     case 'ses-prereq': prereqGo(); break;
-    case 'ses-skip': { const sb = S.ses.blocks[S.ses.block]; collectRun(sb); stopActivity(); S.sheet = null; paintSheet(); sesGo(S.ses.block + 1); break; }
-    case 'ses-again': cfg.lesLen = 10; saveCfg(); planCache = null; go('home'); break;
+    case 'ses-skip': sesSkip(); break;
+    case 'ses-again': S.lenOnce = 10; S.lenDay = E.dayOf(Date.now(), tzNow()); planCache = null; go('home'); break; // one more short session: the length he picked on Today stays
     case 'piece-go': pieceGo(); break;
     case 'map': S.mapTrack = v || ''; go('skills'); break;
     case 'map-all': S.mapAll = !S.mapAll; show('skills'); break;
@@ -3440,8 +3692,16 @@ const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.p
 const installInfo = () => ({ standalone: standalone(), ios: isIOS(), canInstall: !!installEv, checking: S.checking });
 S.install = installInfo;
 
+// Paints again after something changed behind the screen (a new version arrived, the install prompt closed). Never
+// on a screen where something runs: show() would throw a song run back to note 1 and log it as failed, pause a drill,
+// end a round of changes. There only the "New version" banner is put in; the next screen he opens shows the rest.
+function repaint() {
+  if (!BUSY.includes(S.screen)) { show(S.screen); return; }
+  const main = appEl.querySelector('.main');
+  if (S.newVersion && main && !main.querySelector('.banner')) main.insertAdjacentHTML('afterbegin', banner());
+}
 function watchWaiting(reg) {
-  const flag = () => { if (reg.waiting && navigator.serviceWorker.controller) { S.newVersion = true; show(S.screen); } };
+  const flag = () => { if (reg.waiting && navigator.serviceWorker.controller) { S.newVersion = true; repaint(); } };
   flag();
   reg.addEventListener('updatefound', () => {
     const w = reg.installing;
@@ -3450,9 +3710,13 @@ function watchWaiting(reg) {
 }
 async function initSW() {
   if (!('serviceWorker' in navigator)) return;
-  let reloading = false;
+  let reloading = false, had = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     if (reloading) return;
+    // the first worker of a new device takes the page over a few seconds after it opened: nothing to update, no reload
+    if (!had) { had = true; return; }
+    // another window asked for the update while something runs here: the banner, not a reload under his hands
+    if (!UPD.isOn() && busyNow()) { S.newVersion = true; repaint(); return; }
     reloading = true;
     if (UPD.isOn()) UPD.set('Reloading…', 'The new version is in');
     UPD.readyToReload().then(() => location.reload());
@@ -3518,14 +3782,14 @@ async function checkUpdate(manual) {
     if (v) UPD.result('Up to date', 'Version ' + V.APP_VERSION, 1800);
     else UPD.result('Could not check', 'No connection? Try again online.', 2600);
   }
-  show(S.screen);
+  repaint();
 }
 async function installApp() {
   if (!installEv) return;
   installEv.prompt();
   await installEv.userChoice.catch(() => {});
   installEv = null;
-  show(S.screen);
+  repaint();
 }
 window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEv = e; if (S.screen === 'settings') show('settings'); });
 window.addEventListener('appinstalled', () => { installEv = null; toast('Installed'); if (S.screen === 'settings') show('settings'); });
