@@ -114,6 +114,11 @@ textarea.code{height:110px;resize:none;color:var(--ink)}
 .tempo{display:inline-flex;align-items:center;gap:8px}
 .tempo input{width:120px;accent-color:var(--accfill)}
 .tempo .num{width:38px;text-align:right}
+.tempo{flex-wrap:wrap}
+.bpmset{display:inline-flex;align-items:center;gap:6px}
+.bpmset .btn.sq{height:32px;width:32px;font-size:18px}
+.tempo .bpmset input{width:56px;height:32px;padding:0 6px;text-align:center;font:inherit;font-weight:600;color:var(--ink);background:var(--blk2);border:0;border-radius:10px;-moz-appearance:textfield;appearance:textfield}
+.bpmset input::-webkit-inner-spin-button,.bpmset input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
 .metro{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap}
 .msrc{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap}
 .msrc:empty{display:none}

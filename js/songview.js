@@ -156,6 +156,8 @@ export function phraseLevels(song, prog, p, th) {
 export const dots = (lv) => `<span class="dots">${lv.map((l, i) => `<i class="${LV[l]} ${'rlb'[i]}"></i>`).join('')}</span>`;
 
 /* ---------- Songs modes (0.16.0, redesign stage 2) ---------- */
+// Hand-set song tempo bounds (0.24.4)
+export const BPM_MIN = 20, BPM_MAX = 240;
 export const MODES = [['notes', 'Learn'], ['recall', 'Recall'], ['rhythm', 'Rhythm'], ['perf', 'Performance']];
 const MODE_OF = { n: 'notes', c: 'recall', r: 'rhythm', p: 'perf' };
 export const MODE_LABEL = { notes: 'Learn', recall: 'Recall', rhythm: 'Rhythm', perf: 'Performance' };
@@ -226,7 +228,9 @@ export function vSong(S, cfg, chip, x) {
     <label class="bars meta">Bars <select data-act="song-from" aria-label="From bar">${opts(P.from, 0)}</select>–<select data-act="song-to" aria-label="To bar">${bs.map((b) => `<option value="${b.i + 1}" ${b.i + 1 === P.to ? 'selected' : ''} ${b.i + 1 <= P.from ? 'disabled' : ''}>${b.i + 1}</option>`).join('')}</select></label>
     <div class="seg">${HANDS.map(([v, l]) => `<button aria-pressed="${P.hands === v}" data-act="song-hands" data-v="${v}" class="h${v}">${l}</button>`).join('')}</div>`;
   const sw = (act, on, l, extra = '') => `<span class="tog meta">${l}<button class="sw" role="switch" aria-checked="${!!on}" data-act="${act}"${extra} aria-label="${l}"></button></span>`;
-  const tempoCtl = `<label class="tempo meta"><span class="num" id="tpv">${tempo}%</span><input type="range" min="25" max="100" step="5" value="${tempo}" data-act="song-tempo" aria-label="Tempo"></label>`;
+  // Tempo (0.24.4, Viktor 2026-12-11 "сделай чтобы я мог и руками бпм указать"): the % slider (25-100) and the bpm it
+  // gives, which he can type or step by 5 (BPM_MIN-BPM_MAX, above 100 % too: the slider then stays at its end).
+  const tempoCtl = `<span class="tempo meta"><span class="num" id="tpv">${Math.round(tempo)}%</span><input type="range" min="25" max="100" step="5" value="${Math.min(100, tempo)}" data-act="song-tempo" aria-label="Tempo in percent"><span class="bpmset"><button class="btn sq" data-act="song-bpm" data-v="-5" aria-label="5 bpm slower">−</button><input type="number" class="num" id="tpb" inputmode="numeric" enterkeyhint="done" min="${BPM_MIN}" max="${BPM_MAX}" step="1" value="${Math.round((s.bpm * tempo) / 100)}" data-act="song-bpmv" aria-label="Tempo in bpm"><span>bpm</span><button class="btn sq" data-act="song-bpm" data-v="5" aria-label="5 bpm faster">+</button></span></span>`;
   const metroCtl = `<span class="metro meta"${S.pianoClick ? ' title="The piano clicks (Settings › Metronome on piano)"' : ''}>Metronome <button class="sw" role="switch" aria-checked="${!!c.metro}" data-act="song-metro" aria-label="Metronome"></button><span class="msrc" id="msrc"></span></span>`;
   const delay = `<button class="btn ghost" data-act="sg" data-x="cal" id="calBtn" title="Delay between the click you hear and the key the app gets">Delay ${x.lat.ms} ms${x.lat.guess ? ' (guess)' : ''}</button>`;
   let ctl;
