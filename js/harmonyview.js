@@ -228,7 +228,7 @@ export function beatPanel(D, names) {
   const centre = D.type === 'step5'
     ? `<div class="nowc"><div class="c ${started ? '' : 'm'}">${big}</div></div><div class="meta">${started ? 'Lift after each chord and land again on beat 1' : esc(names[D.seq[0]] || '')}</div>`
     : `<div class="nowc">${started ? `<div class="n"><small>Playing</small><span style="color:var(--${hc})">${now}</span></div>` : ''}<div class="c ${started ? '' : 'm'}">${big}</div>${started && D.i + 1 < n ? `<div class="n"><small>Then</small>${D.seq[D.i + 1]}</div>` : ''}</div><div class="meta">${started && D.i < n ? 'Next on beat 1' : ''}</div>`;
-  return `<div class="k">${esc(D.title)} · a chord every ${D.every} beats</div>${handTag(D.hand)}${centre}<div class="bdots" id="bdots"></div>${fl}<div class="strip">${strip}</div>`;
+  return `<div class="k">${esc(D.title)} · a chord every ${D.every} beats</div>${handTag(D.hand)}${centre}<div class="bdots" id="bdots"></div>${fl}<div class="cstrip">${strip}</div>`;
 }
 export function beatDots(D, beatN) {
   const pos = beatN < 0 ? -1 : D.started ? (((beatN - D.b0) % D.every) + D.every) % D.every : beatN % 4;
@@ -269,7 +269,7 @@ export function vBeatSum(M, R) {
   const again = M.full && !M.hint ? up : M.bpm;
   return `<div class="top"><button class="btn sq" data-act="h-back" aria-label="Back">‹</button><h1>Round done</h1></div><div class="scroll"><div class="grid g2"><div class="grid">
    ${verdict}
-   <div class="blk"><p class="cap">${esc(M.title)} · ${M.bpm} bpm · a chord every ${M.every} beats</p><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px"><div><div class="kpi num">${M.on}/${M.n}</div><div class="meta">on the beat</div></div><div><div class="kpi num">${step5 ? (Number.isFinite(M.off) && M.n ? Math.round(M.off) + ' ms' : '—') : M.ms ? fmt(M.ms) : '—'}</div><div class="meta">${step5 ? 'median distance from the click' : 'median change'}</div></div><div><div class="kpi num">${M.bpm}</div><div class="meta">bpm</div></div></div><div class="strip" style="justify-content:flex-start;margin-top:14px">${strip}</div><p class="meta" style="margin:8px 0 0">The first chord only sets the start and is not judged.</p></div>
+   <div class="blk"><p class="cap">${esc(M.title)} · ${M.bpm} bpm · a chord every ${M.every} beats</p><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px"><div><div class="kpi num">${M.on}/${M.n}</div><div class="meta">on the beat</div></div><div><div class="kpi num">${step5 ? (Number.isFinite(M.off) && M.n ? Math.round(M.off) + ' ms' : '—') : M.ms ? fmt(M.ms) : '—'}</div><div class="meta">${step5 ? 'median distance from the click' : 'median change'}</div></div><div><div class="kpi num">${M.bpm}</div><div class="meta">bpm</div></div></div><div class="cstrip" style="justify-content:flex-start;margin-top:14px">${strip}</div><p class="meta" style="margin:8px 0 0">The first chord only sets the start and is not judged.</p></div>
   </div><div class="grid">
    ${step5 ? '' : `<div class="blk"><p class="cap">By change · each direction apart</p>${tl || '<div class="empty">No changes yet.</div>'}${worst && worst.on < worst.n ? `<p class="meta" style="margin:10px 0 0">Weakest: ${worst.k}. It counts on its own; the other direction does not cover it.</p>` : ''}</div>`}
    <div class="blk"><p class="cap">Off the beat or wrong</p>${slips ? `<div class="chips">${slips}</div>` : '<div class="empty">Every change was on the beat.</div>'}</div>

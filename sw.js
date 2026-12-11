@@ -26,6 +26,7 @@ const FILES = [
   'js/engine/roland.js',
   'js/engine/lessons.js',
   'js/engine/song.js',
+  'js/engine/fingering.js',
   'js/engine/songprogress.js',
   'js/engine/stats.js',
   'js/engine/store.js',

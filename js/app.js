@@ -34,7 +34,7 @@ if (cfg.intervals.max === 3) cfg.intervals.max = 4; else if (cfg.intervals.max =
 /* songs: built-in + imported (own key), practice progress (own key) */
 const LIB_KEY = 'piano.songs.lib';
 [SHCHEDRYK, ...LESSON_SONGS, ...WARMUPS, ...DRILLS, ...CIRCLE].forEach((s) => { s.builtin = true; });
-let lib = read(LIB_KEY, []).filter((x) => E.validSong(x));
+let lib = read(LIB_KEY, []).filter((x) => E.validSong(x)).map(E.fingerSong); // songs imported before 0.27.1 have no fingers
 const realSongs = () => [SHCHEDRYK, ...LESSON_SONGS.filter((s) => !s.alias), ...lib]; // what the Songs screen lists
 const allSongs = () => [...realSongs(), ...LESSON_SONGS.filter((s) => s.alias), ...WARMUPS, ...CIRCLE, ...DRILLS]; // plus the old "· chords" songs, warm-ups and lesson drills, which open in the same player
 // A song by id, with its left-hand pattern (0.20.0, accomp.js): 'ode~chord1' = Ode with Chord on beat 1; a piece with
@@ -4602,7 +4602,7 @@ function merge() {
   data = r.data;
   const more = [];
   if (ex.progress) { const m = E.mergeSongProgress(prog, ex.progress, E.MAX_RUNS); prog = m.prog; for (const sg of Object.values(prog.songs)) if (sg && !sg.bars) sg.bars = {}; saveProg(); if (m.songs || m.runs) more.push(m.songs + ' songs updated, ' + m.runs + ' song runs added'); }
-  if (ex.lib) { const m = E.mergeLib(lib, ex.lib.filter((x) => E.validSong(x))); if (m.added) { lib = m.lib; write(LIB_KEY, lib); more.push(m.added + ' imported songs added'); } }
+  if (ex.lib) { const m = E.mergeLib(lib, ex.lib.filter((x) => E.validSong(x)).map(E.fingerSong)); if (m.added) { lib = m.lib; write(LIB_KEY, lib); more.push(m.added + ' imported songs added'); } }
   if (ex.settings) { replaceCfg(E.mergeSettings(cfg, ex.settings)); saveCfg(); more.push('settings restored'); }
   try { E.seedSkills(data, { prog: E.skillProg(prog, allSongs()), songs: allSongs(), now: Date.now(), tzMin: new Date().getTimezoneOffset() }); skSig = ''; } catch (_) { /* the map catches up at the next sync */ }
   saveData();
