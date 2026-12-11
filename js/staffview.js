@@ -276,12 +276,12 @@ function drawSystem(o, grp, ks, H, Wu, sig, bps, si, named) {
     // after-run list can use the same drawing; live = the key just played at the current step (o.wrong).
     const inGrp = (t) => t != null && grp.some((bi) => t >= bi.B.t - EPS && t < bi.B.t + bi.B.len - EPS);
     const wl = (o.wrongs || []).concat(o.wrong && o.curT != null ? [{ t: o.curT, m: o.wrong.m, h: o.wrong.h }] : []);
-    for (const q of wl) if (q.h === h && inGrp(q.t)) wrongHead(q.m, tX(q.t) + 17 + (parseName(o.label(q.m)).alt ? 9 : 0) + (q.k || 0) * 15); // an accidental needs room before the head
-    function wrongHead(m, wx) {
+    for (const q of wl) if (q.h === h && inGrp(q.t)) wrongHead(q.m, tX(q.t) + 17 + (parseName(o.label(q.m)).alt ? 9 : 0) + (q.k || 0) * 15, q.sel); // an accidental needs room before the head
+    function wrongHead(m, wx, sel) {
       const w = parseName(o.label(m)), wy = yS(w.st), led = [];
       if (h === 'R') { if (w.st <= 0) for (let l = 0; l >= w.st; l -= 2) led.push(l); if (w.st >= 12) for (let l = 12; l <= w.st; l += 2) led.push(l); }
       else { if (w.st >= 0) for (let l = 0; l <= w.st; l += 2) led.push(l); if (w.st <= -12) for (let l = -12; l >= w.st; l -= 2) led.push(l); }
-      over.push(`<g class="wrg">${led.map((l) => `<line class="sl led" x1="${wx - 10}" x2="${wx + 10}" y1="${yS(l)}" y2="${yS(l)}"/>`).join('')}${w.alt ? `<text class="acc na" x="${wx - 14}" y="${wy + 4}">${ACC_CH[w.alt]}</text>` : ''}<ellipse class="nh" cx="${wx}" cy="${wy}" rx="6.4" ry="4.7" transform="rotate(-20 ${wx} ${wy})"/><text class="wl" x="${wx + 10}" y="${wy - 7}">${escS(o.label(m))}</text></g>`);
+      over.push(`<g class="wrg${sel ? ' sel' : ''}">${led.map((l) => `<line class="sl led" x1="${wx - 10}" x2="${wx + 10}" y1="${yS(l)}" y2="${yS(l)}"/>`).join('')}${w.alt ? `<text class="acc na" x="${wx - 14}" y="${wy + 4}">${ACC_CH[w.alt]}</text>` : ''}<ellipse class="nh" cx="${wx}" cy="${wy}" rx="6.4" ry="4.7" transform="rotate(-20 ${wx} ${wy})"/><text class="wl" x="${wx + 10}" y="${wy - 7}">${escS(o.label(m))}</text></g>`);
       ext(wy - 16); ext(wy + 8);
     }
     blocks[h] = { g, over, minY, maxY, rows };

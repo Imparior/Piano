@@ -77,7 +77,7 @@ ok((await page.textContent('#chln')) === 'Am = A · C · E — left hand holds A
 ok(!(await page.$('#path .done, #path .cur')), 'a warm-up has no ladder');
 await tap([52]);
 await sleep(100);
-ok(/^That is E3\. Now A2 \(left hand\) \+ C4 \(right hand\)\.$/.test(await page.textContent('#sfb')), 'a wrong key in a warm-up names the keys, the hand and the finger: ' + (await page.textContent('#sfb')));
+ok(/^You played E3 \(red\) · 4 white keys too high\. Now A2 \(left hand\) \+ C4 \(right hand\)\.$/.test(await page.textContent('#sfb')), 'a wrong key in a warm-up names the keys, the hand and the finger: ' + (await page.textContent('#sfb')));
 await shot('12-circle');
 // Weak spot chord drill: exact octave, name only, stats on the base chord
 await page.evaluate(() => { const P = window.__piano; P.startRound('again', ['chord:major:E♭@3', 'chord:major:D@4']); });

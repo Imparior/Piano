@@ -70,7 +70,7 @@ await shot('02-phrase1-rh');
 // wrong key: feedback, no interruption
 await press([69 - 12]);
 s = await sp();
-ok(s.errs === 1 && s.idx === 0 && /That is A3/.test(s.fb), 'wrong key: counted, named, position kept');
+ok(s.errs === 1 && s.idx === 0 && /^You played A3 \(red\)/.test(s.fb), 'wrong key: counted, named, position kept');
 await page.evaluate(() => __fake.on(69 - 12));
 await sleep(30);
 await shot('03-wrong-key');
@@ -80,6 +80,10 @@ await sleep(100);
 s = await sp();
 ok(s.runs === 1 && /wrong key/.test(s.fb), 'run with an error is recorded, not clean');
 await sleep(1400);
+// 0.28.0: a run with wrong keys stays on screen with the Wrong keys card until the first note or Restart
+ok(!!(await page.$('#sres .wk')) && (await sp()).idx === 16, 'the run with a wrong key stays on screen with the Wrong keys card');
+await page.click('[data-act=song-restart]');
+await sleep(100);
 for (let i = 0; i < 3; i++) { await playRun(); await sleep(1400); }
 s = await sp();
 ok(s.runs === 4, 'four runs done (' + s.runs + ')');

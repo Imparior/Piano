@@ -466,6 +466,25 @@ export function landCheck(id, keys, hand = 'l') {
   if (pcs[0] !== want[0]) return { wrong: 'bass' };
   return 'ok';
 }
+// Keys played for chord id, spelled ({ byPc: Map(pc -> name), name: the chord they make when it is another known chord }).
+export function beatPlayed(id, keys) {
+  const ks = [...new Set(keys)].sort((a, b) => a - b);
+  const d = ks.length >= 3 ? detectChord(ks) : null, known = d && !d.inversion && ['major', 'minor', 'dom7'].includes(d.type);
+  const sp = ks.length ? spellPlayed(id, ks, known ? d : null) : [], byPc = new Map();
+  ks.forEach((m, i) => { if (!byPc.has(pcOf(m))) byPc.set(pcOf(m), sp[i]); });
+  return { byPc, name: known && chordTitle(d.root, d.type) !== id ? chordTitle(d.root, d.type) : null };
+}
+// Changes on the beat, a wrong chord (0.28.0): what was played, as a chord when it is one, and the tone that is off.
+//   'You played C E♭ G (Cm, red) · C is C E G: E, not E♭'
+export function beatPlayedText(id, keys) {
+  const ks = [...new Set(keys)].sort((a, b) => a - b);
+  if (!ks.length) return 'That was not ' + id + ' · ' + id + ' is ' + hTones(id);
+  const { byPc, name } = beatPlayed(id, ks);
+  const want = hNotes(id).names, wp = hPcs(id);
+  const extra = [...byPc.keys()].filter((p) => !wp.includes(p)), missing = want.filter((n, i) => !byPc.has(wp[i]));
+  const swap = extra.length === 1 && missing.length === 1 ? ': ' + missing[0] + ', not ' + byPc.get(extra[0]) : '';
+  return 'You played ' + [...byPc.values()].join(' ') + ' (' + (name ? name + ', ' : '') + 'red) · ' + id + ' is ' + want.join(' ') + swap;
+}
 // Where a landing falls: 'ok' | 'early' | 'late' | null (far too early: not taken as this chord).
 export function judgeOff(off, beatMs) {
   if (off < -H_RULES.beat.early * beatMs) return null;

@@ -23,7 +23,7 @@ const fakeMidi = () => {
 const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: +(process.env.DSF || 1), hasTouch: true });
 await ctx.addInitScript(fakeMidi);
-await ctx.addInitScript(() => { if (!localStorage.getItem('piano.settings')) localStorage.setItem('piano.settings', JSON.stringify({ theme: 'graphite', round: 10 })); });
+await ctx.addInitScript(() => { if (!localStorage.getItem('piano.settings')) localStorage.setItem('piano.settings', JSON.stringify({ theme: 'graphite', round: 10, song: { lview: 'tl', cview: 'blank', view: 'tl', sv: 1 } })); }); // 0.26.0: the song part checks the Timeline view (staff: e2e/staff.mjs)
 const page = await ctx.newPage();
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
@@ -247,10 +247,10 @@ await sleep(300);
 ok((await text('sfb')) === 'Names are off. Turn them on if you get stuck.', 'names off start line: ' + (await text('sfb')));
 await tap(62); // wrong D4, E4 expected
 await sleep(60);
-ok((await text('sfb')) === 'That is D4', 'first mistake with hints hidden: ' + (await text('sfb')));
+ok((await text('sfb')) === 'You played D4 (red) · one white key too low.', 'first mistake with hints hidden: ' + (await text('sfb')));
 await tap(62);
 await sleep(60);
-ok((await text('sfb')) === 'That is D4. Needed: E4.', 'second mistake names the note: ' + (await text('sfb')));
+ok((await text('sfb')) === 'You played D4 (red) · one white key too low. Go up one white key: E4.', 'second mistake names the note: ' + (await text('sfb')));
 // ladder label
 await page.evaluate(() => { const P = window.__piano; P.cfg().song.hide = false; P.openSong('ode', 0, 'B'); });
 await sleep(300);
