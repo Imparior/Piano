@@ -3005,6 +3005,8 @@ function preview(id) {
 const tid = (s) => s.base || s.id; // the tempo is per piece, shared by its left-hand patterns
 const tempoPct = (s) => cfg.song.tempo[tid(s)] || 60;
 const setTempo = (s, v) => { cfg.song.tempo[tid(s)] = v; };
+// bpm typed or stepped by hand (0.25.1): stored as % of the piece's tempo (2 decimals), so 160 on Shchedryk = 133.33 %
+const setBpm = (s, b) => setTempo(s, Math.round((Math.max(SV.BPM_MIN, Math.min(SV.BPM_MAX, Math.round(b))) * 10000) / s.bpm) / 100);
 // Left-hand patterns (0.20.0): runs of the right hand alone go to the piece, the rest to the pattern (E.progId); every
 // reader sees the merged view E.patProg (the same prog for a song without patterns).
 const PV = (s) => E.patProg(prog, s);
@@ -3384,21 +3386,20 @@ function warmVerdict(P) {
   P.fb = `Even · ${bpm} bpm`;
   if (P.evenRow >= 2 && tempoPct(s) < 100) {
     P.evenRow = 0;
-    setTempo(s, Math.min(100, tempoPct(s) + 10));
+    setTempo(s, Math.min(100, Math.round(tempoPct(s)) + 10));
     saveCfg();
     P.fb += ` · two even rounds, tempo up to ${Math.round((s.bpm * tempoPct(s)) / 100)} bpm`;
-    const tv = $('tpv'), ti = document.querySelector('[data-act=song-tempo]');
-    if (tv) tv.textContent = tempoPct(s) + '%';
-    if (ti) ti.value = tempoPct(s);
+    tempoShow(s);
     if (metroOn()) metro(true);
   }
 }
 
 // The tempo control shows the tempo in force (after the app raised it: warm-ups, the Rhythm ladder).
 function tempoShow(s) {
-  const tv = $('tpv'), ti = document.querySelector('[data-act=song-tempo]');
-  if (tv) tv.textContent = tempoPct(s) + '%';
-  if (ti) ti.value = tempoPct(s);
+  const tv = $('tpv'), ti = document.querySelector('[data-act=song-tempo]'), tb = $('tpb');
+  if (tv) tv.textContent = Math.round(tempoPct(s)) + '%';
+  if (ti) ti.value = Math.min(100, tempoPct(s));
+  if (tb && document.activeElement !== tb) tb.value = Math.round(songBpm(s));
 }
 
 /* Rhythm and Performance start (Viktor 2026-12-10, start variant C; no count-in since 0.11.2): with the metronome on, the
@@ -3574,7 +3575,7 @@ function rhythmEnd(t) {
   // graded result and the tempo ladder of this range: two passes in a row at the ladder tempo raise it 10 %
   const L1 = E.rhythmLadder(PV(s), s.id, P.from, P.to, P.hands, LR), tp = tempoPct(s);
   let lad;
-  if (tp < L0.tempo - 0.5) lad = `At ${tp} %: below this range's ladder tempo (${L0.tempo} %), so it does not count there.`;
+  if (tp < L0.tempo - 0.5) lad = `At ${Math.round(tp)} %: below this range's ladder tempo (${L0.tempo} %), so it does not count there.`;
   else if (L1.done) lad = `Passed twice at ${LR.rhythmMax} %: the ladder is done.`;
   else if (L1.tempo > L0.tempo) { lad = pass && L0.passes >= 1 ? `Pass 2 of 2 at ${L0.tempo} %. Next run at ${L1.tempo} %.` : `Clean at ${tp} %: this range's ladder ${tp >= L1.tempo ? 'is now at' : 'moves to'} ${L1.tempo} %.`; if (tp < L1.tempo) { setTempo(s, L1.tempo); saveCfg(); tempoShow(s); } }
   else if (pass) lad = `Pass ${L1.passes} of 2 at ${L1.tempo} %. ` + (L1.tempo >= LR.rhythmMax ? 'One more pass and the ladder is done.' : `One more pass raises the tempo to ${Math.min(LR.rhythmMax, L1.tempo + LR.rhythmStep)} %.`);
@@ -3674,7 +3675,7 @@ function paintSong() {
     chordLine = chordText(P, ci);
   }
   { const cl = $('chln'); if (cl.hidden !== !chordLine) cl.hidden = !chordLine; if (cl.textContent !== chordLine) cl.textContent = chordLine; }
-  $('phMeta').textContent = SV.barsText(P.from, P.to).toLowerCase() + ' · ' + SV.HAND_LABEL[P.hands] + (tm ? ' · ' + Math.round(songBpm(s)) + ' bpm (' + tempoPct(s) + ' %)' : '');
+  $('phMeta').textContent = SV.barsText(P.from, P.to).toLowerCase() + ' · ' + SV.HAND_LABEL[P.hands] + (tm ? ' · ' + Math.round(songBpm(s)) + ' bpm (' + Math.round(tempoPct(s)) + ' %)' : '');
   // the strip follows the runs (its bars and levels change only when a run is stored or the range changes)
   const sw = $('stripw'), sk = scored(s) ? [s.id, P.rn, P.from, P.to, P.hands, (prog.log || []).length].join() : '';
   if (sw && sw.dataset.k !== sk) { sw.dataset.k = sk; sw.innerHTML = SV.strip(E.stripModel(s, PV(s)), { from: P.from, to: P.to, hands: P.hands }); }
@@ -3703,7 +3704,7 @@ function paintSong() {
   const bt = [];
   if (tm && P.rs === 'done') {
     if (mode === 'rhythm' && P.sumBar != null && P.to - P.from > 1) bt.push(`<button class="btn" data-act="song-loop" data-v="${P.sumBar}">Loop bar ${P.sumBar + 1}</button>`);
-    if (!scored(s) && P.fbc === 'ok' && P.rclean >= c.solid && tempoPct(s) < 100) bt.push(`<button class="btn pri" data-act="song-tempo-up">Tempo ${Math.min(100, tempoPct(s) + 10)} %</button>`);
+    if (!scored(s) && P.fbc === 'ok' && P.rclean >= c.solid && tempoPct(s) < 100) bt.push(`<button class="btn pri" data-act="song-tempo-up">Tempo ${Math.min(100, Math.round(tempoPct(s)) + 10)} %</button>`);
     if (!P.nx) bt.push('<button class="btn" data-act="song-start">Again</button>');
   }
   if (P.loop && P.loop.from != null) bt.push('<button class="btn" data-act="song-unloop">Back to ' + SV.barsText(P.loop.from, P.loop.to).toLowerCase() + '</button>');
@@ -4222,7 +4223,8 @@ document.addEventListener('click', async (e) => {
     case 'song-start': if (running(S.sp) || armed(S.sp)) { S.sp.fb = ''; S.sp.fbc = ''; startRun(); } else rhythmStart(); paintSong(); break;
     case 'song-loop': setRange(+v, +v + 1, S.sp.loop || { from: S.sp.from, to: S.sp.to, tempo: tempoPct(S.sp.song) }); rhythmStart(); paintSong(); break;
     case 'song-unloop': unloop(); break;
-    case 'song-tempo-up': setTempo(S.sp.song, Math.min(100, tempoPct(S.sp.song) + 10)); saveCfg(); S.sp.rclean = 0; S.sp.fb = ''; S.sp.fbc = ''; show('song'); break;
+    case 'song-bpm': if (S.sp) { setBpm(S.sp.song, Math.round(songBpm(S.sp.song) / 5) * 5 + +v); tempoChanged(); } break;
+    case 'song-tempo-up': setTempo(S.sp.song, Math.min(100, Math.round(tempoPct(S.sp.song)) + 10)); saveCfg(); S.sp.rclean = 0; S.sp.fb = ''; S.sp.fbc = ''; show('song'); break;
     case 'song-all': setRange(0, sbars().length); break;
     case 'song-hands': SC().hands = S.sp.hands = v; if (S.sp.song.scale) S.sp.song.fin = v; saveCfg(); setRange(S.sp.from, S.sp.to); break;
     case 'song-listen': if (listen) stopListen(); else { if (running(S.sp) || armed(S.sp)) startRun(); listenHelp(); startListen(); } paintSong(); break;
@@ -4251,18 +4253,23 @@ document.addEventListener('change', (e) => {
   if (a === 'midi-out') midi.selectOutput(e.target.value || null);
   if (a === 'song-from') setRange(+e.target.value, Math.max(S.sp.to, +e.target.value + 1));
   if (a === 'song-to') setRange(S.sp.from, +e.target.value);
+  if (a === 'song-bpmv' && S.sp) { const b = +e.target.value; if (Number.isFinite(b) && b > 0) setBpm(S.sp.song, b); e.target.blur(); tempoChanged(); }
 });
 document.addEventListener('input', (e) => {
   if (e.target.dataset.act !== 'song-tempo' || !S.sp) return;
   setTempo(S.sp.song, +e.target.value);
+  tempoChanged();
+});
+// After the slider, a typed bpm or − / +: save, show both numbers, and a running or armed run takes the new tempo.
+function tempoChanged() {
   saveCfg();
-  $('tpv').textContent = e.target.value + '%';
+  tempoShow(S.sp.song);
   S.sp.rclean = 0;
   if (running(S.sp)) startRun(); // a Rhythm run has one tempo from start to end
   else if (armed(S.sp) && (S.sp.pm || S.sp.gr)) rhythmStart(); // the click (or the piano's metronome) runs before the first note: new tempo
   if (metroOn()) metro(true);
   paintSong();
-});
+}
 
 function exportStats() {
   const o = E.fullStats(data, { settings: cfg, version: V.APP_VERSION, chordWindowMs: cfg.window, tzMin: (t) => new Date(t).getTimezoneOffset() });
