@@ -55,7 +55,7 @@ test('full stats: fields described, engine rules, summary, items enriched', () =
   assert.equal(s.engine.fastMs.note, 3000);
   assert.equal(s.engine.chordWindowMs, 250);
   assert.deepEqual(s.settings, { blackNames: 'both' });
-  assert.deepEqual(s.summary.note, { attempts: 2, accuracy: 1, medianMs: 400, medianFirstMs: 400, errsPerAttempt: 0 });
+  assert.deepEqual(s.summary.note, { attempts: 2, accuracy: 1, medianMs: 400, medianFirstMs: 400, errsPerAttempt: 0, independent: 2, indAccuracy: 1 });
   assert.equal(s.summary.chord.attempts, 1);
   assert.equal(s.items['note:0'].label, 'C');
   assert.equal(s.items['note:0'].accuracy, 1);
@@ -82,8 +82,9 @@ test('log is capped, and a full storage drops old log entries before giving up',
   assert.equal(data.log[0].t, 10);
   let calls = 0;
   const tight = { setItem: (k, v) => { calls++; if (v.length > 50000) throw new Error('quota'); } };
-  assert.equal(saveData(tight, data), true);
+  assert.equal(saveData(tight, data), 'cut', 'saved, but not silently');
   assert.ok(calls > 1 && data.log.length < MAX_LOG && data.log.length > 0);
+  assert.equal(data.cut.n, MAX_LOG - data.log.length, 'the data says how many entries were dropped');
   assert.equal(data.log[data.log.length - 1].t, MAX_LOG + 9); // newest kept
 });
 
@@ -148,7 +149,7 @@ test('path and session plan', async () => {
   assert.equal(p.cur, 0);
   assert.deepEqual(p.stages.map((s) => s.state), ['now', 'later', 'later', 'later', 'later', 'later']);
   const items = {};
-  for (const pc of [0, 2, 4, 5, 7, 9, 11]) items['note:' + pc] = { n: 5, first: 5, err: 0, hints: 0, streak: 5, avg: 1500, last: 1, box: 2, conf: {} };
+  for (const pc of [0, 2, 4, 5, 7, 9, 11]) items['note:' + pc] = { n: 5, first: 5, err: 0, hints: 0, streak: 5, avg: 1500, last: 1, box: 2, conf: {}, ind: { n: 5, first: 5, last: 1 } };
   p = E.pathState({ items, prog, songs });
   assert.deepEqual([p.cur, p.stages[0].state, p.stages[0].got], [1, 'done', 7]);
   // first day: no check block; drills, song (Notes first), finish

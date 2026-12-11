@@ -37,7 +37,8 @@ try { prog = E.loadProgress(localStorage, barsOf); } catch (_) { /* storage bloc
 const saveProg = () => { if (!E.saveProgress(localStorage, prog)) toast('Storage is full: progress was not saved'); };
 const th = () => ({ solidStreak: cfg.song.solid });
 let sessDirty = false; // keys were played since data was last saved
-const saveData = () => { sessDirty = false; try { if (E.saveData(localStorage, data) === false) toast('Storage is full: progress was not saved'); } catch (_) { /* ignore */ } };
+// Never silent: a full storage either drops the oldest answers of the raw log (item stats stay) or saves nothing.
+const saveData = () => { sessDirty = false; try { const r = E.saveData(localStorage, data); if (r === false) toast('Storage is full: progress was not saved'); else if (r === 'cut') toast('Storage is full: the oldest answers of the log were dropped, your stats are kept'); } catch (_) { /* ignore */ } };
 try { if (!data.est) { E.backfillSessions(data, prog.log || []); saveData(); } } catch (_) { /* never block the app */ } // once: time before 0.5.0 from saved answers
 const setPath = (o, path, v) => { const p = path.split('.'); const last = p.pop(); p.forEach((k) => (o = o[k])); o[last] = v; };
 const getPath = (o, path) => path.split('.').reduce((a, k) => a[k], o);
@@ -304,7 +305,9 @@ function paintPlay() {
 
 /* ---------- training ---------- */
 const TIMES = () => [...(data.sessions || []).map((s) => s.a), ...data.rounds.map((r) => r.t), ...(prog.log || []).map((r) => r.t)];
-function startRound(kind, list) {
+// opts.teach: the round is a teaching repeat (a lesson's New block); a round of fewer than 3 different items is one too.
+// Its answers are logged as dependent (dep teach) and never move an item up.
+function startRound(kind, list, opts = {}) {
   if (kind === 'read') return readStart();
   let pools;
   // Kinds are never shuffled one by one: a list is grouped by kind, a weak round gets one pool per kind, a mixed round
@@ -319,7 +322,8 @@ function startRound(kind, list) {
   if (['note', 'interval', 'chord', 'weak'].includes(kind)) { cfg.lastKind = kind; saveCfg(); }
   // pi: which pool is next (mixed rounds take the trainers in turn); queue: missed tasks that come back two tasks later
   const total = kind === 'again' ? pools[0].length : cfg.round, groups = kind === 'again' ? new Set(pools[0].map(E.groupOf)).size : pools.length;
-  S.round = { kind, pools, multi: groups > 1, runLen: E.runLength(total, groups), run: { pi: kind === 'mix' ? Math.floor(Math.random() * pools.length) : 0, left: E.runLength(total, groups) }, list: kind === 'again' ? pools[0] : null, total, results: [], queue: [], served: 0, task: null, m: E.createMatcher({ windowMs: cfg.window }), t0: 0, hint: 0, hs: 0, had: 0, pt: 0, flat: false, listens: 0, errs: 0, wrong: [], fb: '', fbc: '', done: false, show: null, again: false, finished: false, tm: 0, avoid: null };
+  const distinct = new Set(pools.flat().map(E.baseKey)).size;
+  S.round = { teach: !!opts.teach || distinct < 3, same: false, dep: null, hintBeforeErr: false, kind, pools, multi: groups > 1, runLen: E.runLength(total, groups), run: { pi: kind === 'mix' ? Math.floor(Math.random() * pools.length) : 0, left: E.runLength(total, groups) }, list: kind === 'again' ? pools[0] : null, total, results: [], queue: [], served: 0, task: null, m: E.createMatcher({ windowMs: cfg.window }), t0: 0, hint: 0, hs: 0, had: 0, pt: 0, flat: false, listens: 0, errs: 0, wrong: [], fb: '', fbc: '', done: false, show: null, again: false, finished: false, tm: 0, avoid: null };
   if (S.screen === 'train') show('train'); else go('train');
 }
 
@@ -333,21 +337,27 @@ function nextTask() {
   let key, again = false;
   if (R.multi && !R.list && R.run.left <= 0) { R.run.pi++; R.run.left = R.runLen; } // the next kind starts
   const pool0 = R.list ? null : R.pools[R.run.pi % R.pools.length], curG = E.groupOf(R.list ? R.list[n] : pool0[0]);
-  const q = R.queue.findIndex((x) => x.at <= R.served && (!R.multi || E.groupOf(x.key) === curG)); // a missed task comes back inside a run of its own kind
+  // a missed task comes back inside a run of its own kind, never right after the same item (it waits one more task)
+  const prevB = R.avoid ? E.baseKey(R.avoid) : null;
+  const q = R.queue.findIndex((x) => x.at <= R.served && (!R.multi || E.groupOf(x.key) === curG) && (R.teach || E.baseKey(x.key) !== prevB));
   if (R.multi && !R.list) R.run.left--;
   if (q >= 0) { key = R.queue.splice(q, 1)[0].key; again = true; }
-  else if (R.list) key = R.list[n];
-  else {
+  else if (R.list) {
+    // a check round never serves the same item twice in a row when a later task differs: swap that one in (a lesson's New block keeps its order)
+    if (!R.teach && E.baseKey(R.list[n]) === prevB) { const j = R.list.findIndex((k, i) => i > n && E.baseKey(k) !== prevB); if (j > 0) [R.list[n], R.list[j]] = [R.list[j], R.list[n]]; }
+    key = R.list[n];
+  } else {
     const pool = pool0;
-    // progressions: stay in one key until it is settled (C, then G, then F), then mix
+    // progressions: one key at a time until it is settled (C, then G, then F), then mix; never twice in a row
     const fresh = pool[0].startsWith('prog:') ? pool.find((k) => !(data.items[k] && data.items[k].box >= 2)) : null;
-    key = fresh || E.pickItem(pool, data.items, { avoid: R.avoid, unlock: R.kind !== 'weak', open: pool[0].startsWith('pitch:') ? 5 : undefined });
+    key = (fresh !== prevB && fresh) || E.pickItem(pool, data.items, { avoid: R.avoid, unlock: R.kind !== 'weak', open: pool[0].startsWith('pitch:') ? 5 : undefined });
   }
+  R.same = prevB !== null && E.baseKey(key) === prevB; // only where the pool has one item, or in a New block
   R.served++;
   R.avoid = key;
   R.task = E.makeTask(key, cfg);
   R.m.startTask(R.task, [...held.keys()]);
-  R.hint = 0; R.hs = 0; R.had = 0; clearTimeout(R.pt); R.listens = 0; R.errs = 0; R.wrong = []; R.fb = ''; R.fbc = ''; R.done = false; R.show = null; R.again = again;
+  R.hint = 0; R.hs = 0; R.had = 0; clearTimeout(R.pt); R.listens = 0; R.errs = 0; R.wrong = []; R.fb = ''; R.fbc = ''; R.done = false; R.show = null; R.again = again; R.hintBeforeErr = false; R.dep = null;
   R.flat = isFlatTask(R.task);
   R.t0 = performance.now();
   fitKb(R.task);
@@ -436,6 +446,7 @@ function trainKey(m, on, t, vel) {
   const st = R.m.step;
   const r = on ? R.m.press(m, t, vel) : R.m.release(m, t);
   if (r.type === 'wrong') {
+    if (!R.errs) R.hintBeforeErr = hintsOf(R) > 0; // a hint or Listen already used: this attempt was not alone
     R.errs++;
     if (r.id !== undefined) R.wrong.push(st.exact && R.task.kind === 'chord' ? r.id % 12 : r.id); // what was pressed instead, as a note letter
     R.fb = wrongText(R, st, m, r);
@@ -462,8 +473,11 @@ function trainKey(m, on, t, vel) {
 }
 
 // One place that stores an answered or skipped task: item stats plus the raw attempt log.
+// dep: why the answer does not show what is known alone (E.depReasons); a hint counts only when it came before any wrong key.
 function record(res) {
   const R = S.round;
+  R.dep = E.depReasons({ again: R.again, same: R.same, hint: res.hints > 0 && (!R.errs || R.hintBeforeErr), teach: R.teach });
+  res.dep = R.dep;
   E.recordAnswer(data.items, R.task.key, res);
   E.logAttempt(data, E.attemptEntry({ task: R.task, res, trace: R.m.trace, shownAt: R.t0, now: Date.now(), mode: S.ses.on ? 'session' : ['weak', 'mix', 'again'].includes(R.kind) ? R.kind : 'practice' }));
   touch('task');
@@ -479,7 +493,7 @@ function stepDone(t) {
   const tm = E.answerTiming(R.m.trace, R.t0, R.m.step.ids.length);
   record({ ms, errs: R.errs, hints, listens: R.listens, skipped: false, wrong: R.wrong, span: tm.span, again: R.again });
   const gap = tm.gaps.length ? Math.max(...tm.gaps) : 0; // ms between the keys of a chord
-  R.results.push({ key, title: E.itemLabel(key, cfg.blackNames), ms, errs: R.errs, hints, first, skipped: false, again: R.again, gap });
+  R.results.push({ key, title: E.itemLabel(key, cfg.blackNames), ms, errs: R.errs, hints, first, skipped: false, again: R.again, gap, dep: R.dep });
   if (R.errs && !R.again) R.queue.push({ at: R.served + 2, key: R.task.rep || key });
   R.done = true;
   R.fb = 'Correct · ' + V.fmt(ms) + (first ? ' · first try' : '') + (key.startsWith('chord:') && tm.span > E.CHORD_SPAN_MS ? ' · next time press it in one move' : '');
@@ -496,7 +510,7 @@ function skip() {
   if (R.done || R.show) return nextTask();
   const key = R.task.key, hints = hintsOf(R);
   record({ ms: 0, errs: R.errs, hints, listens: R.listens, skipped: true, wrong: R.wrong, again: R.again });
-  R.results.push({ key, title: E.itemLabel(key, cfg.blackNames), ms: 0, errs: Math.max(1, R.errs), hints, first: false, skipped: true, again: R.again });
+  R.results.push({ key, title: E.itemLabel(key, cfg.blackNames), ms: 0, errs: Math.max(1, R.errs), hints, first: false, skipped: true, again: R.again, dep: R.dep });
   if (!R.again) R.queue.push({ at: R.served + 2, key: R.task.rep || key });
   const st = R.task.prog ? R.m.step : R.task.steps[R.task.steps.length - 1];
   R.show = st;
@@ -517,8 +531,8 @@ function listenTask() {
 function finishRound() {
   const R = S.round;
   R.finished = true;
-  const own = R.results.filter((r) => !r.again);
-  data.rounds.push({ t: Date.now(), kind: R.kind, n: own.length, ok: own.filter((r) => r.first).length, med: E.median(R.results.filter((r) => !r.skipped).map((r) => r.ms)) });
+  const own = R.results.filter((r) => !r.again), ind = R.results.filter((r) => !r.dep);
+  data.rounds.push({ t: Date.now(), kind: R.kind, n: own.length, ok: own.filter((r) => r.first).length, med: E.median(R.results.filter((r) => !r.skipped).map((r) => r.ms)), ni: ind.length, oki: ind.filter((r) => r.first).length });
   data.rounds = data.rounds.slice(-300);
   saveData();
   if (S.ses.on) return sesBlockDone(); // in a lesson the next block follows, the lesson has its own summary
@@ -591,7 +605,7 @@ const READ_GO = 450, READ_GO_SHOWN = 2600; // ms before the next note: after a r
 function readStart(list) {
   const pool = list ? [...list] : E.readPool(cfg.read.clef);
   if (!pool.length) { toast('Nothing to practice.'); return; }
-  S.read = { pool, list: list || null, total: list ? pool.length : cfg.read.len, results: [], queue: [], served: 0, task: null, avoid: null, tm: 0, finished: false, errs: 0, wrong: [], t0: 0, done: false, show: false, again: false, fb: '', fbc: '', marks: {}, intro: '' };
+  S.read = { teach: new Set(pool).size < 3, same: false, dep: null, pool, list: list || null, total: list ? pool.length : cfg.read.len, results: [], queue: [], served: 0, task: null, avoid: null, tm: 0, finished: false, errs: 0, wrong: [], t0: 0, done: false, show: false, again: false, fb: '', fbc: '', marks: {}, intro: '' };
   if (S.screen === 'read') show('read'); else go('read');
 }
 const readCounted = (R) => R.results.filter((r) => !r.again).length;
@@ -603,8 +617,11 @@ function readNext() {
   let key, again = false;
   const q = R.queue.findIndex((x) => x.at <= R.served && x.key !== R.avoid); // never the same note twice in a row
   if (q >= 0) { key = R.queue.splice(q, 1)[0].key; again = true; }
-  else if (R.list) key = R.list[n];
-  else key = E.pickItem(R.pool, data.items, { avoid: R.avoid });
+  else if (R.list) {
+    if (R.list[n] === R.avoid) { const j = R.list.findIndex((k, i) => i > n && k !== R.avoid); if (j > 0) [R.list[n], R.list[j]] = [R.list[j], R.list[n]]; }
+    key = R.list[n];
+  } else key = E.pickItem(R.pool, data.items, { avoid: R.avoid });
+  R.same = key === R.avoid;
   R.served++;
   R.avoid = key;
   R.task = E.makeReadTask(key);
@@ -615,6 +632,8 @@ function readNext() {
 }
 function readRecord(res) {
   const R = S.read;
+  R.dep = E.depReasons({ again: R.again, same: R.same, teach: R.teach }); // no hints here: the answer is shown only after two wrong letters
+  res.dep = R.dep;
   E.recordAnswer(data.items, R.task.key, res);
   E.logAttempt(data, E.attemptEntry({ task: R.task, res, trace: [], shownAt: R.t0, now: Date.now(), mode: 'read' }));
   touch('task');
@@ -639,7 +658,7 @@ function readAnswer(letter) {
   }
   const ms = Math.max(0, performance.now() - R.t0), first = !R.errs;
   readRecord({ ms, errs: R.errs, hints: 0, skipped: false, wrong: R.wrong, again: R.again });
-  R.results.push({ key: T.key, title: E.itemLabel(T.key, cfg.blackNames), ms, errs: R.errs, hints: 0, first, skipped: false, again: R.again });
+  R.results.push({ key: T.key, title: E.itemLabel(T.key, cfg.blackNames), ms, errs: R.errs, hints: 0, first, skipped: false, again: R.again, dep: R.dep });
   if (R.errs && !R.again) R.queue.push({ at: R.served + 2, key: T.key });
   R.done = true; R.marks[letter] = 'ok';
   R.fb = 'Correct · ' + V.fmt(ms) + (first ? ' · first try' : ''); R.fbc = 'ok';
@@ -653,7 +672,7 @@ function readSkip() {
   if (R.skipped) return readNext();
   const T = R.task;
   readRecord({ ms: 0, errs: R.errs, hints: 0, skipped: true, wrong: R.wrong, again: R.again });
-  R.results.push({ key: T.key, title: E.itemLabel(T.key, cfg.blackNames), ms: 0, errs: Math.max(1, R.errs), hints: 0, first: false, skipped: true, again: R.again });
+  R.results.push({ key: T.key, title: E.itemLabel(T.key, cfg.blackNames), ms: 0, errs: Math.max(1, R.errs), hints: 0, first: false, skipped: true, again: R.again, dep: R.dep });
   if (!R.again) R.queue.push({ at: R.served + 2, key: T.key });
   R.skipped = true; // already stored: a tap on the letter only moves on
   readReveal();
@@ -662,9 +681,9 @@ function readSkip() {
   paintRead();
 }
 function readFinish() {
-  const R = S.read, own = R.results.filter((r) => !r.again);
+  const R = S.read, own = R.results.filter((r) => !r.again), ind = R.results.filter((r) => !r.dep);
   R.finished = true;
-  data.rounds.push({ t: Date.now(), kind: 'read', n: own.length, ok: own.filter((r) => r.first).length, med: E.median(R.results.filter((r) => !r.skipped).map((r) => r.ms)) });
+  data.rounds.push({ t: Date.now(), kind: 'read', n: own.length, ok: own.filter((r) => r.first).length, med: E.median(R.results.filter((r) => !r.skipped).map((r) => r.ms)), ni: ind.length, oki: ind.filter((r) => r.first).length });
   data.rounds = data.rounds.slice(-300);
   saveData();
   go('readdone');
@@ -838,14 +857,14 @@ let sesTm = 0;
 const tzNow = () => new Date().getTimezoneOffset();
 function lessonPlan() {
   const hist = data.lessons || [], now = Date.now();
-  return E.planLesson({ n: E.currentLesson(hist), minutes: cfg.lesLen, extra: E.isExtra(hist, now, tzNow()), items: data.items, log: data.log, prog, songs: allSongs(), hist, th: th(), now, blackNames: cfg.blackNames });
+  return E.planLesson({ n: E.currentLesson(hist), minutes: cfg.lesLen, items: data.items, log: data.log, prog, songs: allSongs(), hist, th: th(), now, blackNames: cfg.blackNames });
 }
 function todayInfo() {
   const now = Date.now(), tz = tzNow(), songs = realSongs(), hist = data.lessons || [];
   return {
     plan: S.ses.on ? S.ses.plan : lessonPlan(),
     hist, cur: E.currentLesson(hist), len: cfg.lesLen,
-    spots: E.weakSpots({ items: data.items, log: data.log, prog, songs, hist, now, blackNames: cfg.blackNames }).filter((x) => x.score > 0.1).slice(0, 3),
+    spots: E.weakSpots({ items: data.items, log: data.log, prog, songs, hist, now, blackNames: cfg.blackNames, n: E.currentLesson(hist) }).filter((x) => x.score > 0.1).slice(0, 3),
     path: E.pathState({ items: data.items, prog, songs, th: th() }),
     streak: E.dayStreak(TIMES(), now, tz),
     today: hist.filter((x) => E.dayOf(x.t, tz) === E.dayOf(now, tz)).length,
@@ -887,7 +906,7 @@ function sesGo(i) {
       for (let k = 0; keys.length < r.fill && k < 60; k++) { const key = E.pickItem(pool, data.items, { avoid: keys[keys.length - 1] }); if (key && (!keys.includes(key) || pool.length < r.fill)) keys.push(key); }
     }
     if (!keys.length) { sesGo(i + 1); return; }
-    startRound('again', keys);
+    startRound('again', keys, { teach: b.id === 'new' });
   } else {
     if (r.mode === 'notes' && !cfg.song.tempo[r.song]) cfg.song.tempo[r.song] = 60;
     openSong(r.song, null, r.hands, { from: r.from, to: r.to, mode: r.mode, hide: !!r.hide && playedClean(r.song, r.from, r.to, r.hands), metro: !!r.metro });
@@ -955,7 +974,7 @@ function sesEnd(done) {
   const blocks = ses.blocks.map((b, i) => ({ id: b.id, title: b.title, key: b.key || null, text: b.text, ...(b.was ? { was: b.was } : {}), res: ses.res[i] || null }));
   if (!blocks.some((b) => b.res && (b.res.n || b.res.runs))) { go('home'); return; } // ended before anything was played
   const hist = data.lessons || (data.lessons = []);
-  const rec = { t: Date.now(), n: ses.n, min: ses.plan.minutes, extra: !!ses.plan.extra, passed: E.lessonPassed(ses.plan, ses.res, done), done: !!done, ms: Date.now() - ses.t0, blocks };
+  const rec = { t: Date.now(), n: ses.n, course: E.COURSE, min: ses.plan.minutes, passed: E.lessonPassed(ses.plan, ses.res, done), done: !!done, ms: Date.now() - ses.t0, blocks };
   S.lesDone = { rec, sum: E.lessonSummary(rec, hist) };
   hist.push(rec);
   cfg.sesDone = rec.t;

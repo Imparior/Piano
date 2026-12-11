@@ -1,7 +1,7 @@
 // HTML for every screen. Pure string builders: take state in, return markup. No DOM access, no side effects.
 import * as E from './engine/index.js';
 
-export const APP_VERSION = '0.15.0';
+export const APP_VERSION = '0.16.0';
 export const KIND_LABEL = { feel: 'Notes by feel', note: 'Notes', interval: 'Intervals', chord: 'Chords', weak: 'Weak points', mix: 'Mixed drills', again: 'Repeat of missed', read: 'Read notes', staff: 'Play from the staff' };
 const I = {
   home: '<path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>',
@@ -41,7 +41,7 @@ export function sesStrip(ses, hands) {
   // the hand switched on the song screen is the one the strip names; the plan stays in brackets
   let text = b.text;
   if (hands && b.run && b.run.type === 'song' && b.run.hands !== hands && text.includes(HAND_NAME[b.run.hands])) text = text.replace(HAND_NAME[b.run.hands], HAND_NAME[hands] + ' (lesson: ' + HAND_NAME[b.run.hands].split(' ')[0] + ')');
-  return `<div class="ses"><span class="tag2">${ses.plan.extra ? 'Extra lesson' : 'Lesson ' + ses.n}</span><div class="path">${ses.blocks.map((x, i) => `<span class="${i < ses.block ? 'done' : i === ses.block ? 'cur' : ''}">${x.title}</span>`).join('')}</div><span class="meta sest">${esc(text)}${b.why ? ' · ' + esc(b.why) : ''}</span><span class="sp"></span><span class="meta num" id="sesT"></span><button class="btn" data-act="ses-plus">+1 min</button><button class="btn pri" data-act="ses-next">${last ? 'Finish' : 'Next block'}</button><button class="btn" data-act="ses-end">End</button></div>`;
+  return `<div class="ses"><span class="tag2">Lesson ${ses.n}</span><div class="path">${ses.blocks.map((x, i) => `<span class="${i < ses.block ? 'done' : i === ses.block ? 'cur' : ''}">${x.title}</span>`).join('')}</div><span class="meta sest">${esc(text)}${b.why ? ' · ' + esc(b.why) : ''}</span><span class="sp"></span><span class="meta num" id="sesT"></span><button class="btn" data-act="ses-plus">+1 min</button><button class="btn pri" data-act="ses-next">${last ? 'Finish' : 'Next block'}</button><button class="btn" data-act="ses-end">End</button></div>`;
 }
 // Between two blocks: what is done, whether to go on with the same block, what comes next.
 export function vLesNext(ses) {
@@ -95,12 +95,12 @@ export function vHome(S, d, cfg, T) {
   const total = P.blocks.reduce((a, b) => a + b.min, 0);
   const wk = L.week * 6, passed = new Set(T.hist.filter((x) => x.passed).map((x) => x.n));
   const dots = [1, 2, 3, 4, 5, 6].map((i) => `<i class="ld ${passed.has(wk + i) ? 'on' : wk + i === T.cur ? 'now' : ''}"></i>`).join('');
-  const note = P.extra ? 'Second lesson today: more practice, nothing new. New material comes once a day.' : E.attemptsOf(T.hist, L.n) && L.nw ? `Lesson ${L.n} again: “${L.title}” was not steady yet.` : '';
+  const note = E.attemptsOf(T.hist, L.n) && L.nw ? `Lesson ${L.n} again: “${L.title}” was not steady yet.` : '';
   const rd = E.readProgress(d.items, cfg.read.clef);
   const readTile = `<button class="tile wide" data-act="start" data-kind="read"><span class="rdic"><svg viewBox="0 0 24 24"><path d="M3 7h18M3 10h18M3 13h18M3 16h18M3 19h18"/><ellipse cx="14" cy="10" rx="2.6" ry="1.9" transform="rotate(-20 14 10)"/></svg></span><b>Read notes</b><span class="meta">${rd.done ? 'All ' + rd.all + ' notes known' : esc(rd.title) + ' · ' + rd.got + ' of ' + rd.of + ' known'} · no piano needed</span></button>`;
   return topChip('Today', m) + (midiOk(m) ? '' : `<div class="banner neg"><div class="g"><b>Piano not connected.</b> Connect it, or play on the on-screen keys.</div><button class="btn" data-go="connect">Connect</button></div>`) + `
   <div class="scroll"><div class="grid g21"><div class="grid">
-    <div class="blk"><p class="cap">${P.extra ? 'Extra lesson' : `Lesson ${L.n} of ${E.LESSON_COUNT}`} · Week ${L.week + 1} · ${esc(E.WEEKS[L.week])}</p><div class="h1b" id="lesTitle">${esc(P.extra ? 'More practice, nothing new' : L.title)}</div>
+    <div class="blk"><p class="cap">Lesson ${L.n} of ${E.LESSON_COUNT} · Week ${L.week + 1} · ${esc(E.WEEKS[L.week])}</p><div class="h1b" id="lesTitle">${esc(L.title)}</div>
      <div class="rows">${blockRows(P.blocks)}</div>
      ${note ? `<div class="meta" style="margin-top:8px">${esc(note)}</div>` : ''}
      <div class="lesgo">${on ? '<button class="btn" data-act="ses-end">End lesson</button>' : seg('lesLen', E.LENGTHS.map((n) => [n, n + ' min']), T.len)}<span class="sp"></span><span class="meta num">${total} min</span><button class="btn pri lg" data-act="${on ? 'ses-resume' : 'ses-start'}">${on ? 'Resume lesson' : 'Start lesson'}</button></div></div>
@@ -144,7 +144,8 @@ export function vPath(S, path) {
    <div class="meta" style="padding:0 4px">Practice and Songs stay open at every stage. The path only decides what Today suggests.</div></div>`;
 }
 
-const roundRow = (r) => row(KIND_LABEL[r.kind] || r.kind, when(r.t), `<div class="num">${pct(r.ok, r.n)}</div><div class="meta num" style="width:48px;text-align:right">${r.med ? fmt(r.med) : '—'}</div>`);
+// a round since 0.16.0 also has ni / oki (independent answers only): that share is shown; older rounds show their own
+const roundRow = (r) => row(KIND_LABEL[r.kind] || r.kind, when(r.t) + (r.ni !== undefined && r.ni < r.n ? ` · ${r.n - r.ni} not on your own` : ''), `<div class="num">${r.ni !== undefined ? pct(r.oki, r.ni) : pct(r.ok, r.n)}</div><div class="meta num" style="width:48px;text-align:right">${r.med ? fmt(r.med) : '—'}</div>`);
 
 export function vConnect(S) {
   const m = S.midi;
@@ -298,11 +299,13 @@ export function vProgress(S, d, cfg) {
   const rep = E.practiceReport(d, now, (t) => new Date(t).getTimezoneOffset());
   const today = E.dayLabel(E.dayOf(now, (t) => new Date(t).getTimezoneOffset()));
   const wk = d.rounds.filter((r) => now - r.t < 7 * 86400000);
-  const acc = wk.reduce((a, r) => a + r.ok, 0), tot = wk.reduce((a, r) => a + r.n, 0);
+  // First try on your own: only answers that were not a retry, a repeat of the task before, hinted or a teaching repeat (log dep)
+  const wlog = (d.log || []).filter((a) => now - a.t < 7 * 86400000 && a.mode !== 'feel'), ind = wlog.filter((a) => !(a.dep && a.dep.length));
+  const acc = ind.filter((a) => a.first).length, tot = ind.length;
   const med = E.median(wk.filter((r) => r.med).map((r) => r.med));
   const empty = !d.rounds.length;
-  const last = d.rounds.slice(-8);
-  const pts = last.map((r, i) => `${last.length < 2 ? 150 : 4 + (i * 288) / (last.length - 1)},${52 - (r.ok / r.n) * 46}`);
+  const last = d.rounds.filter((r) => (r.ni ?? r.n) > 0).slice(-8), rOk = (r) => (r.ni !== undefined ? r.oki : r.ok), rN = (r) => (r.ni !== undefined ? r.ni : r.n);
+  const pts = last.map((r, i) => `${last.length < 2 ? 150 : 4 + (i * 288) / (last.length - 1)},${52 - (rOk(r) / rN(r)) * 46}`);
   const colr = ['var(--dim)', 'var(--neg)', 'var(--acc)', 'var(--pos)'];
   const heat = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((pc) => `<div style="background:${colr[E.mastery(d.items['note:' + pc])]}">${E.SHARP[pc]}</div>`).join('');
   const kinds = [['note', 'Notes'], ['interval', 'Intervals'], ['chord', 'Chords']].map(([k, l]) => {
@@ -311,12 +314,12 @@ export function vProgress(S, d, cfg) {
   }).join('');
   const weak = E.weakest(d.items, 6);
   return topChip('Progress', S.midi) + `<div class="scroll">${practiceBlock(S, rep, today)}<div class="grid g3">
-   <div class="blk"><p class="cap">Accuracy · 7 days</p><div class="kpi num">${pct(acc, tot)}</div><svg class="spark" viewBox="0 0 300 56">${last.length ? `<polyline points="${pts.join(' ')}" fill="none" stroke="var(--acc)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>` : ''}</svg></div>
+   <div class="blk"><p class="cap">First try on your own · 7 days</p><div class="kpi num" id="indAcc">${pct(acc, tot)}</div><div class="meta">${tot ? `${acc} of ${tot} tasks` + (wlog.length > tot ? ` · ${wlog.length - tot} retries, repeats and hinted tasks not counted` : '') : 'Play a round to see it.'}</div><svg class="spark" viewBox="0 0 300 56">${last.length ? `<polyline points="${pts.join(' ')}" fill="none" stroke="var(--acc)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>` : ''}</svg></div>
    <div class="blk"><p class="cap">Median time · 7 days</p><div class="kpi num">${med ? fmt(med) : '—'}</div><div class="meta">${empty ? 'Play a round to see it.' : 'per answer'}</div></div>
    <div class="blk"><p class="cap">Rounds</p><div class="kpi num">${d.rounds.length}</div><div class="meta">${wk.length} this week</div></div></div>
    <div class="grid g2"><div class="blk"><p class="cap">Notes · mastery</p>${empty && !Object.keys(d.items).length ? '<div class="empty">Notes appear here after your first round.</div>' : `<div class="heat">${heat}</div><div class="meta" style="margin-top:10px;display:flex;gap:12px;flex-wrap:wrap"><span>Grey new</span><span style="color:var(--neg)">Red weak</span><span style="color:var(--acc)">Amber learning</span><span style="color:var(--pos)">Green solid</span></div>`}</div>
    <div class="blk flush"><p class="cap" style="padding-top:10px">Coverage</p>${kinds}</div></div>
-   <div class="grid g2"><div class="blk flush"><p class="cap" style="padding-top:10px">Weak points</p>${weak.length ? weak.map((k) => row(esc(E.itemLabel(k, cfg.blackNames)), '', `<span class="meta num">${pct(d.items[k].first, d.items[k].n)} · ${d.items[k].avg ? fmt(d.items[k].avg) : '—'}</span>`)).join('') : '<div class="empty">Nothing weak yet.</div>'}</div>
+   <div class="grid g2"><div class="blk flush"><p class="cap" style="padding-top:10px">Weak points</p>${weak.length ? weak.map((k) => { const s = d.items[k], i = s.ind || { n: 0, first: 0 }; return row(esc(E.itemLabel(k, cfg.blackNames)), i.n ? `${i.first} of ${i.n} first try on your own` : 'no answer on your own yet', `<span class="meta num">${pct(i.first, i.n)} · ${s.avg ? fmt(s.avg) : '—'}</span>`); }).join('') : '<div class="empty">Nothing weak yet.</div>'}</div>
    <div class="blk flush"><p class="cap" style="padding-top:10px">History</p>${empty ? '<div class="empty">No rounds yet.</div>' : d.rounds.slice(-10).reverse().map(roundRow).join('')}</div></div>
    <div class="btns"><button class="btn" data-act="sheet" data-v="export">Back up progress</button><button class="btn" data-act="sheet" data-v="import">Restore</button><button class="btn" data-act="export-stats">Export full stats</button></div></div>`;
 }
