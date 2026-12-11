@@ -5,11 +5,13 @@
 //   id, title, composer, source, keyName,
 //   bpm,                                  original tempo (quarter notes per minute) = 100 %
 //   tempos: [{ t, bpm }], sigs: [{ t, num, den }],
-//   notes:  [{ m, t, d, h: 'R' | 'L', f }]  midi, start, duration, hand, finger (0 = none); sorted by t, then m
+//   notes:  [{ m, t, d, h: 'R' | 'L', f }]  midi, start, duration, hand, finger (0 = none in the text format; MIDI imports
+//                                          get automatic fingers, fingering.js); sorted by t, then m
 //   phrases:[{ name, from, to }]           bar indexes, `to` exclusive
 // }
 
 import { parseName, octaveOf } from './theory.js';
+import { fingerSong } from './fingering.js';
 
 const EPS = 1 / 48; // onsets closer than this are simultaneous
 const HANDS = ['R', 'L'];
@@ -196,7 +198,7 @@ export function fromMidi(mid, assign, { id, title = 'Imported song', source = 'M
   const song = { id: id || 'midi-' + hash(title + uniq.length + (uniq[0] ? uniq[0].m : '')), title, composer: '', source, keyName: '', flats: false, bpm: tempos[0].bpm, tempos, sigs, notes: uniq, phrases: [] };
   // start at the first bar that has notes (skip silent lead-in bars)
   song.phrases = suggestPhrases(song).filter((p) => sliceNotes(song, p.from, p.to).length);
-  return song;
+  return fingerSong(song); // a MIDI file has no fingers: every note gets a playable one (0.25.5)
 }
 
 function hash(s) {

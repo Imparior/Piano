@@ -7,6 +7,7 @@
 //   stats.js    attempt log entries and the full statistics export for analysis
 //   midifile.js Standard MIDI File reader (and a tiny writer for tests and export)
 //   song.js     songs: text format, bars, phrases, practice steps, MIDI import
+//   fingering.js automatic fingering for notes without one (MIDI imports): chord spreads, Viterbi over finger-pair spans
 //   songprogress.js  song practice progress per bar range and hand, what to practice next
 //   rhythm.js   0.2.x hold and rest check for wait mode (kept; Rhythm mode uses timing.js)
 //   timing.js   Rhythm mode: real-time verdict per note (ok, early, late, miss), hold judged at release
@@ -34,6 +35,7 @@ export * from './store.js';
 export * from './stats.js';
 export * from './midifile.js';
 export * from './song.js';
+export * from './fingering.js';
 export * from './songprogress.js';
 export * from './rhythm.js';
 export * from './timing.js';

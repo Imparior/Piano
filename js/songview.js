@@ -126,8 +126,15 @@ export function timeline(song, o) {
       out.push(`<g class="${cls}"><clipPath id="tla${k}"><rect x="${bx}" y="${by}" width="${fw}" height="${bh}"/></clipPath><clipPath id="tlb${k}"><rect x="${bx + fw}" y="${by}" width="${bw - fw}" height="${bh}"/></clipPath><clipPath id="tlr${k}"><rect x="${bx}" y="${by}" width="${bw}" height="${bh}" rx="7"/></clipPath>`);
       out.push(`<rect class="base" x="${bx}" y="${by}" width="${bw}" height="${bh}" rx="7"/><g clip-path="url(#tlr${k})"><rect class="fill" x="${bx}" y="${by}" width="${fw}" height="${bh}"/></g>`);
       const two = (c, a) => `<text class="${c} t0" clip-path="url(#tlb${k})" ${a}</text><text class="${c} t1" clip-path="url(#tla${k})" ${a}</text>`;
-      if (o.names && bw >= 20) out.push(two('nn', `x="${bx + tx}" y="${ty}" style="font-size:${big}px">${esc(E.songLabel(song, n.m))}`));
-      if (o.fingers && n.f && bw >= 30) out.push(two('fg', `x="${bx + bw - 7}" y="${by + (g.length === 1 ? 15 : bh / 2 + 4)}">${n.f}`));
+      // 0.25.5: every note shows its finger, eighths too (before, cells under 30 px hid it). One note: the finger in the
+      // top right corner, the name below it. A chord key: the finger at the right end of its row; a name that does not
+      // fit beside it gets smaller, and is left out below 8 px (the finger wins: the keyboard still names the keys).
+      const fg = o.fingers && n.f;
+      let nb = big;
+      const lbl = o.names && bw >= 20 ? E.songLabel(song, n.m) : '';
+      if (lbl && fg && g.length > 1) { const room = bw - tx - 12; while (nb > 8 && lbl.length * nb * 0.62 > room) nb--; }
+      if (lbl && (!fg || g.length === 1 || lbl.length * nb * 0.62 <= bw - tx - 12)) out.push(two('nn', `x="${bx + tx}" y="${g.length === 1 ? ty : by + bh / 2 + nb / 3}" style="font-size:${nb}px">${esc(lbl)}`));
+      if (fg) out.push(two('fg', `x="${bx + bw - (bw < 30 ? 5 : 7)}" y="${by + (g.length === 1 ? 15 : bh / 2 + 4)}">${n.f}`));
       out.push(`<rect class="edge" x="${bx}" y="${by}" width="${bw}" height="${bh}" rx="7"/>`);
       if (s && (s.j || s.short) && bh >= 20) {
         const kind = s.j === 'ok' && s.short ? 'short' : s.j || 'short';
