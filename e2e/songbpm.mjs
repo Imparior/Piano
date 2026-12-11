@@ -1,4 +1,4 @@
-// Song tempo in bpm by hand (0.24.4, Viktor 2026-12-11 "сделай чтобы я мог и руками бпм указать"): next to the % slider
+// Song tempo in bpm by hand (0.25.1, Viktor 2026-12-11 "сделай чтобы я мог и руками бпм указать"): next to the % slider
 // a bpm field (type it, or − / + by 5), above 100 % too (160 on Shchedryk), the slider still works, the Rhythm click and
 // the log take the typed tempo. Fold 832x655 and phone 412 (W=412 H=915). Run: python3 -m http.server 8123 & node e2e/songbpm.mjs
 import { createRequire } from 'module';

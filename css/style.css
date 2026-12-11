@@ -337,6 +337,12 @@ textarea.code{height:110px;resize:none;color:var(--ink)}
 .db{flex:1;min-width:0;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px;position:relative}
 .db i{display:block;width:100%;background:var(--accfill);border-radius:4px 4px 2px 2px;min-height:0;opacity:.85}
 .db.now i{opacity:1}
+.db i{display:flex;flex-direction:column-reverse;overflow:hidden}.db i:has(b){background:none}
+.db i b{display:block;width:100%;flex:none}
+.db i .sp{background:var(--accfill)}.db i .sa{background:var(--dim)}.db i .su{background:repeating-linear-gradient(135deg,var(--accfill) 0 3px,transparent 3px 6px);opacity:.55}
+.dleg{display:flex;gap:14px;flex-wrap:wrap;margin-top:8px}.dleg span{display:inline-flex;align-items:center;gap:6px}
+.dleg i{width:10px;height:10px;border-radius:3px;display:inline-block}.dleg .sp{background:var(--accfill)}.dleg .sa{background:var(--dim)}.dleg .su{background:repeating-linear-gradient(135deg,var(--accfill) 0 2px,transparent 2px 4px);opacity:.7}
+.ptsplit b{font-weight:600;color:var(--ink);white-space:nowrap}
 .db span{font-size:10px;color:var(--dim);line-height:12px;font-variant-numeric:tabular-nums;flex:none}
 .db.now span{color:var(--ink);font-weight:600}
 .dtime{font-size:15px;white-space:nowrap}

@@ -125,7 +125,7 @@ let sessTm = 0;
 const osName = () => { const u = navigator.userAgent; return /Android/.test(u) ? 'android' : /iPad|iPhone|iPod/.test(u) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ? 'ios' : /Windows/.test(u) ? 'windows' : /Mac/.test(u) ? 'mac' : 'other'; };
 function touch(kind) {
   E.touchSession(data, Date.now(), kind, { dev: { w: window.innerWidth, h: window.innerHeight, land: window.innerWidth > window.innerHeight, os: osName(), app: matchMedia('(display-mode: standalone)').matches || navigator.standalone === true }, in: S.midi && V.midiOk(S.midi) ? V.midiName(S.midi) : '' });
-  if (kind !== 'key' && kind !== 'tap') return;
+  if (kind !== 'key' && kind !== 'pkey' && kind !== 'tap') return;
   sessDirty = true;
   clearTimeout(sessTm);
   sessTm = setTimeout(saveData, 20000); // free play and songs do not save data.* by themselves
@@ -140,7 +140,7 @@ function note(m, on, src = 'screen', vel = 64, t = performance.now()) {
     // a second note-on from the piano for a key that is still down means its note-off was lost: let it go first
     if (held.has(m)) { if (src !== 'midi' || held.get(m).src !== 'midi') return; note(m, false, 'midi', 0, t); }
     held.set(m, { t, vel, src });
-    touch('key');
+    touch(src === 'midi' ? 'pkey' : 'key'); // only keys of the real piano count as piano time (0.25.0)
     addLog(`ON   ${E.noteName(m)} ${m} v${vel}${src === 'midi' ? '' : ' (' + src + ')'}`, t);
   } else {
     const h = held.get(m);
@@ -3005,7 +3005,7 @@ function preview(id) {
 const tid = (s) => s.base || s.id; // the tempo is per piece, shared by its left-hand patterns
 const tempoPct = (s) => cfg.song.tempo[tid(s)] || 60;
 const setTempo = (s, v) => { cfg.song.tempo[tid(s)] = v; };
-// bpm typed or stepped by hand (0.24.4): stored as % of the piece's tempo (2 decimals), so 160 on Shchedryk = 133.33 %
+// bpm typed or stepped by hand (0.25.1): stored as % of the piece's tempo (2 decimals), so 160 on Shchedryk = 133.33 %
 const setBpm = (s, b) => setTempo(s, Math.round((Math.max(SV.BPM_MIN, Math.min(SV.BPM_MAX, Math.round(b))) * 10000) / s.bpm) / 100);
 // Left-hand patterns (0.20.0): runs of the right hand alone go to the piece, the rest to the pattern (E.progId); every
 // reader sees the merged view E.patProg (the same prog for a song without patterns).
