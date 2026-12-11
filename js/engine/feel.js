@@ -7,7 +7,7 @@
 //   data.feel = { White: ladder, All: ladder }   ladder = { open: steps open (1..7), steps: { [i]: { bpm, n, hist: [median ms] } } }
 //   bpm = tempo of the next round on that step, n = rounds played, hist = median of each round, newest last (HIST kept)
 
-export const FEEL = { START: 30, STEP: 5, GOAL: 40, PRACTICED: 60, MAX: 120, FAST: 1200, UNDER: 1000, ROUND: 20, HIST: 8, SLIP: 1 };
+export const FEEL = { START: 30, STEP: 5, GOAL: 40, PRACTICED: 60, MAX: 120, FAST: 1200, UNDER: 1000, ROUND: 20, HIST: 8, SLIP: 1, NEW_BACK: 20, NEW_MAX: 60 };
 // The tempo rule, shared with Shifts. Starting values, to tune on real data.
 // JUMP (2026-12-11, Viktor: the drills crawled up 5 bpm a round while he was far faster): a round with at most SLIP
 // misses and the median under JUMP of the time goes straight to the tempo where that median is JUMP_TO of the time,
@@ -29,6 +29,23 @@ export function tempoNext(bpm, miss, med, beatMs, { complete = true, min = FEEL.
   if (med && med < R.Z5 * beatMs) return { up: Math.min(max, bpm + R.FIVE), why: 'five' };
   return { up: bpm, why: 'slow' };
 }
+// tempoNext for a stored step (By feel and Shifts), with one more rule (2026-12-11): after a step back the tempo goes up
+// again only after two good rounds in a row. Without it the tempo see-sawed: up 5, four misses, back 5, up 5 ..., so every
+// other round was too fast. st.fell = { bpm: the tempo that was too fast, ok: good rounds since } lives on the step.
+// why 'steady' = a good round that waits for its second (to = the tempo the next good round gives).
+export function tempoStep(st, bpm, miss, med, beatMs, opts) {
+  const t = tempoNext(bpm, miss, med, beatMs, opts);
+  if (t.why === 'short') return t;
+  if (t.why === 'down') { if (t.up < bpm) st.fell = { bpm, ok: 0 }; return t; }
+  if (!st.fell) return t;
+  if (t.up <= bpm) { st.fell = { bpm: st.fell.bpm, ok: 0 }; return t; }
+  if (st.fell.ok < 1) { st.fell = { bpm: st.fell.bpm, ok: st.fell.ok + 1 }; return { up: bpm, why: 'steady', to: t.up }; }
+  delete st.fell;
+  return t;
+}
+// The tempo a step starts at when it was never played: near the step below it, NEW_BACK slower, at most NEW_MAX
+// (2026-12-11: every new step began at 30 bpm again although the step before had just been played at 60 and more).
+export const startBpm = (below, C = FEEL) => (below && below.n ? Math.max(C.START, Math.min(C.NEW_MAX, Math.floor((below.bpm - C.NEW_BACK) / 5) * 5)) : C.START);
 
 // hand: r right, l left, b both (octave 4 and up right hand, below 4 left hand)
 export const LADDER = [
@@ -45,7 +62,8 @@ export const feelMidi = (pc, oct) => (oct + 1) * 12 + pc;
 export const feelHand = (step, midi) => (LADDER[step].hand === 'b' ? (Math.floor(midi / 12) - 1 >= 4 ? 'r' : 'l') : LADDER[step].hand);
 
 // One round: random keys of the step from the first note (no landmark phase any more: a fixed start could be played from
-// memory). Every key of the step comes about equally often (a shuffled bag), never the same key twice in a row.
+// memory). Every key of the step comes about equally often (a shuffled bag), never the same key twice in a row and
+// never A B A (where a new bag starts, its first keys could repeat the last two: "F4 E4 F4 E4", seen 2026-12-11).
 // rnd = () => [0, 1). Returns [{ m: midi, hand }].
 export function feelRound(step, keys = 'White', rnd = Math.random, n = FEEL.ROUND) {
   const s = LADDER[step], pool = keys === 'All' ? [...Array(12).keys()] : WHITE;
@@ -54,8 +72,9 @@ export function feelRound(step, keys = 'White', rnd = Math.random, n = FEEL.ROUN
   let bag = [];
   while (out.length < n) {
     if (!bag.length) { bag = all.slice(); for (let i = bag.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)) % (i + 1); [bag[i], bag[j]] = [bag[j], bag[i]]; } }
-    const last = out.length ? out[out.length - 1].m : null;
-    let k = bag.findIndex((m) => m !== last);
+    const last = out.length ? out[out.length - 1].m : null, last2 = out.length > 1 ? out[out.length - 2].m : null;
+    let k = bag.findIndex((m) => m !== last && m !== last2);
+    if (k < 0) k = bag.findIndex((m) => m !== last);
     if (k < 0) { bag = []; continue; }
     const m = bag.splice(k, 1)[0];
     out.push({ m, hand: feelHand(step, m) });
@@ -68,7 +87,7 @@ export function feelLadder(feel, keys = 'White') {
   const l = (feel || {})[keys === 'All' ? 'All' : 'White'];
   return l && l.open ? l : fresh();
 }
-export const feelStep = (ladder, i) => ladder.steps[i] || { bpm: FEEL.START, n: 0, hist: [] };
+export const feelStep = (ladder, i) => ladder.steps[i] || { bpm: startBpm(ladder.steps[i - 1]), n: 0, hist: [] };
 // done: the step after it is open; now: the newest open step; lock: not open yet
 export const feelStatus = (ladder, i) => (i < ladder.open - 1 ? 'done' : i === ladder.open - 1 ? 'now' : 'lock');
 
@@ -98,13 +117,13 @@ export function feelFinish(data, keys, step, bpm, res, complete = true) {
   const clean = full && res.every((r) => r.ok);
   const med = median(okMs), hist = st.hist.slice(), beatMs = 60000 / bpm;
   const miss = res.filter((r) => !r.ok).length;
-  const t = tempoNext(Math.max(bpm, FEEL.START), miss, med, beatMs, { complete: full });
+  const t = tempoStep(st, Math.max(bpm, FEEL.START), miss, med, beatMs, { complete: full });
   let unlock = null;
   if (full && miss <= FEEL.SLIP && bpm >= FEEL.GOAL && step === lad.open - 1 && lad.open < LADDER.length) { lad.open++; unlock = step + 1; }
   st.bpm = t.up; st.n = (st.n || 0) + 1;
   st.hist = med ? [...hist, Math.round(med)].slice(-FEEL.HIST) : hist;
   lad.steps[step] = st;
-  return { clean, miss, med, fast: res.filter((r) => r.ok && r.ms < FEEL.UNDER).length, bpm, up: t.up, why: t.why, beatMs, unlock, hist };
+  return { clean, miss, med, fast: res.filter((r) => r.ok && r.ms < FEEL.UNDER).length, bpm, up: t.up, why: t.why, to: t.to, beatMs, unlock, hist };
 }
 
 // One attempt for the raw log (stats.js format plus mode 'feel', bpm, step, late).
@@ -114,6 +133,7 @@ export function feelAttempt({ m, res, step, bpm, again, now }) {
 }
 
 // Backup and merge: keep only numbers; per keys setting the higher open step wins, per step the one with more rounds.
+export const cleanFell = (f) => (f && Number.isFinite(f.bpm) && f.bpm > 0 ? { fell: { bpm: Math.round(f.bpm), ok: f.ok ? 1 : 0 } } : {});
 export function cleanFeel(o) {
   if (!o || typeof o !== 'object') return null;
   const out = {};
@@ -123,7 +143,7 @@ export function cleanFeel(o) {
     const lad = { open: Math.max(1, Math.min(LADDER.length, Math.floor(+l.open) || 1)), steps: {} };
     for (const [i, s] of Object.entries(l.steps || {})) {
       if (!/^\d$/.test(i) || +i >= LADDER.length || !s || typeof s !== 'object') continue;
-      lad.steps[i] = { bpm: Math.max(FEEL.START, Math.min(FEEL.MAX, Math.round(+s.bpm) || FEEL.START)), n: Math.max(0, Math.floor(+s.n) || 0), hist: (Array.isArray(s.hist) ? s.hist : []).filter((x) => Number.isFinite(x) && x > 0).slice(-FEEL.HIST) };
+      lad.steps[i] = { bpm: Math.max(FEEL.START, Math.min(FEEL.MAX, Math.round(+s.bpm) || FEEL.START)), n: Math.max(0, Math.floor(+s.n) || 0), hist: (Array.isArray(s.hist) ? s.hist : []).filter((x) => Number.isFinite(x) && x > 0).slice(-FEEL.HIST), ...cleanFell(s.fell) };
     }
     out[k] = lad;
   }
