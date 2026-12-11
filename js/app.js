@@ -185,8 +185,7 @@ document.addEventListener('visibilitychange', () => {
     if (S.screen === 'feel') feelPause();
     if (S.screen === 'shift') shPause();
     if (S.screen === 'rhy') rhyPause();
-    // Changes on the beat has no pause: the round ends here and nothing of it is counted (as when he leaves the screen)
-    if (S.screen === 'beat' && S.beat && !S.beat.done) { beatStop(); S.beat.done = true; S.beat.away = true; }
+    // Changes on the beat: no pause here, beatLoop starts the round over after a frame gap (BEAT_GAP)
     if (S.screen === 'song' && S.sp && (running(S.sp) || armed(S.sp))) { startRun(); paintSong(); }
     away.metro = S.screen === 'song' && metroOn();
     if (away.metro) metro(false); // the app's own click too, not only the piano's
@@ -201,11 +200,6 @@ document.addEventListener('visibilitychange', () => {
   away.metro = false;
   // the one-minute check: its minute does not run while the app is away
   if (S.screen === 'check' && S.ck && !S.ck.done && S.ck.start) { S.ck.start += gone; S.ck.t0 += gone; }
-  if (S.beat && S.beat.away) {
-    S.beat.away = false;
-    if (sesOwn(S.beat)) { S.beat.sesRun.void = true; toast('The round stopped while the app was away · not counted'); sesRunDone(); }
-    else if (S.screen === 'beat') { toast('The round stopped while the app was away · not counted'); go('practice'); }
-  }
 });
 // Two windows of the app on one device (the installed app and a browser tab) each hold their own copy of the progress
 // and save all of it: the stale one would wipe what the other recorded. A window that learns the other one saved
@@ -460,7 +454,7 @@ function startRound(kind, list, opts = {}) {
   const total = kind === 'again' ? pools[0].length : kind === 'weak' ? Math.min(cfg.round, Math.max(3, distinct * 3)) : cfg.round, groups = kind === 'again' ? new Set(pools[0].map(E.groupOf)).size : pools.length;
   const pi0 = kind === 'mix' ? Math.floor(Math.random() * pools.length) : 0;
   const runLen = E.runLength(total, groups), even = kind !== 'again' && pools.some((x) => itemsOf(x) < 2);
-  S.round = newRound({ avoid: opts.avoid || null, teach: !!opts.teach || distinct < 3, kind, pools, multi: groups > 1, runLen, even, run: { pi: pi0, left: runOf({ even, runLen }, pools[pi0]) }, list: kind === 'again' ? pools[0] : null, total });
+  S.round = newRound({ avoid: opts.avoid || null, teach: !!opts.teach || distinct < 3, check: !!opts.check, kind, pools, multi: groups > 1, runLen, even, run: { pi: pi0, left: runOf({ even, runLen }, pools[pi0]) }, list: kind === 'again' ? pools[0] : null, total });
   if (S.screen === 'train') show('train'); else go('train');
 }
 // Each kind comes as one block (a run), as long as every kind has two or more items. A kind with a single item would be
@@ -468,7 +462,7 @@ function startRound(kind, list, opts = {}) {
 // the kinds take turns, so all items get the same number of tries and none comes twice in a row.
 const itemsOf = (pool) => new Set(pool.map(E.baseKey)).size;
 const runOf = (R, pool) => (R.even ? Math.min(R.runLen, itemsOf(pool)) : R.runLen);
-const newRound = (o) => ({ teach: false, same: false, dep: null, hintBeforeErr: false, multi: false, runLen: 99, run: { pi: 0, left: 99 }, list: null, results: [], queue: [], served: 0, task: null, m: E.createMatcher({ windowMs: cfg.window }), t0: 0, hint: 0, hs: 0, had: 0, pt: 0, flat: false, listens: 0, errs: 0, wrong: [], fb: '', fbc: '', done: false, show: null, again: false, finished: false, tm: 0, avoid: null, ...o });
+const newRound = (o) => ({ teach: false, check: false, same: false, dep: null, hintBeforeErr: false, multi: false, runLen: 99, run: { pi: 0, left: 99 }, list: null, results: [], queue: [], served: 0, task: null, m: E.createMatcher({ windowMs: cfg.window }), t0: 0, hint: 0, hs: 0, had: 0, pt: 0, flat: false, listens: 0, errs: 0, wrong: [], fb: '', fbc: '', done: false, show: null, again: false, finished: false, tm: 0, avoid: null, ...o });
 
 // Harmony drills (stage 4): chord steps 1-4 and Build a chord are rounds of this trainer with a fixed task list.
 // R.h = { kind: 'chord' | 'build', id, step }. Steps 1-2 are teaching rounds (keys shown, not scored).
@@ -658,7 +652,7 @@ function stepDone(t) {
   record({ ms, errs: R.errs, hints, listens: R.listens, skipped: false, wrong: R.wrong, span: tm.span, again: R.again });
   const gap = tm.gaps.length ? Math.max(...tm.gaps) : 0; // ms between the keys of a chord
   R.results.push({ key, rep: R.task.rep || key, title: R.h ? hTitle(R.task) : E.itemLabel(key, cfg.blackNames), ms, errs: R.errs, hints, first, skipped: false, again: R.again, gap, dep: R.dep, teach: R.teach });
-  if (R.errs && !R.again && !R.teach) R.queue.push({ at: R.served + 2, key: R.task.rep || key });
+  if (R.errs && !R.again && !R.teach && !R.check) R.queue.push({ at: R.served + 2, key: R.task.rep || key }); // a check asks each item once
   R.done = true; clearTimeout(R.wt); R.flash = 0;
   { const v = R.m.view(); R.played = Object.keys(v).filter((k) => v[k] === 'ok').map(Number); }
   R.fb = R.h ? (R.teach ? 'Right · learning step, with help' : (R.dep || []).length ? 'Right · ' + (R.dep.includes('hint') ? 'after a hint' : R.dep.includes('again') ? 'second try' : 'same task again') + ', not counted' : !first ? 'Right · ' + V.fmt(ms) + ' · not first try' : V.fmt(ms) + (ms < 3000 && R.task.kind === 'chord' ? ' · under 3 s' : ' · first try'))
@@ -677,7 +671,7 @@ function skip() {
   const key = R.task.key, hints = hintsOf(R);
   record({ ms: 0, errs: R.errs, hints, listens: R.listens, skipped: true, wrong: R.wrong, again: R.again });
   R.results.push({ key, rep: R.task.rep || key, title: R.h ? hTitle(R.task) : E.itemLabel(key, cfg.blackNames), ms: 0, errs: Math.max(1, R.errs), hints, first: false, skipped: true, again: R.again, dep: R.dep, teach: R.teach });
-  if (!R.again && !R.teach) R.queue.push({ at: R.served + 2, key: R.task.rep || key });
+  if (!R.again && !R.teach && !R.check) R.queue.push({ at: R.served + 2, key: R.task.rep || key });
   const st = R.task.prog ? R.m.step : R.task.steps[R.task.steps.length - 1];
   R.show = st;
   tones(st.disp);
@@ -690,6 +684,7 @@ function skip() {
 
 function listenTask() {
   const R = S.round, st = R.show || R.m.step;
+  if (R.check && !R.done && !R.show) return; // Listen plays the answer: not in a check
   if (R.task.kind === 'interval') tones(R.task.steps[2].disp, 450); else tones(st.disp);
   if (!R.done && !R.show) { R.listens++; R.fb = 'Listen counts as a hint for this task.'; R.fbc = ''; paintTrain(); }
 }
@@ -757,6 +752,7 @@ function paintTrain() {
   $('pbar').style.width = (n / R.total) * 100 + '%';
   $('pcount').textContent = Math.min(n + (R.again || R.done || R.show ? 0 : 1), R.total) + ' / ' + R.total; // the number of the task on the screen (it used to jump ahead once the task was answered)
   $('hintBtn').textContent = 'Hint' + (R.hs ? ' · ' + R.hs + '/3' : '');
+  $('hintBtn').hidden = !!R.check; $('listenBtn').hidden = !!R.check && !R.done && !R.show;
   $('nextBtn').hidden = !((R.done && !cfg.autoNext) || R.show);
   const own = R.results.filter((r) => !r.again);
   const firsts = own.filter((r) => r.first).length;
@@ -870,7 +866,7 @@ function hPaint(R) {
 // Hint: harmony tasks have two (the rule in words, then the keys lit); the other trainers three.
 function hintTask() {
   const R = S.round;
-  if (!R || R.done || R.show) return;
+  if (!R || R.done || R.show || R.check) return; // a check of a session: first tries, no hints
   if (R.h) { if (R.task.show || R.hs >= 3) return; R.hs = R.hs ? 3 : 1; R.hint = Math.max(R.hint, R.hs); R.fb = ''; R.fbc = ''; clearTimeout(R.wt); paintTrain(); return; }
   if (R.hs < 3) { R.hs++; R.hint = Math.max(R.hint, R.hs); R.fb = ''; R.fbc = ''; paintTrain(); }
 }
@@ -1048,10 +1044,10 @@ function beatEnd() {
 
 /* ---------- read notes: the staff, answered with letter buttons, no piano ---------- */
 const READ_GO = 450, READ_GO_SHOWN = 2600; // ms before the next note: after a right answer, after the answer was shown
-function readStart(list) {
+function readStart(list, opts = {}) {
   const pool = list ? [...list] : E.readPool(cfg.read.clef);
   if (!pool.length) { toast('Nothing to practice.'); return; }
-  S.read = { teach: new Set(pool).size < 3, same: false, dep: null, pool, list: list || null, total: list ? pool.length : cfg.read.len, results: [], queue: [], served: 0, task: null, avoid: null, tm: 0, finished: false, errs: 0, wrong: [], t0: 0, done: false, show: false, again: false, fb: '', fbc: '', marks: {}, intro: '' };
+  S.read = { check: !!opts.check, teach: new Set(pool).size < 3, same: false, dep: null, pool, list: list || null, total: list ? pool.length : cfg.read.len, results: [], queue: [], served: 0, task: null, avoid: null, tm: 0, finished: false, errs: 0, wrong: [], t0: 0, done: false, show: false, again: false, fb: '', fbc: '', marks: {}, intro: '' };
   if (S.screen === 'read') show('read'); else go('read');
 }
 const readCounted = (R) => R.results.filter((r) => !r.again).length;
@@ -1105,7 +1101,7 @@ function readAnswer(letter) {
   const ms = Math.max(0, performance.now() - R.t0), first = !R.errs;
   readRecord({ ms, errs: R.errs, hints: 0, skipped: false, wrong: R.wrong, again: R.again });
   R.results.push({ key: T.key, title: E.itemLabel(T.key, cfg.blackNames), ms, errs: R.errs, hints: 0, first, skipped: false, again: R.again, dep: R.dep });
-  if (R.errs && !R.again) R.queue.push({ at: R.served + 2, key: T.key });
+  if (R.errs && !R.again && !R.check) R.queue.push({ at: R.served + 2, key: T.key });
   R.done = true; R.marks[letter] = 'ok';
   R.fb = 'Correct · ' + V.fmt(ms) + (first ? ' · first try' : ''); R.fbc = 'ok';
   const mine = R;
@@ -1119,7 +1115,7 @@ function readSkip() {
   const T = R.task;
   readRecord({ ms: 0, errs: R.errs, hints: 0, skipped: true, wrong: R.wrong, again: R.again });
   R.results.push({ key: T.key, title: E.itemLabel(T.key, cfg.blackNames), ms: 0, errs: Math.max(1, R.errs), hints: 0, first: false, skipped: true, again: R.again, dep: R.dep });
-  if (!R.again) R.queue.push({ at: R.served + 2, key: T.key });
+  if (!R.again && !R.check) R.queue.push({ at: R.served + 2, key: T.key });
   R.skipped = true; // already stored: a tap on the letter only moves on
   readReveal();
   const mine = R;
@@ -1486,7 +1482,13 @@ function rhyFinish() {
   saveData();
   const list = rpList(), i = list.findIndex((x) => x.id === D.p.id);
   S.rpSum = { p: D.p, sc, r, bpm: D.bpm, drop: D.drop, hasNext: i >= 0 && i < list.length - 1 && list[i + 1].st !== 'lock' };
-  if (sesOwn(D)) { D.sesRun.res = { pass: !!sc.pass }; return sesDrillDone(D.p.name + ': ' + (sc.pass ? 'pass' : 'not yet') + ' · ' + sc.onBeat + ' of ' + sc.total + ' on the beat'); }
+  if (sesOwn(D)) {
+    // near: on the beat enough, failed only by one missed note or one extra key too many; the toast says what failed
+    const near = !sc.pass && sc.total > 0 && sc.onBeat >= E.RHYTHM_PASS.onBeatPass * sc.total - 1e-9 && sc.missed + Math.max(0, sc.extra - E.RHYTHM_PASS.maxExtra) <= 1;
+    const why = sc.pass ? '' : sc.missed ? ' · ' + sc.missed + (sc.missed === 1 ? ' note' : ' notes') + ' missed' : sc.extra > E.RHYTHM_PASS.maxExtra ? ' · ' + sc.extra + ' extra keys' : '';
+    D.sesRun.res = { pass: !!sc.pass, near };
+    return sesDrillDone(D.p.name + ': ' + (sc.pass ? 'pass' : 'not yet') + ' · ' + sc.onBeat + ' of ' + sc.total + ' on the beat' + why);
+  }
   go('rhydone');
 }
 
@@ -1969,12 +1971,12 @@ function runStart(r) {
 }
 function runOpen(r) {
   if (r.type === 'round' && r.h) { hRound(r.h.kind, r.h.id, r.h.step); if (S.round) S.round.sesRun = r; }
-  else if (r.type === 'round') { const pr = S.round, b = S.ses.on && S.ses.blocks[S.ses.block], prev = pr && b && pr.sesRun && b.runs.includes(pr.sesRun) ? pr.avoid : null; startRound('again', [...r.keys], { teach: !!r.teach, avoid: prev }); if (S.round) S.round.sesRun = r; } // the next series never opens with the item that ended the last one
+  else if (r.type === 'round') { const pr = S.round, b = S.ses.on && S.ses.blocks[S.ses.block], prev = pr && b && pr.sesRun && b.runs.includes(pr.sesRun) ? pr.avoid : null; startRound('again', [...r.keys], { teach: !!r.teach, check: !!r.check, avoid: prev }); if (S.round) S.round.sesRun = r; } // the next series never opens with the item that ended the last one
   else if (r.type === 'beat') { beatStart(r.bt, [...r.arg]); if (S.beat) S.beat.sesRun = r; }
   else if (r.type === 'pattern') { const p = r.p || E.BASICS.find((x) => x.id === r.pat); if (p) { rpStart(p, { drop: !!r.drop }); S.rr.sesRun = r; } } // r.p: a random pattern or a bar rhythm of a piece
   else if (r.type === 'shift') { shStart(r.step, true); S.sh.sesRun = r; }
   else if (r.type === 'readp') { rp2Start(r.step, r.keys ? r.keys.map(notePhrase) : r.n ? rp2List(r.step, r.n) : null, true); S.rp2.sesRun = r; }
-  else if (r.type === 'read') { readStart([...r.keys]); if (S.read) S.read.sesRun = r; }
+  else if (r.type === 'read') { readStart([...r.keys], { check: !!r.check }); if (S.read) S.read.sesRun = r; }
   else if (r.type === 'feel') { feelStart(r.step, true); if (S.feel) S.feel.sesRun = r; }
   else { openSong(r.own ? ownArr(r.song) : r.song, null, r.hands, { from: r.from, to: r.to, mode: r.mode, hide: !!r.hide, metro: !!r.metro }); if (S.sp) { S.sp.sesRun = r; r.r0 = S.sp.runs || 0; r.c0 = S.sp.cleans || 0; } }
 }
@@ -2025,7 +2027,9 @@ function sesTick() {
   const busy = S.screen === 'song' ? S.sp && S.sp.live : S.screen === 'train' ? S.round && S.round.task && !S.round.done && !S.round.show && S.round.m.trace.length > 0 : S.screen === 'feel' ? S.feel && S.feel.started && !S.feel.finished
     : S.screen === 'beat' ? S.beat && S.beat.started && !S.beat.done : S.screen === 'rhy' ? S.rr && S.rr.t0 != null && !S.rr.done && !S.rr.paused
       : S.screen === 'shift' ? S.sh && S.sh.started && !S.sh.finished && !S.sh.paused : S.screen === 'readp' ? S.rp2 && !S.rp2.finished && S.rp2.k > 0 && S.rp2.st !== 'done' : false;
-  if (!busy || now > ses.bEnd + 30000) sesBlockDone(false, 'time');
+  // the closing play-through is one run: it may play to its end (up to 3 min over), it is never cut in the middle
+  const grace = b.p.part === 'free' ? 180000 : 30000;
+  if (!busy || now > ses.bEnd + grace) sesBlockDone(false, 'time');
 }
 // New results of the running block: kept for the record and judged (adaptBlock). True when a sheet or a new run took over.
 function sesWatch() {
@@ -2064,7 +2068,9 @@ function judge(b, r, fresh) {
   const a = E.adaptBlock(b.res.slice(b.mark || 0), { kind, can: song ? backWays(r) : ['hint'] });
   const ask = (name) => { b.mark = b.res.length; return sheetOn(name); };
   if (b.afterBack) { b.afterBack = false; if (!ind[0].ok && !b.preAsked && prereqFor(b)) { b.preAsked = true; return ask('prereq'); } }
-  if (tech && kind === 'tasks' && (a.act === 'close' || a.act === 'harder') && !b.closeAsked) return earlyOn(b, 'Too easy · block closes early');
+  // too easy closes early only a block whose skill needs no series today (Practiced before it, or no skill): a skill in
+  // the middle of its series waits for "Series passed", else it stays Introduced and the next session asks it again
+  if (tech && kind === 'tasks' && (a.act === 'close' || a.act === 'harder') && !b.closeAsked && (b.done0 || !b.p.skill)) return earlyOn(b, 'Too easy · block closes early');
   if (tech && song && a.act === 'change' && !b.closeAsked) return earlyOn(b, 'Six rounds of the same · enough for now');
   if (a.act === 'back' || a.act === 'prereq' || a.act === 'easier') {
     if (stepOptions(b).length) { b.how = a.how; S.pick = 0; return ask('stepback'); }
@@ -2097,15 +2103,16 @@ function drillResult(b) {
   const d = drillTally(r);
   if (!d || !d.n) return null;
   r.judged = true;
-  const res = { ok: r.type === 'pattern' ? d.ok > 0 : d.ok >= d.n - 1, id: r.type === 'pattern' ? 'pat:' + r.pat : r.type === 'beat' ? 'beat:' + r.arg.join('>') : r.type + ':' + r.step };
+  const res = { ok: r.type === 'pattern' ? d.ok > 0 : d.ok >= d.n - 1, near: r.type === 'pattern' && !!(r.res && r.res.near), id: r.type === 'pattern' ? 'pat:' + r.pat : r.type === 'beat' ? 'beat:' + r.arg.join('>') : r.type + ':' + r.step };
   b.res.push(res);
   return res;
 }
 // Two failed runs in a row offer the drill slower (where it can be made slower: a Rhythm pattern; By feel, Shifts and
 // Changes lower their own tempo); six runs of the same thing in a row are enough for one block.
 function drillAdapt(b, res) {
-  const a = E.adaptBlock(b.res.slice(b.mark || 0), { kind: 'runs', can: ['slower'] });
-  if (!res.ok && ['back', 'prereq', 'easier'].includes(a.act) && stepOptions(b).length) { b.how = 'slower'; S.pick = 0; b.mark = b.res.length; return sheetOn('stepback'); }
+  const a = E.adaptBlock(b.res.slice(b.mark || 0).map((x) => (x.near ? { ...x, ok: true } : x)), { kind: 'runs', can: ['slower'] });
+  // a near miss (on the beat, one note missed) is no reason to play slower: the block only counts it
+  if (!res.ok && !res.near && ['back', 'prereq', 'easier'].includes(a.act) && stepOptions(b).length) { b.how = 'slower'; S.pick = 0; b.mark = b.res.length; return sheetOn('stepback'); }
   let same = 0;
   for (let i = b.res.length - 1; i >= 0 && b.res[i].id === res.id; i--) same++;
   return same >= E.ADAPT.same ? earlyOn(b, 'Six rounds of the same · enough for now') : false;
@@ -2320,12 +2327,11 @@ function sesGo(i) {
   runStart(b.run);
   paintSesTime();
 }
-// The closing play-through is planned again when its block starts: with the bars the piece block really worked on
+// The closing play-through is planned again when the block before it ends (the sheet names its bars) and when it starts: with the bars the piece block really worked on
 // today (it may have moved on from the step of the plan) and with what is clean from memory by now.
 function freeReplan(i) {
   const ses = S.ses, b = ses.blocks[i];
-  if (!b || b.p.part !== 'free' || b.fresh) return;
-  b.fresh = true;
+  if (!b || b.p.part !== 'free') return;
   const songs = allSongs(), song = songs.find((x) => x.id === b.p.song), pb = ses.blocks.slice(0, i).reverse().find((x) => x.p.part === 'piece' && x.p.song === b.p.song);
   if (!song || !pb) return;
   const ok = pb.steps.filter((x) => x.ok), ref = ok[ok.length - 1] || pb.steps[pb.steps.length - 1] || pb.p;
@@ -2379,6 +2385,7 @@ function sesBlockDone(manual = false, why = '') {
   sesStore(false);
   saveData();
   if (ses.block >= ses.blocks.length - 1 && manual) { sesEnd(true); return; } // Finish pressed
+  freeReplan(ses.block + 1); // the sheet names the bars the play-through will really open
   S.sheet = 'lesnext';
   paintSheet();
 }
@@ -3854,7 +3861,7 @@ window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); inst
 window.addEventListener('appinstalled', () => { installEv = null; toast('Installed'); if (S.screen === 'settings') show('settings'); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && swReg) swReg.update().catch(() => {}); });
 
-window.__piano = { harmony: { hRound, hStep, beatStart, beatEnd, hAct }, sesTick, sesRunDone, sesEnd, syncSk, todayPlan, feelStart, feelNext, rpStart, rpList, rhyKey, shStart, shNext, rp2Start, ckStart, ckFinish, drillAct, state: () => S, note, held, prog: () => prog, data: () => data, cfg: () => cfg, E, startRound, nextTask, show, go, openSong, readStart, readNext, readAnswer, paintRead, sesStart, sesGo, sesBlockDone, skip, listenTask, paintTrain, paintSong, fitKb, setRange, rhythmStart, allSongs, kb: () => kb, cal: () => cal, songMode }; // handles for the e2e checks
+window.__piano = { harmony: { hRound, hStep, beatStart, beatEnd, hAct }, sesTick, sesRunDone, sesEnd, syncSk, todayPlan, feelStart, feelNext, rpStart, rpList, rhyKey, shStart, shNext, rp2Start, ckStart, ckFinish, drillAct, state: () => S, note, held, prog: () => prog, data: () => data, cfg: () => cfg, E, startRound, nextTask, show, go, openSong, readStart, readNext, readAnswer, paintRead, sesStart, sesGo, sesBlockDone, sesExtend, hintTask, skip, listenTask, paintTrain, paintSong, fitKb, setRange, rhythmStart, allSongs, kb: () => kb, cal: () => cal, songMode }; // handles for the e2e checks
 show(location.hash.replace('#/', '') || 'home');
 midi.autoConnect();
 initSW().then(() => checkUpdate(false));

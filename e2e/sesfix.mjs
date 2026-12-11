@@ -1,0 +1,197 @@
+// Regression checks for the Today session fixes of 0.22.5 (thread "Finish Today session fixes"): every fix of the
+// session check (review INDEX lines of "Check Today sessions for dumb tasks" and "no owner") gets one check here.
+// Fake Web MIDI piano, synthetic data only.
+// Run: python3 -m http.server 8123 & node e2e/sesfix.mjs   (ONLY=a,b runs some sections; SHOTS=dir screenshots)
+import { createRequire } from 'module';
+const require = createRequire(import.meta.url);
+const { chromium } = require('playwright');
+const URL = process.env.URL || 'http://localhost:8123/';
+const shots = process.env.SHOTS || '';
+const ONLY = (process.env.ONLY || '').split(',').filter(Boolean);
+const W = +(process.env.W || 832), H = +(process.env.H || 655);
+let fails = 0;
+const ok = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) fails++; };
+const fakeMidi = () => {
+  const input = { id: 'in1', name: 'Roland FP-10', type: 'input', state: 'connected', onmidimessage: null };
+  const access = { inputs: new Map([['in1', input]]), outputs: new Map(), onstatechange: null };
+  navigator.requestMIDIAccess = async () => access;
+  window.__fake = {
+    input, access,
+    on: (m, v = 80) => input.onmidimessage && input.onmidimessage({ data: [0x90, m, v], timeStamp: performance.now() }),
+    off: (m) => input.onmidimessage && input.onmidimessage({ data: [0x80, m, 0], timeStamp: performance.now() }),
+    at: (t, ms, hold) => { setTimeout(() => ms.forEach((m) => window.__fake.on(m)), Math.max(0, t - performance.now())); setTimeout(() => ms.forEach((m) => window.__fake.off(m)), Math.max(0, t - performance.now()) + hold); },
+  };
+};
+const browser = await chromium.launch();
+const errors = [];
+const run = (name) => !ONLY.length || ONLY.includes(name);
+// a fresh page per section: own storage (fixture), fake piano connected
+async function open(fixture, w = W, h = H) {
+  const ctx = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: true });
+  await ctx.addInitScript(fakeMidi);
+  await ctx.addInitScript((fx) => { if (fx && !localStorage.getItem('piano.data.v1')) for (const k of Object.keys(fx)) localStorage.setItem(k, typeof fx[k] === 'string' ? fx[k] : JSON.stringify(fx[k])); }, fixture || null);
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  await page.goto(URL);
+  await page.waitForTimeout(400);
+  await page.evaluate(() => window.__piano.go('home'));
+  await page.click('.top .chip');
+  await page.click('[data-act=midi-connect]');
+  await page.waitForTimeout(200);
+  return { ctx, page };
+}
+const empty = { 'piano.data.v1': { v: 2, items: {}, rounds: [], log: [], sessions: [], lessons: [] } };
+const H_ = (page) => ({
+  sleep: (ms) => page.waitForTimeout(ms),
+  screen: () => page.evaluate(() => window.__piano.state().screen),
+  ses: () => page.evaluate(() => { const S = window.__piano.state(), s = S.ses, b = s.blocks[s.block]; return { on: s.on, block: s.block, wait: s.wait, over: s.over, n: b && b.n, ok: b && b.ok, u: b && b.u, ms: b && b.ms, ri: b && b.ri, type: b && b.run && b.run.type, sheet: S.sheet, early: b && b.earlyCap, closed: b && b.closed }; }),
+  waitFor: async (fn, ms = 4000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await fn()) return true; await page.waitForTimeout(40); } return false; },
+  tap: async (ms, hold = 80) => { for (const m of ms) await page.evaluate((m) => __fake.on(m), m); await page.waitForTimeout(hold); for (const m of ms) await page.evaluate((m) => __fake.off(m), m); await page.waitForTimeout(40); },
+  // a session made of the given generator parts (as sesdrills does)
+  start: (parts) => page.evaluate((parts) => {
+    const P = window.__piano, S = P.state(), E = P.E, data = P.data(), songs = P.allSongs();
+    P.sesStart();
+    const rows = E.planRows({ parts }, { songs, data });
+    S.ses.gen = { ...S.ses.gen, parts };
+    S.ses.blocks = parts.map((p, i) => ({ ...rows[i], p, runs: E.partRuns(p, { data, songs }), ri: -1, run: null, ms: 0, n: 0, ok: 0, res: [], adj: '', bonus: 0, closed: '', steps: [] }));
+    S.ses.replanned = true;
+    P.sesGo(0);
+  }, parts),
+});
+const shot = async (page, n) => { if (shots) await page.screenshot({ path: `${shots}/${n}-${W}.png` }); };
+
+// ---- A. Reading skills are played on the piano one note at a time and become Practiced (review P0 197)
+const READS = [['rd.landmarks', { kind: 'readplay', notes: [60, 67, 53] }, /^staff:(60|67|53)$/, 6], ['rd.steps', { kind: 'readplay', stage: 'treble' }, /^staff:(6\d|7\d)$/, 10], ['rd.bass', { kind: 'readplay', stage: 'bass' }, /^staff:(4\d|5\d)$/, 10]];
+for (const [skill, drill, keyRe, need] of READS) if (run('read')) {
+  const { ctx, page } = await open(empty);
+  const h = H_(page);
+  console.log('-- ' + skill);
+  await h.start([{ part: 'tech', min: 8, track: 'rd', skill, title: skill, drill, src: 'new', why: 'Next skill' }]);
+  await h.sleep(300);
+  const r0 = await page.evaluate(() => { const R = window.__piano.state().rp2; return R && { step: R.step, n: R.ph && R.ph.notes.length, list: R.list && R.list.map((p) => p.id) }; });
+  ok((await h.screen()) === 'readp' && r0 && r0.n === 1, skill + ' block opens Read on the piano, one note at a time ' + JSON.stringify(r0));
+  ok(r0 && r0.list.every((id) => keyRe.test(id)) && new Set(r0.list).size >= 3, 'its notes are the skill\'s notes ' + r0.list.join(' '));
+  await shot(page, 'a1-' + skill);
+  let sheet = null;
+  for (let k = 0; k < 60 && !sheet; k++) {
+    const st = await page.evaluate(() => { const R = window.__piano.state().rp2; return R && { m: R.ph && R.ph.notes[R.k] && R.ph.notes[R.k].m, st: R.st, fin: R.finished }; });
+    if (st && st.st !== 'done' && st.m != null) { await h.sleep(600); await h.tap([st.m]); }
+    await h.sleep(1300);
+    sheet = (await h.ses()).sheet;
+  }
+  const s = await h.ses();
+  ok(sheet === 'early' && /Series passed/.test(s.early || ''), 'played right: the early sheet says Series passed · Practiced (' + sheet + ', ' + s.early + ')');
+  const sk = await page.evaluate((id) => (window.__piano.data().skills || {})[id], skill);
+  ok(sk && 'PR'.includes(sk.s), skill + ' is Practiced on the map ' + JSON.stringify(sk));
+  const lg = await page.evaluate(() => window.__piano.data().log.filter((e) => e.mode === 'readplay').map((e) => e.key));
+  ok(lg.length === need && lg.every((k) => keyRe.test(k)), 'log: ' + lg.length + ' readplay answers with staff keys');
+  await shot(page, 'a2-' + skill + '-passed');
+  await page.click('[data-act=ses-early]');
+  await h.sleep(300);
+  const rec = await page.evaluate(() => (window.__piano.data().lessons || []).filter((x) => x.course === 2).pop());
+  const r1 = rec && rec.blocks && rec.blocks[0];
+  ok(r1 && r1.n === need && r1.ok === need && rec.done, 'session record: the block counted ' + need + ' of ' + need + ' first try ' + JSON.stringify(r1));
+  await ctx.close();
+}
+
+// ---- B. A check is a check: no Hint, no Listen, a missed item does not come back (review 244)
+if (run('check')) {
+  const { ctx, page } = await open(empty);
+  const h = H_(page);
+  await h.start([{ part: 'cold', min: 2, items: [{ skill: 'kb.landmarks', title: 'C and F', drill: { kind: 'notes', pcs: [0, 5] }, n: 2 }, { skill: 'kb.white', title: 'White keys', drill: { kind: 'notes', pcs: [0, 2, 4, 5, 7, 9, 11] }, n: 3 }] }, { part: 'tech', min: 4, track: 'kb', skill: 'kb.landmarks', title: 'C and F', drill: { kind: 'notes', pcs: [0, 5] }, src: 'open', why: '' }]);
+  await h.sleep(300);
+  const R = () => page.evaluate(() => { const R = window.__piano.state().round; return R && { key: R.task && R.task.key, ids: R.task && R.m.step.ids, done: R.done, fin: R.finished, total: R.total, check: R.check, n: R.results.length, again: R.results.filter((x) => x.again).length, q: R.queue.length }; });
+  let r = await R();
+  ok((await h.screen()) === 'train' && r.check && r.total === 5, 'the check round: 5 tasks, check flag on ' + JSON.stringify(r));
+  const vis = () => page.evaluate(() => ({ hint: !document.getElementById('hintBtn').hidden, listen: !document.getElementById('listenBtn').hidden }));
+  const v = await vis();
+  ok(!v.hint && !v.listen, 'no Hint and no Listen button in the check ' + JSON.stringify(v));
+  await page.evaluate(() => window.__piano.hintTask());
+  ok((await page.evaluate(() => window.__piano.state().round.hint)) === 0, 'hintTask does nothing in a check');
+  await shot(page, 'b1-check');
+  // first task: a wrong key, then the right one; the rest right
+  for (let k = 0; k < 12; k++) {
+    r = await R();
+    if (!r || r.fin || (await h.screen()) !== 'train') break;
+    if (r.done) { await h.sleep(200); continue; }
+    if (k === 0) await h.tap([60 + ((r.ids[0] + 1) % 12)]);
+    await h.tap([60 + r.ids[0]]);
+    await h.sleep(1200);
+  }
+  const s = await h.ses();
+  const res = await page.evaluate(() => window.__piano.state().ses.blocks[0]);
+  ok(res.n === 5 && res.ok === 4, 'the check counted 5 tries, 4 first try: ' + res.ok + ' of ' + res.n);
+  const lg = await page.evaluate(() => window.__piano.data().log.filter((e) => e.kind !== 'drill').length);
+  ok(lg === 5, 'five answers logged, the missed one did not come back: ' + lg);
+  ok(s.block === 1 || s.sheet === 'lesnext', 'after the check the session goes on ' + JSON.stringify(s));
+  // outside a check (the technique block) the Hint button is back
+  if (s.sheet === 'lesnext') { await page.click('[data-act=ses-cont]'); await h.sleep(300); }
+  ok((await vis()).hint, 'Hint button back in the technique block');
+  await ctx.close();
+}
+
+// ---- C. A Rhythm run failed only by one missed note is no reason to play slower; the toast says why (hand-off 3/4 a)
+if (run('near')) {
+  const { ctx, page } = await open(empty);
+  const h = H_(page);
+  await h.start([{ part: 'tech', min: 8, track: 'rh', skill: 'rh.quarters', title: 'Quarter and half notes', drill: { kind: 'patterns', tags: ['quarters'] }, src: 'new', why: '' }]);
+  await h.sleep(400);
+  const toasts = [];
+  for (let runN = 0; runN < 2; runN++) {
+    const rr = await page.evaluate(() => { const D = window.__piano.state().rr; return { id: D.p.id, c: D.clickT0, beat: D.beat, n: D.p.notes ? D.p.notes.length : 0 }; });
+    if (runN === 0) ok((await h.screen()) === 'rhy' && rr.id === 'quarters', 'block runs the quarters pattern ' + JSON.stringify(rr));
+    const base = rr.c + 4 * rr.beat + 30;
+    const press = async (at) => {
+      await page.evaluate(async ([at]) => { while (performance.now() < at) await new Promise((r) => setTimeout(r, 2)); window.__piano.rhyKey(-1, true, performance.now()); }, [at]);
+      await page.evaluate(async ([at]) => { while (performance.now() < at) await new Promise((r) => setTimeout(r, 2)); window.__piano.rhyKey(-1, false, performance.now()); }, [at + rr.beat * 0.8]);
+    };
+    await press(base);
+    const notes = await page.evaluate(() => { const D = window.__piano.state().rr; return D.J.states.map((s) => s.n.t); });
+    for (let k = 1; k < notes.length; k++) {
+      if (k === 5) continue; // one note missed
+      await press(base + (notes[k] - notes[0]) * rr.beat);
+    }
+    await h.waitFor(async () => (await page.evaluate(() => window.__piano.state().ses.blocks[0].res.length)) > runN, 6000);
+    toasts.push(await page.evaluate(() => (document.querySelector('.toast') || {}).textContent || ''));
+    await h.sleep(300);
+  }
+  const b = await page.evaluate(() => { const b = window.__piano.state().ses.blocks[0]; return { res: b.res, sheet: window.__piano.state().sheet }; });
+  ok(b.res.length === 2 && b.res.every((x) => !x.ok && x.near), 'two runs failed by one missed note, both near ' + JSON.stringify(b.res));
+  ok(b.sheet !== 'stepback', 'no "Slower" sheet after two near misses (sheet: ' + b.sheet + ')');
+  ok(toasts.some((t) => /1 note missed/.test(t)), 'the toast says why: ' + toasts.join(' | '));
+  ok((await h.screen()) === 'rhy', 'the block goes on with the next run');
+  await ctx.close();
+}
+
+// ---- D. The sheet before the play-through names the bars it will open (hand-off 3/4 c); E. the play-through run is
+// never cut in the middle by the block clock (hand-off 3/4 b)
+if (run('free')) {
+  const { ctx, page } = await open(empty);
+  const h = H_(page);
+  await h.start([{ part: 'piece', min: 6, track: 're', song: 'ode', mode: 'n', from: 0, to: 4, hands: 'R', why: '' }, { part: 'free', min: 2, track: 're', song: 'ode', mode: 'n', from: 0, to: 4, hands: 'R', hide: true, why: '' }]);
+  await h.sleep(400);
+  ok((await h.screen()) === 'song', 'the piece block opens the song');
+  // the piece block moved on today: bars 1-4 and 5-8 clean (as pieceMove records them)
+  await page.evaluate(() => { const b = window.__piano.state().ses.blocks[0]; b.steps.push({ mode: 'n', from: 0, to: 4, hands: 'R', ok: true }, { mode: 'n', from: 4, to: 8, hands: 'R', ok: true }); });
+  await page.evaluate(() => window.__piano.sesBlockDone(true));
+  await h.sleep(300);
+  const nx = await page.evaluate(() => { const b = window.__piano.state().ses.blocks[1]; return { from: b.p.from, to: b.p.to, title: b.title, sheet: window.__piano.state().sheet, txt: (document.querySelector('.sheet') || document.body).textContent }; });
+  ok(nx.sheet === 'lesnext' && nx.from === 0 && nx.to === 8, 'the sheet already plans the play-through on bars 1-8 ' + JSON.stringify({ from: nx.from, to: nx.to, title: nx.title }));
+  ok(/1–8/.test(nx.txt), 'the sheet text names bars 1–8');
+  await page.click('[data-act=ses-cont]');
+  await h.sleep(400);
+  const run1 = await page.evaluate(() => { const S = window.__piano.state(); return { block: S.ses.block, from: S.sp && S.sp.from, to: S.sp && S.sp.to }; });
+  ok(run1.block === 1 && run1.from === 0 && run1.to === 8, 'the play-through opens bars 1-8 ' + JSON.stringify(run1));
+  // the clock ran out 60 s ago while a run is under way: it goes on (the old 30 s limit cut it)
+  const t1 = await page.evaluate(() => { const S = window.__piano.state(); S.sp.live = true; S.ses.bEnd = performance.now() - 60000; window.__piano.sesTick(); return { wait: S.ses.wait, over: S.ses.over }; });
+  ok(!t1.wait && t1.over, 'a run under way 60 s past the block clock is not cut ' + JSON.stringify(t1));
+  const t2 = await page.evaluate(() => { const S = window.__piano.state(); S.ses.bEnd = performance.now() - 200000; window.__piano.sesTick(); return { wait: S.ses.wait }; });
+  ok(t2.wait, 'over 3 min past the clock the block ends');
+  await ctx.close();
+}
+
+ok(!errors.length, 'no page errors ' + errors.slice(0, 3).join(' | '));
+await browser.close();
+console.log(fails ? fails + ' FAILED' : 'ALL PASS');
+process.exit(fails ? 1 : 0);
