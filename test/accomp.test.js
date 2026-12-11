@@ -144,6 +144,16 @@ test('chord feedback: a wrong melody key is never reported as a wrong chord (0.2
   assert.equal(fb([36, 40]).text, 'C sits at C3 E3 G3 here: C2 E2 are in another octave.');
 });
 
+test('waltz: no left-hand key strikes a semitone against the melody, and every beat keeps a key (Viktor 2026-12-11)', () => {
+  for (const base of [SHCHEDRYK, ODE, JINGLE, SAINTS]) {
+    if (!A.patternsOf(base).includes('waltz')) continue;
+    const w = A.withPattern(base, 'waltz'), R = w.notes.filter((n) => n.h === 'R'), L = w.notes.filter((n) => n.h === 'L');
+    for (const l of L) for (const r of R) if (r.t < l.t + l.d - 1e-6 && l.t < r.t + r.d - 1e-6) assert.ok(![1, 11].includes((((r.m - l.m) % 12) + 12) % 12), `${base.id}: ${l.m} under ${r.m} at beat ${l.t}`);
+    const last = Math.max(...L.map((n) => n.t + n.d));
+    for (let t = 0; t < last - 1e-6; t++) assert.ok(L.some((n) => Math.abs(n.t - t) < 1e-6), `${base.id}: beat ${t} has a left-hand key`);
+  }
+});
+
 test('spelling: chord tones are named from the chord; Shchedryk shows F♯ in its D chord, not G♭', () => {
   const names = (c, root) => A.chordLetters(A.chordOf(c, root)).join(' ');
   assert.equal(names('D'), 'D F♯ A');
@@ -163,9 +173,9 @@ test('spelling: chord tones are named from the chord; Shchedryk shows F♯ in it
   assert.equal(A.songLabel(w, 51), 'E♭3');
   // every left-hand key of the D bars
   const bs = bars(w), d = w.notes.filter((n) => n.h === 'L' && n.t >= bs[7].t && n.t < bs[8].t).map((n) => A.songLabel(w, n.m));
-  assert.deepEqual(d, ['D3', 'F♯3', 'A3', 'F♯3', 'A3']);
-  // the chord text of a wrong chord in that bar
-  const st = sliceNotes(w, 7, 8, 'B').filter((n) => Math.abs(n.t - (bs[7].t + 1)) < 1e-6), seg = A.segAt(A.harmSegs(w), bs[7].t + 1);
+  assert.deepEqual(d, ['D3', 'F♯3', 'A3']); // 0.23.1: A3 under B♭4 and F♯3 under G4 are left out (no semitone clash)
+  // the chord text of a wrong chord in a D bar where beat 2 has both keys (bar 16)
+  const st = sliceNotes(w, 15, 16, 'B').filter((n) => n.h === 'L' && Math.abs(n.t - (bs[15].t + 1)) < 1e-6), seg = A.segAt(A.harmSegs(w), bs[15].t + 1);
   assert.equal(A.chordFeedback(st, [53, 57], seg, w.flats, A.spellOf(w)).text, 'Not D: you played F3 A3. D = D F♯ A.');
   assert.equal(A.chordFeedback(st, [54], seg, w.flats, A.spellOf(w)).text, 'D: you hold F♯3. Missing: A3.');
   // pieces in C have nothing to respell
