@@ -307,7 +307,41 @@ if (run('stepback')) {
   for (let k = 0; k < 8; k++) { t = await T(); if (!t || !t.teach) break; if (!t.done) { await h.tap([t.m]); } await h.sleep(1200); }
   t = await T();
   ok(t && !t.teach && !t.keys && t.hs === 0, 'after the teaching run the series is back, keys not lit ' + JSON.stringify(t));
-  // one miss right after the step back: the prerequisite is offered only when there is one
+  // after his first yes the next two misses step back by themselves: no sheet, a one-line notice (0.23.3)
+  await miss(); await miss();
+  s = await h.ses();
+  const note = await page.evaluate(() => { const el = document.getElementById('toast'); return el && !el.hidden ? el.textContent : ''; });
+  t = await T();
+  ok(s.sheet !== 'stepback', 'second time two misses: no sheet (' + s.sheet + ')');
+  ok(/Two misses in a row · Learn it again with help/.test(note), 'the notice says what happens: ' + note);
+  ok(t && t.teach && t.keys, 'the teaching run started by itself, keys lit ' + JSON.stringify(t));
+  const strip = await page.evaluate(() => window.__piano.state().ses.blocks[0].adj);
+  ok(strip === 'With help again', 'the strip names the step back: ' + strip);
+  await shot(page, 'i3-autoback');
+  await ctx.close();
+}
+
+// ---- I2. "Keep as is" is no yes: the next two misses bring the sheet again (0.23.3)
+if (run('keep')) {
+  const { ctx, page } = await open(empty);
+  const h = H_(page);
+  await h.start([{ part: 'tech', min: 8, track: 'kb', skill: 'kb.white', title: 'White keys', drill: { kind: 'notes', pcs: [0, 2, 4, 5, 7, 9, 11] }, src: 'open', why: '' }]);
+  await h.sleep(300);
+  const T = () => page.evaluate(() => { const R = window.__piano.state().round; return R && R.task && { m: 60 + R.m.step.ids[0], done: R.done, teach: R.teach }; });
+  const miss = async () => { const t = await T(); await h.tap([t.m + 1]); await h.tap([t.m + 1]); await h.tap([t.m]); await h.sleep(1200); };
+  await miss(); await miss();
+  ok((await h.ses()).sheet === 'stepback', 'two misses: the sheet');
+  await page.click('[data-act=ses-keep]');
+  await h.sleep(1300);
+  // the repeat of the missed note ("Again") is no independent try: it is answered right, the new ones missed
+  let s = null;
+  for (let k = 0; k < 8; k++) {
+    const again = await page.evaluate(() => !!window.__piano.state().round.again);
+    if (again) { const t = await T(); await h.tap([t.m]); await h.sleep(1200); } else await miss(); // the repeat right, the new ones missed
+    s = await h.ses(); if (s.sheet) break;
+  }
+  const dbg = await page.evaluate(() => { const b = window.__piano.state().ses.blocks[0]; return { mark: b.mark, res: b.res.map((x) => (x.ok ? 1 : 0) + (x.dep && x.dep.length ? x.dep.join('') : '')).join(' '), auto: b.autoBack || null }; });
+  ok(s.sheet === 'stepback', 'after Keep as is, two more misses ask again (' + s.sheet + ') ' + JSON.stringify(dbg));
   await ctx.close();
 }
 

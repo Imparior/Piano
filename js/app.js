@@ -2150,7 +2150,7 @@ function judge(b, r, fresh) {
   if (tech && kind === 'tasks' && (a.act === 'close' || a.act === 'harder') && !b.closeAsked && (b.done0 || !b.p.skill)) return earlyOn(b, 'Too easy · block closes early');
   if (tech && song && a.act === 'change' && !b.closeAsked) return earlyOn(b, 'Six rounds of the same · enough for now');
   if (a.act === 'back' || a.act === 'prereq' || a.act === 'easier') {
-    if (stepOptions(b).length) { b.how = a.how; S.pick = 0; return ask('stepback'); }
+    if (stepOptions(b).length) { b.how = a.how; b.mark = b.res.length; return stepBackOn(b); }
     if (!b.preAsked && prereqFor(b)) { b.preAsked = true; return ask('prereq'); }
     b.mark = b.res.length; // nothing easier to offer: count again from here
   }
@@ -2189,10 +2189,23 @@ function drillResult(b) {
 function drillAdapt(b, res) {
   const a = E.adaptBlock(b.res.slice(b.mark || 0).map((x) => (x.near ? { ...x, ok: true } : x)), { kind: 'runs', can: ['slower'] });
   // a near miss (on the beat, one note missed) is no reason to play slower: the block only counts it
-  if (!res.ok && !res.near && ['back', 'prereq', 'easier'].includes(a.act) && stepOptions(b).length) { b.how = 'slower'; S.pick = 0; b.mark = b.res.length; return sheetOn('stepback'); }
+  if (!res.ok && !res.near && ['back', 'prereq', 'easier'].includes(a.act) && stepOptions(b).length) { b.how = 'slower'; b.mark = b.res.length; return stepBackOn(b); }
   let same = 0;
   for (let i = b.res.length - 1; i >= 0 && b.res[i].id === res.id; i--) same++;
   return same >= E.ADAPT.same ? earlyOn(b, 'Six rounds of the same · enough for now') : false;
+}
+// Two misses in a row: the step-back sheet. Once he took a step back in this block (his first yes), the next ones come
+// by themselves with a one-line notice: the way he picked when it is offered again, else the suggested one.
+function stepBackOn(b) {
+  if (!b.autoBack) { S.pick = 0; return sheetOn('stepback'); }
+  const opts = stepOptions(b), o = opts.find((x) => x.id === b.autoBack) || opts[0];
+  if (S.round) clearTimeout(S.round.tm);
+  if (S.read) clearTimeout(S.read.tm);
+  if (S.rp2) clearTimeout(S.rp2.tm);
+  b.autoN = (b.autoN || 0) + 1;
+  stepBack(o.id);
+  toast('Two misses in a row · ' + o.title);
+  return true;
 }
 function sheetOn(name) {
   const ses = S.ses;
@@ -2294,6 +2307,7 @@ function stepOptions(b) {
 }
 function stepBack(id) {
   const ses = S.ses, b = ses.blocks[ses.block], r = b.run;
+  b.autoBack = id; // his yes: the next step back in this block comes without the sheet (stepBackOn)
   S.sheet = null; paintSheet();
   let nr = null;
   if (r.h) {
