@@ -87,6 +87,8 @@ ok(/Notes.*Rhythm 0\/3/.test(await page.textContent('#path')), 'ladder: Notes do
 const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('piano.songs.v1')));
 const m = stored.songs.shchedryk.ranges['0-4'].modes.R;
 ok(m.runs === 4 && m.clean === 3 && m.best === 3 && m.n.best === 3 && m.missed['70'] === 1, 'progress saved: 4 runs, 3 clean, missed B♭4 once');
+const b0 = stored.songs.shchedryk.bars;
+ok(stored.v === 2 && b0[0].R.n.runs === 4 && b0[0].R.n.clean === 3 && b0[0].R.n.rec === '0111' && b0[1].R.n.rec === '1111' && !b0[4], 'per-bar summaries: bar 1 had the mistake (0111), bar 2 clean (1111): ' + JSON.stringify(b0[0]));
 ok(stored.log.every((r) => r.mode === 'notes' && r.metro === false && r.hide === false && r.loop === false), 'run log has mode, metronome, hints and loop flags');
 const lg = stored.log;
 ok(lg.length === 4 && lg[0].keys.length === 18 && lg[0].keys.every((k) => k[2] === 80), 'run log: every key with velocity 80 (first run 16 right + 2 wrong)');
@@ -275,6 +277,63 @@ ok(!(await page.textContent('#sumBtns')).includes('Tempo'), 'no faster tempo is 
 await shot('12-rhythm-solid');
 const ses = await page.evaluate(() => window.__piano.data().sessions);
 ok(ses.length >= 1 && ses[0].keys > 20 && ses[0].runs >= 5 && ses[0].in === 'Roland FP-10' && ses[0].dev.w === W && ses[0].lag.n > 20, 'session log: keys, runs, device, MIDI input and delay: ' + JSON.stringify(ses[0]));
+
+// Lesson block (1b): its settings live in the song screen only; only runs of the block's bars, hands and mode count;
+// a run broken off after a mistake is a failed attempt
+const cfgBefore = await page.evaluate(() => JSON.stringify(window.__piano.cfg().song));
+await page.evaluate(() => {
+  const S = window.__piano.state();
+  S.ses = { on: true, wait: false, over: false, block: 0, n: 3, plan: { extra: false }, res: [], bEnd: performance.now() + 600000,
+    blocks: [{ id: 'song', title: 'Song', text: 'Shchedryk · bars 5–8 · right hand', min: 10, run: { type: 'song', song: 'shchedryk', from: 4, to: 8, hands: 'R', mode: 'notes', hide: false, metro: false } }] };
+  window.__piano.openSong('shchedryk', null, 'R', { from: 4, to: 8, mode: 'notes', hide: false, metro: false });
+});
+await sleep(300);
+const blk = () => page.evaluate(() => { const P = window.__piano.state().sp; return { runs: P.runs, cleans: P.cleans || 0, rn: P.rn, off: !!P.off, hands: P.hands }; });
+ok((await page.textContent('#modeSeg [aria-pressed=true]')) === 'Notes' && (await blk()).off === false, 'block opens the song in its mode; runs count');
+await playRun(); await sleep(1400);
+let bk = await blk();
+ok(bk.runs === 1 && bk.cleans === 1, 'block run counted: ' + JSON.stringify(bk));
+await page.click('[data-act=song-hands][data-v=L]');
+await sleep(200);
+ok((await blk()).off === true, 'other hand than the block: off');
+await playRun(); await sleep(1400);
+bk = await blk();
+let lastRun = await page.evaluate(() => window.__piano.prog().log.slice(-1)[0]);
+ok(bk.runs === 1 && bk.rn === 1 && lastRun.off === 1 && lastRun.hands === 'L', 'left-hand run is logged with off: 1 and not counted: ' + JSON.stringify(bk));
+await page.click('[data-act=song-hands][data-v=R]');
+await sleep(200);
+bk = await blk();
+ok(bk.runs === 1 && bk.cleans === 1 && !bk.off, 'back to the block hand: its count is kept');
+ok((await page.evaluate(() => JSON.stringify(window.__piano.cfg().song))) === cfgBefore, 'the block changed none of the player\'s own song settings (hands, mode, hints, metronome)');
+await press([40]);
+await page.click('[data-act=song-restart]');
+await sleep(200);
+bk = await blk();
+const mR = await page.evaluate(() => window.__piano.prog().songs.shchedryk.ranges['4-8'].modes.R);
+lastRun = await page.evaluate(() => window.__piano.prog().log.slice(-1)[0]);
+ok(lastRun.ab === 1 && lastRun.errs === 1 && mR.streak === 0 && mR.n.streak === 0 && mR.ab === 1 && bk.runs === 2 && bk.cleans === 1, 'restart after a wrong key = failed attempt: streak 0, ab 1, block 1 clean of 2: ' + JSON.stringify({ streak: mR.streak, ab: mR.ab, bk }));
+await page.evaluate(() => { window.__piano.state().ses.on = false; window.__piano.show('songs'); });
+await sleep(200);
+await page.click('[data-act=song-open][data-ph="0"]');
+await sleep(200);
+ok((await page.textContent('#modeSeg [aria-pressed=true]')) === (JSON.parse(cfgBefore).mode === 'rhythm' ? 'Rhythm' : 'Notes') && (await blk()).hands === JSON.parse(cfgBefore).hands, 'after the lesson the song opens with the player\'s own settings');
+
+// Schema 1 store from an older version: migrated on load, the raw string kept once as a backup
+{
+  const c2 = await browser.newContext({ viewport: { width: W, height: H }, colorScheme: 'dark' });
+  const keys = [[0, 70, 60, 100, 0, 1], [300, 40, 60, 100, 3, 0], [400, 67, 60, 100, 3, 1]];
+  const v1 = JSON.stringify({ v: 1, songs: { shchedryk: { last: 5, ranges: { '0-2': { last: 5, modes: { R: { runs: 1, clean: 0, streak: 0, best: 0, errs: 1, avgMs: 1, bestTempo: 0, last: 5, missed: {} } } } } } }, log: [{ t: 5, song: 'shchedryk', range: '0-2', hands: 'R', mode: 'notes', tempo: 60, bpm: 72, ms: 1, keys, errs: 1, rhythm: [] }] });
+  await c2.addInitScript((v) => { if (!sessionStorage.getItem('seeded')) { localStorage.setItem('piano.songs.v1', v); sessionStorage.setItem('seeded', '1'); } }, v1);
+  const p2 = await c2.newPage();
+  const e2 = [];
+  p2.on('pageerror', (e) => e2.push(e.message));
+  await p2.goto(URL + '#/songs');
+  await p2.waitForTimeout(400);
+  const st = await p2.evaluate(() => ({ cur: JSON.parse(localStorage.getItem('piano.songs.v1')), bak: localStorage.getItem('piano.songs.v1.bak1') }));
+  const bb = st.cur.songs.shchedryk.bars;
+  ok(st.cur.v === 2 && st.bak === v1 && st.cur.songs.shchedryk.ranges['0-2'].modes.R.lg === 1 && bb[0].R.n.rec === '1' && bb[1].R.n.rec === '0' && st.cur.log.length === 1 && !e2.length, 'v1 progress migrated on load: backup kept, bars from the log (bar 2 had the mistake), log kept' + (e2.length ? ' ' + e2.join(' | ') : ''));
+  await c2.close();
+}
 
 ok(!errors.length, 'no page errors' + (errors.length ? ': ' + errors.join(' | ') : ''));
 await browser.close();
