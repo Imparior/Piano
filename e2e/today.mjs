@@ -140,12 +140,13 @@ await page.click('[data-act=ses-cont]');
 await sleep(500);
 s = await ses();
 ok(s.block === 1 && s.parts[1] === 'tech', 'block 2: technique');
-// too easy: five right and fast answers close the block early
+// right and fast answers close the block early: a skill not Practiced yet when its series passed ("Series passed ·
+// Practiced", 0.23.2: "Too easy" after five answers left it Introduced), a Practiced one when too easy
 if (s.run === 'round') {
-  for (let i = 0; i < 6 && (await ses()).sheet !== 'early'; i++) { t = await st(); if (t.screen !== 'train') break; await answer(); await waitFor(async () => { const x = await st(); return (await ses()).sheet === 'early' || (x.n > t.n && !x.done && !x.show); }, 3000); }
-  ok(await waitFor(async () => (await ses()).sheet === 'early', 3000), 'too easy: the block closes early');
+  for (let i = 0; i < 12 && (await ses()).sheet !== 'early'; i++) { t = await st(); if (t.screen !== 'train') break; await answer(); await waitFor(async () => { const x = await st(); return (await ses()).sheet === 'early' || (x.n > t.n && !x.done && !x.show); }, 3000); }
+  ok(await waitFor(async () => (await ses()).sheet === 'early', 3000), 'series passed or too easy: the block closes early');
   sheet = await text('#sheet');
-  ok(/Too easy/i.test(sheet) && /min left go to the next block/.test(sheet) && /Stay 2 more min/.test(sheet), 'early sheet: ' + sheet.replace(/\s+/g, ' ').slice(0, 140));
+  ok(/Too easy|Series passed/i.test(sheet) && /min left go to the next block/.test(sheet) && /Stay 2 more min/.test(sheet), 'early sheet: ' + sheet.replace(/\s+/g, ' ').slice(0, 140));
   await shot('t06-early');
   const before = await page.evaluate(() => window.__piano.state().ses.blocks[2].min);
   await page.click('[data-act=ses-early]');

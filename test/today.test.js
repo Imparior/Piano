@@ -74,7 +74,7 @@ test('day kind: first day, normal, second session today, back after a break', ()
   assert.equal(E.dayKind({ data: d, now: NOW, tzMin: TZ }).kind, 'first');
   d.log.push({ t: NOW - DAY, key: 'note:0', first: 1 });
   assert.equal(E.dayKind({ data: d, now: NOW, tzMin: TZ }).kind, 'normal');
-  d.lessons.push({ t: NOW - 3600000, course: 2, n: 0, blocks: [{ id: 'tech', skill: 'kb.white' }] });
+  d.lessons.push({ t: NOW - 3600000, course: 2, n: 0, blocks: [{ id: 'tech', skill: 'kb.white', ms: 240000, n: 10, ok: 9 }] });
   const k = E.dayKind({ data: d, now: NOW, tzMin: TZ });
   assert.equal(k.kind, 'second'); assert.match(k.note, /All white keys by name/);
   const old = E.emptyData();

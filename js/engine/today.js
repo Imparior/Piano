@@ -6,10 +6,10 @@ import { DAY } from './adaptive.js';
 import { dayOf } from './session.js';
 import { bars } from './song.js';
 import { baseKey } from './tasks.js';
-import { SKILLS, TRACKS, MAP_STEPS, SERIES, COLD_GAP, skillOf, allSkills, skillState, waitsFor, coldDue, trackTitle } from './skills.js';
-import { barsText, unitText } from './generator.js';
+import { SKILLS, TRACKS, MAP_STEPS, SERIES, COLD_GAP, skillOf, allSkills, skillState, waitsFor, coldDue, trackTitle, patOk } from './skills.js';
+import { barsText, unitText, blockPlayed } from './generator.js';
 import { H_BUILD } from './harmony.js';
-import { BASICS, patPassed } from './patterns.js';
+import { BASICS, patPassed, randomPattern, piecePatterns } from './patterns.js';
 import { SHIFT_STEPS } from './shifts.js';
 import { READP_STEPS } from './read.js';
 
@@ -21,9 +21,11 @@ import { READP_STEPS } from './read.js';
 //   { type: 'song', song, from, to, hands, mode, hide, metro, max }   song runs; max = stop after that many runs
 //   { type: 'round', h: { kind: 'chord' | 'build', id, step }, teach }   a Harmony round: chord step 1-4 or Build a chord
 //   { type: 'beat', bt: 'pair' | 'chain', arg: [chords] }   Harmony › Changes on the beat (the pair's own tempo ladder)
-//   { type: 'pattern', pat, drop }            one Rhythm patterns run of a Basics pattern (drop = the click drops out)
+//   { type: 'pattern', pat, drop, p }         one Rhythm patterns run (drop = the click drops out); p = the pattern itself
+//                                             when it is not one of the Basics (a random one, a bar rhythm of a piece)
 //   { type: 'shift', step }                   one Shifts round on a step of its ladder
 //   { type: 'readp', step, n }                Read notes on the piano: a round on a step (n = only that many phrases)
+//   { type: 'readp', step: 0, keys }          Read notes on the piano with these staff notes, one note at a time
 // Song modes are the song screen's names: notes, rhythm, and recall / perf once the Songs modes are built.
 export const SONG_MODE = { n: 'notes', r: 'rhythm', c: 'recall', p: 'perf' };
 const MAKES = /^(note:|pitch:|int:|chord:|staff:)/; // item keys the trainers can make today
@@ -32,14 +34,21 @@ const BASIC_CHORDS = ['major:C', 'major:F', 'major:G', 'minor:A'];
 const KIND_OF = (k) => (/^(note|pitch):/.test(k) ? 'notes' : k.startsWith('chord:') ? 'chords' : k.startsWith('int:') ? 'intervals' : 'read');
 const shuffle = (a, rnd) => { const o = [...a]; for (let i = o.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [o[i], o[j]] = [o[j], o[i]]; } return o; };
 
-// Never the same item twice in a row (a repeat is not an independent try).
+// Never the same item twice in a row (a repeat is not an independent try), in a random order. An item with more
+// copies left than half of what remains goes first, so the list never ends in a run of one item.
 export function spread(keys, rnd = Math.random) {
-  const out = [], left = shuffle(keys, rnd);
-  while (left.length) {
-    const prev = out.length ? baseKey(out[out.length - 1]) : null;
-    let i = left.findIndex((k) => baseKey(k) !== prev);
-    if (i < 0) i = 0;
-    out.push(left.splice(i, 1)[0]);
+  const left = new Map();
+  for (const k of shuffle(keys, rnd)) { const b = baseKey(k); if (!left.has(b)) left.set(b, []); left.get(b).push(k); }
+  const out = [];
+  let prev = null;
+  while (out.length < keys.length) {
+    const groups = [...left.entries()].filter(([, v]) => v.length), rem = keys.length - out.length;
+    const other = groups.filter(([b]) => b !== prev);
+    const must = other.filter(([, v]) => v.length * 2 > rem);
+    const pool = must.length ? must : other.length ? other : groups;
+    const [b, v] = pool[Math.floor(rnd() * pool.length) % pool.length];
+    out.push(v.shift());
+    prev = b;
   }
   return out;
 }
@@ -51,19 +60,26 @@ export function targetKeys(skill, drill) {
   if (drill.kind === 'notes') keys = drill.pcs ? drill.pcs.map((p) => 'note:' + p) : (c.keys || []);
   else if (drill.kind === 'chords') keys = (drill.keys || []).map((k) => 'chord:' + k);
   else if (drill.kind === 'intervals') keys = (c.keys || []).filter((k) => k.startsWith('int:') && (drill.semis || []).includes(Math.abs(+k.slice(4))));
-  else if (drill.kind === 'read') keys = drill.notes ? drill.notes.map((m) => 'staff:' + m) : (c.keys || []).filter((k) => k.startsWith('staff:'));
-  return keys.filter((k) => MAKES.test(k));
+  else if (drill.kind === 'read' || (drill.kind === 'readplay' && (drill.notes || drill.stage))) keys = drill.notes ? drill.notes.map((m) => 'staff:' + m) : (c.keys || []).filter((k) => k.startsWith('staff:'));
+  // exact keys: the white ones (kb.white is what the skill builds on); a black key is asked by its own skill
+  return keys.filter((k) => MAKES.test(k) && (!k.startsWith('pitch:') || WHITE.includes(+k.slice(6) % 12)));
 }
 
 // Known items of the same kind to mix the target with: a series needs three different items. With rnd the known
 // ones come in a random order, the three practiced last at the end, then the rest, so the next series takes others.
+// Items he has not met come after all known ones, in teaching order (never at random). Staff notes stay in the clef
+// of the targets.
+const isKnown = (data, k) => { const it = data.items && data.items[k]; return !!(it && it.ind && it.ind.n); };
 function fillers(kind, targets, data, rnd = null) {
-  const known = (k) => { const it = data.items && data.items[k]; return it && it.ind && it.ind.n; };
+  const known = (k) => isKnown(data, k);
   let pool = [];
   if (kind === 'notes') pool = targets[0] && targets[0].startsWith('pitch:') ? [] : WHITE.map((p) => 'note:' + p);
   else if (kind === 'chords') pool = BASIC_CHORDS.map((k) => 'chord:' + k);
   else if (kind === 'intervals') pool = ['int:+2', 'int:+4', 'int:+3', 'int:+7', 'int:+5'];
-  else if (kind === 'read') pool = ['staff:60', 'staff:67', 'staff:53', 'staff:64', 'staff:62'];
+  else if (kind === 'read') {
+    const clefs = new Set(targets.map((k) => (+k.slice(6) >= 60 ? 't' : 'b')));
+    pool = ['staff:60', 'staff:67', 'staff:53', 'staff:64', 'staff:62', 'staff:55', 'staff:48'].filter((k) => clefs.size !== 1 || clefs.has(+k.slice(6) >= 60 ? 't' : 'b'));
+  }
   pool = pool.filter((k) => !targets.includes(k));
   const last = (k) => (data.items && data.items[k] && data.items[k].last) || 0;
   const mix = (a) => {
@@ -72,34 +88,99 @@ function fillers(kind, targets, data, rnd = null) {
     const recent = a.length >= 6 ? [...a].sort((x, y) => last(y) - last(x)).slice(0, 3).filter((k) => last(k)) : [];
     return [...shuffle(a.filter((k) => !recent.includes(k)), rnd), ...shuffle(recent, rnd)];
   };
-  return [...mix(pool.filter(known)), ...mix(pool.filter((k) => !known(k)))];
+  return [...mix(pool.filter(known)), ...pool.filter((k) => !known(k))];
 }
 
 // How many tries make a series of this skill (the control series of skills.js).
 const seriesSize = (skill) => { const c = skill.check || {}; return c.of || (c.type === 'tasks' ? 10 : 6); };
+// Fillers for a series: up to `want` known ones; items he has not met only as far as three different items need them.
+function pickFill(kind, targets, data, rnd, want) {
+  const all = fillers(kind, targets, data, rnd), known = all.filter((k) => isKnown(data, k)).slice(0, want);
+  const need = Math.max(0, 3 - new Set(targets.map(baseKey)).size - known.length);
+  return [...known, ...all.filter((k) => !isKnown(data, k)).slice(0, need)];
+}
+// `size` of the skill's own items, the ones practiced longest ago first (so every item comes in its turn over the
+// series of a block and over the days), each once before any comes twice.
+function ownItems(targets, data, size, rnd) {
+  const last = (k) => (data.items && data.items[k] && data.items[k].last) || 0;
+  const out = [];
+  while (out.length < size) out.push(...shuffle(targets, rnd).sort((x, y) => last(x) - last(y)).slice(0, size - out.length));
+  return out;
+}
+// The task list of one practice series.
+function seriesKeys(skill, kind, targets, data, rnd) {
+  const size = Math.max(6, seriesSize(skill));
+  const keys = [];
+  // one item: every other task is a known one (a repeat right after itself is not an independent try), each known
+  // one once, drawn at random from all known items, so a block's series differ (2026-12-11: B♭, C, B♭, D, B♭, C ...
+  // for four minutes)
+  if (targets.length === 1) {
+    const fill = pickFill(kind, targets, data, rnd, Math.ceil(size / 2)), off = rnd() < 0.5 ? 1 : 0;
+    for (let i = 0; keys.length < size; i++) keys.push((i + off) % 2 ? fill[((i / 2) | 0) % fill.length] || targets[0] : targets[0]);
+    return keys;
+  }
+  // two items: every third task is a known one; three or more: the skill's own items only, all of them in turn
+  const fill = targets.length < 3 ? pickFill(kind, targets, data, rnd, 2) : [];
+  const own = ownItems(targets, data, fill.length ? size - Math.floor(size / 3) : size, rnd);
+  for (let i = 0, f = 0; keys.length < size; i++) keys.push(fill.length && i % 3 === 2 ? fill[f++ % fill.length] : own.shift());
+  return spread(keys, rnd);
+}
+
+// ---------- which rhythm pattern a run plays ----------
+// A rhythm skill is Practiced after two different patterns in a row at 85 % on the beat (skills.js SERIES.pattern), so a
+// block must not play one pattern over and over (2026-12-11 review: one Basics pattern per tag = the series could never
+// pass). After a good run the next one is another pattern with the same rhythm: another Basics pattern, a random one made
+// of what he passed, or a bar rhythm of a piece that uses nothing he has not passed. After a run that was not good, the
+// Basics pattern again.
+const patRuns = (data, pred) => (data.log || []).filter((e) => e && e.kind === 'drill' && typeof e.key === 'string' && e.key.startsWith('pat:') && pred(e.tags || [], e));
+const patLastT = (data, id) => ((((data.pat || {})[id] || {}).last || {}).t) || 0;
+const realPiece = (s) => !s.warm && !s.drill && !s.alias && Array.isArray(s.notes);
+export function nextRhythm(tags, { data = {}, songs = [], rnd = Math.random } = {}) {
+  const fade = tags.includes('fade');
+  const runs = patRuns(data, (t, e) => (fade ? !!e.drop : t.some((x) => tags.includes(x))));
+  const last = runs[runs.length - 1] || null, lastId = last ? last.key.slice(4) : '';
+  const lastOk = !!last && patOk({ n: last.n, hits: last.ok, pass: last.pass });
+  const oldest = (list) => [...list].sort((a, b) => patLastT(data, a.id) - patLastT(data, b.id))[0] || null;
+  if (fade) {
+    // the click drops out in a pattern he can already play; never the pattern of the last such run when there is another
+    const own = BASICS.filter((p) => patPassed(data, p.id));
+    if (!own.length) return BASICS[0];
+    return oldest(own.filter((p) => p.id !== lastId)) || own[0];
+  }
+  const own = BASICS.filter((p) => p.tags.some((t) => tags.includes(t)));
+  if (!own.length) return null;
+  const todo = own.find((p) => !patPassed(data, p.id));
+  if (!lastOk) return todo || oldest(own);
+  if (todo && todo.id !== lastId) return todo;
+  const other = oldest(own.filter((p) => p.id !== lastId && patPassed(data, p.id)));
+  if (other) return other;
+  for (let i = 0; i < 60; i++) { const p = randomPattern(data, rnd); if (p && p.id !== lastId && p.tags.some((t) => tags.includes(t))) return p; }
+  // a bar rhythm of a piece: only rhythm he has passed in the Basics, plus the one this skill is about
+  const can = new Set([...tags, ...BASICS.filter((p) => patPassed(data, p.id)).flatMap((p) => p.tags)]);
+  const fromPieces = songs.filter(realPiece).flatMap((s) => piecePatterns(s)).filter((p) => p.id !== lastId && p.tags.some((t) => tags.includes(t)) && p.tags.every((t) => can.has(t)));
+  return oldest(fromPieces) || todo || own[0];
+}
 
 // The runs of one drill of a skill. cold = a first-try check of `n` tries; otherwise a practice series.
-export function drillRuns(skill, drill, { data = {}, songs = [], cold = false, n = 1, rnd = Math.random } = {}) {
+// avoid = base keys other checks of the same round already ask (cold only).
+export function drillRuns(skill, drill, { data = {}, songs = [], cold = false, n = 1, rnd = Math.random, avoid = null } = {}) {
   if (!drill) return [];
   const kind = drill.kind;
   if (kind === 'feel') return [{ type: 'feel', step: drill.step || 0, max: 1 }];
   if (kind === 'steps' || kind === 'build') {
     // a cold check is a first try among other items: the plain trainer of the same skill makes it (chord by name, interval)
-    if (cold) { const alt = skill.drills.find((d) => d.kind === 'chords' || d.kind === 'intervals'); return alt ? drillRuns(skill, alt, { data, songs, cold, n, rnd }) : []; }
+    if (cold) { const alt = skill.drills.find((d) => d.kind === 'chords' || d.kind === 'intervals'); return alt ? drillRuns(skill, alt, { data, songs, cold, n, rnd, avoid }) : []; }
     if (kind === 'build') { const step = H_BUILD.findIndex((b) => b.id === drill.what) + 1; return step ? [{ type: 'round', h: { kind: 'build', id: null, step } }] : []; }
     const now = (((data.harmony || {}).ch || {})[drill.chord] || {}).now || 1;
-    // tones and shape are taught (keys shown, not scored); by name = step 3 until it passed, then mixed (step 4)
-    if (drill.stage === 'shape') return [...(now <= 1 ? [{ type: 'round', h: { kind: 'chord', id: drill.chord, step: 1 }, teach: true }] : []), { type: 'round', h: { kind: 'chord', id: drill.chord, step: 2 }, teach: true }];
+    // tones and shape are taught (keys shown, not scored); by name = step 3 until it passed, then mixed (step 4).
+    // Once the shape steps are done the block goes on to the chord by name, it does not teach the shape again.
+    if (drill.stage === 'shape' && now <= 2) return [...(now <= 1 ? [{ type: 'round', h: { kind: 'chord', id: drill.chord, step: 1 }, teach: true }] : []), { type: 'round', h: { kind: 'chord', id: drill.chord, step: 2 }, teach: true }];
     return [{ type: 'round', h: { kind: 'chord', id: drill.chord, step: now >= 4 ? 4 : 3 } }];
   }
   if (kind === 'changes') return drill.seq && drill.seq.length > 1 ? [{ type: 'beat', bt: drill.seq.length === 2 ? 'pair' : 'chain', arg: [...drill.seq], ...(cold ? { check: true } : {}) }] : [];
   if (kind === 'patterns') {
-    const tags = drill.tags || [], fade = tags.includes('fade');
-    // fade: a Basics pattern he can already play, with the click dropping out; else the first pattern with the tag not passed yet
-    const own = fade ? BASICS.filter((p) => patPassed(data, p.id)) : BASICS.filter((p) => p.tags.some((t) => tags.includes(t)));
-    const list = own.length ? own : fade ? BASICS.slice(0, 1) : [];
-    const p = list.find((x) => !patPassed(data, x.id)) || list[0];
-    return p ? [{ type: 'pattern', pat: p.id, drop: fade, ...(cold ? { check: true } : {}) }] : [];
+    const tags = drill.tags || [], p = nextRhythm(tags, { data, songs, rnd });
+    return p ? [{ type: 'pattern', pat: p.id, drop: tags.includes('fade'), ...(BASICS.some((x) => x.id === p.id) ? {} : { p }), ...(cold ? { check: true } : {}) }] : [];
   }
   if (kind === 'shifts') {
     // the step of the ladder that logs this skill's key (pos: the C/F/G step once C/G opened it; bass, then the roots)
@@ -108,7 +189,7 @@ export function drillRuns(skill, drill, { data = {}, songs = [], cold = false, n
     const step = steps.filter((i) => i < open).pop() ?? steps[0];
     return step === undefined ? [] : [{ type: 'shift', step, ...(cold ? { check: true } : {}) }];
   }
-  if (kind === 'readplay') {
+  if (kind === 'readplay' && !(drill.notes || drill.stage)) {
     // phrases of 2 to 4 notes: step 1 (2 notes) until step 2 opened, then step 2; a cold check is 2 phrases
     const open = (data.readp && data.readp.open) || 1, step = Math.max(1, Math.min(open - 1, 2, READP_STEPS.length - 1));
     return [{ type: 'readp', step, ...(cold ? { n: Math.max(2, n), check: true } : {}) }];
@@ -123,45 +204,44 @@ export function drillRuns(skill, drill, { data = {}, songs = [], cold = false, n
   }
   const targets = targetKeys(skill, drill);
   if (!targets.length) return [];
-  const type = kind === 'read' ? 'read' : 'round';
-  if (cold) return [{ type, keys: spread(shuffle(targets, rnd).slice(0, Math.max(1, n)), rnd), check: true }];
-  if (drill.stage === 'shape') return [{ type, keys: [...targets, ...targets, ...targets], teach: true }]; // tones and shape: taught, with help
-  const size = Math.max(6, seriesSize(skill));
-  // one item: every other task is a known one (a repeat right after itself is not an independent try), each known
-  // one once, drawn at random from all known items, so a block's series differ (2026-12-11: B♭, C, B♭, D, B♭, C ...
-  // for four minutes); several: about two in three are the skill's own
-  const keys = [];
-  if (targets.length === 1) {
-    const fill = fillers(kind, targets, data, rnd).slice(0, Math.ceil(size / 2)), off = rnd() < 0.5 ? 1 : 0;
-    for (let i = 0; keys.length < size; i++) keys.push((i + off) % 2 ? fill[((i / 2) | 0) % fill.length] || targets[0] : targets[0]);
-    return [{ type, keys }];
+  // single staff notes are played on the piano (Read notes on the piano, one note at a time): a letter button names a
+  // note, it does not play it, so those answers never count for a Reading skill
+  const run = kind === 'readplay' ? { type: 'readp', step: 0 } : { type: kind === 'read' ? 'read' : 'round' };
+  if (cold) {
+    // first tries: items no other check of this round asks, as far as there are such
+    const free = shuffle(targets.filter((k) => !(avoid && avoid.has(baseKey(k)))), rnd), rest = shuffle(targets.filter((k) => avoid && avoid.has(baseKey(k))), rnd);
+    return [{ ...run, keys: spread([...free, ...rest].slice(0, Math.max(1, n)), rnd), check: true }];
   }
-  const fill = fillers(kind, targets, data, rnd).slice(0, Math.max(2, 3 - targets.length));
-  for (let i = 0; keys.length < size; i++) keys.push(fill.length && i % 3 === 2 ? fill[((i / 3) | 0) % fill.length] : targets[i % targets.length]);
-  return [{ type, keys: spread(keys, rnd) }];
+  if (drill.stage === 'shape') return [{ ...run, keys: [...targets, ...targets, ...targets], teach: true }]; // tones and shape: taught, with help
+  return [{ ...run, keys: seriesKeys(skill, kind === 'readplay' ? 'read' : kind, targets, data, rnd) }];
 }
 
 // The runs of a generator part (see buildSession in generator.js).
 export function partRuns(part, { data = {}, songs = [], rnd = Math.random } = {}) {
   if (part.part === 'cold') {
-    // task checks are merged into one round of first tries; the rest run one by one after it
-    const round = [], read = [], other = [];
+    // task checks are merged into one round of first tries (one per trainer); the rest run one by one after it
+    const round = [], read = [], readp = [], other = [], seen = new Set();
     for (const it of part.items || []) {
       const s = skillOf(it.skill);
       if (!s) continue;
-      const rs = drillRuns(s, it.drill, { data, songs, cold: true, n: it.n || 1, rnd });
-      for (const r of rs) (r.type === 'round' ? round : r.type === 'read' ? read : other).push(r);
+      const rs = drillRuns(s, it.drill, { data, songs, cold: true, n: it.n || 1, rnd, avoid: seen });
+      for (const r of rs) {
+        (r.type === 'round' && !r.h ? round : r.type === 'read' ? read : r.type === 'readp' && r.keys ? readp : other).push(r);
+        for (const k of r.keys || []) seen.add(baseKey(k));
+      }
     }
-    // fewer than three different items would be a teaching repeat, never a check: known items fill up
+    // no item twice in a check; fewer than three different items would be a teaching repeat, never a check: items he
+    // knows fill up (ones he has not met only when there is nothing else, in teaching order)
     const full = (keys) => {
-      const have = [...new Set(keys.map(baseKey))];
-      if (have.length >= 3) return keys;
+      const uniq = keys.filter((k, i) => keys.findIndex((x) => baseKey(x) === baseKey(k)) === i), have = uniq.map(baseKey);
+      if (have.length >= 3) return uniq;
       const kind = KIND_OF(have[0]);
-      return [...keys, ...fillers(kind, have, data).filter((k) => !have.includes(k)).slice(0, 3 - have.length)];
+      return [...uniq, ...fillers(kind, have, data, rnd).filter((k) => !have.includes(baseKey(k))).slice(0, 3 - have.length)];
     };
     const out = [];
     if (round.length) out.push({ type: 'round', keys: spread(full(round.flatMap((r) => r.keys)), rnd), check: true });
     if (read.length) out.push({ type: 'read', keys: spread(full(read.flatMap((r) => r.keys)), rnd), check: true });
+    if (readp.length) out.push({ type: 'readp', step: 0, keys: spread(full(readp.flatMap((r) => r.keys)), rnd), check: true });
     return [...out, ...other];
   }
   if (part.part === 'tech') { const s = skillOf(part.skill); return s ? drillRuns(s, part.drill, { data, songs, rnd }) : []; }
@@ -191,11 +271,13 @@ const DRILL_TEXT = {
   patterns: 'The rhythm on one key with the click',
   shifts: 'Move the hand without looking, a move every 2 beats',
   readplay: 'Short phrases from the staff, played on the piano',
+  readnote: 'Notes on the staff, played on the piano, exact octave',
 };
 function drillText(p, songs) {
   const d = p.drill || {};
   if ((d.kind === 'chords' || d.kind === 'steps') && d.stage === 'shape') return 'Learn the tones and the shape, with help';
   if (d.kind === 'patterns' && (d.tags || []).includes('fade')) return 'On one key; the click drops out for two bars';
+  if (d.kind === 'readplay' && (d.notes || d.stage)) return DRILL_TEXT.readnote;
   if (d.kind === 'song') { const s = songs.find((x) => x.id === d.song); return (s ? short(s.title) : 'Play') + (p.track === 'rh' ? ', in rhythm with the click' : p.track === 'co' ? ', hands together' : ''); }
   return DRILL_TEXT[d.kind] || 'Practice';
 }
@@ -206,12 +288,15 @@ export function planRows(session, { songs = [], data = {} } = {}) {
     const row = { part: p.part, tag: PART_TAG[p.part], track: p.track ? trackTitle(p.track) : '', min: p.min, why: p.why || '', skill: p.skill || '' };
     if (p.part === 'cold') {
       const names = (p.items || []).map((x) => short(x.title));
-      return { ...row, title: names.slice(0, 3).join(', ') + (names.length > 3 ? ' +' + (names.length - 3) : ''), text: (p.items || []).reduce((a, x) => a + (x.n || 1), 0) + ' first tries, no hints, no retry' };
+      // ("E♭ +3" read as an interval: the rest is "and 3 more"; the count is what the check really asks: partRuns
+      // drops doubles and fills up to three items, a piece or a drill is one try)
+      const tries = partRuns(p, { data, songs }).reduce((a, r) => a + (r.keys ? r.keys.length : r.n || 1), 0);
+      return { ...row, title: names.slice(0, 3).join(', ') + (names.length > 3 ? ' and ' + (names.length - 3) + ' more' : ''), text: tries + (tries === 1 ? ' first try' : ' first tries') + ', no hints, no retry' };
     }
     if (p.part === 'tech') return { ...row, title: p.title, text: drillText(p, songs), isNew: !skillState(data, p.skill) };
     const where = capFirst(barsText(p.from, p.to));
     if (p.part === 'piece') return { ...row, title: songTitle(songs, p.song), text: where + ', ' + (p.hands === 'B' ? '' : HAND[p.hands] + ', ') + modeText(p) };
-    return { ...row, title: songTitle(songs, p.song) + ', ' + barsText(p.from, p.to), text: 'Without stops, no hints' };
+    return { ...row, title: songTitle(songs, p.song) + ', ' + barsText(p.from, p.to), text: p.mode === 'p' ? 'Without stops, no hints' : 'With the timeline, key names hidden' };
   });
 }
 
@@ -223,8 +308,10 @@ export function dayKind({ data = {}, prog = null, now = 0, tzMin = 0, songs = []
   const today = dayOf(now, tzMin);
   const doneToday = hist.filter((x) => x.course === 2 && dayOf(x.t, tzMin) === today);
   if (doneToday.length) {
-    const done = [...new Set(doneToday.flatMap((x) => (x.blocks || []).map((b) => (b.skill ? short((skillOf(b.skill) || { title: '' }).title) : b.song ? songTitle(songs, b.song) + ' ' + (b.range ? barsText(+b.range.split('-')[0], +b.range.split('-')[1]) : '') : '')).filter(Boolean)))];
-    return { kind: 'second', cap: doneToday.length === 1 ? 'Second session today' : 'Session ' + (doneToday.length + 1) + ' today', note: 'Done today: ' + done.slice(0, 5).join(', ') + '. This session does not repeat them, and its check takes only skills not checked today. New material is open in every session.' };
+    // only the technique: the piece goes on where it stopped (the note said "does not repeat them" and the plan below
+    // it had the same piece and bars again)
+    const done = [...new Set(doneToday.flatMap((x) => (x.blocks || []).filter((b, i) => blockPlayed(x, i) && b.skill).map((b) => short((skillOf(b.skill) || { title: '' }).title))).filter(Boolean))];
+    return { kind: 'second', cap: doneToday.length === 1 ? 'Second session today' : 'Session ' + (doneToday.length + 1) + ' today', note: (done.length ? 'Done today: ' + done.slice(0, 5).join(', ') + (done.length > 5 ? ' and ' + (done.length - 5) + ' more' : '') + '. This session takes other technique' : 'This session') + ', its check only skills not checked today, and the piece goes on where you stopped.' };
   }
   const last = Math.max(...times.filter((t) => t <= now));
   const gap = today - dayOf(last, tzMin);
@@ -299,7 +386,7 @@ export const SERIES_TEXT = {
   tasks: (c) => (c.of === SERIES.name.of ? 'Note by name: ' + c.need + ' of ' + c.of + ' first try, median under ' + c.med / 1000 + ' s.' : c.each ? 'By name, mixed with two others: ' + c.need + ' of ' + c.of + ', each under ' + c.each / 1000 + ' s.' : c.allow ? 'Three times right without a hint.' : c.need + ' of ' + c.of + ' first try, mixed with known ones.'),
   feel: (c) => 'A By feel round of ' + c.n + ' with at most ' + c.miss + ' miss at ' + c.bpm + ' bpm.',
   drill: (c) => (c.need ? c.n + ' changes at ' + c.bpm + ' bpm, ' + c.need + ' of ' + c.n + ' on the beat.' : 'A round of ' + c.n + ' at ' + c.bpm + ' bpm with at most ' + c.miss + ' miss.'),
-  pattern: () => 'Two different patterns in a row at 85 % on the beat.',
+  pattern: (c) => (c.same ? 'Two runs in a row at 85 % on the beat.' : 'Two different patterns in a row at 85 % on the beat.'),
   runs: (c) => 'Two clean runs in a row' + (c.hands === 'B' ? ', hands together' : '') + ', no hint.',
   recall: () => 'Two clean runs from memory in a row, without Hint.',
   tempo: () => 'Two Rhythm passes at 70 % tempo.',
