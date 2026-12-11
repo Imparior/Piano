@@ -24,7 +24,7 @@ export const H_CHORDS = [
 ];
 export const H_BASICS = ['C', 'F', 'G', 'Am'];
 export const H_STEPS = ['Tones', 'Shape and fingers', 'By name', 'Mixed', 'To the metronome', 'In a piece'];
-export const H_STEP_PASS = ['Each tone, then the chord', '4 placements, 2 per hand', '4 of 4 first try', '5 of 6 first try, each under 3 s', '7 of 8 on the beat at 60 bpm', 'A clean Learn run of the bars'];
+export const H_STEP_PASS = ['Each tone, then the chord', '4 placements, 2 per hand', 'Every chord first try', '5 of 6 first try, each under 3 s', '7 of 8 on the beat at 60 bpm', 'A clean Learn run of the bars'];
 // Pairs: both directions count apart. The basics always show; the later ones only once both chords are open.
 export const H_PAIRS = [['C', 'F'], ['C', 'G'], ['F', 'G'], ['C', 'Am'], ['G', 'Am'], ['F', 'Am'], ['G7', 'C'], ['Dm', 'G'], ['Am', 'Dm'], ['Em', 'Am']];
 export const H_CHAINS = [['C', 'F', 'G', 'C'], ['C', 'G', 'Am', 'F']];
@@ -37,7 +37,7 @@ export const H_BUILD = [
 ];
 // Thresholds (starting values from the mockup; tune on real data).
 export const H_RULES = {
-  byName: { need: 4 }, // step 3: 4 of 4 first try
+  byName: { need: 4 }, // step 3: 4 tasks; every chord among them first try (the single notes do not decide)
   mixed: { n: 6, need: 5, each: 3000 }, // step 4: 5 of 6 first try, each of them under 3 s
   // changes and step 5. A passed round goes straight to the goal tempo; half or more off the beat = `down` bpm slower.
   // bounce: a second strike of the same chord this soon after a landing is not a new landing (step 5).
@@ -60,11 +60,22 @@ export const hPcs = (id) => hNotes(id).midis.map(pcOf);
 export const hTones = (id) => hNotes(id).names.join(' ');
 const nameIn = (id) => { const { midis, names } = hNotes(id); return Object.fromEntries(midis.map((m, i) => [pcOf(m), names[i]])); };
 // Key names in the spelling of the chord asked for (F A C♯ next to F, E♭ next to Cm); other keys sharp, or flat in a flat chord.
+// A black key outside the chord is spelled as the chord tone next to it, moved: G B♭ D F (the third lowered), C E♭ G,
+// not G A♯ D F. A tone one key above wins (a lowered tone is the usual slip), then one below; else sharp, or flat in a
+// flat chord.
 function spellKeys(id, keys, oct = false) {
   const lab = id ? nameIn(id) : {}, flat = Object.values(lab).some((n) => n.includes('♭'));
-  return [...keys].sort((a, b) => a - b).map((m) => (lab[pcOf(m)] || (flat ? FLAT : SHARP)[pcOf(m)]) + (oct ? Math.floor(m / 12) - 1 : ''));
+  const near = (pc) => { const up = lab[(pc + 1) % 12], dn = lab[(pc + 11) % 12]; return up && up.length === 1 ? up + '♭' : dn && dn.length === 1 ? dn + '♯' : null; };
+  return [...keys].sort((a, b) => a - b).map((m) => (lab[pcOf(m)] || (!isWhite(m) && near(pcOf(m))) || (flat ? FLAT : SHARP)[pcOf(m)]) + (oct ? Math.floor(m / 12) - 1 : ''));
 }
 const nid = (m, n) => (n || SHARP[pcOf(m)]) + (Math.floor(m / 12) - 1);
+// Keys that make a known chord are spelled as that chord (C E♭ G is Cm; it read "C D♯ G · that is Cm").
+function spellPlayed(id, ks, d) {
+  if (!d || d.inversion) return spellKeys(id, ks);
+  const names = chordNames(parseName(d.root), d.type), lab = {};
+  CHORDS[d.type].forEach(([, s], j) => { lab[pcOf(parseName(d.root).pc + s)] = names[j]; });
+  return [...ks].sort((a, b) => a - b).map((m) => lab[pcOf(m)] || SHARP[pcOf(m)]);
+}
 
 // ---------- state ----------
 export function hState(data) {
@@ -136,7 +147,7 @@ export function hModel(data, { songs = [], prog = null } = {}) {
   const chords = H_CHORDS.map((c) => {
     const lock = chordLock(h, c.id);
     const r = h.ch[c.id] || {};
-    const piece = pieceFor(c.id, songs);
+    const piece = pieceFor(c.id, songs, (x) => !chordLock(h, x) && hChordNow(h, x) >= 3);
     return { id: c.id, minor: c.type === 'minor', seventh: c.type === 'dom7', now: hChordNow(h, c.id), state: chordState(h, c.id, skills), lock,
       res: r.res || [], bpm: step5Bpm(h, c.id), piece, pieceDone: !!(piece && pieceDone(prog, piece)), mates: mixMates(h, c.id), tones: hNotes(c.id).names };
   });
@@ -157,8 +168,13 @@ export function hModel(data, { songs = [], prog = null } = {}) {
 
 // ---------- step 6: a piece whose left hand plays the chord ----------
 const EPS = 1e-6;
-export function pieceFor(id, songs = []) {
+// known(otherId): is that chord taught (step 3 or later)? The bars of step 6 also hold other chords (Ode to Joy bars 1-4
+// have G next to C): a phrase is taken only when every other chord in it is known, so "C in a piece" never asks for an
+// untaught G (2026-12-11). No such phrase yet: the first phrase with the chord comes back with `need` (what is missing).
+const hIdOf = (d) => { const pc = pcOf(parseName(d.root).pc), c = H_CHORDS.find((x) => x.type === d.type && pcOf(parseName(x.root).pc) === pc); return c ? c.id : chordTitle(d.root, d.type); };
+export function pieceFor(id, songs = [], known = () => true) {
   const c = hChordDef(id);
+  let first = null;
   for (const s of songs) {
     if (!s || s.warm || s.drill || !Array.isArray(s.notes)) continue;
     const bs = bars(s);
@@ -166,11 +182,15 @@ export function pieceFor(id, songs = []) {
     for (let pi = 0; pi < phrases.length; pi++) {
       const p = phrases[pi], L = sliceNotes(s, p.from, p.to, 'L', bs);
       const on = [...new Set(L.map((x) => Math.round(x.t * 48)))].map((t) => L.filter((x) => Math.abs(x.t * 48 - t) < 0.5));
-      if (on.some((g) => { if (g.length < 3) return false; const d = detectChord(g.map((x) => x.m)); return d && d.type === c.type && pcOf(parseName(d.root).pc) === parseName(c.root).pc && d.inversion === 0; }))
-        return { song: s.id, title: s.title, ph: pi, from: p.from, to: p.to };
+      const ds = on.filter((g) => g.length >= 3).map((g) => detectChord(g.map((x) => x.m))).filter(Boolean);
+      if (!ds.some((d) => d.type === c.type && pcOf(parseName(d.root).pc) === parseName(c.root).pc && d.inversion === 0)) continue;
+      const need = [...new Set(ds.map(hIdOf))].filter((x) => x !== id && !(hChordDef(x) && known(x)));
+      const hit = { song: s.id, title: s.title, ph: pi, from: p.from, to: p.to };
+      if (!need.length) return hit;
+      if (!first) first = { ...hit, need };
     }
   }
-  return null;
+  return first;
 }
 // Step 6 passes with a clean Learn (Notes) run of every bar of that phrase, left hand or both hands.
 export function pieceDone(prog, piece) {
@@ -340,7 +360,7 @@ export function hWrongText(task, keys, stepIndex = 0, reason = 'note') {
     if (off) return 'Right keys, but ' + octWord(Math.abs(off)) + ' too ' + (off > 0 ? 'high' : 'low') + '. Start from the lit ' + nid(r);
     if (task.what === 'triad') {
       const d = ks.length >= 3 ? detectChord(ks) : null, known = d && !d.inversion && ['major', 'minor', 'dom7'].includes(d.type);
-      const said = 'You played ' + spellKeys(null, ks).join(' ') + (known && chordTitle(d.root, d.type) !== task.title ? ': that is ' + chordTitle(d.root, d.type) : '');
+      const said = 'You played ' + spellPlayed(null, ks, known ? d : null).join(' ') + (known && chordTitle(d.root, d.type) !== task.title ? ': that is ' + chordTitle(d.root, d.type) : '');
       return said + '. ' + (ks.includes(r) ? '' : 'Start from the lit ' + nid(r) + ': ') + task.title + ' is ' + tones;
     }
     if (!ks.includes(r)) return 'You played ' + spellKeys(null, ks, true).join(' ') + '. The lit ' + nid(r) + ' is one of the two keys: ' + tones;
@@ -370,7 +390,7 @@ export function hWrongText(task, keys, stepIndex = 0, reason = 'note') {
   }
   const d = ks.length >= 3 ? detectChord(ks) : null, known = d && ['major', 'minor', 'dom7'].includes(d.type) && !d.inversion;
   const other = known && chordTitle(d.root, d.type) !== id ? chordTitle(d.root, d.type) : null;
-  return 'You played ' + spellKeys(id, ks).join(' ') + (other ? ' · that is ' + other + '. ' : ' · ') + id + ' is ' + want;
+  return 'You played ' + (other ? spellPlayed(id, ks, d) : spellKeys(id, ks)).join(' ') + (other ? ' · that is ' + other + '. ' : ' · ') + id + ' is ' + want;
 }
 
 // ---------- results of a task round ----------
@@ -383,14 +403,19 @@ export function finishSteps(h, id, step, results, now = 0) {
   const med = median(first.map((x) => x.ms));
   const teach = step <= 2;
   let pass;
+  // Only the chords decide steps 3 and 4: the single notes between them are fillers (2026-12-11: Em played right in
+  // three rounds failed "by name" three times on a slipped "find the A"). They still count in first / n.
+  const isNote = (x) => typeof x.rep === 'string' && x.rep.startsWith('note:');
+  const ch = tasks.filter((x) => !isNote(x)), cfirst = first.filter((x) => !isNote(x));
+  const fast = cfirst.filter((x) => x.ms < H_RULES.mixed.each).length; // step 4: first try and under 3 s
+  const need = step === 3 ? ch.length : Math.ceil((ch.length * H_RULES.mixed.need) / H_RULES.mixed.n); // 5 of 6, all of 3 or 4
   if (teach) pass = results.length > 0;
-  else if (step === 3) pass = first.length >= H_RULES.byName.need && first.length === tasks.length;
-  else pass = first.length >= H_RULES.mixed.need && first.filter((x) => x.ms < H_RULES.mixed.each).length >= H_RULES.mixed.need;
+  else pass = ch.length > 0 && cfirst.length >= need && (step === 3 || fast >= need);
   r.res[step - 1] = teach ? 'done' : { first: first.length, n: tasks.length, med };
   r.t = now;
   const was = r.now || 1;
   if (pass && step === was) r.now = step + 1;
-  return { kind: 'chord', id, step, n: tasks.length, first: first.length, med, teach, pass, practiced: pass && step === 4 && was === 4, dep: results.filter((x) => x.dep && x.dep.length && !x.teach) };
+  return { kind: 'chord', id, step, n: tasks.length, first: first.length, cn: ch.length, cfirst: cfirst.length, need, fast, notes: tasks.length - ch.length, med, teach, pass, practiced: pass && step === 4 && was === 4, dep: results.filter((x) => x.dep && x.dep.length && !x.teach) };
 }
 export function finishBuild(h, step, results, now = 0) {
   const tasks = results.filter((x) => !x.again), first = tasks.filter((x) => x.ok && !(x.dep && x.dep.length));
