@@ -3231,11 +3231,12 @@ function wkCardHtml(P) {
 // The live line after a wrong key in Learn (Timeline): the key played, how far, where to go.
 function wrongLearnText(P, st, m) {
   const n = E.nearestNote(st.notes, m), far = E.howFar(m, n.m, nm);
+  const now = () => ' Now ' + st.notes.map((x) => nm(x.m) + (st.notes.length > 1 ? ' (' + (x.h === 'L' ? 'left' : 'right') + ' hand)' : ': ' + (x.h === 'L' ? 'left' : 'right') + ' hand' + (x.f ? ', ' + FINGER[x.f] : ''))).join(' + ') + '.';
+  if (sview() === 'staff') return staffWrongText(m, n) + (P.song.warm ? now() : ''); // the staff says it in steps on the staff
   if (SC().hide && P.eN < 2) return 'You played ' + nm(m) + ' (red) · ' + far.short + '.'; // names off: the note is named after the second mistake
-  let t = 'You played ' + nm(m) + ' (red) · ' + far.text + '.';
-  if (P.song.warm) t += ' ' + (n.h === 'L' ? 'Left' : 'Right') + ' hand' + (n.f ? ', ' + FINGER[n.f] : '') + '.';
-  if (st.notes.length > 1) t += ' Next: ' + stepNames(st) + '.';
-  return t;
+  // warm-ups name every key of the step with its hand and finger (as before 0.26.0)
+  if (P.song.warm) return 'You played ' + nm(m) + ' (red) · ' + far.short + '.' + now();
+  return 'You played ' + nm(m) + ' (red) · ' + far.text + '.' + (st.notes.length > 1 ? ' Next: ' + stepNames(st) + '.' : '');
 }
 // Circle progression: what each hand plays in the chord of the current bar.
 function chordText(P, ci) {
@@ -3319,7 +3320,7 @@ function songKey(m, on, t, vel = 64) {
       const near = E.nearestNote(st.notes, m); // the key played stays red until the next right key; the staff draws it at its pitch (0.26.0)
       P.wrongM = m; P.wrongH = near ? near.h : 'R';
       P.eN = P.eIdx === P.idx ? P.eN + 1 : 1; P.eIdx = P.idx;
-      P.fb = smode() === 'recall' ? 'You played ' + nm(m) + ' (red) · not the next note. Try again, or tap Hint.' : sview() === 'staff' && near ? staffWrongText(m, near) : wrongLearnText(P, st, m);
+      P.fb = smode() === 'recall' ? 'You played ' + nm(m) + ' (red) · not the next note. Try again, or tap Hint.' : wrongLearnText(P, st, m);
       P.fbc = 'bad';
       P.resKeep = 0;
       // a left-hand chord (0.20.0): say what is wrong with it (not root position, an octave off, another chord)
