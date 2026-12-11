@@ -144,7 +144,7 @@ document.addEventListener('keyup', (e) => {
 const releaseVirtual = () => { qDown.forEach((m) => note(m, false, 'keyboard')); qDown.clear(); if (kbInput) kbInput.releaseAll(); };
 window.addEventListener('blur', releaseVirtual);
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { releaseVirtual(); if (S.screen === 'feel') feelPause(); if (S.screen === 'song' && S.sp && (running(S.sp) || S.sp.rs === 'wait')) { startRun(); paintSong(); } pm.stop(); flushSession(); }
+  if (document.hidden) { releaseVirtual(); if (S.screen === 'feel') feelPause(); if (S.screen === 'song' && S.sp && (running(S.sp) || armed(S.sp))) { startRun(); paintSong(); } pm.stop(); flushSession(); }
   else if (S.screen === 'song' && metroPiano) metro(true); // the piano's metronome was stopped while the app was away
 });
 window.addEventListener('pagehide', () => { if (S.screen === 'song') abandon(); pm.stop(); flushSession(); });
@@ -214,8 +214,8 @@ const BODY = {
   play: () => V.vPlay(S),
   progress: () => V.vProgress(S, data, cfg),
   settings: () => V.vSettings(S, cfg),
-  songs: () => SV.vSongs(S, realSongs(), prog, th()),
-  song: () => { S.pianoClick = pianoClick(); return SV.vSong(S, { ...cfg, song: SC() }, V.chip(S.midi)); },
+  songs: () => SV.vSongs(S, realSongs(), { model: (s) => E.stripModel(s, prog), next: (s) => E.nextStep(s, prog, Date.now(), { tzMin: tzNow() }), perf: songPerfLine }),
+  song: () => { S.pianoClick = pianoClick(); const P = S.sp; return SV.vSong(S, { ...cfg, song: SC() }, V.chip(S.midi), { mode: smode(), scored: scored(P.song), model: scored(P.song) ? E.stripModel(P.song, prog) : null, sec: P.sec, perfAll: P.perfAll, view: cfg.song.view === 'blank' ? 'blank' : 'tl', lat: latMs() }); },
   hsum: () => HV.vHSum(S.hsum, E.H_BUILD),
   beat: () => HV.vBeat(S.beat, V.chip(S.midi)),
   bsum: () => HV.vBeatSum(S.bsum, E.H_RULES.beat),
@@ -270,6 +270,10 @@ function go(name) {
 window.addEventListener('hashchange', () => show(location.hash.replace('#/', '') || 'home'));
 
 function paintSheet() {
+  if (S.sheet !== 'songcal' && cal) calStop(); // the delay calibration ends with its sheet
+  const bg = (h) => `<div class="sheetbg" data-act="sheet" data-v="" data-bg><div class="sheet">${h}</div></div>`;
+  if (S.sheet === 'songbar' && S.sp && S.barInfo) { $('sheet').innerHTML = bg(SV.barSheet(S.sp.song, S.barInfo)); return; }
+  if (S.sheet === 'songcal' && cal) { $('sheet').innerHTML = bg(calSheetHtml()); return; }
   $('sheet').innerHTML = S.sheet === 'lesnext' && S.ses.on ? `<div class="sheetbg"><div class="sheet">${V.vLesNext(S.ses)}</div></div>` : S.sheet === 'songimp' && S.imp ? `<div class="sheetbg" data-act="sheet" data-v="" data-bg><div class="sheet">${SV.vImportSheet(S)}</div></div>` : V.vSheet(S, data);
 }
 
@@ -1276,15 +1280,27 @@ function preview(id) {
 }
 
 /* ---------- songs ---------- */
+// Four modes (0.16.0, redesign stage 2): Learn (cfg mode 'notes': the next note waits), Recall (from memory, the same wait
+// engine with nothing on screen; a Hint or Listen makes the run not count), Rhythm (the line moves, graded) and
+// Performance (blank, does not wait or stop; first try of the day counts). The path through a piece is piece.js nextStep.
 const tempoPct = (s) => cfg.song.tempo[s.id] || 60;
 const songBpm = (s) => (s.bpm * tempoPct(s)) / 100;
 const beatMsOf = (s) => 60000 / songBpm(s); // ms per beat at the chosen tempo
 const perBarOf = () => Math.round(sbars()[S.sp.from].len);
 const sbars = () => E.bars(S.sp.song);
 const SC = () => (S.sp && S.sp.o) || cfg.song; // song settings in force: the session's own, or the player's
-const smode = () => (SC().mode === 'rhythm' ? 'rhythm' : 'notes');
+const scored = (s) => !s.warm && !s.drill; // warm-ups and lesson drills are not scored: Learn and Rhythm only
+const smode = () => { const m = SC().mode, P = S.sp; if (P && !scored(P.song) && (m === 'recall' || m === 'perf')) return 'notes'; return m === 'recall' || m === 'rhythm' || m === 'perf' ? m : 'notes'; };
+const timed = () => smode() === 'rhythm' || smode() === 'perf'; // the line moves (timing.js); else the next note waits (matcher)
+const MODE_CODE = { notes: 'n', recall: 'c', rhythm: 'r', perf: 'p' };
 const barAt = (beat) => { const bs = sbars(); const i = bs.findIndex((b) => beat < b.t + b.len - 1e-6); return i < 0 ? bs.length - 1 : i; };
-const running = (P) => P.rs === 'run'; // 'wait' = armed, the line waits for the first note
+const running = (P) => P.rs === 'run';
+const armed = (P) => P.rs === 'wait' || P.rs === 'click'; // 'wait' = the line waits for the first note; 'click' = the click runs, come in on any click
+// Delay between the click you hear and the key the app gets (tap calibration, per device); before a calibration the
+// audio output latency is the guess.
+const latMs = () => (cfg.lat && cfg.lat.ms != null ? { ms: cfg.lat.ms, guess: false } : { ms: S.latGuess || 0, guess: true });
+const latGuess = () => { if (actx && !S.latGuess) S.latGuess = Math.round(((actx.outputLatency || 0) + (actx.baseLatency || 0)) * 1000); };
+const hesc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 function openSong(id, ph, hands, o = {}) {
   const song = allSongs().find((x) => x.id === id);
@@ -1295,8 +1311,20 @@ function openSong(id, ph, hands, o = {}) {
   // (S.sp.o), the player's own Songs settings stay as they are. The tempo per song is shared.
   const ov = o.mode ? { ...cfg.song, hands: hands || cfg.song.hands, mode: o.mode, hide: o.hide != null ? !!o.hide : cfg.song.hide, metro: o.metro != null ? !!o.metro : cfg.song.metro } : null;
   if (!ov && hands) { cfg.song.hands = hands; saveCfg(); }
-  S.sp = { o: ov, rn: 0, song, from: p.from, to: p.to, hands: (ov || cfg.song).hands, steps: [], notes: [], m: E.createMatcher({ windowMs: cfg.window }), idx: 0, errs: 0, missed: [], t0: 0, runs: 0, fb: '', fbc: '', wrongT: null, tm: 0, next: null, playT: null, st: new Map(), rs: 'idle', T: null, loop: null, rclean: 0, keys: [], down: new Map(), extra: new Set(), live: false };
+  S.sp = { o: ov, rn: 0, song, from: p.from, to: p.to, hands: (ov || cfg.song).hands, steps: [], notes: [], m: E.createMatcher({ windowMs: cfg.window }), idx: 0, errs: 0, missed: [], t0: 0, runs: 0, fb: '', fbc: '', wrongT: null, tm: 0, next: null, playT: null, st: new Map(), rs: 'idle', T: null, loop: o.loop || null, loopRow: 0, rclean: 0, keys: [], down: new Map(), extra: new Set(), live: false, recent: [], nx: null, res: '', bad: new Set(), hint: -1, help: false, rev: false, perfAll: false, pre: null, sec: null };
+  if (smode() === 'perf') perfRange(S.sp);
   if (S.screen === 'song') show('song'); else go('song');
+}
+
+// Performance plays a section (the step piece.js offers, else the bars that were open) or the whole piece, final hands.
+function perfRange(P) {
+  const s = P.song, n = E.bars(s).length, fin = E.finalHands(s);
+  if (!P.pre) P.pre = { from: P.from, to: P.to, hands: P.hands };
+  const st = E.nextStep(s, prog, Date.now(), { mode: 'p', tzMin: tzNow() });
+  P.sec = st && !(st.from === 0 && st.to === n) ? { from: st.from, to: st.to } : { from: P.pre.from, to: P.pre.to };
+  if (P.sec.from === 0 && P.sec.to === n) P.perfAll = true;
+  const r = P.perfAll ? { from: 0, to: n } : P.sec;
+  Object.assign(P, { from: r.from, to: r.to, hands: fin });
 }
 
 function setRange(from, to, loop = null) {
@@ -1305,8 +1333,25 @@ function setRange(from, to, loop = null) {
   to = Math.max(from + 1, Math.min(n, to));
   abandon();
   // in a lesson runs / cleans / evens are the block's counts (only runs that match the block): other bars do not reset them
-  Object.assign(S.sp, S.ses.on ? {} : { runs: 0, cleans: 0, evens: 0 }, { from, to, rn: 0, evenRow: 0, next: null, loop, rclean: 0, fb: '', fbc: '' });
+  Object.assign(S.sp, S.ses.on ? {} : { runs: 0, cleans: 0, evens: 0 }, { from, to, rn: 0, evenRow: 0, next: null, loop, loopRow: 0, rclean: 0, fb: '', fbc: '', nx: null, res: '' });
   show('song');
+}
+// Move to a step (Next card, Continue on the list, a loop): mode, bars, hands; a loop remembers where to go back.
+function goStep(st, loop) {
+  const P = S.sp, c = SC(), mode = { n: 'notes', c: 'recall', r: 'rhythm', p: 'perf' }[st.mode] || st.mode;
+  abandon();
+  const was = smode();
+  c.mode = mode;
+  if (mode === 'perf') {
+    P.pre = { from: P.from, to: P.to, hands: P.hands };
+    const n = sbars().length;
+    P.perfAll = st.from === 0 && st.to === n;
+    P.sec = P.perfAll ? P.sec || { from: P.from, to: P.to } : { from: st.from, to: st.to };
+  } else if (was === 'perf') P.pre = null;
+  c.hands = P.hands = st.hands;
+  if (st.tempo && mode === 'rhythm' && tempoPct(P.song) < st.tempo) cfg.song.tempo[P.song.id] = st.tempo;
+  saveCfg();
+  setRange(st.from, st.to, loop || (st.kind === 'loop' ? { from: P.pre ? P.pre.from : P.from, to: P.pre ? P.pre.to : P.to, hands: P.hands } : null));
 }
 
 let songRaf = 0, dirty = true;
@@ -1315,7 +1360,7 @@ function mountSong(resizeOnly) {
   stopListen();
   mountKb(E.keyRange(E.sliceNotes(P.song, P.from, P.to, 'B')));
   if (!resizeOnly) startRun();
-  if (SC().metro && smode() === 'notes' && !metroOn()) metro(true);
+  if (SC().metro && !timed() && !metroOn()) metro(true);
   cancelAnimationFrame(songRaf);
   songRaf = requestAnimationFrame(songFrame);
   paintSong();
@@ -1326,14 +1371,14 @@ function abandon() {
   const P = S.sp;
   if (!P || !P.live) return;
   P.live = false;
-  const now = performance.now(), s = P.song;
-  const beat = smode() === 'rhythm' && P.T ? Math.max(sbars()[P.from].t, P.T.beatAt(now)) : (P.steps[Math.min(P.idx, P.steps.length - 1)] || { t: 0 }).t;
-  const step = smode() === 'rhythm' && P.T ? P.T.states.filter((x) => x.j).length : P.idx;
-  if (P.T) P.T.tick(now); // notes the line has passed are missed
-  const sum = P.T ? P.T.summary((n) => barAt(n.t)) : null; // Rhythm: the notes judged so far
+  const now = performance.now(), s = P.song, tm = timed();
+  const beat = tm && P.T ? Math.max(sbars()[P.from].t, P.T.beatAt(now - (P.lat || 0))) : (P.steps[Math.min(P.idx, P.steps.length - 1)] || { t: 0 }).t;
+  const step = tm && P.T ? P.T.states.filter((x) => x.j).length : P.idx;
+  if (P.T) P.T.tick(now - (P.lat || 0)); // notes the line has passed are missed
+  const sum = P.T ? P.T.summary((n) => barAt(n.t)) : null; // Rhythm / Performance: the notes judged so far
   const errs = P.errs + (sum ? sum.issues.length + sum.extra : 0);
-  E.logAbandoned(prog, s.id, E.rangeKey(P.from, P.to), { ...runRes(P), bar: barAt(beat), step, steps: smode() === 'rhythm' ? P.notes.length : P.steps.length, errs, ms: Math.round(Math.max(0, now - P.t0)), ...(sum ? { rhythm: sum.issues } : {}) }, Date.now(), sbars());
-  if (errs) { P.rn++; if (!P.off) P.runs++; } // a run broken off after a mistake is a failed attempt
+  E.logAbandoned(prog, s.id, E.rangeKey(P.from, P.to), { ...runRes(P), bar: barAt(beat), step, steps: tm ? P.notes.length : P.steps.length, errs, ms: Math.round(Math.max(0, now - P.t0)), ...(sum ? { rhythm: sum.issues } : {}) }, Date.now(), sbars());
+  if (errs && !(smode() === 'recall' && P.help)) { P.rn++; if (!P.off) P.runs++; P.recent.push({ mode: MODE_CODE[smode()], from: P.from, to: P.to, hands: P.hands, ok: false }); } // a run broken off after a mistake is a failed attempt
   saveProg();
 }
 // Off the lesson block: a lesson is on and this run is not the block's song, bars, hands and mode (or the block is over).
@@ -1344,27 +1389,28 @@ function offBlock(P) {
   const b = ses.blocks[ses.block], r = b && b.run;
   return !!(ses.wait || !r || r.type !== 'song' || r.song !== P.song.id || r.from !== P.from || r.to !== P.to || r.hands !== P.hands || r.mode !== smode());
 }
-const runRes = (P) => ({ hands: P.hands, mode: smode(), hide: !!SC().hide, metro: !!SC().metro, loop: !!P.loop, ...(P.off ? { off: 1 } : {}), tempo: tempoPct(P.song), bpm: Math.round((P.song.bpm * tempoPct(P.song)) / 10) / 10, solidStreak: cfg.song.solid, keys: P.keys, ...(P.pm ? { pm: { rtt: P.pmRtt, snap: P.snap ?? null } } : {}) });
+const runRes = (P) => ({ hands: P.hands, mode: smode(), hide: !!SC().hide, metro: !!SC().metro, loop: !!P.loop, ...(P.off ? { off: 1 } : {}), ...(smode() === 'recall' && P.help ? { hint: 1 } : {}), ...(timed() && P.lat ? { lat: P.lat } : {}), tempo: tempoPct(P.song), bpm: Math.round((P.song.bpm * tempoPct(P.song)) / 10) / 10, solidStreak: cfg.song.solid, keys: P.keys, ...(P.pm ? { pm: { rtt: P.pmRtt, snap: P.snap ?? null } } : {}) });
 
 // keepPm: the next Rhythm run starts right away (Start, a bar loop), so the piano's metronome may keep going
-function startRun(keepPm) {
+function startRun(keepPm, skip) {
   const P = S.sp;
   abandon();
   clearTimeout(P.tm);
   if (P.pm && !keepPm) { P.pm = false; pm.stop(); }
   P.notes = E.sliceNotes(P.song, P.from, P.to, P.hands);
   P.steps = E.steps(P.notes);
-  P.m.startTask({ steps: P.steps.length ? P.steps.map((x) => ({ ids: x.ids, exact: true })) : [{ ids: [], exact: true }] }, [...held.keys()]);
+  P.m.startTask({ steps: P.steps.length ? P.steps.map((x) => ({ ids: x.ids, exact: true })) : [{ ids: [], exact: true }] }, [...held.keys()].filter((k) => k !== skip));
   P.off = offBlock(P);
-  Object.assign(P, { eN: 0, eIdx: -1, st: new Map(), rs: 'idle', T: null, click: null, idx: 0, errs: 0, missed: [], t0: 0, keys: [], down: new Map(), extra: new Set(), wrongT: null, live: false, fbc: P.fbc === 'ok' ? 'ok' : '', fb: P.steps.length ? (P.fbc === 'ok' ? P.fb : '') : 'No ' + SV.HAND_LABEL[P.hands] + ' notes in these bars' });
+  Object.assign(P, { eN: 0, eIdx: -1, st: new Map(), rs: 'idle', T: null, click: null, gr: null, idx: 0, errs: 0, missed: [], t0: 0, keys: [], down: new Map(), extra: new Set(), wrongT: null, live: false, bad: new Set(), hint: -1, help: false, rev: false, snap: null, lat: 0, fbc: P.fbc === 'ok' ? 'ok' : '', fb: P.steps.length ? (P.fbc === 'ok' ? P.fb : '') : 'No ' + SV.HAND_LABEL[P.hands] + ' notes in these bars' });
+  if (!timed()) P.res = '';
   dirty = true;
 }
 
 const stepNames = (st) => st.notes.map((n) => E.noteLabel(n.m, S.sp.song.flats)).join(' + ');
 const nm = (m) => E.noteLabel(m, S.sp.song.flats);
 const FINGER = ['', 'thumb', 'index finger', 'middle finger', 'ring finger', 'little finger'];
-// After a wrong key in a song: with hints visible the next note; with hints hidden the note is named after the second
-// mistake on it; in warm-ups it is always named, with the hand and the finger.
+// After a wrong key in a song: with names shown the next note; with names off the note is named after the second
+// mistake on it; in warm-ups it is always named, with the hand and the finger. Recall names nothing: Hint does.
 function wrongSongTail(P, st) {
   if (P.song.warm) {
     const parts = st.notes.map((n) => nm(n.m) + (st.notes.length > 1 ? ' (' + (n.h === 'L' ? 'left' : 'right') + ' hand)' : ': ' + (n.h === 'L' ? 'left' : 'right') + ' hand' + (n.f ? ', ' + FINGER[n.f] : '')));
@@ -1394,8 +1440,11 @@ const playedClean = (id, from, to, hands) => { const m = E.modeStat(prog, id, E.
 function songKey(m, on, t, vel = 64) {
   const P = S.sp;
   if (!P) return;
+  if (cal && cal.st === 'tap') { if (on) calKey(t); return; } // delay calibration: keys are taps
   dirty = true;
-  if (smode() === 'rhythm') rhythmKey(m, on, t, vel);
+  // Recall: after a run its review stays on screen; the next key starts a new run (and counts as its first key)
+  if (on && P.rev && smode() === 'recall') { clearTimeout(P.tm); P.fb = ''; P.fbc = ''; startRun(false, m); }
+  if (timed()) rhythmKey(m, on, t, vel);
   else if (P.steps.length && !P.m.done) {
     const st = P.steps[P.idx];
     const r = on ? P.m.press(m, t, vel) : P.m.release(m, t);
@@ -1412,14 +1461,16 @@ function songKey(m, on, t, vel = 64) {
     if (r.type === 'wrong') {
       P.errs++;
       P.missed.push(...st.ids);
+      st.notes.forEach((n) => P.bad.add(n));
       P.wrongT = st.t;
       P.eN = P.eIdx === P.idx ? P.eN + 1 : 1; P.eIdx = P.idx;
-      P.fb = 'That is ' + nm(m) + wrongSongTail(P, st);
+      P.fb = smode() === 'recall' ? 'Wrong key. Try again, or tap Hint.' : 'That is ' + nm(m) + wrongSongTail(P, st);
       P.fbc = 'bad';
     } else if (r.type === 'step') {
       P.idx = r.index + 1;
       P.wrongT = null;
-      if (P.fbc) { P.fb = ''; P.fbc = ''; }
+      if (P.hint >= 0 && P.hint < P.idx) P.hint = -1; // a Hint shows until its note is played
+      if (P.fbc && !(smode() === 'recall' && P.help && P.fbc === 'warn')) { P.fb = ''; P.fbc = ''; }
     } else if (r.type === 'done') finishRun(t);
   }
   if (!on) for (const [n, s] of P.st) if (n.m === m && s.press != null && s.rel == null && !P.T) s.rel = t;
@@ -1433,30 +1484,77 @@ function songKey(m, on, t, vel = 64) {
   paintSong();
 }
 
-// Notes mode: the run is clean when no wrong key was pressed. Note lengths are not judged here.
+// The next step after a run (scored songs, outside a lesson): piece.js nextStep with this visit's runs, in the mode the
+// player is in for Rhythm and Performance. Shown when it is something else than what is open, or when the rules changed it.
+function afterRun(P, ok) {
+  const mode = smode(), code = MODE_CODE[mode];
+  P.recent.push({ mode: code, from: P.from, to: P.to, hands: P.hands, ok });
+  if (P.recent.length > 40) P.recent.splice(0, P.recent.length - 40);
+  P.nx = null;
+  if (!scored(P.song) || S.ses.on) return;
+  // a loop ends after two clean runs in a row: back to where it was entered from
+  if (P.loop && P.loop.from != null) {
+    P.loopRow = ok ? P.loopRow + 1 : 0;
+    if (P.loopRow >= 2) P.nx = { mode: code, from: P.loop.from, to: P.loop.to, hands: P.loop.hands || P.hands, kind: 'back', why: 'Two clean in a row: back to ' + SV.barsText(P.loop.from, P.loop.to).toLowerCase() + '.' };
+    return; // inside a loop the only proposal is going back; it restarts by itself until then
+  }
+  const now = Date.now(), tz = tzNow();
+  let st = null;
+  if (mode === 'rhythm' && !ok) {
+    // Rhythm: a bar with off-beat notes in 2 of the last 3 runs gets a loop, entered from the bar before
+    for (let b = P.from; b < P.to; b++) {
+      const x = E.barStat(prog, P.song.id, b, P.hands, 'r');
+      if (E.struggling(x) && P.to - P.from > 2) { const f = Math.max(0, b - 1); st = { mode: 'r', from: f, to: b + 1, hands: P.hands, kind: 'loop', bar: b, why: 'Bar ' + (b + 1) + ' had off-beat notes in 2 of the last 3 runs. Loop it' + (f < b ? ', entered from bar ' + (f + 1) : '') + '; it restarts by itself. Two clean in a row and you go back to ' + SV.barsText(P.from, P.to).toLowerCase() + '.' }; break; }
+    }
+  }
+  if (!st && mode === 'perf' && !ok && P.lastStops && P.lastStops.length) {
+    const b = P.lastStops[0].bar, f = Math.max(P.from, b - 1);
+    st = { mode: 'c', from: f, to: Math.min(P.to, Math.max(f + 2, b + 1)), hands: P.hands, kind: 'loop', bar: b, why: 'A stop in bar ' + (b + 1) + '. Loop it from memory, entered from bar ' + (f + 1) + '; two clean in a row and back to Performance.' };
+  }
+  if (!st && mode === 'rhythm') st = E.nextStep(P.song, prog, now, { mode: 'r', tzMin: tz, recent: P.recent });
+  if (!st) st = E.nextStep(P.song, prog, now, { recent: P.recent, tzMin: tz });
+  if (!st) return;
+  const same = st.mode === code && st.from === P.from && st.to === P.to && st.hands === P.hands;
+  if (!same || st.changed) P.nx = st;
+}
+// Loops restart by themselves (all modes); outside a loop Learn restarts too, Recall keeps its review on screen.
+function loopAgain(P, ms) {
+  const mine = P;
+  P.tm = setTimeout(() => {
+    if (S.sp !== mine || S.screen !== 'song' || timed()) return;
+    if (S.ses.on && S.ses.over) { sesBlockDone(); return; }
+    startRun(); paintSong();
+  }, ms);
+}
+
+// Learn and Recall: the run is clean when no wrong key was pressed. Note lengths are not judged here.
 function finishRun(t) {
-  const P = S.sp, s = P.song;
+  const P = S.sp, s = P.song, mode = smode();
   P.live = false;
   P.idx = P.steps.length;
-  const key = E.rangeKey(P.from, P.to), full = P.hands === E.finalHands(s);
-  const before = E.stage(E.modeStat(prog, s.id, key, P.hands), th(), full);
+  P.hint = -1;
+  const key = E.rangeKey(P.from, P.to);
   const st = E.recordRun(prog, s.id, key, { ...runRes(P), errs: P.errs, ms: Math.round(t - (P.t0 || t)), missed: [...new Set(P.missed)] }, Date.now(), sbars());
   saveProg();
   touch('run');
   P.rn++;
   if (!P.off) P.runs++;
-  const after = E.stage(st, th(), full);
-  P.fb = P.errs ? `${P.errs} wrong ${P.errs === 1 ? 'key' : 'keys'}. Again` : after > before && after === 1 ? 'Notes are clean · now the rhythm' : `Clean · ${st.n.streak} in a row`;
+  if (mode === 'recall') {
+    if (P.help) { P.fb = 'Run done with a Hint · not counted'; P.fbc = 'warn'; }
+    else if (P.errs) { P.fb = `Run done · ${P.errs} wrong ${P.errs === 1 ? 'key' : 'keys'} · not clean`; P.fbc = 'warn'; }
+    else { P.fb = `Clean from memory · ${Math.min(2, (st.c && st.c.streak) || 0)} of 2`; P.fbc = 'ok'; }
+    if (!P.errs && !P.help && !P.off) P.cleans = (P.cleans || 0) + 1;
+    if (!P.help) afterRun(P, !P.errs);
+    P.rev = true;
+    if (P.loop && !P.nx) loopAgain(P, 1600);
+    return;
+  }
+  P.fb = P.errs ? `${P.errs} wrong ${P.errs === 1 ? 'key' : 'keys'}. Again` : `Clean · ${st.n.streak} in a row`;
   P.fbc = P.errs ? 'bad' : 'ok';
   if (!P.errs && !P.off) P.cleans = (P.cleans || 0) + 1;
   if (s.warm && !P.errs) warmVerdict(P);
-  if (after === 4 && before < 4 && !s.warm && !s.drill) P.next = E.suggestNext(s, prog, th());
-  const mine = P;
-  P.tm = setTimeout(() => {
-    if (S.sp !== mine || S.screen !== 'song' || smode() !== 'notes') return;
-    if (S.ses.on && S.ses.over) { sesBlockDone(); return; }
-    startRun(); paintSong();
-  }, s.warm ? 1800 : 1300);
+  afterRun(P, !P.errs);
+  loopAgain(P, s.warm ? 1800 : 1300);
 }
 
 // Warm-ups are not scored: a clean round only says how even it was against the click. Two even rounds raise the tempo.
@@ -1485,42 +1583,55 @@ function warmVerdict(P) {
   }
 }
 
-/* Rhythm mode: no count-in (Viktor 2026-12-10, "чтобы начиналось когда я кнопку не жму а не отсчет"). Start arms the run and the line
-   waits on the first note; the first key of that note starts the line and the click at the tempo, then the line does not wait. */
+/* Rhythm and Performance start (Viktor 2026-12-10, start variant C; no count-in since 0.11.2): with the metronome on, the
+   click runs from Start and he comes in on any click; the first note lands on the nearest click. With the metronome off
+   the line waits on the first note and the first key of that note starts it (as 0.11.2). With Metronome on piano the
+   piano clicks and the first note goes on its nearest estimated beat. */
 function rhythmStart() {
   const P = S.sp;
-  P.fb = ''; P.fbc = '';
+  P.fb = ''; P.fbc = ''; P.res = ''; P.nx = null;
   const was = P.pm;
   startRun(true);
   if (!P.notes.length) { if (was) { P.pm = false; pm.stop(); } return; }
   stopListen();
-  try { audio(); } catch (_) { /* no sound: the line still moves */ }
+  try { audio(); latGuess(); } catch (_) { /* no sound: the line still moves */ }
   P.wt = Math.min(...P.notes.map((n) => n.t));
   P.rs = 'wait';
+  P.first = smode() === 'perf' ? E.firstTry(prog, P.song.id, P.from, P.to, P.hands, Date.now(), tzNow()) : null;
   // Metronome on piano: the piano clicks from Start, while the line waits; the first note then puts the line on the piano's beat
   const bpm = Math.round(songBpm(P.song));
   P.pm = pianoClick() && (SC().metro || bpm < 60) ? pm.start(bpm, perBarOf()) : false;
   if (was && !P.pm) pm.stop();
   P.snap = null;
+  P.lat = P.pm ? 0 : latMs().ms;
+  if (!P.pm && SC().metro && actx) {
+    // variant C: the app clicks at once; accents every bar from Start
+    const bm = beatMsOf(P.song), t = performance.now() + 120;
+    P.gr = { t, bm, k: 0, last: 0, per: perBarOf() };
+    P.rs = 'click';
+  }
 }
-// The first key that belongs to the first note sets the clock: that note is on time by definition.
+// The first key that belongs to the first note sets the clock. With a click running it lands on the nearest click.
 function rhythmGo(t) {
   const P = S.sp;
   const bm = P.pm ? 60000 / Math.round(songBpm(P.song)) : beatMsOf(P.song), bs = sbars(), b0 = bs[P.from]; // the piano's tempo is whole bpm
   const end = P.to >= bs.length ? bs[bs.length - 1].t + bs[bs.length - 1].len : bs[P.to].t;
   // With the piano's metronome the line goes on the piano's nearest beat, not on the key: the first note is judged like the others.
   // The beat is estimated (on-message sent + measured round trip); the piano sends no clock.
-  const g = P.pm ? pm.grid() : null;
+  const g = P.pm ? pm.grid() : P.gr;
+  const frac = (((P.wt - b0.t) % 1) + 1) % 1;
   let at = t;
-  if (g && Math.abs(g.bm - bm) < 0.5) { at = E.gridSnap(t, g.t, bm, (((P.wt - b0.t) % 1) + 1) % 1); P.snap = Math.round(at - t); P.pmRtt = pm.state().rtt; }
+  if (g && Math.abs(g.bm - bm) < 0.5) { at = E.gridSnap(t, g.t, bm, frac); P.snap = Math.round(at - t); if (P.pm) P.pmRtt = pm.state().rtt; }
   P.t0 = at - (P.wt - b0.t) * bm;
   P.bm = bm;
   P.T = E.createTiming({ notes: P.notes, beatMs: bm, t0: P.t0, fromBeat: b0.t, loop: !!P.loop });
   P.st = new Map(P.T.states.map((x) => [x.n, x]));
   // clicks from the next beat after the first note (the piano already sounds that one); below 60 bpm the click stays on even with the switch off.
-  // With the switch off the first bar after the first note still clicks (0.14.0): since the count-in is gone it is the only way to hear the tempo.
-  const first = Math.floor(P.wt - b0.t + 1e-6) + 1;
+  // With the switch off the first bar after the first note still clicks (0.14.0): without a count-in it is the only way to hear the tempo.
+  let first = Math.floor(P.wt - b0.t + 1e-6) + 1;
+  if (P.gr) while (P.t0 + first * bm < P.gr.last + bm / 4) first++; // the running click already sounded these
   P.click = { next: first, end: end - b0.t, perBar: Math.round(b0.len), always: 60000 / bm < 60, lead: first + Math.max(2, Math.round(b0.len)) };
+  P.gr = null;
   P.rs = 'run';
   P.live = true;
 }
@@ -1536,10 +1647,12 @@ function clickAt(tPerf, accent) {
   o.start(at);
   o.stop(at + 0.06);
 }
+// Key in Rhythm / Performance. Times are shifted back by the calibrated delay when the app clicks (P.lat).
 function rhythmKey(m, on, t, vel) {
   const P = S.sp;
+  t -= P.lat || 0;
   if (!on) { P.extra.delete(m); if (P.T) P.T.release(m, t); return; }
-  if (P.rs === 'wait') {
+  if (armed(P)) {
     if (!P.notes.some((n) => n.m === m && n.t < P.wt + 1e-6)) return; // only the first note starts the line
     rhythmGo(t);
   }
@@ -1551,7 +1664,7 @@ function rhythmKey(m, on, t, vel) {
   if (r.type === 'extra') P.extra.add(m);
 }
 // Result of a Rhythm run in words: per bar, which notes (numbered inside the bar) were early, late, missed or let go too soon.
-function rhythmText(P, sum, stg) {
+function rhythmText(P, sum) {
   const seen = new Map(), num = new Map();
   P.T.states.forEach((x, k) => { const key = barAt(x.n.t) + (P.hands === 'B' ? x.n.h : ''); seen.set(key, (seen.get(key) || 0) + 1); num.set(k, seen.get(key)); });
   const list = (items) => {
@@ -1576,46 +1689,80 @@ function rhythmText(P, sum, stg) {
   }
   const verdict = sum.issues.length + ' of ' + total + ' notes off' + (sum.extra ? ', ' + sum.extra + (sum.extra === 1 ? ' extra key' : ' extra keys') : '') + '.';
   const detail = wb === null ? '' : ' Fix bar ' + (wb + 1) + ': ' + sent.map((x, i) => (i && !/^[LR]H /.test(x) ? x[0].toUpperCase() + x.slice(1) : x)).join(' ');
-  // one tip: the line does not wait; Notes first; the beat
-  const tipText = misses + sum.extra >= total / 2 ? ' The line does not wait: press each note when the line reaches it, not before.' : stg === 0 ? ' Learn the notes in Notes mode first: there the next note waits for you.' : !SC().metro && !(P.click && P.click.always) ? ' Turn the metronome on to hear the beat.' : '';
+  // one tip: the line does not wait; Learn first; the beat
+  const learnt = E.rangeStreak(prog, P.song.id, P.from, P.to, 'n', P.hands) > 0 || E.rangeRuns(prog, P.song.id, P.from, P.to, 'n', P.hands).some((x) => x.ok);
+  const tipText = misses + sum.extra >= total / 2 ? ' The line does not wait: press each note when the line reaches it, not before.' : !learnt ? ' Learn the notes first: in Learn the next note waits for you.' : !SC().metro && !(P.click && P.click.always) ? ' Turn the metronome on to hear the beat.' : '';
   return { text: verdict + detail + tipText, bar: wb };
 }
+const tempoWords = (P, sc) => {
+  const set = Math.round(60000 / P.bm);
+  if (!sc.pace) return 'too few notes to tell · set ' + set + ' bpm';
+  const played = Math.round(set * sc.pace);
+  return sc.tempo === 'steady' ? played + ' bpm (set ' + set + ')' : (sc.tempo === 'rushing' ? 'faster' : 'slower') + ', about ' + played + ' bpm (set ' + set + ')';
+};
 function rhythmEnd(t) {
-  const P = S.sp, s = P.song;
+  const P = S.sp, s = P.song, perf = smode() === 'perf';
   const sum = P.T.summary((n) => barAt(n.t));
   P.rs = 'done';
   P.live = false;
-  const key = E.rangeKey(P.from, P.to), full = P.hands === E.finalHands(s);
-  const before = E.stage(E.modeStat(prog, s.id, key, P.hands), th(), full);
-  const st = E.recordRun(prog, s.id, key, { ...runRes(P), errs: sum.issues.length + sum.extra, extra: sum.extra, rhythm: sum.issues, dev: P.T.states.map((x) => (x.j && x.j !== 'miss' ? x.d : null)), ms: Math.round(t - P.t0), missed: [...new Set(sum.issues.map((i) => i.m))] }, Date.now(), sbars());
+  const key = E.rangeKey(P.from, P.to);
+  const L0 = perf || !scored(s) ? null : E.rhythmLadder(prog, s.id, P.from, P.to, P.hands);
+  const sc = E.rhythmScore(P.T, { beatMs: P.bm });
+  const ps = perf ? E.perfScore(P.T, { beatMs: P.bm, presses: P.keys.map((k) => k[0] + P.t0), end: t - (P.lat || 0), barOf: (n) => barAt(n.t) }) : null;
+  const pass = perf ? ps.pass : sc.pass;
+  const scs = { on: sc.onBeat, total: sc.total, missed: sc.missed, extra: sc.extra, long: sc.lengths.total, short: sc.lengths.short, tempo: sc.tempo, pace: sc.pace };
+  const ms = E.recordRun(prog, s.id, key, { ...runRes(P), errs: sum.issues.length + sum.extra, extra: sum.extra, rhythm: sum.issues, dev: P.T.states.map((x) => (x.j && x.j !== 'miss' ? x.d : null)), ms: Math.round(t - P.t0), missed: [...new Set(sum.issues.map((i) => i.m))], pass, sc: scs, ...(perf ? { stops: ps.stops.length, notes: ps.notes } : {}) }, Date.now(), sbars());
   saveProg();
   touch('run');
   if (P.pm && !P.loop) { P.pm = false; pm.stop(); } // a bar loop keeps the piano clicking into the next pass
   P.rn++;
   if (!P.off) P.runs++;
-  const after = E.stage(st, th(), full);
-  if (after === 4 && before < 4 && !s.warm && !s.drill) P.next = E.suggestNext(s, prog, th());
   P.sumBar = null;
-  // a bar loop restarts by itself: the result marks stay about 2 s, then the line waits for the first note again. Stop / leaving the screen / changing the range clears P.tm.
-  if (P.loop && !(S.ses.on && S.ses.over)) {
+  P.lastStops = perf ? ps.stops : null;
+  afterRun(P, pass);
+  // a loop restarts by itself: the result marks stay about 2 s, then the run starts again. Stop / leaving the screen / changing the range clears P.tm.
+  if (P.loop && !P.nx && !(S.ses.on && S.ses.over)) {
     P.tm = setTimeout(() => {
-      if (S.sp !== P || S.screen !== 'song' || smode() !== 'rhythm' || P.rs !== 'done' || !P.loop) return;
+      if (S.sp !== P || S.screen !== 'song' || !timed() || P.rs !== 'done' || !P.loop) return;
       rhythmStart(); paintSong();
     }, 2000);
   }
   if (S.ses.on && S.ses.over) setTimeout(() => { if (S.sp === P && S.screen === 'song') sesBlockDone(); }, 1500);
-  if (sum.clean) {
-    if (!P.off) P.cleans = (P.cleans || 0) + 1;
-    P.rclean++;
-    const up = after > before ? [, , ' · next: 80 % tempo, hints hidden', ' · play it once tomorrow to confirm', ' · Solid'][after] || '' : '';
-    P.fb = 'Clean and on time · ' + st.r.streak + ' in a row' + up;
-    P.fbc = 'ok';
+  if (perf) {
+    const n = sbars().length, whole = P.from === 0 && P.to === n;
+    let line;
+    if (!P.first) line = 'Only the first try of the day counts toward learned. This one is kept as practice.';
+    else if (!pass) line = 'First try today: counts as not yet.';
+    else if (whole) { const pc = E.pieceCheck(s, prog, Date.now(), tzNow()); line = pc.learned ? 'First try today: counts. The piece is learned.' : pc.passed ? 'First try today: counts. Learned check ' + pc.days.length + ' of 2.' : 'First try today: counts. Two passes in a row, then checks on later days.'; }
+    else line = 'First try today: counts. Next: more bars, then the whole piece.';
+    const bad = new Map();
+    for (const i of sum.issues) bad.set(i.bar, (bad.get(i.bar) || 0) + 1);
+    const worst = [...bad.entries()].sort((a, b) => b[1] - a[1]).slice(0, 2).map(([b, k]) => (b + 1) + ' (' + k + ')');
+    P.res = SV.perfResult({ ...ps, first: P.first, line, tempoLine: (ps.tempo || 'not clear') + ', ' + tempoWords(P, sc), where: worst.length ? 'Most notes off in bar ' + worst.join(', bar ') + '.' : '' });
+    P.fb = ''; P.fbc = pass ? 'ok' : 'warn';
     return;
   }
-  P.rclean = 0;
-  const rt = rhythmText(P, sum, after);
+  if (!scored(s)) { // warm-ups and drills keep the 0.11 wording
+    if (sum.clean) { P.rclean++; P.fb = 'Clean and on time · ' + ((ms.r && ms.r.streak) || 1) + ' in a row'; P.fbc = 'ok'; if (!P.off) P.cleans = (P.cleans || 0) + 1; return; }
+    P.rclean = 0;
+    const rt = rhythmText(P, sum);
+    P.fb = rt.text; P.fbc = sum.extra || sum.issues.some((i) => i.what === 'miss') ? 'bad' : 'warn'; P.sumBar = rt.bar;
+    return;
+  }
+  // graded result and the tempo ladder of this range: two passes in a row at the ladder tempo raise it 10 %
+  const L1 = E.rhythmLadder(prog, s.id, P.from, P.to, P.hands), tp = tempoPct(s);
+  let lad;
+  if (tp < L0.tempo - 0.5) lad = `At ${tp} %: below this range's ladder tempo (${L0.tempo} %), so it does not count there.`;
+  else if (L1.done) lad = 'Passed twice at 100 %: the ladder is done.';
+  else if (L1.tempo > L0.tempo) { lad = pass && L0.passes >= 1 ? `Pass 2 of 2 at ${L0.tempo} %. Next run at ${L1.tempo} %.` : `Clean at ${tp} %: this range's ladder moves to ${L1.tempo} %.`; if (tp < L1.tempo) { cfg.song.tempo[s.id] = L1.tempo; saveCfg(); } }
+  else if (pass) lad = `Pass ${L1.passes} of 2 at ${L1.tempo} %. One more pass raises the tempo to ${Math.min(100, L1.tempo + 10)} %.`;
+  else lad = `Not yet at ${tp} %. Passes so far: ${L1.passes} of 2.`;
+  P.res = SV.rhythmResult({ pass, sc, lad, tempoLine: tempoWords(P, sc), where: '' });
+  if (pass) P.rclean++; else P.rclean = 0;
+  if (sum.clean) { P.fb = 'Clean and on time · ' + ((ms.r && ms.r.streak) || 1) + ' in a row'; P.fbc = 'ok'; if (!P.off) P.cleans = (P.cleans || 0) + 1; return; }
+  const rt = rhythmText(P, sum);
   P.fb = rt.text;
-  P.fbc = sum.extra || sum.issues.some((i) => i.what === 'miss') ? 'bad' : 'warn';
+  P.fbc = pass ? 'ok' : sum.extra || sum.issues.some((i) => i.what === 'miss') ? 'bad' : 'warn';
   P.sumBar = rt.bar;
 }
 
@@ -1626,13 +1773,20 @@ function songFrame() {
   songRaf = requestAnimationFrame(songFrame);
   const t = performance.now();
   let anim = dirty;
-  if (P.pm && !(P.rs === 'wait' || P.rs === 'run' || (P.rs === 'done' && P.loop)) && smode() === 'rhythm') { P.pm = false; pm.stop(); }
+  if (P.pm && !(armed(P) || P.rs === 'run' || (P.rs === 'done' && P.loop)) && timed()) { P.pm = false; pm.stop(); }
+  if (P.rs === 'click' && P.gr) {
+    // the click before the first note (variant C)
+    const g = P.gr;
+    while (g.t + g.k * g.bm < t + 150) { clickAt(g.t + g.k * g.bm, g.k % g.per === 0); g.last = g.t + g.k * g.bm; g.k++; }
+    const beat = Math.floor((t - g.t) / g.bm);
+    if (beat !== g.shown) { g.shown = beat; anim = true; }
+  }
   if (running(P)) {
     anim = true;
-    P.T.tick(t);
+    P.T.tick(t - (P.lat || 0));
     const c = P.click;
     while (c.next < c.end && P.t0 + c.next * P.bm < t + 150) { if (!P.pm && (c.next < 0 || SC().metro || c.always || c.next < c.lead)) clickAt(P.t0 + c.next * P.bm, ((c.next % c.perBar) + c.perBar) % c.perBar === 0); c.next++; }
-    if (P.T.over(t)) rhythmEnd(t);
+    if (P.T.over(t - (P.lat || 0))) rhythmEnd(t);
   } else if (!anim && !listen) {
     const bm = beatMsOf(P.song);
     for (const [n, s] of P.st) if (s.press != null && s.rel == null && t - s.press < n.d * bm + 50) { anim = true; break; }
@@ -1640,16 +1794,40 @@ function songFrame() {
   if (anim && !listen) paintSong();
 }
 
+// The parts of the song screen that change while it is open.
 function paintSong() {
   const P = S.sp;
   if (S.screen !== 'song' || !P || !kb) return;
   dirty = false;
-  const s = P.song, c = SC(), rh = smode() === 'rhythm', now = performance.now(), bs = sbars();
-  const cur = !rh && P.idx < P.steps.length ? P.steps[P.idx] : null;
+  const s = P.song, c = SC(), mode = smode(), tm = timed(), now = performance.now(), bs = sbars();
+  const cur = !tm && P.idx < P.steps.length ? P.steps[P.idx] : null;
   const box = $('tl');
-  const phT = rh && running(P) ? P.T.beatAt(now) : rh && P.rs === 'wait' ? P.wt : null;
+  const phT = tm && running(P) ? P.T.beatAt(now) : tm && armed(P) ? P.wt : null;
   const sl = box.scrollLeft;
-  box.innerHTML = SV.timeline(s, { from: P.from, to: P.to, hands: P.hands, curT: P.playT == null && cur ? cur.t : null, names: !c.hide, fingers: !c.hide, playT: P.playT, wrongT: P.wrongT, width: box.clientWidth, st: P.st, now, beatMs: P.T ? P.bm : beatMsOf(s), phT });
+  const fing = c.fingers !== false;
+  const blank = (k, big, sub, extra = '', cls = '') => `<div class="blank"><span class="k">${k}</span><span class="big${cls}">${big}</span><span class="s">${sub}</span>${extra}</div>`;
+  let html, ovl = '';
+  if (mode === 'recall' && !P.rev && P.playT == null) {
+    const hs = P.hint >= 0 && P.steps[P.hint];
+    html = hs ? blank('Hint · next note', hesc(stepNames(hs)), 'The key is lit below until you play it.', '', ' hint') : blank('From memory', SV.barsText(P.from, P.to), SV.HAND_LABEL[P.hands] + ' · ' + P.steps.length + ' steps · no timeline, no marker');
+  } else if (mode === 'perf' && running(P)) {
+    const nb = P.to - P.from, cb = Math.max(0, Math.min(nb - 1, barAt(P.T.beatAt(now)) - P.from));
+    html = blank('Performance', 'Bar ' + (P.from + cb + 1), 'of ' + nb + (P.from ? ' · bars ' + (P.from + 1) + '–' + P.to : ''), `<div class="pips">${Array.from({ length: nb }, (_, i) => `<i class="${i < cb ? 'on' : i === cb ? 'cur' : ''}"></i>`).join('')}</div>`);
+  } else if (mode === 'perf' && P.rs === 'idle' && P.playT == null) {
+    const n = bs.length, whole = P.from === 0 && P.to === n, pc = E.pieceCheck(s, prog, Date.now(), tzNow());
+    const ch = E.rangeChips(s, prog, P.from, P.to, P.hands);
+    const st = whole ? (pc.learned ? 'Learned: the first try of the day passed on two days.' : pc.passed ? 'Passed twice in a row. Learned check ' + pc.days.length + ' of 2' + '.' : 'Not passed yet. Learned = first try of the day passes twice, the next day and 4+ days later.') : ch.perf.runs ? 'Passes in a row: ' + ch.perf.streak + '.' : 'Not tried yet.';
+    html = blank('Performance', whole ? 'Whole piece' : SV.barsText(P.from, P.to), (P.to - P.from) + ' bars · ' + SV.HAND_LABEL[P.hands] + ' · ' + Math.round(songBpm(s)) + ' bpm', `<span class="meta" style="margin-top:6px">${hesc(st)}${E.firstTry(prog, s.id, P.from, P.to, P.hands, Date.now(), tzNow()) ? ' The next run is the first try today: it counts.' : ' First try today is done: more runs are practice.'}</span>`);
+  } else {
+    const showNotes = !(mode === 'perf' && armed(P)) && !(mode === 'rhythm' && c.view === 'blank' && P.rs !== 'done');
+    const names = mode === 'notes' ? !c.hide : mode === 'recall' ? true : mode === 'rhythm' ? !c.hide && c.view !== 'blank' : false;
+    html = SV.timeline(s, { from: P.from, to: P.to, hands: P.hands, curT: mode === 'notes' && P.playT == null && cur ? cur.t : null, names, fingers: mode === 'notes' && fing, playT: P.playT, wrongT: mode === 'notes' ? P.wrongT : null, bad: mode === 'recall' ? P.bad : null, width: box.clientWidth, st: P.st, now, beatMs: P.T ? P.bm : beatMsOf(s), phT, blank: !showNotes });
+    if (P.rs === 'click' && P.gr) {
+      const g = P.gr, per = g.per, k = Math.floor((now - g.t) / g.bm), on = k >= 0 ? ((k % per) + per) % per : -1;
+      ovl = `<div class="ovl"><div class="bts">${Array.from({ length: per }, (_, i) => `<span class="${on === i ? 'on' + (i === 0 ? ' a1' : '') : ''}">${i + 1}</span>`).join('')}</div><div class="s"><b>The click is running.</b><br>Come in on any click when ready. Your first note is placed on the nearest click.</div></div>`;
+    }
+  }
+  box.innerHTML = html + ovl;
   box.scrollLeft = sl;
   // when the range is wider than the screen, keep the current step, the line or the playback in view
   if (box.scrollWidth > box.clientWidth + 2) {
@@ -1660,71 +1838,184 @@ function paintSong() {
     }
   }
   const ph = s.phrases.findIndex((p) => p.from === P.from && p.to === P.to);
-  $('phName').textContent = P.loop ? 'Bar ' + (P.from + 1) + ' · loop' : ph >= 0 ? 'Phrase ' + (ph + 1) + ' · ' + s.phrases[ph].name : P.to - P.from === 1 ? 'Bar ' + (P.from + 1) : 'Bars ' + (P.from + 1) + '–' + P.to;
+  const nBars = bs.length;
+  $('phName').textContent = mode === 'perf' ? (P.from === 0 && P.to === nBars ? 'Whole piece' : 'Section') : P.loop ? 'Loop' : ph >= 0 ? 'Phrase ' + (ph + 1) + (s.phrases[ph].name ? ' · ' + s.phrases[ph].name : '') : P.to - P.from === 1 ? 'Bar ' + (P.from + 1) : 'Bars';
   // Circle progression: the screen names the chord and says what each hand plays in it
   let chordLine = '';
   if (s.chords) {
-    const st = smode() === 'notes' ? P.steps[Math.min(P.idx, P.steps.length - 1)] : null;
+    const st = !tm ? P.steps[Math.min(P.idx, P.steps.length - 1)] : null;
     const ci = Math.min(s.chords.length - 1, st ? barAt(st.t) : P.T && P.rs === 'run' ? barAt(P.T.beatAt(performance.now())) : 0);
     $('phName').textContent = 'Chord: ' + s.chords[ci];
     chordLine = chordText(P, ci);
   }
   { const cl = $('chln'); if (cl.hidden !== !chordLine) cl.hidden = !chordLine; if (cl.textContent !== chordLine) cl.textContent = chordLine; }
-  $('phMeta').textContent = 'bars ' + (P.from + 1) + '–' + P.to + ' · ' + SV.HAND_LABEL[P.hands] + ' · ' + Math.round((s.bpm * tempoPct(s)) / 100) + ' bpm';
-  // learning ladder of this phrase and hand
-  const m = E.modeStat(prog, s.id, E.rangeKey(P.from, P.to), P.hands), full = P.hands === E.finalHands(s);
-  const stg = E.stage(m, th(), full), need = c.solid;
-  const lad = [['Notes', m && m.n ? m.n.streak : 0], ['Rhythm', m && m.r ? m.r.streak : 0]].concat(full ? [[E.FAST_TEMPO + ' % tempo, no hints', m && m.r ? m.r.fast : 0], ['Next day', null]] : []);
-  const path = s.warm ? '' : lad.map(([l, n], i) => `<span class="${stg > i ? 'done' : stg === i ? 'cur' : ''}">${l}${stg === i && n !== null ? ' ' + Math.min(n, need) + '/' + need : ''}</span>`).join('') + (stg === 4 ? '<span class="done">Solid</span>' : '');
-  const pe = $('path'); // warm-ups are not scored: no ladder
+  $('phMeta').textContent = SV.barsText(P.from, P.to).toLowerCase() + ' · ' + SV.HAND_LABEL[P.hands] + (tm ? ' · ' + Math.round(songBpm(s)) + ' bpm (' + tempoPct(s) + ' %)' : '');
+  // the strip follows the runs (its bars and levels change only when a run is stored or the range changes)
+  const sw = $('stripw'), sk = scored(s) ? [P.rn, P.from, P.to, P.hands, (prog.log || []).length].join() : '';
+  if (sw && sw.dataset.k !== sk) { sw.dataset.k = sk; sw.innerHTML = SV.strip(E.stripModel(s, prog), { from: P.from, to: P.to, hands: P.hands }); }
+  // path of this range: Learn n/2, Recall n/2, Rhythm tempo · passes/2, Performance
+  let path = '';
+  if (scored(s)) {
+    const ch = E.rangeChips(s, prog, P.from, P.to, P.hands);
+    const chips = [['notes', ch.learn >= 2 ? 'Learn ✓' : `Learn ${ch.learn}/2`, ch.learn >= 2], ['recall', ch.recall >= 2 ? 'Recall ✓' : `Recall ${ch.recall}/2`, ch.recall >= 2], ['rhythm', ch.rhythm.done ? 'Rhythm ✓' : `Rhythm ${ch.rhythm.tempo} % · ${ch.rhythm.passes}/2`, ch.rhythm.done], ['perf', ch.perf.runs ? (ch.perf.streak >= 2 ? 'Performance ✓' : `Performance ${ch.perf.streak}/2`) : 'Performance —', ch.perf.streak >= 2]];
+    path = chips.map(([m, l, d]) => `<span class="${m === mode ? 'cur' : d ? 'done' : ''}">${l}</span>`).join('');
+  }
+  const pe = $('path');
   if (pe.dataset.k !== path) { pe.dataset.k = path; pe.innerHTML = path; }
   const f = $('sfb');
   let txt = P.fb, cls = P.fbc;
-  if (rh && P.rs !== 'done') {
+  if (tm && P.rs !== 'done') {
     cls = P.steps.length ? '' : P.fbc;
-    txt = !P.steps.length ? P.fb : P.rs === 'idle' ? (stg === 3 && m.r.q && Date.now() - m.r.q < E.CONFIRM_GAP ? 'Done for today. One clean run tomorrow makes it solid.' : stg === 0 ? 'Rhythm does not wait for you. Learn the notes in Notes mode first. Press Start, then play the first note: the line starts with it.' : 'Press Start, then play the first note: the line starts with it.') : P.rs === 'wait' ? (P.pm ? 'The piano is clicking. Start on a click when you are ready: the line follows the piano.' : 'Play the first note when you are ready. The line starts with it.') : 'Keep going, the line does not wait.';
-  } else if (!txt) txt = cur && P.idx === 0 && !P.rn ? (c.hide ? 'Hints are off. Tap Show hints if you get stuck.' : startLine(cur)) : ' ';
+    txt = !P.steps.length ? P.fb
+      : P.rs === 'idle' ? (mode === 'rhythm' && scored(s) && !E.rangeRuns(prog, s.id, P.from, P.to, 'n', P.hands).length && !E.rangeRuns(prog, s.id, P.from, P.to, 'c', P.hands).length ? 'Rhythm does not wait for you. Learn the notes first: there the next note waits. ' : '') + (mode === 'perf' ? (SC().metro ? 'Press Start: the click runs, come in on any click. Nothing stops until the last bar.' : 'Press Start, then play the first note. Nothing stops until the last bar.') : SC().metro && !P.pm ? 'Press Start: the click runs at once. Come in on any click when ready.' : 'Press Start, then play the first note: the line starts with it.')
+      : P.rs === 'click' ? 'The click is running. Come in on any click when ready.'
+      : P.rs === 'wait' ? (P.pm ? 'The piano is clicking. Start on a click when you are ready: the line follows the piano.' : 'Play the first note when you are ready. The line starts with it.')
+      : P.snap != null && !P.pm ? `First note ${Math.abs(P.snap)} ms ${P.snap > 0 ? 'before' : 'after'} a click: placed on it.` : mode === 'perf' ? 'Keep going: nothing stops.' : 'Keep going, the line does not wait.';
+  } else if (!txt) txt = mode === 'recall' ? (P.help ? 'Hint used in this run: it does not count.' : P.idx ? 'Keep going.' : 'Start with the first note when ready.') : cur && P.idx === 0 && !P.rn ? (c.hide ? 'Names are off. Turn them on if you get stuck.' : startLine(cur)) : ' ';
   f.className = 'fb ' + cls;
   f.textContent = txt;
   $('sst').textContent = P.rn ? 'Runs ' + P.rn : '';
   const bt = [];
-  if (rh && P.rs === 'done') {
-    if (P.sumBar != null && P.to - P.from > 1) bt.push(`<button class="btn pri" data-act="song-loop" data-v="${P.sumBar}">Loop bar ${P.sumBar + 1}</button>`);
-    if (P.fbc === 'ok' && P.rclean >= need && tempoPct(s) < 100) bt.push(`<button class="btn pri" data-act="song-tempo-up">Tempo ${Math.min(100, tempoPct(s) + 10)} %</button>`);
-    if (P.fbc === 'ok' && stg === 2 && !c.hide) bt.push('<button class="btn pri" data-act="song-hide">Try without hints</button>');
-    bt.push('<button class="btn" data-act="song-start">Again</button>');
+  if (tm && P.rs === 'done') {
+    if (mode === 'rhythm' && P.sumBar != null && P.to - P.from > 1) bt.push(`<button class="btn" data-act="song-loop" data-v="${P.sumBar}">Loop bar ${P.sumBar + 1}</button>`);
+    if (!scored(s) && P.fbc === 'ok' && P.rclean >= c.solid && tempoPct(s) < 100) bt.push(`<button class="btn pri" data-act="song-tempo-up">Tempo ${Math.min(100, tempoPct(s) + 10)} %</button>`);
+    if (!P.nx) bt.push('<button class="btn" data-act="song-start">Again</button>');
   }
-  if (!rh && stg >= 1 && stg < 4 && !P.loop) bt.push('<button class="btn pri" data-act="song-mode" data-v="rhythm">Go to Rhythm</button>');
-  else if (!rh && m && m.n && m.n.streak >= 2 && !c.hide) bt.push('<button class="btn" data-act="song-hide">Try without hints</button>');
-  if (P.loop) bt.push('<button class="btn" data-act="song-unloop">Back to phrase</button>');
+  if (P.loop && P.loop.from != null) bt.push('<button class="btn" data-act="song-unloop">Back to ' + SV.barsText(P.loop.from, P.loop.to).toLowerCase() + '</button>');
   const sbn = $('sumBtns'), want = bt.join('');
   if (sbn.dataset.k !== want) { sbn.dataset.k = want; sbn.innerHTML = want; }
   const rb = $('runBtn');
-  if (rh) { const tx = running(P) || P.rs === 'wait' ? 'Stop' : 'Start'; if (rb.textContent !== tx) rb.textContent = tx; }
-  const nx = $('nxBtn');
-  nx.hidden = !P.next;
-  if (P.next) nx.textContent = 'Next: phrase ' + (P.next.phrase + 1) + ', ' + SV.HAND_LABEL[P.next.hands];
-  // keyboard: next keys in hand colours with finger numbers, keys you hold, right and wrong presses
+  if (tm) { const tx = running(P) || armed(P) ? 'Stop' : 'Start'; if (rb.textContent !== tx) { rb.textContent = tx; rb.classList.toggle('pri', tx === 'Start'); } }
+  const hb = $('hintBtn');
+  if (hb) hb.disabled = P.rev || !P.steps.length;
+  // result block and the Next card
+  const rs = $('sres'), rk = tm && P.rs === 'done' ? P.res : '';
+  if (rs.dataset.k !== rk) { rs.dataset.k = rk; rs.innerHTML = rk; }
+  const nxh = P.nx ? (P.nx.kind === 'back' ? `<div class="nextc"><p class="cap" style="margin:0">Next</p><div class="h2">Back to ${hesc(SV.barsText(P.nx.from, P.nx.to).toLowerCase())}</div><div class="why">${hesc(P.nx.why)}</div><div class="btns"><button class="btn pri" data-act="song-unloop">Back to ${hesc(SV.barsText(P.nx.from, P.nx.to).toLowerCase())}</button><button class="btn" data-act="song-restart">Loop again</button></div></div>` : SV.nextCard(P.nx, 'Again ' + SV.barsText(P.from, P.to).toLowerCase())) : '';
+  const nx = $('snext');
+  if (nx.dataset.k !== nxh) { nx.dataset.k = nxh; nx.innerHTML = nxh; if (nxh) requestAnimationFrame(() => nx.scrollIntoView({ block: 'nearest', behavior: 'smooth' })); }
+  // keyboard: hidden while Performance runs; Learn lights the next keys in hand colours with fingers; Recall only a Hint
+  const kbb = $('kbblk'), hideKb = mode === 'perf' && (running(P) || armed(P));
+  if (kbb.hidden !== hideKb) kbb.hidden = hideKb;
   const o = {}, labels = {}, fingers = {};
   let tgt = [];
   if (P.playT != null) tgt = P.notes.filter((n) => n.t <= P.playT && P.playT < n.t + n.d);
-  else if (!c.hide) tgt = rh ? (phT != null && P.rs === 'run' ? P.notes.filter((n) => n.t <= phT + 0.05 && phT < n.t + n.d) : P.rs === 'done' || !P.steps.length ? [] : P.steps[0].notes) : cur ? cur.notes : [];
-  for (const n of tgt) { o[n.m] = n.h === 'R' ? 'rh' : 'lh'; labels[n.m] = E.noteLabel(n.m, s.flats).replace(/\d+$/, ''); if (n.f) fingers[n.m] = String(n.f); }
+  else if (mode === 'recall') tgt = P.hint >= 0 && P.steps[P.hint] ? P.steps[P.hint].notes : [];
+  else if (mode === 'notes') tgt = cur ? cur.notes : [];
+  else if (mode === 'rhythm' && c.view !== 'blank' && !c.hide) tgt = phT != null && P.rs === 'run' ? P.notes.filter((n) => n.t <= phT + 0.05 && phT < n.t + n.d) : P.rs === 'done' || !P.steps.length ? [] : P.steps[0].notes;
+  const lbl = mode === 'notes' ? !c.hide : mode === 'recall' || mode === 'rhythm';
+  for (const n of tgt) { o[n.m] = n.h === 'R' ? 'rh' : 'lh'; if (lbl) labels[n.m] = E.noteLabel(n.m, s.flats).replace(/\d+$/, ''); if (n.f && mode === 'notes' && fing) fingers[n.m] = String(n.f); }
   held.forEach((_, k) => { if (!o[k]) o[k] = 'held'; });
-  if (rh) {
+  if (tm) {
     for (const [n, x] of P.st) if (x.press != null && x.rel == null && held.has(n.m)) o[n.m] = n.h === 'R' ? 'rh2' : 'lh2';
     P.extra.forEach((k) => (o[k] = 'bad'));
   } else {
     const v = P.m.view();
     for (const k in v) {
       const n = cur && cur.notes.find((x) => x.m === +k);
-      o[k] = v[k] === 'bad' ? 'bad' : n ? (n.h === 'R' ? 'rh2' : 'lh2') : 'ok';
+      o[k] = v[k] === 'bad' ? 'bad' : n ? (n.h === 'R' ? 'rh2' : 'lh2') : mode === 'recall' && !(P.hint >= 0) ? 'held' : 'ok';
     }
-    for (const [n, x] of P.st) if (x.rel == null && held.has(n.m) && o[n.m] !== 'bad') o[n.m] = n.h === 'R' ? 'rh2' : 'lh2';
+    for (const [n, x] of P.st) if (x.rel == null && held.has(n.m) && o[n.m] !== 'bad') o[n.m] = mode === 'recall' ? 'held' : n.h === 'R' ? 'rh2' : 'lh2';
   }
   kb.paint(o, labels, fingers);
-  const fl = $('fleg'), showFl = !c.hide && tgt.some((n) => n.f);
+  const fl = $('fleg'), showFl = mode === 'notes' && fing && tgt.some((n) => n.f);
   if (fl.hidden === showFl) fl.hidden = !showFl;
+}
+
+/* Delay calibration (0.16.0): 8 clicks at 100 bpm through this device's speaker; any key with each click. The median of
+   key - click is the delay, kept per device in cfg.lat; Rhythm and Performance shift every key by it. */
+let cal = null;
+function calStart() {
+  calStop();
+  let a;
+  try { a = audio(); latGuess(); } catch (_) { toast('No sound output available'); return; }
+  const bm = E.CALIBRATION.beatMs, t = performance.now() + 600;
+  cal = { st: 'tap', taps: [], clicks: [], t, bm, tm: 0 };
+  for (let i = 0; i < E.CALIBRATION.clicks; i++) { cal.clicks.push(t + i * bm); clickAt(t + i * bm, i % 4 === 0); }
+  cal.tm = setTimeout(calDone, 600 + E.CALIBRATION.clicks * bm + 500);
+  S.sheet = 'songcal';
+  paintSheet();
+  if (a.state !== 'running') a.resume();
+}
+function calStop() { if (cal) clearTimeout(cal.tm); cal = null; }
+function calKey(t) {
+  if (!cal || cal.st !== 'tap') return;
+  cal.taps.push(t);
+  if (cal.taps.length >= E.CALIBRATION.clicks && t > cal.clicks[cal.clicks.length - 1] - cal.bm / 2) { clearTimeout(cal.tm); calDone(); return; }
+  paintSheet();
+}
+function calDone() {
+  if (!cal) return;
+  const r = E.calibrate(cal.taps, cal.clicks);
+  cal.old = latMs().ms;
+  Object.assign(cal, r, { st: r.ok ? 'ok' : 'bad' });
+  if (r.ok) { cfg.lat = { ms: Math.max(0, r.ms), t: Date.now(), spread: r.spread }; cal.ms = cfg.lat.ms; saveCfg(); const b = $('calBtn'); if (b) b.textContent = 'Delay ' + cfg.lat.ms + ' ms'; }
+  paintSheet();
+}
+const calSheetHtml = () => SV.calSheet({ st: cal.st, taps: cal.taps.length, ms: cal.ms, spread: cal.spread, n: cal.n || 0, old: cal.old ?? latMs().ms });
+
+// Songs list: one line about Performance (the last section or piece run, and whether the piece is learned).
+function songPerfLine(s) {
+  const n = E.bars(s).length, fin = E.finalHands(s), pc = E.pieceCheck(s, prog, Date.now(), tzNow());
+  if (pc.learned) return 'Performance: the whole piece is learned.';
+  const whole = pc.passed ? 'whole piece passed twice in a row, learned check ' + pc.days.length + ' of 2' : 'whole piece not yet';
+  const last = (prog.log || []).filter((e) => e.song === s.id && (e.mode === 'perf') && !e.hint && !(e.ab && !e.errs)).pop();
+  if (!last) return 'Performance: not tried yet · ' + whole;
+  const [f, t] = String(last.range).split('-').map(Number);
+  const days = Math.max(0, E.dayOf(Date.now(), tzNow()) - E.dayOf(last.t, tzNow()));
+  const when = days === 0 ? 'today' : days === 1 ? 'yesterday' : days + ' days ago';
+  return 'Performance: ' + (f === 0 && t === n ? 'whole piece' : 'bars ' + (f + 1) + '–' + t) + (last.hands !== fin ? ' (' + SV.HAND_LABEL[last.hands] + ')' : '') + ' ' + (last.pass ? 'passed' : 'not yet') + ' ' + when + (f === 0 && t === n ? '' : ' · ' + whole);
+}
+// Song actions of 0.16.0 (data-act="sg" data-x=...): one entry in the actions switch.
+function songAct(x, v, t) {
+  const P = S.sp;
+  switch (x) {
+    case 'go': { // Continue on the Songs list: open the piece at its next step (a loop goes back to its phrase)
+      const song = allSongs().find((s) => s.id === t.dataset.id), from = +t.dataset.from, to = +t.dataset.to, h = t.dataset.hands;
+      if (!song) return;
+      cfg.song.mode = { n: 'notes', c: 'recall', r: 'rhythm', p: 'perf' }[t.dataset.mode] || 'notes';
+      saveCfg();
+      const ph = t.dataset.loop ? song.phrases.find((p) => p.from <= from && p.to >= to) : null;
+      openSong(song.id, null, h, { from, to, ...(ph ? { loop: { from: ph.from, to: ph.to, hands: h } } : {}) });
+      return;
+    }
+    case 'next': if (P && P.nx) goStep(P.nx); return;
+    case 'alt': if (P && P.nx && P.nx.alt) goStep(P.nx.alt); return;
+    case 'hint':
+      if (!P || P.rev || !P.steps.length) return;
+      P.hint = Math.min(P.idx, P.steps.length - 1); P.help = true; P.wrongT = null;
+      P.fb = 'Hint used: this run is kept but does not count.'; P.fbc = 'warn';
+      paintSong(); return;
+    case 'fingers': { const c = SC(); c.fingers = c.fingers === false; saveCfg(); t.setAttribute('aria-checked', c.fingers !== false); paintSong(); return; }
+    case 'view': { cfg.song.view = v; saveCfg(); show('song'); return; }
+    case 'scope': { const n = sbars().length; P.perfAll = v === 'all'; const r = P.perfAll ? { from: 0, to: n } : P.sec || { from: P.from, to: P.to }; setRange(r.from, r.to); return; }
+    case 'bar': { S.barInfo = E.barInfo(P.song, prog, +v); S.sheet = 'songbar'; paintSheet(); return; }
+    case 'barloop': { S.sheet = null; paintSheet(); const loop = { from: P.from, to: P.to, hands: P.hands }; if (smode() === 'perf') { SC().mode = 'recall'; saveCfg(); } setRange(+t.dataset.from, +t.dataset.to, loop); return; }
+    case 'cal': calStart(); return;
+    case 'calstop': calStop(); S.sheet = null; paintSheet(); return;
+  }
+}
+
+// Mode switch: Performance plays a section or the whole piece with the final hands; leaving it brings back the bars that were open.
+function songMode(v) {
+  const P = S.sp;
+  if (!P || smode() === v) return;
+  abandon();
+  const was = smode();
+  SC().mode = v;
+  saveCfg();
+  Object.assign(P, { fb: '', fbc: '', nx: null, res: '', loop: null });
+  if (v === 'perf') perfRange(P);
+  else if (was === 'perf' && P.pre) { Object.assign(P, { from: P.pre.from, to: P.pre.to, hands: P.pre.hands }); P.pre = null; }
+  show('song');
+}
+// Listen in Recall is help: the run is kept but does not count.
+function listenHelp() {
+  const P = S.sp;
+  if (!P || smode() !== 'recall' || P.rev) return;
+  P.help = true;
+  P.fb = 'Listen counts as help: this run is kept but does not count.';
+  P.fbc = 'warn';
 }
 
 /* playback of the selected bars and hands, at the chosen tempo: on the piano (MIDI out) or in the browser */
@@ -1921,17 +2212,18 @@ document.addEventListener('click', async (e) => {
     case 'sheet': S.sheet = v || null; paintSheet(); break;
     case 'song-open': if (t.dataset.warm) { const w = allSongs().find((x) => x.id === t.dataset.id); openSong(w.id, 0, t.dataset.hands, { from: 0, to: E.bars(w).length, mode: 'notes', hide: !!w.hide && playedClean(w.id, 0, E.bars(w).length, t.dataset.hands), metro: true }); } else openSong(t.dataset.id, +t.dataset.ph || 0, t.dataset.hands); break;
     case 'song-ph': { const p = S.sp.song.phrases[+v]; setRange(p.from, p.to); break; }
-    case 'song-mode': if (smode() !== v) { SC().mode = v; saveCfg(); S.sp.fb = ''; S.sp.fbc = ''; show('song'); } break;
-    case 'song-start': if (running(S.sp) || S.sp.rs === 'wait') { S.sp.fb = ''; S.sp.fbc = ''; startRun(); } else rhythmStart(); paintSong(); break;
+    case 'song-mode': songMode(v); break;
+    case 'sg': songAct(t.dataset.x, v, t); break;
+    case 'song-start': if (running(S.sp) || armed(S.sp)) { S.sp.fb = ''; S.sp.fbc = ''; startRun(); } else rhythmStart(); paintSong(); break;
     case 'song-loop': setRange(+v, +v + 1, S.sp.loop || { from: S.sp.from, to: S.sp.to }); rhythmStart(); paintSong(); break;
-    case 'song-unloop': { const l = S.sp.loop; setRange(l.from, l.to); break; }
+    case 'song-unloop': { const l = S.sp.loop; if (l.hands) { SC().hands = S.sp.hands = l.hands; saveCfg(); } setRange(l.from, l.to); break; }
     case 'song-tempo-up': cfg.song.tempo[S.sp.song.id] = Math.min(100, tempoPct(S.sp.song) + 10); saveCfg(); S.sp.rclean = 0; S.sp.fb = ''; S.sp.fbc = ''; show('song'); break;
     case 'song-all': setRange(0, sbars().length); break;
     case 'song-hands': SC().hands = S.sp.hands = v; saveCfg(); setRange(S.sp.from, S.sp.to); break;
-    case 'song-listen': if (listen) stopListen(); else { if (running(S.sp) || (S.sp.rs === 'wait' && S.sp.pm)) startRun(); startListen(); } paintSong(); break;
+    case 'song-listen': if (listen) stopListen(); else { if (running(S.sp) || armed(S.sp)) startRun(); listenHelp(); startListen(); } paintSong(); break;
     case 'song-restart': S.sp.fb = ''; S.sp.fbc = ''; startRun(); paintSong(); break;
-    case 'song-metro': SC().metro = !SC().metro; saveCfg(); t.setAttribute('aria-checked', SC().metro); if (smode() === 'notes') metro(SC().metro); else if (S.sp.rs === 'wait' && pianoClick()) { rhythmStart(); paintSong(); } break;
-    case 'song-hide': { const c = SC(); c.hide = !c.hide; saveCfg(); const hb = $('hideBtn'); hb.setAttribute('aria-pressed', c.hide); hb.classList.toggle('pri', c.hide); hb.textContent = c.hide ? 'Show hints' : 'Hide hints'; if (running(S.sp)) startRun(); paintSong(); break; }
+    case 'song-metro': SC().metro = !SC().metro; saveCfg(); t.setAttribute('aria-checked', SC().metro); if (!timed()) metro(SC().metro); else if (armed(S.sp)) { rhythmStart(); paintSong(); } break;
+    case 'song-hide': { const c = SC(); c.hide = !c.hide; saveCfg(); t.setAttribute('aria-checked', !c.hide); if (running(S.sp)) startRun(); paintSong(); break; }
     case 'song-next': { const n = S.sp.next, p = S.sp.song.phrases[n.phrase]; SC().hands = S.sp.hands = n.hands; saveCfg(); setRange(p.from, p.to); break; }
     case 'song-import': pickMidiFile(); break;
     case 'imp-hand': S.imp.title = $('impTitle').value; S.imp.assign[t.dataset.t] = v; paintSheet(); break;
@@ -1962,16 +2254,16 @@ document.addEventListener('input', (e) => {
   $('tpv').textContent = e.target.value + '%';
   S.sp.rclean = 0;
   if (running(S.sp)) startRun(); // a Rhythm run has one tempo from start to end
-  else if (S.sp.rs === 'wait' && S.sp.pm) rhythmStart(); // the piano's metronome waits with the line: new tempo
+  else if (armed(S.sp) && (S.sp.pm || S.sp.gr)) rhythmStart(); // the click (or the piano's metronome) runs before the first note: new tempo
   if (metroOn()) metro(true);
   paintSong();
 });
 
 function exportStats() {
   const o = E.fullStats(data, { settings: cfg, version: V.APP_VERSION, chordWindowMs: cfg.window, tzMin: (t) => new Date(t).getTimezoneOffset() });
-  o.fields = { ...o.fields, harmony: 'Harmony drills (0.17.0, Practice › Chords › Steps | Changes and Build a chord). harmony.ch[C|F|G|Am|G7|Dm|Em] = { now: step to do next 1-6 (7 = all done; Practiced from step 5 on), res: last result per step (done | { first, n, med ms } | { on, n, bpm } for step 5), bpm: step 5 tempo }; steps: 1 tones and 2 shape (teaching, keys shown, attempts dep teach), 3 by name between two note tasks (4 of 4 first try), 4 mixed with 2-3 other chords (5 of 6 first try, each under 3 s), 5 to the metronome (land, lift, land; 7 of 8 on the beat adds 5 bpm from 40; passes at 60), 6 a clean Learn run of the left hand of a piece bar range that has the chord. Root position only: by name accepts any octave with the root lowest. harmony.pairs["C-G"] = { bpm, p = time Practiced }, harmony.chains["C>F>G>C"] = { bpm, p, last }, harmony.dirs["C>G"] = newest 16 changes of that direction [on the beat 1|0, change ms, bpm]; harmony.build = { now 1-6, res }. Changes: the click runs at Start, the first right chord sets the start (nearest click), then a chord is due every 2 or 4 beats; on the beat = within max(' + E.H_RULES.beat.tolMs + ' ms, ' + Math.round(E.H_RULES.beat.tolShare * 100) + ' % of a beat); change ms = from the last key of the chord before let go to the whole chord down. log entries kind drill: change:C>G = the window of the last 8 changes of that direction (bpm = slowest in it, n, ok = on the beat, ms median), written after every counted round; change:C>F>G>C = one chain round (n 8); land:major:C = a step 5 round; dep: [hint] = a Hint was shown, not counted. A pair is Practiced when both directions have 7 of their last 8 on the beat at 60 bpm. Task attempts: mode harmony, hs = kind:chord:step, dep always written ([] = independent); Build a chord items build:third, build:fifth, build:octave, build:third-major, build:third-minor, build:triad (rep = build:<what>@<root midi or chord>).' };
+  o.fields = { ...o.fields, harmony: 'Harmony drills (0.18.0, Practice › Chords › Steps | Changes and Build a chord). harmony.ch[C|F|G|Am|G7|Dm|Em] = { now: step to do next 1-6 (7 = all done; Practiced from step 5 on), res: last result per step (done | { first, n, med ms } | { on, n, bpm } for step 5), bpm: step 5 tempo }; steps: 1 tones and 2 shape (teaching, keys shown, attempts dep teach), 3 by name between two note tasks (4 of 4 first try), 4 mixed with 2-3 other chords (5 of 6 first try, each under 3 s), 5 to the metronome (land, lift, land; 7 of 8 on the beat adds 5 bpm from 40; passes at 60), 6 a clean Learn run of the left hand of a piece bar range that has the chord. Root position only: by name accepts any octave with the root lowest. harmony.pairs["C-G"] = { bpm, p = time Practiced }, harmony.chains["C>F>G>C"] = { bpm, p, last }, harmony.dirs["C>G"] = newest 16 changes of that direction [on the beat 1|0, change ms, bpm]; harmony.build = { now 1-6, res }. Changes: the click runs at Start, the first right chord sets the start (nearest click), then a chord is due every 2 or 4 beats; on the beat = within max(' + E.H_RULES.beat.tolMs + ' ms, ' + Math.round(E.H_RULES.beat.tolShare * 100) + ' % of a beat); change ms = from the last key of the chord before let go to the whole chord down. log entries kind drill: change:C>G = the window of the last 8 changes of that direction (bpm = slowest in it, n, ok = on the beat, ms median), written after every counted round; change:C>F>G>C = one chain round (n 8); land:major:C = a step 5 round; dep: [hint] = a Hint was shown, not counted. A pair is Practiced when both directions have 7 of their last 8 on the beat at 60 bpm. Task attempts: mode harmony, hs = kind:chord:step, dep always written ([] = independent); Build a chord items build:third, build:fifth, build:octave, build:third-major, build:third-minor, build:triad (rep = build:<what>@<root midi or chord>).' };
   o.songs = {
-    about: 'Song practice, progress schema 2 (0.15.0; progress.v = 2, progress.mig = { from: 1, t, runs replayed, skipped } when it was migrated from v1; the raw v1 string is kept in localStorage piano.songs.v1.bak1). progress.songs[songId].ranges["from-to"] (0-based bars, to exclusive).modes[R|L|B] = runs (finished runs), clean, streak, best streak, errs, avgMs per run, bestTempo (SET tempo % of a clean run in any mode: in Notes the real speed is free, so it is not an achieved tempo; the achieved tempo is r.bestTempo, Rhythm only), ab (runs broken off after a mistake: each is a failed attempt and resets the streaks, since 0.15.0), lg: 1 (counters from before 0.15.0: abandoned runs did not reset streaks, bestTempo included Notes runs), missed (expected midi -> count where it went wrong), n = { streak, best } of Notes mode, r = { runs, clean, streak, best, bestTempo, fast, q, conf } of Rhythm mode. Notes mode (wait mode): the next note waits, only keys are checked, clean = no wrong key. Rhythm mode: no count-in, the first key of the first note starts the line, fixed tempo; every expected note gets a verdict: ok within ' + Math.round(E.TIMING_DEFAULTS.ok * 100) + ' % of a beat (at least ' + E.TIMING_DEFAULTS.okMinMs + ' ms), early or late within ' + Math.round(E.TIMING_DEFAULTS.near * 100) + ' %, else miss; notes of 1 beat or longer released before ' + Math.round(E.TIMING_DEFAULTS.hold * 100) + ' % of their length are short; a key that matches no note is extra, except the right key pressed within one beat after a missed note (that note becomes late) and, in a bar loop, the first notes of the next repeat at the very end of the run (ignored); below 60 bpm the Rhythm click stays on even with the metronome off; with the metronome off the first bar after the first note still clicks (0.14.0). pm (0.13.0, Metronome on piano) = the metronome of the Roland piano clicked instead of the app: it starts at Start, and the first key puts the line on the nearest piano beat, estimated as the moment the on-message was sent + rtt (measured round trip to the piano, ms); snap = ms the line was moved from the first key to that beat (positive = the key came early); the piano has no MIDI clock, so this is an estimate. Ladder per phrase and hand: Notes (settings.song.solid clean runs in a row), Rhythm (same), then for the final hand mode ' + E.FAST_TEMPO + ' % tempo with hints hidden, then one more such run at least ' + E.CONFIRM_GAP / 3600000 + ' h later = solid. progress.songs[songId].bars[bar 0-based][R|L|B][n Notes | r Rhythm] = { runs, clean (no mistake in that bar), errs, streak, last, rec = last ' + E.BAR_REC + ' results newest last, 1 clean 0 mistake }: per-bar summaries over every finished run and every run broken off after a mistake that reached the bar (a bar left half-played without a mistake is not counted); built from the log on migration, never thinned. progress.log = newest ' + E.MAX_RUNS + ' runs (off: 1 = played in a lesson but not the block\'s song, bars, hands and mode: not counted in the block result; thin: 1 = keys and dev dropped to keep storage under ' + Math.round(E.SONG_BUDGET / 1000) + ' KB, nk = how many keys there were; runs from 2026-12-08 (0.4.0) have no hide / metro flags: false there means unknown): mode notes|rhythm, hide (hints hidden), metro (metronome on), loop (one bar repeated after a mistake), tempo %, bpm, errs, rhythm = issues [{ bar, m, h, what, ms off the beat }], dev = ms off the beat per expected note (null = missed), keys = [ms from the first key (Notes) or from the first beat of the range (Rhythm), midi, velocity 1-127, hold ms (null = held past the end), beat of the expected note, result 1 right / 0 wrong or extra / 2 held over]. ab: 1 = run not finished (restarted, stopped or left), bar = 0-based bar where it stopped, step of steps, errs = mistakes so far (Rhythm since 0.15.0: judged notes so far + extra keys, rhythm = their issues; before: extra keys only). A lesson block counts only runs that match it; its hands / mode / hints / metronome no longer change settings.song (0.15.0). Runs without a mode field are from before 0.5.0 (wait mode with a hold check: rhythm = [{type hold|early, ...}]). MIDI shows notes, timing and velocity only, not hand position or technique.',
+    about: 'Song practice, progress schema 2 (0.15.0; progress.v = 2, progress.mig = { from: 1, t, runs replayed, skipped } when it was migrated from v1; the raw v1 string is kept in localStorage piano.songs.v1.bak1). progress.songs[songId].ranges["from-to"] (0-based bars, to exclusive).modes[R|L|B] = runs (finished runs), clean, streak, best streak, errs, avgMs per run, bestTempo (SET tempo % of a clean run in any mode: in Notes the real speed is free, so it is not an achieved tempo; the achieved tempo is r.bestTempo, Rhythm only), ab (runs broken off after a mistake: each is a failed attempt and resets the streaks, since 0.15.0), lg: 1 (counters from before 0.15.0: abandoned runs did not reset streaks, bestTempo included Notes runs), missed (expected midi -> count where it went wrong), n = { streak, best } of Notes mode, r = { runs, clean, streak, best, bestTempo, fast, q, conf } of Rhythm mode. Notes mode (wait mode): the next note waits, only keys are checked, clean = no wrong key. Rhythm mode: no count-in, the first key of the first note starts the line, fixed tempo; every expected note gets a verdict: ok within ' + Math.round(E.TIMING_DEFAULTS.ok * 100) + ' % of a beat (at least ' + E.TIMING_DEFAULTS.okMinMs + ' ms), early or late within ' + Math.round(E.TIMING_DEFAULTS.near * 100) + ' %, else miss; notes of 1 beat or longer released before ' + Math.round(E.TIMING_DEFAULTS.hold * 100) + ' % of their length are short; a key that matches no note is extra, except the right key pressed within one beat after a missed note (that note becomes late) and, in a bar loop, the first notes of the next repeat at the very end of the run (ignored); below 60 bpm the Rhythm click stays on even with the metronome off; with the metronome off the first bar after the first note still clicks (0.14.0). pm (0.13.0, Metronome on piano) = the metronome of the Roland piano clicked instead of the app: it starts at Start, and the first key puts the line on the nearest piano beat, estimated as the moment the on-message was sent + rtt (measured round trip to the piano, ms); snap = ms the line was moved from the first key to that beat (positive = the key came early); the piano has no MIDI clock, so this is an estimate. Ladder per phrase and hand: Notes (settings.song.solid clean runs in a row), Rhythm (same), then for the final hand mode ' + E.FAST_TEMPO + ' % tempo with hints hidden, then one more such run at least ' + E.CONFIRM_GAP / 3600000 + ' h later = solid. Songs modes (0.17.0): log mode notes = Learn, recall = Recall (from memory, no timeline; hint: 1 = a Hint or Listen was used: logged only, counted nowhere), rhythm = Rhythm, perf = Performance (blank, does not wait). Rhythm and Performance start: with the metronome on the click runs from Start and the first note is placed on the nearest click (snap = ms moved, positive = the key came early), with it off the first note starts the line. lat = ms subtracted from every key time (tap calibration settings.lat = { ms, t, spread }, else the audio output latency as a guess). Graded result (Rhythm and Performance): pass, sc = { on (notes on the beat), total, missed, extra, long (notes of 1 beat or longer played), short (released early), tempo steady|rushing|dragging|null, pace (played / set tempo) }; Rhythm pass = no missed note, at most ' + E.RHYTHM_PASS.maxExtra + ' extra, at least ' + Math.round(E.RHYTHM_PASS.onBeatPass * 100) + ' % on the beat; Performance adds stops (silences of ' + E.PERF_PASS.stopBeats + '+ beat where notes were due: two notes or more, or coming back late) and notes (share of right notes, extra keys count against it); pass = no stops, notes >= ' + E.PERF_PASS.notes + ', on the beat >= ' + Math.round(E.PERF_PASS.onBeat * 100) + ' %. Range counters c = Recall { runs, clean, streak, best, bestTempo }, p = Performance (clean = passed); they leave the Notes / Rhythm ladder alone. progress.songs[songId].bars[bar 0-based][R|L|B][n Learn | c Recall | r Rhythm | p Performance] = { runs, clean (no mistake in that bar), errs, streak, last, rec = last ' + E.BAR_REC + ' results newest last, 1 clean 0 mistake }: per-bar summaries over every finished run and every run broken off after a mistake that reached the bar (a bar left half-played without a mistake is not counted); built from the log on migration, never thinned. progress.log = newest ' + E.MAX_RUNS + ' runs (off: 1 = played in a lesson but not the block\'s song, bars, hands and mode: not counted in the block result; thin: 1 = keys and dev dropped to keep storage under ' + Math.round(E.SONG_BUDGET / 1000) + ' KB, nk = how many keys there were; runs from 2026-12-08 (0.4.0) have no hide / metro flags: false there means unknown): mode notes|rhythm, hide (hints hidden), metro (metronome on), loop (one bar repeated after a mistake), tempo %, bpm, errs, rhythm = issues [{ bar, m, h, what, ms off the beat }], dev = ms off the beat per expected note (null = missed), keys = [ms from the first key (Notes) or from the first beat of the range (Rhythm), midi, velocity 1-127, hold ms (null = held past the end), beat of the expected note, result 1 right / 0 wrong or extra / 2 held over]. ab: 1 = run not finished (restarted, stopped or left), bar = 0-based bar where it stopped, step of steps, errs = mistakes so far (Rhythm since 0.15.0: judged notes so far + extra keys, rhythm = their issues; before: extra keys only). A lesson block counts only runs that match it; its hands / mode / hints / metronome no longer change settings.song (0.15.0). Runs without a mode field are from before 0.5.0 (wait mode with a hold check: rhythm = [{type hold|early, ...}]). MIDI shows notes, timing and velocity only, not hand position or technique.',
     library: allSongs().filter((x) => !x.drill).map((x) => ({ id: x.id, title: x.title, composer: x.composer, bpm: x.bpm, bars: E.bars(x).length, phrases: x.phrases, builtin: !!x.builtin })),
     progress: prog,
     next: Object.fromEntries(realSongs().map((x) => [x.id, E.suggestNext(x, prog, th())])),
@@ -2100,7 +2392,7 @@ window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); inst
 window.addEventListener('appinstalled', () => { installEv = null; toast('Installed'); if (S.screen === 'settings') show('settings'); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && swReg) swReg.update().catch(() => {}); });
 
-window.__piano = { harmony: { hRound, hStep, beatStart, beatEnd, hAct }, feelStart, feelNext, state: () => S, note, held, prog: () => prog, data: () => data, cfg: () => cfg, E, startRound, nextTask, show, go, openSong, readStart, readNext, readAnswer, paintRead, sesStart, sesGo, sesBlockDone, skip, listenTask, paintTrain, paintSong, fitKb, setRange, rhythmStart, allSongs, kb: () => kb }; // handles for the e2e checks
+window.__piano = { harmony: { hRound, hStep, beatStart, beatEnd, hAct }, feelStart, feelNext, state: () => S, note, held, prog: () => prog, data: () => data, cfg: () => cfg, E, startRound, nextTask, show, go, openSong, readStart, readNext, readAnswer, paintRead, sesStart, sesGo, sesBlockDone, skip, listenTask, paintTrain, paintSong, fitKb, setRange, rhythmStart, allSongs, kb: () => kb, cal: () => cal, songMode }; // handles for the e2e checks
 show(location.hash.replace('#/', '') || 'home');
 midi.autoConnect();
 initSW().then(() => checkUpdate(false));
