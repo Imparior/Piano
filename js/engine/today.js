@@ -146,20 +146,21 @@ export function movesStepOf(steps, data = {}) {
 // the Harmony chord steps did not reach step 5 (chfeel.js chfPracticed `also`).
 export const mapChords = (data = {}) => H_CHORDS.filter((c) => { const st = ((data.skills || {})['ha.name.' + c.type + ':' + c.root] || {}).s; return st === 'P' || st === 'R'; }).map((c) => c.id);
 // Where a scale is for one hand: right hand first, then left. Per hand the song screen's own path of the whole scale
-// (songmodes.js rangeChips): Learn with fingers until two clean runs in a row, Rhythm up its tempo ladder, then
-// Performance (no keys) until two passes in a row (skills.js check 'scale'). Both hands done: Performance of the hand
-// played longest ago. { hands, mode, done }
+// (songmodes.js rangeChips): Learn with fingers until two clean runs in a row, Rhythm two passes at 80 % (piece.js
+// SCALE_RHYTHM, shorter than a piece's ladder since 2026-12-11), then Performance (no keys) until two passes in a row
+// (skills.js check 'scale'). Both hands done: Performance of the hand played longest ago. { hands, mode, done, tempo }
+// tempo = the least tempo % the run must have to count (Rhythm: the ladder's, Performance: SERIES.perf.tempo).
 export function scaleRun(song, prog) {
   const total = bars(song).length;
   const stage = (h) => {
     const ch = rangeChips(song, prog, 0, total, h);
     if (ch.perf.streak >= 2) return null;
-    if (ch.rhythm.done || ch.perf.runs) return 'perf';
-    return ch.learn >= 2 ? 'rhythm' : 'notes';
+    if (ch.rhythm.done || ch.perf.runs) return { mode: 'perf', tempo: SERIES.perf.tempo };
+    return ch.learn >= 2 ? { mode: 'rhythm', tempo: ch.rhythm.tempo } : { mode: 'notes' };
   };
-  for (const h of ['R', 'L']) { const m = stage(h); if (m) return { hands: h, mode: m, done: false }; }
+  for (const h of ['R', 'L']) { const m = stage(h); if (m) return { hands: h, ...m, done: false }; }
   const lastT = (h) => Math.max(0, ...((prog && prog.log) || []).filter((r) => r && r.song === song.id && r.hands === h).map((r) => r.t || 0));
-  return { hands: lastT('R') <= lastT('L') ? 'R' : 'L', mode: 'perf', done: true };
+  return { hands: lastT('R') <= lastT('L') ? 'R' : 'L', mode: 'perf', tempo: SERIES.perf.tempo, done: true };
 }
 
 // ---------- which rhythm pattern a run plays ----------
@@ -210,8 +211,8 @@ export function drillRuns(skill, drill, { data = {}, songs = [], cold = false, n
     if (!s) return [];
     const st = scaleRun(s, prog), total = bars(s).length;
     // a cold check is one Performance run of a hand that has passed (or the one under way)
-    const mode = cold ? 'perf' : st.mode;
-    return [{ type: 'song', song: s.id, from: 0, to: total, hands: st.hands, mode, hide: mode === 'perf', metro: mode === 'rhythm', ...(cold ? { max: 1 } : {}) }];
+    const mode = cold ? 'perf' : st.mode, tempo = cold ? SERIES.perf.tempo : st.tempo;
+    return [{ type: 'song', song: s.id, from: 0, to: total, hands: st.hands, mode, hide: mode === 'perf', metro: mode === 'rhythm', ...(tempo ? { tempo } : {}), ...(cold ? { max: 1 } : {}) }];
   }
   if (kind === 'steps' || kind === 'build') {
     // a cold check is a first try among other items: the plain trainer of the same skill makes it (chord by name, interval)

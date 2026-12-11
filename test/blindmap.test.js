@@ -80,7 +80,7 @@ test('Moves up to a fifth runs the hand that has not passed, then the one played
   assert.deepEqual(E.drillRuns(s, E.drillFor(s, E.DRILLS_ALL), { data: d, songs: SONGS }), [{ type: 'moves', step: 2 }]);
 });
 
-test('a scale: the song path per hand (Learn 2 clean, Rhythm ladder, Performance 2 passes), right hand then left', () => {
+test('a scale: the song path per hand (Learn 2 clean, Rhythm 2 passes at 80 %, Performance 2 passes), right hand then left', () => {
   const G = SONGS.find((s) => s.id === 'wu-scale-G'), n = E.bars(G).length, prog = { v: 2, songs: {}, log: [] }, bl = E.bars(G);
   let t = T0;
   // stored as the song screen stores a run (songprogress.recordRun)
@@ -91,7 +91,16 @@ test('a scale: the song path per hand (Learn 2 clean, Rhythm ladder, Performance
   runOf('R', 'notes', { errs: 1 }); runOf('R', 'notes'); assert.equal(at(), 'R notes', 'a miss breaks the row');
   runOf('R', 'notes'); assert.equal(at(), 'R rhythm');
   runOf('R', 'rhythm', { pass: false }); assert.equal(at(), 'R rhythm');
-  runOf('R', 'rhythm', { pass: true }); runOf('R', 'rhythm', { pass: true }); assert.equal(at(), 'R perf', 'two passes at 100 % carry the ladder to the top');
+  // a scale's Rhythm ladder is two passes at 80 % (piece.js SCALE_RHYTHM), not 60 to 100 %
+  assert.deepEqual(E.rangeChips(G, prog, 0, n, 'R').rhythm, { tempo: 80, passes: 0, done: false });
+  assert.equal(E.scaleRun(G, prog).tempo, 80, 'the session run is set to 80 %');
+  runOf('R', 'rhythm', { pass: true, tempo: 60 }); assert.equal(at(), 'R rhythm', 'a pass at 60 % does not count');
+  runOf('R', 'rhythm', { pass: true, tempo: 80 }); assert.equal(at(), 'R rhythm', 'one pass');
+  runOf('R', 'rhythm', { pass: true, tempo: 80 }); assert.equal(at(), 'R perf', 'two passes at 80 %: on to Performance');
+  assert.equal(E.rangeChips(G, prog, 0, n, 'R').rhythm.done, true);
+  // a piece keeps its ladder 60 to 100 %
+  assert.equal(E.rhythmLadder({ v: 2, songs: {}, log: [] }, 'ode', 0, 4, 'R').tempo, 60);
+  assert.equal(E.ladderRules({ id: 'ode' }).rhythmMax, 100);
   runOf('R', 'perf', { pass: true, notes: 1, stops: 0 }); assert.equal(at(), 'R perf');
   runOf('R', 'perf', { pass: true, notes: 1, stops: 0 }); assert.equal(at(), 'L notes');
   assert.equal(passed('kb.scale.G', empty(), prog), false, 'left hand not yet');
@@ -100,6 +109,7 @@ test('a scale: the song path per hand (Learn 2 clean, Rhythm ladder, Performance
   assert.deepEqual(E.drillRuns(s, d, { data: empty(), songs: SONGS, prog })[0], { type: 'song', song: G.id, from: 0, to: n, hands: 'L', mode: 'notes', hide: false, metro: false });
   assert.equal(E.drillRuns(s, d, { data: empty(), songs: SONGS, prog, cold: true })[0].mode, 'perf');
   runOf('L', 'notes'); runOf('L', 'notes'); runOf('L', 'rhythm', { pass: true }); runOf('L', 'rhythm', { pass: true });
+  assert.equal(E.drillRuns(s, d, { data: empty(), songs: SONGS, prog })[0].tempo, 80, 'Performance run at 80 % at least');
   assert.equal(at(), 'L perf');
   runOf('L', 'perf', { pass: true, notes: 1, stops: 0 });
   runOf('L', 'perf', { pass: true, notes: 0.8, stops: 0 });

@@ -2373,7 +2373,8 @@ function runOpen(r) {
   else if (r.type === 'readp') { rp2Start(r.step, r.keys ? r.keys.map(notePhrase) : r.n ? rp2List(r.step, r.n) : null, true); S.rp2.sesRun = r; }
   else if (r.type === 'read') { readStart([...r.keys], { check: !!r.check }); if (S.read) S.read.sesRun = r; }
   else if (r.type === 'feel') { feelStart(r.step, true); if (S.feel) S.feel.sesRun = r; }
-  else { openSong(r.own ? ownArr(r.song) : r.song, null, r.hands, { from: r.from, to: r.to, mode: r.mode, hide: !!r.hide, metro: !!r.metro }); if (S.sp) { S.sp.sesRun = r; r.r0 = S.sp.runs || 0; r.c0 = S.sp.cleans || 0; } }
+  else { const sg = r.tempo && allSongs().find((x) => x.id === r.song); if (sg && tempoPct(sg) < r.tempo) { setTempo(sg, r.tempo); saveCfg(); } // a scale run counts only at its ladder tempo or faster
+    openSong(r.own ? ownArr(r.song) : r.song, null, r.hands, { from: r.from, to: r.to, mode: r.mode, hide: !!r.hide, metro: !!r.metro }); if (S.sp) { S.sp.sesRun = r; r.r0 = S.sp.runs || 0; r.c0 = S.sp.cleans || 0; } }
 }
 // One staff note as a Read-on-the-piano phrase (the Reading skills are played, one note at a time).
 const notePhrase = (key) => { const m = +String(key).slice(6), name = E.noteName(m); return { id: 'staff:' + m, notes: [{ m, name }], clef: E.clefOf(m), barAt: [], title: name }; };
@@ -3524,7 +3525,7 @@ function rhythmEnd(t) {
   P.rs = 'done';
   P.live = false;
   const key = E.rangeKey(P.from, P.to);
-  const L0 = perf || !scored(s) ? null : E.rhythmLadder(PV(s), s.id, P.from, P.to, P.hands);
+  const LR = E.ladderRules(s), L0 = perf || !scored(s) ? null : E.rhythmLadder(PV(s), s.id, P.from, P.to, P.hands, LR);
   const sc = E.rhythmScore(P.T, { beatMs: P.bm });
   const ps = perf ? E.perfScore(P.T, { beatMs: P.bm, presses: P.keys.map((k) => k[0] + P.t0), end: t - (P.lat || 0), barOf: (n) => barAt(n.t) }) : null;
   const pass = perf ? ps.pass : sc.pass;
@@ -3571,12 +3572,12 @@ function rhythmEnd(t) {
     return;
   }
   // graded result and the tempo ladder of this range: two passes in a row at the ladder tempo raise it 10 %
-  const L1 = E.rhythmLadder(PV(s), s.id, P.from, P.to, P.hands), tp = tempoPct(s);
+  const L1 = E.rhythmLadder(PV(s), s.id, P.from, P.to, P.hands, LR), tp = tempoPct(s);
   let lad;
   if (tp < L0.tempo - 0.5) lad = `At ${tp} %: below this range's ladder tempo (${L0.tempo} %), so it does not count there.`;
-  else if (L1.done) lad = 'Passed twice at 100 %: the ladder is done.';
+  else if (L1.done) lad = `Passed twice at ${LR.rhythmMax} %: the ladder is done.`;
   else if (L1.tempo > L0.tempo) { lad = pass && L0.passes >= 1 ? `Pass 2 of 2 at ${L0.tempo} %. Next run at ${L1.tempo} %.` : `Clean at ${tp} %: this range's ladder ${tp >= L1.tempo ? 'is now at' : 'moves to'} ${L1.tempo} %.`; if (tp < L1.tempo) { setTempo(s, L1.tempo); saveCfg(); tempoShow(s); } }
-  else if (pass) lad = `Pass ${L1.passes} of 2 at ${L1.tempo} %. ` + (L1.tempo >= 100 ? 'One more pass and the ladder is done.' : `One more pass raises the tempo to ${Math.min(100, L1.tempo + 10)} %.`);
+  else if (pass) lad = `Pass ${L1.passes} of 2 at ${L1.tempo} %. ` + (L1.tempo >= LR.rhythmMax ? 'One more pass and the ladder is done.' : `One more pass raises the tempo to ${Math.min(LR.rhythmMax, L1.tempo + LR.rhythmStep)} %.`);
   else lad = `Not yet at ${tp} %. Passes so far: ${L1.passes} of 2.`;
   P.res = SV.rhythmResult({ pass, sc, lad, tempoLine: tempoWords(P, sc), where: '', chg: P.chg }) + lhr.html;
   if (pass) P.rclean++; else P.rclean = 0;

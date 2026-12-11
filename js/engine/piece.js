@@ -65,6 +65,11 @@ export const PIECE_RULES = {
   checkGapDays: 4, // Performance check: next day, then 4+ days later
 };
 
+// Scales (Viktor 2026-12-11, "все да" to a shorter path): the Rhythm ladder of a scale is two passes at 80 %, the
+// tempo Performance needs to count (skills.js SERIES.perf.tempo), not 60 to 100 % in steps of 10 (up to 10 passes a hand).
+export const SCALE_RHYTHM = { rhythmStart: 80, rhythmStep: 10, rhythmMax: 80, rhythmPasses: 2 };
+export const ladderRules = (song) => (song && song.scale ? { ...PIECE_RULES, ...SCALE_RHYTHM } : PIECE_RULES);
+
 export const PIECE_MODES = { n: 'Learn', c: 'Recall', r: 'Rhythm', p: 'Performance' };
 
 const EPS = 1 / 48;
@@ -313,8 +318,7 @@ function learntWhole(prog, songId, from, to, hands) {
 // stored range that covers these bars (r.pt, songprogress), so they outlive the log. The best tempo of a fully clean
 // Rhythm run (r.bestTempo) is a floor.
 // Returns { tempo, passes (at this tempo or faster, below rhythmPasses), done (passed twice at rhythmMax) }.
-export function rhythmLadder(prog, songId, from, to, hands) {
-  const R = PIECE_RULES;
+export function rhythmLadder(prog, songId, from, to, hands, R = PIECE_RULES) {
   const pt = new Map();
   let tempo = R.rhythmStart;
   for (const m of covering(prog, songId, from, to, hands)) {
@@ -578,10 +582,10 @@ export function candidates(song, prog, now = 0, opts = {}) {
   }
   // Rhythm (rule 8): the first ready phrase whose ladder is not done, at its tempo
   for (const p of ps.slice(0, ready)) {
-    const L = rhythmLadder(prog, song.id, p.from, p.to, F.fin);
+    const LR = ladderRules(song), L = rhythmLadder(prog, song.id, p.from, p.to, F.fin, LR);
     if (L.done) continue;
     out.push({ mode: 'r', from: p.from, to: p.to, hands: F.fin, kind: 'rhythm', phrase: p.i, tempo: L.tempo,
-      why: p.name + ' in Rhythm at ' + L.tempo + ' %. ' + (L.passes ? 'One more pass' : 'Two passes') + (L.tempo >= R.rhythmMax ? ' and its ladder is done.' : ' and the tempo goes up 10 %.') });
+      why: p.name + ' in Rhythm at ' + L.tempo + ' %. ' + (L.passes ? 'One more pass' : 'Two passes') + (L.tempo >= LR.rhythmMax ? ' and its ladder is done.' : ' and the tempo goes up 10 %.') });
     break;
   }
   return out;
