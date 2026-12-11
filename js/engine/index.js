@@ -40,6 +40,8 @@ export * from './plan.js';
 export * from './lessons.js';
 export * from './read.js';
 export * from './feel.js';
+export * from './shifts.js';
+export * from './patterns.js';
 export * from './roland.js';
 export * from './piece.js';
 export * from './harmony.js';

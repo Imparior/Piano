@@ -96,3 +96,91 @@ export function groupKeys(keys) {
   for (const k of keys) { const g = groupOf(k); if (!order.includes(g)) order.push(g); }
   return order.flatMap((g) => keys.filter((k) => groupOf(k) === g));
 }
+
+// ---------- Read notes answered on the piano (redesign stage 5, mockup W1-F approved 2026-12-10) ----------
+// Four steps: landmarks (one note), phrases of 2 notes, phrases of 3 and 4 notes, melodies of known pieces (2 bars at a time).
+// A phrase is played left to right in the exact octave; a wrong key waits for the right one (the phrase is then not first try).
+// A round of READ_PLAY.ROUND phrases with at least NEED right first try opens the next step. No rhythm, no clock.
+//   data.readp = { open: steps open (1..4), steps: { [i]: { n: rounds, best: most first-try phrases of a round (of 10), hist: [first-try share] } } }
+//   log: a one-note task is an attempt `staff:<midi>` (mode readplay); a phrase is one attempt `phrase:<midis>` (kind phrase,
+//   mode readplay, exp = the notes in order); melodies `phrase:<song>:<bar>`. Each first-try note also updates staff:<midi> item stats.
+export const READ_PLAY = { ROUND: 10, NEED: 0.9, HIST: 8 };
+export const READP_STEPS = [
+  { t: 'Landmarks · one note', text: 'G4, C4, C5, F3, then their neighbours', len: [1, 1] },
+  { t: 'Phrases · 2 notes', text: 'Steps and skips around the landmarks', len: [2, 2] },
+  { t: 'Phrases · 3 and 4 notes', text: 'Short lines you play left to right', len: [3, 4] },
+  { t: 'Melodies you know', text: 'Ode to Joy, Shchedryk: 2 bars at a time', len: [0, 0], melody: true },
+];
+const LAND = { treble: [67, 60, 72], bass: [53, 48, 60] };
+const LAND_ONE = [67, 60, 72, 53, 65, 69, 62, 71, 74, 52, 55, 50, 57]; // landmarks first, then their neighbours
+const RANGE = { treble: [60, 79], bass: [41, 60] }; // C4-G5, F2-C4
+const WHITES = (lo, hi) => { const o = []; for (let m = lo; m <= hi; m++) if (LETTER_PC.includes(pcOf(m))) o.push(m); return o; };
+const clefFor = (clef) => (clef === 'Bass' ? 'bass' : 'treble');
+
+// One phrase for step 0..2: [midi]. Step 0 picks from the landmark list (only notes of the clef setting), steps 1 and 2 walk
+// by steps and skips (one or two letters) from a landmark, inside the range of the clef. avoid = the previous phrase id.
+// served = notes already shown this round: step 1 opens with the four landmarks and adds one neighbour per note served.
+export function makePhrase(step, { clef = 'Auto', rnd = Math.random, avoid = null, served = null } = {}) {
+  const pick = (a) => a[Math.floor(rnd() * a.length) % a.length];
+  for (let t = 0; t < 40; t++) {
+    let ms;
+    if (step === 0) {
+      const pool = LAND_ONE.filter((m) => (clef === 'Treble' ? m >= 60 : clef === 'Bass' ? m <= 60 : true));
+      ms = [pick(pool.slice(0, Math.min(pool.length, served == null ? 3 + Math.floor(rnd() * pool.length) : 4 + served)))];
+    } else {
+      const cl = clefFor(clef), w = WHITES(...RANGE[cl]), n = step === 1 ? 2 : 3 + Math.floor(rnd() * 2);
+      let i = w.indexOf(pick(LAND[cl]));
+      ms = [w[i]];
+      while (ms.length < n) {
+        const d = pick([-2, -1, 1, 2]), j = i + d;
+        if (j < 0 || j >= w.length) continue;
+        i = j; ms.push(w[i]);
+      }
+    }
+    const id = phraseId(ms);
+    if (id !== avoid) return ms;
+  }
+  return [60];
+}
+export const phraseId = (ms) => (ms.length === 1 ? 'staff:' + ms[0] : 'phrase:' + ms.join('-'));
+// Melody chunks of a song's right hand, two bars each: [{ id, title, notes: [{ m, name }], bars: [index of the first note of bar 2] }].
+// notes = [{ m, t }] of the right hand, sorted; barLen in beats; name spells the note the way the song does (flats).
+export function melodyChunks(song, notes, barLen, flats = false) {
+  const out = [], last = notes.reduce((a, n) => Math.max(a, n.t), 0), nb = Math.floor(last / barLen) + 1;
+  for (let b = 0; b < nb; b += 2) {
+    const ns = notes.filter((n) => n.t >= b * barLen - 1e-6 && n.t < (b + 2) * barLen - 1e-6);
+    if (ns.length < 2) continue;
+    const split = ns.findIndex((n) => n.t >= (b + 1) * barLen - 1e-6);
+    out.push({ id: 'phrase:' + song + ':' + (b + 1), title: 'bars ' + (b + 1) + '–' + Math.min(b + 2, nb), from: b, notes: ns.map((n) => ({ m: n.m, name: noteName(n.m, flats ? 'flat' : 'sharp') })), barAt: split > 0 ? [split - 1] : [] });
+  }
+  return out;
+}
+
+const freshP = () => ({ open: 1, steps: {} });
+export const readpLadder = (o) => (o && o.open ? o : freshP());
+export const readpStep = (lad, i) => lad.steps[i] || { n: 0, best: 0, hist: [] };
+export const readpStatus = (lad, i) => (i < lad.open - 1 ? 'done' : i === lad.open - 1 ? 'now' : 'lock');
+// Store a finished round: res = [{ id, first, again, skipped }]. Counted = phrases that were not a second try.
+// Returns { n, first, share, unlock, need }.
+export function readpFinish(data, step, res, complete = true) {
+  const lad = data.readp && data.readp.open ? data.readp : (data.readp = freshP());
+  const own = res.filter((r) => !r.again), first = own.filter((r) => r.first).length, share = own.length ? first / own.length : 0;
+  const st = { ...readpStep(lad, step) };
+  st.n++; st.best = Math.max(st.best || 0, Math.round(share * 10)); st.hist = [...(st.hist || []), Math.round(share * 100) / 100].slice(-READ_PLAY.HIST);
+  lad.steps[step] = st;
+  let unlock = null;
+  if (complete && own.length >= READ_PLAY.ROUND && share >= READ_PLAY.NEED - 1e-9 && step === lad.open - 1 && lad.open < READP_STEPS.length) { lad.open++; unlock = step + 1; }
+  return { n: own.length, first, share, unlock, need: Math.ceil(READ_PLAY.NEED * Math.max(READ_PLAY.ROUND, own.length)) };
+}
+// The attempt for data.log: one phrase (or one note at step 0).
+export function phraseAttempt({ id, ms, notes, res, step, now }) {
+  return { t: now, kind: notes.length === 1 ? 'note' : 'phrase', key: id, mode: 'readplay', step, exp: notes.map((m) => [m]), exact: 1, ms: Math.round(res.ms || 0), errs: res.errs || 0, hints: res.shown ? 1 : 0, listens: 0,
+    again: res.again ? 1 : 0, ...(res.dep && res.dep.length ? { dep: res.dep } : {}), t1: res.t1 == null ? null : Math.round(res.t1), skip: res.skipped ? 1 : 0, first: !res.errs && !res.shown && !res.skipped ? 1 : 0, wrong: res.wrong || [],
+    per: (res.per || []).map((x) => Math.round(x)), keys: [] };
+}
+// Mix-ups of a round, most often first: [{ m, as, n }] (m shown, as = played instead).
+export function mixUps(res) {
+  const c = new Map();
+  for (const r of res) for (const [m, as] of r.mix || []) { const k = m + '>' + as; c.set(k, (c.get(k) || 0) + 1); }
+  return [...c.entries()].map(([k, n]) => { const [m, as] = k.split('>').map(Number); return { m, as, n }; }).sort((a, b) => b.n - a.n);
+}

@@ -33,13 +33,13 @@ ok(/Mode/.test(await page.textContent('.blk.flush')) && (await page.getAttribute
 ok(/Octave/.test(await page.textContent('.blk.flush')) || /Hands/.test(await page.textContent('.blk.flush')), 'Classic keeps its rows');
 await page.click('[data-p="notes.mode"][data-v="feel"]'); await sleep(150);
 ok((await page.locator('.lstep').count()) === 7, '7 steps');
-ok(/40 of 40 bpm/.test(await page.textContent('.lstep.now')), 'step 1 is now, 40 of 40 bpm');
+ok(/40 bpm now/.test(await page.textContent('.lstep.now')), 'step 1 is now, 40 bpm now');
 ok((await page.locator('.lstep.lock').count()) === 6, '6 steps locked');
 ok((await page.getAttribute('[data-p="feel.keys"][data-v="White"]', 'aria-pressed')) === 'true', 'Keys White by default');
 ok(await fits(), 'setup fits the width');
 await shot('01-setup');
 await page.click('.lstep[data-v="3"]'); await sleep(100);
-ok(/Opens after a clean round at 40 bpm on step 1/.test(await page.textContent('#toast')), 'locked step: toast');
+ok(/Opens after a round with at most 1 miss at 40 bpm on step 1/.test(await page.textContent('#toast')), 'locked step: toast');
 await shot('02-locked-toast');
 
 // ---- drill
@@ -50,17 +50,16 @@ ok(f.st === 'count' && f.bpm === 40, 'count-in at 40 bpm');
 ok((await page.locator('#kbw').count()) === 0 && (await page.locator('.bbar').count()) === 0, 'no on-screen keyboard, no bottom bar');
 await shot('03-count');
 f = await waitSt(['wait']);
-ok(f.st === 'wait' && f.hand === 'r' && (f.m === 60 || f.m === 65), 'first note a landmark C4 or F4, right hand');
-const first = f.m === 60 ? 'C' : 'F';
-ok(new RegExp(first + '\\s*4').test(await page.textContent('.nname')) && /Right hand/.test(await page.textContent('.hand')), 'shows name, octave and hand');
+ok(f.st === 'wait' && f.hand === 'r' && f.m >= 60 && f.m <= 71, 'first note: random white key of octave 4, right hand');
+ok(/4/.test(await page.textContent('.nname')) && /Right hand/.test(await page.textContent('.hand')), 'shows name, octave and hand');
 ok((await page.locator('.reveal').count()) === 0, 'no keyboard while waiting');
 await sleep(500); await shot('04-wait');
 // wrong key
-await press(f.m + 2); await sleep(200);
+const W4 = [60, 62, 64, 65, 67, 69, 71]; await press(W4[(W4.indexOf(f.m) + 1) % 7]); await sleep(200); // another white key of octave 4
 f = await F();
 ok(f.st === 'bad' && f.total === 21, 'wrong key: miss, note comes back (21 notes)');
 ok((await page.locator('.reveal .kb .tgt').count()) === 1 && (await page.locator('.reveal .kb .bad').count()) === 1, 'mini keyboard: target and wrong key');
-ok(new RegExp('You played ' + (first === 'C' ? 'D4' : 'G4')).test(await page.textContent('.fl')), 'says which key was played');
+ok(/You played .*\d/.test(await page.textContent('.fl')), 'says which key was played');
 await shot('05-wrong');
 // late
 f = await waitSt(['wait']);
@@ -120,17 +119,17 @@ for (let n = 0; n < 30; n++) {
 }
 await sleep(1700);
 const s2 = await page.evaluate(() => window.__piano.state().feelSum);
-ok(s2 && s2.clean && s2.unlock === 1 && s2.up === 45, 'clean round at 40 bpm opens step 2');
+ok(s2 && s2.clean && s2.unlock === 1 && s2.up === 50 && s2.why === 'ten', 'clean fast round at 40 bpm opens step 2, +10 bpm ' + JSON.stringify(s2 && { clean: s2.clean, unlock: s2.unlock, up: s2.up, why: s2.why, miss: s2.miss }));
 ok(/Step 2 is open/.test(await page.textContent('.banner')), 'verdict: Step 2 is open');
 await shot('10-summary-unlock');
 await page.click('[data-act="feel-back"]'); await sleep(200);
-ok(/✓/.test(await page.textContent('.lstep[data-v="0"]')) && /45 bpm · clean/.test(await page.textContent('.lstep[data-v="0"]')), 'step 1 done, 45 bpm');
+ok(/✓/.test(await page.textContent('.lstep[data-v="0"]')) && /50 bpm/.test(await page.textContent('.lstep[data-v="0"]')), 'step 1 done, 50 bpm');
 ok(await page.locator('.lstep.now[data-v="1"]').count() === 1 && (await page.locator('.lstep.sel[data-v="1"]').count()) === 1, 'step 2 now and picked');
 await shot('11-setup-step2');
 // step 2 drill is left hand, octave 3
 await page.click('[data-act="feel-start"]'); await sleep(200);
 f = await waitSt(['wait'], 9000);
-ok(f.step === 1 && f.hand === 'l' && (f.m === 48 || f.m === 53), 'step 2: C3 or F3, left hand ' + JSON.stringify(f));
+ok(f.step === 1 && f.hand === 'l' && f.m >= 48 && f.m <= 59, 'step 2: octave 3, left hand ' + JSON.stringify(f));
 await sleep(300); await shot('12-wait-lh');
 await page.click('[data-act="feel-close"]'); await sleep(200);
 ok(page.url().endsWith('#/practice'), 'Close goes back to Practice');

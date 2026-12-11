@@ -93,24 +93,22 @@ await setCfg(() => { window.__piano.cfg().notes.hands = 'One'; });
 await go('practice');
 await page.click('[data-act="ptab"][data-v="read"]'); await sleep(150);
 await page.click('[data-act="cfg"][data-p="read.input"][data-v="Piano"]'); await sleep(150);
-ok(/Play the key on the piano/.test(await page.textContent('.blk.flush')), 'Read notes tab: Answer with Buttons / Piano');
+ok(/Play what you see on the piano/.test(await page.textContent('.scroll')), 'Read notes tab: Answer with Piano / Buttons');
 await shot('s1-read-tab-piano');
-await page.click('[data-act="start"][data-kind="staff"]'); await sleep(300);
-t = await task();
-ok(t.key === 'staff:67' || t.key === 'staff:60' || t.key === 'staff:72', 'first notes are the Read notes landmarks: ' + t.key);
-ok((await page.locator('#tstaff svg.staff.one').count()) === 1 && t.clef === 'treble' && /Play the note on the staff/.test(await text('tk')), 'one treble staff, "Play the note on the staff"');
+// since 0.21.0 the piano answers are Read notes on the piano: step 1 = one landmark note on the staff (e2e/drills.mjs has the rest)
+await page.click('[data-act="rp2-start"]'); await sleep(300);
+const rp = () => page.evaluate(() => { const R = window.__piano.state().rp2; return { notes: R.ph.notes.map((n) => n.m), k: R.k }; });
+let r2 = await rp();
+ok(r2.notes.length === 1 && [67, 60, 72, 53].includes(r2.notes[0]), 'first note is a Read notes landmark: ' + r2.notes[0]);
+ok((await page.locator('#rstaff svg.staff.one').count()) === 1 && /Play this note/i.test(await text('rk')), 'one staff, "Play this note"');
 await shot('s2-staff-play');
-const m = +t.key.slice(6);
+const m = r2.notes[0];
 await tap(m + 12); await sleep(60);
-ok(/wrong octave/i.test(await text('tf')), 'right letter, wrong octave says so: ' + await text('tf'));
-await tap(m); await sleep(80);
-ok(/^Correct/.test(await text('tf')), 'exact key: Correct');
-ok((await page.evaluate((k) => window.__piano.data().items[k].n, t.key)) === 1, 'the same item key as Read notes: ' + t.key);
+ok(/You played/.test(await text('rf')) && (await rp()).k === 0, 'right letter, wrong octave: waits for the exact key');
+await tap(m); await sleep(120);
+ok((await page.evaluate((k) => (window.__piano.data().items[k] || {}).n, 'staff:' + m)) === 1, 'the same item key as Read notes: staff:' + m);
 await shot('s3-staff-correct');
-// bass note on a bass staff
-await page.evaluate(() => { const P = window.__piano, R = P.state().round; const tk = P.E.makeTask('staff:53', P.cfg()); R.task = tk; R.m.startTask(tk, []); R.errs = 0; R.hs = 0; R.hint = 0; R.fb = ''; R.fbc = ''; R.done = false; P.fitKb(tk); P.paintTrain(); }); await sleep(150);
-ok((await page.getAttribute('#tstaff svg', 'aria-label')) === 'Bass staff', 'bass note on a bass staff');
-await shot('s4-staff-bass');
+await page.click('[data-act="rp2-close"]'); await sleep(200);
 // Notes tab, prompt Staff: same pool as Read notes
 await setCfg(() => { const c = window.__piano.cfg(); c.notes.prompt = 'Staff'; c.read.input = 'Buttons'; });
 await go('practice'); await page.click('[data-act="ptab"][data-v="notes"]'); await sleep(150);

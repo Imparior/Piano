@@ -572,3 +572,99 @@ textarea.code{height:110px;resize:none;color:var(--ink)}
 .hrow .g{flex:1;min-width:0}
 .oldc{font-size:11.5px;padding:2px 7px;border-radius:7px;background:var(--blk2);color:var(--dim);margin-left:6px;font-weight:500}
 .rres{text-align:right;max-width:46%;flex:none}
+
+/* ---- Rhythm and Keyboard drills (redesign stage 5, mockup W1-F): Rhythm patterns, By feel tempo rule, Shifts, Read on the piano, 1-min check ---- */
+.ptabs{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none;max-width:100%}
+.ptabs::-webkit-scrollbar{display:none}
+.seg button .nw{color:var(--acc);font-size:10.5px;font-weight:600;margin-left:4px;letter-spacing:.02em}
+.seg button[aria-pressed="true"] .nw{color:#9a5a2b}
+.ntag{display:inline-block;font-size:10.5px;font-weight:600;letter-spacing:.04em;color:var(--acc);background:var(--accsoft);border-radius:6px;padding:1px 6px;margin-left:6px;vertical-align:1px;text-transform:uppercase}
+.rule{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;font-size:13px;margin:4px 0 12px}
+.rule b{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.rule b.pos{color:var(--pos)}.rule b.neg{color:var(--neg)}.rule b.mut{color:var(--mut)}
+.rule span{color:var(--mut)}
+/* beat-share bar: one beat, the median on it */
+.bshare{position:relative;height:30px;border-radius:8px;overflow:hidden;display:flex;margin:8px 0 4px}
+.bshare i{display:block;height:100%}
+.bshare .z1{background:color-mix(in srgb,var(--pos) 30%,transparent)}
+.bshare .z2{background:color-mix(in srgb,var(--pos) 14%,transparent)}
+.bshare .z3{background:var(--blk2)}
+.bshare .md{position:absolute;top:-2px;bottom:-2px;width:3px;border-radius:2px;background:var(--ink);transform:translateX(-1px)}
+.bslbl{display:flex;justify-content:space-between;font-size:11px;color:var(--dim);font-variant-numeric:tabular-nums}
+/* rhythm bars */
+.rbars{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+@media (min-width:600px){.rbars{grid-template-columns:repeat(3,1fr)}}
+.rbar{position:relative;border-radius:12px;background:var(--blk2);padding:4px 4px 2px}
+.rbar.now{box-shadow:inset 0 0 0 1.5px var(--acc)}
+.rbar.quiet{background:none;box-shadow:inset 0 0 0 1.5px var(--line2);background-image:repeating-linear-gradient(135deg,transparent 0 7px,rgba(255,255,255,.025) 7px 14px)}
+.rbar.quiet.now{box-shadow:inset 0 0 0 1.5px var(--warn)}
+.rbar.past{opacity:.75}
+.rbar svg{display:block;width:100%;height:auto}
+.rbar text{font-family:'Inter Tight',sans-serif;pointer-events:none}
+.rbar .bn{font-size:10px;fill:var(--dim);font-weight:500}
+.rbar .ql{font-size:10px;fill:var(--warn);font-weight:600;text-anchor:end}
+.rbar .bt{stroke:var(--line2);stroke-dasharray:2 4}
+.rbar .nb{fill:var(--accsoft);stroke:var(--acc);stroke-width:1.5}
+.rbar .nb.ok{fill:color-mix(in srgb,var(--pos) 26%,transparent);stroke:var(--pos)}
+.rbar .nb.early,.rbar .nb.late,.rbar .nb.short{fill:color-mix(in srgb,var(--warn) 22%,transparent);stroke:var(--warn)}
+.rbar .nb.miss{fill:none;stroke:var(--neg);stroke-dasharray:4 3}
+.rbar .tk{stroke-width:2.5;stroke-linecap:round}
+.rbar .tk.ok{stroke:var(--pos)}.rbar .tk.early,.rbar .tk.late{stroke:var(--warn)}.rbar .tk.extra{stroke:var(--neg)}
+.rbar .fill{opacity:.55}.rbar .fill.ok{fill:var(--pos)}.rbar .fill.warn{fill:var(--warn)}
+.rbar .ph{stroke:var(--ink);stroke-width:2}
+.rbar .ct{font-size:11px;fill:var(--dim);text-anchor:middle;font-variant-numeric:tabular-nums}
+.rbar .ct.on{fill:var(--ink);font-weight:600}
+.rlg{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--mut);margin-top:8px}
+.rlg span{display:inline-flex;gap:5px;align-items:center}
+.rlg i{width:10px;height:10px;border-radius:3px;display:inline-block}
+.rhead{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.rhead .g{flex:1;min-width:0}
+.mstate{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border-radius:9px;font-size:12.5px;font-weight:600;background:var(--blk2);color:var(--mut)}
+.mstate.on{background:var(--accsoft);color:var(--acc)}
+.mstate.off{background:color-mix(in srgb,var(--warn) 16%,transparent);color:var(--warn)}
+.mstate.back{background:color-mix(in srgb,var(--pos) 16%,transparent);color:var(--pos)}
+.rbeats{display:flex;gap:8px;justify-content:center;margin:12px 0 4px}
+.rbeats i{width:12px;height:12px;border-radius:50%;background:var(--blk2);transition:background .08s}
+.rbeats i.on{background:var(--acc)}
+.rbeats i.on.one{background:var(--ink)}
+.rbeats.quiet i{background:none;box-shadow:inset 0 0 0 1.5px var(--line2)}
+.tapbtn{height:clamp(84px,16vh,140px);width:100%;border:0;border-radius:18px;background:var(--blk2);color:var(--mut);font-size:15px;font-weight:500;touch-action:none;transition:background .06s}
+.tapbtn.dn{background:var(--accfill);color:var(--accink)}
+.pmini{display:block;width:100%;max-width:150px;height:auto}
+.pmini .nb{fill:var(--accsoft);stroke:var(--acc);stroke-width:1.2}
+.pmini .bt{stroke:var(--line2)}
+.plist .lstep .g{display:flex;flex-direction:column;gap:2px}
+.plist .pm{display:block;margin:4px 0 2px}.plist .pm .mini{height:16px;width:auto;max-width:100%}
+.pbig{margin:6px 0 10px}
+.pbig .rbar{background:var(--blk2)}
+.rstrip{display:grid;gap:4px;margin-top:8px}
+.rstrip div{height:34px;border-radius:7px;display:grid;place-items:center;font-size:11px;font-weight:600;font-variant-numeric:tabular-nums;color:#1d1e22}
+.rstrip div.q{box-shadow:inset 0 0 0 1.5px var(--warn)}
+.k3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.k3 .w{font-size:13px;font-weight:600;margin-top:2px}
+.k3 .w.pos{color:var(--pos)}.k3 .w.warn{color:var(--warn)}.k3 .w.neg{color:var(--neg)}
+/* shifts */
+.shift .pos{font-size:clamp(56px,18vw,104px);font-weight:600;letter-spacing:-.03em;line-height:1}
+.shift .pos small{font-size:.3em;font-weight:500;color:var(--mut);letter-spacing:0;margin-left:6px}
+.shnext{font-size:12.5px;color:var(--mut)}
+.shnext b{color:var(--ink);font-weight:600}
+/* read phrases */
+.staff .nh.done{fill:var(--pos)}
+.staff .nh.wr{fill:var(--neg)}
+.staff .car{fill:var(--acc)}
+.staff .bl{stroke:var(--mut);stroke-width:1.1}
+.staff .nl{font:600 9px 'Inter Tight',sans-serif;fill:var(--acc);text-anchor:middle}
+.staff.phr{width:min(100%,520px)}
+.clock{font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--ink)}
+.zones .row{min-height:44px}
+.why{font-size:12.5px;color:var(--mut);margin:8px 0 0}
+.why b{color:var(--ink);font-weight:600}
+.phr-done{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin-top:6px}
+.phr-done span{font-size:13px;font-weight:600;padding:3px 9px;border-radius:8px;background:color-mix(in srgb,var(--pos) 16%,transparent);color:var(--pos)}
+.phr-done span.bad{background:color-mix(in srgb,var(--neg) 16%,transparent);color:var(--neg)}
+.bshare i{display:flex;align-items:center;justify-content:center}.bshare i b{font-size:11px;font-weight:600;color:var(--mut)}.bshare .z1 b{color:var(--pos)}
+.bsl2{position:relative;height:14px;font-size:11px;color:var(--dim);font-variant-numeric:tabular-nums}
+.bsl2 span{position:absolute;top:0;transform:translateX(-50%);white-space:nowrap}
+.staff.phr{width:min(100%,460px)}
+.rrun{position:relative}
+.shift .pos sub{font-size:.4em;font-weight:500;color:var(--mut);vertical-align:baseline;margin-left:2px}
