@@ -20,7 +20,7 @@ test('lesson songs, warm-ups and drills: full bars, white keys, right hand of th
         assert.ok(end <= b.t + b.len + 1e-6, `${s.id} ${h} bar ${b.i + 1} does not spill over`);
       }
     }
-    assert.ok(s.notes.every((n) => WHITE.includes(n.m % 12)), s.id + ' uses white keys only');
+    if (!s.scale) assert.ok(s.notes.every((n) => WHITE.includes(n.m % 12)), s.id + ' uses white keys only'); // scales G and F (0.24.0) have F♯ and B♭
   }
   for (const s of [ODE, JINGLE, SAINTS]) {
     const rh = s.notes.filter((n) => n.h === 'R');

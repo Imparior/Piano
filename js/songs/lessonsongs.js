@@ -76,6 +76,24 @@ const alb = (a, b, c, f) => Array(2).fill(`${a}:.5:5 ${c}:.5:1 ${b}:.5:${f} ${c}
 const scaleUp = 'C4:1:1 D4:1:2 E4:1:3 F4:1:1 | G4:1:2 A4:1:3 B4:1:4 C5:1:5';
 const scaleDn = 'C5:1:5 B4:1:4 A4:1:3 G4:1:2 | F4:1:1 E4:1:3 D4:1:2 C4:1:1';
 
+// Scales (0.24.0, plan "Keyboard without looking", approved 2026-12-11): one octave up and down in quarter notes, one hand at
+// a time (right, then left), fingers in the note data (shown, never checked: the piano cannot see them). C is the Scale
+// song above; G and A minor use the fingers of C, F has B flat (right hand 1 2 3 4, thumb on C). `scale: true` = played
+// through the Songs path (Learn with fingers, Rhythm, Performance without keys), one hand at a time (song.fin).
+const SCALE_FING = { c: [[1, 2, 3, 1, 2, 3, 4, 5], [5, 4, 3, 2, 1, 3, 2, 1]], f: [[1, 2, 3, 4, 1, 2, 3, 4], [5, 4, 3, 2, 1, 3, 2, 1]] };
+// up = 8 names with octaves, rf / lf = fingers going up (down mirrors them)
+const scaleHand = (up, f) => {
+  const dn = up.slice().reverse(), fd = f.slice().reverse(), tok = (n, x) => n + ':1:' + x;
+  return [up.slice(0, 4).map((n, i) => tok(n, f[i])).join(' '), up.slice(4).map((n, i) => tok(n, f[i + 4])).join(' '), dn.slice(0, 4).map((n, i) => tok(n, fd[i])).join(' '), dn.slice(4).map((n, i) => tok(n, fd[i + 4])).join(' '), up[0] + ':4:' + f[0]].join(' | ');
+};
+const scale = (id, title, what, keyName, rh, lh, fing, flats = false) => whole(makeSong({ id: 'wu-' + id, title, composer: 'Warm-up', source: 'Written for this app', keyName, flats, bpm: 80, sig: [4, 4], rh: scaleHand(rh, fing[0]), lh: scaleHand(lh, fing[1]) }), { warm: true, scale: true, what, hands: 'R' });
+const oct = (names, o0) => { let o = o0, prev = -1; return names.map((n) => { const i = 'CDEFGAB'.indexOf(n[0]); if (prev >= 0 && i < prev) o++; prev = i; return n + o; }); };
+export const SCALES = [
+  scale('scale-G', 'G major scale', 'G to G, one black key: F♯ · fingers as in C, thumb under after B', 'G major', oct(['G', 'A', 'B', 'C', 'D', 'E', 'F#', 'G'], 4), oct(['G', 'A', 'B', 'C', 'D', 'E', 'F#', 'G'], 2), SCALE_FING.c),
+  scale('scale-Am', 'A minor scale', 'A to A, white keys only · fingers as in C, thumb under after C', 'A minor', oct(['A', 'B', 'C', 'D', 'E', 'F', 'G', 'A'], 3), oct(['A', 'B', 'C', 'D', 'E', 'F', 'G', 'A'], 2), SCALE_FING.c),
+  scale('scale-F', 'F major scale', 'F to F with B♭ · right hand 1 2 3 4, then the thumb on C', 'F major', oct(['F', 'G', 'A', 'Bb', 'C', 'D', 'E', 'F'], 4), oct(['F', 'G', 'A', 'Bb', 'C', 'D', 'E', 'F'], 2), SCALE_FING.f, true),
+];
+
 export const WARMUPS = [
   wu('walk', 'Five-finger walk', 'Hand position and an even sound', 100, walkRh, lhOf(walkRh), 'R'),
   wu('mirror', 'Mirror', 'Both hands move apart and back, same fingers', 100,
@@ -101,10 +119,12 @@ export const WARMUPS = [
   wu('canon', 'Canon', 'A long bass line with thirds on top', 80,
     'C5+E5:2:1+3 B4+D5:2:1+3 | A4+C5:2:1+3 G4+B4:2:1+3 | F4+A4:2:1+3 E4+G4:2:1+3 | F4+A4:2:1+3 G4+B4:2:1+3 | C5+E5:4:1+3',
     'C3:2:1 G2:2:4 | A2:2:3 E2:2:5 | F2:2:4 C3:2:1 | F2:2:4 G2:2:3 | C3:4:1', 'L'),
-  wu('scale', 'Scale song', 'C major scale up and down, the thumb goes under', 100,
+  wu('scale', 'C major scale', 'One octave up and down, thumb under after E · right hand, then left hand', 100,
     scaleUp + ' | ' + scaleDn + ' | C4:4:1',
     'C3:1:5 D3:1:4 E3:1:3 F3:1:2 | G3:1:1 A3:1:3 B3:1:2 C4:1:1 | C4:1:1 B3:1:2 A3:1:3 G3:1:1 | F3:1:2 E3:1:3 D3:1:4 C3:1:5 | C3:4:5', 'R'),
+  ...SCALES,
 ];
+Object.assign(WARMUPS.find((w) => w.id === 'wu-scale'), { scale: true }); // 0.24.0: the C scale goes the Songs path too (was "Scale song")
 
 /* ---------- drills for the "New" block of a lesson ---------- */
 const dr = (id, title, bpm, rh, lh, sig = [4, 4]) => whole(makeSong({ id: 'dr-' + id, title, composer: 'Drill', source: 'Written for this app', keyName: 'C major', bpm, sig, rh, lh }), { drill: true });

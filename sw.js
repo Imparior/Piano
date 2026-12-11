@@ -20,6 +20,8 @@ const FILES = [
   'js/engine/read.js',
   'js/engine/feel.js',
   'js/engine/shifts.js',
+  'js/engine/moves.js',
+  'js/engine/chfeel.js',
   'js/engine/patterns.js',
   'js/engine/roland.js',
   'js/engine/lessons.js',

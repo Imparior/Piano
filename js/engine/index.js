@@ -14,6 +14,8 @@
 //   plan.js     learning path (six stages) and the plan of today's session
 //   read.js     Read notes: staff reading with letter buttons, no piano (stages, tasks, answer check)
 //   feel.js     By feel: notes on a beat without looking, steps by octave and hand, tempo per step
+//   moves.js    Moves and Groups of four: notes as steps / skips / jumps from the note before, without looking (By feel › Moves)
+//   chfeel.js   Chords by feel: chord names only, no keys, a chord every two beats (Chords › By feel)
 //   piece.js    piece analysis: identical-bar patterns, per-bar state, next step in a song (Songs screen since 0.16.0)
 //   harmony.js  Harmony drills: chords in six steps, Build a chord tasks, chord changes on the beat (state in data.harmony)
 //   roland.js   Roland piano SysEx: metronome on/off, tempo and beat (trial, FP-30 protocol), beat grid snap
@@ -41,6 +43,8 @@ export * from './lessons.js';
 export * from './read.js';
 export * from './feel.js';
 export * from './shifts.js';
+export * from './moves.js';
+export * from './chfeel.js';
 export * from './patterns.js';
 export * from './roland.js';
 export * from './piece.js';

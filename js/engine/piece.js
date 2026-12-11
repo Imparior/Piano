@@ -69,7 +69,8 @@ export const PIECE_MODES = { n: 'Learn', c: 'Recall', r: 'Rhythm', p: 'Performan
 
 const EPS = 1 / 48;
 // both hands, or the only hand the song has (same rule as songprogress finalHands)
-const finalHands = (song) => { const has = (h) => song.notes.some((n) => n.h === h); return has('R') && has('L') ? 'B' : has('R') ? 'R' : 'L'; };
+// song.fin (0.24.0): a scale is learned one hand at a time; the app sets the hand it is played with
+const finalHands = (song) => { if (song.fin) return song.fin; const has = (h) => song.notes.some((n) => n.h === h); return has('R') && has('L') ? 'B' : has('R') ? 'R' : 'L'; };
 const q48 = (x) => Math.round(x * 48);
 
 // ---------- patterns (rule 1) ----------

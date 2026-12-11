@@ -9,6 +9,7 @@
 // only prototype-like keys are refused. Version 1 data (and old JSON backups) are migrated on load: see migrateData().
 
 import { cleanFeel, mergeFeel } from './feel.js';
+import { mergeChf } from './chfeel.js';
 import { mergeShift } from './shifts.js';
 import { mergeReadp } from './read.js';
 import { depReasons } from './adaptive.js';
@@ -227,6 +228,7 @@ export function mergeHarmony(a, b) {
     if (m) out[f] = m;
   }
   if (isObj(a.build) || isObj(b.build)) out.build = step(a.build, b.build);
+  if (isObj(a.feel) || isObj(b.feel)) out.feel = mergeChf(a.feel, b.feel); // Chords by feel ladder (0.24.0)
   return out;
 }
 

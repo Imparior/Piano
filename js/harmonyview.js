@@ -39,7 +39,7 @@ function stepWhat(c, i) {
 }
 
 // ---------- Practice › Chords ----------
-export const chordsModeRow = (cfg) => `<div class="blk flush">${row('Mode', { steps: 'Learn chords one by one, six steps each. Basics first', changes: 'Change between chords to the metronome', free: 'Any chord, as today. Answers count in the same statistics' }[cfg.harmony.cmode] || '', seg('harmony.cmode', [['steps', 'Steps'], ['changes', 'Changes'], ['free', 'Free']], cfg.harmony.cmode))}</div>`;
+export const chordsModeRow = (cfg) => `<div class="blk flush">${row('Mode', { steps: 'Learn chords one by one, six steps each. Basics first', changes: 'Change between chords to the metronome', feel: 'Any chord you know, by name only, no keys on the screen', free: 'Any chord, as today. Answers count in the same statistics' }[cfg.harmony.cmode] || '', seg('harmony.cmode', [['steps', 'Steps'], ['changes', 'Changes'], ['feel', 'By feel'], ['free', 'Free']], cfg.harmony.cmode))}</div>`;
 
 export function chordSteps(S, H) {
   const sel = Math.max(0, Math.min(H.chords.length - 1, S.hsel == null ? defaultChord(H) : S.hsel));
@@ -202,9 +202,9 @@ export function vBeat(D, chip) {
   return `<div class="top"><button class="btn sq" data-act="h-close" aria-label="Close">×</button><div class="bar"><i id="pbar" style="width:0%"></i></div><span class="meta num" id="pcount"></span><span class="chip acc num">${D.bpm} bpm</span><button class="btn" data-act="h-bend">End</button>${chip}</div>
   <div class="scroll"><div class="train"><div class="grid">
    <div class="blk chg" id="chg"></div>
-   <div class="blk" style="padding:12px"><div class="kb" id="kbw"></div></div>
+   <div class="blk${D.type === 'step5' ? '' : ' kbhide'}" style="padding:12px" id="kbblk"><div class="kb" id="kbw"></div></div>
    <div class="btns eq"><button class="btn" data-act="h-bhint" id="bhint">Hint</button></div>
-  </div><div class="side2"><div class="blk"><p class="cap">This round</p><div class="kpi num" id="sOn">—</div><div class="meta">${D.type === 'step5' ? 'landings on the beat' : 'changes on the beat'}</div><div class="kpi num" id="sMs" style="margin-top:12px">—</div><div class="meta">${D.type === 'step5' ? 'median distance from the click' : 'median change time'}</div></div><div class="blk"><p class="cap">How it is judged</p><p class="meta" style="margin:0">On the beat: within ${Math.round(D.tol)} ms of the click.${D.type === 'step5' ? ' Lift the hand after each chord.' : ' Change time: from lifting the last key of one chord to the whole next chord down.'} The first chord only sets the start.${D.easy ? ' Warm-up (' + (D.every !== 2 ? 'a chord every 4 beats' : 'right hand') + '): this round is not counted.' : ''}</p></div></div></div></div>`;
+  </div><div class="side2"><div class="blk"><p class="cap">This round</p><div class="kpi num" id="sOn">—</div><div class="meta">${D.type === 'step5' ? 'landings on the beat' : 'changes on the beat'}</div><div class="kpi num" id="sMs" style="margin-top:12px">—</div><div class="meta">${D.type === 'step5' ? 'median distance from the click' : 'median change time'}</div></div><div class="blk"><p class="cap">How it is judged</p><p class="meta" style="margin:0">${D.type === 'step5' ? '' : 'No keys on the screen while the click runs: they show for two beats after a wrong chord or a Hint. '}On the beat: within ${Math.round(D.tol)} ms of the click.${D.type === 'step5' ? ' Lift the hand after each chord.' : ' Change time: from lifting the last key of one chord to the whole next chord down.'} The first chord only sets the start.${D.easy ? ' Warm-up (' + (D.every !== 2 ? 'a chord every 4 beats' : 'right hand') + '): this round is not counted.' : ''}</p></div></div></div></div>`;
 }
 
 export function beatPanel(D, names) {
