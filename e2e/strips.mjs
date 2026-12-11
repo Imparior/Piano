@@ -1,6 +1,6 @@
-// Bar strips keep their own layout (0.25.3): the song bar strip (Songs list + song screen) is a grid with one row per
+// Bar strips keep their own layout (0.27.1): the song bar strip (Songs list + song screen) is a grid with one row per
 // hand under each other, and the Harmony Changes-on-the-beat chord strip (.cstrip) is a row of chord chips.
-// In 0.18.0-0.25.2 the Harmony rules sat on .strip and turned the song strip into one wrapped line of tiny cells.
+// In 0.18.0-0.27.0 the Harmony rules sat on .strip and turned the song strip into one wrapped line of tiny cells.
 // Run: python3 -m http.server 8123 & node e2e/strips.mjs   (W=412|882, SHOTS=dir)
 import { createRequire } from 'module';
 const require = createRequire(import.meta.url);

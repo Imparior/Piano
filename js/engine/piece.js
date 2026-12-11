@@ -673,3 +673,20 @@ function changeStep(song, prog, s) {
   }
   return { ...s, ...tag, slow: true, why: 'Three misses in a row: the same, slower.' };
 }
+
+// The bar facts this file judges by, read-only, for the lesson ladder (ladder.js, 0.26.0): the ladder decides the
+// ORDER of a lesson, piece.js stays the judge of WHAT is learned (Learn open, clean from memory, phrase ready).
+export function pieceFacts(song, prog) {
+  const F = frame(song);
+  const sig = (b) => F.pat.R.bar[b] + '/' + F.pat.L.bar[b];
+  const memSelf = (b) => ['c', 'p'].some((m) => ((pathStat(prog, song, F, b, m) || {}).clean || 0) > 0);
+  return {
+    F, sig, memSelf,
+    learnOpen: (b) => learnOpen(prog, song, F, b),
+    recallDone: (b) => recallDone(prog, song, F, b),
+    phraseReady: (p) => phraseReady(prog, song, F, p),
+    drillHands: (b, mode, from, to) => drillHands(prog, song, F, b, mode, from, to),
+    onsets: (b, h) => onsetsIn(song, F.bs[b], h),
+    changeStep: (s) => changeStep(song, prog, s),
+  };
+}

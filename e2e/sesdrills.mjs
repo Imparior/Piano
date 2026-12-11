@@ -179,7 +179,7 @@ for (let n = 0; n < 16; n++) {
   r = await RP();
   if (!r || r.finished || (await screen()) !== 'readp' || (await ses()).n > 0) break;
   // phrases are judged like tasks now: after the first right and fast ones the block may close early; "Stay" goes on
-  if ((await ses()).sheet === 'early') { early = (await page.textContent('#sheet')).replace(/\s+/g, ' '); await page.click('[data-act=ses-extend]'); await sleep(300); continue; }
+  if ((await ses()).sheet === 'early') { early = (await page.textContent('#sheet')).replace(/\s+/g, ' '); await page.click('[data-act=ses-keep]'); await sleep(300); continue; }
   if (r.st === 'done') { await sleep(1300); continue; }
   for (const m of r.notes.slice(r.k)) { await tap1(m); await sleep(40); }
   await sleep(1300);
