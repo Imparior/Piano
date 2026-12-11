@@ -2905,14 +2905,14 @@ function ladMove(b, r, fresh) {
   }
   if (!out) return false;
   const s = L.steps[lad.st.i];
-  if (lad.st.many) { delete lad.st.many; toast('Enough for today, next time from here · From the start'); }
+  if (lad.st.many) { delete lad.st.many; lad.tired = true; toast('Enough for today, next time from here · From the start'); }
   else if (out.toast) toast(out.toast);
   else if (passed && s) toast('Step done · next: ' + s.title + ', ' + s.sub);
   paintSesStrip();
   if (lad.st.end) { // the lesson is over: its last run stays on screen a moment
     lad.pend = true;
     clearTimeout(S.ses.moveTm);
-    S.ses.moveTm = setTimeout(() => { lad.pend = false; if (S.ses.on && S.ses.blocks[S.ses.block] === b && !S.ses.wait) ladDone(b); }, 1800);
+    S.ses.moveTm = setTimeout(() => { lad.pend = false; if (S.ses.on && S.ses.blocks[S.ses.block] === b && !S.ses.wait && !ladGoOn(b)) ladDone(b); }, 1800);
     if (S.sp) paintSong();
     return true;
   }
@@ -2925,6 +2925,24 @@ function ladMove(b, r, fresh) {
   if (S.sp && S.sp.sesRun === r) paintSong();
   clearTimeout(S.ses.moveTm);
   S.ses.moveTm = setTimeout(() => { lad.pend = false; if (S.ses.on && S.ses.blocks[S.ses.block] === b && b.run === nr && !S.ses.wait && !S.sheet) runStart(nr); }, r.listen ? 300 : 1400);
+  return true;
+}
+// A lesson that ended well before the block's planned minutes (2 min or more left): the next lesson of the piece
+// starts by itself, as a teacher goes on to the next bars (at most 4 lessons in one block, never the same goal twice, none after "Enough for today").
+const LAD_MORE_MS = 120000;
+function ladGoOn(b) {
+  const ses = S.ses, prev = b.lad.prev || [];
+  if (ses.over || b.lad.tired || ses.bEnd - performance.now() < LAD_MORE_MS || prev.length >= 3) return false; // "Enough for today" ends the block
+  const L = ladNext(b);
+  if (!L || L.goal === b.lad.L.goal || prev.some((x) => x.L.goal === L.goal)) return false;
+  b.lad = { L, st: E.ladderStart(), pend: false, prev: [...prev, b.lad] };
+  const nr = ladRunObj(b);
+  if (!nr) return false;
+  collectRun(b);
+  b.runs.push(nr); b.ri = b.runs.length - 1; b.run = nr;
+  toast('Lesson done · next lesson: ' + L.goal.replace(/^Today: /, ''));
+  paintSesStrip();
+  runStart(nr);
   return true;
 }
 // The lesson ended with From the start: the session's last block ends the session, else the sheet between blocks.
@@ -3021,7 +3039,8 @@ function sesStore(done) {
   rec.titles = ses.blocks.map((x) => x.title);
   // the piece lesson's ladder as it went (sesdone "Today's ladder", History)
   const lb = ses.blocks.find((x, i) => x.lad && i <= ses.block);
-  if (lb) rec.ladder = { goal: lb.lad.L.goal, song: lb.p.song, rows: E.ladderRows(lb.lad.L, lb.lad.st).map((x) => ({ t: x.t, sub: x.sub, k: x.k === 'cur' && lb.lad.st.end ? 'done' : x.k })), done: !!lb.lad.st.end };
+  const lrows = (x) => E.ladderRows(x.L, x.st).map((y) => ({ t: y.t, sub: y.sub, k: y.k === 'cur' && x.st.end ? 'done' : y.k }));
+  if (lb) rec.ladder = { goal: lb.lad.L.goal, song: lb.p.song, rows: [...(lb.lad.prev || []), lb.lad].flatMap(lrows), done: !!lb.lad.st.end, lessons: (lb.lad.prev || []).length + 1 }; // lessons one after another in the block: all their steps
   if (at >= 0) hist[at] = rec; else hist.push(rec);
   return { rec, gen, results };
 }

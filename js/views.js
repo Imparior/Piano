@@ -3,7 +3,7 @@ import * as E from './engine/index.js';
 import * as DV from './drillviews.js';
 import * as HV from './harmonyview.js';
 
-export const APP_VERSION = '0.25.4';
+export const APP_VERSION = '0.26.0';
 export const KIND_LABEL = { feel: 'Notes by feel', note: 'Notes', interval: 'Intervals', chord: 'Chords', build: 'Build a chord', weak: 'Weak points', mix: 'Mixed drills', again: 'Repeat of missed', read: 'Read notes', staff: 'Play from the staff', pat: 'Rhythm pattern', shift: 'Shifts', readp: 'Read notes on the piano', check: 'Notes · 1 min check' };
 const I = {
   home: '<path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>',
@@ -159,7 +159,7 @@ export function vSesDone(S, D, rows) {
   const blocks = rec.reached !== undefined ? Math.min(rec.reached, rows.length) : rows.length;
   const lesson = rec.kind === 'piece', lad = rec.ladder;
   const capt = lesson && lad ? esc(lessonName(rec.titles ? rec.titles[rec.titles.length - 1] : '')) + ' · ' + mins + ' min · session ' + (rec.done === false ? 'ended early' : 'done') : mins + ' min · ' + blocks + ' ' + (blocks === 1 ? 'block' : 'blocks');
-  const ladBlk = lad ? `<div class="blk"><p class="cap">Today's ladder</p><div class="ladone">${lad.rows.map((x) => `<div class="${x.k}"><span class="d">${x.k === 'done' ? '✓' : x.k === 'skip' ? '–' : '·'}</span>${esc(x.t)} · ${esc(x.sub)}</div>`).join('')}</div></div>` : '';
+  const ladBlk = lad ? `<div class="blk"><p class="cap">Today's ladder${lad.lessons > 1 ? ' · ' + lad.lessons + ' lessons' : ''}</p><div class="ladone">${lad.rows.map((x) => `<div class="${x.k}"><span class="d">${x.k === 'done' ? '✓' : x.k === 'skip' ? '–' : '·'}</span>${esc(x.t)} · ${esc(x.sub)}</div>`).join('')}</div></div>` : '';
   return top((lesson ? 'Lesson · ' : 'Session · ') + (rec.done === false ? 'ended early' : 'done'), back(), '') + `<div class="scroll"><div class="grid g21"><div class="blk"><p class="cap">${capt}</p>${sumLines(sum)}
     <div class="btns" style="margin-top:14px"><button class="btn pri" data-go="home">Done</button>${fresh ? (lesson ? '<button class="btn" data-act="piece-lesson">Another lesson</button>' : '<button class="btn" data-act="ses-again">Another 10 min</button>') : ''}</div><div class="meta" style="margin-top:10px">${lesson ? 'The next lesson starts where this one stopped.' : 'Another session today does not repeat what you did now.'}</div></div>
    <div class="grid">${ladBlk}<div class="blk"><p class="cap">Blocks</p><div class="rows" style="margin:0">${rows.map((r) => `<div class="row"><div class="g"><div class="t">${esc(r.title)}</div><div class="meta">${esc(r.sub)}</div></div><span class="meta rres">${esc(r.res)}</span></div>`).join('')}</div></div>
