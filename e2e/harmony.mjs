@@ -176,6 +176,9 @@ await sleep(150);
 ok((await screen()) === 'practice', 'End before the first chord goes back');
 
 // ---- Build a chord
+// the last chord of the Changes round is held 1.5 beats (2.25 s at 40 bpm) and can still be down here: keys held when a
+// task starts are ghosts, so a root among them would not count and the wrong-key text would name other keys (the old flake)
+await waitFor(() => page.evaluate(() => window.__piano.held.size === 0), 5000);
 await go('practice');
 await page.click('[data-act=ptab][data-v=build]');
 await sleep(100);

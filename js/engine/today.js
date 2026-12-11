@@ -7,7 +7,11 @@ import { dayOf } from './session.js';
 import { bars } from './song.js';
 import { baseKey } from './tasks.js';
 import { SKILLS, TRACKS, MAP_STEPS, SERIES, COLD_GAP, skillOf, allSkills, skillState, waitsFor, coldDue, trackTitle } from './skills.js';
-import { barsText } from './generator.js';
+import { barsText, unitText } from './generator.js';
+import { H_BUILD } from './harmony.js';
+import { BASICS, patPassed } from './patterns.js';
+import { SHIFT_STEPS } from './shifts.js';
+import { READP_STEPS } from './read.js';
 
 // ---------- what a block runs ----------
 // A run is one thing the app starts:
@@ -15,6 +19,11 @@ import { barsText } from './generator.js';
 //   { type: 'read', keys }                    Read notes with these staff notes
 //   { type: 'feel', step }                    one By feel round on a step of the ladder
 //   { type: 'song', song, from, to, hands, mode, hide, metro, max }   song runs; max = stop after that many runs
+//   { type: 'round', h: { kind: 'chord' | 'build', id, step }, teach }   a Harmony round: chord step 1-4 or Build a chord
+//   { type: 'beat', bt: 'pair' | 'chain', arg: [chords] }   Harmony › Changes on the beat (the pair's own tempo ladder)
+//   { type: 'pattern', pat, drop }            one Rhythm patterns run of a Basics pattern (drop = the click drops out)
+//   { type: 'shift', step }                   one Shifts round on a step of its ladder
+//   { type: 'readp', step, n }                Read notes on the piano: a round on a step (n = only that many phrases)
 // Song modes are the song screen's names: notes, rhythm, and recall / perf once the Songs modes are built.
 export const SONG_MODE = { n: 'notes', r: 'rhythm', c: 'recall', p: 'perf' };
 const MAKES = /^(note:|pitch:|int:|chord:|staff:)/; // item keys the trainers can make today
@@ -66,6 +75,36 @@ export function drillRuns(skill, drill, { data = {}, songs = [], cold = false, n
   if (!drill) return [];
   const kind = drill.kind;
   if (kind === 'feel') return [{ type: 'feel', step: drill.step || 0, max: 1 }];
+  if (kind === 'steps' || kind === 'build') {
+    // a cold check is a first try among other items: the plain trainer of the same skill makes it (chord by name, interval)
+    if (cold) { const alt = skill.drills.find((d) => d.kind === 'chords' || d.kind === 'intervals'); return alt ? drillRuns(skill, alt, { data, songs, cold, n, rnd }) : []; }
+    if (kind === 'build') { const step = H_BUILD.findIndex((b) => b.id === drill.what) + 1; return step ? [{ type: 'round', h: { kind: 'build', id: null, step } }] : []; }
+    const now = (((data.harmony || {}).ch || {})[drill.chord] || {}).now || 1;
+    // tones and shape are taught (keys shown, not scored); by name = step 3 until it passed, then mixed (step 4)
+    if (drill.stage === 'shape') return [...(now <= 1 ? [{ type: 'round', h: { kind: 'chord', id: drill.chord, step: 1 }, teach: true }] : []), { type: 'round', h: { kind: 'chord', id: drill.chord, step: 2 }, teach: true }];
+    return [{ type: 'round', h: { kind: 'chord', id: drill.chord, step: now >= 4 ? 4 : 3 } }];
+  }
+  if (kind === 'changes') return drill.seq && drill.seq.length > 1 ? [{ type: 'beat', bt: drill.seq.length === 2 ? 'pair' : 'chain', arg: [...drill.seq], ...(cold ? { check: true } : {}) }] : [];
+  if (kind === 'patterns') {
+    const tags = drill.tags || [], fade = tags.includes('fade');
+    // fade: a Basics pattern he can already play, with the click dropping out; else the first pattern with the tag not passed yet
+    const own = fade ? BASICS.filter((p) => patPassed(data, p.id)) : BASICS.filter((p) => p.tags.some((t) => tags.includes(t)));
+    const list = own.length ? own : fade ? BASICS.slice(0, 1) : [];
+    const p = list.find((x) => !patPassed(data, x.id)) || list[0];
+    return p ? [{ type: 'pattern', pat: p.id, drop: fade, ...(cold ? { check: true } : {}) }] : [];
+  }
+  if (kind === 'shifts') {
+    // the step of the ladder that logs this skill's key (pos: the C/F/G step once C/G opened it; bass, then the roots)
+    const open = (data.shift && data.shift.open) || 1, at = (key) => SHIFT_STEPS.map((x, i) => (x.key === key ? i : -1)).filter((i) => i >= 0);
+    const steps = drill.id === 'bass' ? [...at('bass'), ...at('roots')] : at(drill.id || 'pos');
+    const step = steps.filter((i) => i < open).pop() ?? steps[0];
+    return step === undefined ? [] : [{ type: 'shift', step, ...(cold ? { check: true } : {}) }];
+  }
+  if (kind === 'readplay') {
+    // phrases of 2 to 4 notes: step 1 (2 notes) until step 2 opened, then step 2; a cold check is 2 phrases
+    const open = (data.readp && data.readp.open) || 1, step = Math.max(1, Math.min(open - 1, 2, READP_STEPS.length - 1));
+    return [{ type: 'readp', step, ...(cold ? { n: Math.max(2, n), check: true } : {}) }];
+  }
   if (kind === 'song' || kind === 'recall' || kind === 'perf') {
     const s = songs.find((x) => x.id === drill.song);
     if (!s) return [];
@@ -133,10 +172,17 @@ const DRILL_TEXT = {
   intervals: 'From a note, mixed with known ones',
   read: 'Notes on the staff, letter buttons',
   feel: 'One note per beat, without looking',
+  steps: 'By name, root position, then mixed with others',
+  build: 'Build it from a note in one go, different roots',
+  changes: 'Chord changes to the click, left hand',
+  patterns: 'The rhythm on one key with the click',
+  shifts: 'Move the hand without looking, a move every 2 beats',
+  readplay: 'Short phrases from the staff, played on the piano',
 };
 function drillText(p, songs) {
   const d = p.drill || {};
-  if (d.kind === 'chords' && d.stage === 'shape') return 'Learn the tones and the shape, with help';
+  if ((d.kind === 'chords' || d.kind === 'steps') && d.stage === 'shape') return 'Learn the tones and the shape, with help';
+  if (d.kind === 'patterns' && (d.tags || []).includes('fade')) return 'On one key; the click drops out for two bars';
   if (d.kind === 'song') { const s = songs.find((x) => x.id === d.song); return (s ? short(s.title) : 'Play') + (p.track === 'rh' ? ', in rhythm with the click' : p.track === 'co' ? ', hands together' : ''); }
   return DRILL_TEXT[d.kind] || 'Practice';
 }
@@ -328,9 +374,33 @@ export function recordRows(rec, songs = []) {
     const title = (rec.titles && rec.titles[i]) || (b.id === 'cold' ? 'First tries' : s ? s.title : b.song ? songTitle(songs, b.song) : b.id);
     const sub = (b.id === 'tech' ? trackTitle(b.track) : PART_TAG[b.id] || '') + ' · ' + b.min + ' min';
     const gone = rec.reached !== undefined && i >= rec.reached;
-    const res = gone ? 'not reached' : b.n ? b.ok + ' of ' + b.n + (song ? (b.n === 1 ? ' run clean' : ' runs clean') : ' first try') + (b.closed === 'early' ? ' · closed early' : '') : b.ms > 20000 ? 'played, nothing counted' : 'not reached';
+    const res = gone ? 'not reached' : b.n ? b.ok + ' of ' + b.n + ' ' + unitText(song ? 'clean' : b.u, b.n) + (b.closed === 'early' ? ' · closed early' : '') : b.ms > 20000 ? 'played, nothing counted' : 'not reached';
     return { title, sub, res };
   });
 }
 // "Skills that moved" of a stored session.
 export const movedOf = (rec) => ((rec && rec.moved) || []).map((m) => { const s = skillOf(m.id); return s ? { title: s.title, track: trackTitle(s.track), text: m.text } : null; }).filter(Boolean);
+
+// ---------- Practice › Warm-ups, grouped by skill (accompaniment mockup, state 23) ----------
+// Groups as in the approved mockup; each row says which skill of the map a session offers it with (from the skill table).
+export const WARM_GROUPS = [
+  ['For your current skills', ['walk', 'skips', 'mirror', 'harp', 'four', 'scale']],
+  ['Left-hand patterns', ['broken', 'alberti', 'waltz', 'canon', 'circle']],
+  ['Free Practice only', ['hanon']],
+];
+const warmKey = (w) => (w.circle !== undefined || /^wu-circle/.test(w.id) ? 'circle' : w.id.replace(/^wu-/, ''));
+// { tag, line } of a warm-up: the step of the first skill that drills it and "Offered with <skill>".
+export function warmupWhy(id) {
+  if (id === 'wu-hanon') return { tag: '', line: 'Never offered in a session' };
+  const mine = (k) => k === id || (/^wu-circle/.test(id) && /^wu-circle/.test(k || ''));
+  const s = SKILLS.filter((k) => k.drills.some((d) => d.kind === 'song' && mine(d.song)) || (k.check.songs || []).some(mine)).sort((a, b) => a.step - b.step)[0];
+  return s ? { tag: 'Step ' + s.step, line: 'Offered with ' + s.title } : { tag: '', line: 'Not offered in a session yet' };
+}
+// list = the warm-ups shown (the Circle entry is today's key). A warm-up outside the groups goes to the first one.
+export function warmupGroups(list) {
+  const ws = (list || []).filter(Boolean), placed = new Set();
+  const groups = WARM_GROUPS.map(([title, ids]) => ({ title, rows: ids.map((id) => ws.find((w) => warmKey(w) === id)).filter(Boolean) }));
+  groups.forEach((g) => g.rows.forEach((w) => placed.add(w)));
+  groups[0].rows.push(...ws.filter((w) => !placed.has(w)));
+  return groups.filter((g) => g.rows.length).map((g) => ({ title: g.title, rows: g.rows.map((w) => ({ w, ...warmupWhy(w.id) })) }));
+}
