@@ -329,6 +329,35 @@ if (run('pattern')) {
   await ctx.close();
 }
 
+// ---- K. "Slower" for a piece holds for that session only; "Another 10 min" leaves the saved length (243 = 277 = 278);
+// a drill of his own while a session waits is not taken over by the session (245)
+if (run('slower')) {
+  const { ctx, page } = await open(empty);
+  const h = H_(page);
+  const t0 = await page.evaluate(() => { const c = window.__piano.cfg(); c.song.tempo.ode = 80; return c.lesLen; });
+  await h.start([{ part: 'piece', min: 6, track: 're', song: 'ode', mode: 'n', from: 0, to: 4, hands: 'R', why: '' }, { part: 'tech', min: 4, track: 'kb', skill: 'kb.landmarks', title: 'C and F', drill: { kind: 'notes', pcs: [0, 5] }, src: 'open', why: '' }]);
+  await h.sleep(300);
+  await page.evaluate(() => window.__piano.stepBack('slower'));
+  await h.sleep(200);
+  ok((await page.evaluate(() => window.__piano.cfg().song.tempo.ode)) === 70, 'Slower in the session: Ode at 70 %');
+  // he leaves the session for a drill of his own; the block's time runs out meanwhile
+  await page.evaluate(() => { const P = window.__piano; P.startRound('again', ['note:2', 'note:4', 'note:9']); P.state().ses.bEnd = performance.now() - 1000; });
+  await h.sleep(300);
+  for (let k = 0; k < 3; k++) { const m = await page.evaluate(() => { const R = window.__piano.state().round; return R && R.task && !R.done ? 60 + R.m.step.ids[0] : null; }); if (m != null) await h.tap([m]); await h.sleep(1150); }
+  const own = await page.evaluate(() => { const S = window.__piano.state(); return { screen: S.screen, sheet: S.sheet, strip: !!document.querySelector('.ses2'), wait: S.ses.wait, n: S.round.results.length, log: window.__piano.data().log.slice(-1)[0].mode }; });
+  ok(['train', 'summary'].includes(own.screen) && !own.sheet && !own.strip && !own.wait, 'his own round runs on: no session sheet, no strip ' + JSON.stringify(own));
+  ok(own.log !== 'session', 'his own answers are not logged as session answers (' + own.log + ')');
+  await page.evaluate(() => { const S = window.__piano.state(); S.ses.blocks[0].n = 2; S.ses.blocks[0].ok = 1; window.__piano.sesEnd(true); }); // (two runs of the piece were played)
+  await h.sleep(300);
+  ok((await page.evaluate(() => window.__piano.cfg().song.tempo.ode)) === 80, 'the session ended: Ode back at 80 %');
+  ok((await h.screen()) === 'sesdone', 'the session summary is on screen: ' + (await h.screen()));
+  await page.click('[data-act=ses-again]');
+  await h.sleep(300);
+  const len = await page.evaluate(() => ({ saved: window.__piano.cfg().lesLen, plan: window.__piano.todayPlan2().min }));
+  ok(len.saved === t0 && len.plan === 10, 'Another 10 min: the next plan is 10 min, the saved length stays ' + JSON.stringify(len) + ' was ' + t0);
+  await ctx.close();
+}
+
 ok(!errors.length, 'no page errors ' + errors.slice(0, 3).join(' | '));
 await browser.close();
 console.log(fails ? fails + ' FAILED' : 'ALL PASS');
