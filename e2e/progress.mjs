@@ -44,7 +44,9 @@ const mk = async (seed) => {
     for (let d = 23; d >= 0; d--) {
       const m = mins[23 - d]; if (!m && d > 2) continue;
       const a = at(d, 19), ms = Math.max(m, 12) * MIN;
-      sessions.push({ a, b: a + ms + 30000, ms, keys: m * 8, tasks: Math.round(m * 1.4), runs: m % 3, dev: null, in: 'Roland FP-10', lag: { n: 0, sum: 0, max: 0 } });
+      // the last 3 days measure piano time (0.25.0): about 60 % at the piano; older sessions are not split
+      sessions.push({ a, b: a + ms + 30000, ms, keys: m * 8, tasks: Math.round(m * 1.4), runs: m % 3, dev: null, in: 'Roland FP-10', lag: { n: 0, sum: 0, max: 0 }, ...(d <= 2 ? { pk: m * 8, pms: Math.round(ms * 0.6) } : {}) });
+      if (d === 0) sessions.push({ a: a + ms + 10 * MIN, b: a + ms + 25 * MIN, ms: 15 * MIN, keys: 0, tasks: 30, runs: 0, dev: null, in: '', lag: { n: 0, sum: 0, max: 0 }, pk: 0, pms: 0 }); // Read notes with letter buttons
       rounds.push({ t: a + 5 * MIN, kind: 'note', n: 20, ok: 14 + (d % 6), med: 1800 });
       if (m > 50) lessons.push({ t: a + 30 * MIN, n: 24 - d, blocks: [], min: 20 });
     }
@@ -74,8 +76,20 @@ const shot = async (page, n) => { if (shots) await page.screenshot({ path: `${sh
   ok((await page.textContent('#ptTotal')).trim() === '<1 min', 'two key presses 1.6 s apart: total is "<1 min"');
   ok((await page.textContent('.scroll')).includes('Today ·'), 'today is listed');
   ok((await page.$$eval('.dbars .db', (a) => a.length)) === 14, 'bar chart has 14 days');
-  const s = await page.evaluate(() => __piano.data().sessions);
+  let s = await page.evaluate(() => __piano.data().sessions);
   ok(s.length === 1 && s[0].ms >= 1500 && s[0].keys === 2, 'one session with 2 keys and about 1.6 s of active time');
+  ok(s[0].pk === 2 && s[0].pms >= 1500 && s[0].pms <= s[0].ms, 'piano keys: 2, piano time ' + s[0].pms + ' ms');
+  // on-screen keys and taps add app time, never piano time
+  const pms0 = s[0].pms;
+  await page.click('[data-go=play]:visible');
+  const key = await page.waitForSelector('#kbw rect.wk[data-m]', { timeout: 3000 }).catch(() => null);
+  const k0 = (await page.evaluate(() => __piano.data().sessions[0].keys));
+  if (key) { const bx = await key.boundingBox(); await page.mouse.click(bx.x + bx.width / 2, bx.y + bx.height - 8); }
+  await page.waitForTimeout(1200);
+  await page.click('[data-go=progress]:visible');
+  s = await page.evaluate(() => __piano.data().sessions);
+  ok(s[0].pms === pms0 && s[0].pk === 2 && (!key || s[0].keys > k0) && s[0].ms > pms0 + 1000, 'taps and on-screen keys: app time grows, piano time stays (' + s[0].pms + ' of ' + s[0].ms + ' ms)' + (key ? '' : ' [no on-screen key found, taps only]'));
+  ok(/Piano .* app only/.test(await page.textContent('.ptime')), 'total tile splits piano and app time');
   ok(errors.length === 0, 'no page errors (A) ' + errors.join('|'));
   await ctx.close();
 }
@@ -96,6 +110,12 @@ const shot = async (page, n) => { if (shots) await page.screenshot({ path: `${sh
   ok((await page.textContent('[data-act=days-all]')).startsWith('Show all'), 'button offers all days');
   const meta = await page.$$eval('.blk.flush', (a) => a.find((b) => b.textContent.includes('By day')).querySelector('.row .meta').textContent);
   ok(/\d+ tasks? · \d+%/.test(meta), 'day row has tasks and accuracy: ' + meta);
+  const pt = await page.textContent('.ptime');
+  ok(exp.pianoMs > 0 && exp.splitMs > exp.pianoMs && exp.totalMs > exp.splitMs, 'report: piano ' + exp.pianoMs + ', split ' + exp.splitMs + ', total ' + exp.totalMs);
+  ok(pt.includes('Piano') && pt.includes('app only') && pt.includes('not split'), 'total tile: piano, app only, not split');
+  ok((await page.$$('.dbars .sp')).length >= 3 && (await page.$$('.dbars .su')).length >= 5 && (await page.$$('.dbars .sa')).length >= 3, 'bars show piano, app and not-split parts');
+  ok((await page.textContent('.dleg')).includes('App only'), 'bar legend');
+  ok(/piano \d+ min · app \d+ min/.test(meta), 'today row has piano and app time: ' + meta);
   await shot(page, 'p1-progress-top');
   await page.click('[data-act=days-all]');
   const all = (await page.$$eval('.blk.flush', (a) => a.find((b) => b.textContent.includes('By day')).querySelectorAll('.row').length));
@@ -109,6 +129,7 @@ const shot = async (page, n) => { if (shots) await page.screenshot({ path: `${sh
   // export carries the same days with answers and lessons
   const ex = await page.evaluate(() => JSON.parse(__piano.E.fullStatsJSON(__piano.data(), { tzMin: (t) => new Date(t).getTimezoneOffset() })));
   ok(ex.days.length === exp.days.length && ex.days[0].day < ex.days[ex.days.length - 1].day && 'n' in ex.days[0] && 'lessons' in ex.days[0], 'export days: same list, oldest first, with n, ok, lessons');
+    ok(ex.time && ex.time.pianoMs === exp.pianoMs && ex.time.splitMs >= exp.splitMs && 'pianoMs' in ex.days[0] && ex.fields.time, 'export: time block and per-day piano time');
   ok(errors.length === 0, 'no page errors (B) ' + errors.join('|'));
   await ctx.close();
 }

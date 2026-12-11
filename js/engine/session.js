@@ -3,20 +3,25 @@
 //   session = { a: start, b: last activity, ms: active time, keys: key presses, tasks: answered trainer tasks,
 //               runs: finished song runs, dev: { w, h, land, os, app }, in: MIDI input name,
 //               lag: { n, sum, max } }   lag = receive time - MIDIMessageEvent.timeStamp per MIDI event, ms
+//   since 0.25.0 also pk: keys from the real piano (MIDI), pms: piano time (part of ms), pt: last piano key time.
+//   Piano time = the time between two keys of the real piano when they are at most PIANO_GAP apart; taps, on-screen keys,
+//   letter buttons and longer stretches without a piano key are app time (ms - pms). A session without pms (older, or
+//   estimated) is not split: its time is neither piano nor app time.
 // A pause longer than SESSION_GAP starts a new session; shorter pauses count as active time.
 
 import { MAX_SESSIONS } from './store.js';
 
 export const SESSION_GAP = 2 * 60000;
+export const PIANO_GAP = 60000;
 const DAY = 86400000;
 
-// Call on every sign of activity. kind: 'key' | 'task' | 'run' | undefined. info = { dev, in } (stored on a new
+// Call on every sign of activity. kind: 'pkey' (key of the real piano) | 'key' (on-screen or computer key) | 'task' | 'run' | undefined. info = { dev, in } (stored on a new
 // session, refreshed on an open one). Returns the open session.
 export function touchSession(data, now, kind, info = {}) {
   const list = data.sessions || (data.sessions = []);
   let s = list[list.length - 1];
   if (!s || now - s.b > SESSION_GAP || now < s.b) {
-    s = { a: now, b: now, ms: 0, keys: 0, tasks: 0, runs: 0, dev: info.dev || null, in: info.in || '', lag: { n: 0, sum: 0, max: 0 } };
+    s = { a: now, b: now, ms: 0, keys: 0, tasks: 0, runs: 0, dev: info.dev || null, in: info.in || '', lag: { n: 0, sum: 0, max: 0 }, pk: 0, pms: 0 };
     list.push(s);
     if (list.length > MAX_SESSIONS) list.splice(0, list.length - MAX_SESSIONS);
   } else {
@@ -25,7 +30,14 @@ export function touchSession(data, now, kind, info = {}) {
     if (info.dev) s.dev = info.dev;
     if (info.in) s.in = info.in;
   }
-  if (kind === 'key') s.keys++;
+  if (kind === 'pkey') {
+    s.keys++;
+    if (s.pms !== undefined) { // a session opened before 0.25.0 stays unsplit
+      if (Number.isFinite(s.pt) && now >= s.pt && now - s.pt <= PIANO_GAP) s.pms += now - s.pt;
+      s.pt = now;
+      s.pk = (s.pk || 0) + 1;
+    }
+  } else if (kind === 'key') s.keys++;
   else if (kind === 'task') s.tasks++;
   else if (kind === 'run') s.runs++;
   return s;
@@ -112,14 +124,21 @@ export function dayStreak(times, now, tzMin = 0) {
 //   days (newest first, only days with practice): { day, ms, sessions, keys, tasks, runs, n, ok, lessons, estMs }
 //   estMs = part of ms estimated from old saved answers (sessions with est: 1); estimatedMs = the same over all days.
 //   n / ok = answers and first-try answers in finished rounds that day (null when no round was finished).
+//   pianoMs / splitMs (per day, total, and weekPianoMs / weekSplitMs) = piano time, and the time of sessions that measure it
+//   (0.25.0+); app time = splitMs - pianoMs, not split = ms - splitMs.
 export function practiceReport(data, now = 0, tzMin = 0) {
   const ss = (data.sessions || []).filter((s) => s.ms > 0 || s.keys || s.tasks || s.runs); // one lone tap is not practice
   const base = dayStats(ss, tzMin);
-  const by = new Map(base.map((d) => [d.day, { ...d, n: 0, ok: 0, lessons: 0, estMs: 0 }]));
-  for (const x of ss) if (x.est) by.get(dayLabel(dayOf(x.a, tzMin))).estMs += x.ms || 0;
+  const by = new Map(base.map((d) => [d.day, { ...d, n: 0, ok: 0, lessons: 0, estMs: 0, pianoMs: 0, splitMs: 0 }]));
+  const split = (x) => !x.est && Number.isFinite(x.pms);
+  for (const x of ss) {
+    const o = by.get(dayLabel(dayOf(x.a, tzMin)));
+    if (x.est) o.estMs += x.ms || 0;
+    if (split(x)) { o.splitMs += x.ms || 0; o.pianoMs += Math.min(x.pms, x.ms || 0); }
+  }
   const get = (t) => {
     const day = dayLabel(dayOf(t, tzMin));
-    if (!by.has(day)) by.set(day, { day, ms: 0, sessions: 0, keys: 0, tasks: 0, runs: 0, n: 0, ok: 0, lessons: 0, estMs: 0 });
+    if (!by.has(day)) by.set(day, { day, ms: 0, sessions: 0, keys: 0, tasks: 0, runs: 0, n: 0, ok: 0, lessons: 0, estMs: 0, pianoMs: 0, splitMs: 0 });
     return by.get(day);
   };
   for (const r of data.rounds || []) { const o = get(r.t), i = r.ni !== undefined; o.n += (i ? r.ni : r.n) || 0; o.ok += (i ? r.oki : r.ok) || 0; } // independent answers where the round has them (0.16.0)
@@ -131,5 +150,7 @@ export function practiceReport(data, now = 0, tzMin = 0) {
   const wk = dayOf(now, tzMin) - 6; // today and the 6 days before
   const weekMs = ss.reduce((a, s) => a + (dayOf(s.a, tzMin) >= wk ? s.ms || 0 : 0), 0);
   const estimatedMs = ss.reduce((a, s) => a + (s.est ? s.ms || 0 : 0), 0);
-  return { totalMs, estimatedMs, sessions: ss.length, since: days.length ? days[days.length - 1].day : null, activeDays: days.length, streak: st.streak, today: st.today, weekMs, days };
+  const sum = (f, wkOnly) => ss.reduce((a, s) => a + (split(s) && (!wkOnly || dayOf(s.a, tzMin) >= wk) ? f(s) : 0), 0);
+  const pms = (s) => Math.min(s.pms, s.ms || 0), sms = (s) => s.ms || 0;
+  return { totalMs, estimatedMs, pianoMs: sum(pms), splitMs: sum(sms), weekPianoMs: sum(pms, true), weekSplitMs: sum(sms, true), sessions: ss.length, since: days.length ? days[days.length - 1].day : null, activeDays: days.length, streak: st.streak, today: st.today, weekMs, days };
 }

@@ -125,7 +125,7 @@ let sessTm = 0;
 const osName = () => { const u = navigator.userAgent; return /Android/.test(u) ? 'android' : /iPad|iPhone|iPod/.test(u) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ? 'ios' : /Windows/.test(u) ? 'windows' : /Mac/.test(u) ? 'mac' : 'other'; };
 function touch(kind) {
   E.touchSession(data, Date.now(), kind, { dev: { w: window.innerWidth, h: window.innerHeight, land: window.innerWidth > window.innerHeight, os: osName(), app: matchMedia('(display-mode: standalone)').matches || navigator.standalone === true }, in: S.midi && V.midiOk(S.midi) ? V.midiName(S.midi) : '' });
-  if (kind !== 'key' && kind !== 'tap') return;
+  if (kind !== 'key' && kind !== 'pkey' && kind !== 'tap') return;
   sessDirty = true;
   clearTimeout(sessTm);
   sessTm = setTimeout(saveData, 20000); // free play and songs do not save data.* by themselves
@@ -140,7 +140,7 @@ function note(m, on, src = 'screen', vel = 64, t = performance.now()) {
     // a second note-on from the piano for a key that is still down means its note-off was lost: let it go first
     if (held.has(m)) { if (src !== 'midi' || held.get(m).src !== 'midi') return; note(m, false, 'midi', 0, t); }
     held.set(m, { t, vel, src });
-    touch('key');
+    touch(src === 'midi' ? 'pkey' : 'key'); // only keys of the real piano count as piano time (0.25.0)
     addLog(`ON   ${E.noteName(m)} ${m} v${vel}${src === 'midi' ? '' : ' (' + src + ')'}`, t);
   } else {
     const h = held.get(m);
