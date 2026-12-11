@@ -13,6 +13,7 @@ import { MOVE_STEPS } from './moves.js';
 import { rangeChips } from './songmodes.js';
 import { BASICS, patPassed, randomPattern, piecePatterns } from './patterns.js';
 import { SHIFT_STEPS } from './shifts.js';
+import { ladderRun, ladderStart, ladderLine } from './ladder.js';
 import { READP_STEPS } from './read.js';
 
 // ---------- what a block runs ----------
@@ -292,6 +293,11 @@ export function partRuns(part, { data = {}, songs = [], rnd = Math.random, prog 
     return [...out, ...other];
   }
   if (part.part === 'tech') { const s = skillOf(part.skill); return s ? drillRuns(s, part.drill, { data, songs, rnd, prog }) : []; }
+  // a piece lesson (0.26.0): the app runs its ladder step by step (app.js ladGo); this is its first run
+  if (part.part === 'piece' && part.ladder) {
+    const r = ladderRun(part.ladder, ladderStart());
+    return r ? [{ type: 'song', song: part.song, from: r.from, to: r.to, hands: r.hands, mode: r.mode === 'listen' ? 'notes' : SONG_MODE[r.mode] || 'notes', hide: !!r.hide, metro: false, lad: true, ...(r.mode === 'listen' ? { listen: true } : {}) }] : [];
+  }
   if (part.part === 'piece' || part.part === 'free') {
     return [{ type: 'song', song: part.song, from: part.from, to: part.to, hands: part.hands || 'R', mode: SONG_MODE[part.mode] || 'notes', hide: !!part.hide, metro: part.mode === 'r', ...(part.part === 'free' ? { max: 1 } : { eng: true }) }];
   }
@@ -345,6 +351,7 @@ export function planRows(session, { songs = [], data = {} } = {}) {
     }
     if (p.part === 'tech') return { ...row, title: p.title, text: drillText(p, songs), isNew: !skillState(data, p.skill) };
     const where = capFirst(barsText(p.from, p.to));
+    if (p.part === 'piece' && p.ladder) return { ...row, lesson: true, tag: 'Piece lesson', title: songTitle(songs, p.song) + ', ' + barsText(p.from, p.to), text: ladderLine(p.ladder) };
     if (p.part === 'piece') return { ...row, title: songTitle(songs, p.song), text: stepText(p) };
     return { ...row, title: songTitle(songs, p.song) + ', ' + barsText(p.from, p.to), text: p.mode === 'p' ? 'Without stops, no hints' : 'With the timeline, key names hidden' };
   });
@@ -376,6 +383,7 @@ export function planTitle(session, kind, songs = []) {
   if (kind === 'brk') return 'What stayed after the break';
   const p = session && session.parts.find((x) => x.part === 'piece');
   if (!p) { const t = session && session.parts.find((x) => x.part === 'tech'); return t ? short(t.title) : 'Practice'; }
+  if (p.ladder) return songTitle(songs, p.song) + ' ' + barsText(p.from, p.to);
   return songTitle(songs, p.song) + ' ' + (p.mode === 'c' ? 'from memory' : p.mode === 'r' ? 'in rhythm' : p.mode === 'p' ? 'in one go' : barsText(p.from, p.to));
 }
 
@@ -405,6 +413,7 @@ export function pieceCard(session, { songs = [], prog = null } = {}) {
   if (!song) return null;
   const marks = barMarks(song, prog);
   const mode = { n: p.hide ? 'with the timeline, hints hidden (Learn)' : 'with the timeline (Learn)', c: 'from memory (Recall)', r: 'in rhythm (Rhythm)', p: 'in one go (Performance)' }[p.mode] || '';
+  if (p.ladder) return { song: song.id, title: short(song.title), long: song.title, step: 'Next lesson: ' + p.ladder.goal.replace(/^Today: /, ''), why: p.why || '', marks, from: p.from, to: p.to, line: barLine(marks), part: p, lesson: true };
   return { song: song.id, title: short(song.title), step: 'Next step: ' + barsText(p.from, p.to) + (p.hands !== 'B' ? ', ' + HAND[p.hands] : '') + ' ' + mode, why: p.why || '', marks, from: p.from, to: p.to, line: barLine(marks), part: p };
 }
 

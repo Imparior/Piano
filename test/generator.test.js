@@ -15,8 +15,9 @@ const T0 = Date.UTC(2027, 0, 4, 15);
 const MODE = { notes: 'n', rhythm: 'r', recall: 'c', perf: 'p' };
 
 // ---------- a simulated learner: writes the same records the app writes, never real data ----------
-export function makeSim({ drills = DRILLS_NOW, t = T0, song = null, nextStep = null } = {}) {
-  const sim = { data: { v: 2, items: {}, rounds: [], log: [], sessions: [], lessons: [], skills: {} }, prog: { v: 2, songs: {}, log: [] }, t, drills, song, nextStep, sessions: [], steps: [] };
+// ladder = false: the piece block of 0.19-0.25, one engine step after another (0.26.0 plans a lesson ladder, test/ladder.test.js)
+export function makeSim({ drills = DRILLS_NOW, t = T0, song = null, nextStep = null, ladder = true } = {}) {
+  const sim = { data: { v: 2, items: {}, rounds: [], log: [], sessions: [], lessons: [], skills: {} }, prog: { v: 2, songs: {}, log: [] }, t, drills, song, nextStep, ladder, sessions: [], steps: [] };
   const tick = (ms = 4000) => (sim.t += ms);
   const att = (key, o = {}) => sim.data.log.push({ t: tick(), kind: 'note', key, mode: 'session', ms: 1100, errs: o.first === 0 ? 1 : 0, hints: 0, again: 0, skip: 0, first: 1, wrong: [], keys: [], ...o });
   sim.run = (id, from, to, o = {}) => {
@@ -58,7 +59,7 @@ export function makeSim({ drills = DRILLS_NOW, t = T0, song = null, nextStep = n
     for (let i = 0; i < runs; i++) sim.run(song.id, step.from, step.to, { hands: step.hands, mode: LOG[step.mode], errs: good ? 0 : 2, pass: !!good, notes: good ? 1 : 0.7, stops: 0, ...(step.tempo ? { tempo: step.tempo } : {}) });
   };
   sim.sync = () => syncSkills(sim.data, { prog: sim.prog, songs: SONGS, now: sim.t });
-  sim.plan = (minutes = 20, o = {}) => buildSession({ data: sim.data, prog: sim.prog, songs: SONGS, song: sim.song, nextStep: sim.nextStep, minutes, now: sim.t, drills: sim.drills, ...o });
+  sim.plan = (minutes = 20, o = {}) => buildSession({ data: sim.data, prog: sim.prog, songs: SONGS, song: sim.song, nextStep: sim.nextStep, minutes, now: sim.t, drills: sim.drills, ladder: sim.ladder, ...o });
   // one whole session. pass(skill) = does the technique block reach its series, cold(skill) = does the first try hold,
   // piece = does the piece step go clean, steps = piece steps played in the piece part
   sim.session = (minutes = 20, { pass = () => true, cold = () => true, piece = true, steps = 1 } = {}) => {
@@ -196,7 +197,7 @@ test('scenario 3: three sessions in one day', () => {
     const x = sim.session(m);
     assert.equal(mins(x.s), m);
     assert.equal(techOf(x).length, SESSION_PARTS[m].tech.length);
-    assert.ok(partOf(x, 'piece') && partOf(x, 'free'));
+    assert.ok(partOf(x, 'piece') && partOf(x, 'piece').ladder && !partOf(x, 'free'), 'a piece lesson, its From the start step is the play-through');
     for (const it of (partOf(x, 'cold') || { items: [] }).items) { assert.ok(!cold.includes(it.skill), 'a second cold check of ' + it.skill + ' on one day'); cold.push(it.skill); }
     for (const p of techOf(x)) { assert.ok(!tech.includes(p.skill), p.skill + ' came back the same day'); tech.push(p.skill); }
     assert.ok(techOf(x).some((p) => !stateIn(x.before, p.skill)), 'new material is there in every session');
@@ -208,7 +209,7 @@ test('scenario 3: three sessions in one day', () => {
 });
 
 test('scenario 4: Shchedryk from the first motif to Performance, led by the piece engine', () => {
-  const sim = makeSim({ drills: ALL, song: 'shchedryk' });
+  const sim = makeSim({ drills: ALL, song: 'shchedryk', ladder: false });
   sim.runs = 2; // two clean runs of every step
   const first = sim.plan(20);
   const p0 = first.parts.find((p) => p.part === 'piece');
@@ -397,8 +398,11 @@ test('minutes: 1/4/4/1, 2/8/8/2, 3/12/12/3, parts in order', () => {
     const sim = midSim(4);
     const s = sim.plan(m);
     const plan = SESSION_PARTS[m];
-    assert.deepEqual(s.parts.map((p) => p.part), ['cold', ...plan.tech.map(() => 'tech'), 'piece', 'free']);
-    assert.deepEqual(s.parts.map((p) => p.min), [plan.cold, ...plan.tech, plan.piece, plan.free]);
+    // 0.26.0: the piece lesson ends with From the start: no separate play-through, its minutes go to the lesson
+    assert.deepEqual(s.parts.map((p) => p.part), ['cold', ...plan.tech.map(() => 'tech'), 'piece']);
+    assert.deepEqual(s.parts.map((p) => p.min), [plan.cold, ...plan.tech, plan.piece + plan.free]);
+    const old = sim.plan(m, { ladder: false });
+    assert.deepEqual(old.parts.map((p) => p.min), [plan.cold, ...plan.tech, plan.piece, plan.free]);
     assert.equal(mins(s), m);
     everyBlockHasWhy(s);
   }
@@ -457,11 +461,11 @@ test('a new skill opens only while its track has fewer than three open ones', ()
 test('the piece: the step comes from nextStep, a missing answer falls back, the song can be chosen', () => {
   const sim = midSim(2);
   const step = { mode: 'r', from: 4, to: 6, hands: 'R', why: 'Bar 5 failed in 2 of the last 3 runs', kind: 'loop', bar: 4 };
-  const s = sim.plan(20, { nextStep: () => step, song: 'shchedryk' });
+  const s = sim.plan(20, { nextStep: () => step, song: 'shchedryk', ladder: false });
   const p = s.parts.find((x) => x.part === 'piece');
   assert.deepEqual([p.song, p.mode, p.from, p.to, p.hands, p.why, p.kind, p.bar], ['shchedryk', 'r', 4, 6, 'R', step.why, 'loop', 4]);
   assert.equal(s.parts.find((x) => x.part === 'free').hands, 'R');
-  const f = sim.plan(20, { nextStep: () => null, song: 'jingle' }).parts.find((x) => x.part === 'piece');
+  const f = sim.plan(20, { nextStep: () => null, song: 'jingle', ladder: false }).parts.find((x) => x.part === 'piece');
   assert.deepEqual([f.song, f.mode, f.from, f.to], ['jingle', 'n', 0, 4]);
   assert.equal(pickSong({ data: {}, prog: null, songs: SONGS }).id, 'ode');
   assert.equal(pickSong({ data: {}, prog: { log: [{ song: 'wu-walk' }, { song: 'saints' }, { song: 'dr-count' }] }, songs: SONGS }).id, 'saints', 'warm-ups and drills are not the piece');
@@ -551,12 +555,12 @@ test('the play-through at the end only has bars passed from memory; before that,
   const sim = makeSim({ drills: ALL });
   for (let k = 0; k < 3; k++) sim.run('shchedryk', 0, 16, { mode: 'notes' });
   sim.run('shchedryk', 12, 16, { mode: 'rhythm', tempo: 30 });
-  const s = buildSession({ data: sim.data, prog: sim.prog, songs: SONGS, song: SHCHEDRYK, minutes: 10, now: sim.t, drills: ALL, nextStep: pieceNextStep });
+  const s = buildSession({ data: sim.data, prog: sim.prog, songs: SONGS, song: SHCHEDRYK, minutes: 10, now: sim.t, drills: ALL, nextStep: pieceNextStep, ladder: false });
   const piece = s.parts.find((p) => p.part === 'piece'), free = s.parts.find((p) => p.part === 'free');
   // 0.23.0 (Viktor, 2026-12-11): the first step from memory is two bars of the phrase, not the whole phrase
   assert.deepEqual([piece.mode, piece.from, piece.to], ['c', 0, 2], piece.why);
   assert.deepEqual([free.mode, free.from, free.to], ['n', 0, 2], 'nothing passed from memory: Learn of today\'s bars, not Performance of ' + barsText(free.from, free.to));
   sim.run('shchedryk', 0, 4, { mode: 'recall' }); sim.run('shchedryk', 0, 4, { mode: 'recall' });
-  const f2 = buildSession({ data: sim.data, prog: sim.prog, songs: SONGS, song: SHCHEDRYK, minutes: 10, now: sim.t, drills: ALL, nextStep: pieceNextStep }).parts.find((p) => p.part === 'free');
+  const f2 = buildSession({ data: sim.data, prog: sim.prog, songs: SONGS, song: SHCHEDRYK, minutes: 10, now: sim.t, drills: ALL, nextStep: pieceNextStep, ladder: false }).parts.find((p) => p.part === 'free');
   assert.deepEqual([f2.mode, f2.from, f2.to], ['p', 0, 4], 'bars 1-4 passed from memory: those without stops');
 });
