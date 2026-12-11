@@ -449,7 +449,7 @@ function loopStep(prog, song, F, p, mode, from, to) {
     if (back) why = 'Bar ' + P1(b) + ' failed 3 times in a row from memory' + (alone ? ', ' + HAND_TXT[alone] + ' alone' : '') + ': back to Learn for it' + enter + '. ' + (needLearn <= 1 ? 'One clean run' : 'Two clean runs') + ' there, then from memory again.';
     if (again) why = 'Bar ' + P1(b) + ' is clean in Learn again: now from memory' + enter + '. Two clean in a row and back to the phrase.';
     if (d.apart && !alone) why += ' ' + HAND_TXT[d.hands][0].toUpperCase() + HAND_TXT[d.hands].slice(1) + ' alone first: ' + (d.apart === 'busy' ? 'both hands are busy here.' : 'together failed twice.');
-    if (d.slow) why += ' Slower.';
+    if (d.slow && m !== 'c') why += ' Slower.'; // from memory there is no tempo to lower
     return { mode: m, from: start, to: end, hands: d.hands, kind: 'loop', phrase: p.i, bar: b, ...(d.slow ? { slow: true } : {}), why };
   }
   return null;

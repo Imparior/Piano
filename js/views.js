@@ -3,7 +3,7 @@ import * as E from './engine/index.js';
 import * as DV from './drillviews.js';
 import * as HV from './harmonyview.js';
 
-export const APP_VERSION = '0.25.1';
+export const APP_VERSION = '0.25.2';
 export const KIND_LABEL = { feel: 'Notes by feel', note: 'Notes', interval: 'Intervals', chord: 'Chords', build: 'Build a chord', weak: 'Weak points', mix: 'Mixed drills', again: 'Repeat of missed', read: 'Read notes', staff: 'Play from the staff', pat: 'Rhythm pattern', shift: 'Shifts', readp: 'Read notes on the piano', check: 'Notes · 1 min check' };
 const I = {
   home: '<path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>',
@@ -49,7 +49,7 @@ export function sesStrip(ses, hands) {
   const path = ses.blocks.map((x, i) => `<span class="${i < ses.block ? 'done' : i === ses.block ? 'cur' : ''}">${esc(x.part === 'tech' ? x.title.split(' (')[0] : PART_CHIP[x.part])} · ${x.min}</span>`).join('');
   const tag = b.part === 'tech' ? 'Technique · ' + b.track : PART_TAG[b.part];
   return `<div class="ses2"><div class="r1"><span class="tag2">Session · ${total} min</span><div class="path">${path}</div><span class="one">${ses.block + 1} of ${ses.blocks.length} · ${esc(tag)}</span><span class="sp"></span><span class="clock" id="sesT"></span><button class="btn pri" data-act="ses-next">${last ? 'Finish' : 'Next block'}</button><button class="btn" data-act="ses-end">End</button></div>
-   <div class="r2"><b>${esc(b.title)}</b>${b.isNew ? '<span class="newb">New</span>' : ''} · ${esc((b.adj || b.text) + swap)} · <span class="wy">${esc(b.why)}</span></div></div>`;
+   <div class="r2"><b>${esc(b.title)}</b>${b.isNew ? '<span class="newb">New</span>' : ''} · ${esc((b.adj || b.text) + swap)} · <span class="wy">${esc(b.why2 || b.why)}</span></div></div>`;
 }
 // Between two blocks: what is done, more time on the same block, what comes next and why.
 const nextLine = (nx) => (nx ? `<p class="meta" style="margin:0">Next: ${esc(nx.title)} · ${nx.min} min<br><span class="wy">${esc(nx.why)}</span></p>` : '');
