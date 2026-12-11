@@ -3290,7 +3290,8 @@ function songKey(m, on, t, vel = 64) {
       const near = st.notes.slice().sort((a, b) => Math.abs(a.m - m) - Math.abs(b.m - m))[0];
       P.wrongM = m; P.wrongH = near ? near.h : 'R';
       P.eN = P.eIdx === P.idx ? P.eN + 1 : 1; P.eIdx = P.idx;
-      P.fb = smode() === 'recall' ? 'Wrong key. Try again, or tap Hint.' : sview() === 'staff' && near ? staffWrongText(m, near) : 'That is ' + nm(m) + wrongSongTail(P, st);
+      P.fb = smode() === 'recall' ? 'Wrong key. Try again, or tap Hint.' : sview() === 'staff' && near && !P.song.warm ? staffWrongText(m, near) : // warm-ups keep keys, hand and finger
+         'That is ' + nm(m) + wrongSongTail(P, st);
       P.fbc = 'bad';
       P.resKeep = 0;
       // a left-hand chord (0.20.0): say what is wrong with it (not root position, an octave off, another chord)
