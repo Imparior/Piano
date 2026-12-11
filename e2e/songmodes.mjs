@@ -1,0 +1,206 @@
+// Songs modes (0.16.0): Learn, Recall, Rhythm (start variant C), Performance, Next card, bar sheet, delay calibration.
+// Fake Web MIDI piano, Galaxy Z Fold open size. Run: python3 -m http.server 8123 & node e2e/songmodes.mjs   (SHOTS=dir)
+import { createRequire } from 'module';
+const require = createRequire(import.meta.url);
+const { chromium } = require('playwright');
+const URL = process.env.URL || 'http://localhost:8123/';
+const shots = process.env.SHOTS || '';
+let fails = 0;
+const ok = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) fails++; };
+
+const fakeMidi = () => {
+  const input = { id: 'in1', name: 'Roland FP-10', type: 'input', state: 'connected', onmidimessage: null };
+  const output = { id: 'out1', name: 'Roland FP-10', type: 'output', state: 'connected', send: () => {} };
+  const access = { inputs: new Map([['in1', input]]), outputs: new Map([['out1', output]]), onstatechange: null };
+  navigator.requestMIDIAccess = async () => access;
+  navigator.permissions.query = async () => ({ state: 'granted' });
+  window.__fake = {
+    on: (m, v = 80) => input.onmidimessage && input.onmidimessage({ data: [0x90, m, v], timeStamp: performance.now() }),
+    off: (m) => input.onmidimessage && input.onmidimessage({ data: [0x80, m, 0], timeStamp: performance.now() }),
+    // play notes [{ m, at (performance.now ms), hold }] on time
+    play: (list) => list.forEach((n) => { setTimeout(() => window.__fake.on(n.m), n.at - performance.now()); setTimeout(() => window.__fake.off(n.m), n.at + n.hold - performance.now()); }),
+  };
+};
+
+const browser = await chromium.launch();
+const W = +(process.env.W || 832), H = +(process.env.H || 655);
+const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: +(process.env.DSF || 1), hasTouch: true, colorScheme: 'dark' });
+await ctx.addInitScript(fakeMidi);
+const page = await ctx.newPage();
+const errors = [];
+page.on('pageerror', (e) => errors.push(e.message));
+page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+await page.goto(URL + '#/songs');
+await page.waitForTimeout(400);
+const shot = async (n) => { if (shots) await page.screenshot({ path: `${shots}/${n}-${W}.png` }); };
+const sleep = (ms) => page.waitForTimeout(ms);
+const sp = () => page.evaluate(() => { const P = window.__piano.state().sp; return P && { idx: P.idx, n: P.steps.length, ids: P.steps[P.idx] && P.steps[P.idx].ids, from: P.from, to: P.to, hands: P.hands, fb: P.fb, rs: P.rs, rev: P.rev, help: P.help, nx: P.nx && { mode: P.nx.mode, from: P.nx.from, to: P.nx.to, hands: P.nx.hands, kind: P.nx.kind }, mode: window.__piano.cfg().song.mode }; });
+const press = async (ids, hold = 40) => {
+  await page.evaluate((a) => a.forEach((m) => __fake.on(m)), ids);
+  await sleep(hold);
+  await page.evaluate((a) => a.forEach((m) => __fake.off(m)), ids);
+  await sleep(15);
+};
+const playRun = async () => { for (let k = 0; k < 300; k++) { const s = await sp(); if (!s.ids || s.rev) break; await press(s.ids); } };
+const lastLog = () => page.evaluate(() => { const l = window.__piano.prog().log; return l[l.length - 1]; });
+const text = (sel) => page.$eval(sel, (e) => e.textContent).catch(() => '');
+
+// ---------- Songs list ----------
+ok((await page.$$('.strip.sm')).length >= 4, 'every song card has a small bar strip');
+ok(/Right hand: 7 patterns in 24 bars/.test(await text('.blk')), 'Shchedryk card: 7 right-hand patterns in 24 bars');
+ok(/Next · Learn/.test(await text('.cardnx')) && /Bar 1/.test(await text('.cardnx .t')), 'next step on the card: Learn bar 1: ' + (await text('.cardnx')));
+ok(/Performance: not tried yet/.test(await text('.blk')), 'Performance line on the card');
+await shot('01-songs');
+
+// ---------- Continue: Learn bar 1, the pattern that repeats ----------
+await page.click('[data-act=sg][data-x=go]');
+await sleep(300);
+let s = await sp();
+ok(s.mode === 'notes' && s.from === 0 && s.to === 1, 'Continue opens Learn on bar 1: ' + JSON.stringify(s));
+ok((await text('#modeSeg [aria-pressed=true]')) === 'Learn', 'mode switch shows Learn');
+ok((await page.$$('#stripw .strip button.c')).length >= 48, 'strip on the song screen with tappable bars');
+ok(/Learn 0\/2/.test(await text('#path')) && /Rhythm 60 % · 0\/2/.test(await text('#path')), 'path chips: ' + (await text('#path')));
+await playRun();
+await sleep(1500);
+await playRun();
+await sleep(400);
+s = await sp();
+ok(!!s.nx, 'after two clean runs the Next card offers another step: ' + JSON.stringify(s.nx));
+ok(!!(await page.$('#snext .nextc')), 'Next card on screen');
+await shot('02-learn-next');
+const before = await sp();
+await page.click('#snext .nextc .btn.pri');
+await sleep(300);
+s = await sp();
+ok(s.from === before.nx.from && s.to === before.nx.to && s.hands === before.nx.hands, 'Next card button opens that step: ' + JSON.stringify(s));
+
+// ---------- bar sheet ----------
+await page.click('#stripw .strip button.c[data-v="6"]');
+await sleep(200);
+ok(/Bar 7/.test(await text('.sheet .h2')) && /Same as bars/.test(await text('.sheet')), 'bar sheet: bar 7 with its pattern and the bars that share it');
+await shot('03-bar-sheet');
+await page.click('.sheet [data-x=barloop]');
+await sleep(250);
+s = await sp();
+ok(s.from === 5 && s.to === 7, 'Loop from the bar sheet: bars 6-7: ' + JSON.stringify([s.from, s.to]));
+
+// ---------- Recall ----------
+await page.evaluate(() => { window.__piano.cfg().song.tempo.shchedryk = 100; window.__piano.openSong('shchedryk', 0, 'R'); });
+await sleep(250);
+await page.click('[data-act=song-mode][data-v=recall]');
+await sleep(250);
+ok(!!(await page.$('#tl .blank')) && !(await page.$('#tl .nb')), 'Recall: no timeline, a blank panel');
+ok(/From memory/.test(await text('#tl')), 'Recall panel says From memory');
+s = await sp();
+await press([s.ids[0] + 1]);
+ok(/Wrong key\. Try again, or tap Hint\./.test(await text('#sfb')), 'wrong key in Recall names nothing: ' + (await text('#sfb')));
+await page.click('#hintBtn');
+await sleep(100);
+ok(/B♭4/.test(await text('#tl .blank .big.hint')), 'Hint shows the next note big');
+ok(await page.evaluate(() => { const k = document.querySelector('#kbw [data-m="70"]'); return !!k && /rh/.test(k.getAttribute('class') || ''); }), 'Hint lights the key');
+await shot('04-recall-hint');
+await playRun();
+await sleep(200);
+let lg = await lastLog();
+ok(lg.mode === 'recall' && lg.hint === 1, 'run with a Hint is logged with hint: 1');
+ok(/not counted/.test(await text('#sfb')), 'message: not counted');
+ok(!!(await page.$('#tl .nb')) && !!(await page.$('#tl .nb.bad')), 'after the run the timeline returns with the wrong note marked');
+await shot('05-recall-review');
+// next key starts a new run; play it clean
+const first = await page.evaluate(() => window.__piano.state().sp.steps[0].ids);
+await press(first);
+s = await sp();
+ok(!s.rev && s.idx === 1 && !s.help, 'the next key starts a new Recall run and counts as its first note');
+await playRun();
+await sleep(200);
+lg = await lastLog();
+ok(lg.mode === 'recall' && !lg.hint && lg.errs === 0, 'clean Recall run logged without hint');
+ok(/Clean from memory · 1 of 2/.test(await text('#sfb')), 'Clean from memory · 1 of 2: ' + (await text('#sfb')));
+const bc = await page.evaluate(() => window.__piano.prog().songs.shchedryk.bars[0].R.c);
+ok(bc && bc.clean === 1 && bc.runs === 1, 'per-bar Recall stats count only the clean run: ' + JSON.stringify(bc));
+
+// ---------- Rhythm, start variant C ----------
+await page.evaluate(() => { const c = window.__piano.cfg(); c.song.metro = true; c.lat = { ms: 0 }; c.song.tempo.shchedryk = 60; });
+await page.click('[data-act=song-mode][data-v=rhythm]');
+await sleep(250);
+ok(/Press Start: the click runs at once/.test(await text('#sfb')), 'Rhythm idle text: ' + (await text('#sfb')));
+await page.click('#runBtn');
+await sleep(300);
+s = await sp();
+ok(s.rs === 'click' && !!(await page.$('#tl .ovl .bts')), 'Start: the click runs at once, overlay with beats');
+await shot('06-rhythm-click');
+// come in 60 ms after the third click; the rest exactly on time from the snapped start
+await page.evaluate(() => {
+  const P = window.__piano.state().sp, g = P.gr, bm = g.bm, first = g.t + 2 * bm + 60;
+  const b0 = window.__piano.E.bars(P.song)[P.from].t;
+  const list = P.notes.map((n) => ({ m: n.m, at: first - 60 + (n.t - b0) * bm + (n === P.notes[0] ? 60 : 0), hold: Math.max(60, n.d * bm * 0.9) }));
+  window.__fake.play(list);
+});
+for (let k = 0; k < 40 && (await sp()).rs !== 'run'; k++) await sleep(100);
+await sleep(200);
+s = await sp();
+ok(s.rs === 'run', 'first note starts the run');
+ok(/First note (5[5-9]|6[0-5]) ms after a click: placed on it/.test(await text('#sfb')), 'snap message: ' + (await text('#sfb')));
+for (let k = 0; k < 60 && (await sp()).rs !== 'done'; k++) await sleep(250);
+lg = await lastLog();
+ok(lg.mode === 'rhythm' && lg.pass === true && lg.sc && lg.sc.on === 16 && lg.sc.total === 16, 'graded Rhythm pass logged: ' + JSON.stringify(lg.sc));
+ok(/Pass/.test(await text('#sres .verdict')) && /16 of 16/.test(await text('#sres')), 'result block: Pass, 16 of 16 on the beat');
+ok(/Pass 1 of 2 at 60 %/.test(await text('#sres')), 'ladder line: ' + (await text('#sres .vrow')));
+await shot('07-rhythm-pass');
+
+// ---------- Performance ----------
+await page.evaluate(() => { window.__piano.cfg().song.tempo.shchedryk = 100; window.__piano.openSong('shchedryk', 0, 'B'); });
+await sleep(250);
+await page.click('[data-act=song-mode][data-v=perf]');
+await sleep(250);
+s = await sp();
+ok(s.from === 0 && s.to === 4 && s.hands === 'B', 'Performance takes the open bars with both hands: ' + JSON.stringify([s.from, s.to, s.hands]));
+ok(/first try today/.test(await text('#tl .blank')), 'Performance idle panel says the next run is the first try today');
+await page.click('#runBtn');
+await sleep(300);
+const playPerf = (skipBar) => page.evaluate((skip) => {
+  const P = window.__piano.state().sp, g = P.gr, bm = g.bm, start = g.t + 2 * bm;
+  const bs = window.__piano.E.bars(P.song), b0 = bs[P.from].t;
+  const list = P.notes.filter((n) => !(skip != null && n.t >= bs[skip].t - 1e-6 && n.t < bs[skip].t + bs[skip].len - 1e-6)).map((n) => ({ m: n.m, at: start + (n.t - b0) * bm + 5, hold: Math.max(60, n.d * bm * 0.9) }));
+  window.__fake.play(list);
+}, skipBar);
+await playPerf(1);
+await sleep(1500);
+ok(!!(await page.$('#tl .blank .pips')) && (await page.$eval('#kbblk', (e) => e.hidden)), 'Performance running: Bar N of M with pips, no keyboard');
+await shot('08-perf-running');
+for (let k = 0; k < 40 && (await sp()).rs !== 'done'; k++) await sleep(250);
+lg = await lastLog();
+ok(lg.mode === 'perf' && lg.pass === false && lg.stops === 1, 'Performance with a silent bar: one stop, not passed: ' + JSON.stringify({ pass: lg.pass, stops: lg.stops, notes: lg.notes }));
+ok(/Not yet/.test(await text('#sres .verdict')) && /First try today: counts as not yet/.test(await text('#sres')), 'result: Not yet, first try counts');
+await shot('09-perf-stop');
+await page.click('#runBtn');
+await sleep(300);
+await playPerf(null);
+for (let k = 0; k < 40 && (await sp()).rs !== 'done'; k++) await sleep(250);
+lg = await lastLog();
+ok(lg.mode === 'perf' && lg.pass === true && lg.stops === 0 && lg.notes === 1, 'clean Performance passes: ' + JSON.stringify({ pass: lg.pass, stops: lg.stops, notes: lg.notes }));
+ok(/Practice run/.test(await text('#sres .verdict')), 'a later try today is a practice run');
+await shot('10-perf-practice');
+await page.click('[data-act=song-mode][data-v=notes]');
+await sleep(200);
+s = await sp();
+ok(s.from === 0 && s.to === 4 && s.hands === 'B', 'leaving Performance brings back the bars that were open');
+
+// ---------- Delay calibration ----------
+await page.click('[data-act=song-mode][data-v=rhythm]');
+await sleep(200);
+await page.click('#calBtn');
+await sleep(200);
+ok(/0 of 8/.test(await text('.sheet .cal')), 'calibration sheet counts taps');
+await page.evaluate(() => { const c = window.__piano.cal(); window.__fake.play(c.clicks.map((t, i) => ({ m: 60, at: t + 40 + (i % 2 ? 6 : -6), hold: 80 }))); });
+await sleep(6500);
+ok(/(3[8-9]|4[0-2]) ms/.test(await text('.sheet .cal')) && Math.abs((await page.evaluate(() => window.__piano.cfg().lat.ms)) - 40) <= 2, 'calibration: 40 ms saved for the device: ' + (await text('.sheet .cal')));
+await shot('11-calibration');
+await page.click('.sheet [data-act=sheet]');
+await sleep(150);
+ok(/Delay (3[8-9]|4[0-2]) ms/.test(await text('#calBtn')), 'Delay button shows the new delay: ' + (await text('#calBtn')));
+
+ok(errors.length === 0, 'no page errors: ' + errors.join(' | '));
+await browser.close();
+console.log(fails ? `${fails} FAILED` : 'ALL PASS');
+process.exit(fails ? 1 : 0);

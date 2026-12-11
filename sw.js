@@ -30,6 +30,7 @@ const FILES = [
   'js/engine/generator.js',
   'js/engine/piece.js',
   'js/engine/skills.js',
+  'js/engine/songmodes.js',
   'js/keyboard.js',
   'js/lion.js',
   'js/lionstage.js',

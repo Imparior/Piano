@@ -45,15 +45,15 @@ const press = async (ids, hold = 40) => {
 const playRun = async () => { for (let k = 0; k < 200; k++) { const s = await sp(); if (!s.ids) break; await press(s.ids); } };
 
 ok((await page.textContent('.blk .h2')).includes('Shchedryk'), 'song list shows Shchedryk');
-ok((await page.textContent('[data-act=song-open].pri')).includes('phrase 1, right hand'), 'continue suggests phrase 1, right hand');
+ok((await page.textContent('[data-act=song-open][data-ph="0"]')) === 'Open', 'each song has Open (and Continue for its next step)');
 await shot('01-songs');
 
-await page.click('[data-act=song-open].pri');
+await page.click('[data-act=song-open][data-ph="0"]');
 await sleep(250);
 // Notes mode is the default: it waits and checks keys only, so the 40 ms taps below are fine
-ok((await page.textContent('#modeSeg [aria-pressed=true]')) === 'Notes', 'song opens in Notes mode');
+ok((await page.textContent('#modeSeg [aria-pressed=true]')) === 'Learn', 'song opens in Learn mode');
 ok(!(await page.$('#hb')) && !(await page.$('[data-act=song-rhythm]')), 'no separate hold bar row and no Rhythm on/off button');
-ok((await page.textContent('#path')).includes('Notes 0/3'), 'ladder shows Notes 0/3: ' + (await page.textContent('#path')));
+ok((await page.textContent('#path')).includes('Learn 0/2'), 'path shows Learn 0/2: ' + (await page.textContent('#path')));
 let s = await sp();
 ok(s && s.from === 0 && s.to === 4 && s.hands === 'R' && s.n === 16, 'phrase 1 right hand: 16 steps');
 ok((await page.$$eval('#tl .nb', (a) => a.length)) === 20, 'timeline shows 20 note blocks (16 RH + 4 LH)');
@@ -82,8 +82,7 @@ await sleep(1400);
 for (let i = 0; i < 3; i++) { await playRun(); await sleep(1400); }
 s = await sp();
 ok(s.runs === 4, 'four runs done (' + s.runs + ')');
-ok(!s.next && (await page.textContent('#sumBtns')).includes('Go to Rhythm'), 'after 3 clean Notes runs: the next step is Rhythm, not the next phrase');
-ok(/Notes.*Rhythm 0\/3/.test(await page.textContent('#path')), 'ladder: Notes done, Rhythm 0/3: ' + (await page.textContent('#path')));
+ok(/Learn ✓/.test(await page.textContent('#path')), 'path: Learn done after clean runs in a row: ' + (await page.textContent('#path')));
 const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('piano.songs.v1')));
 const m = stored.songs.shchedryk.ranges['0-4'].modes.R;
 ok(m.runs === 4 && m.clean === 3 && m.best === 3 && m.n.best === 3 && m.missed['70'] === 1, 'progress saved: 4 runs, 3 clean, missed B♭4 once');
@@ -113,14 +112,14 @@ await sleep(20);
 await shot('04-phrase2-both');
 await page.evaluate(() => { __fake.off(55); __fake.off(53); });
 
-// hints off: no target keys painted
+// Names off: no note names on the timeline; the next keys stay lit (Learn shows the notes; Recall hides them)
 await page.click('[data-act=song-hide]');
 await sleep(50);
-ok(!(await page.evaluate(() => [...document.querySelectorAll('#kbw rect')].some((r) => /\b(rh|lh)\b/.test(r.getAttribute('class'))))), 'Hide hints: keyboard shows no target keys');
-ok((await page.textContent('[data-act=song-hide]')) === 'Show hints', 'button now says Show hints');
+ok(!(await page.$('#tl .nn')) && (await page.getAttribute('[data-act=song-hide]', 'aria-checked')) === 'false', 'Names off: no note names on the timeline');
+ok(await page.evaluate(() => [...document.querySelectorAll('#kbw rect')].some((r) => /\b(rh|lh)\b/.test(r.getAttribute('class')))), 'Names off: the next keys are still lit');
 await shot('07-hints-hidden');
 await page.click('[data-act=song-hide]');
-ok(await page.evaluate(() => [...document.querySelectorAll('#kbw rect')].some((r) => /\b(rh|lh)\b/.test(r.getAttribute('class')))), 'Show hints: target keys are back');
+ok(!!(await page.$('#tl .nn')), 'Names on: note names are back');
 
 // custom range across phrases, tempo, listen through MIDI out
 await page.selectOption('[data-act=song-from]', { value: '2' });
@@ -130,7 +129,7 @@ await sleep(150);
 s = await sp();
 ok(s.from === 2 && s.to === 6, 'custom bar range 3–6 (transition between phrases): ' + s.from + '-' + s.to);
 await page.$eval('[data-act=song-tempo]', (el) => { el.value = '40'; el.dispatchEvent(new Event('input', { bubbles: true })); });
-ok((await page.textContent('#phMeta')).includes('48 bpm'), 'tempo 40 % = 48 bpm');
+ok((await page.textContent('#tpv')) === '40%', 'tempo 40 %');
 await page.click('.top .chip');
 await page.waitForTimeout(150);
 await page.goBack();
@@ -172,7 +171,7 @@ ok((await page.$$eval('.blk .h2', (a) => a.map((x) => x.textContent))).includes(
 // note fill: in Notes mode the note block itself fills while the key is held; a short note is not a mistake
 await page.goto(URL + '#/songs');
 await sleep(200);
-await page.click('[data-act=song-open].pri');
+await page.click('[data-act=song-open][data-ph="0"]');
 await sleep(250);
 await page.click('[data-act=song-hands][data-v=L]');
 await sleep(200);
@@ -272,7 +271,7 @@ ok(ab.length === 1 && ab[0].bar === 1 && ab[0].mode === 'rhythm' && ab[0].loop =
 for (let k = 0; k < 3; k++) { r = await playRhythm([[0, 0, 1350], [1, 0, 1350], [2, 0, 1350], [3, 0, 1350]]); await sleep(r.wait + 6500); }
 r = await rs();
 ok(/^Clean and on time · 3 in a row/.test(r.fb), 'three clean Rhythm runs in a row: ' + r.fb);
-ok((await page.textContent('#path')).includes('Solid'), 'left hand alone is solid after Notes and Rhythm: ' + (await page.textContent('#path')));
+ok(/Rhythm ✓/.test(await page.textContent('#path')), 'left hand: the Rhythm ladder of bars 1-4 is done at 100 %: ' + (await page.textContent('#path')));
 ok(!(await page.textContent('#sumBtns')).includes('Tempo'), 'no faster tempo is offered at 100 %');
 await shot('12-rhythm-solid');
 const ses = await page.evaluate(() => window.__piano.data().sessions);
@@ -289,7 +288,7 @@ await page.evaluate(() => {
 });
 await sleep(300);
 const blk = () => page.evaluate(() => { const P = window.__piano.state().sp; return { runs: P.runs, cleans: P.cleans || 0, rn: P.rn, off: !!P.off, hands: P.hands }; });
-ok((await page.textContent('#modeSeg [aria-pressed=true]')) === 'Notes' && (await blk()).off === false, 'block opens the song in its mode; runs count');
+ok((await page.textContent('#modeSeg [aria-pressed=true]')) === 'Learn' && (await blk()).off === false, 'block opens the song in its mode; runs count');
 await playRun(); await sleep(1400);
 let bk = await blk();
 ok(bk.runs === 1 && bk.cleans === 1, 'block run counted: ' + JSON.stringify(bk));
@@ -316,7 +315,7 @@ await page.evaluate(() => { window.__piano.state().ses.on = false; window.__pian
 await sleep(200);
 await page.click('[data-act=song-open][data-ph="0"]');
 await sleep(200);
-ok((await page.textContent('#modeSeg [aria-pressed=true]')) === (JSON.parse(cfgBefore).mode === 'rhythm' ? 'Rhythm' : 'Notes') && (await blk()).hands === JSON.parse(cfgBefore).hands, 'after the lesson the song opens with the player\'s own settings');
+ok((await page.textContent('#modeSeg [aria-pressed=true]')) === ({ rhythm: 'Rhythm', recall: 'Recall', perf: 'Performance' }[JSON.parse(cfgBefore).mode] || 'Learn') && (await blk()).hands === JSON.parse(cfgBefore).hands, 'after the lesson the song opens with the player\'s own settings');
 
 // Schema 1 store from an older version: migrated on load, the raw string kept once as a backup
 {
