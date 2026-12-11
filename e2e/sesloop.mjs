@@ -21,7 +21,7 @@ const errors = []; page.on('pageerror', (e) => errors.push(e.message));
 const sleep = (ms) => page.waitForTimeout(ms);
 await page.goto(process.env.URL || 'http://localhost:8123/'); await sleep(400);
 await page.click('.top .chip'); await page.click('[data-act=midi-connect]'); await sleep(200);
-const parts = [{ part: 'tech', min: 4, track: 'kb', skill: 'kb.black.10', title: 'B♭', drill: { kind: 'notes', pcs: [10] }, src: 'piece', why: 'Needed for bars 1–4 of Shchedryk' }, { part: 'free', min: 1, song: 'ode', from: 0, to: 2, hands: 'R' }];
+const parts = [{ part: 'tech', min: 4, track: 'kb', skill: 'kb.black.10', title: 'B♭', drill: { kind: 'notes', pcs: [10] }, src: 'piece', why: 'Needed for bars 1–4 of Shchedryk' }, { part: 'piece', min: 4, song: 'ode', mode: 'n', from: 0, to: 2, hands: 'R', why: 'The next step of Ode to Joy' }];
 await page.evaluate((parts) => {
   const P = window.__piano, S = P.state(), E = P.E, data = P.data(), songs = P.allSongs();
   P.sesStart();
@@ -50,7 +50,10 @@ ok(served.length >= Math.min(25, +(process.env.N || 30) - 2), 'answered ' + serv
 ok(distinct.size >= 7, 'B♭ and at least six other notes: ' + [...distinct].join(' '));
 ok(served.every((k, i) => !i || k !== served[i - 1]), 'never the same note twice in a row, also where a series ends');
 ok(served.filter((k) => k === 'note:10').length >= served.length / 2 - 1, 'B♭ about every other task');
-ok(sheets[0] === (process.env.MISS ? '12:early' : '5:early'), 'too easy sheet: ' + sheets.join(' '));
+// (0.23.2: B♭ is not Practiced yet, so the block closes when its series passed, not on "too easy"; after an early miss
+// it comes when B♭ has its five of six in the series, about every other task)
+const at = sheets[0] && /^(\d+):early$/.exec(sheets[0]);
+ok(at && +at[1] >= 5 && +at[1] <= 14 && /Series passed/.test(await page.evaluate(() => window.__piano.state().ses.blocks[0].earlyCap || '')), 'early sheet (series passed): ' + sheets.join(' '));
 ok(stay && Math.abs(stay.after[0] - 120) <= 2 && Math.abs(stay.after[1] - (stay.before - 120)) <= 2, 'Stay 2 more min: the block ends 2 min later, the rest goes to the next block ' + JSON.stringify(stay));
 ok(!errors.length, 'no page errors ' + errors.join(' | '));
 await browser.close();

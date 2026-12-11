@@ -51,7 +51,10 @@ const RUNNABLE = { patterns: (d) => (d.tags || []).some((t) => t === 'fade' || B
 
 // Map sessions (course 2) of today and the skills their technique blocks trained.
 const sessionsOf = (history, now, tzMin) => (history || []).filter((x) => x && x.course === 2 && dayOf(x.t, tzMin) === dayOf(now, tzMin));
-const doneToday = (history, now, tzMin) => new Set(sessionsOf(history, now, tzMin).flatMap((x) => (x.blocks || []).filter((b) => b.id === 'tech' && b.skill).map((b) => b.skill)));
+// A block of a stored session that was really played: reached, and something was counted or at least 20 s went by.
+// A session ended in block 1 leaves the other blocks for the next session of the day.
+export const blockPlayed = (rec, i) => { const b = (rec.blocks || [])[i]; return !!b && (rec.reached === undefined || i < rec.reached) && ((b.n || 0) > 0 || (b.ms || 0) > 20000); };
+const doneToday = (history, now, tzMin) => new Set(sessionsOf(history, now, tzMin).flatMap((x) => (x.blocks || []).filter((b, i) => b.id === 'tech' && b.skill && blockPlayed(x, i)).map((b) => b.skill)));
 
 // Time per track over the last week, from the map sessions: { kb, rh, ha, co, re, rd } in ms.
 export function trackTime(history, now, days = 7) {
@@ -89,16 +92,25 @@ function nextInTrack(data, track, drills, skip) {
   return cands.find((x) => skillState(data, x.id) === 'I') || cands.find((x) => openSkills(data, x.track).length < MAX_OPEN_SKILLS) || null;
 }
 
-// Which song the session works on: the one asked for, else the piece played last, else the first Repertoire skill
-// of the map that is not Practiced, else the first song.
+// Which song the session works on: the one asked for, else the piece worked on last, else the first Repertoire skill
+// of the map that is not Practiced, else the first song. A run inside a session whose piece was another song (a cold
+// check of Ode on a Shchedryk day) does not change the piece. Runs of a left-hand pattern (`ode~chord1`) count for
+// their piece.
+const baseId = (id) => String(id || '').split('~')[0];
 export function pickSong({ data, prog, songs = [], song = null }) {
   const list = songs.filter(real);
-  if (song) return typeof song === 'string' ? list.find((s) => s.id === song) || null : song;
+  if (song) return typeof song === 'string' ? list.find((s) => s.id === baseId(song)) || null : song;
   // a piece that is Retained as a whole is done: the session moves on
   const whole = (id) => SKILLS.find((k) => k.check.type === 'perf' && k.check.song === id) || skillOf('re.song.' + id);
   const done = (id) => skillState(data, whole(id).id) === 'R';
   const log = (prog && prog.log) || [];
-  for (let i = log.length - 1; i >= 0; i--) { const s = list.find((x) => x.id === log[i].song); if (s) { if (done(s.id)) break; return s; } }
+  const ses = ((data && data.lessons) || []).filter((x) => x && x.course === 2 && Number.isFinite(x.t));
+  const aside = (e) => ses.some((x) => e.t >= x.t && e.t <= (x.end || x.t) && !(x.blocks || []).some((b) => (b.id === 'piece' || b.id === 'free') && baseId(b.song) === baseId(e.song)));
+  for (let i = log.length - 1; i >= 0; i--) {
+    if (!log[i] || aside(log[i])) continue;
+    const s = list.find((x) => x.id === baseId(log[i].song));
+    if (s) { if (done(s.id)) break; return s; }
+  }
   for (const k of SKILLS) if (k.track === 're' && k.check.song && !isPracticed(data, k.id)) { const s = list.find((x) => x.id === k.check.song); if (s && !done(s.id)) return s; }
   return list.find((s) => !done(s.id)) || list[0] || null;
 }
@@ -139,6 +151,22 @@ function knownStretch(song, prog, hands, step) {
   let to = 0;
   while (to < total && ['c', 'p'].some((m) => (barStat(prog, song, to, hands, m) || {}).clean >= 1)) to++;
   return to >= 2 ? { from: 0, to, known: true } : { from: step.from, to: step.to, known: false };
+}
+
+// The closing play-through: what is clean from memory in Performance, else today's bars (step = { from, to, hands } of
+// the piece block) in Learn with the key names hidden, something he can play. The session asks again when the piece
+// block ends, with the bars the block really worked on.
+// Performance always plays the piece's final hands and opens what the piece engine offers in that mode (the phrases
+// ready from the start, a section, the whole piece), so the block names exactly those bars (app.js perfRange): a block
+// that promised bars 1–8 and opened bars 1–4 counted no run and never ended.
+export function freePart(piece, prog, step, { drills = DRILLS_NOW, min = 1, now = 0, tzMin = 0 } = {}) {
+  const base = { part: 'free', min, track: 're', song: piece.id, hide: true };
+  if (drills.includes('perf')) {
+    const fin = handsOf(piece), st = pieceNextStep(piece, prog, now, { mode: 'p', tzMin });
+    const k = st ? { from: st.from, to: st.to, known: true } : knownStretch(piece, prog, fin, step);
+    if (k.known) return { ...base, mode: 'p', from: k.from, to: k.to, hands: fin, why: 'Can you play ' + barsText(k.from, k.to) + ' without the app?' };
+  }
+  return { ...base, mode: 'n', from: step.from, to: step.to, hands: step.hands, why: 'Today\'s bars once more, key names hidden' };
 }
 
 // Builds a session. data = progress (items, log, skills, lessons), prog = song progress, songs = every song the app
@@ -236,11 +264,7 @@ export function buildSession({ data = {}, prog = null, songs = [], song = null, 
   const parts = [...(coldPart ? [coldPart] : []), ...tech, ...(prep ? [prep] : [])];
   if (step) {
     parts.push({ part: 'piece', min: plan.piece + spare - (prep ? prep.min : 0), track: 're', song: piece.id, ...step, why: step.why || 'The next step of ' + shortTitle(piece) });
-    const k = knownStretch(piece, prog, step.hands, step);
-    const perf = drills.includes('perf');
-    // nothing passed from memory yet: today's bars in Learn with the key names hidden, something he can play
-    parts.push({ part: 'free', min: plan.free, track: 're', song: piece.id, mode: perf && k.known ? 'p' : 'n', hide: true, from: k.from, to: k.to, hands: step.hands,
-      why: k.known ? 'Can you play ' + barsText(k.from, k.to) + ' without the app?' : 'Today\'s bars once more, key names hidden' });
+    parts.push(freePart(piece, prog, step, { drills, min: plan.free, now, tzMin }));
   } else if (tech.length) tech[tech.length - 1].min += plan.piece + plan.free + spare;
   return { t: now, min, song: piece ? piece.id : null, parts };
 }
