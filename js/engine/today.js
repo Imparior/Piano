@@ -55,8 +55,9 @@ export function targetKeys(skill, drill) {
   return keys.filter((k) => MAKES.test(k));
 }
 
-// Known items of the same kind to mix the target with: a series needs three different items.
-function fillers(kind, targets, data) {
+// Known items of the same kind to mix the target with: a series needs three different items. With rnd the known
+// ones come in a random order, the three practiced last at the end, then the rest, so the next series takes others.
+function fillers(kind, targets, data, rnd = null) {
   const known = (k) => { const it = data.items && data.items[k]; return it && it.ind && it.ind.n; };
   let pool = [];
   if (kind === 'notes') pool = targets[0] && targets[0].startsWith('pitch:') ? [] : WHITE.map((p) => 'note:' + p);
@@ -64,7 +65,14 @@ function fillers(kind, targets, data) {
   else if (kind === 'intervals') pool = ['int:+2', 'int:+4', 'int:+3', 'int:+7', 'int:+5'];
   else if (kind === 'read') pool = ['staff:60', 'staff:67', 'staff:53', 'staff:64', 'staff:62'];
   pool = pool.filter((k) => !targets.includes(k));
-  return [...pool.filter(known), ...pool.filter((k) => !known(k))];
+  const last = (k) => (data.items && data.items[k] && data.items[k].last) || 0;
+  const mix = (a) => {
+    if (!rnd) return a;
+    // the three practiced last (the series before) go to the end when there are others; the rest in a random order
+    const recent = a.length >= 6 ? [...a].sort((x, y) => last(y) - last(x)).slice(0, 3).filter((k) => last(k)) : [];
+    return [...shuffle(a.filter((k) => !recent.includes(k)), rnd), ...shuffle(recent, rnd)];
+  };
+  return [...mix(pool.filter(known)), ...mix(pool.filter((k) => !known(k)))];
 }
 
 // How many tries make a series of this skill (the control series of skills.js).
@@ -119,11 +127,16 @@ export function drillRuns(skill, drill, { data = {}, songs = [], cold = false, n
   if (cold) return [{ type, keys: spread(shuffle(targets, rnd).slice(0, Math.max(1, n)), rnd), check: true }];
   if (drill.stage === 'shape') return [{ type, keys: [...targets, ...targets, ...targets], teach: true }]; // tones and shape: taught, with help
   const size = Math.max(6, seriesSize(skill));
-  const fill = fillers(kind, targets, data).slice(0, Math.max(2, 3 - targets.length));
-  // one item: every other task is a known one (a repeat right after itself is not an independent try);
-  // several: about two in three are the skill's own
+  // one item: every other task is a known one (a repeat right after itself is not an independent try), each known
+  // one once, drawn at random from all known items, so a block's series differ (2026-12-11: B♭, C, B♭, D, B♭, C ...
+  // for four minutes); several: about two in three are the skill's own
   const keys = [];
-  if (targets.length === 1) { for (let i = 0; keys.length < size; i++) keys.push(i % 2 ? fill[((i / 2) | 0) % fill.length] || targets[0] : targets[0]); return [{ type, keys }]; }
+  if (targets.length === 1) {
+    const fill = fillers(kind, targets, data, rnd).slice(0, Math.ceil(size / 2)), off = rnd() < 0.5 ? 1 : 0;
+    for (let i = 0; keys.length < size; i++) keys.push((i + off) % 2 ? fill[((i / 2) | 0) % fill.length] || targets[0] : targets[0]);
+    return [{ type, keys }];
+  }
+  const fill = fillers(kind, targets, data, rnd).slice(0, Math.max(2, 3 - targets.length));
   for (let i = 0; keys.length < size; i++) keys.push(fill.length && i % 3 === 2 ? fill[((i / 3) | 0) % fill.length] : targets[i % targets.length]);
   return [{ type, keys: spread(keys, rnd) }];
 }

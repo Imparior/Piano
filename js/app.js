@@ -404,7 +404,7 @@ function startRound(kind, list, opts = {}) {
   // pi: which pool is next (mixed rounds take the trainers in turn); queue: missed tasks that come back two tasks later
   const total = kind === 'again' ? pools[0].length : cfg.round, groups = kind === 'again' ? new Set(pools[0].map(E.groupOf)).size : pools.length;
   const distinct = new Set(pools.flat().map(E.baseKey)).size;
-  S.round = newRound({ teach: !!opts.teach || distinct < 3, kind, pools, multi: groups > 1, runLen: E.runLength(total, groups), run: { pi: kind === 'mix' ? Math.floor(Math.random() * pools.length) : 0, left: E.runLength(total, groups) }, list: kind === 'again' ? pools[0] : null, total });
+  S.round = newRound({ avoid: opts.avoid || null, teach: !!opts.teach || distinct < 3, kind, pools, multi: groups > 1, runLen: E.runLength(total, groups), run: { pi: kind === 'mix' ? Math.floor(Math.random() * pools.length) : 0, left: E.runLength(total, groups) }, list: kind === 'again' ? pools[0] : null, total });
   if (S.screen === 'train') show('train'); else go('train');
 }
 const newRound = (o) => ({ teach: false, same: false, dep: null, hintBeforeErr: false, multi: false, runLen: 99, run: { pi: 0, left: 99 }, list: null, results: [], queue: [], served: 0, task: null, m: E.createMatcher({ windowMs: cfg.window }), t0: 0, hint: 0, hs: 0, had: 0, pt: 0, flat: false, listens: 0, errs: 0, wrong: [], fb: '', fbc: '', done: false, show: null, again: false, finished: false, tm: 0, avoid: null, ...o });
@@ -1827,7 +1827,7 @@ function histInfo() { return { days: E.historyDays(data.lessons || [], { now: Da
 function runStart(r) {
   r.seen = 0; r.collected = false; r.res = null;
   if (r.type === 'round' && r.h) { hRound(r.h.kind, r.h.id, r.h.step); if (S.round) S.round.sesRun = r; }
-  else if (r.type === 'round') { startRound('again', [...r.keys], { teach: !!r.teach }); if (S.round) S.round.sesRun = r; }
+  else if (r.type === 'round') { const pr = S.round, b = S.ses.on && S.ses.blocks[S.ses.block], prev = pr && b && pr.sesRun && b.runs.includes(pr.sesRun) ? pr.avoid : null; startRound('again', [...r.keys], { teach: !!r.teach, avoid: prev }); if (S.round) S.round.sesRun = r; } // the next series never opens with the item that ended the last one
   else if (r.type === 'beat') { beatStart(r.bt, [...r.arg]); if (S.beat) S.beat.sesRun = r; }
   else if (r.type === 'pattern') { const p = E.BASICS.find((x) => x.id === r.pat); if (p) { rpStart(p, { drop: !!r.drop }); S.rr.sesRun = r; } }
   else if (r.type === 'shift') { shStart(r.step, true); S.sh.sesRun = r; }
@@ -1890,7 +1890,8 @@ function sesWatch() {
   if (r.type === 'song' && b.p.part === 'piece' && pieceMove(b, r)) return true;
   const kind = r.type === 'song' ? 'runs' : 'tasks';
   const a = E.adaptBlock(b.res, { kind, can: kind === 'runs' ? backWays(r) : ['hint'] });
-  if (a.act === 'close' && !b.closeAsked && (kind === 'tasks' || b.res.length === 1)) { b.closeAsked = true; b.early = b.title + ': ' + sesLine(b); return sheetOn('early'); }
+  // too easy: the first five right and fast, or (tasks) above 90 % over the last ten after an early miss
+  if ((a.act === 'close' || (a.act === 'harder' && kind === 'tasks')) && !b.closeAsked && (kind === 'tasks' || b.res.length === 1)) { b.closeAsked = true; b.early = b.title + ': ' + sesLine(b); return sheetOn('early'); }
   if (a.act === 'back') { b.how = a.how; S.pick = 0; return sheetOn('stepback'); }
   if (a.act === 'prereq' && prereqFor(b)) return sheetOn('prereq');
   return false;
@@ -2105,7 +2106,11 @@ function sesExtend(arg) {
   if (!ses.on) return;
   const b = ses.blocks[ses.block], now = performance.now();
   S.sheet = null; ses.over = false;
-  ses.bEnd = Math.max(ses.bEnd, now) + +arg * 60000;
+  if (!ses.wait) { // the too-easy sheet: stay that long, the rest of the block still goes to the next one
+    const nx = ses.blocks[ses.block + 1], keep = now + +arg * 60000;
+    if (nx && ses.bEnd > keep) nx.bonus = (nx.bonus || 0) + ses.bEnd - keep;
+    ses.bEnd = keep;
+  } else ses.bEnd = Math.max(ses.bEnd, now) + +arg * 60000;
   paintSheet(); paintSesTime();
   if (!ses.wait) { if (S.screen === 'feel' && S.feel && S.feel.paused) feelResume(); else if (S.screen === 'train' && S.round && (S.round.done || S.round.show)) nextTask(); return; } // the early-close sheet: keep going
   ses.wait = false;

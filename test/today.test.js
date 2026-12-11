@@ -128,3 +128,31 @@ test('history: newest first, old lessons marked, sessions with their first line;
   assert.deepEqual(E.movedOf(rec), [{ title: 'E♭', track: 'Keyboard', text: 'Practiced' }]);
   assert.deepEqual(E.movedLines([{ id: 'kb.white', cold: true }, { id: 'kb.black.3', from: 'I', to: 'P' }]).map((x) => x.text), ['Cold check passed', 'Practiced']);
 });
+
+// Viktor 2026-12-11: a 4-min B♭ block served B♭, C, B♭, D, B♭, C ... for minutes (the same two fillers every series).
+test('one-item series: every known item takes part, the fillers change from series to series', () => {
+  const s = E.skillOf('kb.black.10'), data = E.emptyData();
+  for (const p of [0, 2, 4, 5, 7, 9, 11]) data.items['note:' + p] = { n: 10, first: 10, ind: { n: 10, first: 10, last: 0 } };
+  const series = [1, 2, 3, 4].map((t) => {
+    const keys = E.drillRuns(s, E.drillFor(s), { data, songs: SONGS, rnd })[0].keys;
+    for (const k of keys) data.items[k] && (data.items[k].last = t); // answered: practiced just now
+    return keys;
+  });
+  for (const keys of series) {
+    assert.ok(noRepeat(keys), keys.join());
+    assert.equal(keys.filter((k) => k === 'note:10').length, keys.length / 2, keys.join());
+    const fill = keys.filter((k) => k !== 'note:10');
+    assert.equal(new Set(fill).size, fill.length, 'no filler twice in one series: ' + keys.join());
+  }
+  const used = new Set(series.flat().filter((k) => k !== 'note:10'));
+  assert.ok(used.size >= 6, 'fillers over four series: ' + [...used].join());
+  assert.ok(series.some((k, i) => i && k.join() !== series[i - 1].join()), 'series differ');
+});
+
+test('chord series: the mates are drawn from all known chords, not always the first two', () => {
+  const s = E.skillOf('ha.name.minor:A'), data = E.emptyData();
+  for (const k of ['major:C', 'major:F', 'major:G']) data.items['chord:' + k] = { n: 5, first: 5, ind: { n: 5, first: 5, last: 0 } };
+  const used = new Set();
+  for (let i = 0; i < 8; i++) for (const k of E.drillRuns(s, E.drillFor(s), { data, songs: SONGS, rnd })[0].keys) used.add(k);
+  assert.equal(used.size, 4, [...used].join());
+});
