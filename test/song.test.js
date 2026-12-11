@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { parseHand, midiOf, makeSong, bars, sliceNotes, steps, keyRange, suggestPhrases, suggestHands, fromMidi, validSong, noteLabel } from '../js/engine/song.js';
 import { parseMidi, writeMidi } from '../js/engine/midifile.js';
 import { SHCHEDRYK, SHCHEDRYK_TEXT } from '../js/songs/shchedryk.js';
-import { emptyProgress, recordRun, logAbandoned, suggestNext, level, stage, finalHands, rangeKey, modeStat, MAX_RUNS, runBars, barStat, migrateProgress, loadProgress, saveProgress, thinLog, SONG_KEY, SONG_BAK, SONG_BUDGET } from '../js/engine/songprogress.js';
+import { emptyProgress, recordRun, logAbandoned, suggestNext, level, stage, finalHands, rangeKey, modeStat, MAX_RUNS, runBars, barSummary, migrateProgress, loadProgress, saveProgress, thinLog, SONG_KEY, SONG_BAK, SONG_BUDGET } from '../js/engine/songprogress.js';
 
 test('note names to midi', () => {
   assert.equal(midiOf('C4'), 60);
@@ -228,25 +228,25 @@ test('tempo: the achieved tempo is Rhythm only; bestTempo stays the set tempo of
 test('per-bar summaries: mistakes go to their bar; Rhythm issues and extra keys too; rec keeps the last 6', () => {
   const p = emptyProgress();
   recordRun(p, SID, '0-4', { hands: 'R', errs: 1, ms: 1, tempo: 60, mode: 'notes', keys: notesKeys([4]) }, 100, BL);
-  assert.deepEqual(barStat(p, SID, 0, 'R'), { runs: 1, clean: 1, errs: 0, streak: 1, last: 100, rec: '1' });
-  assert.deepEqual(barStat(p, SID, 1, 'R'), { runs: 1, clean: 0, errs: 1, streak: 0, last: 100, rec: '0' });
-  assert.equal(barStat(p, SID, 3, 'R').clean, 1);
-  assert.equal(barStat(p, SID, 4, 'R'), null, 'bars outside the range: nothing');
-  assert.equal(barStat(p, SID, 0, 'R', 'r'), null, 'Notes and Rhythm apart');
+  assert.deepEqual(barSummary(p, SID, 0, 'R'), { runs: 1, clean: 1, errs: 0, streak: 1, last: 100, rec: '1' });
+  assert.deepEqual(barSummary(p, SID, 1, 'R'), { runs: 1, clean: 0, errs: 1, streak: 0, last: 100, rec: '0' });
+  assert.equal(barSummary(p, SID, 3, 'R').clean, 1);
+  assert.equal(barSummary(p, SID, 4, 'R'), null, 'bars outside the range: nothing');
+  assert.equal(barSummary(p, SID, 0, 'R', 'r'), null, 'Notes and Rhythm apart');
   // Rhythm: an issue in bar 2, an extra key at 1.5 beats after the start of bar 3 (bpm 120: 500 ms a beat)
   const keys = [[0, 70, 60, 100, 0, 1], [4750, 40, 60, 50, null, 0]];
   recordRun(p, SID, '0-4', { hands: 'R', errs: 2, extra: 1, ms: 1, tempo: 100, bpm: 120, mode: 'rhythm', rhythm: [{ bar: 2, m: 70, h: 'R', what: 'late', ms: 90 }], dev: [], keys }, 200, BL);
-  assert.deepEqual([0, 1, 2, 3].map((b) => barStat(p, SID, b, 'R', 'r').errs), [0, 0, 1, 1]);
+  assert.deepEqual([0, 1, 2, 3].map((b) => barSummary(p, SID, b, 'R', 'r').errs), [0, 0, 1, 1]);
   // abandoned in bar 2 after a mistake in bar 1: bars 0 and 1 count, bar 2 (half played, clean) does not
   logAbandoned(p, SID, '0-4', { hands: 'R', mode: 'notes', bar: 2, step: 7, steps: 12, errs: 1, keys: notesKeys([3]).slice(0, 8) }, 300, BL);
-  assert.deepEqual([0, 1, 2, 3].map((b) => barStat(p, SID, b, 'R').runs), [2, 2, 1, 1]);
-  assert.equal(barStat(p, SID, 1, 'R').rec, '00');
+  assert.deepEqual([0, 1, 2, 3].map((b) => barSummary(p, SID, b, 'R').runs), [2, 2, 1, 1]);
+  assert.equal(barSummary(p, SID, 1, 'R').rec, '00');
   // abandoned without a mistake: nothing
   logAbandoned(p, SID, '0-4', { hands: 'R', mode: 'notes', bar: 3, errs: 0, keys: notesKeys().slice(0, 10) }, 400, BL);
-  assert.equal(barStat(p, SID, 0, 'R').runs, 2);
+  assert.equal(barSummary(p, SID, 0, 'R').runs, 2);
   // rec: the newest 6 only
   for (let i = 0; i < 7; i++) recordRun(p, SID, '0-1', { hands: 'R', errs: i === 6 ? 1 : 0, ms: 1, mode: 'notes', keys: notesKeys(i === 6 ? [0] : []).slice(0, 3) }, 500 + i, BL);
-  const b0 = barStat(p, SID, 0, 'R');
+  const b0 = barSummary(p, SID, 0, 'R');
   assert.equal(b0.rec, '111110'); assert.equal(b0.streak, 0); assert.equal(b0.runs, 9);
   // a run whose keys were thinned: its mistakes go to the last bar played
   assert.deepEqual(runBars({ range: '0-2', mode: 'notes', errs: 2, keys: [] }, BL), { bars: [0, 1], errs: { 1: 2 } });
@@ -277,8 +277,8 @@ test('migration v1 -> v2: backup copy, per-bar summaries from the log, legacy ma
   assert.equal(p.log.length, 5, 'the log is kept as it was');
   assert.deepEqual(p.log.map((e) => e.t), [3, 1, 4, 2, 5]);
   // replayed in time order: bar 1 = mistake (t1), clean (t2), clean (t3); the abandoned run (t4) stopped in bar 0 with its mistake there
-  assert.deepEqual(barStat(p, SID, 1, 'R'), { runs: 3, clean: 2, errs: 1, streak: 2, last: 3, rec: '011' });
-  assert.deepEqual(barStat(p, SID, 0, 'R'), { runs: 4, clean: 3, errs: 1, streak: 0, last: 4, rec: '1110' });
+  assert.deepEqual(barSummary(p, SID, 1, 'R'), { runs: 3, clean: 2, errs: 1, streak: 2, last: 3, rec: '011' });
+  assert.deepEqual(barSummary(p, SID, 0, 'R'), { runs: 4, clean: 3, errs: 1, streak: 0, last: 4, rec: '1110' });
   assert.deepEqual(p.mig, { from: 1, t: 1000, runs: 4, skipped: 1 });
   // twice = no change
   const once = JSON.stringify(p);

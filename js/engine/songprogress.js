@@ -196,7 +196,7 @@ export function addBars(prog, e, barList) {
     x.last = Math.max(x.last, e.t || 0);
   }
 }
-export const barStat = (prog, songId, bar, hands, mode = 'n') => {
+export const barSummary = (prog, songId, bar, hands, mode = 'n') => {
   const s = prog.songs[songId];
   return (s && s.bars && s.bars[bar] && s.bars[bar][hands] && s.bars[bar][hands][mode]) || null;
 };
