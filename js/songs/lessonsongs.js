@@ -1,8 +1,10 @@
 // Songs, warm-ups and short drills used by the lessons (js/engine/lessons.js).
 // The three melodies (Ode to Joy, Jingle Bells, When the Saints Go Marching In) are in the public domain.
 // These are original beginner arrangements for this app: C major, the right hand stays in the C position
-// (thumb on C4, fingers 1-5 on C D E F G), the left hand plays one bass note or one chord per bar.
-// Left-hand chords are in the close position so the hand does not jump: C = C3 E3 G3, F = C3 F3 A3, G = B2 D3 G3.
+// (thumb on C4, fingers 1-5 on C D E F G). The left hand comes from a chord chart per bar (song.lhp, js/engine/accomp.js):
+// Bass note, Root and fifth, Chord on beat 1, Chord on 1 and 3, Broken chord, Alberti, all in ROOT POSITION
+// (0.18.0, redesign stage 6; Viktor 2026-12-09: no inversions): C = C3 E3 G3, F = F2 A2 C3, G = G2 B2 D3, Am = A2 C3 E3.
+// Before 0.18.0 the chords were in close position (F = C3 F3 A3, G = B2 D3 G3).
 // Checked in test/lessons.test.js: every bar of both hands is full, only white keys.
 import { makeSong, bars } from '../engine/song.js';
 
@@ -16,14 +18,18 @@ const cpos = (s) => s.split('|').map((bar) => bar.trim().split(/\s+/).map((tok) 
   const n = p + '4';
   return n + ':' + d + ':' + FING[n];
 }).join(' ')).join(' | ');
-const CH = { C: 'C3+E3+G3:#:5+3+1', F: 'C3+F3+A3:#:5+2+1', G: 'B2+D3+G3:#:5+3+1', G7: 'B2+F3+G3:#:5+2+1', Am: 'C3+E3+A3:#:5+3+1' };
+const CH = { C: 'C3+E3+G3:#:5+3+1', F: 'F2+A2+C3:#:5+3+1', G: 'G2+B2+D3:#:5+3+1', Am: 'A2+C3+E3:#:5+3+1' }; // root position
 // "C | G:2 C:2" -> chord tokens; default length is the whole bar (len beats)
 const chords = (s, len = 4) => s.split('|').map((bar) => bar.trim().split(/\s+/).map((tok) => { const [c, d = len] = tok.split(':'); return CH[c].replace('#', d); }).join(' ')).join(' | ');
 const BASS = { C: 'C3:#:5', G: 'G3:#:1', F: 'F3:#:2' };
+const BASS_KEYS = { C: [48, 5], G: [55, 1], F: [53, 2] }; // the Bass note pattern: as before 0.18.0
 const bass = (s, len = 4) => s.split('|').map((bar) => bar.trim().split(/\s+/).map((tok) => { const [c, d = len] = tok.split(':'); return BASS[c].replace('#', d); }).join(' ')).join(' | ');
-// broken chord, one note per beat: low, high, middle, high
-const BR = { C: 'C3:1:5 G3:1:1 E3:1:3 G3:1:1', F: 'C3:1:5 A3:1:1 F3:1:2 A3:1:1', G: 'B2:1:5 G3:1:1 D3:1:3 G3:1:1' };
+// broken chord, one note per beat: root, fifth, third, fifth (root position)
+const BR = { C: 'C3:1:5 G3:1:1 E3:1:3 G3:1:1', F: 'F2:1:5 C3:1:1 A2:1:3 C3:1:1', G: 'G2:1:5 D3:1:1 B2:1:3 D3:1:1' };
 const broken = (s) => s.split('|').map((c) => BR[c.trim()]).join(' | ');
+// Left-hand patterns of a C major piece (accomp.js): the ladder of the accompaniment mockup, approved 2026-12-10.
+const PATS44 = ['bass', 'fifth', 'chord1', 'pulse', 'broken', 'alberti'];
+const lhp = (harm, pat0, keep) => ({ harm, pats: PATS44, pat0, keep, bass: BASS_KEYS });
 const four = (n) => [0, 1, 2, 3].slice(0, n).map((i) => ({ name: 'Line ' + (i + 1), from: i * 4, to: i * 4 + 4 }));
 
 /* ---------- songs ---------- */
@@ -32,22 +38,25 @@ const odeB = 'E E F G | G F E D | C C D E | D:1.5 C:.5 C:2';
 const odeRh = cpos([odeA, odeB, 'D D E C | D E:.5 F:.5 E C | D E:.5 F:.5 E D | C D G:2', odeB].join(' | '));
 const odeHarm = 'C | G | C | C:2 G:2 | C | G | C | G:2 C:2 | G:2 C:2 | G:2 C:2 | G | C:2 G:2 | C | G | C | G:2 C:2';
 const odeMeta = { composer: 'Ludwig van Beethoven', source: 'Original beginner arrangement of the public-domain melody', keyName: 'C major', bpm: 100, sig: [4, 4], phrases: four(4) };
-export const ODE = makeSong({ id: 'ode', title: 'Ode to Joy', ...odeMeta, rh: odeRh, lh: bass(odeHarm) });
-export const ODE2 = makeSong({ id: 'ode2', title: 'Ode to Joy · chords', ...odeMeta, rh: odeRh, lh: chords(odeHarm) });
+export const ODE = Object.assign(makeSong({ id: 'ode', title: 'Ode to Joy', ...odeMeta, rh: odeRh, lh: bass(odeHarm) }), { lhp: lhp(odeHarm, 'bass', 'bass') });
+// 0.18.0: the old "· chords" and "· broken chords" songs are left-hand patterns of their pieces now (alias). The objects stay
+// (root position) for the old lessons and the skill map; the Songs screen opens the piece with that pattern instead.
+export const ODE2 = Object.assign(makeSong({ id: 'ode2', title: 'Ode to Joy · chords', ...odeMeta, rh: odeRh, lh: chords(odeHarm) }), { alias: { base: 'ode', pat: 'chord1' } });
 
 const jbA = 'E E E:2 | E E E:2 | E G C:1.5 D:.5 | E:4';
 const jbRh = cpos([jbA, 'F F F:1.5 F:.5 | F E E E:.5 E:.5 | E D D E | D:2 G:2', jbA, 'F F F:1.5 F:.5 | F E E E:.5 E:.5 | G G F D | C:4'].join(' | '));
 const jbHarm = 'C | C | C | C | F | C | G | G | C | C | C | C | F | C | G | C';
 const jbMeta = { composer: 'James Lord Pierpont', source: 'Original beginner arrangement of the public-domain melody', keyName: 'C major', bpm: 110, sig: [4, 4], phrases: four(4) };
-export const JINGLE = makeSong({ id: 'jingle', title: 'Jingle Bells', ...jbMeta, rh: jbRh, lh: chords(jbHarm) });
-export const JINGLE2 = makeSong({ id: 'jingle2', title: 'Jingle Bells · broken chords', ...jbMeta, rh: jbRh, lh: broken(jbHarm) });
+export const JINGLE = Object.assign(makeSong({ id: 'jingle', title: 'Jingle Bells', ...jbMeta, rh: jbRh, lh: chords(jbHarm) }), { lhp: lhp(jbHarm, 'chord1', null) });
+export const JINGLE2 = Object.assign(makeSong({ id: 'jingle2', title: 'Jingle Bells · broken chords', ...jbMeta, rh: jbRh, lh: broken(jbHarm) }), { alias: { base: 'jingle', pat: 'broken' } });
 
 const saRh = cpos('r C E F | G:4 | r C E F | G:4 | r C E F | G:2 E:2 | C:2 E:2 | D:4 | r E E D | C:2 C E | G G F:2 | r:2 E F | G:2 E:2 | C:2 D:2 | C:4');
-export const SAINTS = makeSong({
+const saHarm = 'C | C | C | C | C | C | C | G | C | C | F | F | C | G | C';
+export const SAINTS = Object.assign(makeSong({
   id: 'saints', title: 'When the Saints Go Marching In', composer: 'Traditional', source: 'Original beginner arrangement of the public-domain melody', keyName: 'C major', bpm: 110, sig: [4, 4],
-  rh: saRh, lh: chords('C | C | C | C | C | C | C | G | C | C | F | F | C | G | C'),
+  rh: saRh, lh: chords(saHarm),
   phrases: [{ name: 'Line 1', from: 0, to: 4 }, { name: 'Line 2', from: 4, to: 8 }, { name: 'Line 3', from: 8, to: 12 }, { name: 'Line 4', from: 12, to: 15 }],
-});
+}), { lhp: lhp(saHarm, 'chord1', null) });
 
 /* ---------- warm-ups: short patterns that sound like music ---------- */
 const down = (s) => s.replace(/([A-G])(\d)/g, (_, l, o) => l + (o - 1)); // an octave lower
@@ -73,18 +82,22 @@ export const WARMUPS = [
     'C4:1:1 D4:1:2 E4:1:3 F4:1:4 | G4:1:5 F4:1:4 E4:1:3 D4:1:2 | C4:4:1',
     'C3:1:1 B2:1:2 A2:1:3 G2:1:4 | F2:1:5 G2:1:4 A2:1:3 B2:1:2 | C3:4:1', 'B'),
   wu('skips', 'Skips', 'Every other key: thirds and finger independence', 100, skipsRh, lhOf(skipsRh), 'R'),
-  wu('broken', 'Broken chords', 'C, F and G one key at a time, the hand does not jump', 120,
-    'C4:1:1 E4:1:3 G4:1:5 E4:1:3 | C4:1:1 F4:1:3 A4:1:5 F4:1:3 | C4:1:1 E4:1:3 G4:1:5 E4:1:3 | B3:1:1 D4:1:2 G4:1:5 D4:1:2 | C4+E4+G4:4:1+3+5',
+  wu('broken', 'Broken chords', 'C, F and G one key at a time, root position: the lowest key names the chord', 120,
+    'C4:1:1 E4:1:3 G4:1:5 E4:1:3 | F4:1:1 A4:1:3 C5:1:5 A4:1:3 | C4:1:1 E4:1:3 G4:1:5 E4:1:3 | G3:1:1 B3:1:3 D4:1:5 B3:1:3 | C4+E4+G4:4:1+3+5', // root position (0.18.0)
     'C3:4:5 | F3:4:2 | C3:4:5 | G3:4:1 | C3:4:5', 'R'),
   wu('harp', 'Harp', 'Arpeggio from the left hand into the right, like a harp', 132,
     harps.map((h) => h[1]).join(' | ') + ' | C4+E4+G4:4:1+3+5', harps.map((h) => h[0]).join(' | ') + ' | C3+G3:4:5+1', 'B'),
   wu('hanon', 'Hanon lite', 'Fluency: the first bars of Hanon No. 1', 100, hanonRh, lhOf(hanonRh).replace('G3:2:5 C3:2:5', 'G3:2:1 C3:2:5'), 'R'),
   wu('four', 'Four chords', 'C, G, A minor, F in a steady pulse: the progression of a thousand songs', 100,
-    [pulse('C4+E4+G4'), pulse('B3+D4+G4'), pulse('C4+E4+A4'), pulse('C4+F4+A4'), 'C4+E4+G4:4:1+3+5'].join(' | '),
+    [pulse('C4+E4+G4'), pulse('G3+B3+D4'), pulse('A3+C4+E4'), pulse('F3+A3+C4'), 'C4+E4+G4:4:1+3+5'].join(' | '), // root position (0.18.0)
     'C3:4:5 | G2:4:5 | A2:4:5 | F2:4:5 | C3:4:5', 'B'),
   wu('alberti', 'Alberti', 'A rolling left hand under a slow tune, as in Mozart', 100,
     'E4:2:3 G4:2:5 | F4:4:4 | D4:2:2 G4:2:5 | E4:4:3 | C4:4:1',
-    [alb('C3', 'E3', 'G3', 3), alb('C3', 'F3', 'A3', 2), alb('B2', 'D3', 'G3', 3), alb('C3', 'E3', 'G3', 3), 'C3+E3+G3:4:5+3+1'].join(' | '), 'L'),
+    [alb('C3', 'E3', 'G3', 3), alb('F2', 'A2', 'C3', 3), alb('G2', 'B2', 'D3', 3), alb('C3', 'E3', 'G3', 3), 'C3+E3+G3:4:5+3+1'].join(' | '), 'L'), // root position (0.18.0)
+  // 0.18.0: the drill a Waltz pattern pulls in first (skill ha.waltz): bass on 1, the other two chord keys on 2 and 3
+  wu('waltz', 'Waltz', 'Bass on 1, chord on 2 and 3, in C, F and G', 100,
+    'E4:2:3 G4:1:5 | F4:3:4 | D4:2:2 F4:1:4 | E4:3:3 | C4:3:1',
+    'C3:1:5 E3+G3:1:3+1 E3+G3:1:3+1 | F2:1:5 A2+C3:1:3+1 A2+C3:1:3+1 | G2:1:5 B2+D3:1:3+1 B2+D3:1:3+1 | C3:1:5 E3+G3:1:3+1 E3+G3:1:3+1 | C3+E3+G3:3:5+3+1', 'L', [3, 4]),
   wu('canon', 'Canon', 'A long bass line with thirds on top', 80,
     'C5+E5:2:1+3 B4+D5:2:1+3 | A4+C5:2:1+3 G4+B4:2:1+3 | F4+A4:2:1+3 E4+G4:2:1+3 | F4+A4:2:1+3 G4+B4:2:1+3 | C5+E5:4:1+3',
     'C3:2:1 G2:2:4 | A2:2:3 E2:2:5 | F2:2:4 C3:2:1 | F2:2:4 G2:2:3 | C3:4:1', 'L'),

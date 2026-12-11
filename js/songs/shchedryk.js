@@ -54,4 +54,7 @@ export const SHCHEDRYK = makeSong({
     { name: 'Ending', from: 20, to: 24 },
   ],
 });
+// Left-hand patterns (0.18.0, redesign stage 6, js/engine/accomp.js): every chord stands on the written bass note
+// (G3 Gm, F3 F, E♭3 E♭, D3 D, C3 Cm). Bass line = the left hand above (its progress keeps the song id).
+SHCHEDRYK.lhp = { onBass: { 55: 'Gm', 53: 'F', 51: 'E♭', 50: 'D', 48: 'Cm' }, pats: ['line', 'fifth', 'waltz'], pat0: 'line', keep: 'line' };
 export const SHCHEDRYK_TEXT = { rh, lh };

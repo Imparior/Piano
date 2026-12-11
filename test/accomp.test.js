@@ -1,0 +1,126 @@
+// Accompaniment (0.18.0, redesign stage 6): left-hand patterns from a chord chart, root position, progress per pattern.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as A from '../js/engine/accomp.js';
+import { bars, sliceNotes } from '../js/engine/song.js';
+import { emptyProgress, recordRun } from '../js/engine/songprogress.js';
+import { createTiming } from '../js/engine/timing.js';
+import { ODE, ODE2, JINGLE, SAINTS, WARMUPS } from '../js/songs/lessonsongs.js';
+import { SHCHEDRYK } from '../js/songs/shchedryk.js';
+
+const lh = (s) => s.notes.filter((n) => n.h === 'L').map((n) => [n.m, n.t, n.d, n.f].join(':')).join(' ');
+
+test('root position: the lowest key names the chord, roots in F2..E3', () => {
+  assert.deepEqual(A.triad(A.chordOf('C')), [48, 52, 55]);
+  assert.deepEqual(A.triad(A.chordOf('G')), [43, 47, 50]);
+  assert.deepEqual(A.triad(A.chordOf('F')), [41, 45, 48]);
+  assert.deepEqual(A.triad(A.chordOf('Am')), [45, 48, 52]);
+  assert.equal(A.chordOf('E♭').name, 'E♭');
+  for (const c of ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'G', 'A', 'B♭', 'B']) { const r = A.chordOf(c).root; assert.ok(r >= 41 && r <= 52, c); }
+});
+
+test('the keep pattern is the song as it was: same id, same left hand (progress stays)', () => {
+  const o = A.withPattern(ODE, 'bass'), s = A.withPattern(SHCHEDRYK, 'line');
+  assert.equal(o.id, 'ode'); assert.equal(lh(o), lh(ODE));
+  assert.equal(s.id, 'shchedryk'); assert.equal(lh(s), lh(SHCHEDRYK));
+  assert.equal(A.withPattern(ODE, 'chord1').id, 'ode~chord1');
+  assert.equal(A.withPattern(JINGLE, 'chord1').id, 'jingle~chord1'); // the chords changed from close position: fresh
+  assert.equal(A.withPattern(A.withPattern(ODE, 'chord1'), 'broken').id, 'ode~broken'); // a variant resolves to its piece
+});
+
+test('every pattern fills every bar, keeps the right hand, and stays in root position', () => {
+  for (const song of [ODE, JINGLE, SAINTS, SHCHEDRYK]) {
+    const bs = bars(song);
+    for (const pid of A.patternsOf(song)) {
+      const v = A.withPattern(song, pid);
+      assert.equal(v.notes.filter((n) => n.h === 'R').length, song.notes.filter((n) => n.h === 'R').length, song.id + ' ' + pid);
+      for (const b of bs) {
+        const ns = sliceNotes(v, b.i, b.i + 1, 'L', bs);
+        assert.ok(ns.length, song.id + ' ' + pid + ' bar ' + (b.i + 1));
+        const end = Math.max(...ns.map((n) => n.t + n.d));
+        assert.ok(Math.abs(end - (b.t + b.len)) < 1e-6, song.id + ' ' + pid + ' bar ' + (b.i + 1) + ' is full');
+      }
+      // chords: the lowest key of each left-hand onset with 3 keys is the chord root
+      const segs = A.harmSegs(song);
+      const by = new Map();
+      for (const n of v.notes.filter((x) => x.h === 'L')) by.set(n.t, (by.get(n.t) || []).concat(n.m));
+      for (const [t, ms] of by) if (ms.length === 3) { const c = A.chordOf(A.segAt(segs, t).c, song.lhp.onBass ? A.segAt(segs, t).bass : null); assert.equal(Math.min(...ms), c.root, song.id + ' ' + pid + ' @' + t); }
+    }
+  }
+});
+
+test('the old "· chords" songs are root position now and point at their pattern', () => {
+  assert.deepEqual(ODE2.alias, { base: 'ode', pat: 'chord1' });
+  assert.equal(lh(ODE2), lh(A.withPattern(ODE, 'chord1')));
+  const F = ODE2.notes.filter((n) => n.h === 'L' && n.t === 4).map((n) => n.m);
+  assert.deepEqual(F, [43, 47, 50]); // G = G2 B2 D3, not B2 D3 G3
+});
+
+test('warm-ups in root position, new Waltz in 3/4', () => {
+  const four = WARMUPS.find((w) => w.id === 'wu-four'), w = WARMUPS.find((x) => x.id === 'wu-waltz');
+  assert.deepEqual(four.notes.filter((n) => n.h === 'R' && n.t === 4).map((n) => n.m), [55, 59, 62]); // G = G3 B3 D4
+  assert.equal(w.sigs[0].num, 3);
+  assert.deepEqual(w.notes.filter((n) => n.h === 'L' && n.t === 3).map((n) => n.m), [41]); // F2 on beat 1 of bar 2
+});
+
+test('progress: right hand shared by all patterns, left and both hands per pattern', () => {
+  const prog = emptyProgress(), v = A.withPattern(ODE, 'chord1'), bs = bars(v);
+  const run = (id, hands, errs = 0) => recordRun(prog, id, '0-4', { hands, errs, mode: 'notes', keys: [] }, 1000, bs);
+  run(A.progId(v, 'R'), 'R');
+  run(A.progId(v, 'L'), 'L');
+  run('ode', 'L', 2); // a bass-note left-hand run: not this pattern's
+  assert.equal(A.progId(v, 'R'), 'ode');
+  assert.equal(A.progId(v, 'B'), 'ode~chord1');
+  const view = A.patProg(prog, v), m = view.songs['ode~chord1'];
+  assert.equal(m.ranges['0-4'].modes.R.runs, 1);
+  assert.equal(m.ranges['0-4'].modes.L.runs, 1);
+  assert.equal(m.ranges['0-4'].modes.L.errs, 0);
+  assert.ok(m.bars[0].R && m.bars[0].L);
+  assert.ok(view.log.every((e) => e.song === 'ode~chord1'));
+  assert.equal(view.log.length, 2);
+  assert.equal(A.patProg(prog, ODE), prog); // no pattern variant: the same object
+});
+
+test('pattern states: ahead of the map until its skills are Practiced; next pattern on the ladder', () => {
+  const st = A.patternStates(ODE, { skills: {} }, { cur: 'bass', learned: (p) => p === 'bass', started: () => false });
+  assert.equal(st.find((x) => x.id === 'bass').st, 'ok');
+  assert.equal(st.find((x) => x.id === 'chord1').st, 'ahead');
+  const skills = {}; for (const id of A.patternNeeds(ODE, 'chord1')) skills[id] = { s: 'P' };
+  assert.equal(A.patternStates(ODE, { skills }, { cur: 'bass', learned: () => false, started: () => false }).find((x) => x.id === 'chord1').st, 'ready');
+  assert.equal(A.nextPattern(ODE, 'bass', (p) => p === 'fifth'), 'chord1');
+  assert.equal(A.patName(SHCHEDRYK, 'fifth'), 'Bass and fifth');
+});
+
+test('chord feedback: partial, not root position, octave, another chord', () => {
+  const C = [{ h: 'L', m: 48 }, { h: 'L', m: 52 }, { h: 'L', m: 55 }], seg = { c: 'C' };
+  assert.equal(A.chordFeedback(C, [48, 55], seg).kind, 'partial');
+  assert.match(A.chordFeedback(C, [52, 55, 60], seg).text, /E3 is the lowest key/);
+  assert.match(A.chordFeedback(C, [60, 64, 67], seg).text, /one octave high/);
+  assert.match(A.chordFeedback(C, [43, 48, 50], seg).text, /^Not C: you played G2 C3 D3\. C = C E G\.$/);
+  assert.equal(A.chordFeedback(C, [48, 52, 55], seg), null);
+  assert.equal(A.chordFeedback([{ h: 'L', m: 48 }], [50], seg), null); // one key: not a chord step
+  assert.equal(A.chordFeedback([...C, { h: 'R', m: 64 }], [48, 55, 64], seg).kind, 'partial'); // the melody key is not part of it
+});
+
+test('Rhythm: chord changes on time, the late one named', () => {
+  const v = A.withPattern(ODE, 'chord1'), notes = sliceNotes(v, 0, 4, 'B');
+  const T = createTiming({ notes, beatMs: 1000, t0: 0 });
+  for (const s of T.states) T.press(s.n.m, s.at + (s.n.h === 'L' && s.n.t === 4 ? 250 : 0));
+  const r = A.chordChanges(T.states, A.harmSegs(v), 0, 16);
+  assert.equal(r.total, 3);
+  assert.equal(r.on, 2);
+  assert.deepEqual([r.late.bar, r.late.from, r.late.to, r.late.ms], [1, 'C', 'G', 250]);
+});
+
+test('Balance and Pedal observations', () => {
+  const notes = [{ h: 'R', m: 64, t: 0 }, { h: 'L', m: 48, t: 0 }, { h: 'R', m: 65, t: 4 }, { h: 'L', m: 43, t: 4 }];
+  const keys = [[0, 64, 60, 0, 0, 1], [0, 48, 90, 0, 0, 1], [4000, 65, 70, 0, 4, 1], [4000, 43, 50, 0, 4, 1]];
+  const b = A.balance(keys, notes, (beat) => Math.floor(beat / 4));
+  assert.deepEqual([b.rh, b.lh, b.loud, b.bars], [65, 70, [0], [0, 1]]);
+  const segs = [{ c: 'C', t: 0, d: 4, bar: 0 }, { c: 'G', t: 4, d: 4, bar: 1 }, { c: 'C', t: 8, d: 4, bar: 2 }];
+  const held = A.pedalCheck([{ t: 100, down: true }], segs, 0, 500, 0, 12);
+  assert.deepEqual([held.used, held.total, held.ok, held.blur], [true, 2, 0, [1, 2]]);
+  const good = A.pedalCheck([{ t: 100, down: true }, { t: 2005, down: false }, { t: 2100, down: true }, { t: 4010, down: false }, { t: 4120, down: true }], segs, 0, 500, 0, 12);
+  assert.deepEqual([good.ok, good.blur], [2, []]);
+  assert.equal(A.pedalCheck([], segs, 0, 500, 0, 12).used, false);
+});
