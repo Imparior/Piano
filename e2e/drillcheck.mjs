@@ -372,7 +372,7 @@ async function open({ W = 412, H = 915, seed = null, settings = {} } = {}) {
     for (let g = 0; g < 200 && (await st('S.screen')) === 'rhy'; g++) await run(50);
     const r = await st('({ pass: S.rpSum.sc.pass, missed: S.rpSum.sc.missed })');
     ok(r.pass === want && r.missed === skip.length, `Rhythm: ${skip.length} missed note(s) = ${want ? 'pass' : 'not yet'} (one missed note failed a run until 0.22.5)`);
-    if (!want) ok(/2 missed notes \(1 passes\)/.test(await text('.banner')), 'Rhythm: Not yet says why: ' + (await text('.banner')));
+    if (!want) ok(/2 missed notes \(at most 1\)/.test(await text('.banner')), 'Rhythm: Not yet says why: ' + (await text('.banner')));
   }
   await A.ctx.close();
 }

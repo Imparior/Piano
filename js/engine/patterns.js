@@ -187,8 +187,8 @@ export function scoreRun(p, judge, { bpm, quiet = [], presses = null } = {}) {
 export function patWhy(sc) {
   if (sc.pass) return '';
   const w = [], pc = sc.total ? Math.round((sc.onBeat / sc.total) * 100) : 0;
-  if (sc.missed > PAT.MAX_MISS) w.push(`${sc.missed} missed notes (${PAT.MAX_MISS} passes)`);
-  if (sc.extra > RHYTHM_PASS.maxExtra) w.push(`${sc.extra} extra keys (${RHYTHM_PASS.maxExtra} passes)`);
+  if (sc.missed > PAT.MAX_MISS) w.push(`${sc.missed} missed notes (at most ${PAT.MAX_MISS})`);
+  if (sc.extra > RHYTHM_PASS.maxExtra) w.push(`${sc.extra} extra keys (at most ${RHYTHM_PASS.maxExtra})`);
   if (sc.onBeat < RHYTHM_PASS.onBeatPass * sc.total - 1e-9) w.push(`${pc} % on the beat (${Math.round(RHYTHM_PASS.onBeatPass * 100)} % passes)`);
   return w.join(', ') || 'nothing played';
 }
