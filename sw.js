@@ -42,6 +42,7 @@ const FILES = [
   'js/songview.js',
   'js/updatescreen.js',
   'js/views.js',
+  'js/drillviews.js',
   'index.html',
   'manifest.webmanifest',
   './',

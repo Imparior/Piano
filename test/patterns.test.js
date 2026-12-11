@@ -44,6 +44,7 @@ test('patterns of Shchedryk: one per bar rhythm, both hands, identical rhythms o
   const long = ps.find((p) => p.name === 'Dotted half'); assert.ok(long); assert.match(long.where, /Left hand every bar/); assert.match(long.where, /Right hand, bar 24/);
   assert.ok(long.tags.includes('long'));
   assert.equal(new Set(ps.map((p) => p.id)).size, ps.length);
+  for (const p of ps) assert.match('pat:' + p.id, /^[a-z][a-z0-9]*:\S{1,60}$/);
 });
 
 test('random pattern only from what passed', () => {
@@ -53,6 +54,7 @@ test('random pattern only from what passed', () => {
   for (let i = 0; i < 30; i++) {
     const p = E.randomPattern(data);
     assert.equal(p.bars.length, 2);
+    assert.match('pat:' + p.id, /^[a-z][a-z0-9]*:\S{1,60}$/, 'log key fits the store');
     for (const b of p.bars) { assert.equal(b[0][0], 0, 'beat 1 has a note'); assert.ok(b.every(([, ln]) => ln === 1 || ln === 0.5)); assert.equal(b.reduce((a, [, l]) => a + l, 0), 4); }
   }
 });

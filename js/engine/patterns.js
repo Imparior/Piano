@@ -89,7 +89,7 @@ export function piecePatterns(song) {
       const bar = barRhythm(notes, b);
       if (!bar) continue;
       const key = rhythmKey(bar, b.len);
-      if (!out.has(key)) out.set(key, { id: song.id + ':' + key, name: rhythmName(bar), sig: Math.round(b.len), bars: [bar], tags: tagsOf(bar, Math.round(b.len)), at: {}, count: 0, song: song.id });
+      if (!out.has(key)) out.set(key, { id: String(song.id).slice(0, 24) + ':' + shortKey(key), name: rhythmName(bar), sig: Math.round(b.len), bars: [bar], tags: tagsOf(bar, Math.round(b.len)), at: {}, count: 0, song: song.id });
       const p = out.get(key);
       (p.at[hn] = p.at[hn] || []).push(b.i);
       p.count++;
@@ -108,6 +108,13 @@ const CELLS = [
   { from: 'dotq', cell: [[0, 1.5], [1.5, 0.5]], beats: 2 },
   { from: 'sync', cell: [[0, 0.5], [0.5, 1], [1.5, 0.5]], beats: 2 },
 ];
+// Log keys must stay short (store KEY_RE allows 60 characters): a long rhythm key becomes a stable hash.
+export function shortKey(k) {
+  if (k.length <= 24) return k;
+  let h = 0x811c9dc5;
+  for (let i = 0; i < k.length; i++) h = Math.imul(h ^ k.charCodeAt(i), 0x01000193) >>> 0;
+  return 'h' + h.toString(36);
+}
 export function randomPattern(data, rnd = Math.random) {
   const ok = CELLS.filter((c) => patPassed(data, c.from));
   if (!ok.some((c) => c.cell.length)) return null;
@@ -125,7 +132,7 @@ export function randomPattern(data, rnd = Math.random) {
   };
   const bars = [bar(), bar()];
   const key = bars.map((b) => rhythmKey(b, 4)).join('|');
-  return { id: 'rnd:' + key, name: 'Random · ' + rhythmName(bars[0]).toLowerCase(), sig: 4, bars, tags: [...tags], random: true };
+  return { id: 'rnd:' + shortKey(key), name: 'Random · ' + rhythmName(bars[0]).toLowerCase(), sig: 4, bars, tags: [...tags], random: true };
 }
 
 // ---------- a run ----------
