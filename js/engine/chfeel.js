@@ -23,14 +23,15 @@ const NAMES = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B�
 export const chfPitch = (m) => NAMES[((m % 12) + 12) % 12] + (Math.floor(m / 12) - 1);
 
 // Chords Practiced in Steps (basics first, then G7 Dm Em), and what the mode still needs.
-export const chfPracticed = (h) => H_CHORDS.filter((c) => hChordNow(h, c.id) >= 5).map((c) => c.id);
+// also = chords the skill map has Practiced by name (a Today session passes them: the map's prerequisites of ha.feel.*)
+export const chfPracticed = (h, also = []) => H_CHORDS.filter((c) => hChordNow(h, c.id) >= 5 || also.includes(c.id)).map((c) => c.id);
 export function chfOpen(data) {
   const h = hState(data), done = chfPracticed(h);
   return { open: done.filter((c) => H_BASICS.includes(c)).length >= CHF.NEED, done, need: H_BASICS.filter((c) => !done.includes(c)), all: H_BASICS.map((id) => ({ id, now: hChordNow(h, id) })) };
 }
 // The chords of a step: basics Practiced; step 4 adds the Practiced G7 / Dm / Em (null = step 4 has none yet).
-export function chfChords(data, step) {
-  const done = chfPracticed(hState(data)), basic = done.filter((c) => H_BASICS.includes(c));
+export function chfChords(data, step, also = []) {
+  const done = chfPracticed(hState(data), also), basic = done.filter((c) => H_BASICS.includes(c));
   if (!CHF_STEPS[step].extra) return basic;
   const more = done.filter((c) => !H_BASICS.includes(c));
   return more.length ? [...basic, ...more] : null;
@@ -44,8 +45,8 @@ export function chfTarget(id, oct, hand) {
 // One round: every chord of the step in its octaves; never the same twice in a row, every ordered change between the
 // chords as often as the round allows (all of them with up to four chords), A B A only where three chords leave no other
 // way to cover every change, never A B A B. Many random greedy tries, the best one wins. rnd = () => [0, 1).
-export function chfRound(data, step, rnd = Math.random) {
-  const s = CHF_STEPS[step], ids = chfChords(data, step) || [];
+export function chfRound(data, step, rnd = Math.random, also = []) {
+  const s = CHF_STEPS[step], ids = chfChords(data, step, also) || [];
   const items = ids.flatMap((id) => s.octs.map((o) => ({ id, oct: o, k: id + o })));
   if (items.length < 2) return items.map((x) => chfTarget(x.id, x.oct, s.hand));
   const pairs = items.length * (items.length - 1) - items.length * (s.octs.length - 1), n = Math.min(CHF.ROUND_MAX, Math.max(CHF.ROUND, pairs + 1));

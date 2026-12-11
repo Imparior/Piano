@@ -22,7 +22,7 @@ export const MOVE_STEPS = [
   { t: 'Right hand · steps', text: 'The next key up or down · C4–C5', key: 'step', hand: 'r', lo: 60, hi: 72, sizes: [1] },
   { t: 'Right hand · steps and skips', text: 'Plus a third: over one key · C4–G5', key: 'skip', hand: 'r', lo: 60, hi: 79, sizes: [1, 2] },
   { t: 'Right hand · up to a fifth', text: 'Plus fourths and fifths · C4–C6', key: 'wide', hand: 'r', lo: 60, hi: 84, sizes: [1, 2, 3, 4] },
-  { t: 'Left hand · up to a fifth', text: 'The same moves for the left hand · C2–B3', key: 'wide', hand: 'l', lo: 36, hi: 59, sizes: [1, 2, 3, 4] },
+  { t: 'Left hand · up to a fifth', text: 'The same moves for the left hand · C2–B3', key: 'wideL', hand: 'l', lo: 36, hi: 59, sizes: [1, 2, 3, 4] },
   { t: 'Groups of four', text: 'Four names at once, played one per beat · right hand', key: 'groups', hand: 'r', lo: 60, hi: 79, sizes: [1, 2], group: true },
 ];
 export const SIZE_WORD = ['', 'step', 'third', 'fourth', 'fifth'];

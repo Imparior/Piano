@@ -39,7 +39,7 @@ const WHITE = [0, 2, 4, 5, 7, 9, 11].map((pc) => 'note:' + pc);
 
 test('map: six tracks, five steps, ids and prerequisites are sound', () => {
   assert.equal(TRACKS.length, 6);
-  assert.ok(SKILLS.length >= 80 && SKILLS.length <= 95, 'about 80 skills, got ' + SKILLS.length);
+  assert.ok(SKILLS.length >= 80 && SKILLS.length <= 105, 'about 80-100 skills (0.24.1: + Moves, Chords by feel), got ' + SKILLS.length);
   const ids = new Set(SKILLS.map((s) => s.id));
   assert.equal(ids.size, SKILLS.length);
   for (const s of SKILLS) {

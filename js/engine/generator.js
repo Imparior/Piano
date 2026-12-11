@@ -311,7 +311,7 @@ export function prereqOf(data, skill) {
 
 // ---------- after the session ----------
 // What "ok of n" counts in a block: first tries (tasks), runs clean (pieces), or the drill's own unit (results[i].u).
-export const UNIT = { clean: ['run clean', 'runs clean'], pass: ['run passed', 'runs passed'], beat: ['change on the beat', 'changes on the beat'], moves: ['move clean', 'moves clean'], found: ['found on the beat', 'found on the beat'], first: ['first try', 'first try'] };
+export const UNIT = { clean: ['run clean', 'runs clean'], pass: ['run passed', 'runs passed'], beat: ['change on the beat', 'changes on the beat'], moves: ['move clean', 'moves clean'], found: ['found on the beat', 'found on the beat'], first: ['first try', 'first try'], groups: ['group clean', 'groups clean'], landed: ['chord landed', 'chords landed'] };
 export const unitText = (u, n) => (UNIT[u] || UNIT.first)[n === 1 ? 0 : 1];
 const label = (p, songs) => {
   if (p.part === 'tech') return p.title;
