@@ -714,3 +714,32 @@ textarea.code{height:110px;resize:none;color:var(--ink)}
 .mst{font-size:11.5px;font-weight:600;border-radius:7px;padding:2px 8px;background:var(--blk2);color:var(--mut);white-space:nowrap}
 .mst.p{background:color-mix(in srgb,var(--pos) 18%,transparent);color:var(--pos)}
 .mst.i{background:var(--accsoft);color:var(--acc)}
+/* piece lesson ladder (0.26.0) */
+.ses2 .clock.over{color:var(--warn)}
+.ses2 .btn.ring{box-shadow:0 0 0 3px color-mix(in srgb,var(--warn) 55%,transparent)}
+.ses2 .r2 .swarn{color:var(--warn)}
+.lesgo + .guide{margin-top:8px}
+.ladc{display:flex;flex-direction:column;gap:10px;padding:12px}
+.ladc .lrow{display:flex;flex-wrap:wrap;gap:6px}
+.ladc .lstep{display:flex;align-items:center;gap:8px;padding:6px 10px 6px 6px;border-radius:12px;flex:1 1 100px;min-width:0;background:var(--blk2);color:var(--mut)}
+.ladc .lstep .d{width:24px;height:24px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;flex:none;background:#4a4c53;color:#d4d6dc}
+.ladc .lstep .g{display:flex;flex-direction:column;min-width:0;line-height:1.2}
+.ladc .lstep b{font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ladc .lstep .s{font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:.85}
+.ladc .lstep.done{background:rgba(140,202,168,.14);color:#8ccaa8}
+.ladc .lstep.done .d{background:#8ccaa8;color:#10301c}
+.ladc .lstep.cur{background:rgba(227,173,134,.14);color:#e3ad86;box-shadow:inset 0 0 0 2px #e3ad86}
+.ladc .lstep.cur .d{background:#e3ad86;color:#2b1c10}
+.ladc .lstep.skip{opacity:.55}
+.ladc .lnow{display:flex;flex-direction:column;gap:4px}
+.ladc .lt{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.ladc .lt b{font-size:15px;font-weight:600;color:var(--ink)}
+.ladc .lsub{font-size:13px;color:#e3ad86}
+.ladc .lcount{font-size:13px;color:var(--mut);font-variant-numeric:tabular-nums}
+.ladc .lwarn{font-size:13px;color:var(--warn)}
+.ladc .btns{margin-top:4px}
+@media (max-width:599px){.ladc .lstep{flex:1 1 30%;padding:5px 8px 5px 5px}.ladc .lstep .s{display:none}}
+ol.ladpre{margin:4px 0 0;padding-left:20px;font-size:13px;color:var(--mut);line-height:1.5}
+.ladone div{font-size:13.5px;padding:3px 0;color:var(--mut)}
+.ladone div.done{color:#8ccaa8}
+.ladone .d{display:inline-block;width:18px}
