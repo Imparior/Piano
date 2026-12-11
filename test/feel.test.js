@@ -86,7 +86,8 @@ test('tempo rule: +10 / +5 / same / -5 by misses and the median against the beat
   assert.deepEqual(E.tempoNext(40, 2, 500, 1500), { up: 40, why: 'miss' }, '2 misses keep it');
   assert.deepEqual(E.tempoNext(40, 3, 500, 1500), { up: 40, why: 'miss' }, '3 misses keep it');
   assert.deepEqual(E.tempoNext(40, 4, 500, 1500), { up: 35, why: 'down' }, '4 misses step back');
-  assert.deepEqual(E.tempoNext(30, 9, 500, 2000), { up: 30, why: 'down' }, 'never under 30');
+  assert.deepEqual(E.tempoNext(30, 9, 500, 2000), { up: 25, why: 'down' }, 'under 30 too (2026-12-11)');
+  assert.deepEqual(E.tempoNext(20, 9, 500, 3000), { up: 20, why: 'down' }, 'never under 20');
   assert.deepEqual(E.tempoNext(40, 0, 100, 1500, { complete: false }), { up: 40, why: 'short' }, 'a round ended early changes nothing');
   assert.equal(E.tempoNext(115, 0, 100, 500).up, E.FEEL.MAX, 'capped');
 });
@@ -167,4 +168,16 @@ test('a new By feel step starts near the tempo of the step below; a step back ne
   r = E.feelFinish(data, 'White', 0, 65, good().slice(0, 5), false);
   assert.equal(r.why, 'short'); assert.deepEqual(data.feel.White.steps[0].fell, { bpm: 70, ok: 1 });
   assert.deepEqual(E.cleanFeel(data.feel).White.steps[0].fell, { bpm: 70, ok: 1 });
+});
+
+test('By feel: a learner too slow for 30 bpm steps back to 25 and 20, never under (2026-12-11)', () => {
+  const data = {};
+  const slow = Array.from({ length: 20 }, (_, i) => ({ ok: i % 2 === 0, ms: 1800 })); // 10 missed, the rest at 1,8 s
+  let r = E.feelFinish(data, 'White', 0, 30, slow);
+  assert.equal(r.up, 25); assert.equal(r.why, 'down');
+  r = E.feelFinish(data, 'White', 0, 25, slow);
+  assert.equal(r.up, 20);
+  r = E.feelFinish(data, 'White', 0, 20, slow);
+  assert.equal(r.up, 20);
+  assert.equal(E.feelLadder(E.cleanFeel(data.feel), 'White').steps[0].bpm, 20, 'a stored 20 survives the clean-up');
 });

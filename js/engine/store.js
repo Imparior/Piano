@@ -230,8 +230,63 @@ export function mergeHarmony(a, b) {
   return out;
 }
 
-// Backup text for "Copy JSON".
-export const toBackup = (data) => JSON.stringify(data);
+// Backup text for "Copy JSON". extra (0.23.1, Viktor 2026-12-11 "Да"): { songs: { progress, lib }, settings }: the song
+// progress (its own storage key, songprogress.js), the imported songs and the settings go along, so a backup restores
+// everything. A full stats export carries the same two fields, so it restores the same way.
+export const toBackup = (data, extra = null) => JSON.stringify(extra ? { ...data, ...extra } : data);
+
+// The song progress, imported songs and settings of a pasted backup or full stats file (null where it has none).
+export function backupExtras(text) {
+  try {
+    const o = JSON.parse(text);
+    if (!validBackup(o)) return null;
+    const sg = isObj(o.songs) ? o.songs : {};
+    const progress = isObj(sg.progress) && sg.progress.v === 2 && isObj(sg.progress.songs) ? safe(sg.progress) : null;
+    const lib = Array.isArray(sg.lib) ? safe(sg.lib).filter((x) => isObj(x) && typeof x.id === 'string') : null;
+    return { progress, lib, settings: isObj(o.settings) ? safe(o.settings) : null };
+  } catch {
+    return null;
+  }
+}
+
+// Song progress from a backup (schema of songprogress.js). Per song the side with more runs wins its counters and bar
+// summaries: both are built from the same runs and cannot be added up. The run log is the union of both (same time and
+// song = one run), newest max kept. Nothing newer on this device is lost: a song this device played more stays as it is.
+const sumRuns = (o, d = 0) => { if (!o || typeof o !== 'object' || d > 8) return 0; let n = 0; for (const [k, v] of Object.entries(o)) n += k === 'runs' && Number.isFinite(v) ? v : sumRuns(v, d + 1); return n; };
+const lastOf = (o, d = 0) => { if (!o || typeof o !== 'object' || d > 8) return 0; let t = 0; for (const [k, v] of Object.entries(o)) t = Math.max(t, k === 'last' && Number.isFinite(v) ? v : lastOf(v, d + 1)); return t; };
+export function mergeSongProgress(a, b, max = 2000) {
+  if (!isObj(b) || !isObj(b.songs)) return { prog: a, songs: 0, runs: 0 };
+  const out = { ...a, songs: { ...(a.songs || {}) } };
+  let songs = 0;
+  for (const [id, y] of Object.entries(b.songs)) {
+    if (BAD.has(id) || !isObj(y)) continue;
+    const x = out.songs[id];
+    const take = !isObj(x) || sumRuns(y) > sumRuns(x) || (sumRuns(y) === sumRuns(x) && lastOf(y) > lastOf(x));
+    if (take && JSON.stringify(x) !== JSON.stringify(y)) { out.songs[id] = { ...y, bars: isObj(y.bars) ? y.bars : {} }; songs++; }
+  }
+  const seen = new Set((a.log || []).map((e) => e.t + '|' + e.song));
+  const add = (Array.isArray(b.log) ? b.log : []).filter((e) => isObj(e) && Number.isFinite(e.t) && !seen.has(e.t + '|' + e.song));
+  out.log = [...(a.log || []), ...add].sort((p, q) => p.t - q.t).slice(-max);
+  return { prog: out, songs, runs: add.length };
+}
+
+// Imported songs: union by id, a song this device has stays as it is.
+export function mergeLib(a = [], b = []) {
+  const have = new Set(a.map((x) => x.id));
+  const add = (b || []).filter((x) => isObj(x) && !have.has(x.id));
+  return { lib: [...a, ...add], added: add.length };
+}
+
+// Settings from a backup: they replace this device's, except what belongs to this device (MIDI ports, the measured
+// key delay, the piano metronome link). Returns the new settings object.
+export const DEVICE_SETTINGS = ['midiIn', 'midiOut', 'lat', 'pianoMetro'];
+export function mergeSettings(local, inc) {
+  if (!isObj(inc)) return local;
+  const deep = (x, y) => { const o = { ...x }; for (const k of Object.keys(y)) if (!BAD.has(k)) o[k] = isObj(x[k]) && isObj(y[k]) ? deep(x[k], y[k]) : y[k]; return o; };
+  const out = deep(local, inc);
+  for (const k of DEVICE_SETTINGS) { if (k in local) out[k] = local[k]; else delete out[k]; }
+  return out;
+}
 
 // Pasted text -> clean data at the current schema (old backups are migrated), or null if it is not a backup.
 export function parseBackup(text, now = Date.now()) {

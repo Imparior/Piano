@@ -6,10 +6,12 @@
 //   data.pat = { [id]: { bpm, n, pass (passes in a row at bpm), best (top passed bpm), last: { t, pass, on, total } } }
 //   log entry per run: { t, kind: 'drill', key: 'pat:<id>', bpm, n, ok (on the beat), tags, pass, miss, extra, pace, drop }
 
-import { createTiming, rhythmScore } from './timing.js';
+import { createTiming, rhythmScore, RHYTHM_PASS } from './timing.js';
 import { bars as songBars } from './song.js';
 
-export const PAT = { RUN_BARS: 6, QUIET: [2, 3], START: 60, MIN: 30, MAX: 160, UP: 1.1, PASSES: 2, HOLD: 0.6, MIN_HOLD: 0.5 };
+// MAX_MISS (Viktor 2026-12-11 "Да"): one missed note no longer fails a run (35 of 36 on the beat was "Not yet"); the rule
+// itself is RHYTHM_PASS of timing.js, shared with Songs › Rhythm.
+export const PAT = { MAX_MISS: RHYTHM_PASS.maxMiss, RUN_BARS: 6, QUIET: [2, 3], START: 60, MIN: 30, MAX: 160, UP: 1.1, PASSES: 2, HOLD: 0.6, MIN_HOLD: 0.5 };
 
 // Basics in teaching order. tags = the rhythm skills of skills.js the pattern counts for.
 export const BASICS = [
@@ -179,6 +181,15 @@ export function scoreRun(p, judge, { bpm, quiet = [], presses = null } = {}) {
     if (next && kb !== undefined) backOff = Math.round(((kb - (t0 + next.t * beatMs)) / beatMs) * 100) / 100;
   }
   return { ...sc, lengthsHeld: sc.lengths.total - sc.lengths.short, played: st.filter((s) => s.press !== null && s.j !== 'miss').length, per, qTempo, backOff, bpm };
+}
+// Why a run did not pass, in words ('' when it passed): every rule it broke, each with what passes.
+export function patWhy(sc) {
+  if (sc.pass) return '';
+  const w = [], pc = sc.total ? Math.round((sc.onBeat / sc.total) * 100) : 0;
+  if (sc.missed > PAT.MAX_MISS) w.push(`${sc.missed} missed notes (at most ${PAT.MAX_MISS})`);
+  if (sc.extra > RHYTHM_PASS.maxExtra) w.push(`${sc.extra} extra keys (at most ${RHYTHM_PASS.maxExtra})`);
+  if (sc.onBeat < RHYTHM_PASS.onBeatPass * sc.total - 1e-9) w.push(`${pc} % on the beat (${Math.round(RHYTHM_PASS.onBeatPass * 100)} % passes)`);
+  return w.join(', ') || 'nothing played';
 }
 export const tempoHeld = (qTempo, bpm) => qTempo != null && Math.abs(qTempo - bpm) <= bpm * 0.04;
 

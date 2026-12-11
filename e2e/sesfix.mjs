@@ -1,4 +1,4 @@
-// Regression checks for the Today session fixes of 0.23.1 (thread "Finish Today session fixes"): every fix of the
+// Regression checks for the Today session fixes of 0.23.2 (thread "Finish Today session fixes"): every fix of the
 // session check (review INDEX lines of "Check Today sessions for dumb tasks" and "no owner") gets one check here.
 // Fake Web MIDI piano, synthetic data only.
 // Run: python3 -m http.server 8123 & node e2e/sesfix.mjs   (ONLY=a,b runs some sections; SHOTS=dir screenshots)
@@ -132,7 +132,7 @@ if (run('check')) {
   await ctx.close();
 }
 
-// ---- C. A Rhythm run failed only by one missed note is no reason to play slower; the toast says why (hand-off 3/4 a)
+// ---- C. A Rhythm run failed only by one missed note over what passes (two missed: one passes since 0.23.1) is no reason to play slower; the toast says why (hand-off 3/4 a)
 if (run('near')) {
   const { ctx, page } = await open(empty);
   const h = H_(page);
@@ -150,7 +150,7 @@ if (run('near')) {
     await press(base);
     const notes = await page.evaluate(() => { const D = window.__piano.state().rr; return D.J.states.map((s) => s.n.t); });
     for (let k = 1; k < notes.length; k++) {
-      if (k === 5) continue; // one note missed
+      if (k === 5 || k === 9) continue; // two notes missed: one over what passes
       await press(base + (notes[k] - notes[0]) * rr.beat);
     }
     await h.waitFor(async () => (await page.evaluate(() => window.__piano.state().ses.blocks[0].res.length)) > runN, 6000);
@@ -158,9 +158,9 @@ if (run('near')) {
     await h.sleep(300);
   }
   const b = await page.evaluate(() => { const b = window.__piano.state().ses.blocks[0]; return { res: b.res, sheet: window.__piano.state().sheet }; });
-  ok(b.res.length === 2 && b.res.every((x) => !x.ok && x.near), 'two runs failed by one missed note, both near ' + JSON.stringify(b.res));
+  ok(b.res.length === 2 && b.res.every((x) => !x.ok && x.near), 'two runs failed by one missed note too many, both near ' + JSON.stringify(b.res));
   ok(b.sheet !== 'stepback', 'no "Slower" sheet after two near misses (sheet: ' + b.sheet + ')');
-  ok(toasts.some((t) => /1 note missed/.test(t)), 'the toast says why: ' + toasts.join(' | '));
+  ok(toasts.some((t) => /2 missed notes/.test(t)), 'the toast says why: ' + toasts.join(' | '));
   ok((await h.screen()) === 'rhy', 'the block goes on with the next run');
   await ctx.close();
 }

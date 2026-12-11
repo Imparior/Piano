@@ -321,6 +321,105 @@ async function open({ W = 412, H = 915, seed = null, settings = {} } = {}) {
   }
 }
 
+/* ---------- 0.23.1: backup with songs and settings, Rhythm pass with one missed note, Progress numbers, By feel under 30 ---------- */
+{
+  const T = Date.parse('2026-12-11T15:00:00Z');
+  // device A: some song progress, an imported song, own settings
+  const A = await open({ W: 832, H: 655, settings: { round: 40, notes: { keys: 'All' }, midiIn: 'in-A', lat: { ms: 120, t: T } } });
+  await A.page.evaluate((T) => {
+    localStorage.setItem('piano.songs.v1', JSON.stringify({ v: 2, songs: { ode: { ranges: { '0-4': { modes: { R: { runs: 5, clean: 3, streak: 2, best: 2, errs: 3, avgMs: 9000, bestTempo: 80, missed: {}, last: T } } } }, bars: {} } }, log: [{ t: T - 5000, song: 'ode', range: '0-4', hands: 'R', mode: 'notes', errs: 0 }] }));
+    localStorage.setItem('piano.songs.lib', JSON.stringify([{ id: 'imp1', title: 'My tune', bpm: 90, notes: [{ m: 60, t: 0, d: 1, h: 'R' }], phrases: [], sigs: [{ t: 0, n: 4, d: 4 }] }]));
+  }, T);
+  await A.page.reload(); await A.run(600);
+  await A.page.evaluate(() => { location.hash = '#/progress'; }); await A.run(400);
+  await A.page.click('[data-act="sheet"][data-v="export"]'); await A.run(200);
+  const backup = await A.page.inputValue('#sheetText');
+  const bo = JSON.parse(backup);
+  ok(bo.songs && bo.songs.progress && bo.songs.progress.songs.ode && bo.settings && bo.settings.round === 40, 'backup: song progress and settings are in the text (were not until 0.22.5)');
+  await A.ctx.close();
+  // device B: its own MIDI port and delay, a song it played more, then Restore
+  const B = await open({ W: 832, H: 655, settings: { midiIn: 'in-B', lat: { ms: 60, t: T } } });
+  await B.page.evaluate((T) => localStorage.setItem('piano.songs.v1', JSON.stringify({ v: 2, songs: { shchedryk: { ranges: { '0-2': { modes: { B: { runs: 9, last: T } } } }, bars: {} } }, log: [{ t: T - 1000, song: 'shchedryk', range: '0-2' }] })), T);
+  await B.page.reload(); await B.run(600);
+  await B.page.evaluate(() => { location.hash = '#/progress'; }); await B.run(400);
+  await B.page.click('[data-act="sheet"][data-v="import"]'); await B.run(200);
+  await B.page.fill('#sheetText', backup);
+  await B.page.click('[data-act="merge"]'); await B.run(400);
+  const b = await B.page.evaluate(() => ({ prog: JSON.parse(localStorage.getItem('piano.songs.v1')), lib: JSON.parse(localStorage.getItem('piano.songs.lib') || '[]'), cfg: JSON.parse(localStorage.getItem('piano.settings')), msg: document.querySelector('.sheet') && document.querySelector('.sheet').innerText }));
+  ok(b.prog.songs.ode && b.prog.songs.ode.ranges['0-4'].modes.R.runs === 5 && b.prog.songs.shchedryk.ranges['0-2'].modes.B.runs === 9 && b.prog.log.length === 2, 'Restore: song progress merged, this device\'s own song kept');
+  ok(b.lib.some((x) => x.id === 'imp1'), 'Restore: the imported song comes over');
+  ok(b.cfg.round === 40 && b.cfg.notes.keys === 'All' && b.cfg.midiIn === 'in-B' && b.cfg.lat.ms === 60, 'Restore: settings come over, MIDI port and delay of this device stay');
+  ok(/songs updated/.test(b.msg) && /settings restored/.test(b.msg), 'Restore: the sheet says what came over: ' + b.msg.replace(/\s+/g, ' '));
+  await B.page.click('[data-act="undo-merge"]'); await B.run(300);
+  const u = await B.page.evaluate(() => ({ prog: JSON.parse(localStorage.getItem('piano.songs.v1')), cfg: JSON.parse(localStorage.getItem('piano.settings')) }));
+  ok(!u.prog.songs.ode && u.cfg.round !== 40, 'Undo puts song progress and settings back too');
+  await B.ctx.close();
+}
+{
+  // Rhythm: one missed note in a run passes, two do not, and Not yet says why
+  const A = await open({ settings: { rhythm: { src: 'basics', drop: 'steady' } } });
+  const { page, run, key, st, text, screen, tab } = A;
+  for (const [skip, want] of [[[5], true], [[5, 14], false]]) {
+    await tab('rhythm');
+    await page.click('[data-act=rp-start]'); await screen('rhy');
+    const D = await st('({ p: S.rr.p, beat: S.rr.beat, clickT0: S.rr.clickT0, bars: E.patRunBars(S.rr.p), now: performance.now() })');
+    const t0 = D.clickT0 + D.p.sig * D.beat, ev = [];
+    let k = 0;
+    D.bars.forEach((bar, bi) => { for (const [s0, ln] of bar) { if (!skip.includes(k++)) { const x = t0 + (bi * D.p.sig + s0) * D.beat; ev.push([x, 1], [x + ln * D.beat * 0.9, 0]); } } });
+    ev.sort((x, y) => x[0] - y[0]);
+    let now = D.now;
+    for (const [x, d] of ev) { if (x > now) { await run(x - now); now += Math.round(x - now); } await key(60, !!d); }
+    for (let g = 0; g < 200 && (await st('S.screen')) === 'rhy'; g++) await run(50);
+    const r = await st('({ pass: S.rpSum.sc.pass, missed: S.rpSum.sc.missed })');
+    ok(r.pass === want && r.missed === skip.length, `Rhythm: ${skip.length} missed note(s) = ${want ? 'pass' : 'not yet'} (one missed note failed a run until 0.22.5)`);
+    if (!want) ok(/2 missed notes \(at most 1\)/.test(await text('.banner')), 'Rhythm: Not yet says why: ' + (await text('.banner')));
+  }
+  await A.ctx.close();
+}
+{
+  // Progress: an item at 100 % is no weak point; Median time is not mixed with By feel
+  const T = Date.parse('2026-12-11T15:00:00Z');
+  const it = (n, first, avg) => ({ n, first, err: n - first, hints: 0, streak: first, avg, last: T - 60000, box: 1, conf: {}, ind: { n, first, last: T - 60000 } });
+  const A = await open({ W: 832, H: 655, seed: { items: { 'note:0': it(1, 1, 1200), 'note:4': it(1, 1, 1300), 'note:7': it(3, 1, 1500) }, rounds: [{ t: T - 60000, kind: 'note', n: 3, ok: 2, med: 1800, ni: 3, oki: 2 }, { t: T - 30000, kind: 'feel', n: 20, ok: 20, med: 600, ni: 20, oki: 20 }, { t: T - 20000, kind: 'feel', n: 20, ok: 20, med: 600, ni: 20, oki: 20 }] } });
+  await A.page.evaluate(() => { location.hash = '#/progress'; }); await A.run(400);
+  const all = await A.text('.scroll');
+  const weak = all.slice(all.indexOf('WEAK POINTS'), all.indexOf('HISTORY'));
+  ok(/G/.test(weak) && !/1 of 1 first try/.test(weak), 'Progress: Weak points lists G (1 of 3), not C and E at 1 of 1: ' + weak);
+  ok(/MEDIAN TIME · 7 DAYS 1,8 s/.test(all), 'Progress: Median time is the task rounds\' 1,8 s, not mixed with By feel 0,6 s');
+  await A.ctx.close();
+}
+{
+  // By feel: a learner too slow for 30 bpm gets 25 (was: stuck at 30 for good)
+  const A = await open({ settings: { notes: { mode: 'feel' }, feel: { keys: 'White' } } });
+  const { page, run, st, screen } = A;
+  await page.evaluate(() => window.__piano.feelStart(0)); await screen('feel');
+  for (let g = 0; g < 3000 && (await st('S.screen')) === 'feel'; g++) {
+    const f = await st('({ st: S.feel.st, m: S.feel.cur && S.feel.cur.m, i: S.feel.i })');
+    if (f.st !== 'wait') { await run(40); continue; }
+    if (f.i % 2) { await run(2100); await A.tap(f.m); } else { await run(1500); await A.tap(f.m); } // every other note too late
+  }
+  await screen('feeldone');
+  const r = await st('({ up: S.feelSum.up, miss: S.feelSum.miss })');
+  ok(r.miss >= 4 && r.up === 25, 'By feel: 4+ misses at 30 bpm step back to 25: ' + JSON.stringify(r));
+  await A.ctx.close();
+}
+
+{
+  // 1 min check with the screen on and nobody playing: the minute waits (it ran out and stored a check of 2 notes)
+  const A = await open({ settings: { notes: { keys: 'White', octave: 'Any', mode: 'classic', len: '1min', zone: 'all' } } });
+  const { page, run, st, text, screen, tab } = A;
+  await tab('notes');
+  await page.click('[data-act=ck-start]'); await screen('check'); await run(300);
+  const answer = async () => { const T = await st('({ pc: S.ck.task.pc })'); await run(800); await A.tap(60 + T.pc); await run(700); };
+  await answer(); await answer();
+  for (let i = 0; i < 90; i++) await run(1000); // 90 s away from the piano
+  ok((await st('S.screen')) === 'check', 'check: 90 s without a key, the check still waits');
+  ok(/the minute waits/.test(await text('#tf')), 'check: the screen says the minute waits: ' + (await text('#tf')));
+  for (let i = 0; i < 80 && (await st('S.screen')) === 'check'; i++) await answer();
+  const r = await st('S.ckSum && S.ckSum.n');
+  ok((await st('S.screen')) === 'checkdone' && r >= 25, 'check: after coming back the minute runs on; answers in it: ' + r);
+  await A.ctx.close();
+}
 ok(!allErrors.length, 'no page errors' + (allErrors.length ? ': ' + allErrors.join(' | ') : ''));
 await browser.close();
 console.log(fails ? `${fails} FAILED` : 'ALL PASS');
