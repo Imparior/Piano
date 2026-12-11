@@ -59,7 +59,7 @@ await sleep(400);
 await go('warmups');
 await sleep(200);
 let p;
-ok((await page.$$eval('.wrow', (a) => a.length)) === 11, 'warm-up library: ten warm-ups and the Circle progression');
+ok((await page.$$eval('.wrow', (a) => a.length)) === 12, 'warm-up library: eleven warm-ups (Waltz since 0.20.0) and the Circle progression');
 await page.click('.wrow [data-act=preview]');
 await sleep(200);
 ok((await page.textContent('.wrow [data-act=preview]')) === 'Stop', 'Listen plays a warm-up');

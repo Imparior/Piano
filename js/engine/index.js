@@ -21,6 +21,7 @@
 //   skills.js   skill map: six tracks, five steps, states Introduced / Practiced / Retained, control series, cold checks
 //   generator.js  session generator: cold check, technique, piece, play without hints; adaptation inside a block
 //   today.js    Today screen and the generated session: runs per part, plan rows, piece card, skill map, history
+//   accomp.js   accompaniment: left-hand patterns from a chord chart (root position), progress per pattern, chord feedback, balance, pedal
 // Tests: `npm test` (node --test).
 
 export * from './theory.js';
@@ -46,3 +47,4 @@ export * from './songmodes.js';
 export * from './skills.js';
 export * from './generator.js';
 export * from './today.js';
+export * from './accomp.js';

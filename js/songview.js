@@ -20,8 +20,12 @@ export function timeline(song, o) {
   // pixels per beat: fill the given width, but never narrower than 52 px per beat (then the box scrolls sideways)
   const PX = Math.max(52, Math.floor(((o.width || 768) - 2) / beats));
   const W = beats * PX;
-  const HEAD = 20, TRK = o.blank ? 34 : 66, GAP = 8;
-  const H = HEAD + TRK * 2 + GAP;
+  // 0.20.0: o.chords = harmony segments (accomp.js harmSegs) draw a chord lane above the tracks (names where the chord
+  // changes; o.late = { t, ms } marks a late change); o.lhChords = the left hand as chord names only (song-book view);
+  // o.pedal = a pedal lane under the tracks (press after each chord, lift at the next), o.pedRes = pedalCheck result.
+  const HEAD0 = 20, CHL = o.chords && o.chords.length ? 22 : 0, TRK = o.blank ? 34 : 66, GAP = 8, PED = o.pedal && o.chords ? 26 : 0;
+  const HEAD = HEAD0 + CHL;
+  const H = HEAD + TRK * 2 + GAP + PED, HT = H - PED;
   const x = (t) => (t - t0) * PX;
   const st = o.st || new Map(), now = o.now || 0, bm = o.beatMs || 500;
   const out = [];
@@ -34,18 +38,40 @@ export function timeline(song, o) {
   for (const b of bs) {
     if (b.t < t0 - EPS || b.t >= tEnd - EPS) continue;
     const step = (4 / b.den) * (b.den === 8 && b.num % 3 === 0 ? 3 : 1); // 6/8 counts in dotted quarters
-    for (let k = step; k < b.len - EPS; k += step) out.push(`<line class="beat" x1="${x(b.t + k)}" x2="${x(b.t + k)}" y1="${HEAD - 4}" y2="${H}"/>`);
-    out.push(`<line class="barl" x1="${x(b.t)}" x2="${x(b.t)}" y1="0" y2="${H}"/><text class="barn" x="${x(b.t) + 5}" y="13">${b.i + 1}</text>`);
+    for (let k = step; k < b.len - EPS; k += step) out.push(`<line class="beat" x1="${x(b.t + k)}" x2="${x(b.t + k)}" y1="${HEAD - 4}" y2="${HT}"/>`);
+    out.push(`<line class="barl" x1="${x(b.t)}" x2="${x(b.t)}" y1="0" y2="${HT}"/><text class="barn" x="${x(b.t) + 5}" y="13">${b.i + 1}</text>`);
+  }
+  if (CHL) { // chord lane: a name where the chord changes and at every bar start
+    let prev = null;
+    for (const c of o.chords) {
+      if (c.t < t0 - EPS || c.t >= tEnd - EPS) { prev = c.c; continue; }
+      const bar = bs.find((b) => Math.abs(b.t - c.t) < EPS);
+      if (c.c !== prev || bar) {
+        const late = o.late && Math.abs(o.late.t - c.t) < EPS;
+        out.push(`<text class="chn${late ? ' late-c' : ''}" x="${x(c.t) + 6}" y="${HEAD0 + 15}">${esc(c.c)}</text>`);
+        if (late) out.push(`<text class="late" x="${x(c.t) + 14 + c.c.length * 10}" y="${HEAD0 + 15}">late${o.late.ms ? ' ' + o.late.ms + ' ms' : ''}</text>`);
+      }
+      prev = c.c;
+    }
+  }
+  if (PED) { // pedal lane: press just after each chord, lift exactly at the next one
+    const y0 = H - PED + 6, y1 = H - 6, segs = o.chords.filter((c) => c.t >= t0 - EPS && c.t < tEnd - EPS);
+    out.push(`<text class="pedl" x="4" y="${y0 + 3}">Ped.</text>`);
+    segs.forEach((c, i) => {
+      const a = x(c.t) + Math.min(PX * 0.25, 12) + (i === 0 ? 26 : 0), b = x(c.t + c.d) - 2;
+      if (b - 6 > a) out.push(`<path class="ped" d="M${a} ${y0} L${a} ${y1} L${b - 6} ${y1} L${b} ${y0 + 4}"/>`);
+      if (o.pedRes && i > 0 && o.pedRes.blur.includes(c.bar) && c.c !== segs[i - 1].c) out.push(`<rect class="blurx" x="${x(c.t) - 18}" y="${HEAD - 4}" width="36" height="${H - HEAD}" rx="6"/>`);
+    });
   }
   if (o.blank) {
-    if (o.phT != null && o.phT >= t0 - EPS) { const px = x(Math.min(o.phT, tEnd)); out.push(`<line class="ph" x1="${px}" x2="${px}" y1="${HEAD - 6}" y2="${H}"/>`); }
+    if (o.phT != null && o.phT >= t0 - EPS) { const px = x(Math.min(o.phT, tEnd)); out.push(`<line class="ph" x1="${px}" x2="${px}" y1="${HEAD - 6}" y2="${HT}"/>`); }
     out.push('</svg>');
     return out.join('');
   }
   if (o.curT != null) {
     const nxt = song.notes.filter((n) => n.t > o.curT + EPS && n.t < tEnd - EPS && (o.hands === 'B' || n.h === o.hands)).map((n) => n.t);
     const w = ((nxt.length ? Math.min(...nxt) : tEnd) - o.curT) * PX;
-    out.push(`<rect class="col" x="${x(o.curT)}" y="${HEAD - 4}" width="${Math.max(10, w)}" height="${H - HEAD + 4}" rx="8"/>`);
+    out.push(`<rect class="col" x="${x(o.curT)}" y="${HEAD - 4}" width="${Math.max(10, w)}" height="${HT - HEAD + 4}" rx="8"/>`);
   }
   // rests: gaps of at least half a beat inside a track
   const notes = E.sliceNotes(song, o.from, o.to, 'B', bs);
@@ -70,6 +96,19 @@ export function timeline(song, o) {
     g.sort((a, b) => b.m - a.m);
     const h = g[0].h;
     const off = o.hands !== 'B' && o.hands !== h;
+    if (h === 'L' && o.lhChords && o.chords) { // song-book view: one block per hit with the chord's name, no keys
+      const n = g[0], c = o.chords.find((q) => q.t <= n.t + EPS && n.t < q.t + q.d - EPS);
+      const bx = x(n.t) + 2, bw = Math.max(8, Math.min(Math.max(...g.map((q) => q.d)), tEnd - n.t) * PX - 4), by = trackY.L + 4, bh = TRK - 8;
+      const cur = o.curT != null && Math.abs(n.t - o.curT) < EPS && !off;
+      const done = !off && g.every((q) => { const z = st.get(q); return z && z.press != null; });
+      const bad = !off && ((o.wrongT != null && cur && Math.abs(n.t - o.wrongT) < EPS) || (!!o.bad && g.some((q) => o.bad.has(q))));
+      const js = !off && g.map((q) => (st.get(q) || {}).j).filter(Boolean);
+      const j = js && js.length ? (js.find((q) => q !== 'ok') || 'ok') : null;
+      out.push(`<g class="nb lh chblk${off ? ' off' : ''}${done ? ' past' : ''}${cur ? ' cur' : ''}${bad ? ' bad' : ''}${j ? ' j-' + j : ''}"><rect class="base" x="${bx}" y="${by}" width="${bw}" height="${bh}" rx="7"/>${bw >= 22 && c ? `<text class="cn" x="${bx + 7}" y="${by + bh / 2 + 6}">${esc(c.c)}</text>` : ''}<rect class="edge" x="${bx}" y="${by}" width="${bw}" height="${bh}" rx="7"/>`);
+      if (j && bh >= 20) { const mx = bx + Math.max(1, Math.min(bw - 23, bw - 26)); out.push(`<rect class="mkb" x="${mx}" y="${by + bh - 21}" width="20" height="18" rx="9"/><text class="mk ${j}" x="${mx + 10}" y="${by + bh - 7.5}">${MARK[j]}</text>`); }
+      out.push('</g>');
+      continue;
+    }
     const hh = (TRK - 8) / g.length;
     g.forEach((n, i) => {
       const bx = x(n.t) + 2, bw = Math.max(8, Math.min(n.d, tEnd - n.t) * PX - 4), by = trackY[h] + 4 + i * hh, bh = hh - 3;
@@ -99,7 +138,7 @@ export function timeline(song, o) {
       out.push('</g>');
     });
   }
-  if (o.phT != null && o.phT >= t0 - EPS) { const px = x(Math.min(o.phT, tEnd)); out.push(`<line class="ph" x1="${px}" x2="${px}" y1="${HEAD - 6}" y2="${H}"/>`); }
+  if (o.phT != null && o.phT >= t0 - EPS) { const px = x(Math.min(o.phT, tEnd)); out.push(`<line class="ph" x1="${px}" x2="${px}" y1="${HEAD - 6}" y2="${HT}"/>`); }
   out.push('</svg>');
   return out.join('');
 }
@@ -121,9 +160,9 @@ export const MODES = [['notes', 'Learn'], ['recall', 'Recall'], ['rhythm', 'Rhyt
 const MODE_OF = { n: 'notes', c: 'recall', r: 'rhythm', p: 'perf' };
 export const MODE_LABEL = { notes: 'Learn', recall: 'Recall', rhythm: 'Rhythm', perf: 'Performance' };
 export const MLINE = {
-  notes: 'Notes, names and fingers on the timeline. The next note waits for you; only the keys are checked.',
-  recall: 'From memory: no timeline, no marker. Hint shows the next note; a run with a Hint or Listen does not count.',
-  rhythm: 'The line moves at the tempo and does not wait. Graded: on the beat, note lengths, steady tempo.',
+  notes: 'Notes, names and fingers on the timeline. The next note or chord waits for you; for a chord all its keys count, in any order.',
+  recall: 'From memory: no timeline, no marker. Hint shows the next note or chord; a run with a Hint or Listen does not count.',
+  rhythm: 'The line moves at the tempo and does not wait. Graded: on the beat, chord changes on time, note lengths, steady tempo.',
   perf: 'Play it through. Nothing on screen helps, nothing waits or stops. The first try of the day counts.',
 };
 export const barsText = (from, to) => (to - from === 1 ? 'Bar ' + (from + 1) : 'Bars ' + (from + 1) + '–' + to);
@@ -157,25 +196,28 @@ export function vSongs(S, songs, x) {
     const bs = E.bars(s), sig = s.sigs[0], md = x.model(s), nx = x.next(s);
     const meta = [s.composer, s.keyName, sig.num + '/' + sig.den, bs.length + ' bars', Math.round(s.bpm) + ' bpm'].filter(Boolean).join(' · ');
     const pc = ['R', 'L'].filter((h) => md.count[h].bars).map((h) => { const c = md.count[h]; return `${h === 'R' ? 'Right' : 'Left'} hand: ${c.patterns} ${c.patterns === 1 ? 'pattern' : 'patterns'} in ${c.bars} bars, ${c.known} known${c.memory ? ', ' + c.memory + ' from memory' : ''}`; }).join(' · ');
-    const w = nx && stepWords(nx);
+    const w = nx && stepWords(nx), lh = x.lh ? x.lh(s) : null;
     const card = nx ? `<div class="cardnx"><span class="meta">${esc(w.cap)}</span><span class="t">${esc(w.title)}</span><span class="meta">${esc(nx.why)}</span></div>` : '<div class="cardnx"><span class="meta">Next</span><span class="t">Nothing due</span><span class="meta">The whole piece is learned. Play it in Performance whenever you like.</span></div>';
     return `<div class="blk"><div class="h2">${esc(s.title)}</div><div class="meta" style="margin:2px 0 12px">${esc(meta)}</div>
       ${strip(md, { sm: 1 })}
       <div class="meta" style="margin-top:8px">${esc(pc)}</div>
-      ${card}
-      <div class="btns" style="margin-top:12px">${nx ? `<button class="btn pri" data-act="sg" data-x="go" data-id="${esc(s.id)}" data-mode="${nx.mode}" data-from="${nx.from}" data-to="${nx.to}" data-hands="${nx.hands}"${nx.kind === 'loop' ? ' data-loop="1"' : ''}>Continue</button>` : ''}<button class="btn${nx ? '' : ' pri'}" data-act="song-open" data-id="${esc(s.id)}" data-ph="0">Open</button></div>
+      ${lh ? `<div class="meta" style="margin-top:4px">${lh.line}</div>` : ''}
+      ${lh && lh.next ? lh.next : card}
+      <div class="btns" style="margin-top:12px">${nx ? `<button class="btn pri" data-act="sg" data-x="go" data-id="${esc(s.id)}" data-mode="${nx.mode}" data-from="${nx.from}" data-to="${nx.to}" data-hands="${nx.hands}"${nx.kind === 'loop' ? ' data-loop="1"' : ''}>Continue</button>` : ''}<button class="btn${nx || (lh && lh.next) ? '' : ' pri'}" data-act="song-open" data-id="${esc(s.id)}" data-ph="0">Open</button>${lh ? `<button class="btn" data-act="sg" data-x="lhlist" data-id="${esc(s.id)}">Left hand…</button>` : ''}</div>
       <div class="meta" style="margin-top:10px">${esc(x.perf(s))}</div></div>`;
   }).join('');
   return `<div class="top"><h1>Songs</h1><button class="btn" data-act="song-import">Import MIDI</button></div>
   <div class="scroll"><div class="grid g2"><div class="grid">${rows}</div>
   <div class="grid"><div class="blk"><p class="cap">How it works</p><div class="meta">Each piece has four modes. <b class="hi">Learn</b>: the timeline shows notes and fingers, the next note waits. <b class="hi">Recall</b>: the same from memory; a Hint shows one note, and a run with a Hint does not count. <b class="hi">Rhythm</b>: the line moves; on the beat, lengths and tempo are graded. <b class="hi">Performance</b>: play through, nothing helps or waits.<br><br>Bars that are the same are one pattern: learned once, counted everywhere. A piece is learned when the first Performance try of the day passes twice: the next day and 4 or more days later.</div>${stripLegend()}</div>
+  <div class="blk"><p class="cap">Left hand</p><div class="meta">Every piece keeps one melody and can take several left-hand patterns: Bass note, Root and fifth, Chord on beat 1, Chord on 1 and 3, Broken chord, Alberti, and Waltz in 3/4. Chords are in root position: the lowest key is the chord's name.<br><br>The right hand's progress is kept for every pattern. Left hand and both hands start fresh with a new pattern, but bars that are the same are learned once.<br><br>The app offers the next pattern when the piece passes Performance with the current one. A pattern ahead of your skill map is never locked: it adds a short drill before the piece.</div></div>
+  <div class="blk"><p class="cap">Old songs</p><div class="meta">“Ode to Joy · chords” and “Jingle Bells · broken chords” are left-hand patterns of their pieces now. Their old runs stay in History. Left-hand bars start fresh: the chords changed from close position (F = C F A) to root position (F = F A C).</div></div>
   <div class="blk"><p class="cap">Import</p><div class="meta">A standard MIDI file (.mid). You choose which track is the right and the left hand; phrases are suggested from bars and rests.</div></div></div></div></div>`;
 }
 
 // Song screen. x: { mode, scored (not a warm-up or drill), model, sec: { from, to } (Performance section), perfAll, view, lat }
 export function vSong(S, cfg, chip, x) {
   const P = S.sp, s = P.song, bs = E.bars(s), c = cfg.song, m = x.mode;
-  const tempo = c.tempo[s.id] || 60;
+  const tempo = c.tempo[s.base || s.id] || 60;
   const opts = (cur, min) => bs.map((b) => `<option value="${b.i}" ${b.i === cur ? 'selected' : ''} ${b.i < min ? 'disabled' : ''}>${b.i + 1}</option>`).join('');
   const ph = s.phrases.map((p, i) => `<button aria-pressed="${p.from === P.from && p.to === P.to}" data-act="song-ph" data-v="${i}" title="${esc(p.name)}">${i + 1}</button>`).join('');
   const modes = x.scored ? MODES : [['notes', 'Learn'], ['rhythm', 'Rhythm']];
@@ -195,7 +237,7 @@ export function vSong(S, cfg, chip, x) {
   return `<div class="top"><button class="btn sq" data-go="songs" aria-label="Close">×</button><h1>${esc(s.title)}</h1>${chip}</div>
   <div class="scroll songsc">
    <div class="srow">${modeSeg}${rangeCtl}</div>
-   <div class="mline">${MLINE[m]}</div>
+   ${x.lh ? lhBar(x.lh) : ''}<div class="mline">${MLINE[m]}${x.lh && x.lh.view === 'chords' ? ' <b class="hi">Chord names:</b> the left hand sees only C, G… as in a song book; you build the chord (root position, the lowest key names it).' : ''}</div>
    ${x.scored ? `<div class="blk stripw" id="stripw">${strip(x.model, { from: P.from, to: P.to, hands: P.hands })}</div>` : ''}
    <div class="blk tlw"><div class="tlh"><b id="phName"></b><span class="meta" id="phMeta"></span><span class="sp"></span><span class="path" id="path"></span></div><div class="chln" id="chln" hidden></div><div class="tlbox" id="tl"></div></div>
    <div class="meta fleg" id="fleg" hidden>Fingers: 1 thumb · 2 index · 3 middle · 4 ring · 5 little. Same numbers in both hands.</div>
@@ -213,8 +255,9 @@ export function rhythmResult(r) {
   const sc = r.sc, pct = sc.total ? Math.round((100 * sc.onBeat) / sc.total) : 0;
   const held = sc.lengths.total - sc.lengths.short;
   const tw = sc.tempo ? sc.tempo[0].toUpperCase() + sc.tempo.slice(1) : '—';
+  const cg = r.chg && r.chg.total ? `<div><div class="kpi">${r.chg.on} of ${r.chg.total}</div><div class="meta">chord changes on time${r.chg.late ? ` · <b>bar ${r.chg.late.bar + 1} late</b>` : ''}</div></div>` : '';
   return `<div class="blk"><div class="vrow"><span class="verdict ${r.pass ? 'ok' : 'no'}">${r.pass ? 'Pass' : 'Not yet'}</span><span class="meta">${esc(r.lad)}</span></div>
-   <div class="res"><div><div class="kpi">${sc.onBeat} of ${sc.total}</div><div class="meta">on the beat (${pct} %)</div></div><div><div class="kpi">${sc.lengths.total ? held + ' of ' + sc.lengths.total : '—'}</div><div class="meta">long notes held${sc.lengths.short ? ` · <b>${sc.lengths.short} released early</b>` : ''}</div></div><div><div class="kpi">${tw}</div><div class="meta">${esc(r.tempoLine)}</div></div></div>
+   <div class="res${cg ? ' r4' : ''}"><div><div class="kpi">${sc.onBeat} of ${sc.total}</div><div class="meta">on the beat (${pct} %)</div></div>${cg}<div><div class="kpi">${sc.lengths.total ? held + ' of ' + sc.lengths.total : '—'}</div><div class="meta">long notes held${sc.lengths.short ? ` · <b>${sc.lengths.short} released early</b>` : ''}</div></div><div><div class="kpi">${tw}</div><div class="meta">${esc(r.tempoLine)}</div></div></div>
    <div class="meta">Missed ${sc.missed} · extra ${sc.extra}. Pass = no missed note, at most 1 extra, at least 85 % on the beat.${r.where ? ' ' + esc(r.where) : ''}</div></div>`;
 }
 
@@ -230,7 +273,7 @@ export function perfResult(r) {
 // Next card after a run: the step, its reason, the step and "again".
 export function nextCard(st, againLabel) {
   const w = stepWords(st);
-  return `<div class="nextc"><p class="cap" style="margin:0">Next</p><div class="h2">${esc(w.cap.replace('Next · ', '') + ' · ' + w.title)}</div><div class="why">${esc(st.why)}</div><div class="btns"><button class="btn pri" data-act="sg" data-x="next">${esc(w.btn)}</button><button class="btn" data-act="song-restart">${esc(againLabel)}</button>${st.alt && st.alt.mode === 'r' ? `<button class="btn" data-act="sg" data-x="alt">Rhythm at ${st.alt.tempo} %</button>` : ''}</div></div>`;
+  return `<div class="nextc"><p class="cap" style="margin:0">Next</p><div class="h2">${esc(w.cap.replace('Next · ', '') + ' · ' + w.title)}</div><div class="why">${esc(st.why)}</div><div class="btns">${st.drill ? `<button class="btn pri" data-act="sg" data-x="hpair" data-v="${esc(st.drill.join('>'))}">Drill ${esc(st.drill.join(' → '))}</button>` : ''}<button class="btn${st.drill ? '' : ' pri'}" data-act="sg" data-x="next">${esc(w.btn)}</button><button class="btn" data-act="song-restart">${esc(againLabel)}</button>${st.alt && st.alt.mode === 'r' ? `<button class="btn" data-act="sg" data-x="alt">Rhythm at ${st.alt.tempo} %</button>` : ''}</div></div>`;
 }
 
 // Bar sheet: per hand the pattern, the bars that share it, its level; both hands per mode; Loop.
@@ -242,7 +285,9 @@ export function barSheet(song, info) {
     const x = info.hands[h];
     if (!x) return '';
     const others = x.bars.filter((b) => b !== info.bar);
-    return `<div class="row"><div class="g"><div class="t"><span class="hand ${h === 'R' ? 'r' : 'l'}">${h === 'R' ? 'Right' : 'Left'} · ${esc(x.p)}</span> <span class="meta">${esc(notes(h))}</span></div><div class="meta">${others.length ? `Same as ${others.length === 1 ? 'bar' : 'bars'} ${ranges(others)}: progress is shared (${x.bars.length} bars)` : 'Only in this bar'}</div></div><span class="lvchip ${LVC[x.lv]}">${E.STRIP_LEVELS[x.lv]}</span></div>`;
+    const pn = h === 'L' && song.pat ? ' · ' + E.patName(song, song.pat) : '';
+    const chs = h === 'L' && song.lhp ? E.harmSegs(song).filter((c) => c.bar === info.bar).map((c) => c.c).filter((c, i, a) => a.indexOf(c) === i).join(' then ') + ' · ' : '';
+    return `<div class="row"><div class="g"><div class="t"><span class="hand ${h === 'R' ? 'r' : 'l'}">${h === 'R' ? 'Right' : 'Left'}${esc(pn)} · ${esc(x.p)}</span> <span class="meta">${esc(chs + notes(h))}</span></div><div class="meta">${others.length ? `Same as ${others.length === 1 ? 'bar' : 'bars'} ${ranges(others)}: progress is shared (${x.bars.length} bars)` : 'Only in this bar'}${h === 'R' && song.base ? ' · kept for every left-hand pattern' : ''}</div></div><span class="lvchip ${LVC[x.lv]}">${E.STRIP_LEVELS[x.lv]}</span></div>`;
   };
   const md = (k, l) => { const v = info.modes[k]; return l + ' ' + (v ? v.clean + '/' + v.runs : '—'); };
   const both = info.both === 'B' ? `<div class="row"><div class="g"><div class="t"><span class="hand b">Both</span></div><div class="meta">Clean runs: ${[md('n', 'Learn'), md('c', 'Recall'), md('r', 'Rhythm'), md('p', 'Performance')].join(' · ')}</div></div><span class="lvchip ${LVC[Math.max(0, info.lvB)]}">${E.STRIP_LEVELS[Math.max(0, info.lvB)]}</span></div>` : `<div class="row"><div class="g"><div class="meta">Clean runs: ${[md('n', 'Learn'), md('c', 'Recall'), md('r', 'Rhythm'), md('p', 'Performance')].join(' · ')}</div></div></div>`;
@@ -276,4 +321,78 @@ export function vImportSheet(S) {
    <div class="blk flush" style="max-height:40vh;overflow:auto">${rows}</div>
    <div class="row" style="border:0">${'<div class="g"><div class="t">Phrase length</div><div class="meta">Up to this many bars; breaks at rests</div></div>'}<div class="seg">${[2, 4].map((v) => `<button aria-pressed="${I.max === v}" data-act="imp-max" data-v="${v}">${v} bars</button>`).join('')}</div></div>
    <div class="btns eq"><button class="btn" data-act="sheet" data-v="">Cancel</button><button class="btn pri" data-act="imp-go">Import</button></div>`;
+}
+
+/* ---------- Accompaniment (0.20.0, redesign stage 6; mockup approved 2026-12-10) ---------- */
+const DOWN = '<path d="M6 9l6 6 6-6"/>';
+const TAGC = { ok: 'ok', now: 'now', ahead: 'ahead', ready: '' };
+// The "Left hand" bar on the song screen. lh = { name, step, st, label, view: 'keys'|'chords', pedal }
+export function lhBar(lh) {
+  return `<div class="lhbar"><p class="cap">Left hand</p><button class="lhpick" data-act="sg" data-x="pats">${esc(lh.name)}<svg viewBox="0 0 24 24">${DOWN}</svg></button><span class="stag">Step ${lh.step}</span><span class="stag ${TAGC[lh.st] || ''}">${esc(lh.label)}</span><span class="sp"></span>
+    <button class="btn ghost" data-act="sg" data-x="chords">Chords</button>
+    <div class="seg">${[['keys', 'Keys'], ['chords', 'Chord names']].map(([v, l]) => `<button aria-pressed="${lh.view === v}" data-act="sg" data-x="lhview" data-v="${v}">${l}</button>`).join('')}</div>
+    <span class="tog meta">Pedal<button class="sw" role="switch" aria-checked="${!!lh.pedal}" data-act="sg" data-x="pedal" aria-label="Pedal"></button></span></div>`;
+}
+
+// A small keyboard (for sheets): states { midi: 'lh'|'root' }, fingers { midi: n }, keys lo..hi.
+export function miniKb(states = {}, fingers = {}, lo = 40, hi = 64) {
+  const WH = [0, 2, 4, 5, 7, 9, 11], KW = 24, Hh = 130, bh = Hh * 0.62, wh = [];
+  for (let m = lo; m <= hi; m++) if (WH.includes(m % 12)) wh.push(m);
+  const ix = new Map(wh.map((m, i) => [m, i])), out = [`<svg viewBox="0 0 ${wh.length * KW} ${Hh}" aria-hidden="true">`], txt = [];
+  for (const m of wh) { out.push(`<rect class="wk ${states[m] || ''}" x="${ix.get(m) * KW}" y="0" width="${KW}" height="${Hh}" rx="3"/>`); if (m % 12 === 0) txt.push(`<text x="${ix.get(m) * KW + KW / 2}" y="${Hh - 8}">C${m / 12 - 1}</text>`); }
+  for (let m = lo; m <= hi; m++) if (!WH.includes(m % 12) && ix.has(m - 1)) out.push(`<rect class="bk ${states[m] || ''}" x="${ix.get(m - 1) * KW + KW * 0.68}" y="0" width="${KW * 0.62}" height="${bh}" rx="2"/>`);
+  for (const k in fingers) { const m = +k, w = WH.includes(m % 12); if (!(w ? ix.has(m) : ix.has(m - 1))) continue; const cx = w ? ix.get(m) * KW + KW / 2 : ix.get(m - 1) * KW + KW * 0.99, cy = w ? bh + 10 : 11; txt.push(`<circle class="fc" cx="${cx}" cy="${cy}" r="5.8"/><text class="fn" x="${cx}" y="${cy + 2.8}">${fingers[k]}</text>`); }
+  return out.join('') + txt.join('') + '</svg>';
+}
+
+// Two bars of one pattern as blocks (pattern picker).
+function miniPat(song, pid) {
+  const bs = E.bars(song), end = bs[Math.min(2, bs.length) - 1].t + bs[Math.min(2, bs.length) - 1].len;
+  const ns = E.lhNotes(song, pid).filter((n) => n.t < end - 1e-6);
+  if (!ns.length) return '<svg class="mini" viewBox="0 0 104 40"></svg>';
+  const lo = Math.min(...ns.map((n) => n.m)), hi = Math.max(...ns.map((n) => n.m)), span = Math.max(7, hi - lo), W = 104, H = 40, bw = W / end, BL = bs[0].len;
+  const g = Array.from({ length: Math.round(end) - 1 }, (_, i) => `<line class="g" x1="${(i + 1) * bw}" x2="${(i + 1) * bw}" y1="${(i + 1) % BL === 0 ? 2 : 14}" y2="${H - 2}"/>`).join('');
+  const r = ns.map((n) => `<rect class="n" x="${n.t * bw + 1.5}" y="${H - 7 - ((n.m - lo) / span) * (H - 12)}" width="${Math.max(3, n.d * bw - 3)}" height="4" rx="2"/>`).join('');
+  return `<svg class="mini" viewBox="0 0 ${W} ${H}" aria-hidden="true">${g}${r}</svg>`;
+}
+
+// Pattern picker. states = E.patternStates(...); cur = pattern in use; sel = the row tapped.
+export function patSheet(song, states, cur, sel) {
+  const rows = states.map((x) => `<button class="prow${x.id === cur ? ' cur' : ''}" aria-pressed="${x.id === sel}" data-act="sg" data-x="psel" data-v="${x.id}">${miniPat(song, x.id)}<div><div class="t">${esc(x.name)} <span class="stag">Step ${x.step}</span><span class="stag ${TAGC[x.st] || ''}">${esc(x.label)}</span></div><div class="d">${esc(x.d)}</div>${x.st === 'ahead' && x.id === sel ? `<div class="w">Needs ${esc(x.waits.join(', '))}. You can still use it: the app puts a 2-minute drill of it right before the piece.</div>` : ''}</div><span class="btn ghost" data-act="sg" data-x="plisten" data-v="${x.id}">Listen</span></button>`).join('');
+  const x = states.find((q) => q.id === sel) || states[0];
+  const seg = E.harmSegs(song)[0], ns = E.lhNotes(song, x.id).filter((n) => n.t < seg.t + seg.d - 1e-6), fg = {}, st = {};
+  ns.forEach((n) => { fg[n.m] = n.f; st[n.m] = 'lh'; });
+  const keys = ns.filter((n, i, a) => a.findIndex((q) => q.m === n.m) === i).map((n) => E.noteLabel(n.m, song.flats) + ' (' + n.f + ')').join(' · ');
+  const lo = Math.min(40, ...ns.map((n) => n.m)), hi = Math.max(64, ...ns.map((n) => n.m));
+  const use = x.id === cur ? '<button class="btn" data-act="sheet" data-v="">Keep</button>' : `<button class="btn pri" data-act="sg" data-x="puse" data-v="${x.id}">${x.st === 'ahead' ? 'Use anyway · adds a short drill' : 'Use ' + esc(x.name)}</button>`;
+  return `<div class="h2">Left hand in ${esc(song.title)}</div><p class="meta" style="margin:0">Pick how the left hand accompanies the melody. Listen plays bars 1–4 with the melody. Progress is kept per pattern; switching back loses nothing.</p>
+   <div class="plist">${rows}</div>
+   <div class="pdet"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b>${esc(x.name)} on ${esc(seg.c)}</b><span class="meta">${esc(keys)}</span></div><div class="kb">${miniKb(st, fg, lo - (lo % 12 === 0 ? 0 : 0), hi)}</div>
+   <div class="meta">Right hand stays as learned. Left hand and both hands start fresh for this pattern; bars that are the same are learned once.</div></div>
+   <div class="btns eq"><button class="btn" data-act="sheet" data-v="">Close</button>${use}</div>`;
+}
+
+// Chords of the piece in root position. chords = [{ name, keys: [midi] }]
+export function chordSheet(song, chords, move) {
+  const cards = chords.map((c) => { const st = {}, fg = {}; c.keys.forEach((m, i) => { st[m] = i ? 'lh' : 'root'; fg[m] = [5, 3, 1][i]; }); const lo = Math.min(40, ...c.keys), hi = Math.max(64, ...c.keys); return `<div class="chc"><div class="nm">${esc(c.name)}</div><div class="meta">${c.keys.map((m) => E.noteLabel(m, song.flats)).join(' ')} · fingers 5 3 1</div><div class="kb">${miniKb(st, fg, lo, hi)}</div></div>`; }).join('');
+  return `<div class="h2">Chords in ${esc(song.title)}</div><p class="meta" style="margin:0">Root position only: the lowest key is the chord's name, then the third and the fifth. Outlined key = root.</p><div class="chgrid">${cards}</div><div class="note2">${esc(move)} Close position and inversions (fewer moves) come at step 5.</div><button class="btn" data-act="sheet" data-v="">Close</button>`;
+}
+
+// Balance (observation): b = accomp.js balance(); from = first bar of the range, n = bars in it.
+export function balanceBlock(b, from, n) {
+  const cells = Array.from({ length: n }, (_, i) => `<span class="${b.loud.includes(from + i) ? 'w' : b.bars.includes(from + i) ? 'k' : ''}"></span>`).join('');
+  const L = b.loud.length;
+  return `<div class="obs"><div class="hd"><b>Balance</b><span class="stag">Observation, not graded</span></div>
+    <div class="two"><span>Melody</span><i class="r" style="width:${b.rh * 2.4}px"></i><b>${b.rh}</b><span>Left hand</span><i class="l" style="width:${b.lh * 2.4}px"></i><b>${b.lh}</b></div>
+    <div class="meta">How hard the keys were struck: the median MIDI velocity per hand, 1 to 127.${L ? ` The left hand was louder than the melody in <b class="hi">${L} of ${b.bars.length} bars</b> (yellow). Try the left hand lighter, the melody on top.` : ' The melody was on top in every bar.'}</div>
+    <div class="cells" style="grid-template-columns:repeat(${n},1fr)">${cells}</div>
+    <div class="meta" style="font-size:12px">From step 5 this becomes a skill: melody louder in 13 of 16 bars, two runs in a row. The FP-10 sends velocity with every key, so nothing else is needed.</div></div>`;
+}
+
+// Pedal (observation): p = accomp.js pedalCheck().
+export function pedalBlock(p) {
+  const body = !p.used ? 'The pedal was not pressed in this run. Press it right after each chord and lift it exactly as the next chord sounds.'
+    : p.blur.length ? `Changed in time at <b class="hi">${p.ok} of ${p.total}</b> chord changes. Held through the change in bar${p.blur.length > 1 ? 's' : ''} ${p.blur.map((x) => x + 1).join(' and ')} (yellow on the timeline): the two chords blurred. Lift exactly as the new chord sounds, press again right after.`
+      : `Changed in time at all ${p.total} chord changes.`;
+  return `<div class="obs"><div class="hd"><b>Pedal</b><span class="stag">Observation, not graded</span><span class="stag">Step 5</span></div><div class="meta">${body}</div><div class="meta" style="font-size:12px">From the piano's pedal signal (CC64). The app sees down or up, not half pedal.</div></div>`;
 }
