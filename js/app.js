@@ -3232,10 +3232,10 @@ function wkCardHtml(P) {
 function wrongLearnText(P, st, m) {
   const n = E.nearestNote(st.notes, m), far = E.howFar(m, n.m, nm);
   const now = () => ' Now ' + st.notes.map((x) => nm(x.m) + (st.notes.length > 1 ? ' (' + (x.h === 'L' ? 'left' : 'right') + ' hand)' : ': ' + (x.h === 'L' ? 'left' : 'right') + ' hand' + (x.f ? ', ' + FINGER[x.f] : ''))).join(' + ') + '.';
-  if (sview() === 'staff') return staffWrongText(m, n) + (P.song.warm ? now() : ''); // the staff says it in steps on the staff
-  if (SC().hide && P.eN < 2) return 'You played ' + nm(m) + ' (red) · ' + far.short + '.'; // names off: the note is named after the second mistake
-  // warm-ups name every key of the step with its hand and finger (as before 0.26.0)
+  // warm-ups name every key of the step with its hand and finger (as before 0.26.0), in both views
   if (P.song.warm) return 'You played ' + nm(m) + ' (red) · ' + far.short + '.' + now();
+  if (sview() === 'staff') return staffWrongText(m, n); // the staff says it in steps on the staff
+  if (SC().hide && P.eN < 2) return 'You played ' + nm(m) + ' (red) · ' + far.short + '.'; // names off: the note is named after the second mistake
   return 'You played ' + nm(m) + ' (red) · ' + far.text + '.' + (st.notes.length > 1 ? ' Next: ' + stepNames(st) + '.' : '');
 }
 // Circle progression: what each hand plays in the chord of the current bar.
