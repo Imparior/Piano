@@ -321,6 +321,7 @@ window.addEventListener('hashchange', () => show(location.hash.replace('#/', '')
 
 function paintSheet() {
   if (S.sheet !== 'songcal' && cal) calStop(); // the delay calibration ends with its sheet
+  if (S.sheet !== 'songpat' && listen && listen.pat) stopListen(); // the picker's Listen ends with its sheet
   const bg = (h) => `<div class="sheetbg" data-act="sheet" data-v="" data-bg><div class="sheet">${h}</div></div>`;
   if (S.sheet === 'songbar' && S.sp && S.barInfo) { $('sheet').innerHTML = bg(SV.barSheet(S.sp.song, S.barInfo)); return; }
   if (S.sheet === 'songcal' && cal) { $('sheet').innerHTML = bg(calSheetHtml()); return; }
@@ -3094,7 +3095,10 @@ function listenPattern(base, pid) {
   const v = patVariant(base, pid), bs = E.bars(v), to = Math.min(bs.length, 4), notes = E.sliceNotes(v, 0, to, 'B', bs);
   if (!notes.length) return;
   const spb = 60 / ((v.bpm * tempoPct(v)) / 100);
-  try { const a0 = audio().currentTime + 0.08; for (const n of notes) tone(n.m, a0 + n.t * spb, n.d * spb * 0.95, n.h === 'R' ? 0.18 : 0.12); } catch (_) { toast('No sound output available'); }
+  try { const a0 = audio().currentTime + 0.08; for (const n of notes) tone(n.m, a0 + n.t * spb, n.d * spb * 0.95, n.h === 'R' ? 0.18 : 0.12); } catch (_) { toast('No sound output available'); return; }
+  // kept as the playing Listen, so that closing the picker, another Listen or leaving the screen cuts it (0.22.1)
+  const end = Math.max(...notes.map((n) => n.t + n.d)) * spb * 1000 + 300;
+  listen = { tms: [setTimeout(() => { listen = null; }, end)], raf: 0, pat: pid };
 }
 function chordSheetHtml(s) {
   const base = lhBase(s), seen = new Map();
