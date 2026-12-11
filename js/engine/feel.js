@@ -1,10 +1,27 @@
 // By feel (0.12.0): find keys without looking. One note per beat, the screen shows only the name, the hand and a ring
-// that closes over the beat; too late or a wrong key is a miss. Steps by octave and hand (Viktor 2026-12-10): a round with at most
-// FEEL.SLIP misses adds FEEL.STEP bpm (0.14.0), a clean round at FEEL.GOAL bpm opens the next step. Pure: no DOM, no clock.
+// that closes over the beat; too late or a wrong key is a miss. Steps by octave and hand (Viktor 2026-12-10).
+// Tempo rule (redesign stage 5, mockup W1-F approved 2026-12-10): after a full round, by misses and by the median answer
+// time against the beat: at most 1 miss and median under 60 % of the beat +10 bpm, under 80 % +5, slower or 2-3 misses
+// the same, 4 or more misses -5 (never under START). A round with at most 1 miss at GOAL bpm opens the next step.
+// The order is random from the first note. Pure: no DOM, no clock.
 //   data.feel = { White: ladder, All: ladder }   ladder = { open: steps open (1..7), steps: { [i]: { bpm, n, hist: [median ms] } } }
 //   bpm = tempo of the next round on that step, n = rounds played, hist = median of each round, newest last (HIST kept)
 
-export const FEEL = { START: 30, STEP: 5, GOAL: 40, MAX: 60, FAST: 1200, UNDER: 1000, ROUND: 20, HIST: 8, SLIP: 1 };
+export const FEEL = { START: 30, STEP: 5, GOAL: 40, PRACTICED: 60, MAX: 120, FAST: 1200, UNDER: 1000, ROUND: 20, HIST: 8, SLIP: 1 };
+// The tempo rule, shared with Shifts. Starting values, to tune on real data.
+export const TEMPO_RULE = { TEN: 10, FIVE: 5, DOWN: 5, Z10: 0.6, Z5: 0.8, SLIP: 1, HOLD: 3 };
+
+// Next tempo after a round: miss = misses, med = median ms of the right answers, beatMs = the time one answer had
+// (a beat in By feel, two beats in Shifts). why: ten | five | slow (fast enough? no) | miss (2-3 misses) | down | short (ended early).
+export function tempoNext(bpm, miss, med, beatMs, { complete = true, min = FEEL.START, max = FEEL.MAX } = {}) {
+  const R = TEMPO_RULE;
+  if (!complete) return { up: Math.max(bpm, min), why: 'short' };
+  if (miss > R.HOLD) return { up: Math.max(min, bpm - R.DOWN), why: 'down' };
+  if (miss > R.SLIP) return { up: bpm, why: 'miss' };
+  if (med && med < R.Z10 * beatMs) return { up: Math.min(max, bpm + R.TEN), why: 'ten' };
+  if (med && med < R.Z5 * beatMs) return { up: Math.min(max, bpm + R.FIVE), why: 'five' };
+  return { up: bpm, why: 'slow' };
+}
 
 // hand: r right, l left, b both (octave 4 and up right hand, below 4 left hand)
 export const LADDER = [
@@ -16,32 +33,27 @@ export const LADDER = [
   { t: 'Both hands · octaves 2 to 5', hand: 'b', oct: [2, 3, 4, 5], range: 'C2–B5' },
   { t: 'Both hands · whole range', hand: 'b', oct: [2, 3, 4, 5, 6], range: 'C2–B6' },
 ];
-export const FEEL_PHASES = ['Landmarks', 'Neighbours', 'Across octaves', 'Random'];
-
 const WHITE = [0, 2, 4, 5, 7, 9, 11];
-const LET = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 export const feelMidi = (pc, oct) => (oct + 1) * 12 + pc;
 export const feelHand = (step, midi) => (LADDER[step].hand === 'b' ? (Math.floor(midi / 12) - 1 >= 4 ? 'r' : 'l') : LADDER[step].hand);
 
-// One round: landmarks C and F, their neighbours (B D, E G), the same note in each octave of the step, then random keys.
-// rnd = () => [0, 1). Returns [{ m: midi, ph: phase index, hand }].
-export function feelRound(step, keys = 'White', rnd = Math.random) {
-  const s = LADDER[step], pool = keys === 'All' ? [...Array(12).keys()] : WHITE, multi = s.oct.length > 1;
-  const pick = (a) => a[Math.floor(rnd() * a.length) % a.length];
-  const n = { L: 4, N: multi ? 6 : 8, X: multi ? 4 : 0, R: multi ? 6 : 8 };
+// One round: random keys of the step from the first note (no landmark phase any more: a fixed start could be played from
+// memory). Every key of the step comes about equally often (a shuffled bag), never the same key twice in a row.
+// rnd = () => [0, 1). Returns [{ m: midi, hand }].
+export function feelRound(step, keys = 'White', rnd = Math.random, n = FEEL.ROUND) {
+  const s = LADDER[step], pool = keys === 'All' ? [...Array(12).keys()] : WHITE;
+  const all = s.oct.flatMap((o) => pool.map((pc) => feelMidi(pc, o)));
   const out = [];
-  // landmarks and neighbours come in a random order (0.14.0: a fixed C F C F / B E D G cycle could be played from memory), never the same key twice in a row
-  const same = (pc, o) => out.length && out[out.length - 1].pc === pc && out[out.length - 1].o === o;
-  const add = (pcs, cnt, ph) => { for (let k = 0; k < cnt; k++) { let pc, o, t = 0; do { pc = pick(pcs); o = pick(s.oct); } while (++t < 30 && same(pc, o)); out.push({ pc, o, ph }); } };
-  add([LET.C, LET.F], n.L, 0);
-  add([LET.B, LET.D, LET.E, LET.G], n.N, 1);
-  for (let k = 0; k < n.X;) { const pc = pick(WHITE.filter((x) => x !== out[out.length - 1].pc)); for (const o of s.oct) if (k < n.X) { out.push({ pc, o, ph: 2 }); k++; } }
-  for (let k = 0; k < n.R; k++) {
-    let m, tries = 0;
-    do { m = feelMidi(pick(pool), pick(s.oct)); } while (++tries < 20 && m === feelMidi(out[out.length - 1].pc, out[out.length - 1].o));
-    out.push({ pc: m % 12, o: Math.floor(m / 12) - 1, ph: 3 });
+  let bag = [];
+  while (out.length < n) {
+    if (!bag.length) { bag = all.slice(); for (let i = bag.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)) % (i + 1); [bag[i], bag[j]] = [bag[j], bag[i]]; } }
+    const last = out.length ? out[out.length - 1].m : null;
+    let k = bag.findIndex((m) => m !== last);
+    if (k < 0) { bag = []; continue; }
+    const m = bag.splice(k, 1)[0];
+    out.push({ m, hand: feelHand(step, m) });
   }
-  return out.map((x) => { const m = feelMidi(x.pc, x.o); return { m, ph: x.ph, hand: feelHand(step, m) }; });
+  return out;
 }
 
 const fresh = () => ({ open: 1, steps: {} });
@@ -63,28 +75,29 @@ export function feelRequeue(q, i, step, keys = 'White', rnd = Math.random) {
   const s = LADDER[step], pool = keys === 'All' ? [...Array(12).keys()] : WHITE;
   let m, t = 0;
   do { m = feelMidi(pool[Math.floor(rnd() * pool.length) % pool.length], s.oct[Math.floor(rnd() * s.oct.length) % s.oct.length]); } while (++t < 30 && m === x.m);
-  out.push({ m, ph: 3, hand: feelHand(step, m) }, back);
+  out.push({ m, hand: feelHand(step, m) }, back);
   return out;
 }
 
-// Store a finished round. res = [{ ok, ms }]; complete = false when the round was ended early (never clean, no tempo step). Returns { clean, miss, med, fast, bpm, up, unlock, hist } (hist = medians before
-// this round). Changes data.feel.
+// Store a finished round. res = [{ ok, ms }]; complete = false when the round was ended early (no tempo step, opens nothing).
+// Returns { clean, miss, med, fast, bpm, up, why, beatMs, unlock, hist } (hist = medians before this round). Changes data.feel.
 export function feelFinish(data, keys, step, bpm, res, complete = true) {
   const k = keys === 'All' ? 'All' : 'White';
   const feel = data.feel || (data.feel = {});
   const lad = feel[k] && feel[k].open ? feel[k] : (feel[k] = fresh());
   const st = { ...feelStep(lad, step) };
   const okMs = res.filter((r) => r.ok).map((r) => r.ms);
-  const clean = complete && res.length > 0 && res.every((r) => r.ok);
-  const med = median(okMs), hist = st.hist.slice();
-  const miss = res.filter((r) => !r.ok).length, faster = complete && res.length > 0 && miss <= FEEL.SLIP;
-  const up = faster ? Math.min(FEEL.MAX, Math.max(st.bpm, bpm) + FEEL.STEP) : Math.max(st.bpm, FEEL.START);
+  const full = complete && res.length > 0;
+  const clean = full && res.every((r) => r.ok);
+  const med = median(okMs), hist = st.hist.slice(), beatMs = 60000 / bpm;
+  const miss = res.filter((r) => !r.ok).length;
+  const t = tempoNext(Math.max(bpm, FEEL.START), miss, med, beatMs, { complete: full });
   let unlock = null;
-  if (clean && bpm >= FEEL.GOAL && step === lad.open - 1 && lad.open < LADDER.length) { lad.open++; unlock = step + 1; }
-  st.bpm = up; st.n = (st.n || 0) + 1;
+  if (full && miss <= FEEL.SLIP && bpm >= FEEL.GOAL && step === lad.open - 1 && lad.open < LADDER.length) { lad.open++; unlock = step + 1; }
+  st.bpm = t.up; st.n = (st.n || 0) + 1;
   st.hist = med ? [...hist, Math.round(med)].slice(-FEEL.HIST) : hist;
   lad.steps[step] = st;
-  return { clean, miss, med, fast: res.filter((r) => r.ok && r.ms < FEEL.UNDER).length, bpm, up, unlock, hist };
+  return { clean, miss, med, fast: res.filter((r) => r.ok && r.ms < FEEL.UNDER).length, bpm, up: t.up, why: t.why, beatMs, unlock, hist };
 }
 
 // One attempt for the raw log (stats.js format plus mode 'feel', bpm, step, late).

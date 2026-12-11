@@ -19,6 +19,8 @@ const FILES = [
   'js/engine/plan.js',
   'js/engine/read.js',
   'js/engine/feel.js',
+  'js/engine/shifts.js',
+  'js/engine/patterns.js',
   'js/engine/roland.js',
   'js/engine/lessons.js',
   'js/engine/song.js',
