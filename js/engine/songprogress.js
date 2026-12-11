@@ -9,11 +9,18 @@
 //       achieved tempo. The achieved tempo is r.bestTempo (Rhythm runs only).
 //     lg: 1 = counters from before schema 2 (abandoned runs did not reset streaks; bestTempo includes Notes runs)
 //     missed: expected keys at the steps where a wrong key was played (where it goes wrong)
+//     0.23.0, facts the path needs after the log has dropped the runs (the log keeps MAX_RUNS):
+//       n.cl  clean runs made in the Learn mode (0.17.0 or later; runs of the old Notes screen are not in it)
+//       r.pt  { [tempo %]: Rhythm passes at that set tempo } (the tempo ladder of piece.js)
+//       p.h   [[t, 1 pass | 0]] every Performance run of the whole piece (the learned check of piece.js)
 //   B = per-bar summary (schema 2), mode n = Notes (Learn), r = Rhythm, later c = Recall, p = Performance:
-//     { runs, clean, errs, streak, last, rec } over every finished run and every abandoned run with an error that reached the bar.
+//     { runs, clean, errs, streak, last, rec, lg } over every finished run and every abandoned run with an error that reached the bar.
 //     rec = the last 6 results of the bar, newest last, '1' clean / '0' with a mistake (e.g. "1101").
+//     lg (mode n only, 0.23.0) = how many of `runs` were made on the old Notes screen, before the Learn mode (0.17.0):
+//       they stay counted and shown, but piece.js does not open Recall on them. The newest runs are the new ones.
 //     Kept outside the raw log, so they survive its trimming and thinning. Built from prog.log on migration from v1.
-// prog.log = newest MAX_RUNS runs, raw, for later analysis (dynamics, timing):
+// prog.up = 1 once upgradeProgress went over data stored before 0.23.0 (legacy marks, n.cl, r.pt, p.h from the log).
+// prog.log = newest MAX_RUNS runs, raw, for later analysis (dynamics, timing); lg: 1 = a run of the old Notes screen:
 //   { t, song, range, hands, mode 'notes'|'rhythm', hide (hints hidden), metro (metronome on), loop (a bar looped after a mistake),
 //     tempo, bpm, errs, rhythm: [issue], dev, ms, keys: [[ms, midi, velocity 1-127, holdMs, stepBeat, result]], off?, thin? }
 //   off: 1 = played during a lesson but not the lesson block's song, bars, hands or mode: not counted in the block result.
@@ -34,10 +41,15 @@ export const DEFAULT_THRESHOLDS = { solidStreak: 3 };
 export const rangeKey = (from, to) => from + '-' + to;
 
 export const SONG_BAK = 'piano.songs.v1.bak1'; // the raw v1 string, copied once before the migration to schema 2
+export const SONG_UNREAD = 'piano.songs.v1.unread'; // a stored string this version cannot read, copied before anything overwrites it
 export const PROG_V = 2;
+export const PROG_UP = 1; // upgradeProgress pass (prog.up)
 export const MAX_RUNS = 2000;
 export const SONG_BUDGET = 1200000; // characters of the saved progress; past it the oldest runs lose their raw keys
-export const emptyProgress = () => ({ v: PROG_V, songs: {}, log: [] });
+// The Learn mode went live with 0.17.0 (2026-12-10 8:12 PM Florida time). Runs of the Notes screen before that are
+// legacy for the path: Recall opens only on clean runs made in Learn (Viktor, 2026-12-11).
+export const LEARN_SINCE = Date.UTC(2026, 11, 11, 1, 12, 41);
+export const emptyProgress = () => ({ v: PROG_V, up: PROG_UP, songs: {}, log: [] });
 const songRec = (prog, songId) => {
   const s = (prog.songs[songId] = prog.songs[songId] || { last: 0, ranges: {} });
   if (!s.bars) s.bars = {};
@@ -99,6 +111,7 @@ export function recordRun(prog, songId, key, res, now = Date.now(), barList = nu
       const x = (m[k] = m[k] || { runs: 0, clean: 0, streak: 0, best: 0, bestTempo: 0 });
       x.runs++;
       if (ok) { x.clean++; x.streak++; x.best = Math.max(x.best, x.streak); x.bestTempo = Math.max(x.bestTempo, res.tempo || 0); } else x.streak = 0;
+      if (k === 'p' && wholePiece(key, barList)) (x.h = x.h || []).push([now, ok ? 1 : 0]);
       m.last = now;
       touchRange(prog, songId, key, now);
       if (barList) addBars(prog, e, barList);
@@ -119,9 +132,10 @@ export function recordRun(prog, songId, key, res, now = Date.now(), barList = nu
     if (x.q && !x.conf && fast && now - x.q >= CONFIRM_GAP) x.conf = now;
     x.fast = fast ? x.fast + 1 : 0;
     if (!x.q && x.fast >= need) x.q = now;
+    if (typeof res.pass === 'boolean' ? res.pass : clean) addPass(x, res.tempo);
   } else {
     const x = (m.n = m.n || { streak: 0, best: 0 });
-    if (clean) { x.streak++; x.best = Math.max(x.best, x.streak); } else x.streak = 0;
+    if (clean) { x.streak++; x.best = Math.max(x.best, x.streak); x.cl = (x.cl || 0) + 1; } else x.streak = 0;
   }
   for (const x of res.missed || []) m.missed[x] = (m.missed[x] || 0) + 1;
   m.last = now;
@@ -131,6 +145,8 @@ export function recordRun(prog, songId, key, res, now = Date.now(), barList = nu
   if (res.keys) pushLog(prog, e);
   return m;
 }
+const wholePiece = (key, barList) => !!barList && key === rangeKey(0, barList.length);
+const addPass = (x, tempo) => { const t = Math.round(tempo || 0); x.pt = x.pt || {}; x.pt[t] = (x.pt[t] || 0) + 1; };
 const pushLog = (prog, e) => {
   prog.log = prog.log || [];
   prog.log.push(e);
@@ -160,6 +176,7 @@ export function logAbandoned(prog, songId, key, res, now = Date.now(), barList =
   if (e.errs > 0 && !e.hint) {
     const m = rangeStat(prog, songId, key, res.hands);
     failAbandoned(m, e.mode);
+    if (e.mode === 'perf' && wholePiece(key, barList)) { const x = (m.p = m.p || { runs: 0, clean: 0, streak: 0, best: 0, bestTempo: 0 }); (x.h = x.h || []).push([now, 0]); }
     m.last = now;
     touchRange(prog, songId, key, now);
     if (barList) addBars(prog, e, barList);
@@ -293,22 +310,72 @@ export function migrateProgress(prog, barsOf = () => null, now = Date.now()) {
   return prog;
 }
 
+// One pass over progress stored before 0.23.0 (prog.up missing), in place and additive; nothing is removed or recounted.
+//   1 Learn runs made before the Learn mode (LEARN_SINCE; or before this device moved to schema 2, when that was later)
+//     get a legacy mark: the log entry lg: 1, the per-bar Learn summary lg = how many of its runs they are (its newer
+//     runs are counted from the log). piece.js opens Recall only on the runs after them.
+//   2 Facts the path read from the log, which keeps only MAX_RUNS runs, are copied to the range counters: clean Learn
+//     runs (n.cl), Rhythm passes by tempo (r.pt), every Performance run of the whole piece (p.h).
+// barsOf as in migrateProgress. Returns prog.
+export function upgradeProgress(prog, barsOf = () => null) {
+  if (!prog || prog.up >= PROG_UP) return prog;
+  const cut = Math.max(LEARN_SINCE, (prog.mig && prog.mig.t) || 0);
+  const fresh = new Map(); // 'song|bar|hands' -> Learn runs since the cut
+  const bl = new Map();
+  const barsFor = (id) => { if (!bl.has(id)) bl.set(id, barsOf(id) || null); return bl.get(id); };
+  for (const e of prog.log || []) {
+    if (!e || !e.song) continue;
+    const mk = BAR_MODE[e.mode] || 'n';
+    const old = mk === 'n' && (e.t || 0) < cut;
+    if (old) e.lg = 1;
+    if ((e.ab && !(e.errs > 0)) || e.hint) continue;
+    const bars = barsFor(e.song);
+    if (mk === 'n' && !old && bars) {
+      const rb = runBars(e, bars);
+      for (const b of rb ? rb.bars : []) { const k = e.song + '|' + b + '|' + e.hands; fresh.set(k, (fresh.get(k) || 0) + 1); }
+    }
+    const m = prog.songs[e.song] ? modeStat(prog, e.song, e.range, e.hands) : null;
+    if (!m) continue;
+    if (mk === 'n' && !old && !e.ab && !e.errs && m.n) m.n.cl = (m.n.cl || 0) + 1;
+    if (mk === 'r' && !e.ab && m.r && (typeof e.pass === 'boolean' ? e.pass : !e.errs)) addPass(m.r, e.tempo);
+    if (mk === 'p' && wholePiece(e.range, bars)) { const x = (m.p = m.p || { runs: 0, clean: 0, streak: 0, best: 0, bestTempo: 0 }); (x.h = x.h || []).push([e.t || 0, !e.ab && e.pass ? 1 : 0]); }
+  }
+  for (const [id, s] of Object.entries(prog.songs || {})) {
+    for (const [b, bb] of Object.entries((s && s.bars) || {})) {
+      for (const [h, x] of Object.entries(bb || {})) {
+        const n = x && x.n;
+        if (!n || !n.runs) continue;
+        const lg = Math.max(0, n.runs - (fresh.get(id + '|' + b + '|' + h) || 0));
+        if (lg) n.lg = lg;
+      }
+    }
+  }
+  prog.up = PROG_UP;
+  return prog;
+}
+
 // storage = localStorage. barsOf as in migrateProgress. A v1 string is copied once to SONG_BAK, migrated and saved.
+// A stored string this version cannot read (broken text, a newer schema written by a newer app version) is copied to
+// SONG_UNREAD before empty progress is returned: the next save would overwrite it for good.
 export function loadProgress(storage, barsOf, now = Date.now()) {
+  let raw = null;
   try {
-    const raw = storage.getItem(SONG_KEY);
+    raw = storage.getItem(SONG_KEY);
     const o = JSON.parse(raw);
     if (o && (o.v === 1 || o.v === PROG_V) && o.songs && typeof o.songs === 'object' && !Array.isArray(o.songs)) {
       if (!Array.isArray(o.log)) o.log = [];
+      const was = o.v + ':' + (o.up || 0);
       if (o.v === 1) {
         try { if (storage.getItem(SONG_BAK) == null) storage.setItem(SONG_BAK, raw); } catch (_) { /* no room for the copy: the v2 data still holds all of v1 */ }
         migrateProgress(o, barsOf, now);
-        saveProgress(storage, o);
       }
       for (const s of Object.values(o.songs)) if (s && !s.bars) s.bars = {};
+      upgradeProgress(o, barsOf);
+      if (was !== o.v + ':' + (o.up || 0)) saveProgress(storage, o);
       return o;
     }
   } catch (_) { /* fall through */ }
+  if (raw != null && raw !== '') { try { if (storage.getItem(SONG_UNREAD) == null) storage.setItem(SONG_UNREAD, raw); } catch (_) { /* no room: nothing more can be done here */ } }
   return emptyProgress();
 }
 
@@ -337,8 +404,12 @@ export function saveProgress(storage, prog) {
     return true;
   } catch (_) {
     try {
-      thinLog(prog, Math.floor(JSON.stringify(prog).length / 2));
-      storage.setItem(SONG_KEY, JSON.stringify(prog));
+      // thin a copy: the raw keys in memory are dropped only when the smaller copy was really stored
+      const copy = JSON.parse(JSON.stringify(prog));
+      const max = Math.floor(JSON.stringify(copy).length / 2);
+      thinLog(copy, max);
+      storage.setItem(SONG_KEY, JSON.stringify(copy));
+      thinLog(prog, max);
       return true;
     } catch (_) { return false; }
   }
