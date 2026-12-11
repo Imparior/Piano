@@ -41,6 +41,8 @@ let sessDirty = false; // keys were played since data was last saved
 // Never silent: a full storage either drops the oldest answers of the raw log (item stats stay) or saves nothing.
 const saveData = () => { sessDirty = false; try { const r = E.saveData(localStorage, data); if (r === false) toast('Storage is full: progress was not saved'); else if (r === 'cut') toast('Storage is full: the oldest answers of the log were dropped, your stats are kept'); } catch (_) { /* ignore */ } };
 try { if (!data.est) { E.backfillSessions(data, prog.log || []); saveData(); } } catch (_) { /* never block the app */ } // once: time before 0.5.0 from saved answers
+// once: the skill map is placed from the history (Practiced at most; cold checks count from now on)
+try { if (!data.skills || !Object.keys(data.skills).length) { E.seedSkills(data, { prog, songs: allSongs(), now: Date.now(), tzMin: new Date().getTimezoneOffset() }); saveData(); } } catch (_) { /* never block the app */ }
 const setPath = (o, path, v) => { const p = path.split('.'); const last = p.pop(); p.forEach((k) => (o = o[k])); o[last] = v; };
 const getPath = (o, path) => path.split('.').reduce((a, k) => a[k], o);
 
@@ -199,6 +201,9 @@ function updateChips() {
 /* ---------- screens ---------- */
 const BODY = {
   home: () => V.vHome(S, data, cfg, todayInfo()),
+  sesdone: () => V.vSesDone(S, S.sesDone, E.recordRows(S.sesDone.rec, allSongs())),
+  skills: () => V.vSkills(S, mapInfo()),
+  history: () => V.vHistory(S, histInfo()),
   path: () => V.vPath(S, E.pathState({ items: data.items, prog, songs: realSongs(), th: th() })),
   lessons: () => V.vLessons(S, todayInfo()),
   warmups: () => V.vWarmups(S, [...WARMUPS.slice(0, 4), E.circleNext(CIRCLE, prog, th()), ...WARMUPS.slice(4)], E.warmupsUpTo(E.currentLesson(data.lessons || []))),
@@ -240,6 +245,7 @@ function show(name) {
   if (!BODY[name]) name = 'home';
   if (name === 'song' && !S.sp) name = 'songs';
   if (name === 'lesdone' && !S.lesDone) name = 'home';
+  if (name === 'sesdone' && !S.sesDone) name = 'home';
   if ((name === 'read' && (!S.read || S.read.finished)) || (name === 'readdone' && !(S.read && S.read.finished))) name = 'home';
   if ((name === 'feel' && (!S.feel || S.feel.finished)) || (name === 'feeldone' && !S.feelSum)) name = 'practice';
   if ((name === 'train' && (!S.round || S.round.finished)) || (name === 'summary' && !(S.round && S.round.finished))) name = 'home';
@@ -251,7 +257,7 @@ function show(name) {
   if (name !== 'warmups') stopPreview();
   S.screen = name;
   document.title = 'Piano';
-  appEl.innerHTML = V.shell(name, BODY[name](), banner(), S.ses.on && ['train', 'song', 'summary'].includes(name) ? V.sesStrip(S.ses, name === 'song' && S.sp ? S.sp.hands : null) : '');
+  appEl.innerHTML = V.shell(name, BODY[name](), banner(), S.ses.on && SES_SCREENS.includes(name) ? V.sesStrip(S.ses, name === 'song' && S.sp ? S.sp.hands : null) : '');
   paintSesTime();
   const sc2 = appEl.querySelector('.scroll');
   if (sc2 && keep) sc2.scrollTop = keep;
@@ -262,6 +268,7 @@ function show(name) {
   if (name === 'play') { mountKb(); paintPlay(); }
   if (name === 'feel') { if (S.feel.started) feelPaint(); else feelCount(); }
   if (name === 'beat') { mountKb(); beatPaint(); beatLoop(); }
+  if (name === 'skills' && S.mapTrack) { const el = $('tr-' + S.mapTrack); S.mapTrack = ''; if (el) el.scrollIntoView({ block: 'start' }); }
 }
 function go(name) {
   S.sheet = null;
@@ -274,7 +281,23 @@ function paintSheet() {
   const bg = (h) => `<div class="sheetbg" data-act="sheet" data-v="" data-bg><div class="sheet">${h}</div></div>`;
   if (S.sheet === 'songbar' && S.sp && S.barInfo) { $('sheet').innerHTML = bg(SV.barSheet(S.sp.song, S.barInfo)); return; }
   if (S.sheet === 'songcal' && cal) { $('sheet').innerHTML = bg(calSheetHtml()); return; }
-  $('sheet').innerHTML = S.sheet === 'lesnext' && S.ses.on ? `<div class="sheetbg"><div class="sheet">${V.vLesNext(S.ses)}</div></div>` : S.sheet === 'songimp' && S.imp ? `<div class="sheetbg" data-act="sheet" data-v="" data-bg><div class="sheet">${SV.vImportSheet(S)}</div></div>` : V.vSheet(S, data);
+  const ss = sesSheet();
+  $('sheet').innerHTML = ss ? `<div class="sheetbg"${ss.bg ? ' data-act="sheet" data-v="" data-bg' : ''}><div class="sheet">${ss.html}</div></div>` : S.sheet === 'songimp' && S.imp ? `<div class="sheetbg" data-act="sheet" data-v="" data-bg><div class="sheet">${SV.vImportSheet(S)}</div></div>` : V.vSheet(S, data);
+}
+
+// Sheets of Today, the session, the skill map and history.
+function sesSheet() {
+  const k = S.sheet, ses = S.ses;
+  if (ses.on && ['lesnext', 'early', 'stepback', 'prereq'].includes(k)) {
+    const b = ses.blocks[ses.block], nx = ses.blocks[ses.block + 1];
+    if (k === 'lesnext') return { html: V.vSesNext(ses, sesLine(b)) };
+    if (k === 'early') return { html: V.vSesEarly(ses, b.early || sesLine(b), Math.max(1, Math.round((ses.bEnd - (ses.sheetAt || performance.now())) / 60000)), nx) };
+    if (k === 'stepback') return { html: V.vSesStep(stepOptions(b), S.pick || 0) };
+    if (k === 'prereq') { const p = prereqFor(b); return p ? { html: V.vSesPrereq(p) } : null; }
+  }
+  if (k === 'skill' && S.skillSel) { const x = skillInfo(S.skillSel); return x ? { html: V.vSkillSheet(x), bg: true } : null; }
+  if (k === 'oldrec') { const rec = (data.lessons || [])[S.oldSel]; return rec ? { html: V.vOldSheet(rec, (E.LESSONS.find((l) => l.n === rec.n) || {}).title || ''), bg: true } : null; }
+  return null;
 }
 
 function mountKb(range, plain) {
@@ -1116,141 +1139,416 @@ function feelDone(complete) {
   go('feeldone');
 }
 
-/* ---------- today: the lesson, block by block ---------- */
+/* ---------- today: the generated session, block by block (redesign stage 3) ---------- */
+// The session comes from the generator (js/engine/generator.js): cold check, technique blocks, the piece, play
+// through without hints. Each part becomes runs the app already has (task rounds, Read notes, By feel, song runs,
+// js/engine/today.js partRuns); the block clock runs only while a drill screen is open. Inside a block the results
+// are watched (adaptBlock): too easy closes it early, two misses offer a step back, one more the prerequisite.
 let sesTm = 0;
 const tzNow = () => new Date().getTimezoneOffset();
-function lessonPlan() {
-  const hist = data.lessons || [], now = Date.now();
-  return E.planLesson({ n: E.currentLesson(hist), minutes: cfg.lesLen, items: data.items, log: data.log, prog, songs: allSongs(), hist, th: th(), now, blackNames: cfg.blackNames });
+// Drill kinds this build can run. The Songs modes, Harmony and Rhythm / Keyboard drills add theirs when they ship.
+const SES_DRILLS = [...E.DRILLS_NOW, 'recall', 'perf']; // + Songs Recall and Performance (0.17.0); Harmony build / changes not wired yet
+const LIVE = ['train', 'song', 'read', 'feel'];
+const SES_SCREENS = [...LIVE, 'summary', 'readdone', 'feeldone'];
+let skSig = '';
+// Brings data.skills up to date with the logs (repeatable, cheap when nothing changed). Returns the changes.
+function syncSk(force) {
+  const lg = data.log || [], pl = prog.log || [];
+  const sig = lg.length + ':' + ((lg[lg.length - 1] || {}).t || 0) + ':' + pl.length + ':' + ((pl[pl.length - 1] || {}).t || 0) + ':' + E.dayOf(Date.now(), tzNow());
+  if (!force && sig === skSig) return [];
+  skSig = sig;
+  try { return E.syncSkills(data, { prog, songs: allSongs(), now: Date.now(), tzMin: tzNow() }); } catch (err) { addLog('skills: ' + err.message); return []; }
 }
+const genSession = (min, cold) => E.buildSession({ data, prog, songs: allSongs(), minutes: min, now: Date.now(), tzMin: tzNow(), drills: SES_DRILLS, ...(cold ? { cold } : {}) });
+let planCache = null; // the plan on Today stays the same until the data, the length or the day changes
+function todayPlan() {
+  const key = cfg.lesLen + ':' + skSig + ':' + (data.lessons || []).length;
+  if (!planCache || planCache.key !== key) planCache = { key, ses: genSession(cfg.lesLen) };
+  return planCache.ses;
+}
+const skillsIn = (ses) => ses.parts.flatMap((p) => (p.skill ? [p.skill] : (p.items || []).map((x) => x.skill)));
 function todayInfo() {
-  const now = Date.now(), tz = tzNow(), songs = realSongs(), hist = data.lessons || [];
+  syncSk();
+  const now = Date.now(), tz = tzNow(), songs = allSongs(), on = S.ses.on;
+  const ses = on ? { ...S.ses.gen, parts: S.ses.blocks.map((b) => b.p) } : todayPlan();
+  const kind = E.dayKind({ data, prog, now, tzMin: tz, songs });
+  const last = E.lastSession(data.lessons || []);
   return {
-    plan: S.ses.on ? S.ses.plan : lessonPlan(),
-    hist, cur: E.currentLesson(hist), len: cfg.lesLen,
-    spots: E.weakSpots({ items: data.items, log: data.log, prog, songs, hist, now, blackNames: cfg.blackNames, n: E.currentLesson(hist) }).filter((x) => x.score > 0.1).slice(0, 3),
-    path: E.pathState({ items: data.items, prog, songs, th: th() }),
-    streak: E.dayStreak(TIMES(), now, tz),
-    today: hist.filter((x) => E.dayOf(x.t, tz) === E.dayOf(now, tz)).length,
-    lessonList: E.LESSONS.map((l) => ({ ...l, songTitle: (allSongs().find((x) => x.id === l.song.song) || { title: '' }).title })),
-    ses: S.ses,
-    weak: E.weakest(data.items, 10).length,
-    songsIn: songs.filter((s) => prog.songs[s.id]).length,
+    ses: S.ses, plan: ses, kind, len: cfg.lesLen,
+    rows: on ? S.ses.blocks : E.planRows(ses, { songs, data }),
+    title: E.planTitle(ses, kind.kind, songs),
+    piece: E.pieceCard(ses, { songs, prog }),
+    last, lastWhen: last ? E.whenText(last.t, now, tz) : '',
+    tracks: E.nextPerTrack(data, { songs, now, tzMin: tz, inSession: skillsIn(ses) }),
+    songsIn: realSongs().filter((s) => prog.songs[s.id]).length,
   };
 }
+function mapInfo() {
+  syncSk();
+  const now = Date.now(), tz = tzNow(), songs = allSongs();
+  const ses = S.ses.on ? { parts: S.ses.blocks.map((b) => b.p) } : todayPlan();
+  return { all: !!S.mapAll, tracks: E.skillMap(data, { songs, now, tzMin: tz, inSession: skillsIn(ses), all: !!S.mapAll }) };
+}
+function skillInfo(id) {
+  const s = E.skillOf(id);
+  if (!s) return null;
+  const now = Date.now(), tz = tzNow();
+  return { s, track: E.trackTitle(s.track), stepTitle: E.MAP_STEPS[s.step - 1], ladder: E.skillLadder(data, s, { now, tzMin: tz }), series: E.seriesText(s), opens: E.opensOf(s).map((x) => x.title), can: !!E.drillFor(s, SES_DRILLS) };
+}
+function histInfo() { return { days: E.historyDays(data.lessons || [], { now: Date.now(), tzMin: tzNow() }) }; }
+
+// Starts one run of a block (or, without a session, a drill on its own).
+function runStart(r) {
+  r.seen = 0; r.collected = false;
+  if (r.type === 'round') { startRound('again', [...r.keys], { teach: !!r.teach }); if (S.round) S.round.sesRun = r; }
+  else if (r.type === 'read') { readStart([...r.keys]); if (S.read) S.read.sesRun = r; }
+  else if (r.type === 'feel') { feelStart(r.step); if (S.feel) S.feel.sesRun = r; }
+  else { openSong(r.song, null, r.hands, { from: r.from, to: r.to, mode: r.mode, hide: !!r.hide, metro: !!r.metro }); if (S.sp) { S.sp.sesRun = r; r.r0 = S.sp.runs || 0; r.c0 = S.sp.cleans || 0; } }
+}
+function setBlocks(parts, from) {
+  const songs = allSongs(), rows = E.planRows({ parts }, { songs, data });
+  const made = parts.slice(from).map((p, i) => ({ ...rows[from + i], p, runs: E.partRuns(p, { data, songs }), ri: -1, run: null, ms: 0, n: 0, ok: 0, res: [], adj: '', bonus: 0, closed: '', steps: [] }));
+  S.ses.blocks.splice(from, S.ses.blocks.length - from, ...made);
+}
 function sesStart() {
-  const plan = lessonPlan();
-  S.ses = { on: true, plan, n: plan.lesson.n, blocks: plan.blocks, block: 0, res: [], t0: Date.now(), bEnd: 0, over: false, wait: false };
+  syncSk(true);
+  const gen = genSession(cfg.lesLen);
+  planCache = null;
+  S.ses = { on: true, gen, blocks: [], block: 0, t0: Date.now(), bEnd: 0, last: performance.now(), over: false, wait: false, why: '', changes: [], replanned: false };
+  setBlocks(gen.parts, 0);
   clearInterval(sesTm);
-  let last = performance.now();
-  sesTm = setInterval(() => {
-    const now = performance.now(), ses = S.ses;
-    if (!['train', 'song'].includes(S.screen) || ses.wait) ses.bEnd += now - last; // the block clock stops outside the exercise
-    last = now;
-    paintSesTime();
-    if (ses.wait || now < ses.bEnd || !['train', 'song'].includes(S.screen)) return;
-    ses.over = true;
-    // soft end: a song run or a task that is under way may finish (up to 30 s), then the next block is offered
-    const busy = S.screen === 'song' ? S.sp && S.sp.live : S.round && S.round.task && !S.round.done && !S.round.show && S.round.m.trace.length > 0;
-    if (!busy || now > ses.bEnd + 30000) sesBlockDone();
-  }, 500);
+  sesTm = setInterval(sesTick, 500);
   sesGo(0);
+}
+function sesTick() {
+  const ses = S.ses;
+  if (!ses.on) { clearInterval(sesTm); return; }
+  const now = performance.now(), b = ses.blocks[ses.block];
+  const live = LIVE.includes(S.screen) && !ses.wait && !S.sheet && !(S.feel && S.feel.paused && S.screen === 'feel');
+  if (live) b.ms += now - ses.last; else ses.bEnd += now - ses.last; // the block clock stops outside the exercise
+  ses.last = now;
+  paintSesTime();
+  if (ses.wait || S.sheet) return;
+  if ((S.screen === 'feeldone' && b.run && S.feel && S.feel.sesRun === b.run) || (S.screen === 'readdone' && b.run && S.read && S.read.sesRun === b.run)) { sesRunDone(); return; }
+  if (!live) return;
+  if (sesWatch()) return;
+  if (now < ses.bEnd) return;
+  ses.over = true;
+  // soft end: a song run, a task or a By feel round under way may finish (up to 30 s), then the next block is offered
+  const busy = S.screen === 'song' ? S.sp && S.sp.live : S.screen === 'train' ? S.round && S.round.task && !S.round.done && !S.round.show && S.round.m.trace.length > 0 : S.screen === 'feel' ? S.feel && S.feel.started && !S.feel.finished : false;
+  if (!busy || now > ses.bEnd + 30000) sesBlockDone(false, 'time');
+}
+// New results of the running block: kept for the record and judged (adaptBlock). True when a sheet or a new run took over.
+function sesWatch() {
+  const ses = S.ses, b = ses.blocks[ses.block], r = b && b.run;
+  if (!r) return false;
+  let fresh = [];
+  if (r.type === 'round' && S.round && S.round.sesRun === r) { fresh = S.round.results.slice(r.seen).map((x) => ({ ok: !!x.first, fast: x.ms < 3000, dep: x.dep || (x.again ? ['again'] : []), id: E.baseKey(x.key) })); r.seen = S.round.results.length; }
+  else if (r.type === 'read' && S.read && S.read.sesRun === r) { fresh = S.read.results.slice(r.seen).map((x) => ({ ok: !!x.first, fast: x.ms < 4000, dep: x.dep || (x.again ? ['again'] : []), id: x.key })); r.seen = S.read.results.length; }
+  else if (r.type === 'song' && S.sp && S.sp.sesRun === r) {
+    const runs = (S.sp.runs || 0) - r.r0;
+    for (let k = r.seen; k < runs; k++) fresh.push({ ok: (S.sp.cleans || 0) - r.c0 > (r.okSeen || 0), id: r.song + ':' + S.sp.from + '-' + S.sp.to });
+    if (fresh.length) { r.okSeen = (S.sp.cleans || 0) - r.c0; r.seen = runs; }
+    if (r.max && !r.ending && runs >= r.max && !S.sp.live) { if (!r.doneAt) r.doneAt = performance.now() + 1500; else if (performance.now() > r.doneAt) { r.ending = true; sesRunDone(); return true; } }
+  }
+  if (!fresh.length) return false;
+  b.res.push(...fresh);
+  if (r.teach || b.p.part === 'cold' || b.p.part === 'free' || r.max) return false; // checks and teaching repeats are not judged
+  if (r.type === 'song' && b.p.part === 'piece' && pieceMove(b, r)) return true;
+  const kind = r.type === 'song' ? 'runs' : 'tasks';
+  const a = E.adaptBlock(b.res, { kind, can: kind === 'runs' ? backWays(r) : ['hint'] });
+  if (a.act === 'close' && !b.closeAsked && (kind === 'tasks' || b.res.length === 1)) { b.closeAsked = true; b.early = b.title + ': ' + sesLine(b); return sheetOn('early'); }
+  if (a.act === 'back') { b.how = a.how; S.pick = 0; return sheetOn('stepback'); }
+  if (a.act === 'prereq' && prereqFor(b)) return sheetOn('prereq');
+  return false;
+}
+function sheetOn(name) {
+  const ses = S.ses;
+  if (S.round) clearTimeout(S.round.tm);
+  if (S.read) clearTimeout(S.read.tm);
+  if (S.screen === 'feel' && S.feel && !S.feel.finished) feelPause();
+  ses.sheetAt = performance.now();
+  S.sheet = name;
+  paintSheet();
+  return true;
+}
+// The piece follows the piece engine: two clean runs in a row of the step, and the next step opens in the same block.
+function pieceMove(b, r) {
+  const last = b.res.slice(-2);
+  if (last.length < 2 || !last.every((x) => x.ok) || b.res.length - (b.moved || 0) < 2) return false;
+  const song = allSongs().find((s) => s.id === r.song);
+  if (!song) return false;
+  const st = E.pieceStep(song, prog, { now: Date.now(), tzMin: tzNow(), drills: SES_DRILLS, recent: b.steps });
+  const mode = E.SONG_MODE[st.mode] || 'notes';
+  if (st.from === r.from && st.to === r.to && st.hands === r.hands && mode === r.mode) return false;
+  b.steps.push({ from: r.from, to: r.to, hands: r.hands, mode: r.mode });
+  b.moved = b.res.length;
+  const nr = { type: 'song', song: r.song, from: st.from, to: st.to, hands: st.hands, mode, hide: !!st.hide, metro: st.mode === 'r' };
+  collectRun(b);
+  b.runs.splice(b.ri + 1, 0, nr);
+  b.adj = E.barsText(st.from, st.to) + ' · ' + (st.why || 'next step');
+  toast('2 clean in a row · next: ' + E.barsText(st.from, st.to));
+  setTimeout(() => { if (S.ses.on && S.ses.blocks[S.ses.block] === b && !S.ses.wait) { b.ri++; b.run = nr; runStart(nr); } }, 1400);
+  return true;
+}
+// Ways a song block can be made easier now, the generator's suggestion first.
+function backWays(r) {
+  const w = [];
+  if (r.mode === 'rhythm' || r.mode === 'perf') w.push('slower');
+  if (r.hands === 'B') w.push('one hand');
+  if (r.to - r.from >= 2) w.push('shorter');
+  if (r.hide || r.mode === 'recall' || r.mode === 'perf') w.push('hint');
+  return w.length ? w : ['shorter'];
+}
+// Step-back options for the sheet: [{ id, title, text }].
+function stepOptions(b) {
+  const r = b.run;
+  if (r.type !== 'song') {
+    const own = [...new Set(r.keys)].slice(0, 2);
+    return [{ id: 'teach', title: 'Learn it again with help', text: 'The same items with hints allowed, then the mixed series again' }, { id: 'fewer', title: 'Fewer at once', text: own.map((k) => E.itemLabel(k, cfg.blackNames)).join(', ') + ' only, then the others come back' }];
+  }
+  const pct = tempoPct(allSongs().find((s) => s.id === r.song));
+  const half = Math.max(r.from + 1, Math.floor((r.from + r.to) / 2));
+  const all = {
+    slower: { id: 'slower', title: 'Slower: ' + pct + ' → ' + Math.max(30, pct - 10) + ' %', text: 'Same bars, more time between clicks' },
+    'one hand': { id: 'one hand', title: 'Right hand only', text: E.barsText(r.from, r.to) + ', melody only, then hands together' },
+    shorter: { id: 'shorter', title: E.barsText(r.from, half).replace(/^b/, 'B') + ' only', text: 'Shorter, then the rest comes back' },
+    hint: { id: 'hint', title: 'With the timeline and hints', text: 'Learn mode where the misses are, then from memory again' },
+  };
+  const ways = backWays(r);
+  const first = ways.includes(b.how) ? b.how : ways[0];
+  return [first, ...ways.filter((x) => x !== first)].map((x) => all[x]);
+}
+function stepBack(id) {
+  const ses = S.ses, b = ses.blocks[ses.block], r = b.run;
+  S.sheet = null; paintSheet();
+  let nr = null;
+  if (r.type !== 'song') {
+    const own = [...new Set(r.keys)];
+    nr = id === 'teach' ? { type: r.type, keys: E.spread([...own.slice(0, 3), ...own.slice(0, 3)]), teach: true } : { type: r.type, keys: E.spread([...own.slice(0, 2), ...own.slice(0, 2), ...own.slice(0, 2)]) };
+    b.adj = id === 'teach' ? 'With help again' : 'Fewer at once';
+    b.runs.splice(b.ri + 1, 0, nr, ...E.partRuns(b.p, { data, songs: allSongs() }));
+  } else {
+    nr = { ...r };
+    if (id === 'slower') { const s = allSongs().find((x) => x.id === r.song); cfg.song.tempo[r.song] = Math.max(30, tempoPct(s) - 10); saveCfg(); b.adj = 'Slower: ' + cfg.song.tempo[r.song] + ' %'; }
+    if (id === 'one hand') { nr.hands = 'R'; b.adj = 'Right hand only'; }
+    if (id === 'shorter') { nr.to = Math.max(r.from + 1, Math.floor((r.from + r.to) / 2)); b.adj = E.barsText(nr.from, nr.to) + ' only'; }
+    if (id === 'hint') { nr.hide = false; if (nr.mode === 'recall' || nr.mode === 'perf') nr.mode = 'notes'; b.adj = 'With the timeline'; }
+    b.runs.splice(b.ri + 1, 0, nr);
+  }
+  collectRun(b);
+  b.ri++; b.run = nr;
+  runStart(nr);
+}
+// The prerequisite a block goes to after the step back did not help: the skill it needs (technique), or the same bars
+// in Learn with the timeline (the piece).
+function prereqFor(b) {
+  const r = b.run;
+  if (b.p.part === 'tech') {
+    const s = E.skillOf(b.p.skill), pre = s && E.prereqOf(data, s);
+    const runs = pre ? E.drillRuns(pre, E.drillFor(pre, SES_DRILLS), { data, songs: allSongs() }) : [];
+    return runs.length ? { title: pre.title, text: 'Two minutes on it, then this block goes on, or the next session starts with it', runs: runs.map((x) => (x.type === 'song' ? { ...x, max: 2 } : x)) } : null;
+  }
+  if (b.p.part === 'piece' && r.type === 'song' && (r.mode !== 'notes' || r.hide || r.hands === 'B')) {
+    const nr = r.mode !== 'notes' || r.hide ? { ...r, mode: 'notes', hide: false, metro: false, max: 2 } : { ...r, hands: 'R', max: 2 };
+    return { title: E.barsText(r.from, r.to) + (nr.hands === 'R' && r.hands === 'B' ? ', right hand' : ' with the timeline'), text: 'Learn mode, two runs, then this block goes on', runs: [nr] };
+  }
+  return null;
+}
+function prereqGo() {
+  const ses = S.ses, b = ses.blocks[ses.block], p = prereqFor(b);
+  S.sheet = null; paintSheet();
+  if (!p) return;
+  b.adj = 'Prerequisite: ' + p.title;
+  collectRun(b);
+  b.runs.splice(b.ri + 1, 0, ...p.runs, { ...b.run });
+  ses.bEnd = Math.max(ses.bEnd, performance.now() + 120000);
+  b.ri++; b.run = b.runs[b.ri];
+  toast('2 min on ' + p.title + ', then back');
+  runStart(b.run);
+}
+// What the running run produced so far, added to the block once.
+function collectRun(b) {
+  const r = b.run;
+  if (!r || r.collected) return;
+  r.collected = true;
+  const own = (rs) => rs.filter((x) => !x.again && !(x.dep && x.dep.length));
+  if (r.type === 'round' && S.round && S.round.sesRun === r) { const o = own(S.round.results); b.n += o.length; b.ok += o.filter((x) => x.first).length; }
+  else if (r.type === 'read' && S.read && S.read.sesRun === r) { const o = own(S.read.results); b.n += o.length; b.ok += o.filter((x) => x.first).length; }
+  else if (r.type === 'feel' && S.feel && S.feel.sesRun === r) { b.n += S.feel.res.length; b.ok += S.feel.res.filter((x) => x.ok).length; }
+  else if (r.type === 'song' && S.sp && S.sp.sesRun === r) { b.n += (S.sp.runs || 0) - r.r0; b.ok += (S.sp.cleans || 0) - r.c0; }
+}
+function stopActivity() {
+  if (S.round) clearTimeout(S.round.tm);
+  if (S.read) clearTimeout(S.read.tm);
+  if (S.screen === 'feel' && S.feel && !S.feel.finished) feelPause();
+  if (S.screen === 'song' && S.sp) { abandon(); clearTimeout(S.sp.tm); stopListen(); metro(false); S.sp.rs = 'idle'; S.sp.T = null; if (S.sp.pm) { S.sp.pm = false; pm.stop(); } }
 }
 function sesGo(i) {
   const ses = S.ses;
   S.sheet = null;
   if (i >= ses.blocks.length) { sesEnd(true); return; }
-  ses.block = i; ses.over = false; ses.wait = false;
-  ses.bEnd = performance.now() + ses.blocks[i].min * 60000;
-  const b = ses.blocks[i], r = b.run;
-  if (r.type === 'round') {
-    const keys = [...r.keys];
-    if (r.fill && keys.length < r.fill) { // not enough is due yet: fill up with mixed tasks, the trainers in turn
-      const pool = E.reviewPool(ses.n); // only what the lessons so far have taught: the notes C to G, then chords
-      for (let k = 0; keys.length < r.fill && k < 60; k++) { const key = E.pickItem(pool, data.items, { avoid: keys[keys.length - 1] }); if (key && (!keys.includes(key) || pool.length < r.fill)) keys.push(key); }
-    }
-    if (!keys.length) { sesGo(i + 1); return; }
-    startRound('again', keys, { teach: b.id === 'new' });
-  } else {
-    if (r.mode === 'notes' && !cfg.song.tempo[r.song]) cfg.song.tempo[r.song] = 60;
-    openSong(r.song, null, r.hands, { from: r.from, to: r.to, mode: r.mode, hide: !!r.hide && playedClean(r.song, r.from, r.to, r.hands), metro: !!r.metro });
+  if (i > 0 && !ses.replanned && ses.blocks[0].p.part === 'cold') { // the check decides the rest: failed checks land in this session
+    ses.replanned = true;
+    ses.changes.push(...syncSk(true));
+    try { const g = genSession(ses.gen.min, ses.blocks[0].p); ses.gen = g; setBlocks(g.parts, 1); } catch (err) { addLog('plan: ' + err.message); }
+    if (i >= ses.blocks.length) { sesEnd(true); return; }
   }
+  ses.block = i; ses.over = false; ses.wait = false; ses.last = performance.now();
+  const b = ses.blocks[i];
+  if (!b.runs.length) { sesGo(i + 1); return; }
+  ses.bEnd = performance.now() + b.min * 60000 + (b.bonus || 0);
+  b.ri = 0; b.run = b.runs[0];
+  runStart(b.run);
   paintSesTime();
 }
-// What the current block produced: tasks { n, ok, rate, together } or song runs { runs, clean, rate, even, tempo }.
-function blockRes() {
-  const b = S.ses.blocks[S.ses.block];
-  if (b.run.type === 'round') {
-    const R = S.round, own = R ? R.results.filter((x) => !x.again && !x.skipped) : [];
-    const ok = own.filter((x) => x.first).length;
-    const res = { n: own.length, ok, rate: own.length ? ok / own.length : 0 };
-    if (b.run.chords) { // Weak spot chord drill: the result counts the weak chords, the rival is only there to be told apart
-      const mine = own.filter((x) => b.run.chords.weak.includes(x.key)), by = {};
-      for (const x of mine) { const v = by[x.key] || (by[x.key] = { n: 0, ok: 0 }); v.n++; if (x.first) v.ok++; }
-      res.n = mine.length; res.ok = mine.filter((x) => x.first).length; res.rate = mine.length ? res.ok / mine.length : 0; res.by = by;
-    }
-    return res;
+// A run of the block ended by itself (a round, a By feel round, the song runs it was given): the next run, another
+// series while the block has time, or the sheet between blocks.
+function sesRunDone() {
+  const ses = S.ses, b = ses.blocks[ses.block];
+  if (!ses.on || ses.wait) return;
+  if (sesWatch()) return; // a sheet asks first; closing it moves on
+  collectRun(b);
+  if (b.ri + 1 < b.runs.length) { b.ri++; b.run = b.runs[b.ri]; runStart(b.run); return; }
+  if (b.p.part === 'tech' && ses.bEnd - performance.now() > 45000) { // time left: another series of the same skill
+    const more = E.partRuns(b.p, { data, songs: allSongs() });
+    if (more.length) { b.runs.push(...more); b.ri++; b.run = b.runs[b.ri]; runStart(b.run); return; }
   }
-  const P = S.sp;
-  return P ? { runs: P.runs, clean: P.cleans || 0, rate: P.runs ? (P.cleans || 0) / P.runs : 0, even: !!P.evens, tempo: Math.round((P.song.bpm * tempoPct(P.song)) / 100) } : null;
+  sesBlockDone(false, 'tasks');
 }
-// The block is over (time is up, its tasks ran out, or Next was pressed): keep its result and offer the next block.
-function sesBlockDone(manual = false) {
+const runOver = () => {
+  const r = S.ses.blocks[S.ses.block].run;
+  return !!r && ((r.type === 'round' && S.round && S.round.sesRun === r && S.round.finished) || (r.type === 'read' && S.read && S.read.sesRun === r && S.read.finished)
+    || (r.type === 'feel' && S.feel && S.feel.sesRun === r && S.feel.finished) || (r.type === 'song' && !!r.max && S.sp && S.sp.sesRun === r && (S.sp.runs || 0) - r.r0 >= r.max));
+};
+// The block is over (time is up, its runs ran out, or Next was pressed): keep its result and offer the next block.
+function sesBlockDone(manual = false, why = '') {
   const ses = S.ses;
   if (!ses.on || ses.wait) return;
-  ses.why = ses.over ? 'time' : S.screen === 'train' && S.round && S.round.finished ? 'tasks' : 'next'; // what the sheet says
+  if (!manual && !why && !ses.over && runOver()) { sesRunDone(); return; } // a round ended inside a block that goes on
+  const b = ses.blocks[ses.block];
+  ses.why = why || (ses.over ? 'time' : manual ? 'next' : 'tasks');
   ses.wait = true;
-  ses.res[ses.block] = blockRes();
-  if (S.round) clearTimeout(S.round.tm);
-  if (S.screen === 'song') { abandon(); clearTimeout(S.sp.tm); stopListen(); metro(false); if (S.sp) { S.sp.rs = 'idle'; S.sp.T = null; if (S.sp.pm) { S.sp.pm = false; pm.stop(); } } }
+  collectRun(b);
+  b.closed = b.closed || (ses.why === 'early' ? 'early' : '');
+  stopActivity();
+  ses.changes.push(...syncSk(true));
+  saveData();
   if (ses.block >= ses.blocks.length - 1 && manual) { sesEnd(true); return; } // Finish pressed
   S.sheet = 'lesnext';
   paintSheet();
 }
-// "+2 min" / "+5 min" / "+5 tasks" on the sheet at the end of a block: the same block goes on where it stopped.
+// "+2 min" / "+5 min" / "Stay 2 more min": the same block goes on where it stopped.
 function sesExtend(arg) {
   const ses = S.ses;
-  if (!ses.on || !ses.wait) return;
+  if (!ses.on) return;
   const b = ses.blocks[ses.block], now = performance.now();
-  S.sheet = null; ses.wait = false; ses.over = false;
-  ses.bEnd = arg === 'tasks' ? Math.max(ses.bEnd, now + 60000) : now + +arg * 60000;
-  if (S.screen === 'train' && S.round) {
-    const R = S.round, add = arg === 'tasks' ? 5 : +arg * 2;
-    if (R.finished || counted(R) + R.queue.length >= R.total || arg === 'tasks') { // more tasks of the same kind
-      const pool = b.run.fill ? E.reviewPool(ses.n) : [...new Set(R.list)], more = [];
-      for (let i = 0; i < add; i++) more.push((b.run.fill && E.pickItem(pool, data.items, { avoid: more[more.length - 1] || R.avoid })) || pool[i % pool.length]);
-      R.list.push(...more); R.total += add; R.finished = false;
-    }
-    paintSheet();
-    if (R.done || R.show || !R.task) nextTask(); else paintTrain();
-  } else if (S.screen === 'song' && S.sp) { paintSheet(); mountSong(); } // the song goes on from the start of the same bars; Rhythm waits for Start
-  else paintSheet();
-  paintSesTime();
+  S.sheet = null; ses.over = false;
+  ses.bEnd = Math.max(ses.bEnd, now) + +arg * 60000;
+  paintSheet(); paintSesTime();
+  if (!ses.wait) { if (S.screen === 'feel' && S.feel && S.feel.paused) feelResume(); else if (S.screen === 'train' && S.round && (S.round.done || S.round.show)) nextTask(); return; } // the early-close sheet: keep going
+  ses.wait = false;
+  const r = b.run;
+  const finished = !r || runOver() || (r.type === 'song' && r.max);
+  if (finished) { const more = b.p.part === 'tech' || b.p.part === 'cold' ? E.partRuns(b.p, { data, songs: allSongs() }).map((x) => ({ ...x, max: undefined })) : [{ ...r, max: undefined }]; b.runs.push(...more); b.ri++; b.run = b.runs[b.ri]; runStart(b.run); return; }
+  r.collected = false; // the run goes on: its results are read again at the end
+  if (r.type === 'song' && S.sp) { r.r0 = S.sp.runs || 0; r.c0 = S.sp.cleans || 0; r.seen = 0; r.okSeen = 0; show('song'); }
+  else show(S.screen);
 }
-// Store the lesson (number, blocks, results, passed or not) and show its summary.
+// Early close: the minutes left go to the next block.
+function sesEarlyNext() {
+  const ses = S.ses, b = ses.blocks[ses.block], nx = ses.blocks[ses.block + 1];
+  if (nx) nx.bonus = (nx.bonus || 0) + Math.max(0, ses.bEnd - performance.now());
+  b.closed = 'early';
+  collectRun(b);
+  stopActivity();
+  ses.changes.push(...syncSk(true));
+  saveData();
+  S.sheet = null; paintSheet();
+  if (nx) sesGo(ses.block + 1); else sesEnd(true);
+}
+// A sheet from inside the block was closed without a change: the drill goes on (or its finished run moves on).
+function sesResume() {
+  S.sheet = null; paintSheet();
+  if (!S.ses.on || S.ses.wait) return;
+  if (runOver()) { sesRunDone(); return; }
+  if (S.screen === 'feel' && S.feel && S.feel.paused) feelResume();
+  else if (S.screen === 'train' && S.round && (S.round.done || S.round.show)) nextTask();
+  else if (S.screen === 'read' && S.read && (S.read.done || S.read.show)) readNext();
+}
+// Store the session (history course 2, blocks, results, the three lines) and show its summary.
 function sesEnd(done) {
   const ses = S.ses;
   if (!ses.on) return;
-  if (!done && !ses.wait && ['train', 'song'].includes(S.screen)) ses.res[ses.block] = blockRes();
+  const b = ses.blocks[ses.block];
+  if (b) collectRun(b);
+  stopActivity();
   ses.on = false;
   clearInterval(sesTm);
   S.sheet = null;
-  const blocks = ses.blocks.map((b, i) => ({ id: b.id, title: b.title, key: b.key || null, text: b.text, ...(b.was ? { was: b.was } : {}), res: ses.res[i] || null }));
-  if (!blocks.some((b) => b.res && (b.res.n || b.res.runs))) { go('home'); return; } // ended before anything was played
+  const results = ses.blocks.map((x, i) => (i > ses.block ? {} : { ms: Math.round(x.ms), n: x.n, ok: x.ok, ...(x.closed ? { closed: x.closed } : {}) }));
+  if (!results.some((r) => r.n || r.ms > 20000)) { saveData(); go('home'); return; } // ended before anything was played
+  const changes = [...ses.changes, ...syncSk(true)];
+  const gen = { ...ses.gen, parts: ses.blocks.map((x) => x.p) };
   const hist = data.lessons || (data.lessons = []);
-  const rec = { t: Date.now(), n: ses.n, course: E.COURSE, min: ses.plan.minutes, passed: E.lessonPassed(ses.plan, ses.res, done), done: !!done, ms: Date.now() - ses.t0, blocks };
-  S.lesDone = { rec, sum: E.lessonSummary(rec, hist) };
+  const rec = E.sessionRecord(gen, results, Date.now());
+  rec.done = !!done;
+  rec.reached = ses.block + 1;
   hist.push(rec);
+  let next = null;
+  try { next = genSession(cfg.lesLen); } catch (_) { /* summary without "next time" */ }
+  rec.sum = E.sessionSummary(gen, results, { changes, next, songs: allSongs() });
+  rec.moved = E.movedLines(changes).map(({ id, text }) => ({ id, text }));
+  rec.titles = ses.blocks.map((x) => x.title);
   cfg.sesDone = rec.t;
   saveCfg();
   saveData();
-  go('lesdone');
+  planCache = null;
+  S.sesDone = { rec, fresh: true };
+  go('sesdone');
 }
 function paintSesTime() {
   const el = $('sesT');
   if (!el || !S.ses.on) return;
   const left = Math.max(0, S.ses.bEnd - performance.now());
-  el.textContent = left ? Math.floor(left / 60000) + ':' + String(Math.floor(left / 1000) % 60).padStart(2, '0') : 'Time is up';
+  el.textContent = Math.floor(left / 60000) + ':' + String(Math.floor(left / 1000) % 60).padStart(2, '0');
+  el.classList.toggle('low', left < 30000);
+}
+// One line about a block for the sheets: "5 of 6 first try", "2 of 3 runs clean".
+function sesLine(b) {
+  const r = b.run, live = { n: b.n, ok: b.ok };
+  if (r && !r.collected) {
+    const own = (rs) => rs.filter((x) => !x.again && !(x.dep && x.dep.length));
+    if (r.type === 'round' && S.round && S.round.sesRun === r) { const o = own(S.round.results); live.n += o.length; live.ok += o.filter((x) => x.first).length; }
+    if (r.type === 'read' && S.read && S.read.sesRun === r) { const o = own(S.read.results); live.n += o.length; live.ok += o.filter((x) => x.first).length; }
+    if (r.type === 'feel' && S.feel && S.feel.sesRun === r) { live.n += S.feel.res.length; live.ok += S.feel.res.filter((x) => x.ok).length; }
+    if (r.type === 'song' && S.sp && S.sp.sesRun === r) { live.n += (S.sp.runs || 0) - r.r0; live.ok += (S.sp.cleans || 0) - r.c0; }
+  }
+  const song = r && r.type === 'song' && b.p.part !== 'cold';
+  if (!live.n) return song ? 'No runs yet' : 'No answers yet';
+  return live.ok + ' of ' + live.n + (song ? (live.n === 1 ? ' run clean' : ' runs clean') : r && r.type === 'feel' ? ' found on the beat' : ' first try');
+}
+// Resume from Today: back to the drill screen of the running block, or the sheet between blocks.
+function sesResumeGo() {
+  const ses = S.ses;
+  if (ses.wait) { show('home'); S.sheet = 'lesnext'; paintSheet(); return; }
+  const r = ses.blocks[ses.block].run, mine = (o) => o && o.sesRun === r && !o.finished;
+  const scr = !r ? '' : r.type === 'round' && mine(S.round) ? 'train' : r.type === 'read' && mine(S.read) ? 'read' : r.type === 'feel' && mine(S.feel) ? 'feel' : r.type === 'song' && S.sp && S.sp.sesRun === r ? 'song' : '';
+  if (scr) go(scr); else if (r && runOver()) sesRunDone(); else if (r) runStart(r); else sesGo(ses.block);
+}
+// Outside a session: the piece's next step, or a skill's drill from the map.
+function pieceGo() {
+  const c = E.pieceCard(todayPlan(), { songs: allSongs(), prog });
+  if (!c) { go('songs'); return; }
+  const p = c.part;
+  openSong(p.song, null, p.hands, { from: p.from, to: p.to, mode: E.SONG_MODE[p.mode] || 'notes', hide: !!p.hide, metro: p.mode === 'r' });
+}
+function skillGo(id) {
+  const s = E.skillOf(id), d = s && E.drillFor(s, SES_DRILLS);
+  const runs = d ? E.drillRuns(s, d, { data, songs: allSongs() }) : [];
+  S.sheet = null; paintSheet();
+  if (!runs.length) { toast('Nothing in the app trains this yet'); return; }
+  runStart(runs[0]);
 }
 
 /* warm-up library: Listen plays a pattern at 80 % of its tempo */
@@ -1740,6 +2038,7 @@ function rhythmEnd(t) {
     const worst = [...bad.entries()].sort((a, b) => b[1] - a[1]).slice(0, 2).map(([b, k]) => (b + 1) + ' (' + k + ')');
     P.res = SV.perfResult({ ...ps, first: P.first, line, tempoLine: (ps.tempo || 'not clear') + ', ' + tempoWords(P, sc), where: worst.length ? 'Most notes off in bar ' + worst.join(', bar ') + '.' : '' });
     P.fb = ''; P.fbc = pass ? 'ok' : 'warn';
+    if (pass && !P.off) P.cleans = (P.cleans || 0) + 1; // a passed Performance run is a clean run of a session block
     return;
   }
   if (!scored(s)) { // warm-ups and drills keep the 0.11 wording
@@ -2178,13 +2477,26 @@ document.addEventListener('click', async (e) => {
     case 'read-again': readStart([...new Set(S.read.results.filter((r) => !r.first).map((r) => r.key))]); break;
     case 'start-again': startRound('again', [...new Set(S.round.results.filter((r) => !r.first).map((r) => r.key))]); break;
     case 'ses-start': sesStart(); break;
-    case 'ses-resume': if (S.ses.wait) { S.sheet = 'lesnext'; paintSheet(); } else { const R = S.ses.blocks[S.ses.block].run; go(R.type === 'round' && S.round && !S.round.finished ? 'train' : R.type === 'song' && S.sp ? 'song' : 'home'); } break;
+    case 'ses-resume': sesResumeGo(); break;
     case 'ses-next': sesBlockDone(true); break;
     case 'ses-extend': sesExtend(t.dataset.v); break;
     case 'ses-finish': sesEnd(true); break;
     case 'ses-cont': sesGo(S.ses.block + 1); break;
-    case 'ses-plus': S.ses.bEnd = Math.max(S.ses.bEnd, performance.now()) + 60000; S.ses.over = false; paintSesTime(); break;
     case 'ses-end': sesEnd(false); break;
+    case 'ses-early': sesEarlyNext(); break;
+    case 'ses-keep': sesResume(); break;
+    case 'ses-pick': S.pick = +v; document.querySelectorAll('#opts .opt').forEach((o, i) => o.setAttribute('aria-checked', String(i === S.pick))); break;
+    case 'ses-step': stepBack(v); break;
+    case 'ses-prereq': prereqGo(); break;
+    case 'ses-skip': { const sb = S.ses.blocks[S.ses.block]; collectRun(sb); stopActivity(); S.sheet = null; paintSheet(); sesGo(S.ses.block + 1); break; }
+    case 'ses-again': cfg.lesLen = 10; saveCfg(); planCache = null; go('home'); break;
+    case 'piece-go': pieceGo(); break;
+    case 'map': S.mapTrack = v || ''; go('skills'); break;
+    case 'map-all': S.mapAll = !S.mapAll; show('skills'); break;
+    case 'skill': S.skillSel = v; S.sheet = 'skill'; paintSheet(); break;
+    case 'skill-go': skillGo(v); break;
+    case 'hist-ses': { const rec = (data.lessons || [])[+v]; if (rec) { S.sesDone = { rec, fresh: false }; go('sesdone'); } break; }
+    case 'hist-old': S.oldSel = +v; S.sheet = 'oldrec'; paintSheet(); break;
     case 'preview': preview(t.dataset.id); break;
     case 'hint': hintTask(); break;
     case 'listen': listenTask(); break;
@@ -2287,6 +2599,7 @@ function merge() {
   const r = E.mergeData(data, inc);
   S.undo = data;
   data = r.data;
+  try { E.seedSkills(data, { prog, songs: allSongs(), now: Date.now(), tzMin: new Date().getTimezoneOffset() }); skSig = ''; } catch (_) { /* the map catches up at the next sync */ }
   saveData();
   S.mergeInfo = r.added + r.updated + ' items added or updated, ' + r.kept + ' kept as newer on this device.';
   S.sheet = 'done';
@@ -2392,7 +2705,7 @@ window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); inst
 window.addEventListener('appinstalled', () => { installEv = null; toast('Installed'); if (S.screen === 'settings') show('settings'); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && swReg) swReg.update().catch(() => {}); });
 
-window.__piano = { harmony: { hRound, hStep, beatStart, beatEnd, hAct }, feelStart, feelNext, state: () => S, note, held, prog: () => prog, data: () => data, cfg: () => cfg, E, startRound, nextTask, show, go, openSong, readStart, readNext, readAnswer, paintRead, sesStart, sesGo, sesBlockDone, skip, listenTask, paintTrain, paintSong, fitKb, setRange, rhythmStart, allSongs, kb: () => kb, cal: () => cal, songMode }; // handles for the e2e checks
+window.__piano = { harmony: { hRound, hStep, beatStart, beatEnd, hAct }, sesTick, sesRunDone, sesEnd, syncSk, todayPlan, feelStart, feelNext, state: () => S, note, held, prog: () => prog, data: () => data, cfg: () => cfg, E, startRound, nextTask, show, go, openSong, readStart, readNext, readAnswer, paintRead, sesStart, sesGo, sesBlockDone, skip, listenTask, paintTrain, paintSong, fitKb, setRange, rhythmStart, allSongs, kb: () => kb, cal: () => cal, songMode }; // handles for the e2e checks
 show(location.hash.replace('#/', '') || 'home');
 midi.autoConnect();
 initSW().then(() => checkUpdate(false));

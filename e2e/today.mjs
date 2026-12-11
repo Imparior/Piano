@@ -1,0 +1,244 @@
+// Today, the generated session, the summary, the skill map and history (redesign stage 3, 0.19.0) with a fake Web
+// MIDI piano and a synthetic learner (same shape as an export, never real data).
+// Run: python3 -m http.server 8123 & node e2e/today.mjs   (SHOTS=dir saves screenshots; W, H set the size)
+import { createRequire } from 'module';
+const require = createRequire(import.meta.url);
+const { chromium } = require('playwright');
+const URL = process.env.URL || 'http://localhost:8123/';
+const shots = process.env.SHOTS || '';
+const W = +(process.env.W || 832), H = +(process.env.H || 655);
+let fails = 0;
+const ok = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) fails++; };
+const fakeMidi = () => {
+  const input = { id: 'in1', name: 'Roland FP-10', type: 'input', state: 'connected', onmidimessage: null };
+  const output = { id: 'out1', name: 'Roland FP-10', type: 'output', state: 'connected', send: () => {} };
+  const access = { inputs: new Map([['in1', input]]), outputs: new Map([['out1', output]]), onstatechange: null };
+  navigator.requestMIDIAccess = async () => access;
+  navigator.permissions.query = async () => ({ state: 'granted' });
+  window.__fake = {
+    on: (m, v = 80) => input.onmidimessage && input.onmidimessage({ data: [0x90, m, v], timeStamp: performance.now() }),
+    off: (m) => input.onmidimessage && input.onmidimessage({ data: [0x80, m, 0], timeStamp: performance.now() }),
+  };
+};
+// A synthetic learner: white keys Practiced two days ago, chords C F G with one miss, Shchedryk bars 1-4 clean twice
+// with the timeline yesterday, one lesson of the old course; the white keys are due their first check today.
+const fixture = () => {
+  window.__fixture = () => {
+    const P = window.__piano, E = P.E, now = Date.now(), DAY = 864e5, tz = new Date().getTimezoneOffset();
+    const d = E.emptyData(), prog = E.emptyProgress();
+    const ans = (t, key, ok, ms = 1200) => { d.log.push({ t, kind: E.kindOf(key), key, mode: 'practice', exp: [], exact: 0, ms, errs: ok ? 0 : 1, hints: 0, listens: 0, again: 0, skip: 0, first: ok ? 1 : 0, wrong: [], keys: [] }); E.recordAnswer(d.items, key, { first: ok, ms, errs: ok ? 0 : 1, hints: 0, dep: [] }, t); };
+    const white = [0, 2, 4, 5, 7, 9, 11];
+    let t = now - 2 * DAY;
+    for (let i = 0; i < 14; i++) ans((t += 9000), 'note:' + white[i % 7], true, 1100);
+    for (let i = 0; i < 12; i++) ans((t += 9000), ['chord:major:C', 'chord:major:F', 'chord:major:G'][i % 3], i !== 4, 2200);
+    const song = P.allSongs().find((s) => s.id === 'shchedryk'), bars = E.bars(song);
+    for (let k = 0; k < 3; k++) E.recordRun(prog, 'shchedryk', '0-4', { hands: 'B', mode: 'notes', hide: false, metro: false, loop: false, tempo: 60, bpm: 72, solidStreak: 3, keys: [], errs: k ? 0 : 2, ms: 20000, missed: [] }, now - DAY + 3600000 + k * 60000, bars);
+    d.lessons.push({ t: now - 3 * DAY, n: 1, course: 1, min: 20, passed: true, done: true, ms: 1200000, blocks: [{ id: 'warm', title: 'Five-finger walk', text: 'Warm-up', res: { runs: 2, clean: 2 } }, { id: 'new', title: 'Black keys', text: 'New', res: { n: 10, ok: 9, rate: 0.9 } }] });
+    E.seedSkills(d, { prog, songs: P.allSongs(), now: now - 2 * DAY + 400000, tzMin: tz });
+    d.skills['kb.white'] = { s: 'P', i: now - 2 * DAY, p: now - 2 * DAY + 100000, ok: 0, c: now - 2 * DAY + 100000, d: E.dayOf(now - 2 * DAY, tz), t: now - 2 * DAY + 100000 };
+    // the app's own objects take the same contents, so a save when the page unloads writes the fixture too
+    const md = P.data(), mp = P.prog();
+    for (const k of Object.keys(md)) delete md[k];
+    for (const k of Object.keys(mp)) delete mp[k];
+    Object.assign(md, d); Object.assign(mp, prog);
+    E.saveData(localStorage, d);
+    E.saveProgress(localStorage, prog);
+  };
+};
+const browser = await chromium.launch();
+const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: +(process.env.DSF || 1), hasTouch: true });
+await ctx.addInitScript(fakeMidi);
+await ctx.addInitScript(fixture);
+await ctx.addInitScript(() => { if (!localStorage.getItem('piano.settings')) localStorage.setItem('piano.settings', JSON.stringify({ round: 10 })); });
+const page = await ctx.newPage();
+const errors = [];
+page.on('pageerror', (e) => errors.push(e.message));
+page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+const sleep = (ms) => page.waitForTimeout(ms);
+const over = [];
+const shot = async (n) => {
+  const o = await page.evaluate(() => [...document.querySelectorAll('.main *, #sheet *')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.right > innerWidth + 1 && !e.closest('.tlbox,.seg,.code,.path'); }).length);
+  if (o) over.push(n + ':' + o);
+  if (shots) await page.screenshot({ path: `${shots}/${n}-${W}.png` });
+};
+const text = (sel) => page.evaluate((s) => (document.querySelector(s) || { innerText: '' }).innerText, sel);
+const st = () => page.evaluate(() => { const S = window.__piano.state(), R = S.round; return { screen: S.screen, key: R && R.task && R.task.key, si: R && R.m.stepIndex, steps: R && R.task && R.task.steps, done: R && R.done, show: R && !!R.show, n: R && R.results.length, finished: R && R.finished }; });
+const ses = () => page.evaluate(() => { const s = window.__piano.state().ses; return { on: s.on, block: s.block, wait: !!s.wait, parts: s.blocks.map((b) => b.part), run: s.blocks[s.block] && s.blocks[s.block].run && s.blocks[s.block].run.type, sheet: window.__piano.state().sheet, n: s.blocks.map((b) => b.n), ok: s.blocks.map((b) => b.ok) }; });
+const tap = async (ms, hold = 50) => { await page.evaluate((a) => a.forEach((m) => __fake.on(m)), ms); await sleep(hold); await page.evaluate((a) => a.forEach((m) => __fake.off(m)), ms); await sleep(20); };
+const waitFor = async (fn, ms = 4000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await fn()) return true; await sleep(40); } return false; };
+const midis = (s) => (s.exact ? s.ids : s.ids.map((pc) => 60 + pc));
+const answer = async () => { const s = await st(); for (let i = s.si; i < s.steps.length; i++) { await tap(midis(s.steps[i])); await sleep(30); if ((await st()).done) break; } };
+const wrong = async () => { const s = await st(); const want = new Set(midis(s.steps[s.si]).map((m) => m % 12)); const m = [61, 63, 66, 68, 70, 60, 62].find((x) => !want.has(x % 12)); await tap([m]); await sleep(40); await tap([m + 12 * 0 === m ? m : m]); };
+const sp = () => page.evaluate(() => { const S = window.__piano.state(), P = S.sp, c = (P && P.o) || window.__piano.cfg().song; return P && { screen: S.screen, id: P.song.id, from: P.from, to: P.to, hands: P.hands, mode: c.mode, hide: c.hide, steps: P.steps.map((x) => x.ids), runs: P.runs, cleans: P.cleans || 0, live: P.live }; });
+const playSong = async (gap, bad = false) => { const p = await sp(); let first = true; for (const ids of p.steps) { if (bad && first) { await tap([ids[0] + 1], 30); first = false; } await tap(ids, 40); await sleep(gap); } };
+const go = async (name) => { await page.evaluate((n) => (location.hash = '#/' + n), name); await sleep(200); };
+
+// ---------- first day: nothing stored yet
+await page.goto(URL);
+await sleep(500);
+ok((await text('.top h1')) === 'Today' && (await text('#planTitle')) === 'First sounds', 'first day: Today with the plan "First sounds"');
+ok(/First session · 20 min/i.test(await text('.blk .cap')) && /No data yet/.test(await text('.note')), 'caption and the first-day note');
+let rows = await page.$$eval('#planRows .prow', (a) => a.map((x) => x.innerText.replace(/\s+/g, ' ')));
+ok(rows.length >= 3 && rows.every((r) => / min$/.test(r)) && rows.some((r) => /^Piece/i.test(r)) && rows.some((r) => /^Play through/i.test(r)), 'plan rows: part tag, title, text, why, minutes: ' + rows.map((r) => r.slice(0, 30)).join(' | '));
+ok(await page.$$eval('#planRows .wy', (a) => a.every((x) => x.textContent.length > 3)), 'every block has its why-line');
+for (const n of [10, 30, 20]) {
+  await page.click(`[data-p=lesLen][data-v="${n}"]`);
+  await sleep(150);
+  const sum = await page.$$eval('#planRows .min', (a) => a.reduce((s, x) => s + parseInt(x.textContent), 0));
+  ok(sum === n, n + ' min: the blocks add up to ' + sum);
+}
+ok(/Last session[\s\S]*Nothing yet/i.test(await text('.main')), 'Last session says nothing yet');
+ok((await page.$$('.trow')).length === 6, 'Skills card: the next skill of each of the six tracks');
+await shot('t01-first-day');
+await page.click('.trow[data-v=rd]');
+await sleep(300);
+ok((await text('.top h1')) === 'Skills' && (await page.$$('.mapgrid > .blk')).length === 6, 'a track row opens the skill map with six tracks');
+await shot('t02-map-first-day');
+
+// ---------- a learner after a few days
+await page.evaluate(() => window.__fixture());
+await page.goto(URL + '#/home');
+await page.reload();
+await sleep(600);
+ok(/Built from your last/i.test(await text('.blk .cap')), 'normal day: "Built from your last N days": ' + (await text('.blk .cap')));
+rows = await page.$$eval('#planRows .prow', (a) => a.map((x) => x.innerText.replace(/\s+/g, ' ')));
+ok(/^Check/i.test(rows[0]) && /first tries, no hints/.test(rows[0]), 'the first block is the check: ' + rows[0]);
+ok(rows.some((r) => /^Piece Shchedryk/i.test(r)), 'the piece block is Shchedryk');
+const card = await text('#pieceCard');
+ok(/Shchedryk/.test(card) && /Next step: bars 1–4 from memory \(Recall\)/.test(card) && /Bars 1–4 with the timeline · 5–24 not started/.test(card), 'piece card: next step and the bars line: ' + card.replace(/\s+/g, ' ').slice(0, 160));
+ok((await page.$$('#pieceCard .bstrip i')).length === 24 && (await page.$$('#pieceCard .bstrip i.l')).length === 4 && (await page.$$('#pieceCard .bstrip i.now')).length === 1, 'bar strip: 24 bars, 4 clean with the timeline, the next one marked');
+await shot('t03-today');
+// Continue the piece: the next step alone, outside a session
+await page.click('[data-act=piece-go]');
+await sleep(400);
+let p = await sp();
+ok(p.screen === 'song' && p.id === 'shchedryk' && p.from === 0 && p.to === 4 && p.mode === 'recall' && (await ses()).on === false, 'Continue the piece opens bars 1–4 in Recall (piece.js step since 0.19.0), no session');
+await go('home');
+
+// ---------- the session
+await page.click('[data-act=ses-start]');
+await sleep(500);
+let s = await ses();
+ok(s.on && s.parts[0] === 'cold' && s.run === 'round', 'Start: block 1 is the check, a round of first tries');
+ok(/^Session · 20 min/i.test(await text('.ses2 .tag2')) && /^\d:\d\d$/.test(await text('#sesT')) && !(await page.$('.bbar')), 'strip: session length, clock, no bottom bar');
+ok(/Check/.test(await text('.ses2 .path .cur')) && /First try of the day|first try of the day/i.test(await text('.ses2 .r2')), 'strip names the block and its why: ' + (await text('.ses2 .r2')));
+await shot('t04-check');
+let t = await st();
+while (t.screen === 'train' && !t.finished) { await answer(); await waitFor(async () => { const x = await st(); return x.finished || x.screen !== 'train' || (x.n > t.n && !x.done); }, 3000); t = await st(); }
+ok(await waitFor(async () => { const x = await ses(); return x.block > 0 || x.sheet === 'lesnext' || x.run === 'song'; }, 5000), 'the check round ends and the session moves on');
+s = await ses();
+if (s.run === 'song' && s.block === 0) { // a check run of a song: one run
+  await playSong(60);
+  await waitFor(async () => (await ses()).sheet === 'lesnext', 5000);
+  s = await ses();
+}
+ok(s.sheet === 'lesnext' && s.n[0] > 0 && s.ok[0] === s.n[0], 'between blocks: the check counted ' + s.ok[0] + ' of ' + s.n[0] + ' first try');
+let sheet = await text('#sheet');
+ok(/done/i.test(sheet) && /first try|clean/.test(sheet) && /Next: /.test(sheet) && /\+2 min/.test(sheet) && /End session/.test(sheet), 'sheet: result, next block with why, +2 / +5, End session: ' + sheet.replace(/\s+/g, ' ').slice(0, 140));
+await shot('t05-between');
+await page.click('[data-act=ses-cont]');
+await sleep(500);
+s = await ses();
+ok(s.block === 1 && s.parts[1] === 'tech', 'block 2: technique');
+// too easy: five right and fast answers close the block early
+if (s.run === 'round') {
+  for (let i = 0; i < 6 && (await ses()).sheet !== 'early'; i++) { t = await st(); if (t.screen !== 'train') break; await answer(); await waitFor(async () => { const x = await st(); return (await ses()).sheet === 'early' || (x.n > t.n && !x.done && !x.show); }, 3000); }
+  ok(await waitFor(async () => (await ses()).sheet === 'early', 3000), 'too easy: the block closes early');
+  sheet = await text('#sheet');
+  ok(/Too easy/i.test(sheet) && /min left go to the next block/.test(sheet) && /Stay 2 more min/.test(sheet), 'early sheet: ' + sheet.replace(/\s+/g, ' ').slice(0, 140));
+  await shot('t06-early');
+  const before = await page.evaluate(() => window.__piano.state().ses.blocks[2].min);
+  await page.click('[data-act=ses-early]');
+  await sleep(500);
+  s = await ses();
+  const bonus = await page.evaluate(() => window.__piano.state().ses.blocks[2].bonus);
+  ok(s.block === 2 && bonus > 30000, 'Next: the next block starts and gets the minutes left: +' + Math.round(bonus / 1000) + ' s (block of ' + before + ' min)');
+}
+// two failed runs in the piece offer a step back
+while ((await ses()).parts[(await ses()).block] !== 'piece' && (await ses()).block < 4) { await page.click('[data-act=ses-next]'); await sleep(300); if ((await ses()).sheet === 'lesnext') { await page.click('[data-act=ses-cont]'); await sleep(500); } }
+s = await ses();
+p = await sp();
+ok(s.parts[s.block] === 'piece' && p.screen === 'song' && p.id === 'shchedryk' && p.from === 0 && p.to === 4 && p.mode === 'recall', 'piece block: Shchedryk bars 1–4 from memory on the song screen');
+await shot('t07-piece');
+await playSong(40, true);
+await sleep(1500);
+await playSong(40, true);
+ok(await waitFor(async () => (await ses()).sheet === 'stepback', 4000), 'two missed runs: the step-back sheet');
+sheet = await text('#sheet');
+ok(/Two misses in a row/i.test(sheet) && /suggested/.test(sheet) && /Keep as is/.test(sheet), 'step back offers ways, the first suggested: ' + sheet.replace(/\s+/g, ' ').slice(0, 160));
+await shot('t08-stepback');
+const opts = await page.$$eval('#opts .opt .t', (a) => a.map((x) => x.textContent));
+const pickI = opts.findIndex((o) => /Right hand only/.test(o));
+if (pickI >= 0) { await page.click(`#opts .opt[data-v="${pickI}"]`); await sleep(100); }
+await page.click('#stepGo');
+await sleep(600);
+p = await sp();
+ok(p.screen === 'song' && (pickI < 0 || p.hands === 'R') && (await ses()).sheet === null, 'Try this: the block goes on a step back (' + (opts[pickI] || opts[0]) + '), hands ' + p.hands);
+ok(/Right hand only|only|Slower|timeline/.test(await text('.ses2 .r2')), 'strip says what changed: ' + (await text('.ses2 .r2')));
+// time is up: the soft end offers the next block
+await page.evaluate(() => { window.__piano.state().ses.bEnd = performance.now() - 1; });
+ok(await waitFor(async () => (await ses()).sheet === 'lesnext', 4000) && /Time is up/i.test(await text('#sheet')), 'time is up: the sheet between blocks');
+await page.click('[data-act=ses-extend][data-v="2"]');
+await sleep(400);
+const left = await page.evaluate(() => window.__piano.state().ses.bEnd - performance.now());
+ok((await ses()).sheet === null && left > 110000 && (await sp()).screen === 'song', '+2 min: the same block goes on: ' + Math.round(left / 1000) + ' s');
+// leave to Today: the session waits there with Resume
+await go('home');
+ok(/Session in progress/i.test(await text('.blk .cap')) && (await page.$('[data-act=ses-resume]')) && (await page.$('#planRows .prow.now')), 'Today during a session: in progress, Resume, the current block marked');
+await shot('t09-today-in-session');
+await page.click('[data-act=ses-resume]');
+await sleep(400);
+ok((await sp()).screen === 'song', 'Resume goes back to the block');
+await page.click('.ses2 [data-act=ses-end]');
+await sleep(600);
+ok((await text('.top h1')).startsWith('Session · ended early'), 'End: the summary of a session ended early');
+const sum = await text('.main');
+ok(/Worked/i.test(sum) && /Not yet/i.test(sum) && /Next time/i.test(sum) && /Blocks/i.test(sum) && /Skills that moved/i.test(sum), 'summary: three lines, blocks, skills that moved');
+ok(/not reached/.test(sum) && /first try/.test(sum), 'blocks show results and what was not reached');
+await shot('t10-summary');
+const rec = await page.evaluate(() => { const h = window.__piano.data().lessons; return h[h.length - 1]; });
+ok(rec.course === 2 && rec.n === 0 && rec.blocks.length >= 4 && rec.blocks[0].id === 'cold' && rec.sum && rec.blocks.some((b) => b.track), 'stored: course 2 with blocks, tracks and the three lines');
+await page.click('.btns [data-go=home]');
+await sleep(300);
+ok(/Last session · today/i.test(await text('.main')) && /Second session today/i.test(await text('.blk .cap')), 'Today after it: last session lines, second session of the day');
+ok(/Done today: /.test(await text('.note')), 'second session note lists what is done today');
+await shot('t11-second');
+
+// ---------- history
+await page.click('[data-go=history]');
+await sleep(300);
+const hist = await text('.main');
+ok(/min session/.test(hist) && /Lesson 1/.test(hist) && /Old course/.test(hist), 'History: the session and the old lesson marked Old course');
+await shot('t12-history');
+await page.click('[data-act=hist-old]');
+await sleep(250);
+ok(/Old course/i.test(await text('#sheet')) && /Five-finger walk/.test(await text('#sheet')), 'old lesson opens as it was recorded');
+await page.click('#sheet [data-act=sheet]');
+await sleep(150);
+await page.click('[data-act=hist-ses]');
+await sleep(300);
+ok((await text('.top h1')).startsWith('Session ·') && !(await page.$('[data-act=ses-again]')), 'a past session opens its summary (no "Another 10 min")');
+
+// ---------- skill map
+await go('skills');
+ok((await page.$$('.mapgrid > .blk')).length === 6 && /step \d of 5/i.test(await text('.mapgrid .cap')), 'map: six tracks with their step');
+const near = (await page.$$('.srow2')).length;
+await page.click('[data-act=map-all]');
+await sleep(250);
+ok((await page.$$('.srow2')).length > near, 'All steps shows more: ' + near + ' → ' + (await page.$$('.srow2')).length);
+await shot('t13-map-all');
+await page.click('.srow2[data-v="kb.white"]');
+await sleep(250);
+sheet = await text('#sheet');
+ok(/All white keys by name/.test(sheet) && /Introduced/.test(sheet) && /Practiced/.test(sheet) && /Retained/.test(sheet) && /Practiced when:/.test(sheet), 'skill sheet: the ladder and the control series: ' + sheet.replace(/\s+/g, ' ').slice(0, 160));
+await shot('t14-skill');
+await page.click('#sheet [data-act=skill-go]');
+await sleep(400);
+t = await st();
+ok(t.screen === 'train' && /^note:/.test(t.key), 'Practice now starts the drill of the skill: ' + t.key);
+
+ok(!over.length, 'nothing sticks out sideways' + (over.length ? ': ' + over.join(', ') : ''));
+ok(!errors.length, 'no page errors' + (errors.length ? ': ' + errors.join(' | ') : ''));
+await browser.close();
+console.log(fails ? `${fails} FAILED` : 'ALL PASSED');
+process.exit(fails ? 1 : 0);
