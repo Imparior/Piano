@@ -588,6 +588,7 @@ textarea.code{height:110px;resize:none;color:var(--ink)}
 /* beat-share bar: one beat, the median on it */
 .bshare{position:relative;height:30px;border-radius:8px;overflow:hidden;display:flex;margin:8px 0 4px}
 .bshare i{display:block;height:100%}
+.bshare .z0{background:color-mix(in srgb,var(--pos) 46%,transparent)}.bshare .z0 b{color:var(--pos)}
 .bshare .z1{background:color-mix(in srgb,var(--pos) 30%,transparent)}
 .bshare .z2{background:color-mix(in srgb,var(--pos) 14%,transparent)}
 .bshare .z3{background:var(--blk2)}
@@ -632,7 +633,7 @@ textarea.code{height:110px;resize:none;color:var(--ink)}
 .rbeats.quiet i{background:none;box-shadow:inset 0 0 0 1.5px var(--line2)}
 .tapbtn{height:clamp(84px,16vh,140px);width:100%;border:0;border-radius:18px;background:var(--blk2);color:var(--mut);font-size:15px;font-weight:500;touch-action:none;transition:background .06s}
 .tapbtn.dn{background:var(--accfill);color:var(--accink)}
-.pmini{display:block;width:100%;max-width:150px;height:auto}
+.pmini{display:block;height:16px;width:auto;max-width:100%}
 .pmini .nb{fill:var(--accsoft);stroke:var(--acc);stroke-width:1.2}
 .pmini .bt{stroke:var(--line2)}
 .plist .lstep .g{display:flex;flex-direction:column;gap:2px}
@@ -648,6 +649,8 @@ textarea.code{height:110px;resize:none;color:var(--ink)}
 /* shifts */
 .shift .pos{font-size:clamp(56px,18vw,104px);font-weight:600;letter-spacing:-.03em;line-height:1}
 .shift .pos small{font-size:.3em;font-weight:500;color:var(--mut);letter-spacing:0;margin-left:6px}
+.shift .posw{font-size:15px;font-weight:500;color:var(--mut);margin-top:4px}
+@media (max-height:760px){.staff.phr{max-height:190px}} /* Read on the piano on a short screen (Fold open): the staff leaves room for the keys and Don't know */
 .shnext{font-size:12.5px;color:var(--mut)}
 .shnext b{color:var(--ink);font-weight:600}
 /* read phrases */

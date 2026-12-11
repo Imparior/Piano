@@ -35,9 +35,9 @@ export function ruleHtml(beatMs, unit = 'a beat') {
 }
 // One beat (or move) as a bar with the +10 / +5 / same zones and the median on it.
 export function beatShare(beatMs, med, unit = 'beat') {
-  const R = E.TEMPO_RULE, f = Math.min(1, (med || 0) / beatMs), z1 = R.Z10 * 100, z2 = (R.Z5 - R.Z10) * 100;
-  return `<div class="bshare"><i class="z1" style="width:${z1}%"><b>+${R.TEN}</b></i><i class="z2" style="width:${z2}%"><b>+${R.FIVE}</b></i><i class="z3" style="width:${100 - z1 - z2}%"><b>same</b></i>${med ? `<span class="md" style="left:${f * 100}%"></span>` : ''}</div>
-  <div class="bsl2"><span style="left:0;transform:none">0</span><span style="left:${z1}%">${fmt(beatMs * R.Z10)}</span><span style="left:${R.Z5 * 100}%">${fmt(beatMs * R.Z5)}</span><span style="left:100%;transform:translateX(-100%)">${fmt(beatMs)}</span></div>
+  const R = E.TEMPO_RULE, f = Math.min(1, (med || 0) / beatMs), z0 = R.JUMP * 100, z1 = (R.Z10 - R.JUMP) * 100, z2 = (R.Z5 - R.Z10) * 100;
+  return `<div class="bshare"><i class="z0" style="width:${z0}%"><b>up to +${R.JUMP_MAX}</b></i><i class="z1" style="width:${z1}%"><b>+${R.TEN}</b></i><i class="z2" style="width:${z2}%"><b>+${R.FIVE}</b></i><i class="z3" style="width:${100 - z0 - z1 - z2}%"><b>same</b></i>${med ? `<span class="md" style="left:${f * 100}%"></span>` : ''}</div>
+  <div class="bsl2"><span style="left:0;transform:none">0</span><span style="left:${z0}%">${fmt(beatMs * R.JUMP)}</span><span style="left:${R.Z10 * 100}%">${fmt(beatMs * R.Z10)}</span><span style="left:${R.Z5 * 100}%">${fmt(beatMs * R.Z5)}</span><span style="left:100%;transform:translateX(-100%)">${fmt(beatMs)}</span></div>
   <p class="meta" style="margin:6px 0 0">The bar is one ${unit}, ${fmt(beatMs)}.${med ? ` White line: your median, ${fmt(med)}.` : ''}</p>`;
 }
 // Banner and reason of a tempo step (By feel and Shifts). M = { why, miss, bpm, up, med, unlock }, beatMs, unit word.
@@ -49,7 +49,8 @@ export function tempoWords(M, beatMs, unit = 'beat') {
     five: `${ms}: ${arrow}.`,
     slow: `${ms}, not fast enough yet. Tempo stays at ${M.bpm} bpm.`,
     miss: `${M.miss} missed. Tempo stays at ${M.bpm} bpm.`,
-    down: `${M.miss} missed: ${arrow}.`,
+    steady: `${ms}. One more round like this and the tempo goes up to ${M.to} bpm.`,
+    down: M.up < M.bpm ? `${M.miss} missed: ${arrow}.` : `${M.miss} missed. Tempo stays at ${M.bpm} bpm, the slowest.`,
     short: `Round ended early. Tempo stays at ${M.up} bpm.`,
   }[M.why] || '';
   const on = `Median ${fmt(M.med || 0)} on a ${fmt(beatMs)} ${unit}`;
@@ -59,7 +60,8 @@ export function tempoWords(M, beatMs, unit = 'beat') {
     five: `${on}: under ${R.Z5 * 100} % of it, so +${R.FIVE} bpm. Under ${fmt(beatMs * R.Z10)} would have been +${R.TEN}.`,
     slow: `${on}: over ${R.Z5 * 100} % of it (${fmt(beatMs * R.Z5)}). Faster answers move the tempo up.`,
     miss: `${M.med && M.med < R.Z5 * beatMs ? 'Fast enough, but ' : ''}2 or ${R.HOLD} misses keep the tempo. At most ${R.SLIP} miss moves it up.`,
-    down: `${R.HOLD + 1} misses or more step the tempo back, so you find the keys again before speeding up.`,
+    steady: `After a step back the tempo goes up again after two good rounds in a row, so it does not jump back to a tempo that was too fast. This was the first.`,
+    down: M.up < M.bpm ? `${R.HOLD + 1} misses or more step the tempo back, so you find the keys again before speeding up.` : `${R.HOLD + 1} misses or more would step the tempo back, but ${M.bpm} bpm is the slowest. At most ${R.SLIP} miss moves it up.`,
     short: 'A round ended from the pause sheet is stored but does not change the tempo.',
   }[M.why] || '';
   const cap = M.up > M.bpm ? 'went up' : M.up < M.bpm ? 'went down' : 'stays';
@@ -238,22 +240,25 @@ export function shiftCard(D) {
   const marks = {};
   if (bad) { for (const k of x.keys) marks[k] = 'tgt'; for (const k of D.pressed || []) marks[k] = x.keys.includes(k) ? 'ok' : 'bad'; }
   const lo = Math.min(...x.keys, ...(D.pressed || [])) - 2, kb = bad ? (() => { const a = Math.floor(lo / 12) * 12, b = Math.max(a + 23, Math.ceil((Math.max(...x.keys, ...(D.pressed || [])) + 1) / 12) * 12 - 1); return `<div class="reveal"><div class="kb">${kbSvg(a, b, marks, x.fingers)}</div></div>`; })() : '';
-  let h = `<div class="k">Shifts · step ${D.step + 1} · ${esc(s.t.split(' · ')[1] || s.t)}</div>${handTag(x.hand)}<div class="ring" id="ring">${ring(D.frac || 0, c)}<div style="text-align:center"><div class="pos ${c}" style="color:${c === 'ok' ? 'var(--pos)' : c === 'bad' ? 'var(--neg)' : ''}">${esc(one ? x.title.replace(/\d/, '') : x.title)}${one ? `<sub>${x.keys[0] / 12 - 1 | 0}</sub>` : '<small>position</small>'}</div><div class="meta" style="margin-top:6px">${where}</div></div></div>${fl}${nx ? `<div class="shnext">Next: <b>${esc(nx.title)}</b>${nx.kind === 'bass' ? '' : ' position'}</div>` : '<div class="shnext">Last move</div>'}${kb}`;
-  if (D.paused) h += `<div class="pausebg"><div class="h2">Paused</div><div class="meta">${D.res.length} of ${D.q.length} moves</div><div class="btns"><button class="btn" data-act="sh-end">End round</button><button class="btn pri" data-act="sh-resume">Resume</button></div></div>`;
+  let h = `<div class="k">Shifts · step ${D.step + 1} · ${esc(s.t.split(' · ')[1] || s.t)}</div>${handTag(x.hand)}<div class="ring" id="ring">${ring(D.frac || 0, c)}<div style="text-align:center"><div class="pos ${c}" style="color:${c === 'ok' ? 'var(--pos)' : c === 'bad' ? 'var(--neg)' : ''}">${esc(x.title.replace(/\d/, ''))}${/\d/.test(x.title) ? `<sub>${x.title.match(/\d/)[0]}</sub>` : ''}</div>${one ? '' : '<div class="posw">position</div>'}<div class="meta" style="margin-top:6px">${where}</div></div></div>${fl}${nx ? `<div class="shnext">Next: <b>${esc(nx.title)}</b>${nx.kind === 'bass' ? '' : ' position'}</div>` : '<div class="shnext">Last move</div>'}${kb}`;
+  if (D.paused) h += `<div class="pausebg"><div class="h2">Paused</div><div class="meta">${D.away ? 'No key for 3 moves, so the round waits for you. ' : ''}${D.res.length} of ${D.q.length} moves</div><div class="btns"><button class="btn" data-act="sh-end">End round</button><button class="btn pri" data-act="sh-resume">Resume</button></div></div>`;
   return h;
 }
 export const shiftLog = (res) => logRows(res.map((r) => [r.move, r.ok, r.ok ? r.ms : 0]));
 export function vShiftDone(S) {
   const M = S.shSum, s = E.SHIFT_STEPS[M.step], w = tempoWords(M, M.moveMs, 'move');
   const head = M.unlock != null ? `Step ${M.unlock + 1} is open: ${esc(E.SHIFT_STEPS[M.unlock].t)}.${M.up !== M.bpm ? ` And ${M.bpm} → ${M.up} bpm here.` : ''}` : w.head;
-  const slow = M.slow.slice(0, 5).map((x, i) => row(esc(x.move), `Landed ${x.ok} of ${x.n}${x.ok < x.n ? ': ' + (x.whys.includes('narrow') ? 'the hand was one key too narrow' : x.whys.includes('wide') ? 'the hand was too wide' : x.whys.includes('late') ? 'too late' : 'a wrong landing') : ''}${x.med ? ', median ' + fmt(x.med) : ''}`, i === 0 && M.slow.length > 1 ? '<span class="chip acc">slowest</span>' : `<span class="meta num">${x.med ? fmt(x.med) : '—'}</span>`)).join('');
+  // rows: the moves that missed first, then by time; the chip says which is which (until 0.22.4 the first row was
+  // always marked "slowest", also when it was a missed move with the fastest time)
+  const WHY = { narrow: 'the hand was too narrow', wide: 'the hand was too wide', low: 'the hand was one key too low', high: 'the hand was one key too high', thumb: 'the thumb was off', partial: 'only a part of the hand landed', extra: 'an extra key went down', late: 'too late' };
+  const slow = M.slow.slice(0, 5).map((x) => row(esc(x.move), `Landed ${x.ok} of ${x.n}${x.ok < x.n ? ': ' + (WHY[x.whys.find((y) => WHY[y])] || 'a wrong landing') : ''}${x.med ? ', median ' + fmt(x.med) : ''}`, x.ok < x.n ? '<span class="chip acc">missed</span>' : x.slowest ? '<span class="chip acc">slowest</span>' : `<span class="meta num">${x.med ? fmt(x.med) : '—'}</span>`)).join('');
   const pri = M.unlock != null ? `<button class="btn pri" data-act="sh-start" data-v="${M.unlock}">Step ${M.unlock + 1}</button><button class="btn" data-act="sh-start" data-v="${M.step}">Stay on step ${M.step + 1}</button>` : `<button class="btn pri" data-act="sh-start" data-v="${M.step}">Another round · ${M.up} bpm</button>`;
   return top('Round done', '<button class="btn sq" data-act="sh-back" aria-label="Back">‹</button>', '') + `<div class="scroll"><div class="grid g2"><div class="grid">
    <div class="banner ${M.unlock != null ? 'pos' : w.cls}" style="margin:0"><div class="g"><b>${head}</b>${M.unlock == null && M.step === M.open - 1 && M.step < E.SHIFT_STEPS.length - 1 ? ` Step ${M.step + 2} opens after a round with at most 1 miss at ${E.SHIFT.GOAL} bpm or faster.` : ''}</div></div>
    <div class="blk"><p class="cap">Shifts · step ${M.step + 1} · ${esc(s.t)}</p><div class="k3"><div><div class="kpi num">${M.hits}/${M.n}</div><div class="meta">landed</div></div><div><div class="kpi num">${M.med ? fmt(M.med) : '—'}</div><div class="meta">median move</div></div><div><div class="kpi num">${M.off}</div><div class="meta">one key off</div></div></div></div>
    <div class="blk"><p class="cap">Why the tempo ${w.cap}</p>${beatShare(M.moveMs, M.med, 'move')}<p class="why">A move gets 2 beats: ${fmt(M.moveMs)} at ${M.bpm} bpm. ${w.why}</p></div>
   </div><div class="grid">
-   <div class="blk flush"><p class="cap" style="padding-top:10px">Slowest moves ${NEW}</p>${slow || '<div class="empty">No moves.</div>'}</div>
+   <div class="blk flush"><p class="cap" style="padding-top:10px">Missed and slowest moves ${NEW}</p>${slow || '<div class="empty">No moves.</div>'}</div>
    <div class="btns eq"><button class="btn" data-act="sh-back">Steps</button>${pri}</div>
   </div></div></div>`;
 }
@@ -267,7 +272,7 @@ export function vReadPSetup(S, cfg, data, tabRow, inputRow) {
     <div class="blk flush"><p class="cap" style="padding-top:10px">Steps ${NEW}</p>${ladderHtml(E.READP_STEPS, lad.open, sel, 'rp2-step', (i, s) => { const x = E.readpStep(lad, i); return s === 'done' ? 'done' : x.n ? x.best + ' of 10 first try' : 'not tried'; })}<p class="meta" style="margin:4px 0 12px">The next step opens after a round with 9 of 10 phrases right first try. Reading never blocks your pieces.</p></div>`;
   const clefTxt = sel === 3 ? 'treble clef, the right hand' : cfg.read.clef === 'Bass' ? 'bass clef, F2–C4' : sel === 0 ? (cfg.read.clef === 'Treble' ? 'treble clef' : 'treble and bass clef') : 'treble clef, C4–G5';
   const right = `<div class="blk" style="align-self:start"><p class="cap">Step ${sel + 1} of ${E.READP_STEPS.length}</p><div class="h2">${esc(st.t)}</div><div class="meta" style="margin:2px 0 12px">${esc(st.text)} · ${clefTxt}</div>
-    <p class="meta" style="margin:0 0 8px">${sel === 0 ? 'One note on the staff: play that key, exact octave.' : 'A phrase shows 2 to 4 notes. Play them left to right; each one turns green.'} A wrong key shows where you were and waits for the right one.</p>
+    <p class="meta" style="margin:0 0 8px">${sel === 0 ? 'One note on the staff: play that key, exact octave.' : sel === 3 ? 'Two bars of a melody at a time, every different line once. Play the notes left to right; each one turns green.' : 'A phrase shows 2 to 4 notes. Play them left to right; each one turns green.'} A wrong key shows where you were and waits for the right one.</p>
     <p class="meta" style="margin:0 0 14px">No rhythm here and no clock: take the time to read. The time per note is recorded and shows in the summary.</p>
     <button class="btn pri lg" style="width:100%" data-act="rp2-start" data-v="${sel}">Start</button></div>`;
   return `<div class="scroll"><div class="grid g21"><div class="grid">${tabRow}${left}</div>${right}</div></div>`;

@@ -120,27 +120,33 @@ const clefFor = (clef) => (clef === 'Bass' ? 'bass' : 'treble');
 // One phrase for step 0..2: [midi]. Step 0 picks from the landmark list (only notes of the clef setting), steps 1 and 2 walk
 // by steps and skips (one or two letters) from a landmark, inside the range of the clef. avoid = the previous phrase id.
 // served = notes already shown this round: step 1 opens with the four landmarks and adds one neighbour per note served.
-export function makePhrase(step, { clef = 'Auto', rnd = Math.random, avoid = null, served = null } = {}) {
+// seen = ids of the phrases this round already showed: what the round had least comes first, so a round of 10 does not
+// show one phrase three times while others never come (2026-12-11; step 2 has only 10 different phrases per clef).
+export function makePhrase(step, { clef = 'Auto', rnd = Math.random, avoid = null, served = null, seen = [] } = {}) {
   const pick = (a) => a[Math.floor(rnd() * a.length) % a.length];
-  for (let t = 0; t < 40; t++) {
-    let ms;
-    if (step === 0) {
-      const pool = LAND_ONE.filter((m) => (clef === 'Treble' ? m >= 60 : clef === 'Bass' ? m <= 60 : true));
-      ms = [pick(pool.slice(0, Math.min(pool.length, served == null ? 3 + Math.floor(rnd() * pool.length) : 4 + served)))];
-    } else {
-      const cl = clefFor(clef), w = WHITES(...RANGE[cl]), n = step === 1 ? 2 : 3 + Math.floor(rnd() * 2);
-      let i = w.indexOf(pick(LAND[cl]));
-      ms = [w[i]];
-      while (ms.length < n) {
-        const d = pick([-2, -1, 1, 2]), j = i + d;
-        if (j < 0 || j >= w.length) continue;
-        i = j; ms.push(w[i]);
-      }
-    }
-    const id = phraseId(ms);
-    if (id !== avoid) return ms;
+  const had = (ms) => { const id = phraseId(ms); return seen.reduce((a, x) => a + (x === id ? 1 : 0), 0); };
+  const rarest = (list) => { const ok = list.filter((ms) => phraseId(ms) !== avoid), pool = ok.length ? ok : list, lo = Math.min(...pool.map(had)); return pick(pool.filter((ms) => had(ms) === lo)); };
+  if (step === 0) {
+    const pool = LAND_ONE.filter((m) => (clef === 'Treble' ? m >= 60 : clef === 'Bass' ? m <= 60 : true));
+    return rarest(pool.slice(0, Math.min(pool.length, served == null ? 3 + Math.floor(rnd() * pool.length) : 4 + served)).map((m) => [m]));
   }
-  return [60];
+  const cl = clefFor(clef), w = WHITES(...RANGE[cl]);
+  if (step === 1) return rarest(LAND[cl].flatMap((m) => [-2, -1, 1, 2].map((d) => [w.indexOf(m), w.indexOf(m) + d]).filter(([, j]) => j >= 0 && j < w.length).map(([i, j]) => [w[i], w[j]])));
+  let best = null;
+  for (let t = 0; t < 40; t++) {
+    const n = 3 + Math.floor(rnd() * 2);
+    let i = w.indexOf(pick(LAND[cl]));
+    const ms = [w[i]];
+    while (ms.length < n) {
+      const d = pick([-2, -1, 1, 2]), j = i + d;
+      if (j < 0 || j >= w.length) continue;
+      i = j; ms.push(w[i]);
+    }
+    if (phraseId(ms) === avoid) continue;
+    if (!had(ms)) return ms;
+    best = best || ms;
+  }
+  return best || [60];
 }
 export const phraseId = (ms) => (ms.length === 1 ? 'staff:' + ms[0] : 'phrase:' + ms.join('-'));
 // Melody chunks of a song's right hand, two bars each: [{ id, title, notes: [{ m, name }], bars: [index of the first note of bar 2] }].
@@ -151,6 +157,9 @@ export function melodyChunks(song, notes, barLen, flats = false) {
     const ns = notes.filter((n) => n.t >= b * barLen - 1e-6 && n.t < (b + 2) * barLen - 1e-6);
     if (ns.length < 2) continue;
     const split = ns.findIndex((n) => n.t >= (b + 1) * barLen - 1e-6);
+    // the same notes again (Shchedryk: 8 of its 12 two-bar chunks are one motif) are one chunk: same = how many more
+    const was = out.find((c) => c.notes.length === ns.length && c.notes.every((x, i) => x.m === ns[i].m));
+    if (was) { was.same = (was.same || 0) + 1; continue; }
     out.push({ id: 'phrase:' + song + ':' + (b + 1), title: 'bars ' + (b + 1) + '–' + Math.min(b + 2, nb), from: b, notes: ns.map((n) => ({ m: n.m, name: noteName(n.m, flats ? 'flat' : 'sharp') })), barAt: split > 0 ? [split - 1] : [] });
   }
   return out;
@@ -171,6 +180,23 @@ export function readpFinish(data, step, res, complete = true) {
   let unlock = null;
   if (complete && own.length >= READ_PLAY.ROUND && share >= READ_PLAY.NEED - 1e-9 && step === lad.open - 1 && lad.open < READP_STEPS.length) { lad.open++; unlock = step + 1; }
   return { n: own.length, first, share, unlock, need: Math.ceil(READ_PLAY.NEED * Math.max(READ_PLAY.ROUND, own.length)) };
+}
+// Backup and restore: numbers only; the higher open step wins, per step the one with more rounds.
+export function cleanReadp(o) {
+  if (!o || typeof o !== 'object') return null;
+  const lad = { open: Math.max(1, Math.min(READP_STEPS.length, Math.floor(+o.open) || 1)), steps: {} };
+  for (const [i, s] of Object.entries(o.steps || {})) {
+    if (!/^\d$/.test(i) || +i >= READP_STEPS.length || !s || typeof s !== 'object') continue;
+    lad.steps[i] = { n: Math.max(0, Math.floor(+s.n) || 0), best: Math.max(0, Math.min(10, Math.round(+s.best) || 0)), hist: (Array.isArray(s.hist) ? s.hist : []).filter((x) => Number.isFinite(x) && x >= 0 && x <= 1).slice(-READ_PLAY.HIST) };
+  }
+  return lad;
+}
+export function mergeReadp(a, b) {
+  const x = cleanReadp(a), y = cleanReadp(b);
+  if (!x || !y) return x || y;
+  const steps = {};
+  for (const i of new Set([...Object.keys(x.steps), ...Object.keys(y.steps)])) { const p = x.steps[i], q = y.steps[i]; steps[i] = !p ? q : !q ? p : q.n > p.n ? { ...q, best: Math.max(p.best, q.best) } : { ...p, best: Math.max(p.best, q.best) }; }
+  return { open: Math.max(x.open, y.open), steps };
 }
 // The attempt for data.log: one phrase (or one note at step 0).
 export function phraseAttempt({ id, ms, notes, res, step, now }) {
