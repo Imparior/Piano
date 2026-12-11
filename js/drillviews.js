@@ -95,7 +95,7 @@ export function barSvg(bar, sig, o = {}) {
   return s.join('') + '</svg>';
 }
 export function miniSvg(p) {
-  const U = 12, W = p.bars.length * p.sig * U + (p.bars.length - 1) * 4, s = [`<svg class="mini" viewBox="0 0 ${W} 16">`];
+  const U = 12, W = p.bars.length * p.sig * U + (p.bars.length - 1) * 4, s = [`<svg class="pmini" viewBox="0 0 ${W} 16">`];
   let x0 = 0;
   for (const bar of p.bars) {
     for (const [st, ln] of bar) s.push(`<rect class="nb" x="${x0 + st * U + 1}" y="3" width="${Math.max(2, ln * U - 2)}" height="10" rx="3"/>`);
