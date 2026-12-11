@@ -1,4 +1,4 @@
-// Show the wrong key (0.27.0, mockup approved by Viktor 2026-12-11): every Songs mode names the key that was played,
+// Show the wrong key (0.28.0, mockup approved by Viktor 2026-12-11): every Songs mode names the key that was played,
 // live and after the run (pills on the timeline, red heads on the staff, the Wrong keys card); the trainer keyboard keeps
 // the wrong key red; Changes on the beat names the chord played.
 // Fake Web MIDI piano. Run: python3 -m http.server 8123 & node e2e/wrongkeys.mjs   (W=412 phone, W=882 Fold open; SHOTS=dir)

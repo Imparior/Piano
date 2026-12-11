@@ -187,8 +187,9 @@ if (run('free')) {
   // the clock ran out 60 s ago while a run is under way: it goes on (the old 30 s limit cut it)
   const t1 = await page.evaluate(() => { const S = window.__piano.state(); S.sp.live = true; S.ses.bEnd = performance.now() - 60000; window.__piano.sesTick(); return { wait: S.ses.wait, over: S.ses.over }; });
   ok(!t1.wait && t1.over, 'a run under way 60 s past the block clock is not cut ' + JSON.stringify(t1));
-  const t2 = await page.evaluate(() => { const S = window.__piano.state(); S.ses.bEnd = performance.now() - 200000; window.__piano.sesTick(); return { wait: S.ses.wait }; });
-  ok(t2.wait, 'over 3 min past the clock the block ends');
+  // 0.26.0: block time is a guide, no grace limit either: 200 s over, the run still goes on (the block ends when the run does)
+  const t2 = await page.evaluate(() => { const S = window.__piano.state(); S.ses.bEnd = performance.now() - 200000; window.__piano.sesTick(); return { wait: S.ses.wait, clock: document.getElementById('sesT') && document.getElementById('sesT').textContent }; });
+  ok(!t2.wait && /^\+3:2\d$/.test(t2.clock), 'over 3 min past the clock the run still goes on, the clock counts over ' + JSON.stringify(t2));
   await ctx.close();
 }
 
@@ -250,7 +251,7 @@ if (run('windows')) {
   await ctx.close();
 }
 
-// ---- H. "+2 min" counts nothing twice; a reload in the middle keeps the session record (279)
+// ---- H. "Keep going" (0.26.0, was +2 min) counts nothing twice; a reload in the middle keeps the session record (279)
 if (run('extend')) {
   const { ctx, page } = await open(empty);
   const h = H_(page);
@@ -258,23 +259,26 @@ if (run('extend')) {
   await h.sleep(300);
   const answer = async (n) => { for (let k = 0; k < n; k++) { const m = await page.evaluate(() => { const R = window.__piano.state().round; return R && !R.done && R.task ? 60 + R.m.step.ids[0] : null; }); if (m != null) { await h.sleep(500); await h.tap([m]); } await h.sleep(1150); } };
   await answer(3);
-  // the block's time is up between two tasks
+  // the block's time is up between two tasks: 0.26.0 nothing stops, the round goes on; its end brings the sheet
   await page.evaluate(() => { const S = window.__piano.state(); S.ses.bEnd = performance.now() - 1000; });
+  await h.sleep(1500);
+  ok((await h.ses()).sheet == null, 'time up between two tasks: no sheet, the round goes on');
+  await page.evaluate(() => window.__piano.sesBlockDone(false, 'time'));
   await h.waitFor(async () => (await h.ses()).sheet === 'lesnext', 4000);
   const s1 = await h.ses();
   ok(s1.sheet === 'lesnext' && s1.n === 3, 'time up: the sheet, block counted 3 ' + JSON.stringify(s1));
-  await page.click('[data-act=ses-extend][data-v="2"]');
+  ok(/Planned 4 min · done/.test(await page.textContent('#sheet')) && /Keep going/.test(await page.textContent('#sheet')) && !/\+2 min/.test(await page.textContent('#sheet')), 'the sheet: planned minutes done, Keep going, no +2 min');
+  await page.click('[data-act=ses-more]');
   await h.sleep(300);
-  await answer(2);
-  await page.evaluate(() => window.__piano.sesBlockDone(true));
-  await h.sleep(200);
+  await answer(1); // the last task of the round: its end is the next natural end, the sheet comes again
+  await h.waitFor(async () => (await h.ses()).sheet === 'lesnext', 4000);
   const s2 = await h.ses();
   const logN = await page.evaluate(() => window.__piano.data().log.filter((e) => e.mode === 'session').length);
-  ok(s2.n === logN && s2.n === 5, '+2 min: the block counts ' + s2.n + ', answers logged ' + logN);
+  ok(s2.sheet === 'lesnext' && s2.n === logN && s2.n === 4, 'Keep going: the round plays to its end, then the sheet again; the block counts ' + s2.n + ', answers logged ' + logN);
   await page.reload();
   await h.sleep(600);
   const rec = await page.evaluate(() => (window.__piano.data().lessons || []).filter((x) => x.course === 2).pop());
-  ok(rec && rec.done === false && rec.blocks[0].n === 5, 'after a reload the half-played session is in the history ' + JSON.stringify(rec && { done: rec.done, n: rec.blocks[0].n, reached: rec.reached }));
+  ok(rec && rec.done === false && rec.blocks[0].n === 4, 'after a reload the half-played session is in the history ' + JSON.stringify(rec && { done: rec.done, n: rec.blocks[0].n, reached: rec.reached }));
   await ctx.close();
 }
 

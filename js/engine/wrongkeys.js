@@ -1,4 +1,4 @@
-// Wrong keys in a song run (0.26.0, design "Show the wrong key", approved by Viktor 2026-12-11): which key was played
+// Wrong keys in a song run (0.28.0, design "Show the wrong key", approved by Viktor 2026-12-11): which key was played
 // for which note, and how far it was. Pure: no DOM, no clock. Names come from the caller (label(m), e.g. songLabel).
 //
 // Key rows are the run's raw key log P.keys: [ms, midi, vel, hold, beat, kind]. Learn / Recall (matcher): beat = onset of

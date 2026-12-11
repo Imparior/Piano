@@ -94,7 +94,7 @@ ok(!!(await page.$('#tl .blank')) && !(await page.$('#tl .nb')), 'Recall: no tim
 ok(/From memory/.test(await text('#tl')), 'Recall panel says From memory');
 s = await sp();
 await press([s.ids[0] + 1]);
-ok(/^You played [A-G][♭♯]?\d \(red\) · not the next note\. Try again, or tap Hint\./.test(await text('#sfb')), 'wrong key in Recall names the key played, not the note (0.27.0): ' + (await text('#sfb')));
+ok(/^You played [A-G][♭♯]?\d \(red\) · not the next note\. Try again, or tap Hint\./.test(await text('#sfb')), 'wrong key in Recall names the key played, not the note (0.28.0): ' + (await text('#sfb')));
 await page.click('#hintBtn');
 await sleep(100);
 ok(/B♭4/.test(await text('#tl .blank .big.hint')), 'Hint shows the next note big');

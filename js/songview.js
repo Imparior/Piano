@@ -10,7 +10,7 @@ const EPS = 1 / 48;
 //         st: Map(note -> { press, rel, j, short }) what was played in this run (ms; j = Rhythm verdict),
 //         now (ms), beatMs, phT (Rhythm playhead, beats, or null), blank (bars and beats only, no notes: Rhythm Blank view),
 //         bad: Set(note) notes with a wrong key in the run (Recall review),
-//         pills: Map(note -> { text, sel }) red pill with the key(s) played for that note, on the box's bottom edge (0.26.0) }
+//         pills: Map(note -> { text, sel }) red pill with the key(s) played for that note, on the box's bottom edge (0.28.0) }
 // A note block fills from the left while its key is held (press..rel against the note's length at the tempo).
 const MARK = { ok: '✓', early: '←', late: '→', miss: '✕', short: '⇤' };
 export function timeline(song, o) {
@@ -148,13 +148,13 @@ export function timeline(song, o) {
   return out.join('');
 }
 
-// Red pill with the key(s) played instead of this note (0.26.0), centred on the bottom edge of its box.
+// Red pill with the key(s) played instead of this note (0.28.0), centred on the bottom edge of its box.
 function pill(bx, by, bw, bh, p) {
   const w = Math.max(26, p.text.length * 6.6 + 10), px = bx + bw / 2 - w / 2, py = by + bh - 9;
   return `<g class="wpill${p.sel ? ' sel' : ''}"><rect x="${px}" y="${py}" width="${w}" height="17" rx="8.5"/><text x="${bx + bw / 2}" y="${py + 12.5}">${esc(p.text)}</text></g>`;
 }
 
-// After a run (0.26.0): the Wrong keys card, one row per note in time order (at most 5), tap a row = both keys on the
+// After a run (0.28.0): the Wrong keys card, one row per note in time order (at most 5), tap a row = both keys on the
 // keyboard; Loop of the bar with the most wrong keys (the bar sheet's Loop). w = { rows: [{ bar, no, h, want, played,
 // count, far }], keys, notes, sel, both, loop (bar index or null), extra (line or '') }
 export function wkCard(w) {
@@ -277,6 +277,7 @@ export function vSong(S, cfg, chip, x) {
   <div class="scroll songsc">
    <div class="srow">${modeSeg}${rangeCtl}</div>
    ${x.lh ? lhBar(x.lh) : ''}<div class="mline">${(stf && MLINE_STAFF[m]) || MLINE[m]}${x.lh && x.lh.view === 'chords' ? ' <b class="hi">Chord names:</b> the left hand sees only C, G… as in a song book; you build the chord (root position, the lowest key names it).' : ''}</div>
+   <div id="ladc">${x.ladder ? ladderCard(x.ladder) : ''}</div>
    ${x.scored ? `<div class="blk stripw" id="stripw">${strip(x.model, { from: P.from, to: P.to, hands: P.hands })}</div>` : ''}
    <div class="blk tlw"><div class="tlh"><b id="phName"></b><span class="meta" id="phMeta"></span><span class="sp"></span><span class="path" id="path"></span>${stf && m !== 'perf' ? '<button class="btn ghost sm" data-act="sg" data-x="howto" id="howBtn">How to read</button>' : ''}</div><div class="chln" id="chln" hidden></div><div class="tlbox" id="tl"></div></div>
    <div class="meta fleg" id="fleg" hidden>Fingers: 1 thumb · 2 index · 3 middle · 4 ring · 5 little. Same numbers in both hands.</div>
@@ -441,4 +442,12 @@ export function pedalBlock(p) {
     : p.blur.length ? `Changed in time at <b class="hi">${p.ok} of ${p.total}</b> chord changes. Held through the change in bar${p.blur.length > 1 ? 's' : ''} ${p.blur.map((x) => x + 1).join(' and ')} (yellow on the timeline): the two chords blurred. Lift exactly as the new chord sounds, press again right after.`
       : `Changed in time at all ${p.total} chord changes.`;
   return `<div class="obs"><div class="hd"><b>Pedal</b><span class="stag">Observation, not graded</span><span class="stag">Step 5</span></div><div class="meta">${body}</div><div class="meta" style="font-size:12px">From the piano's pedal signal (CC64). The app sees down or up, not half pedal.</div></div>`;
+}
+
+// Piece lesson (0.26.0): the ladder card above the bars while a session's lesson runs. l = app.js ladInfo():
+// { rows: [{ t, sub, k: done | cur | todo | skip }], n, title, sub, count, why, warn, listen }
+export function ladderCard(l) {
+  const rows = l.rows.map((r, i) => `<div class="lstep ${r.k}"><span class="d">${r.k === 'done' ? '✓' : r.k === 'skip' ? '–' : i + 1}</span><span class="g"><b>${esc(r.t)}</b><span class="s">${esc(r.sub)}</span></span></div>`).join('');
+  const btns = l.listen ? '<div class="btns"><button class="btn" data-act="lad" data-v="again">Play again</button><button class="btn" data-act="lad" data-v="skip">I remember · skip</button></div>' : '';
+  return `<div class="blk ladc"><div class="lrow">${rows}</div><div class="lnow"><div class="lt"><b>${l.n} · ${esc(l.title)}</b>${l.sub ? `<span class="lsub">↳ ${esc(l.sub)}</span>` : ''}<span class="sp"></span><span class="lcount">${esc(l.count)}</span></div><div class="meta">${esc(l.why)}</div>${l.warn ? `<div class="lwarn">${esc(l.warn)}</div>` : ''}${btns}</div></div>`;
 }

@@ -80,7 +80,7 @@ await sleep(100);
 s = await sp();
 ok(s.runs === 1 && /wrong key/.test(s.fb), 'run with an error is recorded, not clean');
 await sleep(1400);
-// 0.27.0: a run with wrong keys stays on screen with the Wrong keys card until the first note or Restart
+// 0.28.0: a run with wrong keys stays on screen with the Wrong keys card until the first note or Restart
 ok(!!(await page.$('#sres .wk')) && (await sp()).idx === 16, 'the run with a wrong key stays on screen with the Wrong keys card');
 await page.click('[data-act=song-restart]');
 await sleep(100);

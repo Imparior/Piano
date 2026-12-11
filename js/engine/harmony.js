@@ -474,7 +474,7 @@ export function beatPlayed(id, keys) {
   ks.forEach((m, i) => { if (!byPc.has(pcOf(m))) byPc.set(pcOf(m), sp[i]); });
   return { byPc, name: known && chordTitle(d.root, d.type) !== id ? chordTitle(d.root, d.type) : null };
 }
-// Changes on the beat, a wrong chord (0.26.0): what was played, as a chord when it is one, and the tone that is off.
+// Changes on the beat, a wrong chord (0.28.0): what was played, as a chord when it is one, and the tone that is off.
 //   'You played C E♭ G (Cm, red) · C is C E G: E, not E♭'
 export function beatPlayedText(id, keys) {
   const ks = [...new Set(keys)].sort((a, b) => a - b);

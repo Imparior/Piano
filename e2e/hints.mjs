@@ -283,7 +283,7 @@ ok(await page.evaluate(() => window.__piano.state().sp.click.always === true && 
 ok(!/Turn the metronome on/.test(verdict), 'and the tip does not tell you to turn it on');
 await page.evaluate(() => { const P = window.__piano, sp = P.state().sp; sp.cleans = 3; sp.evens = 2; sp.evenRow = 1; P.setRange(sp.from, sp.to); });
 ok(await page.evaluate(() => { const sp = window.__piano.state().sp; return sp.runs === 0 && sp.cleans === 0 && sp.evens === 0 && sp.evenRow === 0; }), 'a new range starts runs, clean and even counters from zero together');
-// ---------- the sheet at the end of a block: +2 / +5 min (0.19.0: the generated session)
+// ---------- block time is a guide (0.26.0, was Time is up with +2 / +5 min): nothing stops when the minutes are up
 await page.evaluate(() => (location.hash = '#/home'));
 await sleep(250);
 await page.evaluate(() => { const P = window.__piano; P.sesStart(); });
@@ -291,12 +291,16 @@ await sleep(500);
 const first = await page.evaluate(() => window.__piano.state().ses.blocks[0].title);
 await page.evaluate(() => { window.__piano.state().ses.bEnd = performance.now() - 1; });
 await sleep(1500);
-const sheet = await text('sheet');
-ok(/^Time is up · /i.test(sheet) && /\+2 min/.test(sheet) && /\+5 min/.test(sheet) && /End session/.test(sheet) && /Next: /.test(sheet), 'sheet: ' + sheet);
-await shot('sheet-time-is-up');
-await page.click('[data-act=ses-extend][data-v="5"]');
+ok((await text('sheet')) === '' && /^\+0:0\d$/.test(await page.textContent('#sesT')) && await page.evaluate(() => document.getElementById('sesNext').classList.contains('ring')), 'time is up: no sheet, the clock counts over, Next lights up: ' + (await page.textContent('#sesT')));
+// the round ends: the sheet says the planned minutes are done
+await page.evaluate(() => window.__piano.sesBlockDone(false, 'time'));
 await sleep(400);
-ok((await text('sheet')) === '' && (await page.evaluate(() => window.__piano.state().ses.block)) === 0, '+5 min: the same block goes on (' + first + ')');
+const sheet = await text('sheet');
+ok(/^Planned \d+ min · done/i.test(sheet) && /Keep going/.test(sheet) && !/\+2 min|\+5 min/.test(sheet) && /End session/.test(sheet) && /Next: /.test(sheet), 'sheet: ' + sheet);
+await shot('sheet-planned-done');
+await page.click('[data-act=ses-more]');
+await sleep(400);
+ok((await text('sheet')) === '' && (await page.evaluate(() => window.__piano.state().ses.block)) === 0, 'Keep going: the same block goes on (' + first + ')');
 // strip: the hand of the screen, the plan in brackets (the piece block)
 const pi = await page.evaluate(() => window.__piano.state().ses.blocks.findIndex((b) => b.part === 'piece'));
 await page.evaluate((i) => window.__piano.sesGo(i), pi);
