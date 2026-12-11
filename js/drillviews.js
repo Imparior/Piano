@@ -44,6 +44,7 @@ export function tempoWords(M, beatMs, unit = 'beat') {
   const R = E.TEMPO_RULE, arrow = `${M.bpm} → ${M.up} bpm`, ms = M.miss ? M.miss + ' missed' : 'Clean';
   const head = {
     ten: M.miss ? `${ms}: ${arrow}.` : `Fast and clean: ${arrow}.`,
+    jump: `Much faster than the tempo: ${arrow}.`,
     five: `${ms}: ${arrow}.`,
     slow: `${ms}, not fast enough yet. Tempo stays at ${M.bpm} bpm.`,
     miss: `${M.miss} missed. Tempo stays at ${M.bpm} bpm.`,
@@ -53,6 +54,7 @@ export function tempoWords(M, beatMs, unit = 'beat') {
   const on = `Median ${fmt(M.med || 0)} on a ${fmt(beatMs)} ${unit}`;
   const why = {
     ten: `${on}: under ${R.Z10 * 100} % of it, so +${R.TEN} bpm.`,
+    jump: `${on}: under ${Math.round(E.SHIFT.JUMP * 100)} % of it, so the tempo goes straight to where your median is about ${Math.round(E.SHIFT.JUMP_TO * 100)} % of a move (at most +${E.SHIFT.JUMP_MAX} bpm a round).`,
     five: `${on}: under ${R.Z5 * 100} % of it, so +${R.FIVE} bpm. Under ${fmt(beatMs * R.Z10)} would have been +${R.TEN}.`,
     slow: `${on}: over ${R.Z5 * 100} % of it (${fmt(beatMs * R.Z5)}). Faster answers move the tempo up.`,
     miss: `${M.med && M.med < R.Z5 * beatMs ? 'Fast enough, but ' : ''}2 or ${R.HOLD} misses keep the tempo. At most ${R.SLIP} miss moves it up.`,
