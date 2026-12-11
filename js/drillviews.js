@@ -24,14 +24,14 @@ export function ladderHtml(list, open, sel, act, rightOf) {
   }).join('')}</div>`;
 }
 // The tempo rule as a table; beatMs adds the times (unit = 'a beat' or 'the move time').
-export function ruleHtml(beatMs, unit = 'a beat') {
+export function ruleHtml(beatMs, unit = 'a beat', min = E.FEEL.MIN) {
   const R = E.TEMPO_RULE;
   return `<div class="rule">
     <b class="pos">up to +${R.JUMP_MAX}</b><span>at most ${R.SLIP} miss and the median under ${R.JUMP * 100} % of ${unit}${beatMs ? ' (' + fmt(beatMs * R.JUMP) + ')' : ''}: straight to your speed</span>
     <b class="pos">+${R.TEN} bpm</b><span>at most ${R.SLIP} miss and the median under ${R.Z10 * 100} % of ${unit}${beatMs ? ' (' + fmt(beatMs * R.Z10) + ')' : ''}</span>
     <b class="pos">+${R.FIVE} bpm</b><span>at most ${R.SLIP} miss and the median under ${R.Z5 * 100} % of ${unit}${beatMs ? ' (' + fmt(beatMs * R.Z5) + ')' : ''}</span>
     <b class="mut">same</b><span>2 or ${R.HOLD} misses, or slower than that</span>
-    <b class="neg">−${R.DOWN} bpm</b><span>${R.HOLD + 1} misses or more (never below ${E.FEEL.START})</span></div>`;
+    <b class="neg">−${R.DOWN} bpm</b><span>${R.HOLD + 1} misses or more (never below ${min})</span></div>`;
 }
 // One beat (or move) as a bar with the +10 / +5 / same zones and the median on it.
 export function beatShare(beatMs, med, unit = 'beat') {
@@ -173,8 +173,8 @@ export function vRhyDone(S) {
   let head;
   if (r.practiced) head = `<div class="banner pos" style="margin:0"><div class="g"><b>Pass. Two different patterns in a row: ${esc(E.TAG_SKILL[r.practiced] || r.practiced)} is Practiced.</b> Next time it is checked cold, on another day.</div></div>`;
   else if (r.pass && r.second) head = `<div class="banner pos" style="margin:0"><div class="g"><b>Second pass at ${bpm} bpm: next run is ${r.up} bpm.</b></div></div>`;
-  else if (r.pass) head = `<div class="banner pos" style="margin:0"><div class="g"><b>Pass.</b> One more pass at ${bpm} bpm and the tempo goes up 10 %.</div></div>`;
-  else head = `<div class="banner" style="margin:0"><div class="g"><b>Not yet.</b> ${M.complete === false ? 'Stopped before the end. ' : ''}${sc.missed ? sc.missed + ' missed note' + (sc.missed > 1 ? 's' : '') + ', ' : ''}${sc.extra > 1 ? sc.extra + ' extra, ' : ''}${Math.round(share * 100)} % on the beat (85 % passes).${M.drop && qFast ? ' Without the click you sped up.' : M.drop && qSlow ? ' Without the click you slowed down.' : ''}</div></div>`;
+  else if (r.pass) head = `<div class="banner pos" style="margin:0"><div class="g"><b>Pass${sc.missed ? ' with 1 missed note' : ''}.</b> One more pass at ${bpm} bpm and the tempo goes up 10 %.</div></div>`;
+  else head = `<div class="banner" style="margin:0"><div class="g"><b>Not yet.</b> ${M.complete === false ? 'Stopped before the end. ' : ''}${E.patWhy(sc)}.${M.drop && qFast ? ' Without the click you sped up.' : M.drop && qSlow ? ' Without the click you slowed down.' : ''}</div></div>`;
   const strip = `<div class="rstrip" style="grid-template-columns:repeat(${sc.per.length},1fr)">${sc.per.map((b, i) => { const f = b.n ? b.on / b.n : 0; const c = f >= 0.85 ? 'var(--pos)' : f >= 0.6 ? 'var(--warn)' : 'var(--neg)'; return `<div class="${b.q ? 'q' : ''}" style="background:${c}">${i + 1}</div>`; }).join('')}</div><div class="rlg">${M.drop ? '<span><i style="box-shadow:inset 0 0 0 1.5px var(--warn)"></i>no click</span>' : ''}<span>colour = share on the beat in that bar</span></div>`;
   const held = E.tempoHeld(sc.qTempo, bpm);
   const q = M.drop ? `${row('Without the click · bars 3–4', sc.qTempo == null ? 'Too few notes there to tell the tempo' : qFast ? `You played at ${sc.qTempo} bpm instead of ${bpm}` : qSlow ? `You slowed to ${sc.qTempo} bpm` : `You kept ${sc.qTempo} bpm`, sc.qTempo == null ? '' : `<span class="chip ${held ? '' : 'acc'}">${held ? 'held' : (sc.qTempo > bpm ? '+' : '') + Math.round(((sc.qTempo - bpm) / bpm) * 100) + ' %'}</span>`)}${row('When the click came back · bar 5', sc.backOff == null ? 'No note there' : Math.abs(sc.backOff) <= 0.15 ? 'You were on the beat' : `You were ${Math.abs(sc.backOff) >= 0.4 ? 'almost half a beat' : 'a little'} ${sc.backOff < 0 ? 'early' : 'late'}`, '')}` : '';
@@ -184,7 +184,7 @@ export function vRhyDone(S) {
      <div><div class="kpi num">${sc.onBeat}/${sc.total}</div><div class="meta">on the beat</div></div>
      <div><div class="kpi num">${sc.lengthsHeld}/${sc.total}</div><div class="meta">lengths held</div></div>
      <div><div class="kpi" style="font-size:22px;padding-top:4px;color:var(--${tw[0]})">${tw[1]}</div><div class="meta">tempo</div></div></div>
-     <p class="meta" style="margin:10px 0 0">${sc.missed} missed · ${sc.extra} extra. Pass: nothing missed, at most 1 extra, 85 % on the beat.</p></div>
+     <p class="meta" style="margin:10px 0 0">${sc.missed} missed · ${sc.extra} extra. Pass: at most ${E.PAT.MAX_MISS} missed, at most 1 extra, 85 % on the beat.</p></div>
    <div class="blk"><p class="cap">Bar by bar</p>${strip}</div>
   </div><div class="grid">
    ${q ? `<div class="blk flush"><p class="cap" style="padding-top:10px">Metronome drop-out ${NEW}</p>${q}</div>` : ''}
@@ -202,7 +202,7 @@ export function vShiftSetup(S, data, modeRowHtml, tabRow) {
   const right = `<div class="blk" style="align-self:start"><p class="cap">Step ${sel + 1} of ${E.SHIFT_STEPS.length}</p><div class="h2">${esc(s.t)}</div><div class="meta" style="margin:2px 0 12px">${esc(s.text)}</div>
      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px"><div><div class="kpi num">${bpm}</div><div class="meta">bpm · a move every 2 beats</div></div><div><div class="kpi num">${E.SHIFT.MOVES}</div><div class="meta">moves</div></div></div>
      <p class="meta" style="margin:0 0 8px">The screen shows where to go and what comes next. Look at the screen, not at your hand: move on the first beat, land on the second. ${s.key === 'bass' || s.key === 'roots' ? 'One key, the fifth finger.' : 'Both keys of the position must sound together; one key off means the hand landed wrong.'}</p>
-     <p class="cap" style="margin-top:10px">Tempo after a round</p>${ruleHtml(E.moveMs(bpm), 'the move time')}
+     <p class="cap" style="margin-top:10px">Tempo after a round</p>${ruleHtml(E.moveMs(bpm), 'the move time', E.SHIFT.START)}
      <button class="btn pri lg" style="width:100%" data-act="sh-start" data-v="${sel}">Start</button></div>`;
   return `<div class="scroll"><div class="grid g21"><div class="grid">${tabRow}${left}</div>${right}</div></div>`;
 }

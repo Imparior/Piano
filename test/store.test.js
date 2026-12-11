@@ -4,6 +4,7 @@ import {
   emptyData, validBackup, mergeData, toBackup, parseBackup, loadData, saveData, STORAGE_KEY,
 } from '../js/engine/store.js';
 import { recordAnswer } from '../js/engine/adaptive.js';
+import * as E from '../js/engine/index.js';
 
 const memStorage = () => {
   const m = new Map();
@@ -297,4 +298,26 @@ test('a save that fails for good leaves the log in memory whole', () => {
   // a storage that takes the data once half the log is gone still cuts, and says so
   let n = 0; const tight = { getItem: () => null, setItem: (k, v) => { if (JSON.parse(v).log.length > 200) throw new Error('QuotaExceededError'); n++; } };
   assert.equal(save2(tight, d), 'cut'); assert.equal(d.log.length, 200); assert.equal(d.cut.n, 200); assert.equal(n, 1);
+});
+
+test('backup carries song progress, imported songs and settings; Restore merges them without losing newer data (0.22.6)', () => {
+  const data = { v: 2, items: {}, rounds: [], log: [], sessions: [], lessons: [] };
+  const progB = { v: 2, songs: { ode: { ranges: { '0-4': { modes: { R: { runs: 6, clean: 4, last: 200 } } } }, bars: { 0: { R: { n: { runs: 6 } } } } }, sh: { ranges: { '0-2': { modes: { R: { runs: 1, last: 50 } } } }, bars: {} } }, log: [{ t: 100, song: 'ode' }, { t: 200, song: 'ode' }, { t: 50, song: 'sh' }] };
+  const text = E.toBackup(data, { songs: { progress: progB, lib: [{ id: 'my1', title: 'Mine' }] }, settings: { round: 40, midiIn: 'x', lat: { ms: 90 }, notes: { keys: 'All' } } });
+  assert.ok(E.parseBackup(text), 'still a valid backup');
+  const ex = E.backupExtras(text);
+  assert.equal(ex.lib.length, 1); assert.equal(ex.settings.round, 40);
+  // this device played Shchedryk more and has one Ode run of its own
+  const progA = { v: 2, songs: { sh: { ranges: { '0-2': { modes: { R: { runs: 9, last: 300 } } } }, bars: {} } }, log: [{ t: 300, song: 'sh' }, { t: 100, song: 'ode' }] };
+  const m = E.mergeSongProgress(progA, ex.progress);
+  assert.equal(m.prog.songs.ode.ranges['0-4'].modes.R.runs, 6, 'Ode comes from the backup');
+  assert.equal(m.prog.songs.sh.ranges['0-2'].modes.R.runs, 9, 'Shchedryk played more here stays');
+  assert.deepEqual(m.prog.log.map((e) => e.t), [50, 100, 200, 300], 'runs: union, one copy of the same run');
+  assert.equal(m.songs, 1); assert.equal(m.runs, 2);
+  const L = E.mergeLib([{ id: 'my1', title: 'Here' }], [{ id: 'my1', title: 'Mine' }, { id: 'my2' }]);
+  assert.deepEqual(L.lib.map((x) => x.title || x.id), ['Here', 'my2']);
+  const c = E.mergeSettings({ round: 20, midiIn: 'fp10', notes: { keys: 'White', octave: 'Any' } }, ex.settings);
+  assert.equal(c.round, 40); assert.equal(c.notes.keys, 'All'); assert.equal(c.notes.octave, 'Any');
+  assert.equal(c.midiIn, 'fp10', 'the MIDI port of this device stays'); assert.equal(c.lat, undefined, 'no delay from another device');
+  assert.equal(E.backupExtras(E.toBackup(data)).progress, null, 'an old backup has no songs');
 });

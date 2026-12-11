@@ -74,11 +74,15 @@ test('score: on the beat, lengths, pass rule, metronome drop-out', () => {
   sc = E.scoreRun(p, play(p, { len: (k, n) => (n.d === 0.5 && k % 6 === 1 ? 0.3 : 0.9) }), { bpm: 60 });
   assert.equal(sc.lengthsHeld, 30, 'eighths released at 30 % are short');
   sc = E.scoreRun(p, play(p, { offs: (k) => (k === 7 ? null : 0) }), { bpm: 60 });
-  assert.equal(sc.missed, 1); assert.equal(sc.pass, false, 'a missed note fails');
+  assert.equal(sc.missed, 1); assert.equal(sc.pass, true, 'one missed note of 36 passes (Viktor 2026-12-11)'); assert.equal(E.patWhy(sc), '');
+  sc = E.scoreRun(p, play(p, { offs: (k) => (k === 7 || k === 20 ? null : 0) }), { bpm: 60 });
+  assert.equal(sc.missed, 2); assert.equal(sc.pass, false, 'two missed notes fail');
+  assert.equal(E.patWhy(sc), '2 missed notes (1 passes)');
   sc = E.scoreRun(p, play(p, { extra: [0.25, 4.25] }), { bpm: 60 });
   assert.equal(sc.extra, 2); assert.equal(sc.pass, false, 'two extra keys fail');
   sc = E.scoreRun(p, play(p, { offs: (k) => (k % 6 === 0 ? 0.2 : 0) }), { bpm: 60 });
   assert.equal(sc.onBeat, 30); assert.equal(sc.pass, false, '30 of 36 is under 85 %');
+  assert.equal(E.patWhy(sc), '83 % on the beat (85 % passes)');
   // rushing without the click: each beat 10 % short in bars 3-4, back early
   J = play(p, { quietDrift: -0.1 }); sc = E.scoreRun(p, J, { bpm: 60, quiet: [2, 3], presses: J.presses });
   assert.ok(sc.qTempo >= 66 && sc.qTempo <= 67, 'played about 67 bpm: ' + sc.qTempo);

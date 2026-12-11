@@ -203,3 +203,22 @@ test('pickItem: no A B A B runs while other items can come', () => {
   // with two items there is nothing else to show: it still answers
   assert.equal(pickItem(['note:0', 'note:5'], {}, { avoid: 'note:0' }), 'note:5');
 });
+
+test('pickItem: three items in rotation do not go A B A B (2026-12-11, Read notes G4 C5 G4 C5 G4)', () => {
+  const pool = ['note:0', 'note:4', 'note:7', 'note:11', 'note:2', 'note:5', 'note:9'];
+  let seed = 1;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  let abab = 0;
+  for (let g = 0; g < 400; g++) {
+    const items = {}, seq = [];
+    let now = 1e12, avoid = null;
+    for (let i = 0; i < 20; i++) {
+      const k = pickItem(pool, items, { now, rnd, avoid });
+      const ok = rnd() < 0.7;
+      recordAnswer(items, k, { errs: ok ? 0 : 1, ms: 1500 + rnd() * 1000, wrong: ok ? [] : [1] }, now);
+      seq.push(k); avoid = k; now += 3000;
+    }
+    for (let i = 3; i < seq.length; i++) if (seq[i] === seq[i - 2] && seq[i - 1] === seq[i - 3]) abab++;
+  }
+  assert.ok(abab / 400 < 0.4, 'A B A B per 20-task round: ' + (abab / 400).toFixed(2) + ' (0.85 before)');
+});
