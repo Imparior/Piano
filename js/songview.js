@@ -130,7 +130,7 @@ export const barsText = (from, to) => (to - from === 1 ? 'Bar ' + (from + 1) : '
 
 // The per-bar strip. model = E.stripModel(song, prog). o: { sm (small: no letters, not tappable), from, to, hands }
 export function strip(model, o = {}) {
-  const sm = !!o.sm, n = model.n, cols = `grid-template-columns:repeat(${n},minmax(${sm ? 4 : 14}px,1fr))`;
+  const sm = !!o.sm, n = model.n, cols = `grid-template-columns:repeat(${n},minmax(${sm ? 4 : 10}px,1fr))`;
   const rows = [['R', 'Right'], ['L', 'Left'], ['B', 'Both']].filter(([h]) => h !== 'B' || model.fin === 'B').filter(([h]) => h === 'B' || model.count[h].bars).map(([h, l]) => `<div class="sr"><span class="sl">${l}</span><div class="cells" style="${cols}">${model.rows[h].map((c, b) => {
     const inr = !sm && o.from != null && b >= o.from && b < o.to && (o.hands === 'B' || o.hands === h);
     const cls = ['c', c.lv < 0 ? 'rest' : 'l' + c.lv, inr ? 'in' : '', c.rep && !sm ? 'rep' : ''].filter(Boolean).join(' ');
