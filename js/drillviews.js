@@ -371,7 +371,9 @@ export function vCheckDone(S) {
 }
 
 /* ================= Moves and Groups of four (0.24.0): Notes › By feel › Task Moves ================= */
-export const MOVE_SKILL = ['Moves: a step from the last key', 'Moves: steps and skips', 'Moves up to a fifth, both hands', 'Moves up to a fifth, both hands', 'Groups of four notes by name'];
+// Skill map rows of the Chords by feel steps (skills.js ha.feel.*)
+export const CHF_SKILL = ['C F G Am by feel, left hand', 'Chords by feel, right hand', 'Chords by feel, left hand over two octaves', 'G7, Dm and Em by feel'];
+export const MOVE_SKILL = ['Moves: a step from the last key', 'Moves: steps and skips', 'Moves up to a fifth, both hands (with step 4)', 'Moves up to a fifth, both hands (with step 3)', 'Groups of four notes by name'];
 export function vMovesSetup(S, data, modeRowHtml, kindRowHtml, tabRow) {
   const lad = E.moveLadder(data.feel), sel = Math.max(0, Math.min(S.moveSel == null ? lad.open - 1 : S.moveSel, lad.open - 1)), s = E.MOVE_STEPS[sel], bpm = E.moveStep(lad, sel, data.feel).bpm, beat = 60000 / bpm, grp = !!s.group;
   const left = `<div class="blk flush">${modeRowHtml}${kindRowHtml}${row('Keys', 'White keys only in Moves', '<span class="meta">White</span>')}</div>
@@ -469,7 +471,7 @@ export function chfSetup(S, data) {
      <p class="meta" style="margin:0 0 8px">The screen shows the chord name and the next one. Move on the first beat, land all keys together on the second. Every change between your chords comes up in a round; never the same chord twice in a row.</p>
      <p class="cap" style="margin-top:10px">Your chords</p><div class="chips" style="margin-bottom:12px">${chords.map((c) => `<span class="chip">${esc(c)}</span>`).join('')}${later.map((c) => `<span class="chip" style="opacity:.5">${esc(c)} · not Practiced yet</span>`).join('')}</div>
      <p class="cap">Tempo after a round · same as Shifts</p>${ruleHtml(E.chordMs(cur.bpm), 'the chord time', E.CHF.MIN)}
-     <p class="meta" style="margin:0 0 14px">${lad.steps[sel] && lad.steps[sel].n ? '' : sel ? 'A step you never played starts 20 below the step before it. ' : `Starts at ${cur.bpm}: your Changes tempo minus 20, at least ${E.CHF.START}. `}Counts for the skill <b>C F G Am by feel, left hand</b>: a round with at most ${E.CHF.SLIP} miss at ${E.CHF.PRACTICED} bpm.</p>
+     <p class="meta" style="margin:0 0 14px">${lad.steps[sel] && lad.steps[sel].n ? '' : sel ? 'A step you never played starts 20 below the step before it. ' : `Starts at ${cur.bpm}: your Changes tempo minus 20, at least ${E.CHF.START}. `}Counts for the skill <b>${esc(CHF_SKILL[sel])}</b>: a round with at most ${E.CHF.SLIP} miss at ${E.CHF.PRACTICED} bpm.</p>
      <button class="btn pri lg" style="width:100%" data-act="cf-start" data-v="${sel}">Start</button></div>`;
   return [left, right];
 }
@@ -512,7 +514,7 @@ export function vChfDone(S) {
    <div class="blk"><p class="cap">Why the tempo ${w.cap}</p>${beatShare(M.moveMs, M.med, 'chord time (2 beats)')}<p class="why">${w.why}</p></div>
   </div><div class="grid">
    <div class="blk flush"><p class="cap" style="padding-top:10px">Changes · missed first, then slowest</p>${slow || '<div class="empty">No changes.</div>'}</div>
-   <div class="blk"><p class="cap">Counts toward</p>${row('C F G Am by feel, left hand', `Practiced: a round with at most ${E.CHF.SLIP} miss at ${E.CHF.PRACTICED} bpm`, `<span class="meta num">${Math.min(Math.max(M.bpm, M.up), E.CHF.PRACTICED)} of ${E.CHF.PRACTICED} bpm</span>`)}</div>
+   <div class="blk"><p class="cap">Counts toward</p>${row(esc(CHF_SKILL[M.step]), `Practiced: a round with at most ${E.CHF.SLIP} miss at ${E.CHF.PRACTICED} bpm`, `<span class="meta num">${Math.min(Math.max(M.bpm, M.up), E.CHF.PRACTICED)} of ${E.CHF.PRACTICED} bpm</span>`)}</div>
    <div class="btns eq"><button class="btn" data-act="cf-back">Steps</button>${pri}</div>
   </div></div></div>`;
 }

@@ -1,14 +1,15 @@
 // Keyboard without looking (0.24.0): Moves, Groups of four, Chords by feel, Changes without keys, scales.
 // Played end to end with a simulated piano and simulated learners (slow, average like Viktor, fast, sloppy), on a fake
 // clock. Checks what a learner meets: the order rules, tempo steps, unlocks, texts, layout, no errors.
-// Run: python3 -m http.server 8123 & node e2e/blind.mjs   (W, H set the size; SHOTS=dir saves screenshots; ONLY=moves,groups,chords,changes,scales)
+// 0.24.1: the same drills as blocks of a Today session (ONLY=session): skill rows, runs, block results, log.
+// Run: python3 -m http.server 8123 & node e2e/blind.mjs   (W, H set the size; SHOTS=dir saves screenshots; ONLY=moves,groups,chords,changes,scales,session)
 import { createRequire } from 'module';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
 const shots = process.env.SHOTS || '';
 const W = +(process.env.W || 832), H = +(process.env.H || 655);
-const ONLY = (process.env.ONLY || 'moves,groups,chords,changes,scales').split(',');
+const ONLY = (process.env.ONLY || 'moves,groups,chords,changes,scales,session').split(',');
 const VERB = !!process.env.VERB;
 let fails = 0;
 const ok = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) fails++; };
@@ -298,6 +299,89 @@ async function scales() {
   await ctx.close();
 }
 if (ONLY.includes('scales')) { console.log('--- Scales'); await scales(); }
+
+// ---------------- Today session blocks (0.24.1) ----------------
+// Moves step 1, Chords by feel step 1 and the G scale as technique blocks, as the generator makes them. The chords are
+// at Harmony step 3 only, but the map has them Practiced by name: the session takes the map's chords.
+async function session() {
+  const p = PERSONAS.viktor;
+  const names = Object.fromEntries(['major:C', 'major:F', 'major:G', 'minor:A'].map((k) => ['ha.name.' + k, { s: 'P', i: 1, p: 1 }]));
+  const H3 = Object.fromEntries(['C', 'F', 'G', 'Am'].map((i) => [i, { now: 3, res: [] }]));
+  const data = BASE({ skills: names, harmony: { ch: H3, pairs: {}, chains: {}, dirs: {}, build: { now: 1, res: [] }, feel: { open: 1, steps: { 0: { bpm: 60, n: 2, hist: [] } } } } });
+  data.feel.Moves = { open: 1, steps: { 0: { bpm: 60, n: 2, hist: [] } } };
+  const { ctx, page, errors } = await open(data);
+  const parts = [
+    { part: 'tech', min: 4, track: 'kb', skill: 'kb.moves.step', title: 'Moves: a step from the last key, no looking', drill: { kind: 'moves', step: 0 }, src: 'new', why: 'Next skill: what it builds on is ready' },
+    { part: 'tech', min: 4, track: 'ha', skill: 'ha.feel.basic', title: 'C F G Am by feel, left hand', drill: { kind: 'chfeel', step: 0 }, src: 'new', why: 'Next skill: what it builds on is ready' },
+    { part: 'tech', min: 4, track: 'kb', skill: 'kb.scale.G', title: 'G major scale, one octave', drill: { kind: 'scale', song: 'wu-scale-G' }, src: 'new', why: 'Next skill: what it builds on is ready' },
+  ];
+  const rows = await page.evaluate((parts) => {
+    const P = window.__piano, S = P.state(), E = P.E, data = P.data(), songs = P.allSongs();
+    P.sesStart();
+    const rows = E.planRows({ parts }, { songs, data });
+    return rows.map((r) => r.title || r.what || '');
+  }, parts);
+  await page.clock.runFor(300);
+  await page.evaluate((parts) => {
+    const P = window.__piano, S = P.state(), E = P.E, data = P.data(), songs = P.allSongs();
+    const rows = E.planRows({ parts }, { songs, data });
+    S.ses.gen = { ...S.ses.gen, parts };
+    S.ses.blocks = parts.map((p, i) => ({ ...rows[i], p, runs: E.partRuns(p, { data, songs, prog: P.prog() }), ri: -1, run: null, ms: 0, n: 0, ok: 0, res: [], adj: '', bonus: 0, closed: '', steps: [] }));
+    S.ses.replanned = true;
+    P.sesGo(0);
+  }, parts);
+  await page.clock.runFor(300);
+  const ses = () => page.evaluate(() => { const S = window.__piano.state(), s = S.ses, b = s.blocks[s.block]; return { screen: S.screen, block: s.block, n: b.n, ok: b.ok, u: b.u, type: b.run && b.run.type, run: b.run && { step: b.run.step, also: b.run.also, mode: b.run.mode, hands: b.run.hands, song: b.run.song }, sheet: S.sheet }; });
+  const strip = async () => !!(await page.$('.ses2')) && /Session/.test(await page.textContent('.ses2'));
+  // 1. Moves
+  let s = await ses();
+  ok(s.screen === 'moves' && s.type === 'moves' && s.run.step === 0, 'block 1 runs Moves step 1 ' + JSON.stringify(s));
+  ok(await strip(), 'session strip on Moves');
+  await shot(page, 'ses-moves');
+  await bot(page, 'moves', p, 11);
+  for (let t = 0; t < 120000 && (await ses()).n === 0; t += 500) await page.clock.runFor(500);
+  s = await ses();
+  ok(s.n >= 20 && s.u === 'found', 'Moves block counts the notes found on the beat ' + JSON.stringify(s));
+  const mlog = await page.evaluate(() => window.__piano.data().log.filter((e) => e.key === 'moves:step'));
+  ok(mlog.length === 1 && mlog[0].bpm === 60, 'Moves round logged once as moves:step at 60 bpm');
+  const st = await page.evaluate(() => { window.__piano.syncSk(); return (window.__piano.data().skills['kb.moves.step'] || {}).s; });
+  ok(['I', 'P'].includes(st), 'kb.moves.step on the map: ' + st + (mlog[0] ? ' (' + mlog[0].ok + ' of ' + mlog[0].n + ')' : ''));
+  // 2. Chords by feel
+  await page.evaluate(() => { window.__piano.sesBlockDone(true); });
+  await page.clock.runFor(200);
+  await page.evaluate(() => window.__piano.sesGo(1));
+  await page.clock.runFor(400);
+  s = await ses();
+  ok(s.screen === 'chfeel' && s.type === 'chfeel' && JSON.stringify(s.run.also) === '["C","F","G","Am"]', 'block 2 runs Chords by feel with the map chords ' + JSON.stringify(s));
+  ok(await strip(), 'session strip on Chords by feel');
+  const q = await page.evaluate(() => window.__piano.state().cf.q.filter((x) => !x.again).map((x) => x.id));
+  ok(new Set(q).size === 4 && q.length >= 12, 'the round has C F G Am ' + q.join(' '));
+  await shot(page, 'ses-chfeel');
+  await bot(page, 'chords', p, 12);
+  for (let t = 0; t < 120000 && (await ses()).n === 0; t += 500) await page.clock.runFor(500);
+  s = await ses();
+  ok(s.n >= 12 && s.u === 'landed', 'Chords by feel block counts chords landed ' + JSON.stringify(s));
+  ok((await page.evaluate(() => window.__piano.data().log.filter((e) => e.key === 'chfeel:0').length)) === 1, 'round logged as chfeel:0');
+  // 3. G scale: right hand, Learn
+  await page.evaluate(() => { clearInterval(window.__botT); window.__piano.sesBlockDone(true); });
+  await page.clock.runFor(200);
+  await page.evaluate(() => window.__piano.sesGo(2));
+  await page.clock.runFor(400);
+  s = await ses();
+  ok(s.screen === 'song' && s.type === 'song' && s.run.song === 'wu-scale-G' && s.run.hands === 'R' && s.run.mode === 'notes', 'block 3 opens the G scale, right hand, Learn ' + JSON.stringify(s));
+  ok(await strip(), 'session strip on the scale');
+  await shot(page, 'ses-scale');
+  const notes = await page.evaluate(() => window.__piano.state().sp.song.notes.filter((n) => n.h === 'R').map((n) => n.m));
+  for (const m of notes) { await page.evaluate((m) => window.__piano.note(m, true, 'midi', 70, performance.now()), m); await page.clock.runFor(150); await page.evaluate((m) => window.__piano.note(m, false, 'midi', 0, performance.now()), m); await page.clock.runFor(150); }
+  await page.clock.runFor(2500);
+  s = await ses();
+  const sp = await page.evaluate(() => { const P = window.__piano.state().sp; return { runs: P.runs, cleans: P.cleans, rs: P.rs, from: P.from, to: P.to, hands: P.hands, mode: P.mode, fb: P.fb, errs: P.errs, idx: P.i }; });
+  const live = await page.evaluate(() => { const S = window.__piano.state(), r = S.ses.blocks[S.ses.block].run; return { n: S.sp.runs - r.r0, ok: S.sp.cleans - r.c0 }; });
+  ok(live.n === 1 && live.ok === 1 && sp.hands === 'R' && sp.to === 5, 'scale block: one clean right-hand run of the whole scale counts for the block ' + JSON.stringify(live) + ' ' + JSON.stringify(sp));
+  ok(!errors.length, 'session: no page errors ' + errors.join(' / '));
+  await ctx.close();
+}
+if (ONLY.includes('session')) { console.log('--- Today session'); await session(); }
 
 await browser.close();
 console.log(fails ? `${fails} FAILED` : 'ALL PASS');

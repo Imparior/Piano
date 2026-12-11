@@ -8,7 +8,9 @@ import { bars } from './song.js';
 import { baseKey } from './tasks.js';
 import { SKILLS, TRACKS, MAP_STEPS, SERIES, COLD_GAP, skillOf, allSkills, skillState, waitsFor, coldDue, trackTitle, patOk } from './skills.js';
 import { barsText, unitText, blockPlayed } from './generator.js';
-import { H_BUILD } from './harmony.js';
+import { H_BUILD, H_CHORDS } from './harmony.js';
+import { MOVE_STEPS } from './moves.js';
+import { rangeChips } from './songmodes.js';
 import { BASICS, patPassed, randomPattern, piecePatterns } from './patterns.js';
 import { SHIFT_STEPS } from './shifts.js';
 import { READP_STEPS } from './read.js';
@@ -26,6 +28,9 @@ import { READP_STEPS } from './read.js';
 //   { type: 'shift', step }                   one Shifts round on a step of its ladder
 //   { type: 'readp', step, n }                Read notes on the piano: a round on a step (n = only that many phrases)
 //   { type: 'readp', step: 0, keys }          Read notes on the piano with these staff notes, one note at a time
+//   { type: 'moves', step }                   one Moves round (By feel › Moves, 0.24.1) on a step of its ladder
+//   { type: 'chfeel', step, also }            one Chords by feel round; also = chords the map has Practiced by name
+//   a scale is a song run: Learn with fingers, Rhythm, then Performance without keys, one hand at a time (scaleRun)
 // Song modes are the song screen's names: notes, rhythm, and recall / perf once the Songs modes are built.
 export const SONG_MODE = { n: 'notes', r: 'rhythm', c: 'recall', p: 'perf' };
 const MAKES = /^(note:|pitch:|int:|chord:|staff:)/; // item keys the trainers can make today
@@ -126,6 +131,37 @@ function seriesKeys(skill, kind, targets, data, rnd) {
   return spread(keys, rnd);
 }
 
+// ---------- keyboard without looking (0.24.1) ----------
+// Moves up to a fifth is one skill for both hands (steps 3 and 4 of the ladder): the step whose last round did not pass
+// the series, the one never played first, else the one played longest ago.
+export function movesStepOf(steps, data = {}) {
+  const key = (i) => 'moves:' + (MOVE_STEPS[i] || {}).key, c = SERIES.moves;
+  const last = (i) => { const l = data.log || []; for (let j = l.length - 1; j >= 0; j--) if (l[j] && l[j].kind === 'drill' && l[j].key === key(i)) return l[j]; return null; };
+  const good = (e) => e.n >= c.n && e.bpm >= c.bpm && (e.ok || 0) >= e.n - c.miss;
+  const ls = steps.map((i) => ({ i, e: last(i) }));
+  const todo = ls.find((x) => !x.e) || ls.find((x) => !good(x.e));
+  return (todo || ls.sort((a, b) => a.e.t - b.e.t)[0]).i;
+}
+// Chords the map has Practiced by name (ha.name.major:C ...): a Today session runs Chords by feel with them even where
+// the Harmony chord steps did not reach step 5 (chfeel.js chfPracticed `also`).
+export const mapChords = (data = {}) => H_CHORDS.filter((c) => { const st = ((data.skills || {})['ha.name.' + c.type + ':' + c.root] || {}).s; return st === 'P' || st === 'R'; }).map((c) => c.id);
+// Where a scale is for one hand: right hand first, then left. Per hand the song screen's own path of the whole scale
+// (songmodes.js rangeChips): Learn with fingers until two clean runs in a row, Rhythm up its tempo ladder, then
+// Performance (no keys) until two passes in a row (skills.js check 'scale'). Both hands done: Performance of the hand
+// played longest ago. { hands, mode, done }
+export function scaleRun(song, prog) {
+  const total = bars(song).length;
+  const stage = (h) => {
+    const ch = rangeChips(song, prog, 0, total, h);
+    if (ch.perf.streak >= 2) return null;
+    if (ch.rhythm.done || ch.perf.runs) return 'perf';
+    return ch.learn >= 2 ? 'rhythm' : 'notes';
+  };
+  for (const h of ['R', 'L']) { const m = stage(h); if (m) return { hands: h, mode: m, done: false }; }
+  const lastT = (h) => Math.max(0, ...((prog && prog.log) || []).filter((r) => r && r.song === song.id && r.hands === h).map((r) => r.t || 0));
+  return { hands: lastT('R') <= lastT('L') ? 'R' : 'L', mode: 'perf', done: true };
+}
+
 // ---------- which rhythm pattern a run plays ----------
 // A rhythm skill is Practiced after two different patterns in a row at 85 % on the beat (skills.js SERIES.pattern), so a
 // block must not play one pattern over and over (2026-12-11 review: one Basics pattern per tag = the series could never
@@ -163,10 +199,20 @@ export function nextRhythm(tags, { data = {}, songs = [], rnd = Math.random } = 
 
 // The runs of one drill of a skill. cold = a first-try check of `n` tries; otherwise a practice series.
 // avoid = base keys other checks of the same round already ask (cold only).
-export function drillRuns(skill, drill, { data = {}, songs = [], cold = false, n = 1, rnd = Math.random, avoid = null } = {}) {
+export function drillRuns(skill, drill, { data = {}, songs = [], cold = false, n = 1, rnd = Math.random, avoid = null, prog = null } = {}) {
   if (!drill) return [];
   const kind = drill.kind;
   if (kind === 'feel') return [{ type: 'feel', step: drill.step || 0, max: 1 }];
+  if (kind === 'moves') return [{ type: 'moves', step: drill.steps ? movesStepOf(drill.steps, data) : drill.step || 0, ...(cold ? { check: true } : {}) }];
+  if (kind === 'chfeel') return [{ type: 'chfeel', step: drill.step || 0, also: mapChords(data), ...(cold ? { check: true } : {}) }];
+  if (kind === 'scale') {
+    const s = songs.find((x) => x.id === drill.song);
+    if (!s) return [];
+    const st = scaleRun(s, prog), total = bars(s).length;
+    // a cold check is one Performance run of a hand that has passed (or the one under way)
+    const mode = cold ? 'perf' : st.mode;
+    return [{ type: 'song', song: s.id, from: 0, to: total, hands: st.hands, mode, hide: mode === 'perf', metro: mode === 'rhythm', ...(cold ? { max: 1 } : {}) }];
+  }
   if (kind === 'steps' || kind === 'build') {
     // a cold check is a first try among other items: the plain trainer of the same skill makes it (chord by name, interval)
     if (cold) { const alt = skill.drills.find((d) => d.kind === 'chords' || d.kind === 'intervals'); return alt ? drillRuns(skill, alt, { data, songs, cold, n, rnd, avoid }) : []; }
@@ -217,14 +263,14 @@ export function drillRuns(skill, drill, { data = {}, songs = [], cold = false, n
 }
 
 // The runs of a generator part (see buildSession in generator.js).
-export function partRuns(part, { data = {}, songs = [], rnd = Math.random } = {}) {
+export function partRuns(part, { data = {}, songs = [], rnd = Math.random, prog = null } = {}) {
   if (part.part === 'cold') {
     // task checks are merged into one round of first tries (one per trainer); the rest run one by one after it
     const round = [], read = [], readp = [], other = [], seen = new Set();
     for (const it of part.items || []) {
       const s = skillOf(it.skill);
       if (!s) continue;
-      const rs = drillRuns(s, it.drill, { data, songs, cold: true, n: it.n || 1, rnd, avoid: seen });
+      const rs = drillRuns(s, it.drill, { data, songs, cold: true, n: it.n || 1, rnd, avoid: seen, prog });
       for (const r of rs) {
         (r.type === 'round' && !r.h ? round : r.type === 'read' ? read : r.type === 'readp' && r.keys ? readp : other).push(r);
         for (const k of r.keys || []) seen.add(baseKey(k));
@@ -244,7 +290,7 @@ export function partRuns(part, { data = {}, songs = [], rnd = Math.random } = {}
     if (readp.length) out.push({ type: 'readp', step: 0, keys: spread(full(readp.flatMap((r) => r.keys)), rnd), check: true });
     return [...out, ...other];
   }
-  if (part.part === 'tech') { const s = skillOf(part.skill); return s ? drillRuns(s, part.drill, { data, songs, rnd }) : []; }
+  if (part.part === 'tech') { const s = skillOf(part.skill); return s ? drillRuns(s, part.drill, { data, songs, rnd, prog }) : []; }
   if (part.part === 'piece' || part.part === 'free') {
     return [{ type: 'song', song: part.song, from: part.from, to: part.to, hands: part.hands || 'R', mode: SONG_MODE[part.mode] || 'notes', hide: !!part.hide, metro: part.mode === 'r', ...(part.part === 'free' ? { max: 1 } : {}) }];
   }
@@ -484,7 +530,8 @@ export const movedOf = (rec) => ((rec && rec.moved) || []).map((m) => { const s 
 // ---------- Practice › Warm-ups, grouped by skill (accompaniment mockup, state 23) ----------
 // Groups as in the approved mockup; each row says which skill of the map a session offers it with (from the skill table).
 export const WARM_GROUPS = [
-  ['For your current skills', ['walk', 'skips', 'mirror', 'harp', 'four', 'scale']],
+  ['For your current skills', ['walk', 'skips', 'mirror', 'harp', 'four']],
+  ['Scales', ['scale', 'scale-G', 'scale-Am', 'scale-F']],
   ['Left-hand patterns', ['broken', 'alberti', 'waltz', 'canon', 'circle']],
   ['Free Practice only', ['hanon']],
 ];
@@ -493,7 +540,7 @@ const warmKey = (w) => (w.circle !== undefined || /^wu-circle/.test(w.id) ? 'cir
 export function warmupWhy(id) {
   if (id === 'wu-hanon') return { tag: '', line: 'Never offered in a session' };
   const mine = (k) => k === id || (/^wu-circle/.test(id) && /^wu-circle/.test(k || ''));
-  const s = SKILLS.filter((k) => k.drills.some((d) => d.kind === 'song' && mine(d.song)) || (k.check.songs || []).some(mine)).sort((a, b) => a.step - b.step)[0];
+  const s = SKILLS.filter((k) => k.drills.some((d) => (d.kind === 'song' || d.kind === 'scale') && mine(d.song)) || (k.check.songs || []).some(mine)).sort((a, b) => a.step - b.step)[0];
   return s ? { tag: 'Step ' + s.step, line: 'Offered with ' + s.title } : { tag: '', line: 'Not offered in a session yet' };
 }
 // list = the warm-ups shown (the Circle entry is today's key). A warm-up outside the groups goes to the first one.

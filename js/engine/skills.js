@@ -47,6 +47,10 @@ export const SERIES = {
   tempo: { tempo: 70, count: 2 }, // fragment in rhythm: two passes at 70 % tempo
   perf: { tempo: 80, notes: 0.9 }, // Performance without stops: 90 % of the notes and a rhythm pass at 80 % tempo
   runs: { row: 2 }, // a warm-up or drill: two clean runs in a row
+  moves: { bpm: 60, n: 20, miss: 1 }, // a Moves round of 20 with at most one miss at 60 bpm (as By feel)
+  groups: { bpm: 60, n: 5, miss: 1 }, // Groups of four: 5 groups, at most one failed, at 60 bpm
+  chfeel: { bpm: 60, n: 12, miss: 1 }, // Chords by feel: a round of 12+ chords with at most one miss at 60 bpm
+  scale: { row: 2 }, // a scale: two clean Performance runs in a row with each hand (perf rule per run)
 };
 // Days that must pass before the next cold check, by checks already passed: next day, 4+ days, then 14 and 30.
 export const COLD_GAP = [1, 4, 14, 30];
@@ -56,7 +60,8 @@ export const MAX_OPEN_SKILLS = 3;
 export const DRILLS_NOW = ['notes', 'feel', 'chords', 'intervals', 'read', 'song'];
 // Every kind the app runs since 0.22.0 (Today sessions): + Songs Recall and Performance, Harmony (chord steps, Build a
 // chord, Changes), Rhythm patterns, Shifts, Read notes on the piano. The first kind of a skill's list that is here wins.
-export const DRILLS_ALL = [...DRILLS_NOW, 'recall', 'perf', 'steps', 'build', 'changes', 'patterns', 'shifts', 'readplay'];
+// 0.24.1: + Moves (By feel › Moves), Chords by feel, scales through the song modes (today.js drillRuns 'scale').
+export const DRILLS_ALL = [...DRILLS_NOW, 'recall', 'perf', 'steps', 'build', 'changes', 'patterns', 'shifts', 'readplay', 'moves', 'chfeel', 'scale'];
 
 const n = (pcs) => pcs.map((pc) => 'note:' + pc);
 const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
@@ -82,10 +87,17 @@ const ROWS = [
   ['kb.feel.two', 'kb', 3, 'By feel over two octaves', ['kb.feel.r4', 'kb.feel.l3'], { type: 'feel', steps: [2], ...SERIES.feel }, [['feel', { step: 2 }]]],
   ['kb.shifts', 'kb', 3, 'Shifts: positions C, F and G without looking', ['kb.feel.r4'], { type: 'drill', keys: ['shift:pos'], ...SERIES.shift }, [['shifts', { id: 'pos' }]]],
   ['kb.shifts.bass', 'kb', 3, 'Shifts: the bass by an octave and the roots C, F, G, A', ['kb.feel.l3'], { type: 'drill', keys: ['shift:bass', 'shift:roots'], ...SERIES.shift }, [['shifts', { id: 'bass' }]]],
-  ['kb.scale.C', 'kb', 4, 'C major scale, one octave', ['kb.cpos', 'rh.eighths'], play(['wu-scale']), [song('wu-scale')]],
-  ['kb.scale.G', 'kb', 4, 'G major scale, one octave', ['kb.scale.C'], play(['wu-scale-G']), [['scale', { key: 'G' }]]],
-  ['kb.scale.F', 'kb', 4, 'F major scale, one octave', ['kb.scale.C', 'kb.black.10'], play(['wu-scale-F']), [['scale', { key: 'F' }]]],
-  ['kb.scale.Am', 'kb', 4, 'A minor scale, one octave', ['kb.scale.C'], play(['wu-scale-Am']), [['scale', { key: 'Am' }]]],
+  // Keyboard without looking (0.24.1): Moves by step, skip and up to a fifth (both hands), Groups of four; scales one
+  // hand at a time through Learn (fingers), Rhythm and Performance without keys (C at step 2 in quarter notes, approved
+  // 2026-12-11 "Как советуешь").
+  ['kb.moves.step', 'kb', 2, 'Moves: a step from the last key, no looking', ['kb.feel.r4'], { type: 'drill', keys: ['moves:step'], ...SERIES.moves }, [['moves', { step: 0 }]]],
+  ['kb.moves.skip', 'kb', 2, 'Moves: steps and skips', ['kb.moves.step', 'ha.skip'], { type: 'drill', keys: ['moves:skip'], ...SERIES.moves }, [['moves', { step: 1 }]]],
+  ['kb.moves.wide', 'kb', 3, 'Moves up to a fifth, both hands', ['kb.moves.skip', 'kb.feel.l3'], { type: 'drill', keys: ['moves:wide', 'moves:wideL'], all: true, ...SERIES.moves }, [['moves', { steps: [2, 3] }]]],
+  ['kb.groups', 'kb', 3, 'Groups of four notes by name', ['kb.moves.skip'], { type: 'drill', keys: ['moves:groups'], ...SERIES.groups }, [['moves', { step: 4 }]]],
+  ['kb.scale.C', 'kb', 2, 'C major scale, one octave', ['kb.cpos'], { type: 'scale', song: 'wu-scale' }, [['scale', { song: 'wu-scale' }]]],
+  ['kb.scale.G', 'kb', 3, 'G major scale, one octave', ['kb.scale.C'], { type: 'scale', song: 'wu-scale-G' }, [['scale', { song: 'wu-scale-G' }]]],
+  ['kb.scale.F', 'kb', 3, 'F major scale, one octave', ['kb.scale.C', 'kb.black.10'], { type: 'scale', song: 'wu-scale-F' }, [['scale', { song: 'wu-scale-F' }]]],
+  ['kb.scale.Am', 'kb', 3, 'A minor scale, one octave', ['kb.scale.C'], { type: 'scale', song: 'wu-scale-Am' }, [['scale', { song: 'wu-scale-Am' }]]],
   ['kb.feel.wide', 'kb', 4, 'By feel across the working range', ['kb.feel.two'], { type: 'feel', steps: [5], ...SERIES.feel }, [['feel', { step: 5 }]]],
   ['kb.dynamics', 'kb', 5, 'Soft and loud', ['kb.feel.two'], LATER, []],
   ['kb.legato', 'kb', 5, 'Legato: joined notes', ['kb.scale.C'], LATER, []],
@@ -117,6 +129,11 @@ const ROWS = [
   ['ha.chain.CFGC', 'ha', 3, 'C – F – G – C to the metronome', ['ha.change.C-F', 'ha.change.F-G', 'ha.change.C-G'], { type: 'drill', keys: ['change:C>F>G>C'], ...SERIES.change }, [['changes', { seq: ['C', 'F', 'G', 'C'] }]]],
   ['ha.chain.CGAmF', 'ha', 3, 'C – G – Am – F to the metronome', ['ha.change.C-G', 'ha.change.G-Am', 'ha.change.Am-F', 'ha.change.C-F'], { type: 'drill', keys: ['change:C>G>Am>F'], ...SERIES.change }, [['changes', { seq: ['C', 'G', 'Am', 'F'] }]]],
   ...['G7', 'Dm', 'Em'].map((c) => ['ha.name.' + CH[c], 'ha', 4, c + ' by name, no help', ['C', 'F', 'G', 'Am'].map((x) => 'ha.name.' + CH[x]), { type: 'tasks', keys: ['chord:' + CH[c]], ...SERIES.chord }, [['steps', { chord: c, stage: 'name' }], ['chords', { keys: [CH[c]], stage: 'name' }]]]),
+  // Chords by feel (0.24.1): the chord name only, no keys on the screen; one row per step of its ladder (chfeel.js)
+  ['ha.feel.basic', 'ha', 3, 'C F G Am by feel, left hand', ['C', 'F', 'G', 'Am'].map((x) => 'ha.name.' + CH[x]), { type: 'drill', keys: ['chfeel:0'], ...SERIES.chfeel }, [['chfeel', { step: 0 }]]],
+  ['ha.feel.right', 'ha', 3, 'Chords by feel, right hand', ['ha.feel.basic'], { type: 'drill', keys: ['chfeel:1'], ...SERIES.chfeel }, [['chfeel', { step: 1 }]]],
+  ['ha.feel.two', 'ha', 4, 'Chords by feel, left hand over two octaves', ['ha.feel.basic'], { type: 'drill', keys: ['chfeel:2'], ...SERIES.chfeel }, [['chfeel', { step: 2 }]]],
+  ['ha.feel.more', 'ha', 4, 'G7, Dm and Em by feel', ['ha.feel.basic', ...['G7', 'Dm', 'Em'].map((x) => 'ha.name.' + CH[x])], { type: 'drill', keys: ['chfeel:3'], ...SERIES.chfeel }, [['chfeel', { step: 3 }]]],
   ['ha.broken', 'ha', 4, 'Broken chords', ['ha.name.major:C', 'ha.name.major:F', 'ha.name.major:G', 'rh.eighths'], play(['wu-broken']), [song('wu-broken')]],
   ['ha.alberti', 'ha', 4, 'Alberti bass', ['ha.broken'], play(['wu-alberti']), [song('wu-alberti')]],
   ['ha.waltz', 'ha', 4, 'Waltz pattern', ['ha.broken', 'rh.34'], play(['wu-waltz']), [song('wu-waltz')]],
@@ -288,6 +305,15 @@ export function skillUnits(skill, ix) {
     };
     out = ix.runs.filter((r) => r.mode !== 'p' && (!c.hands || r.hands === c.hands) && (c.songs.includes(r.song) || feat(r)))
       .map((r) => ({ t: r.t, id: r.song, ok: r.mode === 'r' ? r.pass : r.clean, dep: r.hint ? ['hint'] : [], done: !r.ab }));
+  } else if (c.type === 'scale') {
+    // a scale: Performance runs of the whole scale, one hand at a time (perf rule per run); Learn and Rhythm runs
+    // introduce it
+    const total = songBars(ix, c.song);
+    out = ix.runs.filter((r) => r.song === c.song).map((r) => {
+      const full = r.mode === 'p' && r.from === 0 && r.to >= total && r.hands !== 'B';
+      const ok = full && !r.hint && !r.ab && !r.stops && r.notes >= SERIES.perf.notes && r.pass && r.tempo >= SERIES.perf.tempo;
+      return { t: r.t, id: c.song, hands: r.hands, ok, dep: full ? (r.hint ? ['hint'] : []) : ['teach'], done: !r.ab };
+    });
   } else if (c.type === 'recall' || c.type === 'perf' || c.type === 'tempo') {
     // The piece's own skills count its runs with any left-hand pattern (`<piece>~<pattern>`, or an arrangement filed
     // under its old id, as ode2 = Ode with chords): the piece is the same whatever the left hand plays. A skill of an
@@ -335,6 +361,11 @@ export function seriesPass(skill, units, ix, since = 0) {
     if (c.each && good.some((u) => u.ms >= c.each)) return 0;
     if (c.kinds && new Set(good.map((u) => u.id)).size < c.kinds) return 0;
     return last;
+  }
+  if (c.type === 'scale') {
+    // each hand: its last two Performance runs clean
+    const hand = (h) => { const mine = us.filter((u) => u.hands === h).slice(-SERIES.scale.row); return mine.length === SERIES.scale.row && mine.every((u) => u.ok); };
+    return hand('R') && hand('L') ? last : 0;
   }
   if (c.type === 'drill' && c.all) return c.keys.every((k) => { const mine = us.filter((u) => u.id === k); return mine.length && mine[mine.length - 1].ok; }) ? last : 0;
   if (c.type === 'feel' || c.type === 'drill' || c.type === 'perf') return us[us.length - 1].ok ? last : 0;

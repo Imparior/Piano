@@ -124,15 +124,16 @@ test('block results keep their unit in the record, the summary and the history r
   assert.equal(E.unitText(undefined, 2), 'first try');
 });
 
-test('Warm-ups by skill: three groups as in the mockup, every warm-up listed once, the skill that offers it', () => {
+test('Warm-ups by skill: groups as in the mockup (+ Scales, 0.24.1), every warm-up listed once, the skill that offers it', () => {
   const circle = { ...CIRCLE[0], circle: 0, chords: ['Am', 'Dm', 'G', 'C'] };
   const list = [...WARMUPS.slice(0, 4), circle, ...WARMUPS.slice(4)];
   const g = E.warmupGroups(list);
-  assert.deepEqual(g.map((x) => x.title), ['For your current skills', 'Left-hand patterns', 'Free Practice only']);
+  assert.deepEqual(g.map((x) => x.title), ['For your current skills', 'Scales', 'Left-hand patterns', 'Free Practice only']);
+  assert.deepEqual(g[1].rows.map((r) => r.w.id + ' ' + r.tag), ['wu-scale Step 2', 'wu-scale-G Step 3', 'wu-scale-Am Step 3', 'wu-scale-F Step 3']);
   assert.equal(g.reduce((a, x) => a + x.rows.length, 0), list.length);
   const row = (id) => g.flatMap((x) => x.rows).find((r) => r.w.id === id);
   assert.deepEqual(row('wu-waltz'), { w: row('wu-waltz').w, tag: 'Step 4', line: 'Offered with Waltz pattern' });
   assert.equal(row('wu-walk').tag, 'Step 1');
   assert.equal(row('wu-hanon').line, 'Never offered in a session');
-  assert.equal(g[1].rows.find((r) => r.w === circle).tag, 'Step 4');
+  assert.equal(g[2].rows.find((r) => r.w === circle).tag, 'Step 4');
 });
