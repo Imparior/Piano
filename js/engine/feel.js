@@ -2,12 +2,14 @@
 // that closes over the beat; too late or a wrong key is a miss. Steps by octave and hand (Viktor 2026-12-10).
 // Tempo rule (redesign stage 5, mockup W1-F approved 2026-12-10): after a full round, by misses and by the median answer
 // time against the beat: at most 1 miss and median under 60 % of the beat +10 bpm, under 80 % +5, slower or 2-3 misses
-// the same, 4 or more misses -5 (never under START). A round with at most 1 miss at GOAL bpm opens the next step.
+// the same, 4 or more misses -5 (never under MIN). A round with at most 1 miss at GOAL bpm opens the next step.
 // The order is random from the first note. Pure: no DOM, no clock.
 //   data.feel = { White: ladder, All: ladder }   ladder = { open: steps open (1..7), steps: { [i]: { bpm, n, hist: [median ms] } } }
 //   bpm = tempo of the next round on that step, n = rounds played, hist = median of each round, newest last (HIST kept)
 
-export const FEEL = { START: 30, STEP: 5, GOAL: 40, PRACTICED: 60, MAX: 120, FAST: 1200, UNDER: 1000, ROUND: 20, HIST: 8, SLIP: 1, NEW_BACK: 20, NEW_MAX: 60 };
+// MIN (2026-12-11): a learner who cannot find the keys at 30 bpm steps back to 25 and 20 (3 s a note); at 30 he got
+// 11-20 misses round after round and nothing ever changed. A new step still starts at START.
+export const FEEL = { START: 30, MIN: 20, STEP: 5, GOAL: 40, PRACTICED: 60, MAX: 120, FAST: 1200, UNDER: 1000, ROUND: 20, HIST: 8, SLIP: 1, NEW_BACK: 20, NEW_MAX: 60 };
 // The tempo rule, shared with Shifts. Starting values, to tune on real data.
 // JUMP (2026-12-11, Viktor: the drills crawled up 5 bpm a round while he was far faster): a round with at most SLIP
 // misses and the median under JUMP of the time goes straight to the tempo where that median is JUMP_TO of the time,
@@ -16,7 +18,7 @@ export const TEMPO_RULE = { TEN: 10, FIVE: 5, DOWN: 5, Z10: 0.6, Z5: 0.8, SLIP: 
 
 // Next tempo after a round: miss = misses, med = median ms of the right answers, beatMs = the time one answer had
 // (a beat in By feel, two beats in Shifts). why: jump | ten | five | slow (fast enough? no) | miss (2-3 misses) | down | short (ended early).
-export function tempoNext(bpm, miss, med, beatMs, { complete = true, min = FEEL.START, max = FEEL.MAX } = {}) {
+export function tempoNext(bpm, miss, med, beatMs, { complete = true, min = FEEL.MIN, max = FEEL.MAX } = {}) {
   const R = TEMPO_RULE;
   if (!complete) return { up: Math.max(bpm, min), why: 'short' };
   if (miss > R.HOLD) return { up: Math.max(min, bpm - R.DOWN), why: 'down' };
@@ -117,7 +119,7 @@ export function feelFinish(data, keys, step, bpm, res, complete = true) {
   const clean = full && res.every((r) => r.ok);
   const med = median(okMs), hist = st.hist.slice(), beatMs = 60000 / bpm;
   const miss = res.filter((r) => !r.ok).length;
-  const t = tempoStep(st, Math.max(bpm, FEEL.START), miss, med, beatMs, { complete: full });
+  const t = tempoStep(st, Math.max(bpm, FEEL.MIN), miss, med, beatMs, { complete: full, min: FEEL.MIN });
   let unlock = null;
   if (full && miss <= FEEL.SLIP && bpm >= FEEL.GOAL && step === lad.open - 1 && lad.open < LADDER.length) { lad.open++; unlock = step + 1; }
   st.bpm = t.up; st.n = (st.n || 0) + 1;
@@ -143,7 +145,7 @@ export function cleanFeel(o) {
     const lad = { open: Math.max(1, Math.min(LADDER.length, Math.floor(+l.open) || 1)), steps: {} };
     for (const [i, s] of Object.entries(l.steps || {})) {
       if (!/^\d$/.test(i) || +i >= LADDER.length || !s || typeof s !== 'object') continue;
-      lad.steps[i] = { bpm: Math.max(FEEL.START, Math.min(FEEL.MAX, Math.round(+s.bpm) || FEEL.START)), n: Math.max(0, Math.floor(+s.n) || 0), hist: (Array.isArray(s.hist) ? s.hist : []).filter((x) => Number.isFinite(x) && x > 0).slice(-FEEL.HIST), ...cleanFell(s.fell) };
+      lad.steps[i] = { bpm: Math.max(FEEL.MIN, Math.min(FEEL.MAX, Math.round(+s.bpm) || FEEL.START)), n: Math.max(0, Math.floor(+s.n) || 0), hist: (Array.isArray(s.hist) ? s.hist : []).filter((x) => Number.isFinite(x) && x > 0).slice(-FEEL.HIST), ...cleanFell(s.fell) };
     }
     out[k] = lad;
   }

@@ -149,10 +149,11 @@ export function pickItem(pool, items, { now = Date.now(), rnd = Math.random, avo
   if (!cands.length) return null;
   const ref = median(cands.map((k) => items[k]?.avg).filter((x) => x > 0)) || 2000;
   const ws = cands.map((k) => weight(items[k], now, ref));
-  // Not A B A B: the item answered just before the avoided one comes rarely while two others can come instead. Two
+  // Not A B A B: the item answered just before the avoided one comes rarely while another can come instead. Two
   // new or weak items weigh far more than the rest, so without this a round opened with them strictly in turn
-  // (F4 C4 F4 C4 ..., seen 2026-12-11).
-  if (av && cands.length >= 3) {
+  // (F4 C4 F4 C4 ..., seen 2026-12-11). Also with one other candidate (3 items in rotation, a beginner's start: Read notes
+  // G4 C5 G4 C5 G4, 2026-12-11): there the rotation goes A B C A B C more often than A B A B.
+  if (av && cands.length >= 2) {
     let r = -1, rt = 0;
     cands.forEach((k, i) => { const t = (items[k] && items[k].last) || 0; if (t > rt) { rt = t; r = i; } });
     if (r >= 0 && now - rt < RECENT_MS) ws[r] *= RECENT_W;

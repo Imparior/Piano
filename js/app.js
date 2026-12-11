@@ -24,6 +24,7 @@ const cfg = mergeDeep(DEFAULTS, read(SKEY, {}));
 let data = E.emptyData();
 try { data = E.loadData(localStorage); } catch (_) { /* storage blocked: run without saving */ }
 const saveCfg = () => write(SKEY, cfg);
+const replaceCfg = (o) => { for (const k of Object.keys(cfg)) delete cfg[k]; Object.assign(cfg, mergeDeep(DEFAULTS, o)); }; // cfg is const: changed in place
 if (cfg.song.hints !== undefined) { cfg.song.hide = cfg.song.hints === 2; delete cfg.song.hints; } // 0.2.0 had a 3-step hint setting
 delete cfg.song.rhythm; // 0.2.x toggle of the hold check in wait mode; 0.5.0 has the modes Notes and Rhythm instead
 if (cfg.intervals.max === 3) cfg.intervals.max = 4; else if (cfg.intervals.max === 5) cfg.intervals.max = 7; // the choice is by interval name now
@@ -1475,7 +1476,7 @@ function rhyFinish() {
   saveData();
   const list = rpList(), i = list.findIndex((x) => x.id === D.p.id);
   S.rpSum = { p: D.p, sc, r, bpm: D.bpm, drop: D.drop, hasNext: i >= 0 && i < list.length - 1 && list[i + 1].st !== 'lock' };
-  if (sesOwn(D)) { D.sesRun.res = { pass: !!sc.pass }; return sesDrillDone(D.p.name + ': ' + (sc.pass ? 'pass' : 'not yet') + ' · ' + sc.onBeat + ' of ' + sc.total + ' on the beat'); }
+  if (sesOwn(D)) { D.sesRun.res = { pass: !!sc.pass }; return sesDrillDone(D.p.name + ': ' + (sc.pass ? 'pass · ' + sc.onBeat + ' of ' + sc.total + ' on the beat' : 'not yet · ' + E.patWhy(sc))); }
   go('rhydone');
 }
 
@@ -1781,12 +1782,16 @@ function ckMount() {
 // The minute is practice time, not wall time: while the app is hidden (a call, another app) or the ticks stop for more
 // than CK_GAP, the clock stands (start moves on by the time away). Until 0.22.4 the minute ran out while he was away
 // and the check was stored with the few answers given.
-const CK_GAP = 2000;
+// Also with the screen on: a note left without a key for CK_IDLE stops the clock until a key comes (0.23.1; the minute
+// ran out with nobody at the piano and was stored as a check of 2 notes).
+const CK_GAP = 2000, CK_IDLE = 10000;
 function ckSync() {
   const C = S.ck, now = performance.now();
   if (document.hidden) return false; // C.last stays: the whole time away becomes one gap
   const gap = C.last ? now - C.last : 0;
   if (gap > CK_GAP) { C.start += gap; if (C.st === 'wait') C.t0 += gap; }
+  else if (C.st === 'wait' && now - C.t0 > CK_IDLE) C.start += gap; // nobody plays: the minute stands (the answer time does not)
+  C.idle = C.st === 'wait' && now - C.t0 > CK_IDLE;
   C.last = now;
   return true;
 }
@@ -1797,6 +1802,7 @@ function ckTick() {
   const left = Math.max(0, CK_MS - (performance.now() - C.start));
   const el = $('ckclock'); if (el) el.textContent = '0:' + String(Math.ceil(left / 1000)).padStart(2, '0');
   const pb = $('pbar'); if (pb) pb.style.width = ((CK_MS - left) / CK_MS) * 100 + '%';
+  const f = $('tf'); if (f && C.st === 'wait' && !C.fb) { f.className = 'fb' + (C.idle ? ' warn' : ''); f.textContent = C.idle ? 'No key for 10 s: the minute waits for you' : ' '; }
   if (left <= 0 && C.st === 'wait') ckFinish();
 }
 function ckNext() {
@@ -3607,7 +3613,7 @@ document.addEventListener('click', async (e) => {
     case 'export-stats': exportStats(); break;
     case 'copyjson': toast((await copyText(E.toBackup(data))) ? 'Copied ' + Object.keys(data.items).length + ' items' : 'Copy failed'); break;
     case 'merge': merge(); break;
-    case 'undo-merge': if (S.undo) { data = S.undo; S.undo = null; saveData(); S.sheet = null; toast('Undone: merge'); show(S.screen); } break;
+    case 'undo-merge': if (S.undo) { const u = S.undo; data = u.data; prog = u.prog; lib = u.lib; replaceCfg(u.cfg); S.undo = null; saveData(); saveProg(); write(LIB_KEY, lib); saveCfg(); S.sheet = null; toast('Undone: merge'); show(S.screen); } break;
     case 'reload': applyUpdate(); break;
     case 'check-update': checkUpdate(true); break;
     case 'install': installApp(); break;
@@ -3639,6 +3645,7 @@ function exportStats() {
   o.songs = {
     about: 'Song practice, progress schema 2 (0.15.0; progress.v = 2, progress.mig = { from: 1, t, runs replayed, skipped } when it was migrated from v1; the raw v1 string is kept in localStorage piano.songs.v1.bak1). progress.songs[songId].ranges["from-to"] (0-based bars, to exclusive).modes[R|L|B] = runs (finished runs), clean, streak, best streak, errs, avgMs per run, bestTempo (SET tempo % of a clean run in any mode: in Notes the real speed is free, so it is not an achieved tempo; the achieved tempo is r.bestTempo, Rhythm only), ab (runs broken off after a mistake: each is a failed attempt and resets the streaks, since 0.15.0), lg: 1 (counters from before 0.15.0: abandoned runs did not reset streaks, bestTempo included Notes runs), missed (expected midi -> count where it went wrong), n = { streak, best } of Notes mode, r = { runs, clean, streak, best, bestTempo, fast, q, conf } of Rhythm mode. Notes mode (wait mode): the next note waits, only keys are checked, clean = no wrong key. Rhythm mode: no count-in, the first key of the first note starts the line, fixed tempo; every expected note gets a verdict: ok within ' + Math.round(E.TIMING_DEFAULTS.ok * 100) + ' % of a beat (at least ' + E.TIMING_DEFAULTS.okMinMs + ' ms), early or late within ' + Math.round(E.TIMING_DEFAULTS.near * 100) + ' %, else miss; notes of 1 beat or longer released before ' + Math.round(E.TIMING_DEFAULTS.hold * 100) + ' % of their length are short; a key that matches no note is extra, except the right key pressed within one beat after a missed note (that note becomes late) and, in a bar loop, the first notes of the next repeat at the very end of the run (ignored); below 60 bpm the Rhythm click stays on even with the metronome off; with the metronome off the first bar after the first note still clicks (0.14.0). pm (0.13.0, Metronome on piano) = the metronome of the Roland piano clicked instead of the app: it starts at Start, and the first key puts the line on the nearest piano beat, estimated as the moment the on-message was sent + rtt (measured round trip to the piano, ms); snap = ms the line was moved from the first key to that beat (positive = the key came early); the piano has no MIDI clock, so this is an estimate. Ladder per phrase and hand: Notes (settings.song.solid clean runs in a row), Rhythm (same), then for the final hand mode ' + E.FAST_TEMPO + ' % tempo with hints hidden, then one more such run at least ' + E.CONFIRM_GAP / 3600000 + ' h later = solid. Songs modes (0.17.0): log mode notes = Learn, recall = Recall (from memory, no timeline; hint: 1 = a Hint or Listen was used: logged only, counted nowhere), rhythm = Rhythm, perf = Performance (blank, does not wait). Rhythm and Performance start: with the metronome on the click runs from Start and the first note is placed on the nearest click (snap = ms moved, positive = the key came early), with it off the first note starts the line. lat = ms subtracted from every key time (tap calibration settings.lat = { ms, t, spread }, else the audio output latency as a guess). Graded result (Rhythm and Performance): pass, sc = { on (notes on the beat), total, missed, extra, long (notes of 1 beat or longer played), short (released early), tempo steady|rushing|dragging|null, pace (played / set tempo) }; Rhythm pass = at most ' + E.RHYTHM_PASS.maxMiss + ' missed note, at most ' + E.RHYTHM_PASS.maxExtra + ' extra, at least ' + Math.round(E.RHYTHM_PASS.onBeatPass * 100) + ' % on the beat; Performance adds stops (silences of ' + E.PERF_PASS.stopBeats + '+ beat where notes were due: two notes or more, or coming back late) and notes (share of right notes, extra keys count against it); pass = no stops, notes >= ' + E.PERF_PASS.notes + ', on the beat >= ' + Math.round(E.PERF_PASS.onBeat * 100) + ' %. Range counters c = Recall { runs, clean, streak, best, bestTempo }, p = Performance (clean = passed); they leave the Notes / Rhythm ladder alone. progress.songs[songId].bars[bar 0-based][R|L|B][n Learn | c Recall | r Rhythm | p Performance] = { runs, clean (no mistake in that bar), errs, streak, last, rec = last ' + E.BAR_REC + ' results newest last, 1 clean 0 mistake }: per-bar summaries over every finished run and every run broken off after a mistake that reached the bar (a bar left half-played without a mistake is not counted); built from the log on migration, never thinned. progress.log = newest ' + E.MAX_RUNS + ' runs (off: 1 = played in a lesson but not the block\'s song, bars, hands and mode: not counted in the block result; thin: 1 = keys and dev dropped to keep storage under ' + Math.round(E.SONG_BUDGET / 1000) + ' KB, nk = how many keys there were; runs from 2026-12-08 (0.4.0) have no hide / metro flags: false there means unknown): mode notes|rhythm, hide (hints hidden), metro (metronome on), loop (one bar repeated after a mistake), tempo %, bpm, errs, rhythm = issues [{ bar, m, h, what, ms off the beat }], dev = ms off the beat per expected note (null = missed), keys = [ms from the first key (Notes) or from the first beat of the range (Rhythm), midi, velocity 1-127, hold ms (null = held past the end), beat of the expected note, result 1 right / 0 wrong or extra / 2 held over]. ab: 1 = run not finished (restarted, stopped or left), bar = 0-based bar where it stopped, step of steps, errs = mistakes so far (Rhythm since 0.15.0: judged notes so far + extra keys, rhythm = their issues; before: extra keys only). A lesson block counts only runs that match it; its hands / mode / hints / metronome no longer change settings.song (0.15.0). Runs without a mode field are from before 0.5.0 (wait mode with a hold check: rhythm = [{type hold|early, ...}]). MIDI shows notes, timing and velocity only, not hand position or technique.',
     library: allSongs().filter((x) => !x.drill).map((x) => ({ id: x.id, title: x.title, composer: x.composer, bpm: x.bpm, bars: E.bars(x).length, phrases: x.phrases, builtin: !!x.builtin })),
+    lib, // the imported songs themselves (0.23.1): this file restores them, as a backup does
     progress: prog,
     next: Object.fromEntries(realSongs().map((x) => [x.id, E.suggestNext(x, prog, th())])),
   };
@@ -3655,15 +3662,23 @@ function exportStats() {
   } catch (_) { copyText(text).then((ok) => toast(ok ? 'Full stats copied' : 'Export failed')); }
 }
 
+// Restore (0.23.1): task data, then song progress, imported songs and settings when the backup has them. Undo puts all
+// four back.
+S.backupExtra = () => ({ songs: { progress: prog, lib }, settings: cfg });
+const copyOf = (o) => JSON.parse(JSON.stringify(o));
 function merge() {
-  const inc = E.parseBackup($('sheetText').value);
+  const text = $('sheetText').value, inc = E.parseBackup(text);
   if (!inc) { toast('That is not a Piano backup'); return; }
-  const r = E.mergeData(data, inc);
-  S.undo = data;
+  const r = E.mergeData(data, inc), ex = E.backupExtras(text) || {};
+  S.undo = { data, prog: copyOf(prog), lib: copyOf(lib), cfg: copyOf(cfg) };
   data = r.data;
+  const more = [];
+  if (ex.progress) { const m = E.mergeSongProgress(prog, ex.progress, E.MAX_RUNS); prog = m.prog; for (const sg of Object.values(prog.songs)) if (sg && !sg.bars) sg.bars = {}; saveProg(); if (m.songs || m.runs) more.push(m.songs + ' songs updated, ' + m.runs + ' song runs added'); }
+  if (ex.lib) { const m = E.mergeLib(lib, ex.lib.filter((x) => E.validSong(x))); if (m.added) { lib = m.lib; write(LIB_KEY, lib); more.push(m.added + ' imported songs added'); } }
+  if (ex.settings) { replaceCfg(E.mergeSettings(cfg, ex.settings)); saveCfg(); more.push('settings restored'); }
   try { E.seedSkills(data, { prog: E.skillProg(prog, allSongs()), songs: allSongs(), now: Date.now(), tzMin: new Date().getTimezoneOffset() }); skSig = ''; } catch (_) { /* the map catches up at the next sync */ }
   saveData();
-  S.mergeInfo = r.added + r.updated + ' items added or updated, ' + r.kept + ' kept as newer on this device.';
+  S.mergeInfo = r.added + r.updated + ' items added or updated, ' + r.kept + ' kept as newer on this device.' + (more.length ? ' ' + more.join(', ') + '.' : '');
   S.sheet = 'done';
   show(S.screen);
 }

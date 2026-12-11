@@ -3,7 +3,7 @@ import * as E from './engine/index.js';
 import * as DV from './drillviews.js';
 import * as HV from './harmonyview.js';
 
-export const APP_VERSION = '0.23.0';
+export const APP_VERSION = '0.23.1';
 export const KIND_LABEL = { feel: 'Notes by feel', note: 'Notes', interval: 'Intervals', chord: 'Chords', build: 'Build a chord', weak: 'Weak points', mix: 'Mixed drills', again: 'Repeat of missed', read: 'Read notes', staff: 'Play from the staff', pat: 'Rhythm pattern', shift: 'Shifts', readp: 'Read notes on the piano', check: 'Notes · 1 min check' };
 const I = {
   home: '<path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>',
@@ -385,7 +385,9 @@ export function vProgress(S, d, cfg) {
   // First try on your own: only answers that were not a retry, a repeat of the task before, hinted or a teaching repeat (log dep)
   const wlog = (d.log || []).filter((a) => now - a.t < 7 * 86400000 && a.mode !== 'feel' && a.kind !== 'drill'), ind = wlog.filter((a) => !(a.dep && a.dep.length));
   const acc = ind.filter((a) => a.first).length, tot = ind.length;
-  const med = E.median(wk.filter((r) => r.med).map((r) => r.med));
+  // the same answers as the first-try KPI: By feel rounds (0.9 s at a fast beat) are not mixed into this median (0.23.1)
+  const med = E.median(wk.filter((r) => r.med && r.kind !== 'feel').map((r) => r.med));
+  const other = !tot && (wk.length || (d.log || []).some((a) => now - a.t < 7 * 86400000)); // only By feel or drills this week
   const empty = !d.rounds.length;
   const last = d.rounds.filter((r) => (r.ni ?? r.n) > 0).slice(-8), rOk = (r) => (r.ni !== undefined ? r.oki : r.ok), rN = (r) => (r.ni !== undefined ? r.ni : r.n);
   const pts = last.map((r, i) => `${last.length < 2 ? 150 : 4 + (i * 288) / (last.length - 1)},${52 - (rOk(r) / rN(r)) * 46}`);
@@ -395,10 +397,13 @@ export function vProgress(S, d, cfg) {
     const all = E.poolFor(k, { ...cfg, notes: { keys: 'All' }, intervals: { max: 12, dir: 'Both' }, chords: { major: true, minor: true, dom7: !!cfg.chords.dom7 } });
     return row(l, '', `<span class="meta num">${all.filter((x) => E.mastery(d.items[x]) === 3).length} of ${all.length} solid</span>`);
   }).join('');
-  const weak = E.weakest(d.items, 6);
+  // Weak points: only items that are weak on their own answers (under 90 % first try, none yet, or slow); until 0.22.5 every
+  // item not solid yet was listed, so a beginner saw six "weak points" at 100 % (1 of 1 first try).
+  const isWeak = (s) => { const a = E.indAcc(s); return a === null || a < 0.9 || s.avg > 2500; };
+  const weak = E.weakest(d.items, 40).filter((k) => isWeak(d.items[k])).slice(0, 6);
   return topChip('Progress', S.midi) + `<div class="scroll">${practiceBlock(S, rep, today)}<div class="grid g3">
-   <div class="blk"><p class="cap">First try on your own · 7 days</p><div class="kpi num" id="indAcc">${pct(acc, tot)}</div><div class="meta">${tot ? `${acc} of ${tot} tasks` + (wlog.length > tot ? ` · ${wlog.length - tot} retries, repeats and hinted tasks not counted` : '') : 'Play a round to see it.'}</div><svg class="spark" viewBox="0 0 300 56">${last.length ? `<polyline points="${pts.join(' ')}" fill="none" stroke="var(--acc)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>` : ''}</svg></div>
-   <div class="blk"><p class="cap">Median time · 7 days</p><div class="kpi num">${med ? fmt(med) : '—'}</div><div class="meta">${empty ? 'Play a round to see it.' : 'per answer'}</div></div>
+   <div class="blk"><p class="cap">First try on your own · 7 days</p><div class="kpi num" id="indAcc">${pct(acc, tot)}</div><div class="meta">${tot ? `${acc} of ${tot} tasks` + (wlog.length > tot ? ` · ${wlog.length - tot} retries, repeats and hinted tasks not counted` : '') : other ? 'Counts Notes, Read notes, Intervals and Chords tasks: none this week. By feel and the drills show in their own results.' : 'Play a round to see it.'}</div><svg class="spark" viewBox="0 0 300 56">${last.length ? `<polyline points="${pts.join(' ')}" fill="none" stroke="var(--acc)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>` : ''}</svg></div>
+   <div class="blk"><p class="cap">Median time · 7 days</p><div class="kpi num">${med ? fmt(med) : '—'}</div><div class="meta">${empty ? 'Play a round to see it.' : med ? 'per answer, the tasks of the KPI before' : 'no task rounds this week'}</div></div>
    <div class="blk"><p class="cap">Rounds</p><div class="kpi num">${d.rounds.length}</div><div class="meta">${wk.length} this week</div></div></div>
    <div class="grid g2"><div class="blk"><p class="cap">Notes · mastery</p>${empty && !Object.keys(d.items).length ? '<div class="empty">Notes appear here after your first round.</div>' : `<div class="heat">${heat}</div><div class="meta" style="margin-top:10px;display:flex;gap:12px;flex-wrap:wrap"><span>Grey new</span><span style="color:var(--neg)">Red weak</span><span style="color:var(--acc)">Amber learning</span><span style="color:var(--pos)">Green solid</span></div>`}</div>
    <div class="blk flush"><p class="cap" style="padding-top:10px">Coverage</p>${kinds}</div></div>
@@ -450,8 +455,8 @@ export function vSheet(S, d) {
   const s = S.sheet;
   if (!s) return '';
   const body = {
-    export: `<div class="h2">Back up progress</div><p class="meta" style="margin:0">Each device keeps its own data. Copy this and restore it on another device.</p><textarea class="code" id="sheetText" readonly>${esc(E.toBackup(d))}</textarea><div class="btns eq"><button class="btn" data-act="sheet" data-v="">Close</button><button class="btn pri" data-act="copyjson">Copy JSON</button></div>`,
-    import: `<div class="h2">Restore</div><p class="meta" style="margin:0">Paste a backup. Newer records win per item; nothing on this device is deleted.</p><textarea class="code" id="sheetText" placeholder="Paste JSON here"></textarea><div class="btns eq"><button class="btn" data-act="sheet" data-v="">Cancel</button><button class="btn pri" data-act="merge">Merge</button></div>`,
+    export: `<div class="h2">Back up progress</div><p class="meta" style="margin:0">Each device keeps its own data. Copy this and restore it on another device: notes, drills, songs and settings.</p><textarea class="code" id="sheetText" readonly>${esc(E.toBackup(d, S.backupExtra ? S.backupExtra() : null))}</textarea><div class="btns eq"><button class="btn" data-act="sheet" data-v="">Close</button><button class="btn pri" data-act="copyjson">Copy JSON</button></div>`,
+    import: `<div class="h2">Restore</div><p class="meta" style="margin:0">Paste a backup or a full stats file. Newer records win per item and per song; nothing on this device is deleted. Settings come from the backup, except the piano connection and delay of this device.</p><textarea class="code" id="sheetText" placeholder="Paste JSON here"></textarea><div class="btns eq"><button class="btn" data-act="sheet" data-v="">Cancel</button><button class="btn pri" data-act="merge">Merge</button></div>`,
     done: `<div class="h2">Merged</div><p class="meta" style="margin:0">${S.mergeInfo}</p><div class="btns eq"><button class="btn" data-act="undo-merge">Undo</button><button class="btn pri" data-act="sheet" data-v="">Done</button></div>`,
   }[s];
   return `<div class="sheetbg" data-act="sheet" data-v="" data-bg><div class="sheet">${body}</div></div>`;
