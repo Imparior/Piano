@@ -17,6 +17,7 @@
 //   moves.js    Moves and Groups of four: notes as steps / skips / jumps from the note before, without looking (By feel › Moves)
 //   chfeel.js   Chords by feel: chord names only, no keys, a chord every two beats (Chords › By feel)
 //   piece.js    piece analysis: identical-bar patterns, per-bar state, next step in a song (Songs screen since 0.16.0)
+//   ladder.js   piece lesson ladder: listen, remind, new bars, from memory, join, from the start (the ORDER of a lesson)
 //   harmony.js  Harmony drills: chords in six steps, Build a chord tasks, chord changes on the beat (state in data.harmony)
 //   roland.js   Roland piano SysEx: metronome on/off, tempo and beat (trial, FP-30 protocol), beat grid snap
 //   songmodes.js Songs modes: the per-bar strip, path chips, Performance score with stops, tap calibration
@@ -48,6 +49,7 @@ export * from './chfeel.js';
 export * from './patterns.js';
 export * from './roland.js';
 export * from './piece.js';
+export * from './ladder.js';
 export * from './harmony.js';
 export * from './songmodes.js';
 export * from './skills.js';

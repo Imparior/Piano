@@ -15,6 +15,7 @@ import { DAY } from './adaptive.js';
 import { dayOf } from './session.js';
 import { bars } from './song.js';
 import { nextStep as pieceNextStep, PIECE_MODES } from './piece.js';
+import { pieceLesson } from './ladder.js';
 import { BASICS } from './patterns.js';
 import { SKILLS, DRILLS_NOW, MAX_OPEN_SKILLS, skillOf, allSkills, skillState, isPracticed, openSkills, coldDue, coldOverdue, fragmentSkills, trackTitle } from './skills.js';
 
@@ -178,7 +179,12 @@ export function freePart(piece, prog, step, { drills = DRILLS_NOW, min = 1, now 
 //   tech   { track, skill, title, drill, src: 'piece' | 'failed' | 'balance' | 'open' | 'new' }
 //   piece  { song, mode, from, to, hands } plus what the piece engine adds (kind, bar, slow, tempo, alt ...)
 //   free   { song, mode, from, to, hands, hide }   mode p (Performance) or, until the app has it, n with hints hidden
-export function buildSession({ data = {}, prog = null, songs = [], song = null, nextStep = null, minutes = 20, now = Date.now(), tzMin = 0, drills = DRILLS_NOW, history = null, cold = null, ahead = null } = {}) {
+// only = 'piece': the piece lesson outside a session (0.26.0, Today's "Lesson: <piece>"): the piece part alone, about
+// `minutes` long, with a 2-minute drill first when a skill its bars need is not met yet (src 'piece'); kind 'piece'.
+// The piece part carries `ladder` (ladder.js pieceLesson: listen, remind, new bars, from memory, join, from the start)
+// once the app has Recall; its From the start step is the play-through, so no separate free part is planned then.
+export function buildSession({ data = {}, prog = null, songs = [], song = null, nextStep = null, minutes = 20, now = Date.now(), tzMin = 0, drills = DRILLS_NOW, history = null, cold = null, ahead = null, only = null, ladder: lad = true } = {}) {
+  if (only === 'piece') return pieceOnly({ data, prog, songs, song, nextStep, minutes, now, tzMin, drills });
   const min = SESSION_PARTS[minutes] ? minutes : 20;
   const plan = SESSION_PARTS[min];
   const hist = history || data.lessons || [];
@@ -262,11 +268,43 @@ export function buildSession({ data = {}, prog = null, songs = [], song = null, 
   let spare = (coldPart ? 0 : plan.cold) + plan.tech.slice(tech.length).reduce((a, b) => a + b, 0);
   if (tech.length && !coldPart) { tech[0].min += plan.cold; spare -= plan.cold; }
   const parts = [...(coldPart ? [coldPart] : []), ...tech, ...(prep ? [prep] : [])];
-  if (step) {
+  // lad = false: the step-by-step piece block of 0.19-0.25 (kept for tests of the piece engine's path and old records)
+  const ladder = lad && step && drills.includes('recall') ? pieceLesson(piece, prog, { now, tzMin, step: lost ? step : null, nextStep }) : null;
+  if (ladder) parts.push(ladderPart(piece, ladder, plan.piece + plan.free + spare - (prep ? prep.min : 0)));
+  else if (step) {
     parts.push({ part: 'piece', min: plan.piece + spare - (prep ? prep.min : 0), track: 're', song: piece.id, ...step, why: step.why || 'The next step of ' + shortTitle(piece) });
     parts.push(freePart(piece, prog, step, { drills, min: plan.free, now, tzMin }));
   } else if (tech.length) tech[tech.length - 1].min += plan.piece + plan.free + spare;
   return { t: now, min, song: piece ? piece.id : null, parts };
+}
+
+// The piece part of a lesson: its bars are the lesson's new bars (focus), its mode the step that teaches them.
+function ladderPart(piece, ladder, min) {
+  const main = ladder.steps.find((s) => s.id === 'memory' || s.id === 'join' || s.id === 'step') || ladder.steps[ladder.steps.length - 1];
+  return { part: 'piece', min, track: 're', song: piece.id, mode: main.mode === 'listen' ? 'n' : main.mode, from: ladder.focus.from, to: ladder.focus.to, hands: main.hands, kind: ladder.kind, ladder, why: ladder.why || 'The next lesson of ' + shortTitle(piece) };
+}
+
+// Today's "Lesson: <piece>" (0.26.0): the piece alone, about 10 minutes; a skill its bars need that is not met yet gets
+// a 2-minute drill first.
+function pieceOnly({ data, prog, songs, song, nextStep, minutes, now, tzMin, drills }) {
+  const min = minutes || 10;
+  const piece = pickSong({ data, prog, songs, song });
+  if (!piece) return { t: now, min, song: null, kind: 'piece', parts: [] };
+  const step = pieceStep(piece, prog, { now, tzMin, drills, nextStep });
+  const ladder = drills.includes('recall') ? pieceLesson(piece, prog, { now, tzMin, nextStep }) : null;
+  const over = (piece.phrases || []).filter((p) => p.from < step.to && p.to > step.from);
+  const span = { from: Math.min(step.from, ...over.map((p) => p.from)), to: Math.max(step.to, ...over.map((p) => p.to)) };
+  const parts = [];
+  for (const id of fragmentSkills(piece, span.from, span.to, handsOf(piece))) {
+    const x = firstUnmet(data, skillOf(id), drills, new Set());
+    if (!x || x === WAIT) continue;
+    parts.push({ part: 'tech', min: AHEAD_MIN, track: x.track, skill: x.id, title: x.title, drill: drillFor(x, drills), src: 'piece', why: 'Needed for ' + barsText(span.from, span.to) + ' of ' + shortTitle(piece) });
+    break;
+  }
+  const left = Math.max(2, min - parts.reduce((a, p) => a + p.min, 0));
+  if (ladder) parts.push(ladderPart(piece, ladder, left));
+  else parts.push({ part: 'piece', min: left, track: 're', song: piece.id, ...step, why: step.why || 'The next step of ' + shortTitle(piece) });
+  return { t: now, min, song: piece.id, kind: 'piece', parts };
 }
 
 // ---------- inside a block ----------
@@ -329,7 +367,7 @@ export function sessionRecord(session, results = [], now = Date.now()) {
     return { id: p.part, ...(p.track ? { track: p.track } : {}), ...(p.skill ? { skill: p.skill, src: p.src } : {}), ...(p.items ? { skills: p.items.map((x) => x.skill) } : {}),
       ...(p.song ? { song: p.song, mode: p.mode, range: p.from + '-' + p.to, hands: p.hands } : {}), text: p.why, min: p.min, ms: r.ms || 0, n: r.n || 0, ok: r.ok || 0, ...(r.u ? { u: r.u } : {}), ...(r.closed ? { closed: r.closed } : {}) };
   });
-  return { t: session.t, course: 2, n: 0, min: session.min, ms: blocks.reduce((a, b) => a + b.ms, 0), end: now, blocks };
+  return { t: session.t, course: 2, n: 0, min: session.min, ...(session.kind ? { kind: session.kind } : {}), ms: blocks.reduce((a, b) => a + b.ms, 0), end: now, blocks };
 }
 
 // Three lines: what worked (with a number), what did not yet, where the next session starts.
@@ -345,6 +383,9 @@ export function sessionSummary(session, results = [], { changes = [], next = nul
   const lost = changes.find((c) => c.cold === false);
   const bad = worst && worst.sc < 0.8 && worst !== best ? num(worst) : lost ? skillOf(lost.id).title + ' slipped in the first try' : 'Nothing fell behind today';
   const np = next && (next.parts.find((p) => p.src === 'failed') || next.parts.find((p) => p.part === 'piece') || next.parts.find((p) => p.part === 'tech'));
-  const start = np ? 'Next time: ' + label(np, songs) + (np.part === 'piece' ? ' in ' + (PIECE_MODES[np.mode] || np.mode) : '') : 'Next time: pick a piece in Songs';
+  const lesson = np && np.part === 'piece' && np.ladder ? np.ladder : null;
+  const ps = lesson && (songs || []).find((x) => x.id === np.song);
+  const start = lesson ? 'Next time: ' + (ps ? shortTitle(ps) + ' lesson, ' : '') + lesson.goal.replace(/^Today: /, '')
+    : np ? 'Next time: ' + label(np, songs) + (np.part === 'piece' ? ' in ' + (PIECE_MODES[np.mode] || np.mode) : '') : 'Next time: pick a piece in Songs';
   return { good, bad, next: start };
 }

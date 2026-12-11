@@ -1,6 +1,6 @@
 // A one-note technique block in a Today session (0.22.2): Viktor 2026-12-11 got B♭, C, B♭, D, B♭, C ... for the whole
 // 4-min block. Every series now mixes in other known notes, never the same note twice in a row across series, the
-// too-easy sheet comes also after an early miss, and "Stay 2 more min" ends the block 2 min later (the rest goes on).
+// too-easy sheet comes also after an early miss, and "Keep going" goes on in the same block (0.26.0).
 // Run: python3 -m http.server 8123 & node e2e/sesloop.mjs   (MISS=1: the first task gets a wrong key first)
 import { createRequire } from 'module';
 const require = createRequire(import.meta.url);
@@ -36,7 +36,7 @@ const ok = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) fai
 const served = []; const sheets = []; let stay = null;
 for (let k = 0; k < +(process.env.N || 30); k++) {
   const st = await page.evaluate(() => { const S = window.__piano.state(), R = S.round; return { sheet: S.sheet, screen: S.screen, key: R && R.task && R.task.key, done: R && R.done, ids: R && R.task && R.m.step && R.m.step.ids, block: S.ses.block }; });
-  if (st.sheet) { sheets.push(k + ':' + st.sheet); if (st.sheet === 'early') { const before = await page.evaluate(() => { const S = window.__piano.state().ses; return Math.round((S.bEnd - performance.now()) / 1000); }); await page.click('[data-act=ses-extend]'); await sleep(300); const after = await page.evaluate(() => { const S = window.__piano.state().ses; return [Math.round((S.bEnd - performance.now()) / 1000), Math.round((S.blocks[1].bonus || 0) / 1000)]; }); stay = { before, after }; continue; } break; }
+  if (st.sheet) { sheets.push(k + ':' + st.sheet); if (st.sheet === 'early') { const before = await page.evaluate(() => { const S = window.__piano.state().ses; return Math.round((S.bEnd - performance.now()) / 1000); }); await page.click('[data-act=ses-keep]'); await sleep(300); const after = await page.evaluate(() => { const S = window.__piano.state().ses; return [Math.round((S.bEnd - performance.now()) / 1000), Math.round((S.blocks[1].bonus || 0) / 1000)]; }); stay = { before, after }; continue; } break; }
   if (st.block !== 0 || st.screen !== 'train') break;
   if (st.done) { await sleep(100); continue; }
   served.push(st.key);
@@ -54,7 +54,7 @@ ok(served.filter((k) => k === 'note:10').length >= served.length / 2 - 1, 'B♭ 
 // it comes when B♭ has its five of six in the series, about every other task)
 const at = sheets[0] && /^(\d+):early$/.exec(sheets[0]);
 ok(at && +at[1] >= 5 && +at[1] <= 14 && /Series passed/.test(await page.evaluate(() => window.__piano.state().ses.blocks[0].earlyCap || '')), 'early sheet (series passed): ' + sheets.join(' '));
-ok(stay && Math.abs(stay.after[0] - 120) <= 2 && Math.abs(stay.after[1] - (stay.before - 120)) <= 2, 'Stay 2 more min: the block ends 2 min later, the rest goes to the next block ' + JSON.stringify(stay));
+ok(stay && Math.abs(stay.after[0] - stay.before) <= 2 && stay.after[1] === 0, 'Keep going (0.26.0, was Stay 2 more min): the block keeps its planned minutes, nothing moves to the next block ' + JSON.stringify(stay));
 ok(!errors.length, 'no page errors ' + errors.join(' | '));
 await browser.close();
 process.exit(fails ? 1 : 0);
