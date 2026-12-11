@@ -60,7 +60,8 @@ await go('warmups');
 await sleep(200);
 let p;
 // 0.22.0 grouped the warm-ups by skill (rows are .wurow inside one block per group); this check still looked for the old flat .wrow list
-ok((await page.$$eval('.wurow', (a) => a.length)) === 12, 'warm-up library: eleven warm-ups (Waltz since 0.20.0) and the Circle progression: ' + (await page.$$eval('.wurow', (a) => a.length)));
+// 0.24.0: scales G, Am and F joined the C scale as warm-ups (15 rows)
+ok((await page.$$eval('.wurow', (a) => a.length)) === 15, 'warm-up library: fourteen warm-ups (scales G, Am, F since 0.24.0) and the Circle progression: ' + (await page.$$eval('.wurow', (a) => a.length)));
 await page.click('.wurow [data-act=preview]');
 await sleep(200);
 ok((await page.textContent('.wurow [data-act=preview]')) === 'Stop', 'Listen plays a warm-up');

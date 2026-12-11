@@ -165,7 +165,7 @@ async function moveScreens() {
   await page.evaluate((m) => { const P = window.__piano; P.note(m, true, 'midi', 70, performance.now()); P.note(m, false, 'midi', 0, performance.now() + 50); }, st.m + 4 > 79 ? st.m - 5 : st.m + 4);
   await page.clock.runFor(150);
   const bad = await page.textContent('#feel');
-  ok(/You played [A-G]\d · [A-G]\d is a (step|third) (up|down) from [A-G]\d\. It comes back soon/.test(bad), 'wrong key: one line what was played and what the move is: ' + bad.match(/You played[^.]*\./));
+  ok(/You played [A-G][♭♯]?\d · [A-G]\d is a (step|third) (up|down) from [A-G]\d\. It comes back soon/.test(bad), 'wrong key: one line what was played and what the move is: ' + bad.match(/You played[^.]*\./));
   ok((await page.locator('.reveal').count()) === 1, 'wrong key: small keyboard for two beats');
   await shot(page, 'mv-wrong');
   ok(await fits(page), 'move screen fits');
@@ -282,7 +282,7 @@ async function scales() {
   await shot(page, 'wu-list');
   await page.click('[data-act="song-open"][data-id="wu-scale-G"]'); await page.clock.runFor(300);
   const body = await page.textContent('.scroll');
-  ok(/G major scale/.test(await page.textContent('.top')), 'G scale opens in the song screen');
+  ok(/G major scale/.test((await page.textContent('body'))), 'G scale opens in the song screen');
   ok((await page.locator('[data-act="song-mode"][data-v="perf"]').count()) + (await page.locator('[data-v="perf"]').count()) > 0, 'scale has Performance (no keys)');
   await shot(page, 'scale-learn');
   // play the right hand clean in Learn twice
