@@ -518,7 +518,7 @@ export function feelCard(D, bn) {
       : '<div class="fl m">Play before the ring closes</div>';
     h = `<div class="k">Step ${D.step + 1} · ${esc(s.t)}</div>${handTag(x.hand)}<div class="ring" id="ring">${ring(D.frac || 0, c)}<div class="nname ${c}${nm.length > 2 ? ' long' : ''}">${esc(nm)}<sub>${E.octaveOf(x.m)}</sub></div></div>${fl}${bad ? `<div class="reveal">${feelKb(D.step, x.m, D.wrong)}</div>` : ''}`;
   }
-  if (D.paused) h += `<div class="pausebg"><div class="h2">Paused</div><div class="meta">${D.res.length} of ${D.total} notes played</div><div class="btns"><button class="btn" data-act="feel-end">End round</button><button class="btn pri" data-act="feel-resume">Resume</button></div></div>`;
+  if (D.paused) h += `<div class="pausebg"><div class="h2">Paused</div><div class="meta">${D.away ? 'No key for 3 notes, so the round waits for you. ' : ''}${D.res.length} of ${D.total} notes played</div><div class="btns"><button class="btn" data-act="feel-end">End round</button><button class="btn pri" data-act="feel-resume">Resume</button></div></div>`;
   return h;
 }
 export const feelLog = (res, bn) => res.slice(-8).reverse().map((r) => `<div class="row" style="min-height:40px"><div class="g">${esc(feelId(r.m, bn))}</div><span class="meta num">${r.late ? 'late' : fmt(r.ms)}</span><span style="color:var(--${r.ok ? 'pos' : 'neg'});width:14px;text-align:right">${r.ok ? '✓' : '×'}</span></div>`).join('');
