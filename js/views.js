@@ -361,22 +361,30 @@ export function practiceBlock(S, rep, today) {
   const last = [];
   for (let i = 13; i >= 0; i--) { const day = new Date(tn - i * DAY_MS).toISOString().slice(0, 10); last.push(byDay.get(day) || { day, ms: 0 }); }
   const mx = Math.max(60000, ...last.map((x) => x.ms));
-  const bars = last.map((x) => `<div class="db${x.day === today ? ' now' : ''}" title="${esc(dayTitle(x.day, today))} · ${dur(x.ms)}"><i style="height:${x.ms ? Math.max(4, Math.round((x.ms / mx) * 100)) : 0}%"></i><span>${+x.day.slice(8)}</span></div>`).join('');
+  // one bar per day: piano time, app-only time, time before the split was measured (0.25.0), bottom to top
+  const seg = (x) => { const p = x.pianoMs || 0, a = (x.splitMs || 0) - p, u = x.ms - (x.splitMs || 0), f = (v) => (x.ms ? (v / x.ms) * 100 : 0).toFixed(1);
+    return (p > 0 ? `<b class="sp" style="height:${f(p)}%"></b>` : '') + (a > 0 ? `<b class="sa" style="height:${f(a)}%"></b>` : '') + (u > 0 ? `<b class="su" style="height:${f(u)}%"></b>` : ''); }; // column-reverse: first = bottom
+  const tip = (x) => (x.splitMs ? ` · piano ${dur(x.pianoMs)} · app ${dur(x.splitMs - x.pianoMs)}` : '');
+  const bars = last.map((x) => `<div class="db${x.day === today ? ' now' : ''}" title="${esc(dayTitle(x.day, today))} · ${dur(x.ms)}${tip(x)}"><i style="height:${x.ms ? Math.max(4, Math.round((x.ms / mx) * 100)) : 0}%">${x.ms ? seg(x) : ''}</i><span>${+x.day.slice(8)}</span></div>`).join('');
+  const anySplit = rep.splitMs > 0, anyOld = rep.totalMs > rep.splitMs;
+  const legend = anySplit ? `<div class="dleg meta"><span><i class="sp"></i>Piano</span><span><i class="sa"></i>App only</span>${last.some((x) => x.ms > (x.splitMs || 0)) ? '<span><i class="su"></i>Not split</span>' : ''}</div>` : '';
+  const splitLine = (p, sp, all) => (sp ? `<div class="meta ptsplit">Piano <b class="num">${dur(p)}</b> · app only <b class="num">${dur(sp - p)}</b>${all > sp ? ` · ${dur(all - sp)} not split` : ''}</div>` : '');
   const shown = S.daysAll ? rep.days : rep.days.slice(0, 14);
   const rows = shown.map((x) => {
     const parts = [], cnt = x.tasks || x.n || 0;
     if (cnt) parts.push(plural(cnt, 'task') + (x.n ? ' · ' + Math.round((x.ok / x.n) * 100) + '%' : ''));
     if (x.runs) parts.push(plural(x.runs, 'song run'));
     if (x.lessons) parts.push(plural(x.lessons, 'lesson'));
-    return row(esc(dayTitle(x.day, today)), parts.length ? parts.join(' · ') : x.keys ? 'Keys only' : 'No exercises', `<span class="num dtime">${x.estMs ? '~' : ''}${dur(x.ms)}</span>`);
+    const split = x.splitMs ? ' · piano ' + dur(x.pianoMs) + ' · app ' + dur(x.splitMs - x.pianoMs) + (x.ms > x.splitMs ? ' · ' + dur(x.ms - x.splitMs) + ' not split' : '') : '';
+    return row(esc(dayTitle(x.day, today)), (parts.length ? parts.join(' · ') : x.keys ? 'Keys only' : 'No exercises') + split, `<span class="num dtime">${x.estMs ? '~' : ''}${dur(x.ms)}</span>`);
   }).join('');
   const more = rep.days.length > 14 ? `<button class="btn" data-act="days-all" style="margin:8px 0 10px">${S.daysAll ? 'Show last 14 days' : 'Show all ' + rep.days.length + ' days'}</button>` : '';
   return `<div class="grid g3 ptime">
-   <div class="blk"><p class="cap">Practice time · total</p><div class="kpi num" id="ptTotal">${dur(rep.totalMs)}</div><div class="meta">${plural(rep.activeDays, 'day')} since ${esc(dayTitle(rep.since, today).replace(/^(Today|Yesterday) · /, ''))}</div>${rep.estimatedMs ? `<div class="meta">${dur(rep.estimatedMs)} of it is an estimate (~)</div>` : ''}</div>
-   <div class="blk"><p class="cap">Last 7 days</p><div class="kpi num">${dur(rep.weekMs)}</div><div class="meta">${rep.weekMs ? 'about ' + dur(Math.round(rep.weekMs / 7)) + ' a day' : 'nothing yet'}</div></div>
+   <div class="blk"><p class="cap">Practice time · total</p><div class="kpi num" id="ptTotal">${dur(rep.totalMs)}</div><div class="meta">${plural(rep.activeDays, 'day')} since ${esc(dayTitle(rep.since, today).replace(/^(Today|Yesterday) · /, ''))}</div>${rep.estimatedMs ? `<div class="meta">${dur(rep.estimatedMs)} of it is an estimate (~)</div>` : ''}${anySplit ? splitLine(rep.pianoMs, rep.splitMs, rep.totalMs) : '<div class="meta ptsplit">Piano and app time are split from now on</div>'}</div>
+   <div class="blk"><p class="cap">Last 7 days</p><div class="kpi num">${dur(rep.weekMs)}</div><div class="meta">${rep.weekMs ? 'about ' + dur(Math.round(rep.weekMs / 7)) + ' a day' : 'nothing yet'}</div>${splitLine(rep.weekPianoMs, rep.weekSplitMs, rep.weekMs)}</div>
    <div class="blk"><p class="cap">Days in a row</p><div class="kpi num">${rep.streak}</div><div class="meta">${rep.today ? 'including today' : rep.streak ? 'practise today to keep it' : 'practise today to start'}</div></div></div>
-   <div class="blk"><p class="cap">Minutes per day · 14 days</p><div class="dbars" role="img" aria-label="Practice minutes per day, last 14 days">${bars}</div></div>
-   <div class="blk flush"><p class="cap" style="padding-top:10px">By day</p>${rows}${more}<div class="meta" style="padding:4px 0 10px">Counts time with keys, answers or taps in any mode (free play, lessons, songs); a pause over 2 min is not counted. Each day is by this device's clock.${rep.estimatedMs ? ' ~ = before time was measured: estimated from saved answers and song runs.' : ''}</div></div>`;
+   <div class="blk"><p class="cap">Minutes per day · 14 days</p><div class="dbars" role="img" aria-label="Practice minutes per day, last 14 days">${bars}</div>${legend}</div>
+   <div class="blk flush"><p class="cap" style="padding-top:10px">By day</p>${rows}${more}<div class="meta" style="padding:4px 0 10px">Counts time with keys, answers or taps in any mode (free play, lessons, songs); a pause over 2 min is not counted. Piano = time between keys of the real piano, up to 1 min apart; app only = the rest (taps, letter buttons, on-screen keys, reading). Each day is by this device's clock.${rep.estimatedMs ? ' ~ = before time was measured: estimated from saved answers and song runs.' : ''}</div></div>`;
 }
 
 export function vProgress(S, d, cfg) {

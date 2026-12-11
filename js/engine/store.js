@@ -51,7 +51,7 @@ function safe(v, depth = 0) {
 // Fields that only a full stats export adds (stats.js); a restore from that file does not store them.
 // songs = the song library and song progress of a full stats export: it lives in its own storage key (songprogress.js),
 // stored inside the task data it was up to a megabyte of dead weight on every save (code review 2026-12-11).
-const EXPORT_ONLY = new Set(['format', 'version', 'exportedAt', 'fields', 'engine', 'settings', 'summary', 'days', 'songs']);
+const EXPORT_ONLY = new Set(['format', 'version', 'exportedAt', 'fields', 'engine', 'settings', 'summary', 'days', 'time', 'songs']);
 const ITEM_DERIVED = new Set(['label', 'kind', 'accuracy', 'indAccuracy', 'mastery', 'weight']);
 const KNOWN = new Set(['v', 'items', 'rounds', 'log', 'sessions', 'lessons', 'feel', 'est', 'mig', 'cut']);
 // merged field by field on Restore (mergeData); on load they are kept as they are, like every field clean() does not know

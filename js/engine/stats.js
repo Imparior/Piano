@@ -4,7 +4,7 @@
 // Export button:              fullStatsJSON(data, { settings, version, now })  -> text to copy or download.
 
 import { FAST_MS, MAX_OPEN, DUE_DAYS, PROMOTE_GAP, CHORD_SPAN_MS, weight, mastery, median } from './adaptive.js';
-import { practiceReport, SESSION_GAP } from './session.js';
+import { practiceReport, SESSION_GAP, PIANO_GAP } from './session.js';
 import { itemLabel, kindOf, RANGE } from './tasks.js';
 import { MAX_LOG, SCHEMA } from './store.js';
 
@@ -86,7 +86,9 @@ const FIELDS = {
     'dev = { w, h viewport px, land = landscape, os, app = installed app }, in = MIDI input name, lag = delay of MIDI events ' +
     '(time received minus the event timestamp, ms): n events, sum, max, off = events whose timestamp was on another clock. ' +
     'est: 1 = estimated afterwards from the saved answers, rounds, lessons and song runs of the time before sessions were measured (0.10.1): ' +
-    'keys and dev are empty there, ms is the time from the first to the last activity of a stretch with pauses under 2 min.',
+    'keys and dev are empty there, ms is the time from the first to the last activity of a stretch with pauses under 2 min. ' +
+    'Since 0.25.0: pk = keys from the real piano (MIDI), pms = piano time (part of ms: time between two piano keys at most ' + PIANO_GAP / 1000 + ' s apart), ' +
+    'pt = last piano key; app-only time = ms - pms (taps, letter buttons, on-screen keys, reading). Sessions without pms are not split.',
   feel: 'By feel ladder per Keys setting (White, All): open = steps open (1..7), steps[i] (0-based) = { bpm = tempo of the next round, n = rounds played, hist = median answer ms of the last rounds, newest last }. Tempo rule since 0.21.0: at most 1 miss and median answer under 60 % of the beat +10 bpm, under 80 % +5, 2-3 misses or slower = same, 4+ misses -5 (never below 30); a round with at most 1 miss at 40 bpm or faster on the newest step opens the next step (0.14.0-0.20.0: +5 bpm after at most 1 miss, a clean round at 40 bpm opened the next step). Moves (0.24.0, By feel › Task Moves) is a third ladder, feel.Moves = { open 1..5, steps }: steps C4–C5, + thirds C4–G5, up to a fifth C4–C6, left hand C2–B3, groups of four; same tempo rule; each finished round adds a log entry kind drill, key moves:step|skip|wide|groups, mode moves, step, bpm, n (notes or groups asked the first time), ok, miss, med. Chords by feel (0.24.0, Chords › By feel): harmony.feel = { open 1..4, steps } (left hand octave 3, right hand octave 4, left hand octaves 2-3, + G7 Dm Em), a chord every 2 beats, log entry kind drill, key chfeel:<step>, mode chfeel.',
   pat: 'Rhythm patterns (0.21.0), per pattern id (Basics: quarters, halves, rests, eighths, three, dotq, sync; Shchedryk: <song>:<rhythm>; Random: rnd:<hash>): { bpm = tempo of the next run, n = runs, pass = passes in a row at bpm, best = top passed bpm, last = { t, pass, on, total } }. A run is 6 bars; with Drops out the click is silent in bars 3-4. Pass = at most 1 missed note (until 0.22.5: none), at most 1 extra, at least 85 % on the beat; two passes in a row = +10 % tempo. Each finished run is also a log entry kind drill, key pat:<id>, mode pattern, bpm, n, ok (on the beat), tags, pass, miss, extra, pace, drop.',
   shift: 'Shifts ladder (0.21.0, Notes mode): open = steps open (1..5), steps[i] = { bpm, n, hist = median move ms }. A move every 2 beats; a landing = all keys of the target within 250 ms; partial landing = miss. Same tempo rule as By feel (share of the move time). Each complete round is a log entry kind drill, key shift:<step key>, mode shift, bpm, n moves, ok, miss.',
@@ -99,7 +101,8 @@ const FIELDS = {
     'blocks = [{ id: cold (first tries of the day) | tech | piece | free (play through without hints), track, skill, src, skills (cold), song, mode n|c|r|p, range, hands, text = the why-line, min, ms, ' +
     'n, ok = independent tasks and first-try right ones, or finished runs and clean ones, u (0.22.0, only when not tasks) = what n and ok count: pass = Rhythm pattern runs and passed ones, beat = chord changes and those on the beat, moves = Shifts moves and clean ones, found = By feel notes and those found on the beat; src ahead = the drill a left-hand pattern picked ahead of the map needs, closed: early }], sum = { good, bad, next } (the three summary lines), moved = [{ id, text }] skills that moved.',
   mig: 'Schema migrations of this data: [{ from, to, t = when, log = log entries replayed, items = items given ind, bak = 1 when the old text was copied to the backup key }].',
-  days: 'Per local calendar day with practice, oldest first: day, ms (active time of sessions that started that day), sessions, keys, tasks, runs (finished song runs), n and ok (answers and first-try answers in finished rounds, null if none; rounds since 0.16.0 count only their independent answers ni / oki), lessons (lessons finished), estMs (part of ms that is estimated).',
+  time: 'Practice time totals (0.25.0): totalMs, pianoMs (time at the real piano), splitMs (time of sessions that measure piano time; app only = splitMs - pianoMs, not split = totalMs - splitMs), estimatedMs, and the same for the last 7 days (weekMs, weekPianoMs, weekSplitMs).',
+  days: 'Per local calendar day with practice, oldest first: day, ms (active time of sessions that started that day), sessions, keys, tasks, runs (finished song runs), n and ok (answers and first-try answers in finished rounds, null if none; rounds since 0.16.0 count only their independent answers ni / oki), lessons (lessons finished), estMs (part of ms that is estimated), pianoMs (piano time, 0.25.0+), splitMs (ms of the sessions that measure piano time; app-only = splitMs - pianoMs, not split = ms - splitMs).',
 };
 
 // Independent attempts only (no `dep`): how many, and their first-try share (null when none).
@@ -159,7 +162,7 @@ export function fullStats(data, { settings = {}, version = null, now = Date.now(
     log,
     sessions: data.sessions || [],
     lessons: data.lessons || [],
-    days: practiceReport(data, now, tzMin).days.reverse(),
+    ...(() => { const r = practiceReport(data, now, tzMin); return { days: r.days.reverse(), time: { totalMs: r.totalMs, pianoMs: r.pianoMs, splitMs: r.splitMs, estimatedMs: r.estimatedMs, weekMs: r.weekMs, weekPianoMs: r.weekPianoMs, weekSplitMs: r.weekSplitMs } }; })(),
     ...(data.mig ? { mig: data.mig } : {}),
     feel: data.feel || {},
   };

@@ -123,7 +123,7 @@ test('0.5.0 stats: Listen is a hint, chord gaps, sessions, MIDI delay, days', as
   assert.equal(mergeData(d, d).data.sessions.length, 2);
   const f = fullStats(d, { tzMin: 0 });
   assert.equal(f.sessions.length, 2);
-  assert.deepEqual(f.days, [{ day: '1970-01-01', ms: 60000 + SESSION_GAP, sessions: 2, keys: 2, tasks: 1, runs: 1, n: null, ok: null, lessons: 0, estMs: 0 }]);
+  assert.deepEqual(f.days, [{ day: '1970-01-01', ms: 60000 + SESSION_GAP, sessions: 2, keys: 2, tasks: 1, runs: 1, n: null, ok: null, lessons: 0, estMs: 0, pianoMs: 0, splitMs: 60000 + SESSION_GAP }]);
   assert.ok(f.fields.sessions && f.fields.days && f.engine.promoteGapMs && f.engine.chordSpanMs);
   assert.deepEqual(dayStats([{ a: 5 * 3600000, ms: 10 }], 300), [{ day: '1970-01-01', ms: 10, sessions: 1, keys: 0, tasks: 0, runs: 0 }]);
   const DAY = 86400000;
@@ -186,7 +186,7 @@ test('0.9.0 practice report: total time, days with answers and lessons, week, st
   assert.equal(r.weekMs, 65 * 60000); // today + yesterday; the day 9 days ago is out
   assert.equal(r.streak, 2); assert.equal(r.today, true);
   assert.deepEqual(r.days.map((d) => d.day), [dayLabel(20), dayLabel(19), dayLabel(11)]); // newest first
-  assert.deepEqual(r.days[0], { day: dayLabel(20), ms: 45 * 60000, sessions: 2, keys: 110, tasks: 30, runs: 3, n: 30, ok: 25, lessons: 1, estMs: 0 });
+  assert.deepEqual(r.days[0], { day: dayLabel(20), ms: 45 * 60000, sessions: 2, keys: 110, tasks: 30, runs: 3, n: 30, ok: 25, lessons: 1, estMs: 0, pianoMs: 0, splitMs: 0 });
   assert.equal(r.days[1].n, null); assert.equal(r.days[1].ok, null);
   // nothing yet
   const e = practiceReport({ sessions: [], rounds: [], lessons: [] }, base, 0);
@@ -261,4 +261,46 @@ test('full stats: drill runs are summed by their own numbers', async () => {
   const s = JSON.parse(JSON.stringify(fullStats(d, { version: 't' }))).summary;
   assert.deepEqual(s.drill, { runs: 2, counted: 2, units: 40, ok: 35, share: 0.875, passed: 1 });
   assert.equal(s.note.accuracy, 1);
+});
+
+test('0.25.0 piano time apart from app time: only real piano keys, gaps up to 1 min; old sessions not split', async () => {
+  const { touchSession, practiceReport, PIANO_GAP, SESSION_GAP, fullStats, emptyData, parseBackup } = await import('../js/engine/index.js');
+  const d = { sessions: [] };
+  const t0 = 1e12;
+  touchSession(d, t0, 'tap'); // browsing: app time
+  touchSession(d, t0 + 30000, 'pkey'); // first piano key: nothing before it is piano time
+  touchSession(d, t0 + 40000, 'pkey'); // +10 s piano
+  touchSession(d, t0 + 50000, 'key'); // on-screen key: no piano time, does not break the piano stretch
+  touchSession(d, t0 + 60000, 'pkey'); // +20 s piano
+  touchSession(d, t0 + 100000, 'tap'); touchSession(d, t0 + 140000, 'task'); // letter buttons
+  touchSession(d, t0 + 180000, 'pkey'); // 120 s after the last piano key > PIANO_GAP: not piano time
+  touchSession(d, t0 + 180000 + PIANO_GAP, 'pkey'); // exactly the limit counts
+  const s = d.sessions[0];
+  assert.equal(d.sessions.length, 1);
+  assert.equal(s.ms, 180000 + PIANO_GAP);
+  assert.equal(s.pms, 30000 + PIANO_GAP);
+  assert.equal(s.pk, 5); assert.equal(s.keys, 6);
+  // an old session (no pms) that goes on after the update stays unsplit
+  const old = { sessions: [{ a: t0, b: t0, ms: 0, keys: 0, tasks: 0, runs: 0 }] };
+  touchSession(old, t0 + 1000, 'pkey'); touchSession(old, t0 + 2000, 'pkey');
+  assert.equal(old.sessions[0].pms, undefined);
+  // report: split and unsplit sessions, estimated ones never split
+  const H = 3600000, DAY = 86400000, base = DAY * 30;
+  const data = { sessions: [
+    { a: base + H, b: base + 2 * H, ms: 40 * 60000, keys: 1, tasks: 0, runs: 0, pk: 1, pms: 25 * 60000 },
+    { a: base + 3 * H, b: base + 3 * H, ms: 10 * 60000, keys: 0, tasks: 5, runs: 0, pk: 0, pms: 0 }, // Read notes with buttons only
+    { a: base + 0.5 * H, b: base + 0.6 * H, ms: 5 * 60000, keys: 9, tasks: 0, runs: 0 }, // before 0.25.0 the same day
+    { a: base - 10 * DAY, b: base - 10 * DAY, ms: 20 * 60000, keys: 0, tasks: 3, runs: 0, est: 1, pms: 0 },
+  ], rounds: [], lessons: [] };
+  const r = practiceReport(data, base + 5 * H, 0);
+  assert.deepEqual([r.totalMs, r.pianoMs, r.splitMs, r.weekMs, r.weekPianoMs, r.weekSplitMs], [75, 25, 50, 55, 25, 50].map((m) => m * 60000));
+  assert.deepEqual([r.days[0].ms, r.days[0].pianoMs, r.days[0].splitMs], [55, 25, 50].map((m) => m * 60000));
+  assert.deepEqual([r.days[1].pianoMs, r.days[1].splitMs], [0, 0]);
+  const x = fullStats({ ...emptyData(), sessions: data.sessions }, { now: base + 5 * H, tzMin: 0 });
+  assert.deepEqual([x.time.pianoMs, x.time.splitMs], [25 * 60000, 50 * 60000]);
+  assert.equal(x.days[x.days.length - 1].pianoMs, 25 * 60000);
+  // the export restores without its time block
+  const back = parseBackup(JSON.stringify(x));
+  assert.equal(back.time, undefined); assert.equal(back.sessions[0].pms, data.sessions[0].pms);
+  assert.ok(SESSION_GAP > PIANO_GAP);
 });
