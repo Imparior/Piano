@@ -714,6 +714,73 @@ textarea.code{height:110px;resize:none;color:var(--ink)}
 .mst{font-size:11.5px;font-weight:600;border-radius:7px;padding:2px 8px;background:var(--blk2);color:var(--mut);white-space:nowrap}
 .mst.p{background:color-mix(in srgb,var(--pos) 18%,transparent);color:var(--pos)}
 .mst.i{background:var(--accsoft);color:var(--acc)}
+/* Songs on the staff (0.26.0): grand staff in the song box, How to read sheet */
+.tlbox.stf{overflow-x:hidden}
+.stbox{display:flex;flex-direction:column;gap:2px;align-items:flex-start}
+.stbox.many{max-height:min(560px,64vh);overflow-y:auto;scroll-behavior:smooth;-webkit-overflow-scrolling:touch}
+.staff.song{display:block;margin:0;height:auto;max-width:none;overflow:visible}
+.staff.song text{pointer-events:none}
+.staff.song .sl{stroke:var(--mut);stroke-width:1.1}
+.staff.song .sl.bl{stroke-width:1.3}
+.staff.song .acc{font:500 17px 'Inter Tight',sans-serif;text-anchor:middle;fill:var(--ink)}
+.staff.song .tsg{font:700 21px 'Inter Tight',sans-serif;fill:var(--ink);text-anchor:middle}
+.staff.song .bno{font:500 10px 'Inter Tight',sans-serif;fill:var(--dim)}
+.staff.song .chn2{font:600 12px 'Inter Tight',sans-serif;fill:var(--mut)}
+.staff.song .chl{font:600 12px 'Inter Tight',sans-serif;fill:var(--lh)}
+.staff.song .nt{color:var(--ink)}
+.staff.song .nt.r{color:var(--rh)}
+.staff.song .nt.l{color:var(--lh)}
+.staff.song .nt .nh{fill:currentColor}
+.staff.song .nt .nh.o{fill:none;stroke:currentColor;stroke-width:2.1}
+.staff.song .nt .acc.na{fill:currentColor}
+.staff.song .stem{stroke:var(--ink);stroke-width:1.4}
+.staff.song .stem.r{stroke:var(--rh)}.staff.song .stem.l{stroke:var(--lh)}
+.staff.song .beam,.staff.song .flag{fill:var(--ink)}
+.staff.song .beam.r,.staff.song .flag{fill:var(--rh)}.staff.song .beam.l{fill:var(--lh)}
+.staff.song .nt.l .flag{fill:var(--lh)}
+.staff.song .off,.staff.song .stem.off,.staff.song .beam.off{opacity:.3}
+.staff.song .past,.staff.song .stem.past,.staff.song .beam.past{opacity:.45}
+.staff.song .nt.hint{color:var(--acc)}
+.staff.song .nt.hint .nh{fill:var(--acc)}
+.staff.song .stem.hint{stroke:var(--acc)}
+.staff.song .hl{font:600 11px 'Inter Tight',sans-serif;fill:var(--acc)}
+.staff.song .beam.hint{fill:var(--acc)}
+.staff.song .nt.bad{color:var(--neg)}
+.staff.song .stem.bad{stroke:var(--neg)}
+.staff.song .beam.bad{fill:var(--neg)}
+.staff.song .nt.j-miss .nh{fill:none;stroke:var(--neg);stroke-width:1.8}
+.staff.song .wrg .nh{fill:var(--neg);opacity:.9}
+.staff.song .wrg .acc{fill:var(--neg)}
+.staff.song .wrg .led{stroke:var(--neg)}
+.staff.song .wl{font:600 10px 'Inter Tight',sans-serif;fill:var(--neg)}
+.staff.song .rest{fill:var(--mut)}
+.staff.song .rest .rst{fill:none;stroke:var(--mut);stroke-width:1.6}
+.staff.song .rest.off{opacity:.3}
+.staff.song .col{fill:var(--accsoft);stroke:var(--acc);stroke-width:1.5}
+.staff.song .ph{stroke:var(--acc);stroke-width:2.4;stroke-linecap:round}
+.staff.song .hbar{stroke-width:3.2;stroke-linecap:round}
+.staff.song .hbar.r{stroke:var(--rh)}.staff.song .hbar.l{stroke:var(--lh)}
+.staff.song .hbar.off{opacity:.3}
+.staff.song .gdl{stroke:var(--acc);stroke-width:1.6;opacity:.75}
+.staff.song .gdc{stroke:var(--acc);stroke-width:1.4;stroke-dasharray:3 2.5;opacity:.75}
+.staff.song .gdt{font:600 9.5px 'Inter Tight',sans-serif;fill:var(--acc);text-anchor:end}
+.staff.song .nml{font:600 10.5px 'Inter Tight',sans-serif;text-anchor:middle;fill:var(--mut)}
+.staff.song .nml.r{fill:var(--rh)}.staff.song .nml.l{fill:var(--lh)}
+.staff.song .fgr{font:500 10px 'Inter Tight',sans-serif;text-anchor:middle;fill:var(--mut)}
+.staff.song .mk{font:700 11px 'Inter Tight',sans-serif;text-anchor:middle}
+.staff.song .sl2{fill:currentColor}
+.btn.sm{height:28px;padding:0 10px;font-size:12.5px;border-radius:9px}
+.vseg{align-self:center}
+.sh-top{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.howto{display:flex;flex-direction:column;gap:14px;overflow-y:auto;max-height:70vh}
+.hw{display:flex;flex-direction:column;gap:6px;padding-top:12px;border-top:1px solid var(--line)}
+.hw:first-child{border-top:0;padding-top:0}
+.hw .meta{font-size:13px;line-height:1.45}
+.hw .meta b{color:var(--ink);font-weight:600}
+.hw .meta b.rh-t{color:var(--rh)}.hw .meta b.lh-t{color:var(--lh)}
+.hw .staff.song{max-width:340px}
+.hkb{max-width:420px}
+.hkb svg{width:100%;height:auto;display:block}
 /* 0.26.0 the wrong key: red pill on the note box with the key played, Wrong keys card after a run */
 .tl .wpill rect{fill:var(--neg)}
 .tl .wpill text{font:700 11px 'Inter Tight',sans-serif;fill:#3a1212;text-anchor:middle}
@@ -732,3 +799,11 @@ textarea.code{height:110px;resize:none;color:var(--ink)}
 b.neg,.neg{color:var(--neg)}
 .rh-t{color:var(--rh)}.lh-t{color:var(--lh)}
 @media (max-width:600px){.wkr{grid-template-columns:1fr}.wkr .wf{grid-column:1}}
+/* 0.26.0 after a run on the staff: the missed note keeps its hand colour with a red ring; the solid red head is the key played */
+.staff.song .nt.bad{color:var(--rh)}
+.staff.song .nt.l.bad{color:var(--lh)}
+.staff.song .nt.bad .nh{stroke:var(--neg);stroke-width:2.2;paint-order:stroke}
+.staff.song .stem.bad{stroke:var(--rh)}
+.staff.song .stem.l.bad{stroke:var(--lh)}
+.staff.song .beam.bad{fill:var(--rh)}
+.staff.song .wrg.sel .nh{stroke:var(--ink);stroke-width:1.2}

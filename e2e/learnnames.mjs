@@ -7,7 +7,9 @@ const URL = process.env.URL || 'http://localhost:8123/';
 let fails = 0;
 const ok = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) fails++; };
 const browser = await chromium.launch();
-const page = await (await browser.newContext({ viewport: { width: 832, height: 655 }, hasTouch: true, colorScheme: 'dark' })).newPage();
+const ctx = await browser.newContext({ viewport: { width: 832, height: 655 }, hasTouch: true, colorScheme: 'dark' });
+await ctx.addInitScript(() => { const k = 'piano.settings', s = JSON.parse(localStorage.getItem(k) || '{}'); if (!s.song || !s.song.sv) { s.song = Object.assign(s.song || {}, { lview: 'tl', cview: 'blank', view: 'tl', sv: 1 }); localStorage.setItem(k, JSON.stringify(s)); } }); // 0.26.0: this test checks the timeline's Names (staff: e2e/staff.mjs)
+const page = await ctx.newPage();
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 const sleep = (ms) => page.waitForTimeout(ms);

@@ -130,13 +130,21 @@ ok((await P()).oscs === oscBefore, 'no app clicks while the piano clicks');
 await sleep(300);
 ok(!(await P()).on, 'run over: piano metronome off');
 
-// 5. first note 120 ms after a piano click: the line stays on the piano's beat, the note is judged late
+// 5. first note 60 ms after a piano click (inside the on-time window, 80 ms at 120 bpm): the line stays on the piano's beat
 await page.click('[data-act=song-start]');
 await sleep(400);
-await page.evaluate(() => { const p = __fake.P, bm = 500; for (let bar = 0; bar < 4; bar++) __fake.playAt(55, p.clickAt + (3 + bar * 3) * bm + (bar === 0 ? 120 : 0), 1350); });
+await page.evaluate(() => { const p = __fake.P, bm = 500; for (let bar = 0; bar < 4; bar++) __fake.playAt(55, p.clickAt + (3 + bar * 3) * bm + (bar === 0 ? 60 : 0), 1350); });
 await sleep(3 * 500 + 4 * 1500 + 900);
 const run2 = await page.evaluate(() => { const P = window.__piano.state().sp; const l = window.__piano.prog().log.filter((x) => x.mode === 'rhythm' && !x.ab).pop(); return { fb: P.fb, l }; });
-ok(run2.l.dev[0] >= 100 && run2.l.dev.slice(1).every((d) => Math.abs(d) <= 15), 'late first note is late, the rest on time: dev ' + run2.l.dev + ' · ' + run2.fb);
+ok(run2.l.dev[0] >= 45 && run2.l.dev.slice(1).every((d) => Math.abs(d) <= 15), 'first note 60 ms after the click is judged late by it, the rest on time: dev ' + run2.l.dev + ' · ' + run2.fb);
+// 5b (0.25.4). the piano's real clicks 200 ms after the estimate (its first click is not where the app thinks): the first
+// note is off the estimated beat, so the line starts on it and a run on the real clicks is on time
+await page.click('[data-act=song-start]');
+await sleep(400);
+await page.evaluate(() => { const p = __fake.P, bm = 500; for (let bar = 0; bar < 4; bar++) __fake.playAt(55, p.clickAt + 200 + (3 + bar * 3) * bm, 1350); });
+await sleep(3 * 500 + 4 * 1500 + 1100);
+const run3 = await page.evaluate(() => { const P = window.__piano.state().sp; const l = window.__piano.prog().log.filter((x) => x.mode === 'rhythm' && !x.ab).pop(); return { fb: P.fb, l }; });
+ok(run3.l.pm && run3.l.pm.snap === null && run3.l.dev.every((d) => Math.abs(d) <= 15), 'piano clicks 200 ms off the estimate: the line starts on the first note, all on time: ' + JSON.stringify(run3.l.pm) + ', dev ' + run3.l.dev + ' · ' + run3.fb);
 
 // 6. Stop while the piano clicks and waits: off
 await page.click('[data-act=song-start]');
