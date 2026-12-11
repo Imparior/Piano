@@ -90,7 +90,7 @@ const ROWS = [
   ['kb.dynamics', 'kb', 5, 'Soft and loud', ['kb.feel.two'], LATER, []],
   ['kb.legato', 'kb', 5, 'Legato: joined notes', ['kb.scale.C'], LATER, []],
   // ---- Rhythm
-  ['rh.pulse', 'rh', 1, 'A steady pulse with the click', [], pat(['pulse'], ['dr-count'], { same: true }), [['patterns', { tags: ['pulse'] }], song('dr-count')]], // a pulse is one pattern: two good runs of it in a row
+  ['rh.pulse', 'rh', 1, 'A steady pulse with the click', [], pat(['pulse'], ['dr-count'], { same: true, of: 3 }), [['patterns', { tags: ['pulse'] }], song('dr-count')]], // a pulse is one pattern: two good runs of it, one miss between them allowed (of: 3)
   ['rh.quarters', 'rh', 1, 'Quarter and half notes', ['rh.pulse'], pat(['quarters'], ['dr-count']), [['patterns', { tags: ['quarters'] }], song('dr-count')]],
   ['rh.44', 'rh', 1, 'Counting in 4/4', ['rh.pulse'], pat(['4/4'], ['dr-count', 'dr-bass']), [['patterns', { tags: ['4/4'] }], song('dr-bass')]],
   ['rh.eighths', 'rh', 2, 'Eighth notes in pairs', ['rh.quarters'], pat(['eighths'], ['dr-eighths']), [['patterns', { tags: ['eighths'] }], song('dr-eighths')]],
@@ -258,6 +258,8 @@ export function evidenceIndex(data = {}, prog = null, songs = []) {
 // One Rhythm pattern run, good or not: d = { n, hits, pass } (a log entry: n, ok = on the beat, pass).
 export const patOk = (d) => (d.pass !== undefined ? !!d.pass : d.n > 0 && (d.hits !== undefined ? d.hits : d.ok || 0) / d.n >= SERIES.pattern.share - 1e-9);
 const covers = (r, c, total) => r.song === c.song && r.from <= (c.from || 0) && r.to >= (c.to || total || r.to) && (r.hands === c.hands || r.hands === 'B');
+// The piece a run belongs to: `shchedryk~fifth` -> shchedryk, an arrangement alias (ode2) -> its base (ode).
+const pieceOf = (ix, id) => { if (typeof id !== 'string') return id; const i = id.indexOf('~'); if (i > 0) return id.slice(0, i); const s = ix.songs.get(id); return (s && s.alias && s.alias.base) || id; };
 const songBars = (ix, id) => { const s = ix.songs.get(id); return s ? bars(s).length : 0; };
 
 // Units of one skill in time order, each already judged by the skill's own rule.
@@ -287,9 +289,12 @@ export function skillUnits(skill, ix) {
     out = ix.runs.filter((r) => r.mode !== 'p' && (!c.hands || r.hands === c.hands) && (c.songs.includes(r.song) || feat(r)))
       .map((r) => ({ t: r.t, id: r.song, ok: r.mode === 'r' ? r.pass : r.clean, dep: r.hint ? ['hint'] : [], done: !r.ab }));
   } else if (c.type === 'recall' || c.type === 'perf' || c.type === 'tempo') {
+    // The piece's own skills count its runs with any left-hand pattern (`<piece>~<pattern>`, or an arrangement filed
+    // under its old id, as ode2 = Ode with chords): the piece is the same whatever the left hand plays. A skill of an
+    // arrangement (re.ode2, re.jingle2...) still counts only its own runs.
     const total = songBars(ix, c.song), want = c.type === 'recall' ? 'c' : c.type === 'perf' ? 'p' : 'r';
-    out = ix.runs.filter((r) => r.song === c.song).map((r) => {
-      const full = covers(r, c, total) && r.mode === want;
+    out = ix.runs.filter((r) => r.song === c.song || pieceOf(ix, r.song) === c.song).map((r) => {
+      const full = covers({ ...r, song: c.song }, c, total) && r.mode === want;
       const ok = full && !r.hint && (want === 'c' ? r.clean : want === 'r' ? r.pass && r.tempo >= SERIES.tempo.tempo : !r.ab && !r.stops && r.notes >= SERIES.perf.notes && r.pass && r.tempo >= SERIES.perf.tempo);
       // Learn runs and runs of a part of the fragment introduce it; only a full run in the right mode is a try.
       return { t: r.t, id: r.song, ok, dep: full ? (r.hint ? ['hint'] : []) : ['teach'], done: !r.ab };
@@ -335,6 +340,9 @@ export function seriesPass(skill, units, ix, since = 0) {
   if (c.type === 'feel' || c.type === 'drill' || c.type === 'perf') return us[us.length - 1].ok ? last : 0;
   if (c.type === 'tempo') return us.filter((u) => u.ok).length >= SERIES.tempo.count ? last : 0;
   const row = c.type === 'pattern' ? SERIES.pattern.row : c.type === 'recall' ? SERIES.recall.row : SERIES.runs.row;
+  // of: the last `of` runs may hold one miss, the last run good (rh.pulse: two clean Quarters runs pass it, a miss
+  // between them costs one run, never six)
+  if (c.of) { const w = us.slice(-c.of); return w.length >= row && w[w.length - 1].ok && w.filter((u) => u.ok).length >= row ? last : 0; }
   const tail = us.slice(-row);
   if (tail.length < row || !tail.every((u) => u.ok)) return 0;
   if (c.type === 'pattern' && !c.same && tail.every((u) => u.id.startsWith('pat:')) && new Set(tail.map((u) => u.id)).size < row) return 0;
