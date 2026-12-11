@@ -2135,7 +2135,7 @@ function stepBack(id) {
   if (r.h) {
     nr = id === 'easier' ? { type: 'round', h: { ...r.h, step: r.h.step - 1 } } : { type: 'round', h: { kind: 'chord', id: r.h.id, step: 2 }, teach: true };
     b.adj = id === 'easier' ? 'The step before' : 'Shape and fingers again';
-    b.runs.splice(b.ri + 1, 0, nr, { type: 'round', h: { ...r.h } });
+    b.runs.splice(b.ri + 1, 0, nr, { type: 'round', h: { ...r.h }, adj: '' }); // adj: what the strip says when this run starts
   } else if (r.type === 'pattern') {
     // the pattern's own tempo goes one step down; two passes in a row take it up again (patterns.js)
     const t = patSlower(r.pat), pat = data.pat || (data.pat = {});
@@ -2148,7 +2148,7 @@ function stepBack(id) {
     const own = ownKeys(b, r), few = id === 'teach' ? own.slice(0, 3) : own.slice(0, 2);
     nr = { type: r.type, ...(r.type === 'readp' ? { step: 0 } : {}), keys: E.spread(id === 'teach' ? [...few, ...few] : [...few, ...few, ...few]), teach: true };
     b.adj = id === 'teach' ? 'With help again' : 'Fewer at once';
-    b.runs.splice(b.ri + 1, 0, nr, ...E.partRuns(b.p, { data, songs: allSongs() }));
+    b.runs.splice(b.ri + 1, 0, nr, ...E.partRuns(b.p, { data, songs: allSongs() }).map((x, i) => (i ? x : { ...x, adj: '' })));
   } else {
     nr = { ...r };
     if (id === 'slower') {
@@ -2189,9 +2189,10 @@ function prereqGo() {
   const ses = S.ses, b = ses.blocks[ses.block], p = prereqFor(b);
   S.sheet = null; paintSheet();
   if (!p) return;
+  const was = b.adj;
   b.adj = 'Prerequisite: ' + p.title;
   collectRun(b);
-  b.runs.splice(b.ri + 1, 0, ...p.runs, { ...b.run });
+  b.runs.splice(b.ri + 1, 0, ...p.runs, { ...b.run, adj: was });
   ses.bEnd = Math.max(ses.bEnd, performance.now() + 120000);
   b.ri++; b.run = b.runs[b.ri];
   toast('2 min on ' + p.title + ', then back');
@@ -2289,7 +2290,7 @@ function sesRunDone() {
   const res = drillResult(b);
   collectRun(b);
   if (res && ((res.ok && seriesDone(b)) || drillAdapt(b, res))) return;
-  if (b.ri + 1 < b.runs.length) { b.ri++; b.run = b.runs[b.ri]; runStart(b.run); return; }
+  if (b.ri + 1 < b.runs.length) { b.ri++; b.run = b.runs[b.ri]; if (b.run.adj !== undefined) b.adj = b.run.adj; runStart(b.run); return; }
   if (b.p.part === 'tech' && ses.bEnd - performance.now() > 45000) { // time left: another series of the same skill
     const more = E.partRuns(b.p, { data, songs: allSongs() });
     if (more.length) { b.runs.push(...more); b.ri++; b.run = b.runs[b.ri]; runStart(b.run); return; }
