@@ -45,15 +45,15 @@ function teach(prog, song, lessons) {
   return out;
 }
 
-test('first lesson of a new piece: listen, the first two bars with notes, from memory, from the start; never from memory first', () => {
+test('first lesson of a new piece: listen, the first two bars with notes, then from memory (From the start would be the same bars); never from memory first', () => {
   const prog = emptyProgress();
   const L = pieceLesson(SHCHEDRYK, prog);
-  assert.deepEqual(L.steps.map((s) => s.id), ['listen', 'new', 'memory', 'start']);
+  assert.deepEqual(L.steps.map((s) => s.id), ['listen', 'new', 'memory']);
   assert.deepEqual([L.steps[1].from, L.steps[1].to, L.steps[1].mode], [0, 2, 'n']);
   assert.equal(L.goal, 'Today: bars 1–2 from memory');
   const { runs } = lessonRuns(prog, SHCHEDRYK, L);
   assert.equal(runs[0].mode, 'listen');
-  assert.deepEqual(runs.map((r) => r.mode), ['listen', 'n', 'n', 'c', 'c']);
+  assert.deepEqual(runs.map((r) => r.mode), ['listen', 'n', 'n', 'c']);
 });
 
 test('new chunk of a phrase: listen 5–8, remind 5–6 (notes, then memory), new 7–8 with notes, memory, join 5–8, from the start 1–8 (the mockup)', () => {
@@ -163,12 +163,18 @@ test('a run with a Hint counts neither way; 8 runs of a step without passing go 
   assert.ok(st.many);
 });
 
-test('time is up: the lesson goes to From the start and skips the steps between', () => {
+test('time is up: the lesson goes to From the start and skips the steps between; From the start never asks from memory bars that were not clean from memory', () => {
   const prog = emptyProgress();
+  teach(prog, SHCHEDRYK, 3);
   const L = pieceLesson(SHCHEDRYK, prog);
   const st = ladderToStart(L, { ...ladderStart(), i: 1, passed: [0] });
   assert.equal(L.steps[st.i].id, 'start');
-  assert.deepEqual(st.skipped, [1, 2]);
+  assert.deepEqual(st.skipped, [1, 2, 3, 4]);
+  // bars 7-8 were never played: the run is bars 1-6 from memory (clean before), not 1-8
+  assert.deepEqual(startRange(SHCHEDRYK, prog, L), { from: 0, to: 6, mode: 'c', hide: true });
+  // nothing clean from memory at all: today's bars once with the notes, names hidden
+  const fresh = emptyProgress(), F = { ...pieceLesson(SHCHEDRYK, fresh), steps: [{ id: 'start', from: 0, to: 2 }] };
+  assert.deepEqual(startRange(SHCHEDRYK, fresh, F), { from: 0, to: 2, mode: 'n', hide: true });
 });
 
 test('a busy bar in both hands: one hand alone, then the other, then together (each two clean in a row)', () => {

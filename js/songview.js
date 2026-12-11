@@ -242,6 +242,7 @@ export function vSong(S, cfg, chip, x) {
   <div class="scroll songsc">
    <div class="srow">${modeSeg}${rangeCtl}</div>
    ${x.lh ? lhBar(x.lh) : ''}<div class="mline">${MLINE[m]}${x.lh && x.lh.view === 'chords' ? ' <b class="hi">Chord names:</b> the left hand sees only C, G… as in a song book; you build the chord (root position, the lowest key names it).' : ''}</div>
+   <div id="ladc">${x.ladder ? ladderCard(x.ladder) : ''}</div>
    ${x.scored ? `<div class="blk stripw" id="stripw">${strip(x.model, { from: P.from, to: P.to, hands: P.hands })}</div>` : ''}
    <div class="blk tlw"><div class="tlh"><b id="phName"></b><span class="meta" id="phMeta"></span><span class="sp"></span><span class="path" id="path"></span></div><div class="chln" id="chln" hidden></div><div class="tlbox" id="tl"></div></div>
    <div class="meta fleg" id="fleg" hidden>Fingers: 1 thumb · 2 index · 3 middle · 4 ring · 5 little. Same numbers in both hands.</div>
@@ -406,4 +407,12 @@ export function pedalBlock(p) {
     : p.blur.length ? `Changed in time at <b class="hi">${p.ok} of ${p.total}</b> chord changes. Held through the change in bar${p.blur.length > 1 ? 's' : ''} ${p.blur.map((x) => x + 1).join(' and ')} (yellow on the timeline): the two chords blurred. Lift exactly as the new chord sounds, press again right after.`
       : `Changed in time at all ${p.total} chord changes.`;
   return `<div class="obs"><div class="hd"><b>Pedal</b><span class="stag">Observation, not graded</span><span class="stag">Step 5</span></div><div class="meta">${body}</div><div class="meta" style="font-size:12px">From the piano's pedal signal (CC64). The app sees down or up, not half pedal.</div></div>`;
+}
+
+// Piece lesson (0.26.0): the ladder card above the bars while a session's lesson runs. l = app.js ladInfo():
+// { rows: [{ t, sub, k: done | cur | todo | skip }], n, title, sub, count, why, warn, listen }
+export function ladderCard(l) {
+  const rows = l.rows.map((r, i) => `<div class="lstep ${r.k}"><span class="d">${r.k === 'done' ? '✓' : r.k === 'skip' ? '–' : i + 1}</span><span class="g"><b>${esc(r.t)}</b><span class="s">${esc(r.sub)}</span></span></div>`).join('');
+  const btns = l.listen ? '<div class="btns"><button class="btn" data-act="lad" data-v="again">Play again</button><button class="btn" data-act="lad" data-v="skip">I remember · skip</button></div>' : '';
+  return `<div class="blk ladc"><div class="lrow">${rows}</div><div class="lnow"><div class="lt"><b>${l.n} · ${esc(l.title)}</b>${l.sub ? `<span class="lsub">↳ ${esc(l.sub)}</span>` : ''}<span class="sp"></span><span class="lcount">${esc(l.count)}</span></div><div class="meta">${esc(l.why)}</div>${l.warn ? `<div class="lwarn">${esc(l.warn)}</div>` : ''}${btns}</div></div>`;
 }

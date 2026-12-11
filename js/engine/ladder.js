@@ -142,7 +142,8 @@ function phraseLesson(song, X, p, total) {
     steps.push({ id: 'join', mode: 'c', from: lo, to: hi, hands: fin, need: LESSON.joinRow, row: true, title: STEP_TITLE.join, sub: ladBars(lo, hi),
       why: 'In one go, from memory. Two clean in a row' + (done ? ' and the phrase ' + p.name + ' is done.' : '.') });
   }
-  steps.push(startStep(X, total, lo, hi));
+  const st0 = startStep(X, total, lo, hi), prev = steps[steps.length - 1];
+  if (!(prev && prev.mode === 'c' && prev.from === st0.from && prev.to === st0.to)) steps.push(st0); // the same bars again from memory: no
   const goal = 'Today: ' + ladBars(N.from, N.to) + ' from memory' + (K ? ', joined to ' + nums(K.from, K.to) : '');
   const why = p.name + ': ' + (K ? nums(K.from, K.to) + ' from memory, ' : '') + nums(N.from, N.to) + ' next';
   return { song: song.id, kind: 'phrase', phrase: p.i, focus: { from: N.from, to: N.to }, goal, why, steps };
@@ -267,17 +268,24 @@ export function ladderToStart(lesson, st) {
   return fresh({ ...st, skipped: [...(st.skipped || []), ...lesson.steps.slice(st.i, i).map((_, k) => st.i + k)] }, i);
 }
 
-// The From the start run when its step opens: bars 1 to the last bar clean from memory now (today's runs counted),
-// in Performance when every phrase in it is ready, else from memory.
+// The From the start run when its step opens: bar 1 to the last bar clean from memory now (today's runs are stored by
+// then), in Performance when every phrase in it is ready, else from memory. Bars that never went clean from memory
+// are not asked from memory: when today's bars did not get there, they are played once with the notes, names hidden.
 export function startRange(song, prog, lesson) {
   const s = lesson.steps.find((x) => x.id === 'start');
   if (!s) return null;
-  const X = pieceFacts(song, prog), total = bars(song).length;
-  const r = startTo(X, total, lesson.focus.from, lesson.focus.to);
-  const from = Math.min(r.from, s.from), to = Math.max(r.to, s.from === 0 ? s.to : r.to);
-  const ps = X.F.phrases.filter((p) => p.from < to && p.to > from);
-  const perf = from === 0 && ps.length > 0 && ps.every((p) => X.phraseReady(p)) && ps[ps.length - 1].to === to;
-  return { from: perf ? 0 : from, to, mode: perf ? 'p' : 'c', hide: true };
+  const X = pieceFacts(song, prog), total = bars(song).length, lo = lesson.focus.from, hi = lesson.focus.to;
+  let to = 0;
+  while (to < total && (!X.F.played(to) || X.memSelf(to))) to++;
+  while (to > 0 && !X.F.played(to - 1)) to--; // trailing rests are not a bar to play
+  if (to >= hi || (to > 0 && to >= lo)) {
+    const ps = X.F.phrases.filter((p) => p.from < to && p.to > 0);
+    const perf = ps.length > 0 && ps.every((p) => X.phraseReady(p)) && ps[ps.length - 1].to === to;
+    return { from: 0, to, mode: perf ? 'p' : 'c', hide: true };
+  }
+  let mem = true;
+  for (let b = lo; b < hi; b++) if (X.F.played(b) && !X.memSelf(b)) mem = false;
+  return mem ? { from: lo, to: hi, mode: 'c', hide: true } : { from: lo, to: hi, mode: 'n', hide: true };
 }
 
 // Words for the screens: the ladder card rows and the count line of the current step.
