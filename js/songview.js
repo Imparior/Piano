@@ -227,7 +227,7 @@ export function vSong(S, cfg, chip, x) {
     <div class="seg">${HANDS.map(([v, l]) => `<button aria-pressed="${P.hands === v}" data-act="song-hands" data-v="${v}" class="h${v}">${l}</button>`).join('')}</div>`;
   const sw = (act, on, l, extra = '') => `<span class="tog meta">${l}<button class="sw" role="switch" aria-checked="${!!on}" data-act="${act}"${extra} aria-label="${l}"></button></span>`;
   const tempoCtl = `<label class="tempo meta"><span class="num" id="tpv">${tempo}%</span><input type="range" min="25" max="100" step="5" value="${tempo}" data-act="song-tempo" aria-label="Tempo"></label>`;
-  const metroCtl = `<span class="metro meta"${S.pianoClick ? ' title="The piano clicks (Settings › Metronome on piano)"' : ''}>Metronome <button class="sw" role="switch" aria-checked="${!!c.metro}" data-act="song-metro" aria-label="Metronome"></button></span>`;
+  const metroCtl = `<span class="metro meta"${S.pianoClick ? ' title="The piano clicks (Settings › Metronome on piano)"' : ''}>Metronome <button class="sw" role="switch" aria-checked="${!!c.metro}" data-act="song-metro" aria-label="Metronome"></button></span><span class="msrc" id="msrc"></span>`;
   const delay = `<button class="btn ghost" data-act="sg" data-x="cal" id="calBtn" title="Delay between the click you hear and the key the app gets">Delay ${x.lat.ms} ms${x.lat.guess ? ' (guess)' : ''}</button>`;
   let ctl;
   if (m === 'notes') ctl = `<button class="btn" data-act="song-restart" id="runBtn">Restart</button><button class="btn" data-act="song-listen" id="lsBtn">Listen</button>${sw('song-hide', !c.hide, 'Names')}${sw('sg', c.fingers !== false, 'Fingers', ' data-x="fingers"')}${tempoCtl}${metroCtl}`;
@@ -248,6 +248,13 @@ export function vSong(S, cfg, chip, x) {
    <div id="snext"></div>
    <div class="blk kbblk" id="kbblk"><div class="kb" id="kbw"></div></div>
   </div>`;
+}
+
+// Where the metronome clicks (0.23.0), next to the Metronome switch: the app or the piano's own metronome (the option of
+// Settings › Piano, switched in place). x: { show (a piano is connected), piano (the option is on), note (its state, or '') }
+export function metroSrc(x) {
+  if (!x.show) return '';
+  return `<span class="seg" title="Where the metronome clicks">${[['app', 'App click'], ['piano', 'Piano click']].map(([v, l]) => `<button aria-pressed="${(v === 'piano') === !!x.piano}" data-act="sg" data-x="msrc" data-v="${v}">${l}</button>`).join('')}</span>${x.note ? `<span class="meta">${esc(x.note)}</span>` : ''}`;
 }
 
 // Result block of a Rhythm run. r = { pass, sc (rhythmScore), lad: text, tempoLine, where }

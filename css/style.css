@@ -115,6 +115,9 @@ textarea.code{height:110px;resize:none;color:var(--ink)}
 .tempo input{width:120px;accent-color:var(--accfill)}
 .tempo .num{width:38px;text-align:right}
 .metro{display:inline-flex;align-items:center;gap:8px}
+.msrc{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap}
+.msrc:empty{display:none}
+.msrc .seg{align-self:center}
 .tlw{padding:10px 12px 12px}
 .tlh{display:flex;align-items:baseline;gap:10px;margin-bottom:8px;flex-wrap:wrap}
 .tlh b{font-weight:600;font-size:15px}
