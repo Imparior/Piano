@@ -534,7 +534,7 @@ function nextTask() {
   R.avoid = key;
   R.task = E.makeTask(key, cfg);
   R.m.startTask(R.task, [...held.keys()]);
-  R.hint = 0; R.hs = 0; R.had = 0; clearTimeout(R.pt); clearTimeout(R.wt); R.flash = 0; R.wpend = false; R.played = null; R.listens = 0; R.errs = 0; R.wrong = []; R.fb = ''; R.fbc = ''; R.done = false; R.show = null; R.again = again; R.hintBeforeErr = false; R.dep = null; if (R.keys && !R.h) R.hs = 3; /* a teaching repeat of a session: the key is lit (the sheet says so) */
+  R.hint = 0; R.hs = 0; R.had = 0; clearTimeout(R.pt); clearTimeout(R.wt); R.flash = 0; R.wpend = false; R.played = null; R.stuck = null; R.listens = 0; R.errs = 0; R.wrong = []; R.fb = ''; R.fbc = ''; R.done = false; R.show = null; R.again = again; R.hintBeforeErr = false; R.dep = null; if (R.keys && !R.h) R.hs = 3; /* a teaching repeat of a session: the key is lit (the sheet says so) */
   R.flat = isFlatTask(R.task);
   R.t0 = performance.now();
   fitKb(R.task);
@@ -622,6 +622,8 @@ function trainKey(m, on, t, vel) {
   if (!R || !R.task || R.finished || R.show) return;
   const st = R.m.step;
   const r = on ? R.m.press(m, t, vel) : R.m.release(m, t);
+  // 0.26.0: the wrong key stays red on the keyboard until the next key or the next task (it used to show only while held)
+  if (on && r.type !== 'ghost') R.stuck = r.type === 'wrong' ? m : null;
   if (r.type === 'wrong') {
     if (!R.errs) R.hintBeforeErr = hintsOf(R) > 0; // a hint or Listen already used: this attempt was not alone
     R.errs++;
@@ -746,6 +748,7 @@ function trainView() {
   if (h >= 3 || st.hv === 'pair') { st.disp.forEach((m) => (o[m] = 'tgt')); Object.assign(labels, st.hintLab); }
   const v = R.m.view();
   for (const m in v) { o[m] = v[m]; labels[m] = lab(+m); }
+  if (R.stuck != null && !R.show && !R.done && [undefined, 'grp', 'band', 'cnt'].includes(o[R.stuck])) { o[R.stuck] = 'bad'; labels[R.stuck] = lab(R.stuck); }
   return [o, labels];
 }
 const hintLine = (R, st) => (R.hs && !R.done && !R.show && (st.hints || [])[R.hs - 1] ? (R.keys ? '' : 'Hint ' + R.hs + ' · ') + st.hints[R.hs - 1] : ''); // a teaching repeat shows the key: no hint number
@@ -847,6 +850,7 @@ function hView(R) {
   if (T.fingers && lit) Object.assign(fg, T.fingers);
   const v = R.m.view(), names = st.lab || {};
   for (const m in v) { o[m] = v[m]; lab[m] = hl[m] || names[m % 12] || E.SHARP[m % 12]; }
+  if (R.stuck != null && !R.show && !R.done && (o[R.stuck] == null || o[R.stuck] === 'cnt' || o[R.stuck] === 'band')) { o[R.stuck] = 'bad'; lab[R.stuck] = hl[R.stuck] || names[R.stuck % 12] || E.SHARP[R.stuck % 12]; }
   return [o, lab, fg];
 }
 function hPaint(R) {
@@ -986,7 +990,7 @@ const beatNames = (id) => E.hNotes(id).names.join(' ');
 function beatWrongText(id, keys, r) {
   const ks = [...keys].sort((a, b) => a - b);
   if (r.wrong === 'bass') return id + ' with ' + E.SHARP[ks[0] % 12] + ' at the bottom · the root ' + E.hNotes(id).names[0] + ' goes at the bottom';
-  return 'That was not ' + id + ' · ' + id + ' is ' + beatNames(id);
+  return E.beatPlayedText(id, ks); // 0.26.0: names what was played ('You played C E♭ G (Cm, red) · C is C E G: E, not E♭')
 }
 function beatKey(m, on, t) {
   const D = S.beat;
@@ -1001,7 +1005,7 @@ function beatKey(m, on, t) {
   const r = E.landCheck(target, keys, D.hand);
   if (!r) { beatPaintKb(); return; }
   if (!D.started) {
-    if (r !== 'ok') { D.last = { k: 'wrong0', c: target, text: r.wrong === 'bass' ? beatWrongText(target, keys, r) : 'That is not ' + target + ' · ' + target + ' is ' + beatNames(target) }; D.fresh = new Map(); beatKbShow(); beatPaint(); return; }
+    if (r !== 'ok') { D.last = { k: 'wrong0', c: target, text: beatWrongText(target, keys, r), keys: [...keys] }; D.fresh = new Map(); beatKbShow(); beatPaint(); return; }
     D.started = true; D.b0 = Math.round((t - D.t0) / D.beatMs); D.marks[0] = { k: 'start' }; D.i = 1; D.last = { k: 'start', c: target };
     beatLand(keys, t); beatPaint(); return;
   }
@@ -1022,7 +1026,7 @@ function beatKey(m, on, t) {
     ms = Number.isFinite(from) ? Math.max(0, Math.round(t - from)) : 0;
   }
   const mk = j === 'wrong' ? { k: 'wrong', off, ms: 0 } : { k: j, off, ms, ...(far ? { far: 1 } : {}) };
-  D.marks[D.i] = mk; D.last = { ...mk, c: target, from: D.seq[D.i - 1], text: j === 'wrong' ? beatWrongText(target, keys, r) : '' }; D.i++;
+  D.marks[D.i] = mk; D.last = { ...mk, c: target, from: D.seq[D.i - 1], text: j === 'wrong' ? beatWrongText(target, keys, r) : '', ...(j === 'wrong' ? { keys: [...keys] } : {}) }; D.i++;
   if (j === 'wrong') beatKbShow();
   beatLand(keys, t);
   beatPaint();
@@ -1044,7 +1048,16 @@ function beatPaintKb() {
   const target = D.started ? (D.i < D.seq.length ? D.seq[D.i] : null) : D.seq[0];
   if (show && target) { const { midis, names } = E.hNotes(target, D.hand === 'r' ? 4 : 3); fitOct(midis).forEach((m, i) => { o[m] = 'cnt'; lab[m] = names[i]; }); }
   const cur = L && L.c ? E.hPcs(L.c) : [];
-  held.forEach((_, m) => { o[m] = cur.includes(m % 12) || (target && E.hPcs(target).includes(m % 12)) ? 'held' : 'bad'; lab[m] = E.SHARP[m % 12]; });
+  // 0.26.0: for the two beats after a wrong chord the keys played stay on the keyboard: wrong ones red, right ones green,
+  // the missing tone marked (it used to show E♭ red only while it was held)
+  const rev = {};
+  if (open && L && (L.k === 'wrong' || L.k === 'wrong0') && L.keys && L.keys.length) {
+    const { byPc } = E.beatPlayed(L.c, L.keys), lo = Math.min(...L.keys), { midis, names } = E.hNotes(L.c, Math.floor(lo / 12) - 1);
+    for (const m of L.keys) { rev[m] = cur.includes(m % 12) ? 'ok' : 'bad'; lab[m] = byPc.get(m % 12) || E.SHARP[m % 12]; }
+    midis.forEach((m, i) => { if (!L.keys.some((k) => k % 12 === m % 12) && m >= kb.lo && m <= kb.hi) { rev[m] = 'tgt'; lab[m] = names[i]; } });
+    Object.assign(o, rev);
+  }
+  held.forEach((_, m) => { if (rev[m] === 'ok' || rev[m] === 'bad') return; o[m] = cur.includes(m % 12) || (target && E.hPcs(target).includes(m % 12)) ? 'held' : 'bad'; lab[m] = E.SHARP[m % 12]; });
   kb.paint(o, lab);
 }
 function beatPaint() {
@@ -3171,7 +3184,7 @@ function startRun(keepPm, skip) {
   P.m.startTask({ steps: P.steps.length ? P.steps.map((x) => ({ ids: x.ids, exact: true })) : [{ ids: [], exact: true }] }, [...held.keys()].filter((k) => k !== skip));
   P.off = offBlock(P);
   clearTimeout(P.cnt);
-  Object.assign(P, { ped: [], pedRes: null, chg: null, eN: 0, eIdx: -1, st: new Map(), rs: 'idle', T: null, click: null, gr: null, idx: 0, errs: 0, missed: [], t0: 0, keys: [], down: new Map(), extra: new Set(), wrongT: null, live: false, bad: new Set(), hint: -1, help: false, rev: false, snap: null, lat: 0, fbc: P.fbc === 'ok' ? 'ok' : '', fb: P.steps.length ? (P.fbc === 'ok' ? P.fb : '') : 'No ' + SV.HAND_LABEL[P.hands] + ' notes in these bars' });
+  Object.assign(P, { ped: [], pedRes: null, chg: null, eN: 0, eIdx: -1, st: new Map(), rs: 'idle', T: null, click: null, gr: null, idx: 0, errs: 0, missed: [], t0: 0, keys: [], down: new Map(), extra: new Set(), wrongT: null, wrongM: null, wrongH: null, wk: null, wkSel: 0, lrev: false, live: false, bad: new Set(), hint: -1, help: false, rev: false, snap: null, lat: 0, fbc: P.fbc === 'ok' ? 'ok' : '', fb: P.steps.length ? (P.fbc === 'ok' ? P.fb : '') : 'No ' + SV.HAND_LABEL[P.hands] + ' notes in these bars' });
   if (!timed()) P.res = '';
   // Recall: Listen played while the review of the last run was up, so this run is help as well (0.23.0)
   if (P.heard && smode() === 'recall' && P.steps.length) { P.help = true; P.fb = 'Listen counts as help: this run is kept but does not count.'; P.fbc = 'warn'; }
@@ -3187,15 +3200,32 @@ const stepNames = (st) => {
 };
 const nm = (m) => E.songLabel(S.sp.song, m);
 const FINGER = ['', 'thumb', 'index finger', 'middle finger', 'ring finger', 'little finger'];
-// After a wrong key in a song: with names shown the next note; with names off the note is named after the second
-// mistake on it; in warm-ups it is always named, with the hand and the finger. Recall names nothing: Hint does.
-function wrongSongTail(P, st) {
-  if (P.song.warm) {
-    const parts = st.notes.map((n) => nm(n.m) + (st.notes.length > 1 ? ' (' + (n.h === 'L' ? 'left' : 'right') + ' hand)' : ': ' + (n.h === 'L' ? 'left' : 'right') + ' hand' + (n.f ? ', ' + FINGER[n.f] : '')));
-    return '. Now ' + parts.join(' + ') + '.';
-  }
-  if (!SC().hide) return '. Next: ' + stepNames(st);
-  return P.eN >= 2 ? '. Needed: ' + stepNames(st) + '.' : '';
+// ---- the wrong key (0.26.0, design "Show the wrong key", approved by Viktor 2026-12-11) ----
+// Live: the key played stays red on the keyboard until the next right key (P.wrongM, P.wrongH = hand of its note).
+// After a run: P.wk = { groups, extras } (wrongkeys.js), one group per note with the keys played for it; P.wkSel = the
+// card row whose keys light the keyboard. Pills on the timeline name the keys; Performance keeps its blank box.
+const wkPill = (g) => { const two = g.played.slice(0, 2); return two.map(nm).join(' ') + (g.count > two.length ? ' ×' + g.count : ''); };
+function wkMake(P) {
+  P.wk = timed() ? E.pairExtras(P.T.states, P.keys, { t0: P.t0, beatMs: P.bm }) : { groups: E.wrongGroups(P.keys, P.steps), extras: [] };
+  P.wkSel = 0;
+  return P.wk;
+}
+const wkOn = (P) => !!(P.wk && (P.wk.groups.length || P.wk.extras.length) && (timed() ? P.rs === 'done' : !P.live));
+function wkCardHtml(P) {
+  if (!wkOn(P)) return '';
+  const G = P.wk.groups, X = P.wk.extras, bs = sbars();
+  const rows = G.map((g) => ({ bar: barAt(g.t), no: E.noteInBar(P.song.notes, bs, g.n), h: g.h, want: nm(g.want), played: g.played.map(nm), count: g.count, far: g.played.length === 1 ? E.howFar(g.played[0], g.want, nm).short : 'different keys' }));
+  const extra = !X.length ? '' : X.length <= 3 ? 'Extra: ' + X.map((x) => nm(x.m) + (x.beat != null ? ' in bar ' + (barAt(x.beat) + 1) : '')).join(', ') : X.length + ' extra keys (no note was due there)';
+  return SV.wkCard({ rows, keys: G.reduce((a, g) => a + g.count, 0), notes: G.length, sel: P.wkSel, both: P.hands === 'B', loop: G.length && P.to - P.from > 1 ? E.worstBar(G, barAt) : null, extra });
+}
+// The live line after a wrong key in Learn (Timeline): the key played, how far, where to go.
+function wrongLearnText(P, st, m) {
+  const n = E.nearestNote(st.notes, m), far = E.howFar(m, n.m, nm);
+  if (SC().hide && P.eN < 2) return 'You played ' + nm(m) + ' (red) · ' + far.short + '.'; // names off: the note is named after the second mistake
+  let t = 'You played ' + nm(m) + ' (red) · ' + far.text + '.';
+  if (P.song.warm) t += ' ' + (n.h === 'L' ? 'Left' : 'Right') + ' hand' + (n.f ? ', ' + FINGER[n.f] : '') + '.';
+  if (st.notes.length > 1) t += ' Next: ' + stepNames(st) + '.';
+  return t;
 }
 // Circle progression: what each hand plays in the chord of the current bar.
 function chordText(P, ci) {
@@ -3262,8 +3292,9 @@ function songKey(m, on, t, vel = 64) {
       P.missed.push(...st.ids);
       st.notes.forEach((n) => P.bad.add(n));
       P.wrongT = st.t;
+      P.wrongM = m; P.wrongH = E.nearestNote(st.notes, m).h; // the key played stays red until the next right key (0.26.0)
       P.eN = P.eIdx === P.idx ? P.eN + 1 : 1; P.eIdx = P.idx;
-      P.fb = smode() === 'recall' ? 'Wrong key. Try again, or tap Hint.' : 'That is ' + nm(m) + wrongSongTail(P, st);
+      P.fb = smode() === 'recall' ? 'You played ' + nm(m) + ' (red) · not the next note. Try again, or tap Hint.' : wrongLearnText(P, st, m);
       P.fbc = 'bad';
       P.resKeep = 0;
       // a left-hand chord (0.20.0): say what is wrong with it (not root position, an octave off, another chord)
@@ -3271,7 +3302,7 @@ function songKey(m, on, t, vel = 64) {
       if (cf && cf.kind !== 'partial') P.fb = cf.text;
     } else if (r.type === 'step') {
       P.idx = r.index + 1;
-      P.wrongT = null;
+      P.wrongT = null; P.wrongM = null; P.wrongH = null;
       if (P.hint >= 0 && P.hint < P.idx) P.hint = -1; // a Hint shows until its note is played
       if (P.fbc && !(smode() === 'recall' && P.help && P.fbc === 'warn') && !(t < (P.resKeep || 0))) { P.fb = ''; P.fbc = ''; }
     } else if (r.type === 'done') finishRun(t);
@@ -3360,6 +3391,8 @@ function finishRun(t) {
   P.live = false;
   P.idx = P.steps.length;
   P.hint = -1;
+  P.wrongM = null; P.wrongH = null;
+  const wk = wkMake(P), wn = wk.groups.length ? E.wrongCount(wk.groups) : '';
   const key = E.rangeKey(P.from, P.to);
   const st = E.recordRun(prog, pidOf(P), key, { ...runRes(P), errs: P.errs, ms: Math.round(t - (P.t0 || t)), missed: [...new Set(P.missed)] }, Date.now(), sbars());
   saveProg();
@@ -3369,7 +3402,7 @@ function finishRun(t) {
   if (mode === 'recall') {
     // every run says at once whether it counted, and why not
     if (P.help) { P.fb = 'Run done with a Hint or Listen · not counted. Play it once more without help'; P.fbc = 'warn'; }
-    else if (P.errs) { P.fb = `Run done · ${P.errs} wrong ${P.errs === 1 ? 'key' : 'keys'} (marked red in the bars) · not clean, play it again`; P.fbc = 'warn'; }
+    else if (P.errs) { P.fb = `Run done · ${wn || P.errs + ' wrong ' + (P.errs === 1 ? 'key' : 'keys')} (red, list below) · not clean, play it again`; P.fbc = 'warn'; }
     else if (P.off) { P.fb = 'Clean from memory, but not the bars or hands of this session block · not counted here'; P.fbc = 'warn'; }
     else { P.fb = `Clean from memory · ${Math.min(2, (st.c && st.c.streak) || 0)} of 2`; P.fbc = 'ok'; }
     if (!P.errs && !P.help && !P.off) P.cleans = (P.cleans || 0) + 1;
@@ -3379,12 +3412,15 @@ function finishRun(t) {
     if (P.loop && !P.nx) loopAgain(P, 1600);
     return;
   }
-  P.fb = P.errs ? `${P.errs} wrong ${P.errs === 1 ? 'key' : 'keys'}. Again` : `Clean · ${st.n.streak} in a row`;
+  P.fb = P.errs ? `${wn || P.errs + ' wrong ' + (P.errs === 1 ? 'key' : 'keys')} (red, list below) · play the first note to go again` : `Clean · ${st.n.streak} in a row`;
   P.fbc = P.errs ? 'bad' : 'ok';
   P.resKeep = t + 2500;
   if (!P.errs && !P.off) P.cleans = (P.cleans || 0) + 1;
   if (s.warm && !s.scale && !P.errs) warmVerdict(P);
   afterRun(P, !P.errs);
+  // 0.26.0: a run with wrong keys stays on screen (the notes, what was played, the Wrong keys card) until the first note
+  // or Restart starts the next one. A clean run restarts by itself as before; so does a session block that moves on.
+  if (P.errs && wk.groups.length && !sesHold(P) && !(S.ses.on && S.ses.over)) { P.lrev = true; return; }
   loopAgain(P, s.warm ? 1800 : 1300);
 }
 

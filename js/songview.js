@@ -9,7 +9,8 @@ const EPS = 1 / 48;
 //         names, fingers (show labels), playT (Listen position, beats), wrongT (onset where a wrong key was played),
 //         st: Map(note -> { press, rel, j, short }) what was played in this run (ms; j = Rhythm verdict),
 //         now (ms), beatMs, phT (Rhythm playhead, beats, or null), blank (bars and beats only, no notes: Rhythm Blank view),
-//         bad: Set(note) notes with a wrong key in the run (Recall review) }
+//         bad: Set(note) notes with a wrong key in the run (Recall review),
+//         pills: Map(note -> { text, sel }) red pill with the key(s) played for that note, on the box's bottom edge (0.26.0) }
 // A note block fills from the left while its key is held (press..rel against the note's length at the tempo).
 const MARK = { ok: '✓', early: '←', late: '→', miss: '✕', short: '⇤' };
 export function timeline(song, o) {
@@ -106,6 +107,8 @@ export function timeline(song, o) {
       const j = js && js.length ? (js.find((q) => q !== 'ok') || 'ok') : null;
       out.push(`<g class="nb lh chblk${off ? ' off' : ''}${done ? ' past' : ''}${cur ? ' cur' : ''}${bad ? ' bad' : ''}${j ? ' j-' + j : ''}"><rect class="base" x="${bx}" y="${by}" width="${bw}" height="${bh}" rx="7"/>${bw >= 22 && c ? `<text class="cn" x="${bx + 7}" y="${by + bh / 2 + 6}">${esc(c.c)}</text>` : ''}<rect class="edge" x="${bx}" y="${by}" width="${bw}" height="${bh}" rx="7"/>`);
       if (j && bh >= 20) { const mx = bx + Math.max(1, Math.min(bw - 23, bw - 26)); out.push(`<rect class="mkb" x="${mx}" y="${by + bh - 21}" width="20" height="18" rx="9"/><text class="mk ${j}" x="${mx + 10}" y="${by + bh - 7.5}">${MARK[j]}</text>`); }
+      const pc = o.pills && g.map((q) => o.pills.get(q)).find(Boolean);
+      if (pc && !off) out.push(pill(bx, by, bw, bh, pc));
       out.push('</g>');
       continue;
     }
@@ -135,12 +138,29 @@ export function timeline(song, o) {
         const mw = both ? 34 : 20, mx = bx + Math.max(1, Math.min(bw - mw - 3, 5));
         out.push(`<rect class="mkb" x="${mx}" y="${by + bh - 21}" width="${mw}" height="18" rx="9"/><text class="mk ${kind}" x="${mx + mw / 2}" y="${by + bh - 7.5}">${MARK[kind]}${both ? ' ⇤' : ''}</text>`);
       }
+      if (o.pills && !off && o.pills.has(n)) out.push(pill(bx, by, bw, bh, o.pills.get(n)));
       out.push('</g>');
     });
   }
   if (o.phT != null && o.phT >= t0 - EPS) { const px = x(Math.min(o.phT, tEnd)); out.push(`<line class="ph" x1="${px}" x2="${px}" y1="${HEAD - 6}" y2="${HT}"/>`); }
   out.push('</svg>');
   return out.join('');
+}
+
+// Red pill with the key(s) played instead of this note (0.26.0), centred on the bottom edge of its box.
+function pill(bx, by, bw, bh, p) {
+  const w = Math.max(26, p.text.length * 6.6 + 10), px = bx + bw / 2 - w / 2, py = by + bh - 9;
+  return `<g class="wpill${p.sel ? ' sel' : ''}"><rect x="${px}" y="${py}" width="${w}" height="17" rx="8.5"/><text x="${bx + bw / 2}" y="${py + 12.5}">${esc(p.text)}</text></g>`;
+}
+
+// After a run (0.26.0): the Wrong keys card, one row per note in time order (at most 5), tap a row = both keys on the
+// keyboard; Loop of the bar with the most wrong keys (the bar sheet's Loop). w = { rows: [{ bar, no, h, want, played,
+// count, far }], keys, notes, sel, both, loop (bar index or null), extra (line or '') }
+export function wkCard(w) {
+  if (!w || (!w.rows.length && !w.extra)) return '';
+  const rows = w.rows.slice(0, 5).map((r, i) => `<button class="wkr${i === w.sel ? ' on' : ''}" data-act="sg" data-x="wk" data-v="${i}"><span class="wb num">Bar ${r.bar + 1} · note ${r.no}${w.both ? ' · ' + (r.h === 'R' ? 'RH' : 'LH') : ''}</span><span class="wn"><b class="${r.h === 'R' ? 'rh-t' : 'lh-t'}">${esc(r.want)}</b><span class="meta">you played</span><b class="neg">${esc(r.played.join(', '))}</b>${r.count > 1 ? `<span class="meta num">×${r.count}</span>` : ''}</span><span class="meta wf">${esc(r.far)}</span></button>`).join('');
+  const head = w.rows.length ? `Wrong keys · ${w.keys} on ${w.notes} ${w.notes === 1 ? 'note' : 'notes'}` : 'Extra keys';
+  return `<div class="blk wk"><div class="wkh"><p class="cap" style="margin:0">${head}</p>${w.rows.length ? '<span class="meta">Tap a row: both keys light up below</span>' : ''}</div>${rows}${w.rows.length > 5 ? `<div class="meta wkmore">and ${w.rows.length - 5} more ${w.rows.length - 5 === 1 ? 'note' : 'notes'}</div>` : ''}${w.extra ? `<div class="meta wkmore">${esc(w.extra)}</div>` : ''}${w.loop != null ? `<div class="btns" style="margin-top:8px"><button class="btn" data-act="sg" data-x="barloop" data-from="${w.loop}" data-to="${w.loop + 1}">Loop bar ${w.loop + 1}</button></div>` : ''}</div>`;
 }
 
 const HANDS = [['R', 'Right'], ['L', 'Left'], ['B', 'Both']];

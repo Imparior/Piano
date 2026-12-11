@@ -181,7 +181,8 @@ ok((await screen()) === 'beat' && /The click is running/.test(await page.textCon
 await shot('h08-beat-wait-fold');
 // a wrong first chord, then C on a click, then every change on its beat (one late)
 await tap([52, 55, 59]);
-ok(/That is not C/.test(await page.textContent('#chg')), 'wrong first chord named');
+ok(/You played E G B \(Em, red\) · C is C E G/.test(await page.textContent('#chg')), 'wrong first chord: what was played is named (0.26.0): ' + (await page.textContent('#chg')));
+ok(await page.evaluate(() => ['bad', 'ok', 'tgt'].every((c) => document.querySelector('#kbblk .' + c))), 'the keys played stay on the keyboard: wrong red, right green, missing marked');
 const plan = await page.evaluate(() => {
   const D = window.__piano.state().beat, C = [48, 52, 55], G = [43, 47, 50], first = D.t0 + Math.ceil((performance.now() + 300 - D.t0) / D.beatMs) * D.beatMs;
   for (let i = 0; i < 9; i++) window.__fake.at(first + i * 2 * D.beatMs + (i === 5 ? 260 : 15), i % 2 ? G : C, D.beatMs * 1.5);
