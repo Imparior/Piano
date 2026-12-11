@@ -65,6 +65,13 @@ function spellKeys(id, keys, oct = false) {
   return [...keys].sort((a, b) => a - b).map((m) => (lab[pcOf(m)] || (flat ? FLAT : SHARP)[pcOf(m)]) + (oct ? Math.floor(m / 12) - 1 : ''));
 }
 const nid = (m, n) => (n || SHARP[pcOf(m)]) + (Math.floor(m / 12) - 1);
+// Keys that make a known chord are spelled as that chord (C E♭ G is Cm; it read "C D♯ G · that is Cm").
+function spellPlayed(id, ks, d) {
+  if (!d || d.inversion) return spellKeys(id, ks);
+  const names = chordNames(parseName(d.root), d.type), lab = {};
+  CHORDS[d.type].forEach(([, s], j) => { lab[pcOf(parseName(d.root).pc + s)] = names[j]; });
+  return [...ks].sort((a, b) => a - b).map((m) => lab[pcOf(m)] || SHARP[pcOf(m)]);
+}
 
 // ---------- state ----------
 export function hState(data) {
@@ -340,7 +347,7 @@ export function hWrongText(task, keys, stepIndex = 0, reason = 'note') {
     if (off) return 'Right keys, but ' + octWord(Math.abs(off)) + ' too ' + (off > 0 ? 'high' : 'low') + '. Start from the lit ' + nid(r);
     if (task.what === 'triad') {
       const d = ks.length >= 3 ? detectChord(ks) : null, known = d && !d.inversion && ['major', 'minor', 'dom7'].includes(d.type);
-      const said = 'You played ' + spellKeys(null, ks).join(' ') + (known && chordTitle(d.root, d.type) !== task.title ? ': that is ' + chordTitle(d.root, d.type) : '');
+      const said = 'You played ' + spellPlayed(null, ks, known ? d : null).join(' ') + (known && chordTitle(d.root, d.type) !== task.title ? ': that is ' + chordTitle(d.root, d.type) : '');
       return said + '. ' + (ks.includes(r) ? '' : 'Start from the lit ' + nid(r) + ': ') + task.title + ' is ' + tones;
     }
     if (!ks.includes(r)) return 'You played ' + spellKeys(null, ks, true).join(' ') + '. The lit ' + nid(r) + ' is one of the two keys: ' + tones;
@@ -370,7 +377,7 @@ export function hWrongText(task, keys, stepIndex = 0, reason = 'note') {
   }
   const d = ks.length >= 3 ? detectChord(ks) : null, known = d && ['major', 'minor', 'dom7'].includes(d.type) && !d.inversion;
   const other = known && chordTitle(d.root, d.type) !== id ? chordTitle(d.root, d.type) : null;
-  return 'You played ' + spellKeys(id, ks).join(' ') + (other ? ' · that is ' + other + '. ' : ' · ') + id + ' is ' + want;
+  return 'You played ' + (other ? spellPlayed(id, ks, d) : spellKeys(id, ks)).join(' ') + (other ? ' · that is ' + other + '. ' : ' · ') + id + ' is ' + want;
 }
 
 // ---------- results of a task round ----------
@@ -383,14 +390,15 @@ export function finishSteps(h, id, step, results, now = 0) {
   const med = median(first.map((x) => x.ms));
   const teach = step <= 2;
   let pass;
+  const fast = first.filter((x) => x.ms < H_RULES.mixed.each).length; // step 4: first try and under 3 s
   if (teach) pass = results.length > 0;
   else if (step === 3) pass = first.length >= H_RULES.byName.need && first.length === tasks.length;
-  else pass = first.length >= H_RULES.mixed.need && first.filter((x) => x.ms < H_RULES.mixed.each).length >= H_RULES.mixed.need;
+  else pass = first.length >= H_RULES.mixed.need && fast >= H_RULES.mixed.need;
   r.res[step - 1] = teach ? 'done' : { first: first.length, n: tasks.length, med };
   r.t = now;
   const was = r.now || 1;
   if (pass && step === was) r.now = step + 1;
-  return { kind: 'chord', id, step, n: tasks.length, first: first.length, med, teach, pass, practiced: pass && step === 4 && was === 4, dep: results.filter((x) => x.dep && x.dep.length && !x.teach) };
+  return { kind: 'chord', id, step, n: tasks.length, first: first.length, fast, med, teach, pass, practiced: pass && step === 4 && was === 4, dep: results.filter((x) => x.dep && x.dep.length && !x.teach) };
 }
 export function finishBuild(h, step, results, now = 0) {
   const tasks = results.filter((x) => !x.again), first = tasks.filter((x) => x.ok && !(x.dep && x.dep.length));

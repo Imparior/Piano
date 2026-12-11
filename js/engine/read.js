@@ -86,9 +86,10 @@ export function readProgress(items, clef = 'Auto') {
 }
 
 // Task groups for runs. A round that mixes kinds serves one group for about 5-8 tasks, then the next group, so two
-// different questions never alternate one by one. GROUP_LABEL completes "Now: ...".
-export const groupOf = (key) => key.startsWith('hands:') ? 'hands' : key.startsWith('staff:') ? 'staff' : key.startsWith('pitch:') ? 'pitch' : key.startsWith('note:') ? 'note' : key.startsWith('int:') ? 'interval' : key.startsWith('prog:') ? 'prog' : 'chord';
-export const GROUP_LABEL = { note: 'find the note', pitch: 'find the note in its octave', staff: 'play the note from the staff', hands: 'same note, both hands', interval: 'intervals', chord: 'chords', prog: 'chord progression' };
+// different questions never alternate one by one. GROUP_LABEL completes "Now: ...". Build a chord tasks (two or three
+// keys from a given note) are their own kind: a Weak spot round said "Now: chords" over "Third up" (2026-12-11).
+export const groupOf = (key) => key.startsWith('hands:') ? 'hands' : key.startsWith('staff:') ? 'staff' : key.startsWith('pitch:') ? 'pitch' : key.startsWith('note:') ? 'note' : key.startsWith('int:') ? 'interval' : key.startsWith('prog:') ? 'prog' : key.startsWith('build:') ? 'build' : 'chord';
+export const GROUP_LABEL = { note: 'find the note', pitch: 'find the note in its octave', staff: 'play the note from the staff', hands: 'same note, both hands', interval: 'intervals', chord: 'chords', prog: 'chord progression', build: 'build a chord' };
 export const runLength = (total, groups) => Math.max(5, Math.min(8, Math.ceil(total / Math.max(1, groups))));
 // Keys of a list grouped by kind, in order of first appearance; the order inside a group stays.
 export function groupKeys(keys) {

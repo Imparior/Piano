@@ -609,7 +609,7 @@ function stepDone(t) {
   if (R.errs && !R.again && !R.teach) R.queue.push({ at: R.served + 2, key: R.task.rep || key });
   R.done = true; clearTimeout(R.wt); R.flash = 0;
   { const v = R.m.view(); R.played = Object.keys(v).filter((k) => v[k] === 'ok').map(Number); }
-  R.fb = R.h ? (R.teach ? 'Right · learning step, with help' : (R.dep || []).length ? 'Right · ' + (R.dep.includes('hint') ? 'after a hint' : R.dep.includes('again') ? 'second try' : 'same task again') + ', not counted' : !first ? 'Right · ' + V.fmt(ms) + ' · not first try' : V.fmt(ms) + (ms < 3000 && R.task.kind === 'chord' ? ' · under 3 s' : ' · first try'))
+  R.fb = R.h ? (R.teach ? 'Right · learning step, with help' : (R.dep || []).length ? 'Right · ' + (R.dep.includes('hint') ? 'after a hint' : R.dep.includes('again') ? 'second try' : 'same task again') + ', not counted' : !first ? 'Right · ' + V.fmt(ms) + ' · not first try' : V.fmt(ms) + (R.h.kind === 'chord' && R.h.step === 4 ? (ms < E.H_RULES.mixed.each ? ' · under 3 s' : ' · first try, over 3 s') : ' · first try'))
     : 'Correct · ' + V.fmt(ms) + (first ? ' · first try' : '') + (key.startsWith('chord:') && tm.span > E.CHORD_SPAN_MS ? ' · next time press it in one move' : '');
   R.fbc = 'ok';
   if (cfg.autoNext) {
@@ -704,7 +704,7 @@ function paintTrain() {
   const n = counted(R);
   $('pbar').style.width = (n / R.total) * 100 + '%';
   $('pcount').textContent = Math.min(n + (R.again || R.done || R.show ? 0 : 1), R.total) + ' / ' + R.total; // the number of the task on the screen (it used to jump ahead once the task was answered)
-  $('hintBtn').textContent = 'Hint' + (R.hs ? ' · ' + R.hs + '/3' : '');
+  $('hintBtn').textContent = 'Hint' + (R.hs ? ' · ' + (T.h ? (R.hs >= 3 ? 2 : 1) + '/2' : R.hs + '/3') : '');
   $('nextBtn').hidden = !((R.done && !cfg.autoNext) || R.show);
   const own = R.results.filter((r) => !r.again);
   const firsts = own.filter((r) => r.first).length;
@@ -819,7 +819,8 @@ function hPaint(R) {
 function hintTask() {
   const R = S.round;
   if (!R || R.done || R.show) return;
-  if (R.h) { if (R.task.show || R.hs >= 3) return; R.hs = R.hs ? 3 : 1; R.hint = Math.max(R.hint, R.hs); R.fb = ''; R.fbc = ''; clearTimeout(R.wt); paintTrain(); return; }
+  // a harmony task inside a Weak spot round has the same two (its second rung was an empty line over lettered white keys)
+  if (R.h || R.task.h) { if (R.task.show || R.hs >= 3) return; R.hs = R.hs ? 3 : 1; R.hint = Math.max(R.hint, R.hs); R.fb = ''; R.fbc = ''; clearTimeout(R.wt); paintTrain(); return; }
   if (R.hs < 3) { R.hs++; R.hint = Math.max(R.hint, R.hs); R.fb = ''; R.fbc = ''; paintTrain(); }
 }
 function hFinish(R) {

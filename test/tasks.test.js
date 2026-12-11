@@ -298,7 +298,7 @@ test('both hands: the same note in two octaves', () => {
 
 test('groups: a list is grouped by kind, runs are 5-8 tasks', async () => {
   const R = await import('../js/engine/read.js');
-  assert.deepEqual(['note:0', 'hands:0', 'staff:60', 'pitch:60', 'int:+4', 'chord:major:C', 'prog:C'].map(R.groupOf), ['note', 'hands', 'staff', 'pitch', 'interval', 'chord', 'prog']);
+  assert.deepEqual(['note:0', 'hands:0', 'staff:60', 'pitch:60', 'int:+4', 'chord:major:C', 'prog:C', 'build:third', 'build:triad@C'].map(R.groupOf), ['note', 'hands', 'staff', 'pitch', 'interval', 'chord', 'prog', 'build', 'build']);
   assert.deepEqual(R.groupKeys(['note:0', 'chord:major:C', 'note:5', 'hands:4', 'chord:minor:A', 'note:2']), ['note:0', 'note:5', 'note:2', 'chord:major:C', 'chord:minor:A', 'hands:4']);
   assert.equal(R.runLength(20, 3), 7); assert.equal(R.runLength(10, 3), 5); assert.equal(R.runLength(40, 3), 8); assert.equal(R.runLength(20, 4), 5);
   for (const g of Object.keys(R.GROUP_LABEL)) assert.ok(R.GROUP_LABEL[g].length);

@@ -457,3 +457,21 @@ test('model: what the Practice screen lists', () => {
   assert.equal(hModel(data).chords[0].state, 'Retained');
   assert.equal(H_RULES.beat.goal, 60);
 });
+
+test('recheck 2026-12-11: a wrong chord that is another known chord is spelled as that chord', () => {
+  assert.equal(hWrongText(hTask('hchord:C'), [48, 51, 55]), 'You played C E♭ G · that is Cm. C is C E G');
+  assert.equal(hWrongText(hTask('build:triad@F'), [53, 56, 60]), 'You played F A♭ C: that is Fm. F is F A C');
+  assert.equal(hWrongText(hTask('hchord:Am'), [45, 49, 52]), 'You played A C♯ E · that is A. Am is A C E');
+  assert.equal(hWrongText(hTask('hchord:F'), [53, 58, 60]), 'You played F A♯ C · F is F A C', 'no chord: the asked chord\'s spelling');
+});
+
+test('recheck 2026-12-11: step 4 reports how many first tries were under 3 s', () => {
+  const h = hState({});
+  h.ch.C = { now: 4, res: [] };
+  const r = (ms) => ({ ok: true, ms, dep: [], teach: false, again: false });
+  const M = finishSteps(h, 'C', 4, [r(3300), r(2000), r(3600), r(2500), r(3100), r(2200)]);
+  assert.equal(M.first, 6); assert.equal(M.fast, 3); assert.equal(M.pass, false);
+  assert.equal(h.ch.C.now, 4);
+  const M2 = finishSteps(h, 'C', 4, [r(1000), r(2000), r(2900), r(2500), r(3100), r(2200)]);
+  assert.equal(M2.fast, 5); assert.equal(M2.pass, true);
+});
