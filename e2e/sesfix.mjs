@@ -1,4 +1,4 @@
-// Regression checks for the Today session fixes of 0.22.5 (thread "Finish Today session fixes"): every fix of the
+// Regression checks for the Today session fixes of 0.22.7 (thread "Finish Today session fixes"): every fix of the
 // session check (review INDEX lines of "Check Today sessions for dumb tasks" and "no owner") gets one check here.
 // Fake Web MIDI piano, synthetic data only.
 // Run: python3 -m http.server 8123 & node e2e/sesfix.mjs   (ONLY=a,b runs some sections; SHOTS=dir screenshots)

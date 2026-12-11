@@ -141,7 +141,7 @@ await sleep(500);
 s = await ses();
 ok(s.block === 1 && s.parts[1] === 'tech', 'block 2: technique');
 // right and fast answers close the block early: a skill not Practiced yet when its series passed ("Series passed ·
-// Practiced", 0.22.6: "Too easy" after five answers left it Introduced), a Practiced one when too easy
+// Practiced", 0.22.7: "Too easy" after five answers left it Introduced), a Practiced one when too easy
 if (s.run === 'round') {
   for (let i = 0; i < 12 && (await ses()).sheet !== 'early'; i++) { t = await st(); if (t.screen !== 'train') break; await answer(); await waitFor(async () => { const x = await st(); return (await ses()).sheet === 'early' || (x.n > t.n && !x.done && !x.show); }, 3000); }
   ok(await waitFor(async () => (await ses()).sheet === 'early', 3000), 'series passed or too easy: the block closes early');
