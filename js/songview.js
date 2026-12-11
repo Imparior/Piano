@@ -224,9 +224,11 @@ export function vSong(S, cfg, chip, x) {
   const ph = s.phrases.map((p, i) => `<button aria-pressed="${p.from === P.from && p.to === P.to}" data-act="song-ph" data-v="${i}" title="${esc(p.name)}">${i + 1}</button>`).join('');
   const modes = x.scored ? MODES : [['notes', 'Learn'], ['rhythm', 'Rhythm']];
   const modeSeg = `<div class="seg" id="modeSeg">${modes.map(([v, l]) => `<button aria-pressed="${m === v}" data-act="song-mode" data-v="${v}">${l}</button>`).join('')}</div>`;
-  const rangeCtl = m === 'perf' ? '' : `<div class="seg" id="phSeg">${ph}<button aria-pressed="${P.from === 0 && P.to === bs.length}" data-act="song-all">All</button></div>
+  // one hand control for every mode; Performance (0.25.4, Viktor 2026-12-11 "Хуль нельзя одну руку выбрать") has it too
+  const handSeg = `<div class="seg" id="handSeg">${HANDS.map(([v, l]) => `<button aria-pressed="${P.hands === v}" data-act="song-hands" data-v="${v}" class="h${v}">${l}</button>`).join('')}</div>`;
+  const rangeCtl = m === 'perf' ? handSeg : `<div class="seg" id="phSeg">${ph}<button aria-pressed="${P.from === 0 && P.to === bs.length}" data-act="song-all">All</button></div>
     <label class="bars meta">Bars <select data-act="song-from" aria-label="From bar">${opts(P.from, 0)}</select>–<select data-act="song-to" aria-label="To bar">${bs.map((b) => `<option value="${b.i + 1}" ${b.i + 1 === P.to ? 'selected' : ''} ${b.i + 1 <= P.from ? 'disabled' : ''}>${b.i + 1}</option>`).join('')}</select></label>
-    <div class="seg">${HANDS.map(([v, l]) => `<button aria-pressed="${P.hands === v}" data-act="song-hands" data-v="${v}" class="h${v}">${l}</button>`).join('')}</div>`;
+    ${handSeg}`;
   const sw = (act, on, l, extra = '') => `<span class="tog meta">${l}<button class="sw" role="switch" aria-checked="${!!on}" data-act="${act}"${extra} aria-label="${l}"></button></span>`;
   // Tempo (0.25.1, Viktor 2026-12-11 "сделай чтобы я мог и руками бпм указать"): the % slider (25-100) and the bpm it
   // gives, which he can type or step by 5 (BPM_MIN-BPM_MAX, above 100 % too: the slider then stays at its end).

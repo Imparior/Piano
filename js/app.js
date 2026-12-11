@@ -3149,6 +3149,7 @@ const beatMsOf = (s) => 60000 / songBpm(s); // ms per beat at the chosen tempo
 const perBarOf = () => Math.round(sbars()[S.sp.from].len);
 const sbars = () => E.bars(S.sp.song);
 const SC = () => (S.sp && S.sp.o) || cfg.song; // song settings in force: the session's own, or the player's
+const finH = (s) => s.fin || E.finalHands(s); // final hands of a piece; a scale: the hand it is played with (song.fin, as piece.js)
 const scored = (s) => (!s.warm || !!s.scale) && !s.drill; // warm-ups and lesson drills are not scored: Learn and Rhythm only; scales (0.24.0) go the Songs path (Learn, Rhythm, Performance)
 const smode = () => { const m = SC().mode, P = S.sp; if (P && !scored(P.song) && (m === 'recall' || m === 'perf')) return 'notes'; return m === 'recall' || m === 'rhythm' || m === 'perf' ? m : 'notes'; };
 const timed = () => smode() === 'rhythm' || smode() === 'perf'; // the line moves (timing.js); else the next note waits (matcher)
@@ -3182,16 +3183,18 @@ function openSong(id, ph, hands, o = {}) {
   if (S.screen === 'song') show('song'); else go('song');
 }
 
-// Performance plays a section (the step piece.js offers, else the bars that were open) or the whole piece, final hands.
+// Performance plays a section (the step piece.js offers, else the bars that were open) or the whole piece, with the final
+// hands, or the hand picked in Performance on this visit (P.perfH, 0.25.4). A one-hand run is stored under that hand:
+// it never counts as the piece's both-hands Performance step (piece.js asks for finalHands).
 function perfRange(P) {
-  const s = P.song, n = E.bars(s).length, fin = E.finalHands(s);
+  const s = P.song, n = E.bars(s).length, fin = finH(s);
   if (!P.pre) P.pre = { from: P.from, to: P.to, hands: P.hands };
   const st = E.nextStep(s, PV(s), Date.now(), { mode: 'p', tzMin: tzNow() });
   P.sec = st && !(st.from === 0 && st.to === n) ? { from: st.from, to: st.to } : { from: P.pre.from, to: P.pre.to };
   // the step is the whole piece (0.23.0: Open in Performance then played the bars of the Learn screen, bars 1-4)
   if ((P.sec.from === 0 && P.sec.to === n) || (st && st.from === 0 && st.to === n)) P.perfAll = true;
   const r = P.perfAll ? { from: 0, to: n } : P.sec;
-  Object.assign(P, { from: r.from, to: r.to, hands: fin });
+  Object.assign(P, { from: r.from, to: r.to, hands: P.perfH || fin });
 }
 
 function setRange(from, to, loop = null) {
@@ -3219,6 +3222,7 @@ function goStep(st, loop) {
     const n = sbars().length;
     P.perfAll = st.from === 0 && st.to === n;
     P.sec = P.perfAll ? P.sec || { from: P.from, to: P.to } : { from: st.from, to: st.to };
+    P.perfH = st.hands === finH(P.song) ? null : st.hands;
   } else if (was === 'perf') P.pre = null;
   c.hands = P.hands = st.hands;
   // the step names its tempo ("Walking bass in Rhythm at 60 %"): it opens at that tempo, also when the slider was higher
@@ -3441,7 +3445,7 @@ function afterRun(P, ok) {
   }
   // the whole piece passed Performance on the first try of the day and is learned with this left hand (passed on two
   // days, as the Songs list says): offer the next left hand on the ladder. 0.23.0: it came after the first pass already.
-  if (!st && mode === 'perf' && ok && P.first && P.song.base && P.from === 0 && P.to === sbars().length && patLearned(lhBase(P.song))(P.song.pat)) {
+  if (!st && mode === 'perf' && ok && P.first && P.song.base && P.hands === finH(P.song) && P.from === 0 && P.to === sbars().length && patLearned(lhBase(P.song))(P.song.pat)) {
     const base = lhBase(P.song), np = E.nextPattern(base, P.song.pat, patLearned(base));
     if (np) st = { kind: 'lhnext', pat: np, mode: 'n', from: base.phrases[0].from, to: base.phrases[0].to, hands: 'L', why: `${base.title} with ${E.patName(base, P.song.pat)} passed Performance on two days: learned. The next pattern on the ladder is ${E.patName(base, np)}: same melody, a new left hand. ${E.patName(base, P.song.pat)} stays here and can be picked any time.` };
   }
@@ -3580,6 +3584,11 @@ function rhythmGo(t) {
   const frac = (((P.wt - b0.t) % 1) + 1) % 1;
   let at = t;
   if (g && Math.abs(g.bm - bm) < 0.5) { at = E.gridSnap(t, g.t, bm, frac); P.snap = Math.round(at - t); if (P.pm) P.pmRtt = pm.state().rtt; }
+  // 0.25.4: the piano's beat is only an estimate (toggle send time + round trip; the FP-10 does not say when it clicks).
+  // When the first note is not on that estimated beat (outside the on-time window) the estimate is not trusted: the line
+  // starts on the first note itself. Viktor's FP-10, 2026-12-11: the first note snapped up to half a beat off and every
+  // note of a right run came out missed.
+  if (P.pm && Math.abs(at - t) > Math.max(E.TIMING_DEFAULTS.okMinMs, E.TIMING_DEFAULTS.ok * bm)) { at = t; P.snap = null; }
   P.t0 = at - (P.wt - b0.t) * bm;
   P.bm = bm;
   P.T = E.createTiming({ notes: P.notes, beatMs: bm, t0: P.t0, fromBeat: b0.t, loop: !!P.loop });
@@ -3690,9 +3699,11 @@ function rhythmEnd(t) {
   }
   if (S.ses.on && S.ses.over && !ladBlock()) setTimeout(() => { if (S.sp === P && S.screen === 'song') sesBlockDone(); }, 1500);
   if (perf) {
-    const n = sbars().length, whole = P.from === 0 && P.to === n;
+    const n = sbars().length, whole = P.from === 0 && P.to === n, one = P.hands !== finH(s) ? SV.HAND_LABEL[P.hands] : '';
+    const One = one ? one[0].toUpperCase() + one.slice(1) : '';
     let line;
-    if (!P.first) line = 'Only the first try of the day counts toward learned. This one is kept as practice.';
+    if (one) line = (P.first ? 'First try today with the ' + one + ': ' + (pass ? 'passed.' : 'not yet.') : 'Practice run with the ' + one + '.') + ' ' + One + ' alone is practice for the piece: its Performance step is both hands.';
+    else if (!P.first) line = 'Only the first try of the day counts toward learned. This one is kept as practice.';
     else if (!pass) line = 'First try today: counts as not yet.';
     else if (whole) { const pc = E.pieceCheck(s, PV(s), Date.now(), tzNow()); line = pc.learned ? 'First try today: counts. The piece is learned.' : pc.passed ? 'First try today: counts. Learned check ' + pc.days.length + ' of 2.' : 'First try today: counts. Two passes in a row, then checks on later days.'; }
     else line = 'First try today: counts. Next: more bars, then the whole piece.';
@@ -3780,7 +3791,7 @@ function paintSong() {
   } else if (mode === 'perf' && P.rs === 'idle' && P.playT == null) {
     const n = bs.length, whole = P.from === 0 && P.to === n, pc = E.pieceCheck(s, PV(s), Date.now(), tzNow());
     const ch = E.rangeChips(s, PV(s), P.from, P.to, P.hands);
-    const st = whole ? (pc.learned ? 'Learned: the first try of the day passed on two days.' : pc.passed ? 'Passed twice in a row. Learned check ' + pc.days.length + ' of 2' + '.' : 'Not passed yet. Learned = first try of the day passes twice, the next day and 4+ days later.') : ch.perf.runs ? 'Passes in a row: ' + ch.perf.streak + '.' : 'Not tried yet.';
+    const st = whole && P.hands === finH(s) ? (pc.learned ? 'Learned: the first try of the day passed on two days.' : pc.passed ? 'Passed twice in a row. Learned check ' + pc.days.length + ' of 2' + '.' : 'Not passed yet. Learned = first try of the day passes twice, the next day and 4+ days later.') : ch.perf.runs ? 'Passes in a row: ' + ch.perf.streak + '.' : 'Not tried yet.';
     html = blank('Performance', whole ? 'Whole piece' : SV.barsText(P.from, P.to), (P.to - P.from) + ' bars · ' + SV.HAND_LABEL[P.hands] + ' · ' + Math.round(songBpm(s)) + ' bpm', `<span class="meta" style="margin-top:6px">${hesc(st)}${E.firstTry(PV(s), s.id, P.from, P.to, P.hands, Date.now(), tzNow()) ? ' The next run is the first try today: it counts.' : ' First try today is done: more runs are practice.'}</span>`);
   } else {
     const showNotes = !(mode === 'perf' && armed(P)) && !(mode === 'rhythm' && c.view === 'blank' && P.rs !== 'done');
@@ -3837,7 +3848,7 @@ function paintSong() {
     txt = !P.steps.length ? P.fb
       : P.rs === 'idle' ? (mode === 'rhythm' && scored(s) && !E.rangeRuns(PV(s), s.id, P.from, P.to, 'n', P.hands).length && !E.rangeRuns(PV(s), s.id, P.from, P.to, 'c', P.hands).length ? 'Rhythm does not wait for you. Learn the notes first: there the next note waits. ' : '') + (mode === 'perf' ? (SC().metro ? 'Press Start: the click runs, come in on any click. Nothing stops until the last bar.' : 'Press Start, then play the first note. Nothing stops until the last bar.') : SC().metro && !P.pm ? 'Press Start: the click runs at once. Come in on any click when ready.' : 'Press Start, then play the first note: the line starts with it.')
       : P.rs === 'click' ? 'The click is running. Come in on any click when ready.'
-      : P.rs === 'wait' ? (P.pm ? 'The piano is clicking. Start on a click when you are ready: the line follows the piano.' : 'Play the first note when you are ready. The line starts with it.')
+      : P.rs === 'wait' ? (P.pm ? 'The piano is clicking. Start on a click when you are ready: the line starts with your first note.' : 'Play the first note when you are ready. The line starts with it.')
       : P.snap != null && !P.pm ? `First note ${Math.abs(P.snap)} ms ${P.snap > 0 ? 'before' : 'after'} a click: placed on it.` : mode === 'perf' ? 'Keep going: nothing stops.' : 'Keep going, the line does not wait.';
   } else if (!txt) txt = mode === 'recall' ? (P.help ? 'Hint used in this run: it does not count.' : P.idx ? 'Keep going.' : 'Start with the first note when ready.') : cur && P.idx === 0 && !P.rn ? (c.hide ? 'Names are off. Turn them on if you get stuck.' : startLine(cur)) : ' ';
   f.className = 'fb ' + cls;
@@ -3933,7 +3944,7 @@ const calSheetHtml = () => SV.calSheet({ st: cal.st, taps: cal.taps.length, ms: 
 
 // Songs list: one line about Performance (the last section or piece run, and whether the piece is learned).
 function songPerfLine(s) {
-  const n = E.bars(s).length, fin = E.finalHands(s), pc = E.pieceCheck(s, PV(s), Date.now(), tzNow());
+  const n = E.bars(s).length, fin = finH(s), pc = E.pieceCheck(s, PV(s), Date.now(), tzNow());
   if (pc.learned) return 'Performance: the whole piece is learned.';
   const whole = pc.passed ? 'whole piece passed twice in a row, learned check ' + pc.days.length + ' of 2' : 'whole piece not yet';
   const last = (PV(s).log || []).filter((e) => e.song === s.id && (e.mode === 'perf') && !e.hint && !(e.ab && !e.errs)).pop();
@@ -3955,7 +3966,7 @@ function songAct(x, v, t) {
       // a loop goes back to its phrase with the piece's hands (a loop of one hand alone went back with that hand: 0.23.0)
       const ph = t.dataset.loop ? song.phrases.find((p) => p.from <= from && p.to >= to) : null;
       if (t.dataset.tempo && cfg.song.mode === 'rhythm') setTempo(song, +t.dataset.tempo);
-      openSong(song.id, null, h, { from, to, ...(ph ? { loop: { from: ph.from, to: ph.to, hands: E.finalHands(song), tempo: tempoPct(song) } } : {}) });
+      openSong(song.id, null, h, { from, to, ...(ph ? { loop: { from: ph.from, to: ph.to, hands: finH(song), tempo: tempoPct(song) } } : {}) });
       return;
     }
     case 'next': if (P && P.nx) goStep(P.nx, P.nx.relearn || P.nx.reloop ? { ...P.loop, relearn: !!P.nx.relearn } : undefined); return;
@@ -4370,7 +4381,9 @@ document.addEventListener('click', async (e) => {
     case 'song-bpm': if (S.sp) { setBpm(S.sp.song, Math.round(songBpm(S.sp.song) / 5) * 5 + +v); tempoChanged(); } break;
     case 'song-tempo-up': setTempo(S.sp.song, Math.min(100, Math.round(tempoPct(S.sp.song)) + 10)); saveCfg(); S.sp.rclean = 0; S.sp.fb = ''; S.sp.fbc = ''; show('song'); break;
     case 'song-all': setRange(0, sbars().length); break;
-    case 'song-hands': SC().hands = S.sp.hands = v; if (S.sp.song.scale) S.sp.song.fin = v; saveCfg(); setRange(S.sp.from, S.sp.to); break;
+    case 'song-hands': // in Performance (0.25.4) the pick holds for Performance on this visit; leaving it brings back the hands that were open
+      if (smode() === 'perf' && !S.sp.song.scale) { S.sp.perfH = v === finH(S.sp.song) ? null : v; S.sp.hands = v; setRange(S.sp.from, S.sp.to); break; }
+      SC().hands = S.sp.hands = v; if (S.sp.song.scale) S.sp.song.fin = v; saveCfg(); setRange(S.sp.from, S.sp.to); break;
     case 'song-listen': if (listen) stopListen(); else { if (running(S.sp) || armed(S.sp)) startRun(); listenHelp(); startListen(); } paintSong(); break;
     case 'song-restart': S.sp.fb = ''; S.sp.fbc = ''; startRun(); paintSong(); break;
     case 'song-metro': SC().metro = !SC().metro; saveCfg(); t.setAttribute('aria-checked', SC().metro); if (!timed()) metro(SC().metro); else if (armed(S.sp)) { rhythmStart(); paintSong(); } break;
