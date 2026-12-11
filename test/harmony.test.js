@@ -2,8 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   H_CHORDS, H_RULES, hState, hModel, hNotes, hTask, hWrongText, stepTasks, buildTasks, finishSteps, finishBuild, beatPlan, beatTol, lateLimit,
-  landCheck, judgeOff, finishBeat, dirWindow, chordLock, pairLock, chainLock, mixMates, pieceFor, pieceDone, pairPracticed,
+  landCheck, judgeOff, finishBeat, dirWindow, chordLock, pairLock, chainLock, mixMates, pieceFor, pieceDone, pairPracticed, stepSixDone,
 } from '../js/engine/harmony.js';
+import { withPattern, hasPatterns } from '../js/engine/accomp.js';
 import { makeTask, kindOf, itemLabel, baseKey } from '../js/engine/tasks.js';
 import { createMatcher } from '../js/engine/matcher.js';
 import { SKILLS, evidenceIndex, skillUnits, seriesPass } from '../js/engine/skills.js';
@@ -51,7 +52,37 @@ test('step tasks: tones (4 steps, teaching), four placements with fingers, by na
     assert.ok(new Set(s4).size >= 3);
   }
   assert.deepEqual(mixMates(h, 'C'), ['F', 'G']);
-  assert.deepEqual(mixMates(fresh(), 'Am'), ['C', 'F']); // nothing at step 3 yet: the basics
+  assert.deepEqual(mixMates(fresh(), 'Am'), [], 'nothing at step 3 yet: no chord is mixed in');
+});
+
+test('mixed (step 4) never asks for a chord that was not taught (2026-12-11: C got F and G with the keys hidden)', () => {
+  for (let i = 0; i < 30; i++) {
+    const h = fresh();
+    at(h, 'C', 4);
+    const alone = stepTasks(h, 'C', 4).keys; // F, G, Am are still at step 1
+    assert.equal(alone.length, 6);
+    assert.equal(alone.filter((k) => k === 'hchord:C').length, 3, alone.join());
+    assert.equal(alone.filter((k) => k.startsWith('note:')).length, 3, alone.join());
+    assert.ok(alone.every((k, j) => !j || k !== alone[j - 1]), 'never the same task twice in a row: ' + alone.join());
+    assert.ok(!alone.includes('note:0'), 'not the root of the chord itself');
+    at(h, 'F', 2);
+    assert.ok(stepTasks(h, 'C', 4).keys.every((k) => k === 'hchord:C' || k.startsWith('note:')), 'F at step 2 is not known by name yet');
+    at(h, 'F', 3);
+    const one = stepTasks(h, 'C', 4).keys;
+    assert.deepEqual([...new Set(one.filter((k) => k.startsWith('hchord:')))].sort(), ['hchord:C', 'hchord:F']);
+    assert.equal(one.filter((k) => k === 'hchord:C').length, 2);
+    assert.equal(one.filter((k) => k === 'hchord:F').length, 2);
+    assert.ok(one.every((k, j) => !j || k !== one[j - 1]), one.join());
+  }
+  // every key a step can serve makes a task, and a wrong key on it gets a text (the single notes threw)
+  const h = fresh();
+  for (const c of H_CHORDS) for (const step of [1, 2, 3, 4]) for (const k of stepTasks(h, c.id, step).keys) {
+    const t = makeTask(k, {});
+    assert.ok(t && t.steps.length, k);
+    for (let si = 0; si < t.steps.length; si++) assert.equal(typeof hWrongText(t, [61], si), 'string', k);
+    assert.ok(hWrongText(t, [61, 66, 70], t.steps.length - 1).length > 5, k);
+  }
+  assert.equal(hWrongText(makeTask('note:4', {}), [62]), 'You played D · that is not E');
 });
 
 test('by name: any octave, root at the bottom (matcher)', () => {
@@ -90,6 +121,59 @@ test('build tasks: 12, never the same root twice in a row; keys and stats', () =
   assert.equal(itemLabel('build:third-major'), 'Major third');
   assert.equal(baseKey('build:third@52'), 'build:third');
   assert.ok(makeTask('build:triad', {}).steps[0].ids.length === 3); // weak rounds use the bare item key
+});
+
+test('wrong answers: the right keys in another octave, black keys in the white-key steps, no untaught interval names', () => {
+  const W = (k, keys, si = 0) => hWrongText(makeTask(k, {}), keys, si);
+  assert.equal(W('build:third@55', [67, 71]), 'Right keys, but one octave too high. Start from the lit G3', 'it said: You played G B. Third up is G B');
+  assert.equal(W('build:octave@52', [40, 52]), 'Right keys, but one octave too low. Start from the lit E3');
+  assert.equal(W('build:triad@A', [69, 73, 76]), 'Right keys, but one octave too high. Start from the lit A3');
+  assert.equal(W('hshape:C@1', [48, 52, 55]), 'Right chord, but one octave too high. This one starts on C2, the lit keys', 'it said: You played C E G · C is C E G');
+  assert.equal(W('hshape:C@3', [48, 52, 55]), 'Right chord, but two octaves too low. This one starts on C5, the lit keys');
+  assert.equal(W('htone:C', [60, 64, 67], 3), 'Right chord, but one octave too high. This one starts on C3, the lit keys');
+  assert.equal(W('build:third@52', [52, 56]), 'You played E – G♯: G♯ is a black key. White keys only here. A third skips one white key', 'major / minor is taught two steps later');
+  assert.equal(W('build:fifth@52', [52, 60]), 'You played E – C: that is a sixth. A fifth skips three white keys', 'not "a minor sixth"');
+  assert.equal(W('build:third-major@52', [52, 59]), 'You played E – B: that is 7 keys up. A major third is 4 keys up, black keys count');
+  assert.equal(W('build:third@52', [55]), 'You played G3. The lit E3 is one of the two keys: E G');
+  assert.equal(W('build:third@52', [50, 52]), 'You played E – D: D is below E. Build up, to the right of the lit key');
+  assert.equal(W('build:octave@53', [53, 64]), 'You played E4 · the octave is the next F up: F4');
+  assert.equal(W('build:triad@Dm', [53, 57, 62]), 'You played F A D. Start from the lit D3: Dm is D F A');
+});
+
+test('task screens say where and what: placements name their octave, Build a chord carries its rule, the last tone step says lift', () => {
+  const sh = [0, 1, 2, 3].map((i) => makeTask('hshape:C@' + i, {}));
+  assert.deepEqual(sh.map((t) => t.sub), ['from C3 · fingers 5 3 1', 'from C2, one octave lower · fingers 5 3 1', 'from C4 · fingers 1 3 5', 'from C5, one octave higher · fingers 1 3 5']);
+  assert.deepEqual(sh.map((t) => t.steps[0].hintLab[t.steps[0].ids[0]]), ['C3', 'C2', 'C4', 'C5'], 'the lit root shows its octave: L1 and L2 looked the same');
+  assert.ok(sh.every((t) => /can't see/.test(t.how)));
+  assert.equal(makeTask('htone:C', {}).steps[3].say, 'Now lift, then C E G together');
+  assert.equal(makeTask('build:third@59', {}).gen, 'A third skips one white key.');
+  assert.equal(makeTask('build:third-minor@53', {}).gen, 'Minor third: 3 keys up, black keys count.');
+  assert.equal(makeTask('build:triad@Dm', {}).gen, 'Minor third: 3 keys up, black keys count. Fifth: skip three white keys from the root.');
+  assert.equal(makeTask('build:octave@53', {}).steps[0].hints[0], 'An octave is the next key with the same letter: F (G A B C D E) F. This one won\'t count.');
+  for (const k of ['build:third@59', 'build:fifth@52', 'build:octave@53', 'build:third-major@52']) { const t = makeTask(k, {}); assert.ok(!t.gen.includes(t.tones.split(' – ')[1]), 'the rule on the screen does not give the answer: ' + k); }
+});
+
+test('build tasks: the missed ones open the next round; white-key triads until major / minor thirds are passed', () => {
+  const h = fresh();
+  const R = [{ ok: true, ms: 900, dep: [], rep: 'build:third@48' }, { ok: false, ms: 0, dep: [], rep: 'build:third@59' }, { ok: true, ms: 900, dep: ['hint'], rep: 'build:third@52' },
+    { ok: true, ms: 900, dep: ['again'], again: true, rep: 'build:third@59' }, { ok: true, ms: 900, dep: ['same'], rep: 'build:third@50' }];
+  const r = finishBuild(h, 1, R, 5);
+  assert.deepEqual(r.miss, ['build:third@59', 'build:third@52'], 'missed and hinted on the first try; "same" and "again" are not misses');
+  assert.deepEqual(h.build.res[0].miss, ['build:third@59', 'build:third@52']);
+  for (let i = 0; i < 30; i++) {
+    const ks = buildTasks(1, Math.random, 12, { first: h.build.res[0].miss });
+    assert.deepEqual(ks.slice(0, 2).sort(), ['build:third@52', 'build:third@59']);
+    assert.equal(ks.length, 12);
+    assert.ok(ks.every((k, j) => !j || k.split('@')[1] !== ks[j - 1].split('@')[1]), ks.join());
+    const oct = buildTasks(3, Math.random, 12, { first: ['build:octave@48', 'build:octave@50', 'build:octave@52', 'build:octave@53', 'build:octave@55', 'build:octave@57'] });
+    assert.equal(oct.length, 12);
+    assert.ok(oct.every((k, j) => !j || k !== oct[j - 1]), 'a small pool still never repeats a root in a row: ' + oct.join());
+    const tri = buildTasks(5, Math.random, 12, { white: true });
+    assert.ok(tri.every((k) => ['C', 'Dm', 'Em', 'F', 'G', 'Am'].includes(k.split('@')[1])), tri.join());
+  }
+  assert.ok(buildTasks(5).some((k) => ['D', 'A', 'E'].includes(k.split('@')[1])) || buildTasks(5).some((k) => ['D', 'A', 'E'].includes(k.split('@')[1])), 'after the thirds step the black-key triads are in');
+  assert.deepEqual(finishBuild(h, 1, [{ ok: true, ms: 1, dep: [], rep: 'build:third@48' }], 6).miss, []);
+  assert.equal(h.build.res[0].miss, undefined, 'a clean round clears the list');
 });
 
 test('wrong answers say what was played and what is right', () => {
@@ -174,7 +258,7 @@ test('landing a chord: all keys, root lowest, both hands = two octaves', () => {
 });
 
 const marks = (ks) => [{ k: 'start' }, ...ks.map((k, i) => ({ k, off: k === 'ok' ? 20 : 220, ms: 600 + i * 10 }))];
-test('pair rounds: 7 of 8 adds 5 bpm; directions apart; Practiced when both directions have 7 of their last 8 at 60', () => {
+test('pair rounds: a passed round goes straight to 60; directions apart; Practiced when both directions have 7 of their last 8 at 60', () => {
   const h = fresh();
   let D = beatPlan(h, 'pair', ['G', 'C'], {});
   assert.equal(D.key, 'C-G');
@@ -182,15 +266,19 @@ test('pair rounds: 7 of 8 adds 5 bpm; directions apart; Practiced when both dire
   assert.equal(D.bpm, 40);
   let r = finishBeat(h, D, marks(['ok', 'ok', 'ok', 'late', 'ok', 'ok', 'ok', 'ok']), { now: 1 });
   assert.ok(r.pass);
-  assert.equal(r.next, 45);
-  assert.equal(h.pairs['C-G'].bpm, 45);
+  assert.equal(r.next, 60, '7 of 8: straight to the goal tempo, not 5 bpm a round (2026-12-11: 40, 45, 50, 55, 60 on the same task)');
+  assert.equal(h.pairs['C-G'].bpm, 60);
   assert.deepEqual(Object.keys(r.by), ['C → G', 'G → C']);
   assert.equal(r.by['G → C'].on, 3);
   assert.deepEqual(r.entries.map((e) => e.key), ['change:C>G', 'change:G>C']);
   assert.equal(r.entries[1].ok, 3);
   r = finishBeat(h, beatPlan(h, 'pair', ['C', 'G']), marks(['ok', 'ok', 'late', 'late', 'ok', 'ok', 'ok', 'ok']), { now: 2 });
   assert.ok(!r.pass);
-  assert.equal(h.pairs['C-G'].bpm, 45, 'not yet: the tempo stays');
+  assert.equal(h.pairs['C-G'].bpm, 60, '6 of 8, not yet: the tempo stays');
+  r = finishBeat(h, beatPlan(h, 'pair', ['C', 'G']), marks(['ok', 'late', 'late', 'late', 'ok', 'late', 'ok', 'ok']), { now: 2 });
+  assert.equal(r.next, 50, 'half off the beat: 10 bpm slower, so a jump that was too high corrects itself');
+  assert.equal(h.pairs['C-G'].bpm, 50);
+  { const g = fresh(); assert.equal(finishBeat(g, beatPlan(g, 'pair', ['C', 'G']), marks(['ok', 'late', 'late', 'late', 'late', 'late', 'late', 'late']), { now: 1 }).next, 40, 'never below the start tempo'); }
   // a hinted or unfinished round moves nothing
   const before = JSON.stringify(h);
   r = finishBeat(h, beatPlan(h, 'pair', ['C', 'G']), marks(Array(8).fill('ok')), { now: 3, hint: true });
@@ -199,18 +287,68 @@ test('pair rounds: 7 of 8 adds 5 bpm; directions apart; Practiced when both dire
   r = finishBeat(h, beatPlan(h, 'pair', ['C', 'G']), marks(['ok', 'ok', 'ok']), { now: 4 });
   assert.ok(!r.full && !r.entries.length);
   assert.equal(JSON.stringify({ ...h, pairs: {} }), JSON.stringify({ ...JSON.parse(before), pairs: {} }));
-  const h2 = JSON.parse(JSON.stringify(h));
-  assert.equal(finishBeat(h2, beatPlan(h2, 'pair', ['C', 'G']), marks(Array(8).fill('ok')), { now: 5 }).next, 60, 'every change on the beat at 45: straight to 60, not 50 (2026-12-11)');
-  assert.equal(h2.pairs['C-G'].bpm, 60);
-  h.pairs['C-G'].bpm = 60;
+  r = finishBeat(h, beatPlan(h, 'pair', ['C', 'G']), marks(Array(8).fill('ok')), { now: 5 });
+  assert.equal(r.next, 60, 'a passed round at 50: back to 60');
   r = finishBeat(h, beatPlan(h, 'pair', ['C', 'G']), marks(Array(8).fill('ok')), { now: 5 });
   assert.ok(r.pass && !r.practiced, 'one round at 60 is 4 changes per direction: not yet');
   assert.equal(r.next, 60);
+  assert.equal(r.windows.ab.fast, 4, 'the summary can say "one more round like this"');
   r = finishBeat(h, beatPlan(h, 'pair', ['C', 'G']), marks(['ok', 'ok', 'ok', 'ok', 'ok', 'ok', 'ok', 'late']), { now: 6 });
-  assert.ok(r.practiced);
+  assert.ok(r.practiced && r.isPracticed);
   assert.ok(pairPracticed(h, 'C', 'G'));
-  assert.deepEqual(dirWindow(h, 'C', 'G'), { on: 8, n: 8, ms: 630, bpm: 60 });
+  assert.deepEqual(dirWindow(h, 'C', 'G'), { on: 8, n: 8, ms: 630, bpm: 60, fast: 8 });
   assert.deepEqual(r.entries.map((e) => [e.key, e.bpm, e.n, e.ok]), [['change:C>G', 60, 8, 8], ['change:G>C', 60, 8, 7]]);
+  // Practiced stays: a bad round later does not take it back
+  r = finishBeat(h, beatPlan(h, 'pair', ['C', 'G']), marks(Array(8).fill('late')), { now: 7 });
+  assert.ok(!r.practiced && r.isPracticed);
+  assert.ok(pairPracticed(h, 'C', 'G'), 'still Practiced after a bad round');
+  assert.equal(h.pairs['C-G'].p, 6);
+});
+
+test('Practiced stays and a slow chain does not pull the pairs down (2026-12-11: one chain round at 40 bpm re-locked G7, Dm, Em)', () => {
+  const h = fresh();
+  for (const c of ['C', 'F', 'G', 'Am']) at(h, c, 5);
+  const BASIC = [['C', 'F'], ['C', 'G'], ['F', 'G'], ['C', 'Am'], ['G', 'Am'], ['F', 'Am']];
+  for (const [a, b] of BASIC) {
+    h.pairs[a + '-' + b] = { bpm: 60 };
+    for (let i = 0; i < 2; i++) finishBeat(h, beatPlan(h, 'pair', [a, b]), marks(Array(8).fill('ok')), { now: 10 + i });
+    assert.ok(h.pairs[a + '-' + b].p, a + ' ⇄ ' + b + ' Practiced after two rounds at 60');
+  }
+  assert.equal(chordLock(h, 'G7'), null);
+  assert.equal(beatPlan(h, 'chain', ['C', 'F', 'G', 'C']).bpm, 60, 'a new chain starts at the goal once a pair is Practiced');
+  assert.equal(beatPlan(h, 'pair', ['G7', 'C']).bpm, 60, 'and so does a new pair');
+  h.chains['C>F>G>C'] = { bpm: 40 }; // an old chain tempo
+  const win = JSON.stringify(h.dirs);
+  let r = finishBeat(h, beatPlan(h, 'chain', ['C', 'F', 'G', 'C']), marks(Array(8).fill('ok')), { now: 20 });
+  assert.equal(JSON.stringify(h.dirs), win, 'a chain round slower than the pairs stays out of their windows');
+  assert.deepEqual(r.entries.map((e) => e.key), ['change:C>F>G>C'], 'and writes no direction entry at 40 bpm');
+  for (const [a, b] of BASIC) assert.ok(pairPracticed(h, a, b));
+  assert.equal(chordLock(h, 'G7'), null);
+  assert.equal(hModel({ harmony: h }).chords.find((c) => c.id === 'G7').lock, null);
+  r = finishBeat(h, beatPlan(h, 'chain', ['C', 'F', 'G', 'C']), marks(Array(8).fill('ok')), { now: 21 });
+  assert.equal(r.bpm, 60);
+  assert.deepEqual(r.entries.map((e) => e.key), ['change:C>F>G>C', 'change:C>F', 'change:F>G', 'change:G>C'], 'at the pair tempo the chain counts for its directions');
+  // even with the windows spoiled by hand, Practiced is kept by the time stamp
+  h.dirs['C>F'] = Array(8).fill([0, 0, 40]);
+  assert.ok(pairPracticed(h, 'C', 'F'));
+  assert.equal(chordLock(h, 'G7'), null);
+  assert.equal(hModel({ harmony: h }).pairs.find((p) => p.key === 'C-F').state, 'Practiced');
+});
+
+test('warm-up rounds (a chord every 4 beats, or the right hand alone) are played and logged but count nothing', () => {
+  for (const o of [{ every: 4 }, { hand: 'r' }]) {
+    const h = fresh();
+    const D = beatPlan(h, 'pair', ['C', 'G'], o);
+    assert.ok(D.easy);
+    const r = finishBeat(h, D, marks(Array(8).fill('ok')), { now: 1 });
+    assert.ok(r.easy && !r.counts && !r.pass);
+    assert.equal(r.next, 40);
+    assert.deepEqual(h.dirs, {});
+    assert.equal(h.pairs['C-G'].bpm, undefined);
+    assert.ok(r.entries.length && r.entries.every((e) => e.dep && e.dep[0] === 'easy'), 'logged as dependent');
+  }
+  assert.ok(!beatPlan(fresh(), 'pair', ['C', 'G'], { hand: 'b', every: 2 }).easy, 'both hands count');
+  assert.ok(!beatPlan(fresh(), 'step5', 'C', { every: 4 }).easy, 'step 5 is always a chord every 2 beats');
 });
 
 test('the skill map reads the change entries: C ⇄ G Practiced after both directions pass at 60 bpm', () => {
@@ -239,24 +377,40 @@ test('chains: the chain entry plus each direction; Practiced on a 7 of 8 round a
   assert.ok(h.chains['C>F>G>C'].p);
 });
 
-test('step 5: 7 of 8 adds 5 bpm; at 60 bpm the step passes and the chord goes to step 6', () => {
+test('step 5: starts at 60 bpm, 7 of 8 there passes the step; a bad round steps down; an old slower tempo jumps to 60', () => {
   const h = fresh();
   at(h, 'C', 5);
   let D = beatPlan(h, 'step5', 'C');
   assert.equal(D.every, 2);
   assert.equal(D.seq.length, 9);
-  let r = finishBeat(h, D, marks([...Array(7).fill('ok'), 'late']), { now: 1 });
-  assert.equal(h.ch.C.bpm, 45, '7 of 8: +5');
-  assert.ok(!r.done);
-  r = finishBeat(h, beatPlan(h, 'step5', 'C'), marks(Array(8).fill('ok')), { now: 1 });
-  assert.equal(h.ch.C.bpm, 60, '8 of 8: straight to 60 (Viktor 2026-12-11: the same C at 45, 50, 55, 60)');
-  assert.ok(!r.done, 'the pass itself is a round at 60');
-  assert.equal(r.entries[0].key, 'land:major:C');
-  h.ch.C.bpm = 60;
-  r = finishBeat(h, beatPlan(h, 'step5', 'C'), marks([...Array(7).fill('ok'), 'late']), { now: 2 });
-  assert.ok(r.done);
+  assert.equal(D.bpm, 60, 'one chord: the first round is at the goal tempo (Viktor 2026-12-11: the same C at 45, 50, 55, 60)');
+  assert.equal(hModel({ harmony: h }).chords[0].bpm, 60, 'the Practice screen shows the same tempo');
+  let r = finishBeat(h, D, marks([...Array(7).fill('ok'), 'late']), { now: 2 });
+  assert.ok(r.done, 'one good round passes the step');
   assert.equal(h.ch.C.now, 6);
   assert.deepEqual(h.ch.C.res[4], { on: 7, n: 8, bpm: 60 });
+  assert.equal(r.entries[0].key, 'land:major:C');
+  assert.equal(r.off, 20, 'median distance from the click, for the screen');
+  // a state from before: 45 bpm. A pass goes straight to 60; the pass itself is a round at 60
+  const h2 = fresh();
+  h2.ch.C = { now: 5, res: [], bpm: 45 };
+  r = finishBeat(h2, beatPlan(h2, 'step5', 'C'), marks([...Array(7).fill('ok'), 'late']), { now: 1 });
+  assert.equal(h2.ch.C.bpm, 60);
+  assert.ok(!r.done);
+  // half or more off the beat: 10 bpm slower, never below 40; 5 or 6 of 8 keeps the tempo
+  const h3 = fresh();
+  at(h3, 'C', 5);
+  r = finishBeat(h3, beatPlan(h3, 'step5', 'C'), marks(['ok', 'ok', 'ok', 'late', 'late', 'late', 'late', 'late']), { now: 1 });
+  assert.ok(!r.pass);
+  assert.equal(h3.ch.C.bpm, 50);
+  r = finishBeat(h3, beatPlan(h3, 'step5', 'C'), marks(['ok', 'ok', 'ok', 'ok', 'ok', 'ok', 'late', 'late']), { now: 2 });
+  assert.equal(h3.ch.C.bpm, 50, '6 of 8: stays');
+  r = finishBeat(h3, beatPlan(h3, 'step5', 'C'), marks(Array(8).fill('ok')), { now: 3 });
+  assert.equal(h3.ch.C.bpm, 60);
+  assert.ok(!r.done && h3.ch.C.now === 5);
+  h3.ch.C.bpm = 40;
+  finishBeat(h3, beatPlan(h3, 'step5', 'C'), marks(Array(8).fill('miss')), { now: 4 });
+  assert.equal(h3.ch.C.bpm, 40);
 });
 
 test('step 6: finds a piece whose left hand plays the chord, done after a clean Learn run of its bars', () => {
@@ -269,6 +423,21 @@ test('step 6: finds a piece whose left hand plays the chord, done after a clean 
   assert.ok(!pieceDone(prog, p));
   for (let b = p.from; b < p.to; b++) prog.songs[p.song].bars[b] = { L: { n: { runs: 1, clean: 1, errs: 0, streak: 1, last: 1 } } };
   assert.ok(pieceDone(prog, p));
+  // A piece with left-hand patterns is taken with whole chords, and its left-hand runs are stored under that
+  // variant's id (jingle~chord1): pieceDone read prog.songs.jingle and stayed false for good.
+  const vars = [SHCHEDRYK, ...LESSON_SONGS.filter((s) => !s.alias)].map((s) => (hasPatterns(s) && s.lhp.pats.includes('chord1') ? withPattern(s, 'chord1') : s));
+  const pc = pieceFor('C', vars);
+  assert.ok(pc && /~chord1$/.test(pc.song), 'C is found in a chord variant: ' + (pc && pc.song));
+  const pr2 = { songs: { [pc.song]: { bars: {} } } };
+  for (let b = pc.from; b < pc.to; b++) pr2.songs[pc.song].bars[b] = { L: { n: { runs: 1, clean: 1, errs: 0, streak: 1, last: 1 } } };
+  assert.ok(pieceDone(pr2, pc));
+  const data = { harmony: { ch: { C: { now: 6, res: [] } } } };
+  const M = hModel(data, { songs: vars, prog: pr2 });
+  assert.ok(M.chords[0].pieceDone);
+  assert.ok(stepSixDone(hState(data), 'C'), 'the sixth step closes');
+  assert.equal(data.harmony.ch.C.now, 7);
+  assert.equal(data.harmony.ch.C.res[5], 'done');
+  assert.ok(!stepSixDone(hState(data), 'C') && !stepSixDone(hState(data), 'F'), 'only from step 6, once');
 });
 
 test('model: what the Practice screen lists', () => {
