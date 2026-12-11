@@ -115,7 +115,7 @@ await playRun();
 await sleep(200);
 lg = await lastLog();
 ok(lg.mode === 'recall' && !lg.hint && lg.errs === 0, 'clean Recall run logged without hint');
-ok(/Clean from memory · 1 of 2/.test(await text('#sfb')), 'Clean from memory · 1 of 2: ' + (await text('#sfb')));
+ok(/Clean from memory · (1 of 2|next: bars)/.test(await text('#sfb')), 'Clean from memory · 1 of 2: ' + (await text('#sfb')));
 const bc = await page.evaluate(() => window.__piano.prog().songs.shchedryk.bars[0].R.c);
 ok(bc && bc.clean === 1 && bc.runs === 1, 'per-bar Recall stats count only the clean run: ' + JSON.stringify(bc));
 

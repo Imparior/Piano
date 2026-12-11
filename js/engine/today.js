@@ -293,7 +293,7 @@ export function partRuns(part, { data = {}, songs = [], rnd = Math.random, prog 
   }
   if (part.part === 'tech') { const s = skillOf(part.skill); return s ? drillRuns(s, part.drill, { data, songs, rnd, prog }) : []; }
   if (part.part === 'piece' || part.part === 'free') {
-    return [{ type: 'song', song: part.song, from: part.from, to: part.to, hands: part.hands || 'R', mode: SONG_MODE[part.mode] || 'notes', hide: !!part.hide, metro: part.mode === 'r', ...(part.part === 'free' ? { max: 1 } : {}) }];
+    return [{ type: 'song', song: part.song, from: part.from, to: part.to, hands: part.hands || 'R', mode: SONG_MODE[part.mode] || 'notes', hide: !!part.hide, metro: part.mode === 'r', ...(part.part === 'free' ? { max: 1 } : { eng: true }) }];
   }
   return [];
 }
@@ -330,6 +330,9 @@ function drillText(p, songs) {
 }
 
 // One plan row per part: { part, tag, track, title, text, why, min, isNew, skill }.
+// A piece step in the session strip: "Bars 7–8, from memory" (the block's step after it moved on, as the plan row).
+export const stepText = (p) => capFirst(barsText(p.from, p.to)) + ', ' + (p.hands === 'B' ? '' : HAND[p.hands] + ', ') + modeText(p);
+
 export function planRows(session, { songs = [], data = {} } = {}) {
   return ((session && session.parts) || []).map((p) => {
     const row = { part: p.part, tag: PART_TAG[p.part], track: p.track ? trackTitle(p.track) : '', min: p.min, why: p.why || '', skill: p.skill || '' };
@@ -342,7 +345,7 @@ export function planRows(session, { songs = [], data = {} } = {}) {
     }
     if (p.part === 'tech') return { ...row, title: p.title, text: drillText(p, songs), isNew: !skillState(data, p.skill) };
     const where = capFirst(barsText(p.from, p.to));
-    if (p.part === 'piece') return { ...row, title: songTitle(songs, p.song), text: where + ', ' + (p.hands === 'B' ? '' : HAND[p.hands] + ', ') + modeText(p) };
+    if (p.part === 'piece') return { ...row, title: songTitle(songs, p.song), text: stepText(p) };
     return { ...row, title: songTitle(songs, p.song) + ', ' + barsText(p.from, p.to), text: p.mode === 'p' ? 'Without stops, no hints' : 'With the timeline, key names hidden' };
   });
 }

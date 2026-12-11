@@ -2545,6 +2545,9 @@ function pieceMove(b, r) {
   const ses = S.ses, song = allSongs().find((s) => s.id === r.song);
   if (!song) return false;
   const last = b.res.slice(-2), two = last.length === 2 && last.every((x) => x.ok) && b.res.length - (b.moved || 0) >= 2;
+  // 2026-12-11 (Viktor: "Прошел 2 раза а оно ниче"): a step the engine gave (r.eng) moves on by the engine's own rule,
+  // e.g. from memory two bars at a time = one clean run; two in a row are asked only of a step the block chose itself
+  const one = !!r.eng && last.length > 0 && last[last.length - 1].ok && b.res.length - (b.moved || 0) >= 1;
   let st = E.pieceStep(song, planProg(), { now: Date.now(), tzMin: tzNow(), drills: SES_DRILLS, recent: b.steps });
   let mode = E.SONG_MODE[st.mode] || 'notes';
   if (st.from === r.from && st.to === r.to && st.hands === r.hands && mode === r.mode) {
@@ -2552,18 +2555,23 @@ function pieceMove(b, r) {
     // played clean 40 times in a simulated block. Go back up to the step of this block he came down from.
     const up = (two || st.changed === 'repeats') && upStep(b, r);
     if (!up) return false;
-    st = { ...up, why: 'Two clean in a row: back to ' + E.barsText(up.from, up.to) + (up.mode === 'c' ? ' from memory' : '') };
+    st = { ...up, up: true, why: 'Two clean in a row: back to ' + E.barsText(up.from, up.to) + (up.mode === 'c' ? ' from memory' : '') };
     mode = E.SONG_MODE[st.mode] || 'notes';
   }
-  if (!two && st.changed !== 'repeats') return false; // after misses the step-back sheet asks first
+  if (!two && !one && st.changed !== 'repeats') return false; // after misses the step-back sheet asks first
   b.moved = b.mark = b.res.length;
   b.afterBack = false;
-  const nr = { type: 'song', song: r.song, from: st.from, to: st.to, hands: st.hands, mode, hide: !!st.hide, metro: st.mode === 'r' };
+  const nr = { type: 'song', song: r.song, from: st.from, to: st.to, hands: st.hands, mode, hide: !!st.hide, metro: st.mode === 'r', ...(st.up ? {} : { eng: true }) };
   collectRun(b);
   b.runs.splice(b.ri + 1, 0, nr);
   b.ri++; b.run = nr;
-  b.adj = E.barsText(st.from, st.to) + ' · ' + (st.why || 'next step');
-  toast((two ? '2 clean in a row' : 'Six runs of the same bars') + ' · next: ' + E.barsText(st.from, st.to));
+  // the strip names the new step and its own rule; the plan's why-line belonged to the step the block started with
+  b.adj = E.stepText(st);
+  b.why2 = st.why || 'Next step';
+  const what = st.changed === 'repeats' && !two && !one ? 'Six runs of the same bars' : two ? '2 clean in a row' : 'Clean';
+  toast(what + ' · next: ' + E.barsText(st.from, st.to));
+  paintSesStrip();
+  if (S.sp && S.sp.sesRun === r && st.changed !== 'repeats') { S.sp.fb = (mode === 'recall' || r.mode === 'recall' ? 'Clean from memory' : 'Clean') + ' · next: ' + E.barsText(st.from, st.to).toLowerCase(); S.sp.fbc = 'ok'; paintSong(); }
   // the finished run stays on screen for a moment; if he left the song screen meanwhile, Resume starts the new step
   clearTimeout(ses.moveTm);
   ses.moveTm = setTimeout(() => { if (S.ses.on && S.ses.blocks[S.ses.block] === b && b.run === nr && !S.ses.wait && !S.sheet && S.screen === 'song' && !(S.sp && S.sp.sesRun === nr)) runStart(nr); }, 1400);
@@ -2931,6 +2939,13 @@ function sesEnd(done) {
   saveData();
   S.sesDone = { rec, fresh: true };
   go('sesdone');
+}
+// The session strip again in place (the piece block moved on to another step while its run stays on screen).
+function paintSesStrip() {
+  const el = appEl.querySelector('.ses2');
+  if (!el || !S.ses.on) return;
+  el.outerHTML = V.sesStrip(S.ses, S.screen === 'song' && S.sp ? S.sp.hands : null);
+  paintSesTime();
 }
 function paintSesTime() {
   const el = $('sesT');
@@ -3350,11 +3365,14 @@ function finishRun(t) {
   P.rn++;
   if (!P.off) P.runs++;
   if (mode === 'recall') {
-    if (P.help) { P.fb = 'Run done with a Hint · not counted'; P.fbc = 'warn'; }
-    else if (P.errs) { P.fb = `Run done · ${P.errs} wrong ${P.errs === 1 ? 'key' : 'keys'} · not clean`; P.fbc = 'warn'; }
+    // every run says at once whether it counted, and why not
+    if (P.help) { P.fb = 'Run done with a Hint or Listen · not counted. Play it once more without help'; P.fbc = 'warn'; }
+    else if (P.errs) { P.fb = `Run done · ${P.errs} wrong ${P.errs === 1 ? 'key' : 'keys'} (marked red in the bars) · not clean, play it again`; P.fbc = 'warn'; }
+    else if (P.off) { P.fb = 'Clean from memory, but not the bars or hands of this session block · not counted here'; P.fbc = 'warn'; }
     else { P.fb = `Clean from memory · ${Math.min(2, (st.c && st.c.streak) || 0)} of 2`; P.fbc = 'ok'; }
     if (!P.errs && !P.help && !P.off) P.cleans = (P.cleans || 0) + 1;
     if (!P.help) afterRun(P, !P.errs);
+    if (!P.help && !P.errs && !P.off && P.nx && P.nx.kind !== 'lhnext') P.fb = 'Clean from memory · next: ' + SV.barsText(P.nx.from, P.nx.to).toLowerCase(); // the step's own rule moved on (one clean run for two bars)
     P.rev = true;
     if (P.loop && !P.nx) loopAgain(P, 1600);
     return;
