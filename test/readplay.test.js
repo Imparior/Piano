@@ -8,6 +8,7 @@ const white = (m) => [0, 2, 4, 5, 7, 9, 11].includes(m % 12);
 test('phrases: one note, 2 notes, 3-4 notes by steps and skips inside the clef range', () => {
   for (let i = 0; i < 200; i++) {
     const a = E.makePhrase(0); assert.equal(a.length, 1);
+    assert.ok([67, 60, 72, 53].includes(E.makePhrase(0, { served: 0 })[0]), 'a round opens with a landmark');
     const b = E.makePhrase(1); assert.equal(b.length, 2);
     const c = E.makePhrase(2); assert.ok(c.length === 3 || c.length === 4);
     for (const ph of [b, c]) {

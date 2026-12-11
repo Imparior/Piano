@@ -14,8 +14,9 @@
 //   plan.js     learning path (six stages) and the plan of today's session
 //   read.js     Read notes: staff reading with letter buttons, no piano (stages, tasks, answer check)
 //   feel.js     By feel: notes on a beat without looking, steps by octave and hand, tempo per step
-//   piece.js    piece analysis: identical-bar patterns, per-bar state, next step in a song (no screen uses it yet)
+//   piece.js    piece analysis: identical-bar patterns, per-bar state, next step in a song (Songs screen since 0.16.0)
 //   roland.js   Roland piano SysEx: metronome on/off, tempo and beat (trial, FP-30 protocol), beat grid snap
+//   songmodes.js Songs modes: the per-bar strip, path chips, Performance score with stops, tap calibration
 // Tests: `npm test` (node --test).
 
 export * from './theory.js';
@@ -38,3 +39,4 @@ export * from './shifts.js';
 export * from './patterns.js';
 export * from './roland.js';
 export * from './piece.js';
+export * from './songmodes.js';

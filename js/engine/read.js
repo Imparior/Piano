@@ -119,13 +119,14 @@ const clefFor = (clef) => (clef === 'Bass' ? 'bass' : 'treble');
 
 // One phrase for step 0..2: [midi]. Step 0 picks from the landmark list (only notes of the clef setting), steps 1 and 2 walk
 // by steps and skips (one or two letters) from a landmark, inside the range of the clef. avoid = the previous phrase id.
-export function makePhrase(step, { clef = 'Auto', rnd = Math.random, avoid = null } = {}) {
+// served = notes already shown this round: step 1 opens with the four landmarks and adds one neighbour per note served.
+export function makePhrase(step, { clef = 'Auto', rnd = Math.random, avoid = null, served = null } = {}) {
   const pick = (a) => a[Math.floor(rnd() * a.length) % a.length];
   for (let t = 0; t < 40; t++) {
     let ms;
     if (step === 0) {
       const pool = LAND_ONE.filter((m) => (clef === 'Treble' ? m >= 60 : clef === 'Bass' ? m <= 60 : true));
-      ms = [pick(pool.slice(0, Math.min(pool.length, 3 + Math.floor(rnd() * pool.length))))];
+      ms = [pick(pool.slice(0, Math.min(pool.length, served == null ? 3 + Math.floor(rnd() * pool.length) : 4 + served)))];
     } else {
       const cl = clefFor(clef), w = WHITES(...RANGE[cl]), n = step === 1 ? 2 : 3 + Math.floor(rnd() * 2);
       let i = w.indexOf(pick(LAND[cl]));

@@ -1,4 +1,4 @@
-// Rhythm and Keyboard drills (0.17): Rhythm patterns tab, Shifts (Notes mode), Read notes answered on the piano, Notes Classic 1 min check.
+// Rhythm and Keyboard drills (0.18.0): Rhythm patterns tab, Shifts (Notes mode), Read notes answered on the piano, Notes Classic 1 min check.
 // Run: python3 -m http.server 8123 & node e2e/drills.mjs   (SHOTS=dir saves screenshots; W, H, DSF set the size)
 import { createRequire } from 'module';
 const require = createRequire(import.meta.url);

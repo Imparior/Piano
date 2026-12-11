@@ -123,7 +123,7 @@ await page.click('[data-act=cfg][data-p="notes.prompt"][data-v=Staff]');
 await page.click('[data-act=start]');
 await sleep(200);
 s = await st();
-ok(s.key === 'staff:60' || s.key === 'staff:67' || s.key === 'staff:53', 'staff: starts with a landmark: ' + s.key);
+ok(['staff:60', 'staff:67', 'staff:72'].includes(s.key), 'staff: starts with a landmark (G4, C4, C5): ' + s.key);
 ok((await page.$('#tstaff svg.staff .nh')) && (await page.textContent('#tt')) === '', 'staff: the note is drawn, its name is not shown');
 await shot('07-staff');
 await answer();
