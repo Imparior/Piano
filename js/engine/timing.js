@@ -82,3 +82,46 @@ export function createTiming({ notes, beatMs, t0, fromBeat = 0, ...o } = {}) {
     },
   };
 }
+
+// Graded Rhythm result of a finished run (redesign stage 2), from a createTiming object (or { states, extra }).
+//   onBeat  notes inside the ok window; total expected notes; missed (a note never played counts here too); extra keys
+//   lengths { total: notes of minBeats or longer that were played, short: released too early }
+//   tempo   'steady' | 'rushing' | 'dragging' | null (too few notes to tell), from the drift of the offsets over the run:
+//           pace = played tempo / set tempo (1.06 = 6 % fast). A constant delay (Bluetooth, audio) does not change it.
+//   pass    no missed note, at most maxExtra extra keys, at least onBeatPass of the notes on the beat
+// o.offsetMs re-judges every played note with that constant subtracted (tap calibration); misses stay misses.
+export const RHYTHM_PASS = { onBeatPass: 0.85, maxExtra: 1, paceTol: 0.05, paceMinNotes: 4, paceMinBeats: 2 };
+
+export function rhythmScore(T, o = {}) {
+  const c = { ...TIMING_DEFAULTS, ...RHYTHM_PASS, ...o };
+  const st = T.states || [];
+  const beatMs = c.beatMs || 0;
+  const okWin = Math.max(c.okMinMs, c.ok * beatMs);
+  const off = c.offsetMs || 0;
+  let onBeat = 0, missed = 0, lenTotal = 0, short = 0;
+  const pts = [];
+  for (const s of st) {
+    if (s.press === null || s.press === undefined || s.j === 'miss' || !s.j) { missed++; continue; }
+    const d = (s.d || 0) - off;
+    if (Math.abs(d) <= okWin) onBeat++;
+    if (s.n.d >= c.minBeats - 1e-6) { lenTotal++; if (s.short) short++; }
+    pts.push([s.n.t, s.d || 0]);
+  }
+  const total = st.length;
+  const extra = T.extra || 0;
+  let tempo = null, pace = null;
+  const ts = pts.map((p) => p[0]);
+  if (beatMs && pts.length >= c.paceMinNotes && Math.max(...ts) - Math.min(...ts) >= c.paceMinBeats) {
+    // least squares: offset (ms) = a + slope * beat; the played beat lasts beatMs + slope
+    const n = pts.length;
+    const mx = ts.reduce((a, x) => a + x, 0) / n;
+    const my = pts.reduce((a, p) => a + p[1], 0) / n;
+    let sxy = 0, sxx = 0;
+    for (const [x, y] of pts) { sxy += (x - mx) * (y - my); sxx += (x - mx) * (x - mx); }
+    const slope = sxx ? sxy / sxx : 0;
+    pace = Math.round((beatMs / (beatMs + slope)) * 100) / 100;
+    tempo = pace > 1 + c.paceTol ? 'rushing' : pace < 1 - c.paceTol ? 'dragging' : 'steady';
+  }
+  const pass = total > 0 && missed === 0 && extra <= c.maxExtra && onBeat >= c.onBeatPass * total - 1e-9;
+  return { onBeat, total, missed, extra, lengths: { total: lenTotal, short }, tempo, pace, pass };
+}
