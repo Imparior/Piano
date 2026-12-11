@@ -311,6 +311,24 @@ if (run('stepback')) {
   await ctx.close();
 }
 
+// ---- J. A piece learned with a picked left-hand pattern: the plan reads that pattern's runs (review 213 = 237 = 261)
+if (run('pattern')) {
+  const { ctx, page } = await open(empty);
+  const r = await page.evaluate(() => {
+    const P = window.__piano, E = P.E, cfg = P.cfg(), prog = P.prog(), ode = P.allSongs().find((s) => s.id === 'ode');
+    const alt = ode.lhp.pats.find((x) => x !== ode.lhp.pat0);
+    cfg.song.lh = { ...(cfg.song.lh || {}), ode: alt };
+    const v = E.withPattern(ode, alt), bl = E.bars(v);
+    const before = JSON.stringify(((P.planProg().songs.ode || {}).ranges || {})['0-4'] || null);
+    for (let i = 0; i < 2; i++) E.recordRun(prog, E.progId(v, 'L'), '0-4', { hands: 'L', mode: 'notes', hide: false, metro: false, loop: false, errs: 0, ms: 9000, missed: [] }, Date.now() + i * 1000, bl);
+    const after = (((P.planProg().songs.ode || {}).ranges || {})['0-4'] || {}).modes || {};
+    return { alt, before, L: after.L || null };
+  });
+  ok(r.before === 'null', 'nothing played yet with ' + r.alt);
+  ok(r.L && r.L.clean === 2, 'two clean left-hand runs with the picked pattern are in the plan progress of the piece ' + JSON.stringify(r.L));
+  await ctx.close();
+}
+
 ok(!errors.length, 'no page errors ' + errors.slice(0, 3).join(' | '));
 await browser.close();
 console.log(fails ? fails + ' FAILED' : 'ALL PASS');
