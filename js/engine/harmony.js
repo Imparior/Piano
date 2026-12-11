@@ -315,28 +315,29 @@ export function hWrongText(task, keys, stepIndex = 0, reason = 'note') {
 export function finishSteps(h, id, step, results, now = 0) {
   const r = (h.ch[id] = h.ch[id] || { now: 1, res: [] });
   r.res = r.res || [];
-  const counted = results.filter((x) => !x.again && !(x.dep && x.dep.length)), first = counted.filter((x) => x.ok);
+  // n = tasks of the round (a missed task that came back again is extra); only answers without help count as first try
+  const tasks = results.filter((x) => !x.again), first = tasks.filter((x) => x.ok && !(x.dep && x.dep.length));
   const med = median(first.map((x) => x.ms));
   const teach = step <= 2;
   let pass;
   if (teach) pass = results.length > 0;
-  else if (step === 3) pass = counted.length >= H_RULES.byName.need && first.length >= H_RULES.byName.need && first.length === counted.length;
+  else if (step === 3) pass = first.length >= H_RULES.byName.need && first.length === tasks.length;
   else pass = first.length >= H_RULES.mixed.need && first.filter((x) => x.ms < H_RULES.mixed.each).length >= H_RULES.mixed.need;
-  r.res[step - 1] = teach ? 'done' : { first: first.length, n: counted.length, med };
+  r.res[step - 1] = teach ? 'done' : { first: first.length, n: tasks.length, med };
   r.t = now;
   const was = r.now || 1;
   if (pass && step === was) r.now = step + 1;
-  return { kind: 'chord', id, step, n: counted.length, first: first.length, med, teach, pass, practiced: pass && step === 4 && was === 4, dep: results.filter((x) => x.dep && x.dep.length && !x.teach) };
+  return { kind: 'chord', id, step, n: tasks.length, first: first.length, med, teach, pass, practiced: pass && step === 4 && was === 4, dep: results.filter((x) => x.dep && x.dep.length && !x.teach) };
 }
 export function finishBuild(h, step, results, now = 0) {
-  const counted = results.filter((x) => !x.again && !(x.dep && x.dep.length)), first = counted.filter((x) => x.ok);
+  const tasks = results.filter((x) => !x.again), first = tasks.filter((x) => x.ok && !(x.dep && x.dep.length));
   const med = median(first.map((x) => x.ms));
   const pass = first.length >= H_RULES.build.need;
   h.build.res = h.build.res || [];
-  h.build.res[step - 1] = { first: first.length, n: counted.length, med };
+  h.build.res[step - 1] = { first: first.length, n: tasks.length, med };
   h.build.t = now;
   if (pass && step === (h.build.now || 1)) h.build.now = step + 1;
-  return { kind: 'build', step, n: counted.length, first: first.length, med, pass, dep: results.filter((x) => x.dep && x.dep.length) };
+  return { kind: 'build', step, n: tasks.length, first: first.length, med, pass, dep: results.filter((x) => x.dep && x.dep.length) };
 }
 
 // ---------- chords on the beat (Changes and chord step 5) ----------

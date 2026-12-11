@@ -15,6 +15,7 @@
 //   read.js     Read notes: staff reading with letter buttons, no piano (stages, tasks, answer check)
 //   feel.js     By feel: notes on a beat without looking, steps by octave and hand, tempo per step
 //   piece.js    piece analysis: identical-bar patterns, per-bar state, next step in a song (no screen uses it yet)
+//   harmony.js  Harmony drills: chords in six steps, Build a chord tasks, chord changes on the beat (state in data.harmony)
 //   roland.js   Roland piano SysEx: metronome on/off, tempo and beat (trial, FP-30 protocol), beat grid snap
 // Tests: `npm test` (node --test).
 
@@ -36,3 +37,4 @@ export * from './read.js';
 export * from './feel.js';
 export * from './roland.js';
 export * from './piece.js';
+export * from './harmony.js';
