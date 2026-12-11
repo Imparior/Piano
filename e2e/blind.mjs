@@ -295,6 +295,7 @@ async function scales() {
   }
   const fb = await page.evaluate(() => { const P = window.__piano.state().sp; return { fb: P.fb, nx: P.nx, fin: P.song.fin, cleans: P.cleans }; });
   ok(fb.cleans >= 2 && fb.fin === 'R', 'two clean Learn runs of the right hand count, the scale is one hand (' + JSON.stringify(fb).slice(0, 160) + ')');
+  ok(/Rhythm 80 % · 0\/2/.test(await page.textContent('body')), 'a scale\'s Rhythm step is two passes at 80 % (not the 60-100 % ladder)');
   ok(!errors.length, 'scales: no page errors ' + errors.join(' / '));
   await ctx.close();
 }

@@ -8,7 +8,7 @@
 //   calibrate(taps, clicks, o)   tap calibration: the delay between the click you hear and the key the app gets
 
 import { bars } from './song.js';
-import { patterns, barStat, barStates, barRec, rangeRuns, rangeStreak, rhythmLadder, PIECE_RULES } from './piece.js';
+import { patterns, barStat, barStates, barRec, rangeRuns, rangeStreak, rhythmLadder, ladderRules, PIECE_RULES } from './piece.js';
 import { rhythmScore } from './timing.js';
 import { dayOf } from './session.js';
 
@@ -76,7 +76,7 @@ export function rangeChips(song, prog, from, to, hands) {
   return {
     learn: cap(rangeStreak(prog, id, from, to, 'n', hands)),
     recall: cap(rangeStreak(prog, id, from, to, 'c', hands)),
-    rhythm: rhythmLadder(prog, id, from, to, hands),
+    rhythm: rhythmLadder(prog, id, from, to, hands, ladderRules(song)),
     perf: { runs: perf.length, streak: cap(rangeStreak(prog, id, from, to, 'p', hands)) },
   };
 }
