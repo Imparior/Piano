@@ -18,6 +18,9 @@
 //   harmony.js  Harmony drills: chords in six steps, Build a chord tasks, chord changes on the beat (state in data.harmony)
 //   roland.js   Roland piano SysEx: metronome on/off, tempo and beat (trial, FP-30 protocol), beat grid snap
 //   songmodes.js Songs modes: the per-bar strip, path chips, Performance score with stops, tap calibration
+//   skills.js   skill map: six tracks, five steps, states Introduced / Practiced / Retained, control series, cold checks
+//   generator.js  session generator: cold check, technique, piece, play without hints; adaptation inside a block
+//   today.js    Today screen and the generated session: runs per part, plan rows, piece card, skill map, history
 // Tests: `npm test` (node --test).
 
 export * from './theory.js';
@@ -40,3 +43,6 @@ export * from './roland.js';
 export * from './piece.js';
 export * from './harmony.js';
 export * from './songmodes.js';
+export * from './skills.js';
+export * from './generator.js';
+export * from './today.js';

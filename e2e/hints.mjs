@@ -283,24 +283,29 @@ ok(await page.evaluate(() => window.__piano.state().sp.click.always === true && 
 ok(!/Turn the metronome on/.test(verdict), 'and the tip does not tell you to turn it on');
 await page.evaluate(() => { const P = window.__piano, sp = P.state().sp; sp.cleans = 3; sp.evens = 2; sp.evenRow = 1; P.setRange(sp.from, sp.to); });
 ok(await page.evaluate(() => { const sp = window.__piano.state().sp; return sp.runs === 0 && sp.cleans === 0 && sp.evens === 0 && sp.evenRow === 0; }), 'a new range starts runs, clean and even counters from zero together');
-// ---------- the sheet at the end of a block: +2 / +5 min
+// ---------- the sheet at the end of a block: +2 / +5 min (0.19.0: the generated session)
 await page.evaluate(() => (location.hash = '#/home'));
 await sleep(250);
 await page.evaluate(() => { const P = window.__piano; P.sesStart(); });
 await sleep(500);
+const first = await page.evaluate(() => window.__piano.state().ses.blocks[0].title);
 await page.evaluate(() => { window.__piano.state().ses.bEnd = performance.now() - 1; });
 await sleep(1500);
 const sheet = await text('sheet');
-ok(/^Time is up · Warm-up/.test(sheet) && /\+2 min/.test(sheet) && /\+5 min/.test(sheet) && /End lesson/.test(sheet) && /Next: Review/.test(sheet), 'sheet: ' + sheet);
+ok(/^Time is up · /i.test(sheet) && /\+2 min/.test(sheet) && /\+5 min/.test(sheet) && /End session/.test(sheet) && /Next: /.test(sheet), 'sheet: ' + sheet);
 await shot('sheet-time-is-up');
 await page.click('[data-act=ses-extend][data-v="5"]');
 await sleep(400);
-ok((await text('sheet')) === '' && (await page.evaluate(() => window.__piano.state().ses.block)) === 0, '+5 min: the same block goes on');
-await page.evaluate(() => { window.__piano.state().ses.bEnd = performance.now() + 1000; });
-// strip: the hand of the screen, the plan in brackets
-await page.click('[data-act=song-hands][data-v=L]');
+ok((await text('sheet')) === '' && (await page.evaluate(() => window.__piano.state().ses.block)) === 0, '+5 min: the same block goes on (' + first + ')');
+// strip: the hand of the screen, the plan in brackets (the piece block)
+const pi = await page.evaluate(() => window.__piano.state().ses.blocks.findIndex((b) => b.part === 'piece'));
+await page.evaluate((i) => window.__piano.sesGo(i), pi);
+await sleep(400);
+const hs = await page.evaluate(() => window.__piano.state().sp.hands);
+await page.click(`[data-act=song-hands][data-v=${hs === 'L' ? 'R' : 'L'}]`);
 await sleep(300);
-ok(/left hand \(lesson: right\)/.test(await text('sesStrip') .catch(() => '') || await page.evaluate(() => document.querySelector('.ses .sest').textContent)), 'strip names the hand on the screen: ' + (await page.evaluate(() => document.querySelector('.ses .sest').textContent)));
+const r2 = await page.evaluate(() => document.querySelector('.ses2 .r2').textContent);
+ok(/now (left|right) hand \(plan: /.test(r2), 'strip names the hand on the screen: ' + r2);
 ok(!errors.length, 'no page errors' + (errors.length ? ': ' + errors.join(' | ') : ''));
 await browser.close();
 console.log(fails ? `${fails} FAILED` : 'ALL PASSED');
