@@ -126,7 +126,7 @@ export function timeline(song, o) {
       out.push(`<g class="${cls}"><clipPath id="tla${k}"><rect x="${bx}" y="${by}" width="${fw}" height="${bh}"/></clipPath><clipPath id="tlb${k}"><rect x="${bx + fw}" y="${by}" width="${bw - fw}" height="${bh}"/></clipPath><clipPath id="tlr${k}"><rect x="${bx}" y="${by}" width="${bw}" height="${bh}" rx="7"/></clipPath>`);
       out.push(`<rect class="base" x="${bx}" y="${by}" width="${bw}" height="${bh}" rx="7"/><g clip-path="url(#tlr${k})"><rect class="fill" x="${bx}" y="${by}" width="${fw}" height="${bh}"/></g>`);
       const two = (c, a) => `<text class="${c} t0" clip-path="url(#tlb${k})" ${a}</text><text class="${c} t1" clip-path="url(#tla${k})" ${a}</text>`;
-      // 0.26.1: every note shows its finger, eighths too (before, cells under 30 px hid it). One note: the finger in the
+      // 0.27.1: every note shows its finger, eighths too (before, cells under 30 px hid it). One note: the finger in the
       // top right corner, the name below it. A chord key: the finger at the right end of its row; a name that does not
       // fit beside it gets smaller, and is left out below 8 px (the finger wins: the keyboard still names the keys).
       const fg = o.fingers && n.f;
@@ -173,6 +173,11 @@ export const MLINE = {
   recall: 'From memory: no timeline, no marker. Hint shows the next note or chord; a run with a Hint or Listen does not count.',
   rhythm: 'The line moves at the tempo and does not wait. Graded: on the beat, chord changes on time, note lengths, steady tempo.',
   perf: 'Play it through. Nothing on screen helps, nothing waits or stops. The first try of the day counts.',
+};
+// The same line for the staff view (0.26.0)
+export const MLINE_STAFF = {
+  notes: 'Notes and fingers on the staff: right hand on the top staff, left hand on the bottom one. The next note or chord waits for you; for a chord all its keys count, in any order.',
+  recall: 'From memory: the staff shows only the bars, each note appears as you play it. Hint shows the next note or chord; a run with a Hint or Listen does not count.',
 };
 export const barsText = (from, to) => (to - from === 1 ? 'Bar ' + (from + 1) : 'Bars ' + (from + 1) + '–' + to);
 
@@ -242,18 +247,25 @@ export function vSong(S, cfg, chip, x) {
   const tempoCtl = `<span class="tempo meta"><span class="num" id="tpv">${Math.round(tempo)}%</span><input type="range" min="25" max="100" step="5" value="${Math.min(100, tempo)}" data-act="song-tempo" aria-label="Tempo in percent"><span class="bpmset"><button class="btn sq" data-act="song-bpm" data-v="-5" aria-label="5 bpm slower">−</button><input type="number" class="num" id="tpb" inputmode="numeric" enterkeyhint="done" min="${BPM_MIN}" max="${BPM_MAX}" step="1" value="${Math.round((s.bpm * tempo) / 100)}" data-act="song-bpmv" aria-label="Tempo in bpm"><span>bpm</span><button class="btn sq" data-act="song-bpm" data-v="5" aria-label="5 bpm faster">+</button></span></span>`;
   const metroCtl = `<span class="metro meta"${S.pianoClick ? ' title="The piano clicks (Settings › Metronome on piano)"' : ''}>Metronome <button class="sw" role="switch" aria-checked="${!!c.metro}" data-act="song-metro" aria-label="Metronome"></button><span class="msrc" id="msrc"></span></span>`;
   const delay = `<button class="btn ghost" data-act="sg" data-x="cal" id="calBtn" title="Delay between the click you hear and the key the app gets">Delay ${x.lat.ms} ms${x.lat.guess ? ' (guess)' : ''}</button>`;
+  // Songs on the staff (0.26.0): one View switch per mode (Learn Timeline | Staff, Recall Blank | Staff, Rhythm Timeline |
+  // Staff | Blank); x.view = the view of this mode. On the staff the Names switch is the staff's own (cfg.song.snames,
+  // default off: the staff is read, not the letters); Guides (G4, F3, C4) is cfg.song.guides, default on.
+  const vseg = (opts) => `<div class="seg vseg" id="viewSeg">${opts.map(([v, l]) => `<button aria-pressed="${x.view === v}" data-act="sg" data-x="view" data-v="${v}">${l}</button>`).join('')}</div>`;
+  const stf = x.view === 'staff';
+  const guides = sw('sg', c.guides !== false, 'Guides', ' data-x="guides"');
+  const snames = sw('sg', !!c.snames, 'Names', ' data-x="snames"');
   let ctl;
-  if (m === 'notes') ctl = `<button class="btn" data-act="song-restart" id="runBtn">Restart</button><button class="btn" data-act="song-listen" id="lsBtn">Listen</button>${sw('song-hide', !c.hide, 'Names')}${sw('sg', c.fingers !== false, 'Fingers', ' data-x="fingers"')}${tempoCtl}${metroCtl}`;
-  else if (m === 'recall') ctl = `<button class="btn pri" data-act="sg" data-x="hint" id="hintBtn">Hint</button><button class="btn" data-act="song-listen" id="lsBtn">Listen</button><button class="btn" data-act="song-restart" id="runBtn">Restart</button><span class="meta">Both count as help: the run is kept but not counted.</span>`;
-  else if (m === 'rhythm') ctl = `<button class="btn pri" data-act="song-start" id="runBtn">Start</button><button class="btn" data-act="song-listen" id="lsBtn">Listen</button>${tempoCtl}${metroCtl}<div class="seg">${[['tl', 'Timeline'], ['blank', 'Blank']].map(([v, l]) => `<button aria-pressed="${x.view === v}" data-act="sg" data-x="view" data-v="${v}">${l}</button>`).join('')}</div>${delay}`;
+  if (m === 'notes') ctl = `<button class="btn" data-act="song-restart" id="runBtn">Restart</button><button class="btn" data-act="song-listen" id="lsBtn">Listen</button>${vseg([['tl', 'Timeline'], ['staff', 'Staff']])}${stf ? snames : sw('song-hide', !c.hide, 'Names')}${sw('sg', c.fingers !== false, 'Fingers', ' data-x="fingers"')}${stf ? guides : ''}${tempoCtl}${metroCtl}`;
+  else if (m === 'recall') ctl = `<button class="btn pri" data-act="sg" data-x="hint" id="hintBtn">Hint</button><button class="btn" data-act="song-listen" id="lsBtn">Listen</button><button class="btn" data-act="song-restart" id="runBtn">Restart</button>${vseg([['blank', 'Blank'], ['staff', 'Staff']])}<span class="meta">Both count as help: the run is kept but not counted.</span>`;
+  else if (m === 'rhythm') ctl = `<button class="btn pri" data-act="song-start" id="runBtn">Start</button><button class="btn" data-act="song-listen" id="lsBtn">Listen</button>${tempoCtl}${metroCtl}${stf ? snames + guides : ''}${vseg([['tl', 'Timeline'], ['staff', 'Staff'], ['blank', 'Blank']])}${delay}`;
   else ctl = `<button class="btn pri" data-act="song-start" id="runBtn">Start</button><div class="seg">${[['sec', x.sec ? barsText(x.sec.from, x.sec.to) : 'Section'], ['all', 'Whole piece']].map(([v, l]) => `<button aria-pressed="${(v === 'all') === !!x.perfAll}" data-act="sg" data-x="scope" data-v="${v}">${l}</button>`).join('')}</div>${tempoCtl}${metroCtl}${delay}`;
   return `<div class="top"><button class="btn sq" data-go="songs" aria-label="Close">×</button><h1>${esc(s.title)}</h1>${chip}</div>
   <div class="scroll songsc">
    <div class="srow">${modeSeg}${rangeCtl}</div>
-   ${x.lh ? lhBar(x.lh) : ''}<div class="mline">${MLINE[m]}${x.lh && x.lh.view === 'chords' ? ' <b class="hi">Chord names:</b> the left hand sees only C, G… as in a song book; you build the chord (root position, the lowest key names it).' : ''}</div>
+   ${x.lh ? lhBar(x.lh) : ''}<div class="mline">${(stf && MLINE_STAFF[m]) || MLINE[m]}${x.lh && x.lh.view === 'chords' ? ' <b class="hi">Chord names:</b> the left hand sees only C, G… as in a song book; you build the chord (root position, the lowest key names it).' : ''}</div>
    <div id="ladc">${x.ladder ? ladderCard(x.ladder) : ''}</div>
    ${x.scored ? `<div class="blk stripw" id="stripw">${strip(x.model, { from: P.from, to: P.to, hands: P.hands })}</div>` : ''}
-   <div class="blk tlw"><div class="tlh"><b id="phName"></b><span class="meta" id="phMeta"></span><span class="sp"></span><span class="path" id="path"></span></div><div class="chln" id="chln" hidden></div><div class="tlbox" id="tl"></div></div>
+   <div class="blk tlw"><div class="tlh"><b id="phName"></b><span class="meta" id="phMeta"></span><span class="sp"></span><span class="path" id="path"></span>${stf && m !== 'perf' ? '<button class="btn ghost sm" data-act="sg" data-x="howto" id="howBtn">How to read</button>' : ''}</div><div class="chln" id="chln" hidden></div><div class="tlbox" id="tl"></div></div>
    <div class="meta fleg" id="fleg" hidden>Fingers: 1 thumb · 2 index · 3 middle · 4 ring · 5 little. Same numbers in both hands.</div>
    <div class="ctl" id="ctl">${ctl}</div>
    <div class="fbline"><span class="fb" id="sfb">&nbsp;</span><span class="sp"></span><span class="meta num" id="sst"></span><span class="btns" id="sumBtns"></span></div>

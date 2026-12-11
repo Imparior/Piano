@@ -1,4 +1,4 @@
-// Every song note has a finger (0.26.1): automatic fingering for imports, and the timeline shows a finger on every cell.
+// Every song note has a finger (0.27.1): automatic fingering for imports, and the timeline shows a finger on every cell.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fingerSong, stepCost, chordFingers } from '../js/engine/fingering.js';

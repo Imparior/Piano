@@ -4,6 +4,6 @@
   "type": "module",
   "scripts": {
     "test": "node --test",
-    "e2e": "node e2e/round.mjs && node e2e/song.mjs && node e2e/songmodes.mjs && node e2e/songfix.mjs && node e2e/songbpm.mjs && node e2e/metrosrc.mjs && node e2e/perfhands.mjs && node e2e/learn.mjs && node e2e/today.mjs && node e2e/read.mjs && node e2e/hands.mjs && node e2e/progress.mjs && node e2e/feel.mjs && node e2e/harmony.mjs && node e2e/accomp.mjs && node e2e/listenstop.mjs && node e2e/learnnames.mjs && node e2e/drills.mjs && node e2e/drillcheck.mjs && node e2e/lesson.mjs && node e2e/sesdrills.mjs && node e2e/sesloop.mjs && MISS=1 N=16 node e2e/sesloop.mjs && node e2e/sesfix.mjs && node e2e/recallrun.mjs && PERS=viktor node e2e/blind.mjs"
+    "e2e": "node e2e/round.mjs && node e2e/song.mjs && node e2e/songmodes.mjs && node e2e/songfix.mjs && node e2e/songbpm.mjs && node e2e/metrosrc.mjs && node e2e/perfhands.mjs && node e2e/learn.mjs && node e2e/today.mjs && node e2e/read.mjs && node e2e/hands.mjs && node e2e/progress.mjs && node e2e/feel.mjs && node e2e/harmony.mjs && node e2e/accomp.mjs && node e2e/listenstop.mjs && node e2e/learnnames.mjs && node e2e/drills.mjs && node e2e/drillcheck.mjs && node e2e/lesson.mjs && node e2e/sesdrills.mjs && node e2e/sesloop.mjs && MISS=1 N=16 node e2e/sesloop.mjs && node e2e/sesfix.mjs && node e2e/recallrun.mjs && node e2e/staff.mjs && PERS=viktor node e2e/blind.mjs"
   }
 }

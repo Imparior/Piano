@@ -198,7 +198,7 @@ export function fromMidi(mid, assign, { id, title = 'Imported song', source = 'M
   const song = { id: id || 'midi-' + hash(title + uniq.length + (uniq[0] ? uniq[0].m : '')), title, composer: '', source, keyName: '', flats: false, bpm: tempos[0].bpm, tempos, sigs, notes: uniq, phrases: [] };
   // start at the first bar that has notes (skip silent lead-in bars)
   song.phrases = suggestPhrases(song).filter((p) => sliceNotes(song, p.from, p.to).length);
-  return fingerSong(song); // a MIDI file has no fingers: every note gets a playable one (0.26.1)
+  return fingerSong(song); // a MIDI file has no fingers: every note gets a playable one (0.27.1)
 }
 
 function hash(s) {
