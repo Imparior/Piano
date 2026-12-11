@@ -131,11 +131,13 @@ export function pieceStep(song, prog, { now = 0, tzMin = 0, drills = DRILLS_NOW,
   return can ? step : { ...step, mode: 'n', hide: true };
 }
 
-// Bars to play without hints at the end: the longest stretch from the start that was already clean, else today's bars.
+// Bars to play without hints at the end: the longest stretch from the start already clean from memory (Recall or
+// Performance), else today's bars. A clean run with the notes shown (Learn, Rhythm) is not a play-through without the
+// app (2026-12-11: bars 1-16 without stops after only Learn runs).
 function knownStretch(song, prog, hands, step) {
   const total = bars(song).length;
   let to = 0;
-  while (to < total && ['c', 'n', 'r', 'p'].some((m) => (barStat(prog, song, to, hands, m) || {}).clean >= 1)) to++;
+  while (to < total && ['c', 'p'].some((m) => (barStat(prog, song, to, hands, m) || {}).clean >= 1)) to++;
   return to >= 2 ? { from: 0, to, known: true } : { from: step.from, to: step.to, known: false };
 }
 
@@ -236,8 +238,9 @@ export function buildSession({ data = {}, prog = null, songs = [], song = null, 
     parts.push({ part: 'piece', min: plan.piece + spare - (prep ? prep.min : 0), track: 're', song: piece.id, ...step, why: step.why || 'The next step of ' + shortTitle(piece) });
     const k = knownStretch(piece, prog, step.hands, step);
     const perf = drills.includes('perf');
-    parts.push({ part: 'free', min: plan.free, track: 're', song: piece.id, mode: perf ? 'p' : 'n', hide: true, from: k.from, to: k.to, hands: step.hands,
-      why: k.known ? 'Can you play ' + barsText(k.from, k.to) + ' without the app?' : 'Today\'s bars once more, hints hidden' });
+    // nothing passed from memory yet: today's bars in Learn with the key names hidden, something he can play
+    parts.push({ part: 'free', min: plan.free, track: 're', song: piece.id, mode: perf && k.known ? 'p' : 'n', hide: true, from: k.from, to: k.to, hands: step.hands,
+      why: k.known ? 'Can you play ' + barsText(k.from, k.to) + ' without the app?' : 'Today\'s bars once more, key names hidden' });
   } else if (tech.length) tech[tech.length - 1].min += plan.piece + plan.free + spare;
   return { t: now, min, song: piece ? piece.id : null, parts };
 }
