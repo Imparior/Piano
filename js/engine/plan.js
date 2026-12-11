@@ -21,10 +21,10 @@ const WHITE = [0, 2, 4, 5, 7, 9, 11];
 export function pathState({ items = {}, prog, songs = [], th = DEFAULT_THRESHOLDS } = {}) {
   const phr = (fn) => songs.reduce((n, s) => n + s.phrases.filter((p) => fn(s, rangeKey(p.from, p.to))).length, 0);
   const st = (s, k, h) => stage(modeStat(prog, s.id, k, h), th, h === finalHands(s));
-  const whites = WHITE.filter((pc) => { const x = items['note:' + pc]; return x && x.n >= 3 && x.box >= 2 && x.avg > 0 && x.avg < 2000; }).length;
+  const whites = WHITE.filter((pc) => { const x = items['note:' + pc]; return x && x.ind && x.ind.n >= 3 && x.box >= 2 && x.avg > 0 && x.avg < 2000; }).length;
   const apart = phr((s, k) => ['R', 'L'].every((h) => !s.notes.some((n) => n.h === h) || st(s, k, h) >= 2));
   const both = phr((s, k) => finalHands(s) === 'B' && st(s, k, 'B') === 4);
-  const ch = ['chord:major:C', 'chord:major:F', 'chord:major:G', 'chord:minor:A'].filter((k) => mastery(items[k]) >= 2).length + (items['prog:C'] && items['prog:C'].first ? 1 : 0);
+  const ch = ['chord:major:C', 'chord:major:F', 'chord:major:G', 'chord:minor:A'].filter((k) => mastery(items[k]) >= 2).length + (items['prog:C'] && items['prog:C'].ind && items['prog:C'].ind.first ? 1 : 0);
   const got = [[whites, 7], [Math.min(apart, 1), 1], [Math.min(both, 1), 1], [ch, 5], [0, 1], [0, 1]];
   let cur = got.findIndex(([a, b]) => a < b);
   if (cur < 0) cur = PATH.length - 1;

@@ -20,3 +20,10 @@ test('every precached file exists and manifest is relative', () => {
   assert.equal(m.scope, './');
   for (const i of m.icons) assert.ok(existsSync(new URL('../' + i.src, import.meta.url)), i.src);
 });
+
+test('every script of the app is in the offline cache (a module missing there breaks the app offline)', async () => {
+  const { readdirSync, readFileSync } = await import('node:fs');
+  const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
+  const walk = (d) => readdirSync(new URL('../' + d, import.meta.url), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(d + '/' + e.name) : [d + '/' + e.name]));
+  for (const f of walk('js').filter((f) => f.endsWith('.js'))) assert.ok(sw.includes(`'${f}',`), f + ' is not in sw.js');
+});

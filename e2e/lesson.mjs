@@ -1,5 +1,5 @@
 // Lesson check (0.6.0) with a fake Web MIDI piano: Today card, a whole lesson block by block (warm-up, review, new,
-// weak spot, song, play), block clock and soft end, summary, next lesson, extra lesson, lessons list, warm-up library.
+// weak spot, song, play), block clock and soft end, summary, next lesson, second lesson the same day (no Extra since 0.16.0), lessons list, warm-up library.
 // Run: python3 -m http.server 8123 & node e2e/lesson.mjs   (SHOTS=dir saves screenshots; W, H set the size)
 import { createRequire } from 'module';
 const require = createRequire(import.meta.url);
@@ -162,7 +162,7 @@ await sleep(300);
 // ---- summary
 t = await st();
 const rec = await page.evaluate(() => window.__piano.data().lessons);
-ok(t.screen === 'lesdone' && rec.length === 1 && rec[0].n === 1 && rec[0].passed === true && rec[0].blocks.length === 6, 'lesson stored and passed: ' + JSON.stringify(rec[0] && { n: rec[0].n, passed: rec[0].passed, done: rec[0].done }));
+ok(t.screen === 'lesdone' && rec.length === 1 && rec[0].n === 1 && rec[0].passed === true && rec[0].blocks.length === 6 && rec[0].course === 1 && !('extra' in rec[0]), 'lesson stored and passed, course 1, no extra field: ' + JSON.stringify(rec[0] && { n: rec[0].n, passed: rec[0].passed, done: rec[0].done }));
 const sum = await page.$$eval('.sumrow', (a) => a.map((x) => x.textContent));
 ok(sum.length === 3 && /^Tomorrow.*Lesson 2: C chord/.test(sum[2]), 'summary: better, still weak, tomorrow: ' + sum[2]);
 await shot('08-summary');
@@ -170,8 +170,8 @@ await shot('08-summary');
 await page.click('.scroll [data-go=home]');
 await sleep(250);
 rows = await page.$$eval('.blk:first-child .rows .row', (a) => a.map((x) => x.textContent));
-ok(/^Extra lesson/.test(await page.textContent('.blk .cap')) && !rows.some((r) => /^New/.test(r)) && /Circle: Am – Dm – G – C/.test(rows[0]), 'second lesson of the day: no new material, Circle progression as the warm-up');
-await shot('09-today-extra');
+ok(/^Lesson 2 of 24/.test(await page.textContent('.blk .cap')) && rows.some((r) => /^New/.test(r)) && !/Circle/.test(rows[0]) && !/Extra/.test(await page.textContent('.main')), 'second lesson of the day (0.16.0): the next lesson with its New block, no Circle warm-up, no Extra: ' + rows[0]);
+await shot('09-today-second');
 await page.click('.scroll [data-go=lessons]');
 await sleep(200);
 ok((await page.$$eval('.lcard', (a) => a.length)) === 24 && (await page.$$eval('.lcard.done', (a) => a.length)) === 1 && (await page.textContent('.lcard.now b')) === 'C chord: three keys at once', 'lessons list: 24, one done, lesson 2 is next');
