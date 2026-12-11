@@ -198,6 +198,9 @@ test('pair rounds: 7 of 8 adds 5 bpm; directions apart; Practiced when both dire
   r = finishBeat(h, beatPlan(h, 'pair', ['C', 'G']), marks(['ok', 'ok', 'ok']), { now: 4 });
   assert.ok(!r.full && !r.entries.length);
   assert.equal(JSON.stringify({ ...h, pairs: {} }), JSON.stringify({ ...JSON.parse(before), pairs: {} }));
+  const h2 = JSON.parse(JSON.stringify(h));
+  assert.equal(finishBeat(h2, beatPlan(h2, 'pair', ['C', 'G']), marks(Array(8).fill('ok')), { now: 5 }).next, 60, 'every change on the beat at 45: straight to 60, not 50 (2026-12-11)');
+  assert.equal(h2.pairs['C-G'].bpm, 60);
   h.pairs['C-G'].bpm = 60;
   r = finishBeat(h, beatPlan(h, 'pair', ['C', 'G']), marks(Array(8).fill('ok')), { now: 5 });
   assert.ok(r.pass && !r.practiced, 'one round at 60 is 4 changes per direction: not yet');
@@ -228,7 +231,7 @@ test('chains: the chain entry plus each direction; Practiced on a 7 of 8 round a
   assert.deepEqual(D.seq, ['C', 'F', 'G', 'C', 'F', 'G', 'C', 'F', 'G']);
   let r = finishBeat(h, D, marks(Array(8).fill('ok')), { now: 1 });
   assert.deepEqual(r.entries.map((e) => e.key), ['change:C>F>G>C', 'change:C>F', 'change:F>G', 'change:G>C']);
-  assert.equal(h.chains['C>F>G>C'].bpm, 45);
+  assert.equal(h.chains['C>F>G>C'].bpm, 60, 'all on the beat: straight to 60');
   h.chains['C>F>G>C'].bpm = 60;
   r = finishBeat(h, beatPlan(h, 'chain', ['C', 'F', 'G', 'C']), marks([...Array(7).fill('ok'), 'miss']), { now: 2 });
   assert.ok(r.practiced);
@@ -241,9 +244,12 @@ test('step 5: 7 of 8 adds 5 bpm; at 60 bpm the step passes and the chord goes to
   let D = beatPlan(h, 'step5', 'C');
   assert.equal(D.every, 2);
   assert.equal(D.seq.length, 9);
-  let r = finishBeat(h, D, marks(Array(8).fill('ok')), { now: 1 });
-  assert.equal(h.ch.C.bpm, 45);
+  let r = finishBeat(h, D, marks([...Array(7).fill('ok'), 'late']), { now: 1 });
+  assert.equal(h.ch.C.bpm, 45, '7 of 8: +5');
   assert.ok(!r.done);
+  r = finishBeat(h, beatPlan(h, 'step5', 'C'), marks(Array(8).fill('ok')), { now: 1 });
+  assert.equal(h.ch.C.bpm, 60, '8 of 8: straight to 60 (Viktor 2026-12-11: the same C at 45, 50, 55, 60)');
+  assert.ok(!r.done, 'the pass itself is a round at 60');
   assert.equal(r.entries[0].key, 'land:major:C');
   h.ch.C.bpm = 60;
   r = finishBeat(h, beatPlan(h, 'step5', 'C'), marks([...Array(7).fill('ok'), 'late']), { now: 2 });

@@ -394,7 +394,8 @@ export function finishBeat(h, D, marks, { hint = false, now = 0 } = {}) {
     b.n++; if (m.k === 'ok') b.on++; if (m.ms > 0) b.ms.push(m.ms);
   }
   const counts = full && !hint, pass = counts && on >= H_RULES.beat.need, R = H_RULES.beat;
-  const up = pass ? Math.min(R.goal, D.bpm + R.step) : D.bpm;
+  // every change on the beat: straight to the goal tempo, not 5 bpm a round (2026-12-11: four rounds of the same C)
+  const up = pass ? (on === ch.length ? Math.max(D.bpm, R.goal) : Math.min(R.goal, D.bpm + R.step)) : D.bpm;
   const out = { type: D.type, key: D.key, title: D.title, bpm: D.bpm, every: D.every, hand: D.hand, n: ch.length, on, ms, by, seq: D.seq, marks, full, hint, counts, pass, next: up, practiced: false, entries: [] };
   if (!full) return out;
   const dep = hint ? { dep: ['hint'] } : {}, errs = ch.filter((m) => m.k === 'wrong').length;

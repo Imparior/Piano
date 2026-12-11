@@ -63,6 +63,10 @@ test('All keys adds black keys in the random part', () => {
 test('tempo rule: +10 / +5 / same / -5 by misses and the median against the beat', () => {
   const B = 2000; // 30 bpm
   assert.deepEqual(E.tempoNext(30, 0, 1100, B), { up: 40, why: 'ten' }, 'median under 60 % of the beat');
+  assert.deepEqual(E.tempoNext(30, 1, 600, B), { up: 60, why: 'jump' }, 'under 40 %: straight to where 0,6 s is 60 % of the beat');
+  assert.deepEqual(E.tempoNext(30, 0, 300, B), { up: 60, why: 'jump' }, 'at most +30 a round');
+  assert.deepEqual(E.tempoNext(30, 2, 300, B), { up: 30, why: 'miss' }, '2 misses: no jump');
+  assert.deepEqual(E.tempoNext(30, 0, 790, B), { up: 45, why: 'jump' });
   assert.deepEqual(E.tempoNext(30, 1, 1199, B), { up: 40, why: 'ten' });
   assert.deepEqual(E.tempoNext(30, 1, 1200, B), { up: 35, why: 'five' }, '60 % itself is +5');
   assert.deepEqual(E.tempoNext(30, 0, 1599, B), { up: 35, why: 'five' });

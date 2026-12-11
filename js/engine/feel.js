@@ -9,15 +9,22 @@
 
 export const FEEL = { START: 30, STEP: 5, GOAL: 40, PRACTICED: 60, MAX: 120, FAST: 1200, UNDER: 1000, ROUND: 20, HIST: 8, SLIP: 1 };
 // The tempo rule, shared with Shifts. Starting values, to tune on real data.
-export const TEMPO_RULE = { TEN: 10, FIVE: 5, DOWN: 5, Z10: 0.6, Z5: 0.8, SLIP: 1, HOLD: 3 };
+// JUMP (2026-12-11, Viktor: the drills crawled up 5 bpm a round while he was far faster): a round with at most SLIP
+// misses and the median under JUMP of the time goes straight to the tempo where that median is JUMP_TO of the time,
+// at most JUMP_MAX a round, in steps of 5.
+export const TEMPO_RULE = { TEN: 10, FIVE: 5, DOWN: 5, Z10: 0.6, Z5: 0.8, SLIP: 1, HOLD: 3, JUMP: 0.4, JUMP_TO: 0.6, JUMP_MAX: 30 };
 
 // Next tempo after a round: miss = misses, med = median ms of the right answers, beatMs = the time one answer had
-// (a beat in By feel, two beats in Shifts). why: ten | five | slow (fast enough? no) | miss (2-3 misses) | down | short (ended early).
+// (a beat in By feel, two beats in Shifts). why: jump | ten | five | slow (fast enough? no) | miss (2-3 misses) | down | short (ended early).
 export function tempoNext(bpm, miss, med, beatMs, { complete = true, min = FEEL.START, max = FEEL.MAX } = {}) {
   const R = TEMPO_RULE;
   if (!complete) return { up: Math.max(bpm, min), why: 'short' };
   if (miss > R.HOLD) return { up: Math.max(min, bpm - R.DOWN), why: 'down' };
   if (miss > R.SLIP) return { up: bpm, why: 'miss' };
+  if (med && med < R.JUMP * beatMs) {
+    const fit = Math.floor((R.JUMP_TO * beatMs * bpm) / med / 5) * 5, up = Math.min(max, bpm + R.JUMP_MAX, fit);
+    if (up > bpm + R.TEN) return { up, why: 'jump' };
+  }
   if (med && med < R.Z10 * beatMs) return { up: Math.min(max, bpm + R.TEN), why: 'ten' };
   if (med && med < R.Z5 * beatMs) return { up: Math.min(max, bpm + R.FIVE), why: 'five' };
   return { up: bpm, why: 'slow' };

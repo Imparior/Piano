@@ -7,7 +7,7 @@
 
 import { tempoNext } from './feel.js';
 
-export const SHIFT = { START: 30, GOAL: 40, PRACTICED: 60, MAX: 120, MOVES: 16, HIST: 8, SLIP: 1, BEATS: 2, WINDOW: 250, JUMP: 0.4, JUMP_TO: 0.6, JUMP_MAX: 30 };
+export const SHIFT = { START: 30, GOAL: 40, PRACTICED: 60, MAX: 120, MOVES: 16, HIST: 8, SLIP: 1, BEATS: 2, WINDOW: 250 };
 
 const NAMES = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
 export const pitchName = (m) => NAMES[((m % 12) + 12) % 12] + (Math.floor(m / 12) - 1);
@@ -101,13 +101,7 @@ export function shiftFinish(data, step, bpm, res, complete = true) {
   const st = { ...shiftStep(lad, step) };
   const ok = res.filter((r) => r.ok), miss = res.length - ok.length, med = median(ok.map((r) => r.ms)), hist = st.hist.slice();
   const full = complete && res.length > 0, mm = moveMs(bpm);
-  let t = tempoNext(Math.max(bpm, SHIFT.START), miss, med, mm, { complete: full, min: SHIFT.START, max: SHIFT.MAX });
-  // far too slow a tempo for him (a clean round, median under 40 % of the move): straight to where the median is
-  // 60 % of the move, at most +30 a round, in steps of 5 (1,2 s moves at 30 bpm: 60 bpm, not 40)
-  if (t.why === 'ten' && med < SHIFT.JUMP * mm) {
-    const fit = Math.floor((SHIFT.BEATS * 60000 * SHIFT.JUMP_TO) / med / 5) * 5, up = Math.min(SHIFT.MAX, bpm + SHIFT.JUMP_MAX, fit);
-    if (up > t.up) t = { up, why: 'jump' };
-  }
+  const t = tempoNext(Math.max(bpm, SHIFT.START), miss, med, mm, { complete: full, min: SHIFT.START, max: SHIFT.MAX });
   let unlock = null;
   if (full && miss <= SHIFT.SLIP && bpm >= SHIFT.GOAL && step === lad.open - 1 && lad.open < SHIFT_STEPS.length) { lad.open++; unlock = step + 1; }
   st.bpm = t.up; st.n = (st.n || 0) + 1;
