@@ -23,14 +23,14 @@
 | State, routing, input hub, training flow | `js/app.js` | `e2e/round.mjs` |
 | Songs: model, text format, bars, phrases, steps, MIDI import | `js/engine/song.js` | `test/song.test.js` |
 | MIDI file reader (and tiny writer) | `js/engine/midifile.js` | `test/midifile.test.js` |
-| Song progress per bar range and hand, what to practice next | `js/engine/songprogress.js` | `test/song.test.js` |
+| Song progress per bar range and hand, what to practice next; schema 2 (0.15.0): per-bar summaries `songs[id].bars[bar][hand][n|r]` with `rec`, a run broken off after a mistake = failed attempt (`ab`, streaks reset), v1 migration with backup `piano.songs.v1.bak1`, log cap 2000 with thinning of old key traces past 1.2 MB | `js/engine/songprogress.js` (recordRun, logAbandoned, addBars, runBars, migrateProgress, loadProgress, thinLog, saveProgress), `js/app.js` (barsOf at load) | `test/song.test.js`, `e2e/song.mjs` |
 | Song modes: Notes (wait mode, keys only) and Rhythm (starts on the first note, moving line, verdict per note, hold judged at release, summary by bar, loop a bar, tempo +10 %) | `js/engine/timing.js`, `js/app.js` (songKey, rhythmStart, rhythmEnd, songFrame), `js/songview.js` (timeline: note fill, marks) | `test/timing.test.js`, `e2e/song.mjs` |
 | Piece analysis (redesign stage 2 engine, no screen yet): identical-bar patterns, per-bar state, `nextStep` (new patterns, Learn, Recall, loops, hands apart, joint, pair, section, whole piece, day checks, Rhythm tempo ladder, repeat and failure rules); graded Rhythm score `rhythmScore` (on the beat, missed, extra, lengths, rushing / dragging, pass) | `js/engine/piece.js`, `js/engine/timing.js` (rhythmScore) | `test/piece.test.js`, `test/rhythmscore.test.js` |
 | Song ladder per phrase and hand: Notes, Rhythm, 80 % without hints, next day | `js/engine/songprogress.js` (stage, suggestNext) | `test/song.test.js` |
 | 0.2.x hold check for wait mode (kept, not used by the UI) | `js/engine/rhythm.js` | `test/rhythm.test.js` |
 | Shchedryk arrangement (data) | `js/songs/shchedryk.js` | `test/song.test.js` |
 | Song screens: timeline, list, import sheet (markup) | `js/songview.js`, `css/style.css` | `e2e/song.mjs` |
-| Song practice flow, Listen, metronome, import | `js/app.js` (section "songs") | `e2e/song.mjs` |
+| Song practice flow, Listen, metronome, import; lesson block runs (0.15.0): block settings live in `S.sp.o` only (`SC()`), runs that do not match the block are logged `off: 1` and not counted (`offBlock`, `P.runs/cleans/evens` = block counts, `P.rn` = runs shown) | `js/app.js` (section "songs": openSong, SC, offBlock, abandon, finishRun, rhythmEnd) | `e2e/song.mjs` |
 
 Rules of thumb: engine has no DOM and no clock; the UI imports only `js/engine/index.js`; the keyboard SVG is built once per screen and only repainted, so a touch is never interrupted by a re-render.
 | Install as app, offline cache, update banner and Check for updates | `sw.js`, `manifest.webmanifest`, `icons/`, `js/app.js` (initSW, checkUpdate), `js/views.js` (installRow) | `test/pwa.test.js`, `e2e/pwa.mjs` |

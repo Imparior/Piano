@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { parseHand, midiOf, makeSong, bars, sliceNotes, steps, keyRange, suggestPhrases, suggestHands, fromMidi, validSong, noteLabel } from '../js/engine/song.js';
 import { parseMidi, writeMidi } from '../js/engine/midifile.js';
 import { SHCHEDRYK, SHCHEDRYK_TEXT } from '../js/songs/shchedryk.js';
-import { emptyProgress, recordRun, logAbandoned, suggestNext, level, stage, finalHands, rangeKey, modeStat, MAX_RUNS } from '../js/engine/songprogress.js';
+import { emptyProgress, recordRun, logAbandoned, suggestNext, level, stage, finalHands, rangeKey, modeStat, MAX_RUNS, runBars, barSummary, migrateProgress, loadProgress, saveProgress, thinLog, SONG_KEY, SONG_BAK, SONG_BUDGET } from '../js/engine/songprogress.js';
 
 test('note names to midi', () => {
   assert.equal(midiOf('C4'), 60);
@@ -168,7 +168,7 @@ test('progress: raw run log keeps every key with velocity, newest runs only', ()
   recordRun(p, 'shchedryk', '0-4', { hands: 'R', errs: 1, ms: 3000, tempo: 60, bpm: 72, keys }, 1000);
   assert.equal(p.log.length, 1);
   assert.deepEqual(p.log[0], { t: 1000, song: 'shchedryk', range: '0-4', hands: 'R', mode: 'notes', hide: false, metro: false, loop: false, tempo: 60, bpm: 72, ms: 3000, keys, errs: 1, rhythm: [] });
-  // an abandoned run is logged with the bar where it stopped and changes no counter
+  // an abandoned run is logged with the bar where it stopped and changes no run counter (it is a failed attempt: see below)
   logAbandoned(p, 'shchedryk', '0-4', { hands: 'R', mode: 'rhythm', metro: true, tempo: 60, bar: 2, step: 7, steps: 16, errs: 1, keys }, 1500);
   assert.deepEqual([p.log[1].ab, p.log[1].bar, p.log[1].step, p.log[1].steps, p.log[1].mode, p.log[1].metro], [1, 2, 7, 16, 'rhythm', true]);
   assert.equal(p.songs.shchedryk.ranges['0-4'].modes.R.runs, 1);
@@ -176,4 +176,150 @@ test('progress: raw run log keeps every key with velocity, newest runs only', ()
   for (let i = 0; i < MAX_RUNS + 5; i++) recordRun(p, 'shchedryk', '0-4', { hands: 'R', errs: 0, ms: 1, keys: [[0, 70, 80, 100, 0, 1]] }, 2000 + i);
   assert.equal(p.log.length, MAX_RUNS);
   assert.equal(p.log[p.log.length - 1].t, 2000 + MAX_RUNS + 4);
+});
+
+// --- schema 2: honest song counters (1b) and per-bar summaries (1d) ---
+const BL = bars(SHCHEDRYK); // 24 bars of 3 beats
+const SID = SHCHEDRYK.id;
+// a Notes run over bars 0-4, right hand: one key per beat, wrong keys at the given beats
+const notesKeys = (wrongBeats = []) => {
+  const k = [];
+  for (let b = 0; b < 12; b++) { if (wrongBeats.includes(b)) k.push([b * 500, 40, 60, 100, b, 0]); k.push([b * 500 + 50, 70, 60, 100, b, 1]); }
+  return k;
+};
+
+test('abandoned run after a mistake is a failed attempt: streaks reset; without a mistake it is ignored', () => {
+  const p = emptyProgress();
+  const run = (o) => recordRun(p, SID, '0-4', { hands: 'R', errs: 0, ms: 1, tempo: 60, mode: 'notes', ...o }, 10);
+  run(); run();
+  const m = modeStat(p, SID, '0-4', 'R');
+  assert.equal(m.streak, 2); assert.equal(m.n.streak, 2);
+  logAbandoned(p, SID, '0-4', { hands: 'R', mode: 'notes', bar: 1, step: 4, steps: 12, errs: 0 }, 20);
+  assert.equal(m.streak, 2, 'no mistake: nothing changes');
+  assert.equal(m.ab, undefined);
+  logAbandoned(p, SID, '0-4', { hands: 'R', mode: 'notes', bar: 1, step: 4, steps: 12, errs: 1 }, 30);
+  assert.equal(m.streak, 0); assert.equal(m.n.streak, 0); assert.equal(m.ab, 1);
+  assert.equal(m.runs, 2, 'runs stays the count of finished runs');
+  assert.equal(m.n.best, 2, 'the longest streak is history, kept');
+  // "3 clean in a row" can no longer have a failure in between
+  run(); run(); logAbandoned(p, SID, '0-4', { hands: 'R', mode: 'notes', bar: 0, errs: 2 }, 40); run();
+  assert.equal(stage(m), 0);
+  // Rhythm: the Rhythm streak and the fast streak reset, Notes is left alone
+  for (let i = 0; i < 2; i++) run({ mode: 'rhythm', tempo: 80, hide: true });
+  const nBefore = m.n.streak;
+  logAbandoned(p, SID, '0-4', { hands: 'R', mode: 'rhythm', bar: 2, errs: 1 }, 50);
+  assert.equal(m.r.streak, 0); assert.equal(m.r.fast, 0); assert.equal(m.n.streak, nBefore); assert.equal(m.ab, 3);
+  // the first thing ever played in a range is an abandoned run with a mistake: a stat with no finished run, stage 0
+  logAbandoned(p, SID, '4-8', { hands: 'L', mode: 'notes', bar: 4, errs: 1 }, 60);
+  assert.equal(modeStat(p, SID, '4-8', 'L').ab, 1);
+  assert.equal(stage(modeStat(p, SID, '4-8', 'L')), 0);
+});
+
+test('tempo: the achieved tempo is Rhythm only; bestTempo stays the set tempo of any clean run', () => {
+  const p = emptyProgress();
+  recordRun(p, SID, '0-4', { hands: 'R', errs: 0, ms: 1, tempo: 100, mode: 'notes' }, 1);
+  recordRun(p, SID, '0-4', { hands: 'R', errs: 0, ms: 1, tempo: 70, mode: 'rhythm' }, 2);
+  recordRun(p, SID, '0-4', { hands: 'R', errs: 1, ms: 1, tempo: 90, mode: 'rhythm' }, 3);
+  const m = modeStat(p, SID, '0-4', 'R');
+  assert.equal(m.bestTempo, 100);
+  assert.equal(m.r.bestTempo, 70);
+});
+
+test('per-bar summaries: mistakes go to their bar; Rhythm issues and extra keys too; rec keeps the last 6', () => {
+  const p = emptyProgress();
+  recordRun(p, SID, '0-4', { hands: 'R', errs: 1, ms: 1, tempo: 60, mode: 'notes', keys: notesKeys([4]) }, 100, BL);
+  assert.deepEqual(barSummary(p, SID, 0, 'R'), { runs: 1, clean: 1, errs: 0, streak: 1, last: 100, rec: '1' });
+  assert.deepEqual(barSummary(p, SID, 1, 'R'), { runs: 1, clean: 0, errs: 1, streak: 0, last: 100, rec: '0' });
+  assert.equal(barSummary(p, SID, 3, 'R').clean, 1);
+  assert.equal(barSummary(p, SID, 4, 'R'), null, 'bars outside the range: nothing');
+  assert.equal(barSummary(p, SID, 0, 'R', 'r'), null, 'Notes and Rhythm apart');
+  // Rhythm: an issue in bar 2, an extra key at 1.5 beats after the start of bar 3 (bpm 120: 500 ms a beat)
+  const keys = [[0, 70, 60, 100, 0, 1], [4750, 40, 60, 50, null, 0]];
+  recordRun(p, SID, '0-4', { hands: 'R', errs: 2, extra: 1, ms: 1, tempo: 100, bpm: 120, mode: 'rhythm', rhythm: [{ bar: 2, m: 70, h: 'R', what: 'late', ms: 90 }], dev: [], keys }, 200, BL);
+  assert.deepEqual([0, 1, 2, 3].map((b) => barSummary(p, SID, b, 'R', 'r').errs), [0, 0, 1, 1]);
+  // abandoned in bar 2 after a mistake in bar 1: bars 0 and 1 count, bar 2 (half played, clean) does not
+  logAbandoned(p, SID, '0-4', { hands: 'R', mode: 'notes', bar: 2, step: 7, steps: 12, errs: 1, keys: notesKeys([3]).slice(0, 8) }, 300, BL);
+  assert.deepEqual([0, 1, 2, 3].map((b) => barSummary(p, SID, b, 'R').runs), [2, 2, 1, 1]);
+  assert.equal(barSummary(p, SID, 1, 'R').rec, '00');
+  // abandoned without a mistake: nothing
+  logAbandoned(p, SID, '0-4', { hands: 'R', mode: 'notes', bar: 3, errs: 0, keys: notesKeys().slice(0, 10) }, 400, BL);
+  assert.equal(barSummary(p, SID, 0, 'R').runs, 2);
+  // rec: the newest 6 only
+  for (let i = 0; i < 7; i++) recordRun(p, SID, '0-1', { hands: 'R', errs: i === 6 ? 1 : 0, ms: 1, mode: 'notes', keys: notesKeys(i === 6 ? [0] : []).slice(0, 3) }, 500 + i, BL);
+  const b0 = barSummary(p, SID, 0, 'R');
+  assert.equal(b0.rec, '111110'); assert.equal(b0.streak, 0); assert.equal(b0.runs, 9);
+  // a run whose keys were thinned: its mistakes go to the last bar played
+  assert.deepEqual(runBars({ range: '0-2', mode: 'notes', errs: 2, keys: [] }, BL), { bars: [0, 1], errs: { 1: 2 } });
+  assert.equal(runBars({ range: '20-30', errs: 0 }, BL), null, 'a range outside the song');
+});
+
+test('migration v1 -> v2: backup copy, per-bar summaries from the log, legacy marks, idempotent, nothing lost', () => {
+  // a v1 store shaped like his export: counters, a log with finished and abandoned runs, a 0.4.0 run without flags, an unknown song
+  const v1 = { v: 1, songs: { [SID]: { last: 9, ranges: { '0-4': { last: 9, modes: { R: { runs: 3, clean: 2, streak: 2, best: 2, errs: 1, avgMs: 1, bestTempo: 90, last: 9, missed: { 70: 1 }, v: 2, n: { streak: 2, best: 2 } } } } } }, gone: { last: 1, ranges: {} } },
+    log: [
+      { t: 3, song: SID, range: '0-4', hands: 'R', mode: 'notes', hide: false, metro: false, loop: false, tempo: 90, bpm: 108, ms: 1, keys: notesKeys(), errs: 0, rhythm: [] },
+      { t: 1, song: SID, range: '0-4', hands: 'R', tempo: 60, bpm: 72, ms: 1, keys: notesKeys([5]), errs: 1, rhythm: [] }, // 0.4.0: no mode / hide / metro
+      { t: 4, song: SID, range: '0-4', hands: 'R', mode: 'notes', tempo: 90, ms: 1, keys: notesKeys([1]).slice(0, 4), ab: 1, bar: 0, step: 2, steps: 12, errs: 1 },
+      { t: 2, song: SID, range: '0-4', hands: 'R', mode: 'notes', tempo: 90, ms: 1, keys: notesKeys(), errs: 0, rhythm: [] },
+      { t: 5, song: 'gone', range: '0-2', hands: 'R', mode: 'notes', ms: 1, keys: [], errs: 0 },
+    ] };
+  const raw = JSON.stringify(v1);
+  const store = new Map([[SONG_KEY, raw]]);
+  const storage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)) };
+  const barsOf = (id) => (id === SID ? BL : null);
+  const p = loadProgress(storage, barsOf, 1000);
+  assert.equal(p.v, 2);
+  assert.equal(store.get(SONG_BAK), raw, 'the raw v1 string is kept once');
+  assert.equal(JSON.parse(store.get(SONG_KEY)).v, 2, 'saved as v2');
+  const m = modeStat(p, SID, '0-4', 'R');
+  assert.deepEqual([m.runs, m.clean, m.streak, m.best, m.bestTempo, m.n.best], [3, 2, 2, 2, 90, 2], 'old counters untouched');
+  assert.equal(m.lg, 1); assert.equal(m.ab, 1);
+  assert.equal(p.log.length, 5, 'the log is kept as it was');
+  assert.deepEqual(p.log.map((e) => e.t), [3, 1, 4, 2, 5]);
+  // replayed in time order: bar 1 = mistake (t1), clean (t2), clean (t3); the abandoned run (t4) stopped in bar 0 with its mistake there
+  assert.deepEqual(barSummary(p, SID, 1, 'R'), { runs: 3, clean: 2, errs: 1, streak: 2, last: 3, rec: '011' });
+  assert.deepEqual(barSummary(p, SID, 0, 'R'), { runs: 4, clean: 3, errs: 1, streak: 0, last: 4, rec: '1110' });
+  assert.deepEqual(p.mig, { from: 1, t: 1000, runs: 4, skipped: 1 });
+  // twice = no change
+  const once = JSON.stringify(p);
+  migrateProgress(p, barsOf, 2000);
+  assert.equal(JSON.stringify(p), once);
+  const again = loadProgress(storage, barsOf, 3000);
+  assert.equal(JSON.stringify(again), once);
+  assert.equal(store.get(SONG_BAK), raw, 'the backup is not overwritten');
+  // an existing backup copy is not replaced by a later v1 string
+  store.set(SONG_KEY, JSON.stringify({ ...v1, log: [] }));
+  loadProgress(storage, barsOf, 4000);
+  assert.equal(store.get(SONG_BAK), raw);
+});
+
+test('migration: no room for the backup copy still migrates; junk and empty storage give an empty v2', () => {
+  const store = new Map([[SONG_KEY, JSON.stringify({ v: 1, songs: {}, log: [] })]]);
+  const storage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => { if (k === SONG_BAK) throw new Error('QuotaExceededError'); store.set(k, v); } };
+  assert.equal(loadProgress(storage, () => BL).v, 2);
+  assert.equal(JSON.parse(store.get(SONG_KEY)).v, 2);
+  assert.deepEqual(loadProgress({ getItem: () => null }), emptyProgress());
+  assert.deepEqual(loadProgress({ getItem: () => '{"v":7,"songs":{}}' }), emptyProgress());
+});
+
+test('storage budget: oldest runs lose their raw keys first, never the summaries; a quota error is reported', () => {
+  const p = emptyProgress();
+  const keys = Array.from({ length: 60 }, (_, i) => [i * 100, 60 + (i % 12), 64, 90, i, 1]);
+  for (let i = 0; i < 50; i++) recordRun(p, SID, '0-4', { hands: 'R', errs: 0, ms: 1, mode: 'notes', keys: keys.map((k) => [...k]) }, i, BL);
+  const sums = JSON.stringify(p.songs);
+  const full = JSON.stringify(p).length;
+  const n = thinLog(p, Math.floor(full * 0.6));
+  assert.ok(n > 0 && JSON.stringify(p).length <= full * 0.6);
+  assert.ok(p.log[0].thin === 1 && p.log[0].keys.length === 0 && p.log[0].nk === 60, 'oldest thinned, key count kept');
+  assert.equal(p.log[49].thin, undefined, 'newest keep their keys');
+  assert.equal(p.log.length, 50, 'no run entry dropped');
+  assert.equal(JSON.stringify(p.songs), sums, 'summaries untouched');
+  // quota: the first write fails, the second (after thinning to half) fits
+  let tries = 0, saved = '';
+  const tight = { setItem: (k, v) => { tries++; if (v.length > full * 0.4) throw new Error('QuotaExceededError'); saved = v; } };
+  assert.equal(saveProgress(tight, p), true);
+  assert.equal(tries, 2);
+  assert.ok(saved.length <= full * 0.4);
+  assert.equal(saveProgress({ setItem: () => { throw new Error('QuotaExceededError'); } }, p), false, 'still full: false, the app says so');
+  assert.ok(SONG_BUDGET >= 1000000 && MAX_RUNS >= 2000);
 });

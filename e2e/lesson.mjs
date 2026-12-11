@@ -46,7 +46,7 @@ const go = async (name) => { await page.evaluate((n) => (location.hash = '#/' + 
 const nextReady = (n) => waitFor(async () => { const x = await st(); return x.screen !== 'train' || (x.n === n && !x.done && !x.show); }, 4000);
 
 
-const sp = () => page.evaluate(() => { const S = window.__piano.state(), P = S.sp, c = window.__piano.cfg().song; return P && { screen: S.screen, id: P.song.id, from: P.from, to: P.to, hands: P.hands, mode: c.mode, metro: c.metro, hide: c.hide, fb: P.fb, steps: P.steps.map((x) => x.ids), runs: P.runs, cleans: P.cleans || 0 }; });
+const sp = () => page.evaluate(() => { const S = window.__piano.state(), P = S.sp, c = (P && P.o) || window.__piano.cfg().song; return P && { screen: S.screen, id: P.song.id, from: P.from, to: P.to, hands: P.hands, mode: c.mode, metro: c.metro, hide: c.hide, fb: P.fb, steps: P.steps.map((x) => x.ids), runs: P.runs, cleans: P.cleans || 0 }; });
 const ses = () => page.evaluate(() => { const s = window.__piano.state().ses; return { on: s.on, block: s.block, ids: s.blocks.map((b) => b.id), wait: !!s.wait, res: s.res }; });
 const playSong = async (gap) => { const p = await sp(); for (const ids of p.steps) { await tap(ids, 40); await sleep(gap); } };
 const nextBlock = async () => { await page.click('[data-act=ses-next]'); await sleep(200); };
