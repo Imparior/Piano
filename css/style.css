@@ -389,3 +389,63 @@ textarea.code{height:110px;resize:none;color:var(--ink)}
 @media (max-width:899px){.top .bpm{display:none}}
 .nname.long{font-size:clamp(40px,13vw,76px)}
 .reveal .kb svg{max-height:120px}
+/* ---- Harmony drills (0.18.0, as in the approved Harmony mockup): chord list, steps, pairs, chords on the beat ---- */
+/* chord list */
+.crow{display:flex;align-items:center;gap:12px;min-height:56px;border:0;border-top:1px solid var(--line);background:none;padding:6px 0;width:100%;text-align:left}
+.crow:first-of-type{border-top:0}
+.crow.sel{background:var(--blk2);border-radius:12px;margin:0 -8px;padding:6px 8px;width:calc(100% + 16px);border-top-color:transparent}
+.crow.sel+.crow{border-top-color:transparent}
+.crow.lock{opacity:.5}
+.crow .g{flex:1;min-width:0}
+.cname{width:44px;font-size:22px;font-weight:600;letter-spacing:-.02em;flex:none;font-variant-numeric:tabular-nums}
+.sdots{display:inline-flex;gap:4px}
+.sdots i{width:9px;height:9px;border-radius:50%;background:var(--blk2)}
+.crow.sel .sdots i{background:var(--bg)}
+.sdots i.on{background:var(--pos)!important}
+.sdots i.now{background:var(--accfill)!important}
+.state{font-size:12px;padding:3px 8px;border-radius:8px;background:var(--blk2);color:var(--mut);white-space:nowrap}
+.crow.sel .state{background:var(--bg)}
+.state.intro{background:var(--accsoft)!important;color:var(--acc)}
+.state.prac{background:color-mix(in srgb,var(--pos) 18%,transparent)!important;color:var(--pos)}
+.bigc{font-size:44px;font-weight:600;letter-spacing:-.03em;line-height:1}
+.tones{display:flex;gap:6px;margin:8px 0 2px}
+.tones span{display:flex;flex-direction:column;align-items:center;min-width:46px;padding:6px 8px;border-radius:10px;background:var(--blk2);font-weight:600;font-size:16px}
+.tones span small{font-weight:400;font-size:11px;color:var(--dim)}
+.tones span.r{background:var(--accsoft);color:var(--acc)}
+/* direction chips in pairs */
+.dirs{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
+.dir{font-size:12px;padding:3px 8px;border-radius:8px;background:var(--bg);color:var(--mut);font-variant-numeric:tabular-nums;white-space:nowrap}
+.crow:not(.sel) .dir{background:var(--blk2)}
+.dir.ok{color:var(--pos)}.dir.weak{color:var(--warn)}
+.dbar{display:grid;grid-template-columns:64px 1fr auto;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.dbar:first-of-type{border-top:0}
+.dbar b{font-weight:600;font-size:15px;white-space:nowrap}
+.dbar .meta{white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums}
+.bar.ok i{background:var(--pos)}.bar.weak i{background:var(--warn)}
+/* chord changes drill */
+.chg{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:16px 8px;position:relative}
+.chg .k{font-size:12px;letter-spacing:.07em;text-transform:uppercase;color:var(--dim);text-align:center}
+.nowc{display:flex;align-items:baseline;gap:18px;justify-content:center}
+.nowc .c{font-size:clamp(64px,20vw,112px);font-weight:600;letter-spacing:-.04em;line-height:1;transition:color .15s}
+.nowc .c.ok{color:var(--pos)}.nowc .c.bad{color:var(--neg)}.nowc .c.warn{color:var(--warn)}.nowc .c.m{color:var(--mut)}
+.nowc .n{font-size:22px;font-weight:600;color:var(--dim)}
+.nowc .n small{display:block;font-size:11px;letter-spacing:.07em;text-transform:uppercase;font-weight:500}
+.bdots{display:flex;gap:10px;justify-content:center}
+.bdots i{width:12px;height:12px;border-radius:50%;background:var(--blk2);transition:transform .12s}
+.bdots i.on{background:var(--acc);transform:scale(1.25)}
+.bdots i.due{box-shadow:0 0 0 2px var(--acc)}
+.strip{display:flex;gap:4px;flex-wrap:wrap;justify-content:center}
+.strip span{min-width:38px;text-align:center;font-size:13px;font-weight:600;padding:4px 8px;border-radius:9px;background:var(--blk2);color:var(--dim);font-variant-numeric:tabular-nums}
+.strip span.cur{box-shadow:inset 0 0 0 2px var(--acc);color:var(--ink)}
+.strip span.ok{background:color-mix(in srgb,var(--pos) 18%,transparent);color:var(--pos)}
+.strip span.late,.strip span.early{background:color-mix(in srgb,var(--warn) 16%,transparent);color:var(--warn)}
+.strip span.miss,.strip span.wrong{background:color-mix(in srgb,var(--neg) 16%,transparent);color:var(--neg)}
+.strip span.start{color:var(--mut)}
+.strip i{font-style:normal;font-weight:400;font-size:10px;display:block;opacity:.85}
+.tline{display:grid;grid-template-columns:auto 1fr auto auto;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
+.tline:first-of-type{border-top:0}
+.tline b{font-weight:600;font-size:15px;white-space:nowrap}
+.nc{font-size:12.5px;color:var(--pos)}
+.nc.dep{color:var(--mut)}
+.ex{display:inline-flex;gap:4px;align-items:center}
+.nowc .n span{display:block}
