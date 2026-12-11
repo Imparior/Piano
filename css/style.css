@@ -81,7 +81,9 @@ textarea.code{height:110px;resize:none;color:var(--ink)}
 /* keyboard */
 .kb{touch-action:none}
 .kb svg{display:block;width:100%;height:auto}
-.kb rect{transition:fill .16s cubic-bezier(.34,1.3,.64,1)}
+/* a key fades into a state but goes back to plain at once: a fade back could stay half drawn on a phone (2026-12-11,
+   the last answer's keys still pale green on the next Build a chord task) */
+.kb rect:is(.ok,.bad,.tgt,.root,.cnt,.held,.grp,.band,.rh,.lh){transition:fill .16s cubic-bezier(.34,1.3,.64,1)}
 .wk{fill:var(--wk);stroke:var(--wkline);stroke-width:1}
 .bk{fill:var(--bk)}
 .kb .ok{fill:var(--pos)!important;stroke:var(--pos)}

@@ -762,8 +762,9 @@ function hPaint(R) {
   $('ts').textContent = T.h === 'tone' ? (R.done ? T.sub : st.say) : T.sub;
   const hl = !R.fb && R.hs && !R.done && !R.show ? (st.hints || [])[R.hs - 1] || '' : '';
   const f = $('tf');
-  f.className = 'fb ' + (hl ? 'hint' : R.fbc);
-  f.textContent = R.fb || hl || ' ';
+  const how = !R.fb && !hl && !R.done && !R.show && T.how ? T.how : ''; // Build a chord: what to play, in one line
+  f.className = 'fb ' + (hl ? 'hint' : how ? '' : R.fbc);
+  f.textContent = R.fb || hl || how || ' ';
   const n = counted(R);
   $('pbar').style.width = (n / R.total) * 100 + '%';
   $('pcount').textContent = Math.min(n + (R.again ? 0 : 1), R.total) + ' / ' + R.total;

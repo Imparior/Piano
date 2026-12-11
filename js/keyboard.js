@@ -63,7 +63,7 @@ export function buildKeyboard(host, lo, hi, height = 130) {
         k.fc.setAttribute('visibility', fg ? 'visible' : 'hidden');
         k.ft.setAttribute('visibility', fg ? 'visible' : 'hidden');
         k.ft.textContent = fg;
-        k.r.setAttribute('class', (k.black ? 'bk ' : 'wk ') + st);
+        k.r.setAttribute('class', (k.black ? 'bk' : 'wk') + (st ? ' ' + st : ''));
         k.t.textContent = lb;
         k.t.setAttribute('class', DARK.has(st) || (k.black && (st === 'cnt' || st === 'grp')) ? 'd' : '');
       }

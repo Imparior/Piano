@@ -76,6 +76,7 @@ test('build tasks: 12, never the same root twice in a row; keys and stats', () =
   assert.equal(t.key, 'build:third');
   assert.deepEqual(t.steps[0].ids, [52, 55]);
   assert.equal(t.title + ' ' + t.sub, 'Third up from E3');
+  assert.equal(t.how, 'Play two keys together: E3 and the third up from it', 'one line says what to play (2026-12-11)');
   assert.deepEqual(makeTask('build:fifth@50', {}).steps[0].ids, [50, 57]);
   assert.deepEqual(makeTask('build:octave@53', {}).steps[0].ids, [53, 65]);
   assert.deepEqual(makeTask('build:third-major@50', {}).steps[0].ids, [50, 54]);
