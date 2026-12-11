@@ -49,15 +49,16 @@ const H_ = (page) => ({
   waitFor: async (fn, ms = 4000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await fn()) return true; await page.waitForTimeout(40); } return false; },
   tap: async (ms, hold = 80) => { for (const m of ms) await page.evaluate((m) => __fake.on(m), m); await page.waitForTimeout(hold); for (const m of ms) await page.evaluate((m) => __fake.off(m), m); await page.waitForTimeout(40); },
   // a session made of the given generator parts (as sesdrills does)
-  start: (parts) => page.evaluate((parts) => {
+  // (sesStart starts its own first block: wait for its screen before the given blocks replace it, or the pending
+  // hash change of that first go() would show the new screen a second time)
+  start: async (parts) => { await page.evaluate(() => window.__piano.sesStart()); await page.waitForTimeout(300); return page.evaluate((parts) => {
     const P = window.__piano, S = P.state(), E = P.E, data = P.data(), songs = P.allSongs();
-    P.sesStart();
     const rows = E.planRows({ parts }, { songs, data });
     S.ses.gen = { ...S.ses.gen, parts };
     S.ses.blocks = parts.map((p, i) => ({ ...rows[i], p, runs: E.partRuns(p, { data, songs }), ri: -1, run: null, ms: 0, n: 0, ok: 0, res: [], adj: '', bonus: 0, closed: '', steps: [] }));
     S.ses.replanned = true;
     P.sesGo(0);
-  }, parts),
+  }, parts); },
 });
 const shot = async (page, n) => { if (shots) await page.screenshot({ path: `${shots}/${n}-${W}.png` }); };
 
@@ -153,7 +154,7 @@ if (run('near')) {
       await press(base + (notes[k] - notes[0]) * rr.beat);
     }
     await h.waitFor(async () => (await page.evaluate(() => window.__piano.state().ses.blocks[0].res.length)) > runN, 6000);
-    toasts.push(await page.evaluate(() => (document.querySelector('.toast') || {}).textContent || ''));
+    toasts.push(await page.evaluate(() => (document.getElementById('toast') || {}).textContent || ''));
     await h.sleep(300);
   }
   const b = await page.evaluate(() => { const b = window.__piano.state().ses.blocks[0]; return { res: b.res, sheet: window.__piano.state().sheet }; });
@@ -188,6 +189,125 @@ if (run('free')) {
   ok(!t1.wait && t1.over, 'a run under way 60 s past the block clock is not cut ' + JSON.stringify(t1));
   const t2 = await page.evaluate(() => { const S = window.__piano.state(); S.ses.bEnd = performance.now() - 200000; window.__piano.sesTick(); return { wait: S.ses.wait }; });
   ok(t2.wait, 'over 3 min past the clock the block ends');
+  await ctx.close();
+}
+
+// ---- F. No owner: keys held when the piano goes away are let go (270); the update banner never redraws a live drill
+// (202); the block clock stands while the app is away (232)
+if (run('core')) {
+  const { ctx, page } = await open(empty);
+  const h = H_(page);
+  await page.evaluate(() => window.__fake.on(60));
+  ok(await page.evaluate(() => window.__piano.held.has(60)), 'C4 held from the piano');
+  await page.evaluate(() => { const F = window.__fake; F.input.state = 'disconnected'; F.access.inputs.delete('in1'); F.access.onstatechange && F.access.onstatechange({ port: { ...F.input, state: 'disconnected' } }); });
+  await h.sleep(200);
+  ok(!(await page.evaluate(() => window.__piano.held.has(60))), 'the piano went away: C4 is let go');
+  await page.evaluate(() => { const F = window.__fake; F.input.state = 'connected'; F.access.inputs.set('in1', F.input); F.access.onstatechange && F.access.onstatechange({ port: F.input }); });
+  await h.sleep(200);
+  await h.start([{ part: 'tech', min: 4, track: 'kb', skill: 'kb.landmarks', title: 'C and F', drill: { kind: 'notes', pcs: [0, 5] }, src: 'open', why: '' }]);
+  await h.sleep(300);
+  const before = await page.evaluate(() => { document.querySelector('#tt').dataset.mark = 'x'; const R = window.__piano.state().round; return R.task.key + R.served; });
+  await page.evaluate(() => { const S = window.__piano.state(); S.newVersion = true; window.__piano.repaint(); });
+  const after = await page.evaluate(() => { const R = window.__piano.state().round; return { k: R.task.key + R.served, mark: document.querySelector('#tt').dataset.mark, banner: !!document.querySelector('.banner') }; });
+  ok(after.k === before && after.mark === 'x', 'a new version while a round runs: the round is not redrawn ' + JSON.stringify(after));
+  ok(after.banner, 'the update banner is shown anyway');
+  // away for 3 s: the block clock does not count it
+  const ms0 = (await h.ses()).ms;
+  await page.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange')); });
+  await h.sleep(3000);
+  await page.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => false }); document.dispatchEvent(new Event('visibilitychange')); });
+  await h.sleep(1200);
+  const ms1 = (await h.ses()).ms;
+  ok(ms1 - ms0 < 2000, 'block clock while away: +' + Math.round(ms1 - ms0) + ' ms for 4.2 s (3 s of it away)');
+  await ctx.close();
+}
+
+// ---- G. Two windows on one device: a window busy with a drill that saves after the other one saved keeps both (229)
+if (run('windows')) {
+  const { ctx, page: A } = await open(empty);
+  const B = await ctx.newPage();
+  B.on('pageerror', (e) => errors.push(e.message));
+  await B.goto(URL);
+  await B.waitForTimeout(400);
+  // B: a Notes round, answers its first task
+  await B.evaluate(() => window.__piano.startRound('again', ['note:0', 'note:5', 'note:7']));
+  await B.waitForTimeout(300);
+  const ans = (P) => P.evaluate(() => { const R = window.__piano.state().round, m = 60 + R.task && 60 + R.m.step.ids[0]; window.__piano.note(m, true, 'keyboard'); window.__piano.note(m, false, 'keyboard'); return R.task.key; });
+  await ans(B);
+  await B.waitForTimeout(200);
+  // A: a round of its own, one answer saved
+  await A.evaluate(() => window.__piano.startRound('again', ['note:2', 'note:4', 'note:9']));
+  await A.waitForTimeout(300);
+  const ka = await ans(A);
+  await A.waitForTimeout(300);
+  // B answers again (it is stale now and busy: it must not wipe A's answer)
+  await B.evaluate(() => window.__piano.nextTask());
+  await B.waitForTimeout(200);
+  await ans(B);
+  await B.waitForTimeout(300);
+  const stored = await A.evaluate(() => JSON.parse(localStorage.getItem('piano.data.v1')).log.map((e) => e.key));
+  ok(stored.includes(ka) && stored.length >= 3, 'storage keeps the answers of both windows: ' + stored.join(' '));
+  await ctx.close();
+}
+
+// ---- H. "+2 min" counts nothing twice; a reload in the middle keeps the session record (279)
+if (run('extend')) {
+  const { ctx, page } = await open(empty);
+  const h = H_(page);
+  await h.start([{ part: 'tech', min: 4, track: 'kb', skill: 'kb.white', title: 'White keys', drill: { kind: 'notes', pcs: [0, 2, 4, 5, 7, 9, 11] }, src: 'open', why: '' }, { part: 'tech', min: 4, track: 'kb', skill: 'kb.landmarks', title: 'C and F', drill: { kind: 'notes', pcs: [0, 5] }, src: 'open', why: '' }]);
+  await h.sleep(300);
+  const answer = async (n) => { for (let k = 0; k < n; k++) { const m = await page.evaluate(() => { const R = window.__piano.state().round; return R && !R.done && R.task ? 60 + R.m.step.ids[0] : null; }); if (m != null) { await h.sleep(500); await h.tap([m]); } await h.sleep(1150); } };
+  await answer(3);
+  // the block's time is up between two tasks
+  await page.evaluate(() => { const S = window.__piano.state(); S.ses.bEnd = performance.now() - 1000; });
+  await h.waitFor(async () => (await h.ses()).sheet === 'lesnext', 4000);
+  const s1 = await h.ses();
+  ok(s1.sheet === 'lesnext' && s1.n === 3, 'time up: the sheet, block counted 3 ' + JSON.stringify(s1));
+  await page.click('[data-act=ses-extend][data-v="2"]');
+  await h.sleep(300);
+  await answer(2);
+  await page.evaluate(() => window.__piano.sesBlockDone(true));
+  await h.sleep(200);
+  const s2 = await h.ses();
+  const logN = await page.evaluate(() => window.__piano.data().log.filter((e) => e.mode === 'session').length);
+  ok(s2.n === logN && s2.n === 5, '+2 min: the block counts ' + s2.n + ', answers logged ' + logN);
+  await page.reload();
+  await h.sleep(600);
+  const rec = await page.evaluate(() => (window.__piano.data().lessons || []).filter((x) => x.course === 2).pop());
+  ok(rec && rec.done === false && rec.blocks[0].n === 5, 'after a reload the half-played session is in the history ' + JSON.stringify(rec && { done: rec.done, n: rec.blocks[0].n, reached: rec.reached }));
+  await ctx.close();
+}
+
+// ---- I. Two misses in a row: the step back sheet once; "Learn it again with help" lights the keys and is not judged
+// (no sheet inside it, review 199); the series comes back after it and is judged from there on
+if (run('stepback')) {
+  const { ctx, page } = await open(empty);
+  const h = H_(page);
+  await h.start([{ part: 'tech', min: 8, track: 'kb', skill: 'kb.white', title: 'White keys', drill: { kind: 'notes', pcs: [0, 2, 4, 5, 7, 9, 11] }, src: 'open', why: '' }]);
+  await h.sleep(300);
+  const T = () => page.evaluate(() => { const R = window.__piano.state().round; return R && R.task && { m: 60 + R.m.step.ids[0], done: R.done, teach: R.teach, keys: R.keys, hs: R.hs, n: R.results.length }; });
+  const miss = async () => { const t = await T(); await h.tap([t.m + 1]); await h.tap([t.m + 1]); await h.tap([t.m]); await h.sleep(1200); };
+  await miss(); await miss();
+  let s = await h.ses();
+  ok(s.sheet === 'stepback', 'two misses in a row: the step back sheet ' + s.sheet);
+  const opts = await page.evaluate(() => [...document.querySelectorAll('#opts .opt')].map((x) => x.textContent));
+  ok(/Learn it again with help/.test(opts[0] || ''), 'first option: ' + opts.join(' | '));
+  await shot(page, 'i1-stepback');
+  await page.click('#stepGo');
+  await h.sleep(400);
+  let t = await T();
+  ok(t && t.teach && t.keys && t.hs === 3, 'the teaching run lights the key ' + JSON.stringify(t));
+  const lit = await page.evaluate(() => { const R = window.__piano.state().round, m = 60 + R.m.step.ids[0]; const el = document.querySelector('#kbw [data-m="' + m + '"]'); return el ? el.getAttribute('class') : 'none'; });
+  ok(!/^none$/.test(lit), 'key element of the answer: ' + lit);
+  await shot(page, 'i2-teach-keys-lit');
+  // misses inside the teaching run bring no sheet
+  await miss(); await miss(); await miss();
+  s = await h.ses();
+  ok(s.sheet !== 'stepback' && s.sheet !== 'prereq', 'misses inside the teaching run: no new sheet (' + s.sheet + ')');
+  for (let k = 0; k < 8; k++) { t = await T(); if (!t || !t.teach) break; if (!t.done) { await h.tap([t.m]); } await h.sleep(1200); }
+  t = await T();
+  ok(t && !t.teach && !t.keys && t.hs === 0, 'after the teaching run the series is back, keys not lit ' + JSON.stringify(t));
+  // one miss right after the step back: the prerequisite is offered only when there is one
   await ctx.close();
 }
 

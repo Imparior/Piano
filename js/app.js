@@ -52,7 +52,10 @@ const th = () => ({ solidStreak: cfg.song.solid });
 let sessDirty = false; // keys were played since data was last saved
 let stale = false; // another window of the app saved after this one loaded (see the storage listener in the input hub)
 // Never silent: a full storage either drops the oldest answers of the raw log (item stats stay) or saves nothing.
-const saveData = () => { sessDirty = false; try { const r = E.saveData(localStorage, data); if (r === false) toast('Storage is full: progress was not saved'); else { stale = false; if (r === 'cut') toast('Storage is full: the oldest answers of the log were dropped, your stats are kept'); } } catch (_) { /* ignore */ } };
+// A stale window (another window saved after this one loaded, see the storage listener) that saves while a drill runs
+// in it first takes in what the other one stored (mergeData never deletes): neither window wipes the other's answers.
+const mergeStored = () => { try { Object.assign(data, E.mergeData(data, E.loadData(localStorage)).data); } catch (_) { /* keep ours */ } };
+const saveData = () => { sessDirty = false; if (stale) mergeStored(); try { const r = E.saveData(localStorage, data); if (r === false) toast('Storage is full: progress was not saved'); else { stale = false; if (r === 'cut') toast('Storage is full: the oldest answers of the log were dropped, your stats are kept'); } } catch (_) { /* ignore */ } };
 try { if (!data.est) { E.backfillSessions(data, prog.log || []); saveData(); } } catch (_) { /* never block the app */ } // once: time before 0.5.0 from saved answers
 // once: the skill map is placed from the history (Practiced at most; cold checks count from now on)
 try { if (!data.skills || !Object.keys(data.skills).length) { E.seedSkills(data, { prog: E.skillProg(prog, allSongs()), songs: allSongs(), now: Date.now(), tzMin: new Date().getTimezoneOffset() }); saveData(); } } catch (_) { /* never block the app */ }
@@ -198,8 +201,7 @@ document.addEventListener('visibilitychange', () => {
   if (stale) { staleReload(); return; }
   if (away.metro && S.screen === 'song' && S.sp) metro(true);
   away.metro = false;
-  // the one-minute check: its minute does not run while the app is away
-  if (S.screen === 'check' && S.ck && !S.ck.done && S.ck.start) { S.ck.start += gone; S.ck.t0 += gone; }
+  // (the one-minute check keeps its own clock: ckSync)
 });
 // Two windows of the app on one device (the installed app and a browser tab) each hold their own copy of the progress
 // and save all of it: the stale one would wipe what the other recorded. A window that learns the other one saved
@@ -454,7 +456,7 @@ function startRound(kind, list, opts = {}) {
   const total = kind === 'again' ? pools[0].length : kind === 'weak' ? Math.min(cfg.round, Math.max(3, distinct * 3)) : cfg.round, groups = kind === 'again' ? new Set(pools[0].map(E.groupOf)).size : pools.length;
   const pi0 = kind === 'mix' ? Math.floor(Math.random() * pools.length) : 0;
   const runLen = E.runLength(total, groups), even = kind !== 'again' && pools.some((x) => itemsOf(x) < 2);
-  S.round = newRound({ avoid: opts.avoid || null, teach: !!opts.teach || distinct < 3, check: !!opts.check, kind, pools, multi: groups > 1, runLen, even, run: { pi: pi0, left: runOf({ even, runLen }, pools[pi0]) }, list: kind === 'again' ? pools[0] : null, total });
+  S.round = newRound({ avoid: opts.avoid || null, teach: !!opts.teach || distinct < 3, check: !!opts.check, keys: !!opts.keys, kind, pools, multi: groups > 1, runLen, even, run: { pi: pi0, left: runOf({ even, runLen }, pools[pi0]) }, list: kind === 'again' ? pools[0] : null, total });
   if (S.screen === 'train') show('train'); else go('train');
 }
 // Each kind comes as one block (a run), as long as every kind has two or more items. A kind with a single item would be
@@ -511,7 +513,7 @@ function nextTask() {
   R.avoid = key;
   R.task = E.makeTask(key, cfg);
   R.m.startTask(R.task, [...held.keys()]);
-  R.hint = 0; R.hs = 0; R.had = 0; clearTimeout(R.pt); clearTimeout(R.wt); R.flash = 0; R.wpend = false; R.played = null; R.listens = 0; R.errs = 0; R.wrong = []; R.fb = ''; R.fbc = ''; R.done = false; R.show = null; R.again = again; R.hintBeforeErr = false; R.dep = null;
+  R.hint = 0; R.hs = 0; R.had = 0; clearTimeout(R.pt); clearTimeout(R.wt); R.flash = 0; R.wpend = false; R.played = null; R.listens = 0; R.errs = 0; R.wrong = []; R.fb = ''; R.fbc = ''; R.done = false; R.show = null; R.again = again; R.hintBeforeErr = false; R.dep = null; if (R.keys && !R.h) R.hs = 3; /* a teaching repeat of a session: the key is lit (the sheet says so) */
   R.flat = isFlatTask(R.task);
   R.t0 = performance.now();
   fitKb(R.task);
@@ -752,7 +754,7 @@ function paintTrain() {
   $('pbar').style.width = (n / R.total) * 100 + '%';
   $('pcount').textContent = Math.min(n + (R.again || R.done || R.show ? 0 : 1), R.total) + ' / ' + R.total; // the number of the task on the screen (it used to jump ahead once the task was answered)
   $('hintBtn').textContent = 'Hint' + (R.hs ? ' · ' + R.hs + '/3' : '');
-  $('hintBtn').hidden = !!R.check; $('listenBtn').hidden = !!R.check && !R.done && !R.show;
+  $('hintBtn').hidden = !!R.check || !!R.keys; $('listenBtn').hidden = !!R.check && !R.done && !R.show;
   $('nextBtn').hidden = !((R.done && !cfg.autoNext) || R.show);
   const own = R.results.filter((r) => !r.again);
   const firsts = own.filter((r) => r.first).length;
@@ -2032,7 +2034,7 @@ function runStart(r) {
 }
 function runOpen(r) {
   if (r.type === 'round' && r.h) { hRound(r.h.kind, r.h.id, r.h.step); if (S.round) S.round.sesRun = r; }
-  else if (r.type === 'round') { const pr = S.round, b = S.ses.on && S.ses.blocks[S.ses.block], prev = pr && b && pr.sesRun && b.runs.includes(pr.sesRun) ? pr.avoid : null; startRound('again', [...r.keys], { teach: !!r.teach, check: !!r.check, avoid: prev }); if (S.round) S.round.sesRun = r; } // the next series never opens with the item that ended the last one
+  else if (r.type === 'round') { const pr = S.round, b = S.ses.on && S.ses.blocks[S.ses.block], prev = pr && b && pr.sesRun && b.runs.includes(pr.sesRun) ? pr.avoid : null; startRound('again', [...r.keys], { teach: !!r.teach, check: !!r.check, keys: !!r.show, avoid: prev }); if (S.round) S.round.sesRun = r; } // the next series never opens with the item that ended the last one
   else if (r.type === 'beat') { beatStart(r.bt, [...r.arg]); if (S.beat) S.beat.sesRun = r; }
   else if (r.type === 'pattern') { const p = r.p || E.BASICS.find((x) => x.id === r.pat); if (p) { rpStart(p, { drop: !!r.drop }); S.rr.sesRun = r; } } // r.p: a random pattern or a bar rhythm of a piece
   else if (r.type === 'shift') { shStart(r.step, true); S.sh.sesRun = r; }
@@ -2272,7 +2274,7 @@ function stepBack(id) {
   } else if (r.type !== 'song') {
     // both are teaching repeats (keys shown, or two items only): they are not judged and count for nothing
     const own = ownKeys(b, r), few = id === 'teach' ? own.slice(0, 3) : own.slice(0, 2);
-    nr = { type: r.type, ...(r.type === 'readp' ? { step: 0 } : {}), keys: E.spread(id === 'teach' ? [...few, ...few] : [...few, ...few, ...few]), teach: true };
+    nr = { type: r.type, ...(r.type === 'readp' ? { step: 0 } : {}), keys: E.spread(id === 'teach' ? [...few, ...few] : [...few, ...few, ...few]), teach: true, ...(id === 'teach' ? { show: true } : {}) };
     b.adj = id === 'teach' ? 'With help again' : 'Fewer at once';
     b.runs.splice(b.ri + 1, 0, nr, ...E.partRuns(b.p, { data, songs: allSongs() }).map((x, i) => (i ? x : { ...x, adj: '' })));
   } else {
@@ -3922,7 +3924,7 @@ window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); inst
 window.addEventListener('appinstalled', () => { installEv = null; toast('Installed'); if (S.screen === 'settings') show('settings'); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && swReg) swReg.update().catch(() => {}); });
 
-window.__piano = { harmony: { hRound, hStep, beatStart, beatEnd, hAct }, sesTick, sesRunDone, sesEnd, syncSk, todayPlan, feelStart, feelNext, rpStart, rpList, rhyKey, shStart, shNext, rp2Start, ckStart, ckFinish, drillAct, state: () => S, note, held, prog: () => prog, data: () => data, cfg: () => cfg, E, startRound, nextTask, show, go, openSong, readStart, readNext, readAnswer, paintRead, sesStart, sesGo, sesBlockDone, sesExtend, hintTask, skip, listenTask, paintTrain, paintSong, fitKb, setRange, rhythmStart, allSongs, kb: () => kb, cal: () => cal, songMode }; // handles for the e2e checks
+window.__piano = { harmony: { hRound, hStep, beatStart, beatEnd, hAct }, sesTick, sesRunDone, sesEnd, syncSk, todayPlan, feelStart, feelNext, rpStart, rpList, rhyKey, shStart, shNext, rp2Start, ckStart, ckFinish, drillAct, state: () => S, note, held, prog: () => prog, data: () => data, cfg: () => cfg, E, startRound, nextTask, show, go, openSong, readStart, readNext, readAnswer, paintRead, sesStart, sesGo, sesBlockDone, sesExtend, hintTask, repaint, skip, listenTask, paintTrain, paintSong, fitKb, setRange, rhythmStart, allSongs, kb: () => kb, cal: () => cal, songMode }; // handles for the e2e checks
 show(location.hash.replace('#/', '') || 'home');
 midi.autoConnect();
 initSW().then(() => checkUpdate(false));
