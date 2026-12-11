@@ -213,10 +213,10 @@ await task('note:7');
 await page.click('[data-act=listen]');
 await sleep(150);
 ok((await fb()) === 'Listen counts as a hint for this task.', 'Listen text: ' + (await fb()));
-// progression in close position
+// progression in root position (no inversions for now: it showed F as C F A and G7 as B D F G)
 await task('prog:C');
 await hint();
-ok((await fb()) === 'Hint 1 · C E G → C F A → C E G → B D F G → C E G · the hand barely moves', 'progression Hint 1: ' + (await fb()));
+ok((await fb()) === 'Hint 1 · C E G → F A C → C E G → G B D F → C E G · every chord from its root', 'progression Hint 1: ' + (await fb()));
 await hint(); await hint();
 k = await keys();
 ok([60, 64, 67].every((m) => k[m] === 'tgt'), 'progression Hint 3 lights C E G');
