@@ -26,7 +26,10 @@ test('phrases: one note, 2 notes, 3-4 notes by steps and skips inside the clef r
 test('melody chunks: two bars each, bar line after the first bar', () => {
   const rh = SHCHEDRYK.notes.filter((n) => n.h === 'R').sort((a, b) => a.t - b.t);
   const ch = E.melodyChunks('shchedryk', rh, 3, true);
-  assert.equal(ch.length, 12);
+  // 12 two-bar chunks, but 8 of them are the same motif: one chunk per different line of notes (0.22.4)
+  assert.equal(ch.length, 5);
+  assert.equal(new Set(ch.map((c) => c.notes.map((n) => n.m).join('-'))).size, 5, 'no two chunks with the same notes');
+  assert.equal(ch[0].same, 6, 'the motif of bars 1-2 comes 6 more times');
   assert.equal(ch[0].id, 'phrase:shchedryk:1'); assert.equal(ch[0].notes.length, 8);
   assert.deepEqual(ch[0].notes.slice(0, 4).map((n) => n.name), ['B♭4', 'A4', 'B♭4', 'G4']);
   assert.deepEqual(ch[0].barAt, [3]);
@@ -50,4 +53,33 @@ test('attempt and mix-ups', () => {
   const b = E.phraseAttempt({ id: 'staff:60', notes: [60], res: { ms: 900 }, step: 0, now: 6 });
   assert.equal(b.kind, 'note'); assert.equal(b.first, 1);
   assert.deepEqual(E.mixUps([{ mix: [[64, 62]] }, { mix: [[64, 62], [81, 79]] }])[0], { m: 64, as: 62, n: 2 });
+});
+
+// 0.22.4, check thread: a round showed one phrase three times and more while others never came
+const lcg = (s) => () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296;
+test('a round of phrases: what the round already showed waits until the rest has come', () => {
+  for (const [step, clef, most] of [[0, 'Auto', 1], [0, 'Treble', 2], [1, 'Auto', 1], [1, 'Bass', 1], [2, 'Auto', 1]]) {
+    const rnd = lcg(3 + step);
+    for (let k = 0; k < 60; k++) {
+      const seen = [];
+      for (let i = 0; i < 10; i++) {
+        const id = E.phraseId(E.makePhrase(step, { clef, rnd, avoid: seen[seen.length - 1] || null, served: i, seen }));
+        assert.notEqual(id, seen[seen.length - 1], 'never the same phrase twice in a row');
+        seen.push(id);
+      }
+      const c = {}; seen.forEach((x) => { c[x] = (c[x] || 0) + 1; });
+      assert.ok(Math.max(...Object.values(c)) <= most, `step ${step + 1} ${clef}: one phrase ${Math.max(...Object.values(c))} times in a round of 10`);
+    }
+  }
+  // step 2 has ten different phrases per clef: a round of 10 shows each once
+  const seen = []; const rnd = lcg(9);
+  for (let i = 0; i < 10; i++) seen.push(E.phraseId(E.makePhrase(1, { clef: 'Treble', rnd, avoid: seen[i - 1] || null, seen })));
+  assert.equal(new Set(seen).size, 10);
+});
+
+test('Read on the piano ladder: restore keeps the higher step and the round counts', () => {
+  const a = { open: 2, steps: { 0: { n: 3, best: 9, hist: [0.8, 0.9] } } }, b = { open: 3, steps: { 0: { n: 1, best: 10, hist: [1] }, 1: { n: 2, best: 9, hist: [0.9] } } };
+  const m = E.mergeReadp(a, b);
+  assert.equal(m.open, 3); assert.equal(m.steps[0].n, 3); assert.equal(m.steps[0].best, 10); assert.equal(m.steps[1].n, 2);
+  assert.deepEqual(E.mergeReadp(null, b), E.cleanReadp(b)); assert.equal(E.mergeReadp(null, null), null);
 });

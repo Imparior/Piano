@@ -9,12 +9,15 @@
 // only prototype-like keys are refused. Version 1 data (and old JSON backups) are migrated on load: see migrateData().
 
 import { cleanFeel, mergeFeel } from './feel.js';
+import { mergeShift } from './shifts.js';
+import { mergeReadp } from './read.js';
 import { depReasons } from './adaptive.js';
 import { baseKey } from './tasks.js';
 
 export const SCHEMA = 2;
 export const STORAGE_KEY = 'piano.data.v1'; // the key keeps its name; the schema version is data.v
 export const DATA_BACKUP_KEY = 'piano.data.v1.pre2'; // the untouched version 1 text, copied once before the first migration
+export const DATA_BAD_KEY = 'piano.data.v1.bad'; // stored text that could not be read (cut, or written by a newer version): kept here, never overwritten by an empty start
 // Item and log keys: a kind, a colon, then no spaces (note:5, chord:major:E♭, pitch:60, prog:C, and kinds a later version adds).
 const KEY_RE = /^[a-z][a-z0-9]*:\S{1,60}$/;
 const BAD = new Set(['__proto__', 'constructor', 'prototype']);
@@ -45,9 +48,13 @@ function safe(v, depth = 0) {
   return o;
 }
 // Fields that only a full stats export adds (stats.js); a restore from that file does not store them.
-const EXPORT_ONLY = new Set(['format', 'version', 'exportedAt', 'fields', 'engine', 'settings', 'summary', 'days']);
+// songs = the song library and song progress of a full stats export: it lives in its own storage key (songprogress.js),
+// stored inside the task data it was up to a megabyte of dead weight on every save (code review 2026-12-11).
+const EXPORT_ONLY = new Set(['format', 'version', 'exportedAt', 'fields', 'engine', 'settings', 'summary', 'days', 'songs']);
 const ITEM_DERIVED = new Set(['label', 'kind', 'accuracy', 'indAccuracy', 'mastery', 'weight']);
 const KNOWN = new Set(['v', 'items', 'rounds', 'log', 'sessions', 'lessons', 'feel', 'est', 'mig', 'cut']);
+// merged field by field on Restore (mergeData); on load they are kept as they are, like every field clean() does not know
+const MERGED = new Set(['skills', 'harmony', 'pat', 'shift', 'readp']);
 
 // Known fields checked, unknown fields kept, junk and anything like "__proto__" dropped. The schema version stays as it came.
 function clean(o) {
@@ -171,8 +178,56 @@ export function mergeData(local, incoming) {
   data.lessons = data.lessons.slice(-MAX_LESSONS);
   const feel = mergeFeel(local.feel, inc.feel);
   if (feel) data.feel = feel;
-  for (const k of Object.keys(inc)) if (!KNOWN.has(k) && data[k] === undefined) data[k] = inc[k]; // fields of a newer version
+  // The drills' own state (0.18.0 to 0.22.0). Until 0.22.3 a backup's copy was taken only when this device had none at
+  // all, and a fresh device already has an empty skills object, so a Restore lost the ladders, tempos and skill states.
+  const shift = mergeShift(local.shift, inc.shift);
+  if (shift) data.shift = shift;
+  const readp = mergeReadp(local.readp, inc.readp);
+  if (readp) data.readp = readp;
+  const pat = mergePat(local.pat, inc.pat);
+  if (pat) data.pat = pat;
+  const skills = mergeSkills(local.skills, inc.skills);
+  if (skills) data.skills = skills;
+  const harmony = mergeHarmony(local.harmony, inc.harmony);
+  if (harmony) data.harmony = harmony;
+  for (const k of Object.keys(inc)) if (!KNOWN.has(k) && !MERGED.has(k) && data[k] === undefined) data[k] = inc[k]; // fields of a newer version
   return { data, added, updated, kept };
+}
+
+const isObj = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
+// Two keyed tables: a key only one side has is taken, a key both have goes to pick(mine, theirs).
+function mergeTable(a, b, pick) {
+  if (!isObj(a) || !isObj(b)) return isObj(a) ? a : isObj(b) ? b : null;
+  const out = { ...a };
+  for (const [k, y] of Object.entries(b)) { if (BAD.has(k)) continue; out[k] = k in a ? pick(a[k], y) : y; }
+  return out;
+}
+// Rhythm patterns: per pattern the record with more runs (the same count: the later last run).
+export const mergePat = (a, b) => mergeTable(a, b, (x, y) => (!isObj(x) ? y : !isObj(y) ? x : num(y.n) > num(x.n) || (num(y.n) === num(x.n) && num(y.last && y.last.t) > num(x.last && x.last.t)) ? y : x));
+// Skill states (skills.js: s = I Introduced, P Practiced, R Retained; t = time of the newest evidence, i = first seen):
+// a state reached on either device is kept, so of two records the one that is further wins, and of two equally far
+// the later one. Only a real step back wins over a higher state: a failed cold check (fail) after the other record's
+// last evidence. (The app runs seedSkills on the merged data right after, which can only add.)
+const SKILL_RANK = { I: 1, P: 2, R: 3 };
+export const mergeSkills = (a, b) => mergeTable(a, b, (x, y) => {
+  if (!isObj(x) || !isObj(y)) return isObj(x) ? x : y;
+  const at = (o) => num(o.t || o.i), late = at(y) > at(x) ? y : x, early = late === x ? y : x;
+  return (SKILL_RANK[late.s] || 0) >= (SKILL_RANK[early.s] || 0) || num(late.fail) > at(early) ? late : early;
+});
+// Harmony drills: chord steps and Build a chord by the higher step (now), pairs and chains by the later round (t),
+// the last changes of a direction by the longer list.
+export function mergeHarmony(a, b) {
+  if (!isObj(a) || !isObj(b)) return isObj(a) ? a : isObj(b) ? b : null;
+  const out = { ...b, ...a };
+  const step = (x, y) => (isObj(x) && isObj(y) ? (num(y.now) > num(x.now) || (num(y.now) === num(x.now) && num(y.t) > num(x.t)) ? y : x) : isObj(x) ? x : y);
+  // the record played later wins; a Practiced mark (p) of either side is never lost
+  const pass = (x, y) => { if (!isObj(x) || !isObj(y)) return isObj(x) ? x : y; const w = num(y.t) > num(x.t) ? y : x, p = Math.max(num(x.p), num(y.p)); return p && !w.p ? { ...w, p } : w; };
+  for (const [f, pick] of [['ch', step], ['pairs', pass], ['chains', pass], ['dirs', (x, y) => (Array.isArray(x) && Array.isArray(y) ? (y.length > x.length ? y : x) : Array.isArray(x) ? x : y)]]) {
+    const m = mergeTable(a[f], b[f], pick);
+    if (m) out[f] = m;
+  }
+  if (isObj(a.build) || isObj(b.build)) out.build = step(a.build, b.build);
+  return out;
 }
 
 // Backup text for "Copy JSON".
@@ -194,8 +249,15 @@ export function parseBackup(text, now = Date.now()) {
 export function loadData(storage, now = Date.now()) {
   try {
     const raw = storage.getItem(STORAGE_KEY);
-    const o = JSON.parse(raw);
-    if (!validBackup(o)) return emptyData();
+    let o = null;
+    try { o = JSON.parse(raw); } catch { /* cut or not JSON: handled as unreadable below */ }
+    if (!validBackup(o)) {
+      // Text that is there but cannot be read (cut JSON, written by a newer version after a rollback, a wrong field
+      // type): the app starts empty and its first save would overwrite that text for good, so it is copied aside
+      // first (the newest unreadable text wins; no screen shows it yet, it is there for a rescue by hand).
+      if (typeof raw === 'string' && raw.length > 2) { try { storage.setItem(DATA_BAD_KEY, raw); } catch { /* full: nothing more to do */ } }
+      return emptyData();
+    }
     if (o.v === SCHEMA) return clean(o);
     let bak = false;
     try {
@@ -222,7 +284,7 @@ export function logAttempt(data, entry) {
 export function saveData(storage, data) {
   if (data.rounds.length > MAX_ROUNDS) data.rounds = data.rounds.slice(-MAX_ROUNDS);
   let cut = 0;
-  const was = data.cut;
+  const was = data.cut, full = data.log;
   for (let i = 0; i < 4; i++) {
     try {
       if (cut) data.cut = { n: ((was && was.n) || 0) + cut, t: Date.now() };
@@ -235,6 +297,8 @@ export function saveData(storage, data) {
       cut += k;
     }
   }
-  if (cut) { if (was) data.cut = was; else delete data.cut; }
+  // nothing was stored: the log in memory stays whole (until 0.22.3 it stayed cut to a sixteenth, and the next save
+  // that fitted stored that short log without a cut note)
+  if (cut) { data.log = full; if (was) data.cut = was; else delete data.cut; }
   return false; // quota or private mode: the session still works, progress is not kept
 }

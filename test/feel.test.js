@@ -19,6 +19,18 @@ test('a round: 20 notes, inside the step octaves, white keys by default, random 
   for (let k = 0; k < 20; k++) { const r = E.feelRound(0); for (const pc of WHITE) assert.ok(r.filter((x) => x.m % 12 === pc).length >= 2); }
 });
 
+test('a round never goes A B A: a new bag does not start with one of the last two keys', () => {
+  // fails without the rule: six rounds in ten of a one-octave step had a key again after one other ("F4 E4 F4") where a new bag began
+  for (let s = 0; s < E.LADDER.length; s++) {
+    for (let k = 0; k < 300; k++) {
+      const r = E.feelRound(s, k % 2 ? 'All' : 'White');
+      for (let i = 2; i < r.length; i++) assert.notEqual(r[i].m, r[i - 2].m, 'step ' + s + ': ' + r.map((x) => x.m).join(' '));
+    }
+  }
+  // and every key still comes about equally often
+  for (let k = 0; k < 50; k++) { const r = E.feelRound(0); for (const pc of WHITE) { const c = r.filter((x) => x.m % 12 === pc).length; assert.ok(c >= 2 && c <= 3, 'count ' + c); } }
+});
+
 test('the order is random, not a fixed cycle', () => {
   const seen = new Set();
   for (let i = 0; i < 40; i++) seen.add(E.feelRound(0).map((x) => x.m).join(','));
@@ -130,4 +142,29 @@ test('the full stats export carries the By feel ladder', () => {
   assert.equal(o.feel.White.steps[0].bpm, 40, 'median 0,9 s on a 2 s beat: +10');
   assert.ok(o.fields.feel);
   assert.deepEqual(E.fullStats(E.emptyData()).feel, {});
+});
+
+// 0.22.4, check thread
+test('a new By feel step starts near the tempo of the step below; a step back needs two good rounds to go up again', () => {
+  assert.equal(E.feelStep({ open: 2, steps: { 0: { bpm: 70, n: 2, hist: [] } } }, 1).bpm, 50);
+  assert.equal(E.feelStep({ open: 2, steps: { 0: { bpm: 110, n: 2, hist: [] } } }, 1).bpm, 60);
+  assert.equal(E.feelStep({ open: 2, steps: { 0: { bpm: 50, n: 2, hist: [] } } }, 1).bpm, 30);
+  assert.equal(E.feelStep({ open: 1, steps: {} }, 0).bpm, 30);
+  assert.equal(E.startBpm({ bpm: 72, n: 1 }), 50, 'steps of 5');
+  const data = { feel: { White: { open: 1, steps: { 0: { bpm: 70, n: 3, hist: [] } } } } };
+  const good = () => Array.from({ length: 20 }, () => ({ ok: true, ms: 650 })), bad = () => good().map((r, i) => (i < 4 ? { ok: false, ms: 857 } : r));
+  let r = E.feelFinish(data, 'White', 0, 70, bad());
+  assert.equal(r.why, 'down'); assert.equal(r.up, 65);
+  r = E.feelFinish(data, 'White', 0, 65, good()); // 650 of 923 ms: under 80 %, +5 by the rule
+  assert.equal(r.why, 'steady'); assert.equal(r.up, 65); assert.equal(r.to, 70);
+  assert.equal(data.feel.White.steps[0].bpm, 65);
+  r = E.feelFinish(data, 'White', 0, 65, good());
+  assert.equal(r.why, 'five'); assert.equal(r.up, 70);
+  r = E.feelFinish(data, 'White', 0, 70, good());
+  assert.notEqual(r.why, 'steady', 'without a step back the rule is as before');
+  // a round ended early changes nothing
+  data.feel.White.steps[0] = { bpm: 65, n: 5, hist: [], fell: { bpm: 70, ok: 1 } };
+  r = E.feelFinish(data, 'White', 0, 65, good().slice(0, 5), false);
+  assert.equal(r.why, 'short'); assert.deepEqual(data.feel.White.steps[0].fell, { bpm: 70, ok: 1 });
+  assert.deepEqual(E.cleanFeel(data.feel).White.steps[0].fell, { bpm: 70, ok: 1 });
 });

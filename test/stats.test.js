@@ -249,3 +249,14 @@ test('0.10.1 backfill: old answers, rounds and song runs become estimated sessio
   // nothing saved -> nothing estimated, flag still set
   const none = emptyData(); assert.equal(backfillSessions(none, []), 0); assert.equal(none.est, 1);
 });
+
+// 0.22.4, check thread: drill entries have no first / errs / ms, the summary read them as 0 % right with NaN errors
+test('full stats: drill runs are summed by their own numbers', async () => {
+  const { fullStats, emptyData } = await import('../js/engine/index.js');
+  const d = emptyData();
+  d.log.push({ t: 1, kind: 'drill', key: 'pat:quarters', mode: 'pattern', bpm: 60, n: 24, ok: 23, pass: 1 }, { t: 2, kind: 'drill', key: 'shift:pos', mode: 'shift', bpm: 40, n: 16, ok: 12 },
+    { t: 3, kind: 'note', key: 'note:0', ms: 900, errs: 0, first: 1 });
+  const s = JSON.parse(JSON.stringify(fullStats(d, { version: 't' }))).summary;
+  assert.deepEqual(s.drill, { runs: 2, units: 40, ok: 35, share: 0.875, passed: 1 });
+  assert.equal(s.note.accuracy, 1);
+});
