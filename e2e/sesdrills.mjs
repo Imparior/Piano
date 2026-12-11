@@ -210,7 +210,7 @@ await page.evaluate(() => window.__piano.go('warmups'));
 await sleep(300);
 const caps = await page.$$eval('.scroll .blk .cap', (a) => a.map((x) => x.textContent));
 ok(caps.slice(0, 3).join('|') === 'For your current skills|Left-hand patterns|Free Practice only', 'Warm-ups grouped: ' + caps.join('|'));
-ok((await page.$$eval('.wurow', (a) => a.length)) === 12 && (await page.$$eval('.wurow [data-act=preview]', (a) => a.length)) === 12 && (await page.$$eval('.wurow [data-act=song-open]', (a) => a.length)) === 12, 'every warm-up keeps Listen and Play');
+ok((await page.$$eval('.wurow', (a) => a.length)) === 15 && (await page.$$eval('.wurow [data-act=preview]', (a) => a.length)) === 15 && (await page.$$eval('.wurow [data-act=song-open]', (a) => a.length)) === 15, 'every warm-up keeps Listen and Play (15 with the scales G, Am, F of 0.24.0)');
 ok(/Waltz Step 4.*Offered with Waltz pattern/s.test(await page.textContent('.scroll')), 'Waltz row: step and the skill that offers it');
 ok(await fits(), 'Warm-ups fit the width');
 await shot('s07-warmups');

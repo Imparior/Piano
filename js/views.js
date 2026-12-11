@@ -3,7 +3,7 @@ import * as E from './engine/index.js';
 import * as DV from './drillviews.js';
 import * as HV from './harmonyview.js';
 
-export const APP_VERSION = '0.23.3';
+export const APP_VERSION = '0.24.0';
 export const KIND_LABEL = { feel: 'Notes by feel', note: 'Notes', interval: 'Intervals', chord: 'Chords', build: 'Build a chord', weak: 'Weak points', mix: 'Mixed drills', again: 'Repeat of missed', read: 'Read notes', staff: 'Play from the staff', pat: 'Rhythm pattern', shift: 'Shifts', readp: 'Read notes on the piano', check: 'Notes · 1 min check' };
 const I = {
   home: '<path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>',
@@ -76,7 +76,7 @@ export function vSesPrereq(p) {
 export function shell(screen, body, banner, strip) {
   const cur = NAV_OF[screen];
   const items = NAV.map((n) => `<button class="nav" data-go="${n[0]}" ${cur === n[0] ? 'aria-current="page"' : ''}>${ic(n[2])}<span>${n[1]}</span></button>`).join('');
-  const full = ['train', 'song', 'read', 'feel', 'beat', 'rhy', 'shift', 'readp', 'check'].includes(screen) || (strip && /ses2/.test(strip));
+  const full = ['train', 'song', 'read', 'feel', 'beat', 'rhy', 'shift', 'moves', 'chfeel', 'readp', 'check'].includes(screen) || (strip && /ses2/.test(strip));
   return `<aside class="side"><div class="brand">Piano</div>${items}</aside><div class="main">${banner || ''}${strip || ''}${body}${full ? '' : `<nav class="bbar">${items}</nav>`}</div>`;
 }
 
@@ -316,6 +316,7 @@ export function vPractice(S, cfg, data, X = {}) {
     let left, right;
     if (t === 'chords' && hc.cmode === 'steps') [left, right] = HV.chordSteps(S, H);
     else if (t === 'chords' && hc.cmode === 'changes') [left, right] = HV.changesSetup(S, cfg, H);
+    else if (t === 'chords' && hc.cmode === 'feel') [left, right] = DV.chfSetup(S, data);
     else if (t === 'build' && hc.bmode !== 'int') [left, right] = HV.buildSetup(S, H, E.H_BUILD);
     else [left, right] = [`<div class="blk flush">${body}</div>`, t === 'chords' ? HV.freeCard(cfg.round) : HV.intervalsCard(cfg.round)];
     return topChip('Practice', S.midi) + `<div class="scroll"><div class="grid g21"><div class="grid">${tabRow}${t === 'chords' ? HV.chordsModeRow(cfg) : HV.buildModeRow(cfg)}${left}</div>${right}</div></div>`;
@@ -469,9 +470,12 @@ const FEEL_MODES = { classic: 'Find the key, with hints and the on-screen keys',
 const feelRow = (cfg) => { const m = FEEL_MODES[cfg.notes.mode] ? cfg.notes.mode : 'classic'; return row('Mode', FEEL_MODES[m], DV.segH('notes.mode', [['classic', 'Classic'], ['feel', 'By feel'], ['shift', 'Shifts' + DV.NW]], m)); };
 export const feelSel = (S, lad) => Math.max(0, Math.min(S.feelSel == null ? lad.open - 1 : S.feelSel, lad.open - 1));
 
+// Task Notes | Moves (0.24.0): Moves is a second ladder next to the seven octave steps (drillviews.js vMovesSetup)
+const kindRow = (cfg) => row('Task', cfg.feel.kind === 'moves' ? 'Each note is a step, a skip or a jump from the note before. Your hand travels, the eyes stay on the screen' : 'Any key of the step, in random order', DV.segH('feel.kind', [['notes', 'Notes'], ['moves', 'Moves' + DV.NW]], cfg.feel.kind === 'moves' ? 'moves' : 'notes'));
 function vFeelSetup(S, cfg, data, tabRow) {
+  if (cfg.feel.kind === 'moves') return DV.vMovesSetup(S, data, feelRow(cfg), kindRow(cfg), tabRow);
   const F = E.FEEL, lad = E.feelLadder(data.feel, cfg.feel.keys), sel = feelSel(S, lad), s = E.LADDER[sel], cur = E.feelStep(lad, sel), white = cfg.feel.keys !== 'All', beat = 60000 / cur.bpm;
-  const left = `<div class="blk flush">${feelRow(cfg)}${row('Keys', white ? 'White keys only. Black keys come later' : 'White and black keys', seg('feel.keys', [['White', 'White'], ['All', 'All']], white ? 'White' : 'All'))}${row('Black key names', '', seg('blackNames', [['sharp', '♯'], ['flat', '♭'], ['both', 'Both']], cfg.blackNames))}</div>
+  const left = `<div class="blk flush">${feelRow(cfg)}${kindRow(cfg)}${row('Keys', white ? 'White keys only. Black keys come later' : 'White and black keys', seg('feel.keys', [['White', 'White'], ['All', 'All']], white ? 'White' : 'All'))}${row('Black key names', '', seg('blackNames', [['sharp', '♯'], ['flat', '♭'], ['both', 'Both']], cfg.blackNames))}</div>
     <div class="blk flush"><p class="cap" style="padding-top:10px">Steps</p>${DV.ladderHtml(E.LADDER, lad.open, sel, 'feel-step', (i, st) => E.feelStep(lad, i).bpm + (st === 'done' ? ' bpm' : ' bpm now'))}
     <p class="meta" style="margin:4px 0 12px">The next step opens after a round with at most ${F.SLIP} miss at ${F.GOAL} bpm. You can go back to any open step.</p></div>`;
   const right = `<div class="blk" style="align-self:start"><p class="cap">Step ${sel + 1} of ${E.LADDER.length}</p><div class="h2">${esc(s.t)}</div><div class="meta" style="margin:2px 0 12px">${s.range} · ${white ? 'white keys' : 'all keys'} · random order from the first note</div>

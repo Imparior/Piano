@@ -136,24 +136,26 @@ export function feelAttempt({ m, res, step, bpm, again, now }) {
 
 // Backup and merge: keep only numbers; per keys setting the higher open step wins, per step the one with more rounds.
 export const cleanFell = (f) => (f && Number.isFinite(f.bpm) && f.bpm > 0 ? { fell: { bpm: Math.round(f.bpm), ok: f.ok ? 1 : 0 } } : {});
+// data.feel.Moves (0.24.0, moves.js) is a third ladder with 5 steps.
+const LADS = [['White', 7], ['All', 7], ['Moves', 5]];
+export function cleanLadder(l, steps) {
+  if (!l || typeof l !== 'object') return null;
+  const lad = { open: Math.max(1, Math.min(steps, Math.floor(+l.open) || 1)), steps: {} };
+  for (const [i, s] of Object.entries(l.steps || {})) {
+    if (!/^\d$/.test(i) || +i >= steps || !s || typeof s !== 'object') continue;
+    lad.steps[i] = { bpm: Math.max(FEEL.MIN, Math.min(FEEL.MAX, Math.round(+s.bpm) || FEEL.START)), n: Math.max(0, Math.floor(+s.n) || 0), hist: (Array.isArray(s.hist) ? s.hist : []).filter((x) => Number.isFinite(x) && x > 0).slice(-FEEL.HIST), ...cleanFell(s.fell) };
+  }
+  return lad;
+}
 export function cleanFeel(o) {
   if (!o || typeof o !== 'object') return null;
   const out = {};
-  for (const k of ['White', 'All']) {
-    const l = o[k];
-    if (!l || typeof l !== 'object') continue;
-    const lad = { open: Math.max(1, Math.min(LADDER.length, Math.floor(+l.open) || 1)), steps: {} };
-    for (const [i, s] of Object.entries(l.steps || {})) {
-      if (!/^\d$/.test(i) || +i >= LADDER.length || !s || typeof s !== 'object') continue;
-      lad.steps[i] = { bpm: Math.max(FEEL.MIN, Math.min(FEEL.MAX, Math.round(+s.bpm) || FEEL.START)), n: Math.max(0, Math.floor(+s.n) || 0), hist: (Array.isArray(s.hist) ? s.hist : []).filter((x) => Number.isFinite(x) && x > 0).slice(-FEEL.HIST), ...cleanFell(s.fell) };
-    }
-    out[k] = lad;
-  }
+  for (const [k, n] of LADS) { const lad = cleanLadder(o[k], n); if (lad) out[k] = lad; }
   return Object.keys(out).length ? out : null;
 }
 export function mergeFeel(a, b) {
   const A = cleanFeel(a) || {}, B = cleanFeel(b) || {}, out = {};
-  for (const k of ['White', 'All']) {
+  for (const [k] of LADS) {
     const x = A[k], y = B[k];
     if (!x || !y) { if (x || y) out[k] = x || y; continue; }
     const steps = {};
