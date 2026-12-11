@@ -222,6 +222,8 @@ s = await st();
 ok(s.key === 'build:third' && /^from [A-G]\d$/.test(await page.textContent('#ts')), 'third up from a note: ' + (await page.textContent('#ts')));
 ok(/^Play two keys together: [A-G]\d and the third up from it\. A third skips one white key\.$/.test(await page.textContent('#tf')), 'one line says what to play, with the rule while the step is new: ' + (await page.textContent('#tf')));
 ok((await page.$$eval('#kbw rect.root', (a) => a.length)) === 1 && (await page.$$eval('#kbw rect.ok, #kbw rect.tgt, #kbw rect.held, #kbw rect.bad, #kbw rect.cnt', (a) => a.length)) === 0, 'a new task with no key down: only the given note is lit');
+// his Fold kept the last answer's keys half green: a fill fade that stuck. Keys change colour with no fade at all.
+ok((await page.$$eval('#kbw rect', (a) => a.every((r) => getComputedStyle(r).transitionDuration.split(',').every((d) => parseFloat(d) === 0)))), 'keyboard keys have no colour fade (no half-drawn green on the next task)');
 const [r0] = s.step.ids, missed = s.rep;
 await tap([r0, whiteUp(r0, 3)]);
 await sleep(250);

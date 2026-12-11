@@ -222,3 +222,79 @@ test('schema 2: fields this version does not know are kept, prototype-like keys 
   for (const k of ['format', 'fields', 'engine', 'summary', 'days', 'settings']) assert.ok(!(k in back), k);
   assert.deepEqual(back.skills, d.skills);
 });
+
+// 0.22.5, check thread (code review 2026-12-11)
+import { mergeData as merge2, loadData as load2, saveData as save2, emptyData as empty2, DATA_BAD_KEY, STORAGE_KEY as KEY2, parseBackup as parse2, logAttempt as log2 } from '../js/engine/store.js';
+import { fullStats } from '../js/engine/stats.js';
+
+test('restore merges the drills\' own state: ladders, pattern tempos, harmony steps, skill states', () => {
+  const local = { ...empty2(), skills: {}, shift: { open: 1, steps: { 0: { bpm: 45, n: 2, hist: [900] } } }, pat: { quarters: { bpm: 60, n: 1, pass: 1, best: 60, last: { t: 5, pass: 1, on: 24, total: 24 } } },
+    harmony: { ch: { C: { now: 3, res: [], bpm: 40, t: 50 } }, pairs: { 'C-G': { bpm: 50, t: 100 } }, chains: {}, dirs: { 'C>G': [[1, 400, 50]] }, build: { now: 2, res: [] } } };
+  const inc = { ...empty2(), skills: { 'kb.white': { s: 'P', i: 10, t: 900 }, 'rh.pulse': { s: 'I', i: 20, t: 950 } },
+    shift: { open: 3, steps: { 0: { bpm: 70, n: 5, hist: [800, 700] }, 1: { bpm: 50, n: 2, hist: [] } } }, readp: { open: 2, steps: { 0: { n: 2, best: 9, hist: [0.9] } } },
+    pat: { quarters: { bpm: 73, n: 6, pass: 0, best: 66, last: { t: 9, pass: 1, on: 24, total: 24 } }, halves: { bpm: 60, n: 1, pass: 1, best: 60 } },
+    harmony: { ch: { C: { now: 7, res: [], bpm: 60, t: 40 }, G: { now: 2, res: [], bpm: 40, t: 41 } }, pairs: { 'C-G': { bpm: 60, p: 80, t: 90 }, 'C-F': { bpm: 45, t: 95 } }, chains: { 'C>F>G>C': { bpm: 50, t: 99 } }, dirs: { 'C>G': [[1, 400, 50], [1, 380, 55]] }, build: { now: 5, res: [] } } };
+  const d = merge2(local, inc).data;
+  assert.deepEqual(Object.keys(d.skills).sort(), ['kb.white', 'rh.pulse'], 'an empty local skills object does not block the backup (a fresh device has one)');
+  assert.equal(d.skills['kb.white'].s, 'P');
+  assert.equal(d.shift.open, 3); assert.equal(d.shift.steps[0].n, 5); assert.equal(d.shift.steps[1].bpm, 50);
+  assert.equal(d.readp.open, 2);
+  assert.equal(d.pat.quarters.n, 6); assert.equal(d.pat.quarters.bpm, 73); assert.ok(d.pat.halves);
+  assert.equal(d.harmony.ch.C.now, 7); assert.ok(d.harmony.ch.G);
+  assert.equal(d.harmony.pairs['C-G'].t, 100, 'the pair played later wins'); assert.equal(d.harmony.pairs['C-G'].p, 80, 'its Practiced mark from the other device is kept');
+  assert.ok(d.harmony.pairs['C-F']); assert.ok(d.harmony.chains['C>F>G>C']); assert.equal(d.harmony.dirs['C>G'].length, 2); assert.equal(d.harmony.build.now, 5);
+  // the other way round nothing local is lost either
+  const back = merge2(inc, local).data;
+  assert.equal(back.shift.open, 3); assert.equal(back.pat.quarters.n, 6); assert.equal(back.harmony.ch.C.now, 7); assert.equal(back.skills['kb.white'].s, 'P');
+  // per skill: a state reached on either device is kept (the further record wins, of two equally far the later one);
+  // only a failed cold check after the other record's last evidence is a real step back
+  const sk = (x, y) => merge2({ ...empty2(), skills: { a: x } }, { ...empty2(), skills: { a: y } }).data.skills.a;
+  assert.equal(sk({ s: 'P', i: 1, t: 500 }, { s: 'I', i: 1, t: 300 }).s, 'P');
+  assert.equal(sk({ s: 'I', i: 2, t: 100 }, { s: 'P', i: 2, t: 400 }).s, 'P');
+  assert.equal(sk({ s: 'I', i: 2, t: 900 }, { s: 'P', i: 2, p: 350, t: 400 }).s, 'P', 'a little practice on the new device does not undo Practiced from the backup');
+  assert.equal(sk({ s: 'R', i: 2, r: 300, t: 300 }, { s: 'I', i: 2, t: 900 }).s, 'R');
+  assert.deepEqual(sk({ s: 'R', i: 2, r: 300, t: 300 }, { s: 'P', i: 2, ok: 0, fail: 700, t: 700 }), { s: 'P', i: 2, ok: 0, fail: 700, t: 700 }, 'a failed cold check after it is a real step back');
+  assert.equal(sk({ s: 'R', i: 2, r: 800, t: 800 }, { s: 'P', i: 2, ok: 0, fail: 700, t: 700 }).s, 'R', 'Retained again after the fail');
+  assert.equal(sk({ s: 'P', i: 2, t: 300, ok: 1 }, { s: 'P', i: 2, t: 600, ok: 0 }).t, 600, 'equally far: the later record');
+  // a field of a newer version is still taken when this device has none
+  assert.deepEqual(merge2(empty2(), { ...empty2(), later: { x: 1 } }).data.later, { x: 1 });
+});
+
+test('a full stats file restores without its song block; a stored one is dropped on load', () => {
+  const d = empty2();
+  const file = JSON.parse(JSON.stringify({ ...fullStats(d, { version: 't' }), songs: { about: 'x', library: [], progress: { v: 2, songs: {}, log: [{ t: 1 }] } } }));
+  assert.equal(parse2(JSON.stringify(file)).songs, undefined);
+  assert.equal(merge2(empty2(), file).data.songs, undefined);
+  const st = memStorage();
+  st.setItem(KEY2, JSON.stringify({ ...empty2(), songs: { progress: { big: 'x'.repeat(1000) } }, skills: { a: { s: 'I' } } }));
+  const back = load2(st);
+  assert.equal(back.songs, undefined); assert.deepEqual(back.skills, { a: { s: 'I' } });
+});
+
+test('stored text that cannot be read is copied aside before an empty start can overwrite it', () => {
+  for (const raw of ['{"v":2,"items":{"note:0":{"n":3', JSON.stringify({ v: 3, items: {}, future: 1 }), JSON.stringify({ v: 2, items: [] })]) {
+    const st = memStorage();
+    st.setItem(KEY2, raw);
+    assert.deepEqual(load2(st), empty2());
+    assert.equal(st.getItem(DATA_BAD_KEY), raw, 'the unreadable text is kept');
+    save2(st, empty2()); // what the app does right after the load
+    assert.equal(st.getItem(DATA_BAD_KEY), raw);
+  }
+  const st = memStorage();
+  assert.deepEqual(load2(st), empty2());
+  assert.equal(st.getItem(DATA_BAD_KEY), null, 'a first start writes no copy');
+  const ok = memStorage(); ok.setItem(KEY2, JSON.stringify(empty2())); load2(ok);
+  assert.equal(ok.getItem(DATA_BAD_KEY), null, 'readable data writes no copy');
+});
+
+test('a save that fails for good leaves the log in memory whole', () => {
+  const d = empty2();
+  for (let i = 0; i < 400; i++) log2(d, { t: i + 1, key: 'note:0', kind: 'note' });
+  const full = { getItem: () => null, setItem: () => { throw new Error('QuotaExceededError'); } };
+  assert.equal(save2(full, d), false);
+  assert.equal(d.log.length, 400, 'nothing was stored, so nothing is cut');
+  assert.equal(d.cut, undefined);
+  // a storage that takes the data once half the log is gone still cuts, and says so
+  let n = 0; const tight = { getItem: () => null, setItem: (k, v) => { if (JSON.parse(v).log.length > 200) throw new Error('QuotaExceededError'); n++; } };
+  assert.equal(save2(tight, d), 'cut'); assert.equal(d.log.length, 200); assert.equal(d.cut.n, 200); assert.equal(n, 1);
+});

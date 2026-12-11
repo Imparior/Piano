@@ -182,3 +182,24 @@ test('weakest and median', () => {
   assert.equal(median([4, 1, 2, 3]), 3);
   assert.equal(median([]), 0);
 });
+
+// 0.22.5, check thread: items that were answered slowly or wrong weigh more than new ones, so a round went on with
+// two of them strictly in turn (7 % of all windows of four tasks; "F4 C4 F4 C4" as the opening of a round)
+test('pickItem: no A B A B runs while other items can come', () => {
+  let s = 12345; const rnd = () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296;
+  const pool = ['pitch:60', 'pitch:65', 'pitch:67', 'pitch:72', 'pitch:53', 'pitch:48', 'pitch:55'];
+  let abab = 0, total = 0;
+  for (let k = 0; k < 200; k++) {
+    const items = {}; let now = 1e12, avoid = null; const seq = [];
+    for (let i = 0; i < 20; i++) {
+      const key = pickItem(pool, items, { now, rnd, avoid, open: 5 });
+      assert.notEqual(key, avoid);
+      recordAnswer(items, key, { ms: 3600, errs: rnd() < 0.15 ? 1 : 0, hints: 0, skipped: false, wrong: [] }, now);
+      seq.push(key); avoid = key; now += 4000;
+    }
+    for (let i = 3; i < seq.length; i++) { total++; if (seq[i] === seq[i - 2] && seq[i - 1] === seq[i - 3]) abab++; }
+  }
+  assert.ok(abab / total < 0.03, `A B A B in ${((abab / total) * 100).toFixed(1)} % of the windows`);
+  // with two items there is nothing else to show: it still answers
+  assert.equal(pickItem(['note:0', 'note:5'], {}, { avoid: 'note:0' }), 'note:5');
+});
