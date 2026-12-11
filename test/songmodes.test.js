@@ -158,8 +158,11 @@ test('the path moves from Learn to Recall with runs written by the app', () => {
   }
   const st = nextStep(S, p, t);
   assert.equal(st.mode, 'c');
-  assert.equal(st.from, 0);
-  assert.equal(st.to, 4);
+  // from memory two bars first (Viktor, 2026-12-11); bars 3-4 repeat bars 1-2, so the whole phrase comes next
+  assert.deepEqual([st.from, st.to, st.chunk], [0, 2, true]);
+  run(p, 0, 2, 'B', 'recall', { t: (t += 1000) });
+  const whole = nextStep(S, p, t);
+  assert.deepEqual([whole.mode, whole.from, whole.to, whole.chunk], ['c', 0, 4, undefined]);
   run(p, 0, 4, 'B', 'recall', { t: (t += 1000) });
   run(p, 0, 4, 'B', 'recall', { t: (t += 1000) });
   const nx = nextStep(S, p, t);
