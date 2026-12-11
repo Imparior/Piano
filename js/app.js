@@ -3014,6 +3014,7 @@ function songMode(v) {
   abandon();
   const was = smode();
   SC().mode = v;
+  if (v === 'notes') SC().hide = false; // Learn shows the notes: names come back even when a block or Rhythm had them off (0.22.2)
   saveCfg();
   Object.assign(P, { fb: '', fbc: '', nx: null, res: '', loop: null });
   if (v === 'perf') perfRange(P);
