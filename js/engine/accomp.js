@@ -135,6 +135,31 @@ export function patProg(prog, song) {
   return out;
 }
 
+// The skill map and the session generator (skills.js, generator.js) still name the pieces by their ids before 0.20.0:
+// 'ode2' = Ode with Chord on beat 1, 'jingle2' = Jingle with Broken chord, 'jingle' / 'saints' = their chord pieces. This
+// view files the runs of those patterns under the old ids (right hand from the piece, left / both hands from the pattern),
+// so their skill checks keep counting. songs = every song, aliases included.
+export function skillProg(prog, songs) {
+  if (!prog || !songs) return prog;
+  const map = {};
+  for (const s of songs) {
+    if (s.alias) { const b = songs.find((x) => x.id === s.alias.base); if (b) map[b.id + '~' + s.alias.pat] = [s.id, withPattern(b, s.alias.pat)]; }
+    else if (s.lhp && !s.lhp.keep && s.lhp.pat0) map[s.id + '~' + s.lhp.pat0] = [s.id, withPattern(s, s.lhp.pat0)];
+  }
+  if (!Object.keys(map).length) return prog;
+  const out = { ...prog, songs: { ...prog.songs } };
+  for (const [vid, [old, v]] of Object.entries(map)) {
+    const m = patProg(prog, v).songs[vid], o = prog.songs[old]; // runs before 0.20.0 stay under the old id; the pattern's add on top
+    if (!m) continue;
+    const r = { ...(o || {}), last: Math.max((o && o.last) || 0, m.last || 0), ranges: { ...((o && o.ranges) || {}) }, bars: { ...((o && o.bars) || {}) } };
+    for (const [k, x] of Object.entries(m.ranges)) r.ranges[k] = { last: Math.max(x.last || 0, (r.ranges[k] && r.ranges[k].last) || 0), modes: { ...((r.ranges[k] && r.ranges[k].modes) || {}), ...x.modes } };
+    for (const [i, x] of Object.entries(m.bars)) r.bars[i] = { ...(r.bars[i] || {}), ...x };
+    out.songs[old] = r;
+  }
+  out.log = (prog.log || []).map((e) => (e && map[e.song] ? { ...e, song: map[e.song][0] } : e));
+  return out;
+}
+
 // Skills a pattern stands on (Practiced on the skill map, else "Ahead of your map"; never locked).
 const PAIRS = [['C', 'F'], ['C', 'G'], ['F', 'G'], ['G', 'Am'], ['Am', 'F']];
 const NAME_KEY = { C: 'major:C', F: 'major:F', G: 'major:G', Am: 'minor:A' };

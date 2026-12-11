@@ -1,4 +1,4 @@
-// Accompaniment (0.19.0, redesign stage 6): left-hand patterns per piece, root position chords, chord feedback in Learn,
+// Accompaniment (0.20.0, redesign stage 6): left-hand patterns per piece, root position chords, chord feedback in Learn,
 // Chord names view, Chords sheet, pedal lane, Rhythm with chord changes on time + Balance + Pedal, progress per pattern.
 // Fake Web MIDI piano, Galaxy Z Fold open size. Run: python3 -m http.server 8123 & node e2e/accomp.mjs   (SHOTS=dir)
 import { createRequire } from 'module';

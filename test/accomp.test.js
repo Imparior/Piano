@@ -1,4 +1,4 @@
-// Accompaniment (0.19.0, redesign stage 6): left-hand patterns from a chord chart, root position, progress per pattern.
+// Accompaniment (0.20.0, redesign stage 6): left-hand patterns from a chord chart, root position, progress per pattern.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as A from '../js/engine/accomp.js';
@@ -123,4 +123,17 @@ test('Balance and Pedal observations', () => {
   const good = A.pedalCheck([{ t: 100, down: true }, { t: 2005, down: false }, { t: 2100, down: true }, { t: 4010, down: false }, { t: 4120, down: true }], segs, 0, 500, 0, 12);
   assert.deepEqual([good.ok, good.blur], [2, []]);
   assert.equal(A.pedalCheck([], segs, 0, 500, 0, 12).used, false);
+});
+
+test('skill map view: pattern runs count under the ids before 0.20.0 (ode2, jingle)', () => {
+  const prog = emptyProgress(), v = A.withPattern(ODE, 'chord1'), j = A.withPattern(JINGLE, 'chord1');
+  recordRun(prog, 'jingle', '0-4', { hands: 'B', errs: 0, mode: 'notes', keys: [] }, 500, bars(j)); // before 0.20.0
+  recordRun(prog, v.id, '0-4', { hands: 'B', errs: 0, mode: 'notes', keys: [] }, 1000, bars(v));
+  recordRun(prog, j.id, '4-8', { hands: 'L', errs: 0, mode: 'notes', keys: [] }, 1000, bars(j));
+  const view = A.skillProg(prog, [ODE, ODE2, JINGLE, SAINTS]);
+  assert.equal(view.songs.ode2.ranges['0-4'].modes.B.runs, 1);
+  assert.equal(view.songs.jingle.ranges['0-4'].modes.B.runs, 1); // the old run kept
+  assert.equal(view.songs.jingle.ranges['4-8'].modes.L.runs, 1);
+  assert.ok(view.log.some((e) => e.song === 'ode2') && view.log.every((e) => !String(e.song).includes('~')));
+  assert.equal(prog.log.filter((e) => e.song === 'ode~chord1').length, 1); // the stored log is not touched
 });

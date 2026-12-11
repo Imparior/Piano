@@ -1,0 +1,336 @@
+// Today screen and the generated session (redesign stage 3, W2-L): turns the generator's parts into things the app
+// runs (task rounds, Read notes, By feel, song runs) and builds what the Today, summary, skill map and history
+// screens show. Pure: no DOM, no clock (callers pass `now` and the time zone offset in minutes).
+
+import { DAY } from './adaptive.js';
+import { dayOf } from './session.js';
+import { bars } from './song.js';
+import { baseKey } from './tasks.js';
+import { SKILLS, TRACKS, MAP_STEPS, SERIES, COLD_GAP, skillOf, allSkills, skillState, waitsFor, coldDue, trackTitle } from './skills.js';
+import { barsText } from './generator.js';
+
+// ---------- what a block runs ----------
+// A run is one thing the app starts:
+//   { type: 'round', keys, teach }            the task trainer with a fixed list (notes, intervals, chords)
+//   { type: 'read', keys }                    Read notes with these staff notes
+//   { type: 'feel', step }                    one By feel round on a step of the ladder
+//   { type: 'song', song, from, to, hands, mode, hide, metro, max }   song runs; max = stop after that many runs
+// Song modes are the song screen's names: notes, rhythm, and recall / perf once the Songs modes are built.
+export const SONG_MODE = { n: 'notes', r: 'rhythm', c: 'recall', p: 'perf' };
+const MAKES = /^(note:|pitch:|int:|chord:|staff:)/; // item keys the trainers can make today
+const WHITE = [0, 2, 4, 5, 7, 9, 11];
+const BASIC_CHORDS = ['major:C', 'major:F', 'major:G', 'minor:A'];
+const KIND_OF = (k) => (/^(note|pitch):/.test(k) ? 'notes' : k.startsWith('chord:') ? 'chords' : k.startsWith('int:') ? 'intervals' : 'read');
+const shuffle = (a, rnd) => { const o = [...a]; for (let i = o.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [o[i], o[j]] = [o[j], o[i]]; } return o; };
+
+// Never the same item twice in a row (a repeat is not an independent try).
+export function spread(keys, rnd = Math.random) {
+  const out = [], left = shuffle(keys, rnd);
+  while (left.length) {
+    const prev = out.length ? baseKey(out[out.length - 1]) : null;
+    let i = left.findIndex((k) => baseKey(k) !== prev);
+    if (i < 0) i = 0;
+    out.push(left.splice(i, 1)[0]);
+  }
+  return out;
+}
+
+// The item keys a drill asks for (only those the trainers can make).
+export function targetKeys(skill, drill) {
+  const c = skill.check || {};
+  let keys = [];
+  if (drill.kind === 'notes') keys = drill.pcs ? drill.pcs.map((p) => 'note:' + p) : (c.keys || []);
+  else if (drill.kind === 'chords') keys = (drill.keys || []).map((k) => 'chord:' + k);
+  else if (drill.kind === 'intervals') keys = (c.keys || []).filter((k) => k.startsWith('int:') && (drill.semis || []).includes(Math.abs(+k.slice(4))));
+  else if (drill.kind === 'read') keys = drill.notes ? drill.notes.map((m) => 'staff:' + m) : (c.keys || []).filter((k) => k.startsWith('staff:'));
+  return keys.filter((k) => MAKES.test(k));
+}
+
+// Known items of the same kind to mix the target with: a series needs three different items.
+function fillers(kind, targets, data) {
+  const known = (k) => { const it = data.items && data.items[k]; return it && it.ind && it.ind.n; };
+  let pool = [];
+  if (kind === 'notes') pool = targets[0] && targets[0].startsWith('pitch:') ? [] : WHITE.map((p) => 'note:' + p);
+  else if (kind === 'chords') pool = BASIC_CHORDS.map((k) => 'chord:' + k);
+  else if (kind === 'intervals') pool = ['int:+2', 'int:+4', 'int:+3', 'int:+7', 'int:+5'];
+  else if (kind === 'read') pool = ['staff:60', 'staff:67', 'staff:53', 'staff:64', 'staff:62'];
+  pool = pool.filter((k) => !targets.includes(k));
+  return [...pool.filter(known), ...pool.filter((k) => !known(k))];
+}
+
+// How many tries make a series of this skill (the control series of skills.js).
+const seriesSize = (skill) => { const c = skill.check || {}; return c.of || (c.type === 'tasks' ? 10 : 6); };
+
+// The runs of one drill of a skill. cold = a first-try check of `n` tries; otherwise a practice series.
+export function drillRuns(skill, drill, { data = {}, songs = [], cold = false, n = 1, rnd = Math.random } = {}) {
+  if (!drill) return [];
+  const kind = drill.kind;
+  if (kind === 'feel') return [{ type: 'feel', step: drill.step || 0, max: 1 }];
+  if (kind === 'song' || kind === 'recall' || kind === 'perf') {
+    const s = songs.find((x) => x.id === drill.song);
+    if (!s) return [];
+    const total = bars(s).length, c = skill.check || {};
+    const rhythm = skill.track === 'rh' || drill.mode === 'r' || c.type === 'pattern';
+    const mode = drill.mode ? SONG_MODE[drill.mode] || 'notes' : rhythm ? 'rhythm' : 'notes';
+    return [{ type: 'song', song: s.id, from: drill.from || 0, to: drill.to || total, hands: drill.hands || c.hands || s.hands || 'R', mode, hide: !!drill.hide, metro: mode === 'rhythm', ...(cold ? { max: 1 } : {}) }];
+  }
+  const targets = targetKeys(skill, drill);
+  if (!targets.length) return [];
+  const type = kind === 'read' ? 'read' : 'round';
+  if (cold) return [{ type, keys: spread(shuffle(targets, rnd).slice(0, Math.max(1, n)), rnd), check: true }];
+  if (drill.stage === 'shape') return [{ type, keys: [...targets, ...targets, ...targets], teach: true }]; // tones and shape: taught, with help
+  const size = Math.max(6, seriesSize(skill));
+  const fill = fillers(kind, targets, data).slice(0, Math.max(2, 3 - targets.length));
+  // one item: every other task is a known one (a repeat right after itself is not an independent try);
+  // several: about two in three are the skill's own
+  const keys = [];
+  if (targets.length === 1) { for (let i = 0; keys.length < size; i++) keys.push(i % 2 ? fill[((i / 2) | 0) % fill.length] || targets[0] : targets[0]); return [{ type, keys }]; }
+  for (let i = 0; keys.length < size; i++) keys.push(fill.length && i % 3 === 2 ? fill[((i / 3) | 0) % fill.length] : targets[i % targets.length]);
+  return [{ type, keys: spread(keys, rnd) }];
+}
+
+// The runs of a generator part (see buildSession in generator.js).
+export function partRuns(part, { data = {}, songs = [], rnd = Math.random } = {}) {
+  if (part.part === 'cold') {
+    // task checks are merged into one round of first tries; the rest run one by one after it
+    const round = [], read = [], other = [];
+    for (const it of part.items || []) {
+      const s = skillOf(it.skill);
+      if (!s) continue;
+      const rs = drillRuns(s, it.drill, { data, songs, cold: true, n: it.n || 1, rnd });
+      for (const r of rs) (r.type === 'round' ? round : r.type === 'read' ? read : other).push(r);
+    }
+    // fewer than three different items would be a teaching repeat, never a check: known items fill up
+    const full = (keys) => {
+      const have = [...new Set(keys.map(baseKey))];
+      if (have.length >= 3) return keys;
+      const kind = KIND_OF(have[0]);
+      return [...keys, ...fillers(kind, have, data).filter((k) => !have.includes(k)).slice(0, 3 - have.length)];
+    };
+    const out = [];
+    if (round.length) out.push({ type: 'round', keys: spread(full(round.flatMap((r) => r.keys)), rnd), check: true });
+    if (read.length) out.push({ type: 'read', keys: spread(full(read.flatMap((r) => r.keys)), rnd), check: true });
+    return [...out, ...other];
+  }
+  if (part.part === 'tech') { const s = skillOf(part.skill); return s ? drillRuns(s, part.drill, { data, songs, rnd }) : []; }
+  if (part.part === 'piece' || part.part === 'free') {
+    return [{ type: 'song', song: part.song, from: part.from, to: part.to, hands: part.hands || 'R', mode: SONG_MODE[part.mode] || 'notes', hide: !!part.hide, metro: part.mode === 'r', ...(part.part === 'free' ? { max: 1 } : {}) }];
+  }
+  return [];
+}
+
+// ---------- words ----------
+export const PART_TAG = { cold: 'Check', tech: 'Technique', piece: 'Piece', free: 'Play through' };
+export const PART_CHIP = { cold: 'Check', piece: 'Piece', free: 'Play' };
+const short = (t) => String(t || '').split(' (')[0].split(' · ')[0];
+const songTitle = (songs, id) => short((songs.find((s) => s.id === id) || { title: id || '' }).title);
+const HAND = { R: 'right hand', L: 'left hand', B: 'hands together' };
+const capFirst = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+const modeText = (p) => (p.mode === 'c' ? 'from memory' : p.mode === 'r' ? 'in rhythm' : p.mode === 'p' ? 'without stops' : p.hide ? 'hints hidden' : 'with the timeline');
+const DRILL_TEXT = {
+  notes: 'Find the keys by name, mixed with known ones',
+  chords: 'By name, root position, mixed with two others',
+  intervals: 'From a note, mixed with known ones',
+  read: 'Notes on the staff, letter buttons',
+  feel: 'One note per beat, without looking',
+};
+function drillText(p, songs) {
+  const d = p.drill || {};
+  if (d.kind === 'chords' && d.stage === 'shape') return 'Learn the tones and the shape, with help';
+  if (d.kind === 'song') { const s = songs.find((x) => x.id === d.song); return (s ? short(s.title) : 'Play') + (p.track === 'rh' ? ', in rhythm with the click' : p.track === 'co' ? ', hands together' : ''); }
+  return DRILL_TEXT[d.kind] || 'Practice';
+}
+
+// One plan row per part: { part, tag, track, title, text, why, min, isNew, skill }.
+export function planRows(session, { songs = [], data = {} } = {}) {
+  return ((session && session.parts) || []).map((p) => {
+    const row = { part: p.part, tag: PART_TAG[p.part], track: p.track ? trackTitle(p.track) : '', min: p.min, why: p.why || '', skill: p.skill || '' };
+    if (p.part === 'cold') {
+      const names = (p.items || []).map((x) => short(x.title));
+      return { ...row, title: names.slice(0, 3).join(', ') + (names.length > 3 ? ' +' + (names.length - 3) : ''), text: (p.items || []).reduce((a, x) => a + (x.n || 1), 0) + ' first tries, no hints, no retry' };
+    }
+    if (p.part === 'tech') return { ...row, title: p.title, text: drillText(p, songs), isNew: !skillState(data, p.skill) };
+    const where = capFirst(barsText(p.from, p.to));
+    if (p.part === 'piece') return { ...row, title: songTitle(songs, p.song), text: where + ', ' + (p.hands === 'B' ? '' : HAND[p.hands] + ', ') + modeText(p) };
+    return { ...row, title: songTitle(songs, p.song) + ', ' + barsText(p.from, p.to), text: 'Without stops, no hints' };
+  });
+}
+
+// What kind of day this is, for the plan's caption and note.
+export function dayKind({ data = {}, prog = null, now = 0, tzMin = 0, songs = [] } = {}) {
+  const hist = (data.lessons || []).filter((x) => x && Number.isFinite(x.t));
+  const times = [...(data.log || []).map((e) => e.t), ...((prog && prog.log) || []).map((r) => r.t), ...hist.map((x) => x.t)].filter(Number.isFinite);
+  if (!times.length) return { kind: 'first', cap: 'First session', note: 'No data yet. The check shows where to start; after it the session adapts to you.' };
+  const today = dayOf(now, tzMin);
+  const doneToday = hist.filter((x) => x.course === 2 && dayOf(x.t, tzMin) === today);
+  if (doneToday.length) {
+    const done = [...new Set(doneToday.flatMap((x) => (x.blocks || []).map((b) => (b.skill ? short((skillOf(b.skill) || { title: '' }).title) : b.song ? songTitle(songs, b.song) + ' ' + (b.range ? barsText(+b.range.split('-')[0], +b.range.split('-')[1]) : '') : '')).filter(Boolean)))];
+    return { kind: 'second', cap: doneToday.length === 1 ? 'Second session today' : 'Session ' + (doneToday.length + 1) + ' today', note: 'Done today: ' + done.slice(0, 5).join(', ') + '. This session does not repeat them, and its check takes only skills not checked today. New material is open in every session.' };
+  }
+  const last = Math.max(...times.filter((t) => t <= now));
+  const gap = today - dayOf(last, tzMin);
+  if (gap >= 7) return { kind: 'brk', cap: 'Back after ' + gap + ' days', gap, last, note: 'Last session was ' + gap + ' days ago. The check comes first: what stayed decides the rest. A skill that fails it goes back to Practiced; nothing is lost.' };
+  const days = new Set(times.filter((t) => now - t < 7 * DAY && t <= now).map((t) => dayOf(t, tzMin))).size;
+  return { kind: 'normal', cap: 'Built from your last ' + (days === 1 ? 'day' : days + ' days') };
+}
+
+// The plan's headline.
+export function planTitle(session, kind, songs = []) {
+  if (kind === 'first') return 'First sounds';
+  if (kind === 'brk') return 'What stayed after the break';
+  const p = session && session.parts.find((x) => x.part === 'piece');
+  if (!p) { const t = session && session.parts.find((x) => x.part === 'tech'); return t ? short(t.title) : 'Practice'; }
+  return songTitle(songs, p.song) + ' ' + (p.mode === 'c' ? 'from memory' : p.mode === 'r' ? 'in rhythm' : p.mode === 'p' ? 'in one go' : barsText(p.from, p.to));
+}
+
+// ---------- the piece card ----------
+const MODES_MEM = ['c', 'p'];
+const stat = (prog, id, b) => (((prog && prog.songs && prog.songs[id]) || {}).bars || {})[b] || null;
+const cleanIn = (st, modes) => !!st && Object.values(st).some((h) => h && modes.some((m) => h[m] && h[m].clean >= 1));
+// Bars of a piece: 'm' clean from memory (Recall or Performance), 'l' clean with the timeline, '' not yet.
+export function barMarks(song, prog) {
+  return bars(song).map((_, b) => { const st = stat(prog, song.id, b); return cleanIn(st, MODES_MEM) ? 'm' : cleanIn(st, ['n', 'r']) ? 'l' : ''; });
+}
+// "Bars 1–8 from memory · 9–16 with the timeline · 17–24 not started"
+export function barLine(marks) {
+  const word = { m: 'from memory', l: 'with the timeline', '': 'not started' };
+  const out = [];
+  for (let i = 0; i < marks.length;) {
+    let j = i; while (j < marks.length && marks[j] === marks[i]) j++;
+    out.push((out.length ? (j - i === 1 ? '' + (i + 1) : i + 1 + '–' + j) : capFirst(barsText(i, j))) + ' ' + word[marks[i]]);
+    i = j;
+  }
+  return out.join(' · ');
+}
+export function pieceCard(session, { songs = [], prog = null } = {}) {
+  const p = session && session.parts.find((x) => x.part === 'piece');
+  if (!p) return null;
+  const song = songs.find((s) => s.id === p.song);
+  if (!song) return null;
+  const marks = barMarks(song, prog);
+  const mode = { n: p.hide ? 'with the timeline, hints hidden (Learn)' : 'with the timeline (Learn)', c: 'from memory (Recall)', r: 'in rhythm (Rhythm)', p: 'in one go (Performance)' }[p.mode] || '';
+  return { song: song.id, title: short(song.title), step: 'Next step: ' + barsText(p.from, p.to) + (p.hands !== 'B' ? ', ' + HAND[p.hands] : '') + ' ' + mode, why: p.why || '', marks, from: p.from, to: p.to, line: barLine(marks), part: p };
+}
+
+// ---------- last session, history ----------
+const isNew = (x) => x && x.course === 2;
+export const lastSession = (hist = []) => [...hist].reverse().find(isNew) || null;
+const fmtDay = (t, tzMin) => new Date(t - tzMin * 60000).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+const fmtTime = (t, tzMin) => new Date(t - tzMin * 60000).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'UTC' });
+export function whenText(t, now, tzMin = 0) {
+  const d = dayOf(now, tzMin) - dayOf(t, tzMin);
+  return d <= 0 ? 'today, ' + fmtTime(t, tzMin) : d === 1 ? 'yesterday' : fmtDay(t, tzMin);
+}
+// History: newest day first. Old lessons are the old course.
+export function historyDays(hist = [], { now = 0, tzMin = 0 } = {}) {
+  const days = new Map();
+  [...hist].map((x, i) => ({ x, i })).filter(({ x }) => x && Number.isFinite(x.t)).sort((a, b) => b.x.t - a.x.t).forEach(({ x, i }) => {
+    const d = dayOf(x.t, tzMin);
+    if (!days.has(d)) days.set(d, { day: (d === dayOf(now, tzMin) ? 'Today · ' : d === dayOf(now, tzMin) - 1 ? 'Yesterday · ' : '') + fmtDay(x.t, tzMin), rows: [] });
+    const min = Math.max(1, Math.round((x.ms || 0) / 60000));
+    if (isNew(x)) days.get(d).rows.push({ i, t: (x.min || min) + ' min session', m: fmtTime(x.t, tzMin) + ' · ' + (x.sum ? x.sum.good + (x.sum.bad && !/^Nothing/.test(x.sum.bad) ? '; ' + x.sum.bad : '') : min + ' min') });
+    else days.get(d).rows.push({ i, old: true, t: 'Lesson ' + x.n + (x.title ? ' · ' + x.title : ''), m: fmtTime(x.t, tzMin) + ' · ' + min + ' min · ' + (x.extra ? 'extra' : x.passed ? 'passed' : x.done === false ? 'ended early' : 'not passed') });
+  });
+  return [...days.values()];
+}
+
+// ---------- skill map ----------
+const STATE_CODE = { R: 'r', P: 'p', I: 'i' };
+export const SERIES_TEXT = {
+  tasks: (c) => (c.of === SERIES.name.of ? 'Note by name: ' + c.need + ' of ' + c.of + ' first try, median under ' + c.med / 1000 + ' s.' : c.each ? 'By name, mixed with two others: ' + c.need + ' of ' + c.of + ', each under ' + c.each / 1000 + ' s.' : c.allow ? 'Three times right without a hint.' : c.need + ' of ' + c.of + ' first try, mixed with known ones.'),
+  feel: (c) => 'A By feel round of ' + c.n + ' with at most ' + c.miss + ' miss at ' + c.bpm + ' bpm.',
+  drill: (c) => (c.need ? c.n + ' changes at ' + c.bpm + ' bpm, ' + c.need + ' of ' + c.n + ' on the beat.' : 'A round of ' + c.n + ' at ' + c.bpm + ' bpm with at most ' + c.miss + ' miss.'),
+  pattern: () => 'Two different patterns in a row at 85 % on the beat.',
+  runs: (c) => 'Two clean runs in a row' + (c.hands === 'B' ? ', hands together' : '') + ', no hint.',
+  recall: () => 'Two clean runs from memory in a row, without Hint.',
+  tempo: () => 'Two Rhythm passes at 70 % tempo.',
+  perf: () => 'Performance without stops: 90 % of the notes and a rhythm pass at 80 % tempo.',
+  later: () => 'Not measured by the app yet.',
+};
+export const seriesText = (skill) => (SERIES_TEXT[skill.check.type] || SERIES_TEXT.later)(skill.check);
+
+// What the map shows for one skill: code r | p | i | n (ready) | w (waits), and its second line.
+export function skillView(data, skill, { now = 0, tzMin = 0, inSession = [] } = {}) {
+  const st = skillState(data, skill.id), rec = (data.skills || {})[skill.id];
+  const waits = st ? [] : waitsFor(data, skill);
+  const code = STATE_CODE[st] || (waits.length ? 'w' : 'n');
+  const x = code === 'w' ? 'Needs: ' + waits.map((s) => short(s && s.title)).join(', ')
+    : inSession.includes(skill.id) ? 'In today\'s session'
+      : rec && rec.fail ? 'Missed in a check: back in the next session'
+        : coldDue(rec, now, tzMin) ? 'Check due today'
+          : code === 'n' ? (skill.check.type === 'later' ? 'Not in the app yet' : 'Ready to start') : '';
+  return { id: skill.id, title: skill.title, step: skill.step, track: skill.track, code, x, today: inSession.includes(skill.id) };
+}
+
+// Tracks with their skills. all = every step; otherwise the steps around the current one (current - 1 to + 1).
+export function skillMap(data, { songs = [], now = 0, tzMin = 0, inSession = [], all = false } = {}) {
+  const list = allSkills(data, songs).filter((s) => s.core || (data.skills || {})[s.id]);
+  return TRACKS.map((t) => {
+    const mine = list.filter((s) => s.track === t.id).sort((a, b) => a.step - b.step);
+    const open = mine.filter((s) => !'PR'.includes(skillState(data, s.id) || '-'));
+    const cur = open.length ? Math.min(...open.map((s) => s.step)) : 5;
+    const steps = [...new Set(mine.map((s) => s.step))].filter((st) => all || (st >= cur - 1 && st <= cur + 1));
+    return {
+      id: t.id, title: t.title, cur,
+      steps: steps.map((st) => ({ step: st, title: MAP_STEPS[st - 1], skills: mine.filter((s) => s.step === st).map((s) => skillView(data, s, { now, tzMin, inSession })) })),
+      hidden: mine.filter((s) => !steps.includes(s.step)).length,
+    };
+  });
+}
+
+// Next skill of each track for the Today card: the first that is open or ready, in step order.
+export function nextPerTrack(data, { songs = [], now = 0, tzMin = 0, inSession = [] } = {}) {
+  return skillMap(data, { songs, now, tzMin, inSession, all: true }).map((t) => {
+    const all = t.steps.flatMap((s) => s.skills);
+    const pick = all.find((s) => s.today) || all.find((s) => s.code === 'i') || all.find((s) => s.code === 'n') || all.find((s) => s.code === 'w');
+    return { id: t.id, title: t.title, text: pick ? short(pick.title) + (pick.today ? ', in today\'s session' : pick.code === 'i' ? ', started' : pick.code === 'w' ? ' (waits)' : '') : 'Every skill Practiced' };
+  });
+}
+
+// The ladder of one skill for its sheet: [{ c: done | now | '' | lock, t, m }].
+export function skillLadder(data, skill, { now = 0, tzMin = 0 } = {}) {
+  const st = skillState(data, skill.id), rec = (data.skills || {})[skill.id] || {};
+  const d = (t) => fmtDay(t, tzMin);
+  if (!st) {
+    const waits = waitsFor(data, skill);
+    if (waits.length) return [{ c: 'lock', t: 'Introduced', m: 'Needs: ' + waits.map((s) => short(s && s.title)).join(', ') }, { c: 'lock', t: 'Practiced', m: '' }, { c: 'lock', t: 'Retained', m: '' }];
+    return [{ c: 'now', t: 'Introduced', m: skill.check.type === 'later' ? 'Not in the app yet' : 'Ready: what it needs is Practiced' }, { c: '', t: 'Practiced', m: '' }, { c: '', t: 'Retained', m: '' }];
+  }
+  const intro = { c: 'done', t: 'Introduced', m: rec.i ? d(rec.i) : '' };
+  if (st === 'I') return [intro, { c: 'now', t: 'Practiced', m: 'Control series not done yet' }, { c: '', t: 'Retained', m: 'After Practiced' }];
+  const prac = { c: 'done', t: 'Practiced', m: (rec.p ? d(rec.p) : '') + (rec.fail ? ' · missed a check ' + d(rec.fail) + ': the series again' : '') };
+  const gap = COLD_GAP[Math.min(rec.ok || 0, COLD_GAP.length - 1)];
+  const from = dayOf(Math.max(rec.cold || 0, rec.p || 0), tzMin) + gap;
+  const due = coldDue(rec, now, tzMin) ? 'check due today' : 'next check from ' + fmtDay(from * DAY + tzMin * 60000 + 12 * 3600000, tzMin);
+  if (st === 'R') return [intro, prac, { c: 'done', t: 'Retained', m: (rec.r ? d(rec.r) : '') + ' · ' + due }];
+  return [intro, prac, { c: 'now', t: 'Retained', m: (rec.ok ? 'First check passed ' + d(rec.cold) + ' · ' : 'First try on a later day, twice · ') + (rec.fail ? 'after the series' : due) }];
+}
+// Skills that wait for this one.
+export const opensOf = (skill) => SKILLS.filter((s) => s.needs.includes(skill.id));
+
+// Lines for "Skills that moved" from what syncSkills returned during a session.
+export function movedLines(changes = []) {
+  const seen = new Map();
+  for (const c of changes) {
+    const s = skillOf(c.id);
+    if (!s) continue;
+    const m = c.to === 'P' ? 'Practiced' : c.to === 'R' ? 'Retained' : c.to === 'I' ? 'Introduced' : c.cold === true ? 'Cold check passed' : c.cold === false ? 'Slipped in the first try: back to Practiced' : '';
+    if (m) seen.set(c.id, { id: c.id, title: s.title, track: trackTitle(s.track), text: m });
+  }
+  return [...seen.values()];
+}
+
+// Rows of a stored session for its summary: { title, sub, res }.
+export function recordRows(rec, songs = []) {
+  return ((rec && rec.blocks) || []).map((b, i) => {
+    const s = b.skill ? skillOf(b.skill) : null;
+    const song = b.id === 'piece' || b.id === 'free';
+    const title = (rec.titles && rec.titles[i]) || (b.id === 'cold' ? 'First tries' : s ? s.title : b.song ? songTitle(songs, b.song) : b.id);
+    const sub = (b.id === 'tech' ? trackTitle(b.track) : PART_TAG[b.id] || '') + ' · ' + b.min + ' min';
+    const gone = rec.reached !== undefined && i >= rec.reached;
+    const res = gone ? 'not reached' : b.n ? b.ok + ' of ' + b.n + (song ? (b.n === 1 ? ' run clean' : ' runs clean') : ' first try') + (b.closed === 'early' ? ' · closed early' : '') : b.ms > 20000 ? 'played, nothing counted' : 'not reached';
+    return { title, sub, res };
+  });
+}
+// "Skills that moved" of a stored session.
+export const movedOf = (rec) => ((rec && rec.moved) || []).map((m) => { const s = skillOf(m.id); return s ? { title: s.title, track: trackTitle(s.track), text: m.text } : null; }).filter(Boolean);
