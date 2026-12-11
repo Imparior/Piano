@@ -112,9 +112,18 @@ test('staff tasks: the Read notes stages (treble, ledger lines, bass), exact key
 test('progression: I IV I V7 I, common tones may stay down', () => {
   const t = makeTask('prog:C');
   assert.deepEqual(t.prog, ['C', 'F', 'C', 'G7', 'C']);
-  assert.deepEqual(t.steps.map((s) => s.ids), [[0, 4, 7], [0, 5, 9], [0, 4, 7], [11, 2, 5, 7], [0, 4, 7]]);
-  // close position: the hand barely moves (C E G, C F A, C E G, B D F G)
-  assert.deepEqual(t.steps.map((s) => s.disp), [[60, 64, 67], [60, 65, 69], [60, 64, 67], [59, 62, 65, 67], [60, 64, 67]]);
+  assert.deepEqual(t.steps.map((s) => s.ids), [[0, 4, 7], [5, 9, 0], [0, 4, 7], [7, 11, 2, 5], [0, 4, 7]]);
+  // root position, no inversions (it showed F as C F A and G7 as B D F G): C E G, F A C, G B D F, all inside C4-B5
+  assert.deepEqual(t.steps.map((s) => s.disp), [[60, 64, 67], [65, 69, 72], [60, 64, 67], [67, 71, 74, 77], [60, 64, 67]]);
+  assert.equal(t.steps[1].tones, 'F – A – C');
+  assert.equal(t.steps[0].hints[0], 'C E G → F A C → C E G → G B D F → C E G · every chord from its root');
+  for (const k of ['prog:C', 'prog:G', 'prog:F']) {
+    for (const st of makeTask(k).steps) {
+      assert.ok(st.disp.every((m) => m >= 60 && m <= 83), k + ' ' + st.name + ' fits the two-octave phone keyboard');
+      assert.equal(st.disp[0] % 12, st.ids[0], k + ' ' + st.name + ': the root is the lowest key');
+      assert.deepEqual([...st.disp].sort((a, b) => a - b), st.disp, 'keys go up from the root');
+    }
+  }
   assert.deepEqual(makeTask('prog:F').steps.map((s) => s.name), ['F', 'B♭', 'F', 'C7', 'F']);
   const m = createMatcher();
   m.startTask(t, []);

@@ -271,23 +271,20 @@ export function makeTask(key, opts, rnd = Math.random) {
   if (key.startsWith('prog:')) {
     const tonic = parseName(key.slice(5));
     const defs = [[0, 'major'], [5, 'major'], [0, 'major'], [7, 'dom7'], [0, 'major']];
-    // Close position, as the songs and lessons teach it: each chord is the inversion that sits nearest to the tonic
-    // chord (C E G, C F A, B D F G), so the hand barely moves. Any order of the notes is accepted.
+    // Root position (Viktor, 2026-12-09: no inversions for now): every chord is shown and named from its root, in the
+    // octave nearest to the tonic chord but never below C4 or above B5, the two octaves a phone keyboard shows
+    // (C E G, F A C, G B D F). Any order and any octave of the notes is accepted.
     const roots = defs.map(([up, type]) => rootFor((tonic.pc + up) % 12, type));
-    const first = chordNotes(roots[0], 'major', 60, 0);
     const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
-    const target = mean(first.midis);
+    const target = mean(chordNotes(roots[0], 'major', 60, 0).midis);
     const voiced = defs.map(([, type], i) => {
-      let best = null;
-      for (let inv = 0; inv < CHORDS[type].length; inv++) {
-        const cn = chordNotes(roots[i], type, 60, inv);
-        let shift = 0;
-        while (mean(cn.midis) + shift - target > 6) shift -= 12;
-        while (target - (mean(cn.midis) + shift) > 6) shift += 12;
-        const d = Math.abs(mean(cn.midis) + shift - target);
-        if (!best || d < best.d - 1e-9) best = { d, midis: cn.midis.map((m) => m + shift), names: cn.names };
-      }
-      return best;
+      const cn = chordNotes(roots[i], type, 60, 0);
+      let shift = 0;
+      while (mean(cn.midis) + shift - target > 6) shift -= 12;
+      while (target - (mean(cn.midis) + shift) > 6) shift += 12;
+      while (cn.midis[0] + shift < 60) shift += 12;
+      while (cn.midis[cn.midis.length - 1] + shift > 83) shift -= 12;
+      return { midis: cn.midis.map((m) => m + shift), names: cn.names };
     });
     const line = voiced.map((v) => v.names.join(' ')).join(' → ');
     const chords = defs.map(([, type], i) => {
@@ -298,7 +295,7 @@ export function makeTask(key, opts, rnd = Math.random) {
       const name = chordTitle(root.n, type);
       return {
         ids: [...new Set(disp.map(pcOf))], exact: false, neutral: [], disp, hintLab, lab, keep: true, name, tones: names.join(' – '), short: root.n + (type === 'dom7' ? '7' : ''),
-        hv: 'chord', hints: [line + ' · the hand barely moves', 'Letters are on the white keys. Any octave, any order.', 'The keys of ' + name + ' are lit.'],
+        hv: 'chord', hints: [line + ' · every chord from its root', 'Letters are on the white keys. Any octave, any order.', 'The keys of ' + name + ' are lit.'],
       };
     });
     return {
