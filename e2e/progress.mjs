@@ -105,7 +105,7 @@ const shot = async (page, n) => { if (shots) await page.screenshot({ path: `${sh
   ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'no sideways scroll');
   // the older blocks of Progress are still there
   const txt = await page.textContent('.scroll');
-  ok(['Accuracy · 7 days', 'Median time', 'Rounds', 'Notes · mastery', 'Coverage', 'Weak points', 'History'].every((x) => txt.includes(x)), 'earlier Progress blocks unchanged');
+  ok(['First try on your own · 7 days', 'Median time', 'Rounds', 'Notes · mastery', 'Coverage', 'Weak points', 'History'].every((x) => txt.includes(x)), 'earlier Progress blocks unchanged');
   // export carries the same days with answers and lessons
   const ex = await page.evaluate(() => JSON.parse(__piano.E.fullStatsJSON(__piano.data(), { tzMin: (t) => new Date(t).getTimezoneOffset() })));
   ok(ex.days.length === exp.days.length && ex.days[0].day < ex.days[ex.days.length - 1].day && 'n' in ex.days[0] && 'lessons' in ex.days[0], 'export days: same list, oldest first, with n, ok, lessons');
@@ -140,6 +140,44 @@ const shot = async (page, n) => { if (shots) await page.screenshot({ path: `${sh
   ok((await page.textContent('#ptTotal')).trim() === '<1 min', 'taps alone count as time');
   ok((await page.textContent('.scroll')).includes('No exercises'), 'a day with taps only says so, not "Keys only"');
   ok(errors.length === 0, 'no page errors (D) ' + errors.join('|'));
+  await ctx.close();
+}
+// E. schema 2 (0.15.0): version 1 data is copied once to piano.data.v1.pre2, migrated, and Progress shows the first-try share on your own
+{
+  const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: +(process.env.DSF || 1), hasTouch: true, timezoneId: 'America/New_York' });
+  await ctx.addInitScript(fakeMidi);
+  await ctx.addInitScript(() => {
+    if (localStorage.getItem('piano.data.v1')) return;
+    localStorage.setItem('piano.settings', JSON.stringify({ theme: 'graphite', round: 10 }));
+    // synthetic, same shape as a 0.12.0 export: E♭ answered 8 times, 6 of them a retry or a repeat of the task before
+    const now = Date.now() - 3600000, log = [], e = (i, o) => ({ t: now + i * 4000, kind: 'chord', key: 'chord:major:E♭', mode: 'practice', exp: [[3, 7, 10]], exact: 0, ms: 3000, errs: 0, hints: 0, listens: 0, again: 0, t1: 900, skip: 0, first: 1, wrong: [], keys: [], ...o });
+    log.push(e(0, { errs: 1, first: 0 }), e(1, { key: 'chord:major:C' }), e(2, { key: 'chord:major:F' }), e(3, { again: 1 }), e(4, {}), e(5, { errs: 2, first: 0 }), e(6, { key: 'chord:major:G' }), e(7, { again: 1 }), e(8, {}), e(9, { key: 'chord:minor:A' }), e(10, { errs: 1, first: 0 }), e(11, {}));
+    const items = {};
+    for (const a of log) { const s = items[a.key] || (items[a.key] = { n: 0, first: 0, err: 0, hints: 0, streak: 0, avg: 3000, last: 0, box: 1, conf: {} }); s.n++; s.first += a.first; s.err += a.errs; s.last = a.t; }
+    const raw = JSON.stringify({ v: 1, items, rounds: [{ t: now + 60000, kind: 'chord', n: 10, ok: 8, med: 3000 }], log, sessions: [], lessons: [{ t: now + 70000, n: 2, min: 20, extra: true, passed: false, done: true, ms: 600000, blocks: [] }], est: 1 });
+    localStorage.setItem('piano.data.v1', raw);
+  });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(URL);
+  await page.waitForTimeout(500);
+  const st = await page.evaluate(() => ({ cur: JSON.parse(localStorage.getItem('piano.data.v1')), bak: localStorage.getItem('piano.data.v1.pre2') }));
+  const bk = JSON.parse(st.bak || 'null');
+  ok(st.cur.v === 2 && bk && bk.v === 1 && bk.log.length === 12 && !bk.log.some((a) => a.dep) && !bk.items['chord:major:E♭'].ind, 'version 1 text copied untouched to the backup key, data stored as version 2');
+  const eb = st.cur.items['chord:major:E♭'];
+  ok(eb.n === 8 && eb.first === 5 && eb.ind.n === 2 && eb.ind.first === 0, 'E♭: legacy 5 of 8 kept, on your own 0 of 2: ' + JSON.stringify(eb.ind));
+  ok(st.cur.lessons[0].course === 1 && st.cur.lessons[0].extra === true, 'old lesson record: course 1, extra kept');
+  await page.click('[data-go=progress]:visible');
+  await page.waitForTimeout(200);
+  const kpi = (await page.textContent('#indAcc')).trim(), txt = await page.textContent('.scroll');
+  ok(kpi === '67%' && /4 of 6 tasks · 6 retries, repeats and hinted tasks not counted/.test(txt), 'Progress: first try on your own ' + kpi + ' (all answers would say 75 %)');
+  ok(/0 of 2 first try on your own/.test(txt), 'weak points show the share on your own');
+  await shot(page, 'p4-schema2');
+  await page.reload(); await page.waitForTimeout(400);
+  const again = await page.evaluate(() => localStorage.getItem('piano.data.v1'));
+  ok(JSON.parse(again).mig.length === 1, 'a reload does not migrate again');
+  ok(!errors.length, 'no page errors: ' + errors.join(' | '));
   await ctx.close();
 }
 await browser.close();

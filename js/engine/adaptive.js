@@ -1,11 +1,15 @@
 // Adaptive practice: per-item stats, weighting, gradual unlock, weighted pick. Pure functions, callers pass `now`.
-// stat = { n, first, err, hints, streak, avg, last, box, conf, up }
+// stat = { n, first, err, hints, streak, avg, last, box, conf, up, ind }
 //   up = timestamp of the last move to a higher box (see PROMOTE_GAP)
 //   n attempts, first = correct on first try without hints, err = wrong presses, hints = hints used,
+//   ind = { n, first, last } the same counts for independent attempts only (schema 2, 0.15.0): an attempt is dependent
+//   when it came back after a mistake, repeated the previous task, used a hint before any wrong key, or was a teaching
+//   repeat (see depReasons). n, first, err, hints, streak and avg count every attempt and stay as legacy numbers;
+//   box moves up only on an independent clean answer, and mastery() and weight() read the independent share.
 //   avg = smoothed answer time (ms), last = timestamp (ms) of last practice, box = Leitner box 0..4 (4 = solid),
 //   conf = { wrongId: count } what was pressed instead (decays with clean answers).
 
-import { kindOf } from './tasks.js';
+import { kindOf, baseKey } from './tasks.js';
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 export const DAY = 86400000;
@@ -25,23 +29,48 @@ export const PROMOTE_GAP = [0, 0, 0, 8 * 3600000, 3 * DAY];
 // At most this many unsettled items (box < 2, new included) are in rotation at once.
 export const MAX_OPEN = 3;
 
-export const newStat = () => ({ n: 0, first: 0, err: 0, hints: 0, streak: 0, avg: 0, last: 0, box: 0, conf: {} });
+export const newStat = () => ({ n: 0, first: 0, err: 0, hints: 0, streak: 0, avg: 0, last: 0, box: 0, conf: {}, ind: { n: 0, first: 0, last: 0 } });
 
-// Mutates items[key]. res = { ms, errs, hints, skipped, wrong: [ids pressed instead], span (chords: ms from first to last tone) }
+// Why an attempt does not show what is known without help. Returns a list of reasons, or null for an independent attempt.
+//   again  the task came back after a mistake or a skip
+//   same   the same item as the previous task of this round
+//   hint   a hint or Listen was used before any wrong key (a hint that came after a wrong key does not hide that mistake)
+//   teach  a planned teaching repeat: the New block of a lesson, or a round of fewer than 3 different items
+export function depReasons({ again = false, same = false, hint = false, teach = false } = {}) {
+  const r = [];
+  if (again) r.push('again');
+  if (same) r.push('same');
+  if (hint) r.push('hint');
+  if (teach) r.push('teach');
+  return r.length ? r : null;
+}
+// Independent first-try share of a stat, or null when it has no independent attempts yet.
+export const indAcc = (s) => (s && s.ind && s.ind.n ? s.ind.first / s.ind.n : null);
+
+// Mutates items[key]. res = { ms, errs, hints, skipped, wrong: [ids pressed instead], span (chords: ms from first to last tone),
+// dep: reasons from depReasons, absent or null = independent }
 export function recordAnswer(items, key, res, now = Date.now()) {
   const s = items[key] || (items[key] = newStat());
   if (!s.conf) s.conf = {};
+  if (!s.ind) s.ind = { n: 0, first: 0, last: 0 };
   const since = now - (s.up || s.last || 0); // legacy stats have no `up`: their last practice stands in
   const errs = res.errs || 0;
   const clean = !res.skipped && !errs && !res.hints;
+  const indep = !(res.dep && res.dep.length);
   s.n++;
   s.err += errs;
   s.hints += res.hints || 0;
+  if (indep) {
+    s.ind.n++;
+    if (clean) s.ind.first++;
+    s.ind.last = now;
+  }
   if (clean) {
     s.first++;
     s.streak++;
     const searching = key.startsWith('chord:') && (res.span || 0) > CHORD_SPAN_MS;
-    if (res.ms < fastMs(key) && !searching && s.box < 4 && since >= PROMOTE_GAP[s.box + 1]) { s.box++; s.up = now; }
+    // a dependent success (retry, repeat, hint, teaching) never moves an item up
+    if (indep && res.ms < fastMs(key) && !searching && s.box < 4 && since >= PROMOTE_GAP[s.box + 1]) { s.box++; s.up = now; }
     for (const k in s.conf) if ((s.conf[k] = s.conf[k] >> 1) === 0) delete s.conf[k];
   } else {
     s.streak = 0;
@@ -58,9 +87,10 @@ export function recordAnswer(items, key, res, now = Date.now()) {
 
 // Higher = shown more often: new, weak, slow (vs the pool), confused, due. Solid items keep a low floor.
 // ref = typical answer time in this pool (median of avg), so chords are not "slow" just for being chords.
+// The accuracy part reads independent attempts only; an item without any counts as not yet shown alone (acc 0).
 export function weight(s, now = Date.now(), ref = 2000) {
   if (!s || !s.n) return 3;
-  const acc = s.first / s.n;
+  const acc = indAcc(s) ?? 0;
   const due = clamp((now - s.last) / DAY / DUE_DAYS[s.box], 0, 3);
   let w = 1 + (4 - s.box) + (1 - acc) * 2 + (s.avg > ref * 1.5 ? 1.5 : 0) +
     (Object.keys(s.conf || {}).length ? 1 : 0) + due * 0.5;
@@ -68,10 +98,11 @@ export function weight(s, now = Date.now(), ref = 2000) {
   return w;
 }
 
-// 0 new, 1 weak, 2 learning, 3 solid
+// 0 new, 1 weak, 2 learning, 3 solid. Accuracy = independent first-try share; with no independent attempt yet = weak.
 export function mastery(s) {
   if (!s || !s.n) return 0;
-  const acc = s.first / s.n;
+  const acc = indAcc(s);
+  if (acc === null) return 1;
   if (s.box >= 3 && acc >= 0.7) return 3;
   if (s.box === 0 || acc < 0.5) return 1;
   return 2;
@@ -112,7 +143,8 @@ export function median(a) {
 // in rotation (exact-octave practice uses 5: the letter is known, only the octave is new).
 export function pickItem(pool, items, { now = Date.now(), rnd = Math.random, avoid = null, unlock = true, open = MAX_OPEN } = {}) {
   const act = unlock ? activePool(pool, items, open) : pool;
-  const cands = act.length > 1 ? act.filter((k) => k !== avoid) : act;
+  const av = avoid ? baseKey(avoid) : null; // a chord rep (chord:major:E♭@3) counts as its chord
+  const cands = act.length > 1 ? act.filter((k) => baseKey(k) !== av) : act;
   if (!cands.length) return null;
   const ref = median(cands.map((k) => items[k]?.avg).filter((x) => x > 0)) || 2000;
   const ws = cands.map((k) => weight(items[k], now, ref));

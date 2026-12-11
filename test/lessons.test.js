@@ -101,33 +101,46 @@ test('progress through the lessons: passed opens the next, a failed New repeats 
   const again = E.planLesson({ n: 4, songs, hist });
   assert.ok(again.blocks[0].run.song !== p4.blocks[0].run.song, 'another warm-up: ' + again.blocks[0].run.song);
   assert.ok(again.blocks.some((b) => b.id === 'new'));
-  // second lesson of the day: no New, Circle progression warms up
+  // 0.15.0: no Extra lesson. A second lesson the same day (even after a dropped 20-minute one) is the next number
+  // when the last one passed, has its New block and can pass; the Circle progression is never a lesson warm-up.
+  assert.equal(E.isExtra, undefined);
   const now = 10 * E.DAY + 5000;
-  assert.equal(E.isExtra([{ t: now - 1000, n: 4, min: 20, passed: true, blocks: [] }], now, 0), true);
-  assert.equal(E.isExtra([{ t: now - E.DAY, n: 4, min: 20, passed: true, blocks: [] }], now, 0), false);
-  const extra = E.planLesson({ n: 5, songs, extra: true });
-  assert.ok(!extra.blocks.some((b) => b.id === 'new') && extra.blocks[0].run.song === 'wu-circle-0' && extra.blocks[0].run.hide === true);
-  assert.equal(extra.blocks.reduce((a, b) => a + b.min, 0), 20);
-  assert.equal(E.lessonPassed(extra, [], true), false);
+  const day = [{ t: now - 3000, n: 4, min: 20, passed: true, blocks: [] }, { t: now - 1000, n: 5, min: 20, passed: false, done: false, blocks: [] }];
+  assert.equal(E.currentLesson(day), 5);
+  const second = E.planLesson({ n: E.currentLesson(day), songs, hist: day, now });
+  const iN = second.blocks.findIndex((b) => b.id === 'new');
+  assert.ok(iN > 0, 'the second lesson of the day has New');
+  const rs = []; rs[iN] = { n: 9, ok: 9, rate: 1 };
+  assert.equal(E.lessonPassed(second, rs, true), true, 'and can pass');
+  for (let n = 1; n <= E.LESSON_COUNT; n++) {
+    for (const attempt of [0, 1, 2, 5]) {
+      const hist = Array.from({ length: attempt }, (_, i) => ({ t: i, n, min: 20, passed: false, blocks: [] }));
+      const w = E.planLesson({ n, songs, hist }).blocks.find((b) => b.id === 'warm');
+      assert.ok(!w || !/circle/.test(w.run.song), `lesson ${n} attempt ${attempt}: ${w && w.run.song}`);
+    }
+  }
+  // old records keep extra: true and stay out of the attempt count
+  assert.equal(E.attemptsOf([{ t: 1, n: 2, extra: true, blocks: [] }, { t: 2, n: 2, blocks: [] }], 2), 1);
 });
 
 test('weak spots come from the statistics', () => {
   const now = 100 * E.DAY;
   // chords answered right first try too seldom -> 2-3 of them plus the chord pressed instead
-  const st = (n, first, conf = {}) => ({ ...E.newStat(), n, first, last: now, conf });
-  const citems = { 'chord:major:E♭': st(8, 2, { 4: 4 }), 'chord:major:D': st(8, 3), 'chord:minor:G': st(10, 5), 'chord:major:C': st(20, 19), 'chord:major:A': st(4, 0) };
+  // counts are independent attempts (ind); the legacy n / first say nothing here
+  const st = (n, first, conf = {}) => ({ ...E.newStat(), n: n + 10, first: first + 10, last: now, conf, ind: { n, first, last: now } });
+  const citems = { 'chord:major:F': st(8, 2, { 4: 4 }), 'chord:minor:D': st(8, 3), 'chord:minor:A': st(10, 5), 'chord:major:C': st(20, 19), 'chord:major:G': st(4, 0) };
   let w = E.weakSpots({ items: citems, now });
   assert.equal(w[0].id, 'chords');
-  assert.deepEqual(w[0].chords.weak, ['chord:major:E♭', 'chord:major:D', 'chord:minor:G'], 'lowest first-try share first, at least 5 answers (A has 4)');
-  assert.equal(w[0].chords.rival, 'chord:major:E', 'E was pressed instead of E♭');
-  assert.equal(w[0].was['chord:major:E♭'].ok, 2);
+  assert.deepEqual(w[0].chords.weak, ['chord:major:F', 'chord:minor:D', 'chord:minor:A'], 'lowest first-try share first, at least 5 answers (G has 4)');
+  assert.equal(w[0].chords.rival, 'chord:major:E', 'E was pressed instead of F');
+  assert.equal(w[0].was['chord:major:F'].ok, 2);
   const keys = w[0].run.keys;
   assert.ok(keys.length >= 10 && keys.length <= 12 && keys.every((k, i) => !i || E.baseKey(k) !== E.baseKey(keys[i - 1])), 'interleaved, never the same chord twice in a row');
   assert.ok(keys.every((k) => /@\d$/.test(k)) && new Set(keys).size === keys.length, 'every rep is exact and different');
   assert.ok(!E.weakSpots({ items: citems, now }).some((x) => x.id === 'together'));
   // a chord that reached 85 % in its last two drills drops out
-  const h2 = [0, 1].map((i) => ({ t: i, n: 1, blocks: [{ id: 'weak', key: 'x', res: { n: 6, ok: 6, rate: 1, by: { 'chord:major:E♭': { n: 4, ok: 4 } } } }] }));
-  assert.ok(!E.weakSpots({ items: citems, now, hist: h2 })[0].chords.weak.includes('chord:major:E♭'));
+  const h2 = [0, 1].map((i) => ({ t: i, n: 1, blocks: [{ id: 'weak', key: 'x', res: { n: 6, ok: 6, rate: 1, by: { 'chord:major:F': { n: 4, ok: 4 } } } }] }));
+  assert.ok(!E.weakSpots({ items: citems, now, hist: h2 })[0].chords.weak.includes('chord:major:F'));
   // one bar of a song that collects the hold mistakes -> loop that bar in Rhythm
   const prog = E.emptyProgress();
   for (let i = 0; i < 14; i++) prog.log.push({ t: now - 1000, song: 'shchedryk', range: '4-8', hands: 'R', mode: 'rhythm', rhythm: [{ bar: 5, what: 'short', m: 67 }] });
@@ -136,14 +149,17 @@ test('weak spots come from the statistics', () => {
   assert.deepEqual([w[0].run.song, w[0].run.from, w[0].run.to, w[0].run.mode], ['shchedryk', 5, 6, 'rhythm']);
   assert.ok(/released early/.test(w[0].why));
   // a note mixed up with its neighbours -> only these keys
-  const items = { 'note:9': { ...E.newStat(), n: 24, first: 19, last: now, conf: { 7: 3, 11: 2 } } };
-  w = E.weakSpots({ items, now });
+  // (A is not one of the five notes the course reviews: it counts because a piece he played has it)
+  const items = { 'note:9': { ...E.newStat(), n: 30, first: 28, last: now, conf: { 7: 3, 11: 2 }, ind: { n: 24, first: 19, last: now } } };
+  const jprog = { songs: { jingle: {} }, log: [] };
+  assert.ok(!E.weakSpots({ items, now }).some((x) => x.id === 'neighbours'), 'no piece with A played yet');
+  w = E.weakSpots({ items, now, prog: jprog, songs: [JINGLE] });
   assert.equal(w[0].id, 'neighbours');
   assert.deepEqual([...new Set(w[0].run.keys)].sort(), ['note:11', 'note:7', 'note:9']);
   assert.ok(w[0].run.keys.every((k, i) => !i || k !== w[0].run.keys[i - 1]), 'never the same key twice in a row');
   // closed after two good lessons in a row
   const hist = [0.9, 0.9].map((rate, i) => ({ t: i, n: 1, blocks: [{ id: 'weak', key: 'neighbours:note:9', res: { n: 10, ok: 9, rate } }] }));
-  assert.ok(E.weakSpots({ items, now, hist })[0].score < w[0].score);
+  assert.ok(E.weakSpots({ items, now, hist, prog: jprog, songs: [JINGLE] })[0].score < w[0].score);
   // nothing known yet: the first habit
   assert.equal(E.weakSpots({ now, n: 1 })[0].key, 'notes:cg');
   assert.equal(E.weakSpots({ now, n: 2 })[0].key, 'chords:chord:major:C');
@@ -238,4 +254,26 @@ test('chord drill summary: first try on the weak chords, was', () => {
     { id: 'weak', title: 'Weak spot', key: 'chords:a', text: 'Chords: E♭', was: { 'chord:major:E♭': { n: 6, ok: 2 } }, res: { n: 6, ok: 4, rate: 4 / 6, by: { 'chord:major:E♭': { n: 6, ok: 4 } } } }] };
   assert.equal(E.lessonSummary(rec, []).better, 'E♭ 4 of 6, was 2 of 6.');
   assert.equal(E.blockLine(rec.blocks[0], rec.blocks[0].res), 'Chords: E♭ · 4 of 6 first try');
+});
+
+test('weak spot (0.15.0): only what the course taught before this lesson or his pieces use', () => {
+  const now = 100 * E.DAY;
+  const st = (n, first, conf = {}) => ({ ...E.newStat(), n, first, last: now, conf, ind: { n, first, last: now } });
+  // E♭ met in free Practice is weak, but lesson 1 has taught no chord: it stays out
+  const items = { 'chord:major:E♭': st(10, 2), 'chord:minor:F': st(10, 3), 'chord:major:C': st(10, 4), 'chord:major:G': st(10, 5) };
+  const l1 = E.weakSpots({ items, now, n: 1 });
+  assert.ok(l1.every((x) => !(x.chords && x.chords.weak.some((k) => /E♭|minor:F/.test(k)))), JSON.stringify(l1.map((x) => x.key)));
+  assert.equal(E.planLesson({ n: 1, songs, items, now }).blocks.find((b) => b.id === 'weak').key, 'notes:cg');
+  // lesson 5: C and G are taught (lessons 2 and 4), so they are the drill
+  const l5 = E.weakSpots({ items, now, n: 5 });
+  assert.deepEqual(l5[0].chords.weak, ['chord:major:C', 'chord:major:G']);
+  // a played piece with that chord brings it in
+  assert.deepEqual([...E.pieceKeys([JINGLE], { songs: { jingle: {} } })].filter((k) => k.startsWith('chord:')).sort(), ['chord:major:C', 'chord:major:F', 'chord:major:G']);
+  assert.equal(E.pieceKeys([JINGLE], { songs: {} }).size, 0, 'a piece never played adds nothing');
+  // log entries with dep do not count for "was"
+  const log = [];
+  for (let i = 0; i < 6; i++) log.push({ t: now - 100 + i, kind: 'chord', key: 'chord:major:C', first: 1, ...(i < 4 ? { dep: ['same'] } : {}) });
+  for (let i = 0; i < 3; i++) log.push({ t: now - 10 + i, kind: 'chord', key: 'chord:major:C', first: 0 });
+  const w = E.weakSpots({ items, log, now, n: 5 });
+  assert.deepEqual(w[0].was['chord:major:C'], { n: 5, ok: 2 });
 });

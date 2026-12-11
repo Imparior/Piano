@@ -122,7 +122,7 @@ export function practiceReport(data, now = 0, tzMin = 0) {
     if (!by.has(day)) by.set(day, { day, ms: 0, sessions: 0, keys: 0, tasks: 0, runs: 0, n: 0, ok: 0, lessons: 0, estMs: 0 });
     return by.get(day);
   };
-  for (const r of data.rounds || []) { const o = get(r.t); o.n += r.n || 0; o.ok += r.ok || 0; }
+  for (const r of data.rounds || []) { const o = get(r.t), i = r.ni !== undefined; o.n += (i ? r.ni : r.n) || 0; o.ok += (i ? r.oki : r.ok) || 0; } // independent answers where the round has them (0.15.0)
   for (const l of data.lessons || []) get(l.t).lessons++;
   const days = [...by.values()].sort((a, b) => (a.day < b.day ? 1 : -1)).map((d) => ({ ...d, n: d.n || null, ok: d.n ? d.ok : null }));
   const totalMs = ss.reduce((a, s) => a + (s.ms || 0), 0);

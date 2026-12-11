@@ -92,11 +92,18 @@ await nextReady(2);
 await answer();
 await nextReady(3);
 s = await st();
+// two tasks later, or one more when the task in between happened to be the same item (never the same item twice in a row, 0.15.0)
+let prevKey = (await page.evaluate(() => window.__piano.data().log)).slice(-1)[0].key, nAgain = 3;
+if (!s.again && prevKey === firstKey) { await answer(); await nextReady(4); s = await st(); nAgain = 4; }
 ok(s.again && s.key === firstKey && (await page.textContent('#tk')).startsWith('Again · '), 'the missed task comes back two tasks later, marked Again');
+ok(s.key !== (await page.evaluate(() => window.__piano.data().log)).slice(-1)[0].key, 'never right after the same item');
 await answer();
-await nextReady(4);
+await nextReady(nAgain + 1);
 const lg = await page.evaluate(() => window.__piano.data().log);
-ok(lg[1].skip === 1 && lg[1].listens === 1 && lg[1].hints === 1 && lg[3].again === 1 && Number.isFinite(lg[0].t1), 'log: Listen counted as a hint, skip, again flag, time to first right key');
+ok(lg[1].skip === 1 && lg[1].listens === 1 && lg[1].hints === 1 && lg[nAgain].again === 1 && Number.isFinite(lg[0].t1), 'log: Listen counted as a hint, skip, again flag, time to first right key');
+ok(!lg[0].dep && lg[1].dep.join() === 'hint' && lg[nAgain].dep.includes('again'), 'log dep: the miss is independent, Listen before any wrong key is a hint, the retry is again');
+const it0 = await page.evaluate((k) => window.__piano.data().items[k], firstKey);
+ok(it0.n === it0.ind.n + 1 && it0.first === it0.ind.first + 1 && it0.box <= it0.ind.first, 'the retry counts in the legacy numbers only, and moves nothing up: ' + JSON.stringify(it0));
 // finish the round wrong-free; the two Again tasks do not count towards the 10
 for (let i = 0; i < 40; i++) { s = await st(); if (s.screen !== 'train') break; await answer(); await nextReady(s.n + 1); }
 s = await st();

@@ -1,17 +1,17 @@
 // Lessons: a numbered course of 24 lessons. One button starts a lesson of short timed blocks:
 //   warm    a warm-up pattern that sounds like music, with the metronome; only evenness is reported
 //   review  a few mixed tasks whose review time has come (what the previous lesson taught comes first)
-//   new     the one new thing of this lesson (absent in a 10-minute lesson and in a second lesson of the day)
-//   weak    one drill picked from the statistics (weakSpots)
+//   new     the one new thing of this lesson (every lesson that has one, any length, any time of day; 0.15.0 removed the Extra lesson)
+//   weak    one drill picked from the statistics (weakSpots), only on what the course taught so far and what his pieces use
 //   song    the lesson's song phrase: Notes first, then Rhythm
 //   play    something already learned, played through with the metronome
 // Pure: no DOM, no clock. Songs are referenced by id (js/songs/lessonsongs.js, js/songs/shchedryk.js).
 // A block: { id, title, text, min, run } with run = { type: 'song', song, from, to, hands, mode, hide, metro, loop }
 // or { type: 'round', keys: [item keys in order], fill }. A chord drill adds chords: { weak, rival } and keys like chord:major:E♭:1@3.
 
-import { DAY, DUE_DAYS, weight, weakest } from './adaptive.js';
+import { DAY, DUE_DAYS, weight, weakest, indAcc } from './adaptive.js';
 import { itemLabel, repKey, baseKey } from './tasks.js';
-import { CHORDS, chordNotes, parseName, pcOf, rootFor } from './theory.js';
+import { CHORDS, chordNotes, parseName, pcOf, rootFor, detectChord } from './theory.js';
 import { modeStat, stage, rangeKey, DEFAULT_THRESHOLDS } from './songprogress.js';
 import { bars } from './song.js';
 
@@ -23,31 +23,33 @@ const items = (keys) => ({ keys });
 // [warm-up id, warm-up hands, what is new, new block, song block]. A warm-up id of '' = the app picks one already seen.
 // Order follows a usual adult method: C position, the chord C, note lengths, G, F, I-IV-V, eighths, A minor,
 // the pop progression, broken chords, the staff, G7, D minor and E minor, 3/4, the C major scale.
+// The Circle progression (Am, Dm, G, C) is not a lesson warm-up since 0.15.0: it uses chords the course teaches in
+// lessons 13 and 20. It stays in Practice > Warm-ups.
 const L = [
   ['walk', 'R', 'C position: finger numbers, left hand', song('wu-walk', 0, 4, 'L', 'notes'), song('shchedryk', 0, 4, 'R')],
   ['walk', 'B', 'C chord: three keys at once', items(rep(C, 6)), song('ode', 0, 4, 'R', 'notes')],
   ['mirror', 'B', 'Quarter and half notes: counting', song('dr-count', 0, 4, 'R', 'rhythm'), song('ode', 0, 4, 'R', 'rhythm')],
   ['skips', 'R', 'G chord and the C–G change', items([G, G, G, C, G, C, G, C, G]), song('ode', 4, 8, 'R')],
   ['broken', 'R', 'Melody over one bass note', song('dr-bass', 0, 4, 'B', 'notes'), song('ode', 0, 4, 'B')],
-  ['circle', 'B', '', null, song('ode', 0, 8, 'B')],
+  ['', 'B', '', null, song('ode', 0, 8, 'B')],
   ['harp', 'B', 'F chord', items([F, F, F, C, F, C, F, G, C]), song('jingle', 0, 8, 'R', 'notes')],
   ['broken', 'B', 'C–F–C–G–C progression', items(rep('prog:C', 3)), song('jingle', 0, 8, 'R', 'rhythm')],
   ['harp', 'B', 'Whole notes: a chord for a whole bar', song('dr-whole', 0, 4, 'L', 'rhythm'), song('jingle', 0, 8, 'L')],
   ['skips', 'B', 'Melody and a chord on beat one', song('dr-both', 0, 4, 'B', 'notes'), song('jingle', 0, 8, 'B')],
   ['hanon', 'R', 'Eighth notes: counting 1-and', song('dr-eighths', 0, 4, 'R', 'rhythm'), song('shchedryk', 0, 4, 'R', 'rhythm')],
-  ['circle', 'B', '', null, song('jingle', 0, 16, 'B')],
+  ['', 'B', '', null, song('jingle', 0, 16, 'B')],
   ['four', 'L', 'Am chord', items([Am, Am, Am, C, Am, F, Am, G, Am]), song('saints', 0, 8, 'R', 'notes')],
   ['four', 'B', 'C–G–Am–F progression', items([C, G, Am, F, C, G, Am, F, C, G, Am, F]), song('saints', 0, 8, 'R', 'rhythm')],
   ['alberti', 'L', 'Broken chord in the left hand', song('wu-alberti', 0, 5, 'B', 'notes'), song('saints', 0, 15, 'L')],
   ['hanon', 'B', 'Staff landmarks: C4, G4, F3', items(['staff:60', 'staff:67', 'staff:53', 'staff:67', 'staff:60', 'staff:53', 'staff:60', 'staff:53', 'staff:67']), song('saints', 0, 8, 'B')],
   ['harp', 'B', 'Pickup notes and rests', song('dr-rests', 0, 4, 'R', 'rhythm'), song('shchedryk', 0, 8, 'B')],
-  ['circle', 'B', '', null, song('saints', 0, 15, 'B')],
+  ['', 'B', '', null, song('saints', 0, 15, 'B')],
   ['canon', 'L', 'G7 and the G7–C resolution', items([G7, G7, G7, C, G7, C, G7, C]), song('ode2', 0, 8, 'B')],
   ['canon', 'B', 'Dm and Em chords', items([Dm, Dm, Dm, Em, Em, Em, Dm, Em, Am, Dm]), song('jingle2', 0, 8, 'B')],
   ['alberti', 'B', '3/4 time and moving the hand', song('dr-34', 0, 5, 'R', 'notes'), song('shchedryk', 0, 12, 'B', 'rhythm', true)],
   ['scale', 'R', 'C major scale, right hand', song('wu-scale', 0, 5, 'R', 'rhythm'), song('ode2', 8, 16, 'B')],
   ['scale', 'L', 'C major scale, left hand', song('wu-scale', 0, 5, 'L', 'rhythm'), song('jingle', 8, 16, 'B')],
-  ['circle', 'B', '', null, song('saints', 0, 15, 'B')],
+  ['', 'B', '', null, song('saints', 0, 15, 'B')],
 ];
 export const WEEKS = ['Hand and C position', 'F and the three main chords', 'A minor and the pop progression', 'Flow'];
 export const LESSONS = L.map(([warm, wh, title, nw, sg], i) => ({ n: i + 1, week: Math.floor(i / 6), warm, warmHands: wh, title: title || (i === 23 ? 'Mini concert, nothing new' : 'Review lesson, nothing new'), nw, song: sg }));
@@ -58,7 +60,9 @@ const MIN = { 10: [2, 0, 3, 2, 3, 0], 20: [3, 3, 4, 3, 5, 2], 30: [3, 3, 4, 3, 5
 export const NEW_PASS = 0.8; // share of first-try answers in the New block that opens the next lesson
 
 /* ---------- history ---------- */
-// data.lessons = [{ t, n, min, extra, passed, ms, blocks: [{ id, key, text, res }] }], oldest first.
+// data.lessons = [{ t, n, course: 1, min, passed, ms, blocks: [{ id, key, text, res }] }], oldest first.
+// Records before 0.15.0 may have extra: true (a second lesson of the day without New); they count for nothing but history.
+export const COURSE = 1; // the 24 numbered lessons; a later course (skill map sessions) gets another number in the same history
 export const cleanLessons = (a) => (Array.isArray(a) ? a.filter((x) => x && Number.isFinite(x.t) && Number.isFinite(x.n)) : []);
 // The lesson to take now: the one after the last passed lesson (the last lesson stays when the course is done).
 export function currentLesson(hist = []) {
@@ -66,9 +70,6 @@ export function currentLesson(hist = []) {
   return Math.min(LESSON_COUNT, top + 1);
 }
 export const attemptsOf = (hist, n) => hist.filter((x) => x.n === n && !x.extra).length;
-const dayOf = (t, tzMin) => Math.floor((t - tzMin * 60000) / DAY);
-// A lesson with new material was already taken today: the next one today is an extra lesson without New.
-export const isExtra = (hist, now, tzMin = 0) => hist.some((x) => !x.extra && x.min >= 20 && dayOf(x.t, tzMin) === dayOf(now, tzMin));
 
 /* ---------- warm-ups ---------- */
 export const WARM_ORDER = ['walk', 'mirror', 'skips', 'broken', 'circle', 'harp', 'hanon', 'four', 'alberti', 'canon', 'scale'];
@@ -80,18 +81,18 @@ export function circleNext(songs, prog, th = DEFAULT_THRESHOLDS) {
   const open = all.find((s) => { const m = modeStat(prog, s.id, rangeKey(0, bars(s).length), 'B'); return !(m && ((m.n && m.n.best >= th.solidStreak) || (m.r && m.r.best >= th.solidStreak))); });
   return open || all[all.length - 1] || null;
 }
-// Warm-ups a lesson may use: every one introduced up to this lesson.
+// Warm-ups a lesson may use: every one introduced up to this lesson (never the Circle progression).
 export function warmupsUpTo(n) {
   const seen = new Set();
   for (const l of LESSONS) if (l.n <= n && l.warm) seen.add(l.warm);
   return WARM_ORDER.filter((w) => seen.has(w));
 }
 // The lesson's own warm-up the first time; another one already seen when the lesson is repeated or has none.
-export function pickWarmup(lesson, attempt = 0, extraToday = 0) {
+export function pickWarmup(lesson, attempt = 0) {
   const pool = warmupsUpTo(lesson.n);
-  if (lesson.warm && !attempt && !extraToday) return lesson.warm;
+  if (lesson.warm && !attempt) return lesson.warm;
   const base = lesson.warm ? pool.indexOf(lesson.warm) : pool.length - 1;
-  return pool[(((base - attempt - extraToday) % pool.length) + pool.length) % pool.length];
+  return pool[(((base - attempt) % pool.length) + pool.length) % pool.length];
 }
 
 // How even a run was. onsets = [{ ms, beat }] of the steps in order (the first press of each step).
@@ -170,21 +171,24 @@ export function chordDrill({ weak, rival = null, total = 12 }) {
 
 // 2-3 chords with the lowest first-try share (at least 5 answers, below 80 %, the weakest below 70 %) plus the rival.
 // A chord that reached 85 % in the last two drills it was in is left out until the Review block finds it weak again.
-function weakChords({ items, log, hist, blackNames, now }) {
+function weakChords({ items, log, hist, blackNames, now, ok = () => true }) {
   const closed = (k) => {
     const mine = hist.map((h) => (h.blocks || []).find((b) => b.id === 'weak' && b.res && b.res.by && b.res.by[k])).filter(Boolean).slice(-2);
     return mine.length === 2 && mine.every((b) => b.res.by[k].n >= 3 && b.res.by[k].ok / b.res.by[k].n >= 0.85);
   };
-  const cand = Object.entries(items).filter(([k, s]) => /^chord:[^:]+:[^:]+$/.test(k) && s.n >= 5 && s.first / s.n < 0.8 && !closed(k)).sort((a, b) => a[1].first / a[1].n - b[1].first / b[1].n);
-  if (!cand.length || cand[0][1].first / cand[0][1].n >= 0.7) return null;
+  // first-try share of independent attempts only (a retry, a repeat or a hinted answer says little)
+  const acc = (s) => indAcc(s), nI = (s) => (s.ind ? s.ind.n : 0), fI = (s) => (s.ind ? s.ind.first : 0);
+  const cand = Object.entries(items).filter(([k, s]) => /^chord:[^:]+:[^:]+$/.test(k) && ok(k) && nI(s) >= 5 && acc(s) < 0.8 && !closed(k)).sort((a, b) => acc(a[1]) - acc(b[1]));
+  if (!cand.length || acc(cand[0][1]) >= 0.7) return null;
   const weak = cand.slice(0, 3).map(([k]) => k), rival = rivalOf(weak, items);
   const was = {};
   for (const k of weak) {
-    const own = log.filter((a) => a.key === k && a.kind === 'chord' && !a.again).sort((a, b) => b.t - a.t).slice(0, 6);
-    was[k] = own.length >= 3 ? { n: own.length, ok: own.filter((a) => a.first).length } : { n: Math.min(6, items[k].n), ok: Math.round((items[k].first / items[k].n) * Math.min(6, items[k].n)) };
+    const own = log.filter((a) => a.key === k && a.kind === 'chord' && !a.again && !(a.dep && a.dep.length)).sort((a, b) => b.t - a.t).slice(0, 6);
+    const s = items[k], m = Math.min(6, nI(s));
+    was[k] = own.length >= 3 ? { n: own.length, ok: own.filter((a) => a.first).length } : { n: m, ok: Math.round(acc(s) * m) };
   }
-  const L = (k) => itemLabel(k, blackNames), pct = (k) => `${L(k)} ${items[k].first} of ${items[k].n}`;
-  return { id: 'chords', key: 'chords:' + [...weak].sort().join(','), score: 0.3 + (1 - items[weak[0]].first / items[weak[0]].n) / 2,
+  const L = (k) => itemLabel(k, blackNames), pct = (k) => `${L(k)} ${fI(items[k])} of ${nI(items[k])}`;
+  return { id: 'chords', key: 'chords:' + [...weak].sort().join(','), score: 0.3 + (1 - acc(items[weak[0]])) / 2,
     title: 'Chords: ' + weak.map(L).join(', ') + (rival ? ' · with ' + L(rival) : ''), text: 'These chords in other octaves, mixed. Only the name is shown',
     why: `Right first try: ${weak.map(pct).join(', ')}.` + (rival ? ` ${L(rival)} comes in as the chord you press instead.` : ''),
     chords: { weak, rival }, was, run: { type: 'round', keys: chordDrill({ weak, rival }) } };
@@ -192,10 +196,32 @@ function weakChords({ items, log, hist, blackNames, now }) {
 
 const shareOf = (a, fn) => (a.length ? a.filter(fn).length / a.length : 0);
 
+// Item keys the pieces he has played use: note:<pc> for every note, chord:<type>:<root> for every 3+ note sound that
+// one hand plays at once and that forms a chord (any voicing counts for its chord). songs = the real pieces (no warm-ups, no drills); played = has progress.
+export function pieceKeys(songs = [], prog = { songs: {} }) {
+  const out = new Set();
+  for (const s of songs) {
+    if (!prog.songs || !prog.songs[s.id] || !Array.isArray(s.notes)) continue;
+    const at = new Map();
+    for (const n of s.notes) {
+      out.add('note:' + pcOf(n.m));
+      const k = n.h + Math.round(n.t * 48); // per hand: a melody note on top of a left-hand chord is not part of it
+      (at.get(k) || at.set(k, []).get(k)).push(n.m);
+    }
+    for (const ms of at.values()) { const c = ms.length >= 3 && detectChord(ms); if (c) out.add('chord:' + c.type + ':' + c.root); }
+  }
+  return out;
+}
+
 // Candidates, best first. Looks at the last `days` days of the attempt log and the song run log.
 // Each: { id, key, score, title, text, why, run }. `key` names the exact target so history can follow one weak spot.
+// Only items the course taught before lesson n (taughtKeys) or the pieces he has played use (pieceKeys) are picked:
+// a chord met only in free Practice (E♭ in lesson 1) stays in Practice. n = 99: everything the 24 lessons teach.
 export function weakSpots({ items = {}, log = [], prog = { log: [] }, songs = [], hist = [], now = Date.now(), days = 3, blackNames = 'both', n = 99 } = {}) {
   const since = now - days * DAY, out = [];
+  const allowed = new Set([...taughtKeys(n), ...pieceKeys(songs, prog)]), ok = (k) => allowed.has(k);
+  const items0 = items;
+  items = Object.fromEntries(Object.entries(items0).filter(([k]) => ok(k)));
   const recent = log.filter((a) => a.t >= since && !a.skip);
 
   // one bar of a song that collects the timing and hold mistakes
@@ -216,20 +242,20 @@ export function weakSpots({ items = {}, log = [], prog = { log: [] }, songs = []
   }
 
   // one note mixed up with its neighbours
-  const notes = Object.entries(items).filter(([k, s]) => k.startsWith('note:') && s.n >= 10 && s.first / s.n < 0.85).sort((a, b) => a[1].first / a[1].n - b[1].first / b[1].n);
+  const notes = Object.entries(items).filter(([k, s]) => k.startsWith('note:') && s.ind && s.ind.n >= 10 && indAcc(s) < 0.85).sort((a, b) => indAcc(a[1]) - indAcc(b[1]));
   if (notes.length) {
     const [k, s] = notes[0], pc = +k.slice(5);
     const conf = Object.entries(s.conf || {}).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([id]) => 'note:' + (((+id % 12) + 12) % 12));
-    const set = [...new Set([k, ...conf, 'note:' + ((pc + 2) % 12), 'note:' + ((pc + 10) % 12)])].filter((x) => [0, 2, 4, 5, 7, 9, 11].includes(+x.slice(5)) || x === k).slice(0, 3);
+    const set = [...new Set([k, ...conf, 'note:' + ((pc + 2) % 12), 'note:' + ((pc + 10) % 12)])].filter((x) => ([0, 2, 4, 5, 7, 9, 11].includes(+x.slice(5)) && ok(x)) || x === k).slice(0, 3);
     const keys = [];
     for (let i = 0; i < 12; i++) keys.push(set[(i * 2 + (i % 3 === 0 ? 0 : 1)) % set.length]);
     for (let i = 1; i < keys.length; i++) if (keys[i] === keys[i - 1]) keys[i] = set[(set.indexOf(keys[i]) + 1) % set.length];
     out.push({ id: 'neighbours', key: 'neighbours:' + k, score: 0.35 + (1 - s.first / s.n), title: 'Neighbours: ' + set.map((x) => itemLabel(x, blackNames)).join(', '), text: 'Only these keys, mixed',
-      why: `${itemLabel(k, blackNames)} was right first try ${Math.round((s.first / s.n) * 100)} % of the time; it gets mixed up with the keys next to it.`, run: { type: 'round', keys } });
+      why: `${itemLabel(k, blackNames)} was right first try ${Math.round(indAcc(s) * 100)} % of the time; it gets mixed up with the keys next to it.`, run: { type: 'round', keys } });
   }
 
   // chords that are still often wrong: 2-3 of them plus the chord you press instead (chordDrill)
-  const pick = weakChords({ items, log, hist, blackNames, now });
+  const pick = weakChords({ items: items0, log, hist, blackNames, now, ok });
   if (pick) out.push(pick);
 
   // fallback: the weakest items overall
@@ -300,20 +326,21 @@ const songRun = (spec, songs, prog, th) => {
   return { s, run: { type: 'song', song: s.id, from: spec.from, to, hands: spec.hands, mode, hide: !!spec.hide, metro: mode === 'notes' } };
 };
 
-// The blocks of one lesson. n = lesson number, minutes = 10 | 20 | 30, extra = a second lesson of the day.
-export function planLesson({ n, minutes = 20, extra = false, items = {}, log = [], prog = { songs: {}, log: [] }, songs = [], hist = [], th = DEFAULT_THRESHOLDS, now = Date.now(), blackNames = 'both' } = {}) {
+// The blocks of one lesson. n = lesson number, minutes = 10 | 20 | 30. Every lesson with new material has its New block,
+// also the second or third one of a day (0.15.0: no Extra lesson).
+export function planLesson({ n, minutes = 20, items = {}, log = [], prog = { songs: {}, log: [] }, songs = [], hist = [], th = DEFAULT_THRESHOLDS, now = Date.now(), blackNames = 'both' } = {}) {
   const lesson = LESSONS[Math.max(1, Math.min(LESSON_COUNT, n)) - 1];
   const min = [...(MIN[minutes] || MIN[20])];
-  const withNew = !!lesson.nw && !extra && min[2] > 0;
+  const withNew = !!lesson.nw && min[2] > 0;
   if (!withNew && min[2]) { min[4] += min[2] - 1; min[1] += 1; min[2] = 0; }
   const out = [];
   const attempt = attemptsOf(hist, lesson.n);
 
-  // a second lesson of the day warms up with the Circle progression; otherwise the lesson's own warm-up
-  const pick = extra ? 'circle' : pickWarmup(lesson, attempt, 0);
-  const w = pick === 'circle' ? circleNext(songs, prog, th) : songs.find((x) => x.id === 'wu-' + pick);
+  // the lesson's own warm-up, another one already seen when the lesson is repeated
+  const pick = pickWarmup(lesson, attempt);
+  const w = songs.find((x) => x.id === 'wu-' + pick);
   if (w && min[0]) {
-    const hands = pick === lesson.warm && pick !== 'circle' ? lesson.warmHands : w.hands || 'R';
+    const hands = pick === lesson.warm ? lesson.warmHands : w.hands || 'R';
     out.push({ id: 'warm', title: 'Warm-up', text: `${w.title} · ${HL[hands]}${pick === 'four' && hands === 'L' ? ': bass notes C G A F' : ''} · with the metronome`, min: min[0], run: { type: 'song', song: w.id, from: 0, to: bars(w).length, hands, mode: 'notes', hide: !!w.hide, metro: true } });
   }
 
@@ -348,7 +375,7 @@ export function planLesson({ n, minutes = 20, extra = false, items = {}, log = [
   // the blocks always add up to the chosen length: the last song block takes the difference
   const diff = minutes - out.reduce((x, b) => x + b.min, 0), ls = [...out].reverse().find((b) => b.id === 'song');
   if (diff && ls) ls.min = Math.max(2, ls.min + diff);
-  return { lesson, extra, minutes, withNew, blocks: out };
+  return { lesson, minutes, withNew, blocks: out };
 }
 
 // Did the New block go well enough to open the next lesson? res = { n, ok } for tasks or { runs, clean } for a drill.
@@ -359,7 +386,6 @@ export function newPassed(res) {
 }
 // A lesson counts as passed when its New block went well; a lesson without new material when it was played to the end.
 export function lessonPassed(plan, results, finished) {
-  if (plan.extra) return false;
   if (!plan.lesson.nw) return !!finished;
   if (!plan.withNew) return false;
   const i = plan.blocks.findIndex((b) => b.id === 'new');

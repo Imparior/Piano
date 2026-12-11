@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  recordAnswer, weight, mastery, activePool, pickItem, weakest, median, topConfusion, newStat, DAY, PROMOTE_GAP,
+  recordAnswer, weight, mastery, activePool, pickItem, weakest, median, topConfusion, newStat, DAY, PROMOTE_GAP, depReasons, indAcc,
 } from '../js/engine/adaptive.js';
 import { poolFor } from '../js/engine/tasks.js';
 
@@ -11,7 +11,7 @@ const lcg = (seed = 1) => () => ((seed = (seed * 1103515245 + 12345) % 214748364
 test('recordAnswer: clean fast answer moves up a box, error moves down and records confusion', () => {
   const items = {};
   recordAnswer(items, 'note:5', { ms: 1200, errs: 0, hints: 0 }, T0);
-  assert.deepEqual(items['note:5'], { n: 1, first: 1, err: 0, hints: 0, streak: 1, avg: 1200, last: T0, box: 1, conf: {}, up: T0 });
+  assert.deepEqual(items['note:5'], { n: 1, first: 1, err: 0, hints: 0, streak: 1, avg: 1200, last: T0, box: 1, conf: {}, up: T0, ind: { n: 1, first: 1, last: T0 } });
   recordAnswer(items, 'note:5', { ms: 1200 }, T0 + 1);
   assert.equal(items['note:5'].box, 2);
   recordAnswer(items, 'note:5', { ms: 2500, errs: 1, wrong: [4] }, T0 + 2);
@@ -78,9 +78,42 @@ test('weight: new > weak > solid, slow and confused count, due items come back',
 
 test('mastery levels', () => {
   assert.equal(mastery(undefined), 0);
-  assert.equal(mastery({ ...newStat(), n: 4, first: 1, box: 1 }), 1);
-  assert.equal(mastery({ ...newStat(), n: 4, first: 3, box: 2 }), 2);
-  assert.equal(mastery({ ...newStat(), n: 10, first: 9, box: 3 }), 3);
+  assert.equal(mastery({ ...newStat(), n: 4, first: 1, box: 1, ind: { n: 4, first: 1, last: 0 } }), 1);
+  assert.equal(mastery({ ...newStat(), n: 4, first: 3, box: 2, ind: { n: 4, first: 3, last: 0 } }), 2);
+  assert.equal(mastery({ ...newStat(), n: 10, first: 9, box: 3, ind: { n: 10, first: 9, last: 0 } }), 3);
+  // legacy counters do not decide: 9 of 10 counting retries, 2 of 5 alone = weak
+  assert.equal(mastery({ ...newStat(), n: 10, first: 9, box: 3, ind: { n: 5, first: 2, last: 0 } }), 1);
+  assert.equal(mastery({ ...newStat(), n: 6, first: 6, box: 2 }), 1, 'answered, but never alone');
+});
+
+test('independent attempts (0.15.0): only they count in ind, a dependent success never moves up, an error still moves down', () => {
+  assert.equal(depReasons({}), null);
+  assert.deepEqual(depReasons({ again: true, hint: true }), ['again', 'hint']);
+  assert.deepEqual(depReasons({ same: true, teach: true }), ['same', 'teach']);
+  const items = {}, k = 'chord:major:C';
+  recordAnswer(items, k, { ms: 1000, dep: ['teach'] }, T0);
+  recordAnswer(items, k, { ms: 1000, dep: ['same'] }, T0 + 1);
+  recordAnswer(items, k, { ms: 1000, dep: ['again'] }, T0 + 2);
+  assert.equal(items[k].box, 0, 'three dependent clean answers: still box 0');
+  assert.deepEqual([items[k].n, items[k].first, items[k].ind.n, items[k].ind.first], [3, 3, 0, 0], 'legacy counts them, ind does not');
+  assert.equal(indAcc(items[k]), null);
+  recordAnswer(items, k, { ms: 1000 }, T0 + 3);
+  assert.equal(items[k].box, 1);
+  assert.deepEqual(items[k].ind, { n: 1, first: 1, last: T0 + 3 });
+  recordAnswer(items, k, { ms: 1000, errs: 2, dep: ['again'] }, T0 + 4);
+  assert.equal(items[k].box, 0, 'a dependent error still moves down');
+  assert.equal(items[k].ind.n, 1);
+  recordAnswer(items, k, { ms: 0, skipped: true }, T0 + 5);
+  assert.deepEqual(items[k].ind, { n: 2, first: 1, last: T0 + 5 }, 'an independent skip is a failed first try');
+  // an item seen only with help is weighted like a weak one
+  const helped = { ...newStat(), n: 8, first: 8, box: 2, last: T0, ind: { n: 0, first: 0, last: 0 } };
+  const alone = { ...newStat(), n: 8, first: 8, box: 2, last: T0, ind: { n: 8, first: 8, last: T0 } };
+  assert.ok(weight(helped, T0) > weight(alone, T0));
+});
+
+test('pickItem avoid: a chord rep counts as its chord', () => {
+  const pool = ['chord:major:C', 'chord:major:G'];
+  for (let i = 0; i < 20; i++) assert.equal(pickItem(pool, {}, { avoid: 'chord:major:C:1@3', unlock: false, rnd: () => i / 20 }), 'chord:major:G');
 });
 
 test('activePool: starts with 3, unlocks one more as items settle', () => {
@@ -139,9 +172,9 @@ test('a simulated learner unlocks the whole pool', () => {
 
 test('weakest and median', () => {
   const items = {
-    a: { ...newStat(), n: 5, first: 1, box: 0, last: T0 },
-    b: { ...newStat(), n: 5, first: 5, box: 4, last: T0 },
-    c: { ...newStat(), n: 5, first: 3, box: 2, last: T0 },
+    a: { ...newStat(), n: 5, first: 1, box: 0, last: T0, ind: { n: 5, first: 1, last: T0 } },
+    b: { ...newStat(), n: 5, first: 5, box: 4, last: T0, ind: { n: 5, first: 5, last: T0 } },
+    c: { ...newStat(), n: 5, first: 3, box: 2, last: T0, ind: { n: 5, first: 3, last: T0 } },
     d: newStat(),
   };
   assert.deepEqual(weakest(items, 8, T0), ['a', 'c']);

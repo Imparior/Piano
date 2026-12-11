@@ -203,11 +203,11 @@ await page.click('.top .btn.sq');
 // 10. progress + backup/merge + undo
 await page.click('.bbar [data-go=progress]'); await sleep(100);
 await shot('09-progress');
-ok((await page.$$eval('.blk', (a) => (a.find((b) => b.textContent.includes('Accuracy')) || { textContent: '' }).querySelector('.kpi').textContent)).includes('%'), 'progress shows accuracy');
+ok((await page.$$eval('.blk', (a) => (a.find((b) => b.textContent.includes('First try on your own')) || { textContent: '' }).querySelector('.kpi').textContent)).includes('%'), 'progress shows the first-try share on your own');
 ok(/^(<1 min|\d+ min)$/.test((await page.textContent('#ptTotal')).trim()), 'progress shows total practice time');
 await page.click('[data-act=sheet][data-v=export]');
 const json = await page.inputValue('#sheetText');
-ok(JSON.parse(json).v === 1, 'export gives valid JSON');
+ok(JSON.parse(json).v === 2, 'export gives valid JSON, schema 2');
 await page.click('.sheet [data-v=""]');
 await page.evaluate(() => { window.dispatchEvent(new Event('pagehide')); localStorage.setItem('piano.data.v1', JSON.stringify({ v: 1, items: {}, rounds: [] })); }); // taps mark data as unsaved, so flush first or the reload writes it back
 await page.reload(); await page.click('.bbar [data-go=progress]');
@@ -226,7 +226,7 @@ ok(Object.keys(stored.items).length === 0, 'undo restores the previous data');
 await page.click('.bbar [data-go=settings]');
 const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-act=export-stats]')]);
 const full = JSON.parse(require('fs').readFileSync(await dl.path(), 'utf8'));
-ok(full.v === 1 && full.log && full.items && full.rounds !== undefined && /^piano-stats-\d{4}-\d\d-\d\d\.json$/.test(dl.suggestedFilename()), 'full stats export downloads valid JSON');
+ok(full.v === 2 && full.log && full.items && full.rounds !== undefined && /^piano-stats-\d{4}-\d\d-\d\d\.json$/.test(dl.suggestedFilename()), 'full stats export downloads valid JSON');
 
 // 11. unplug
 await page.click('.bbar [data-go=home]');
