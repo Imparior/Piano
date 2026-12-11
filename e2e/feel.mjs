@@ -55,7 +55,7 @@ ok(/4/.test(await page.textContent('.nname')) && /Right hand/.test(await page.te
 ok((await page.locator('.reveal').count()) === 0, 'no keyboard while waiting');
 await sleep(500); await shot('04-wait');
 // wrong key
-await press(f.m + 2); await sleep(200);
+const W4 = [60, 62, 64, 65, 67, 69, 71]; await press(W4[(W4.indexOf(f.m) + 1) % 7]); await sleep(200); // another white key of octave 4
 f = await F();
 ok(f.st === 'bad' && f.total === 21, 'wrong key: miss, note comes back (21 notes)');
 ok((await page.locator('.reveal .kb .tgt').count()) === 1 && (await page.locator('.reveal .kb .bad').count()) === 1, 'mini keyboard: target and wrong key');
