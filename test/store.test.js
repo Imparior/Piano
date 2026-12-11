@@ -74,7 +74,7 @@ test('load and save through a Storage', () => {
   assert.deepEqual(loadData({ getItem: () => { throw new Error('denied'); } }), emptyData());
 });
 
-/* ---------- schema 2 (0.15.0) ---------- */
+/* ---------- schema 2 (0.16.0) ---------- */
 import { migrateData, replayDeps, DATA_BACKUP_KEY, SCHEMA } from '../js/engine/store.js';
 import { fullStatsJSON } from '../js/engine/stats.js';
 

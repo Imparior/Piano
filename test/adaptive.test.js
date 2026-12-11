@@ -86,7 +86,7 @@ test('mastery levels', () => {
   assert.equal(mastery({ ...newStat(), n: 6, first: 6, box: 2 }), 1, 'answered, but never alone');
 });
 
-test('independent attempts (0.15.0): only they count in ind, a dependent success never moves up, an error still moves down', () => {
+test('independent attempts (0.16.0): only they count in ind, a dependent success never moves up, an error still moves down', () => {
   assert.equal(depReasons({}), null);
   assert.deepEqual(depReasons({ again: true, hint: true }), ['again', 'hint']);
   assert.deepEqual(depReasons({ same: true, teach: true }), ['same', 'teach']);

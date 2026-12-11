@@ -142,7 +142,7 @@ const shot = async (page, n) => { if (shots) await page.screenshot({ path: `${sh
   ok(errors.length === 0, 'no page errors (D) ' + errors.join('|'));
   await ctx.close();
 }
-// E. schema 2 (0.15.0): version 1 data is copied once to piano.data.v1.pre2, migrated, and Progress shows the first-try share on your own
+// E. schema 2 (0.16.0): version 1 data is copied once to piano.data.v1.pre2, migrated, and Progress shows the first-try share on your own
 {
   const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: +(process.env.DSF || 1), hasTouch: true, timezoneId: 'America/New_York' });
   await ctx.addInitScript(fakeMidi);

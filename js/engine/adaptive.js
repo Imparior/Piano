@@ -2,7 +2,7 @@
 // stat = { n, first, err, hints, streak, avg, last, box, conf, up, ind }
 //   up = timestamp of the last move to a higher box (see PROMOTE_GAP)
 //   n attempts, first = correct on first try without hints, err = wrong presses, hints = hints used,
-//   ind = { n, first, last } the same counts for independent attempts only (schema 2, 0.15.0): an attempt is dependent
+//   ind = { n, first, last } the same counts for independent attempts only (schema 2, 0.16.0): an attempt is dependent
 //   when it came back after a mistake, repeated the previous task, used a hint before any wrong key, or was a teaching
 //   repeat (see depReasons). n, first, err, hints, streak and avg count every attempt and stay as legacy numbers;
 //   box moves up only on an independent clean answer, and mastery() and weight() read the independent share.

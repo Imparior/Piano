@@ -58,7 +58,7 @@ const FIELDS = {
     '(box < 2) allowed in rotation; new items unlock in teaching order when fewer are open. chordWindowMs = presses ' +
     'that close together count as one chord. promoteGapMs[box] = time since the last move up before an item may enter that box ' +
     '(box 3 needs a later session, box 4 three more days). chordSpanMs: a chord whose tones took longer than this from first to ' +
-    'last is counted as correct but does not move up (still searching key by key). Since schema 2 (0.15.0) only an independent clean answer ' +
+    'last is counted as correct but does not move up (still searching key by key). Since schema 2 (0.16.0) only an independent clean answer ' +
     '(no dep, see log) moves an item up; any error or skip still moves it down; mastery and the accuracy part of weight use ind (independent attempts).',
   items: 'Per item: ind = { n, first, last } independent attempts only (no dep): n, clean first tries, last time; this is the honest number. ' +
     'Legacy, every attempt counted (retries after a mistake, repeats of the same task, hinted and teaching tasks included): n attempts, ' +
@@ -68,7 +68,7 @@ const FIELDS = {
     'accuracy = legacy first/n, indAccuracy = ind.first/ind.n (null = no independent attempt yet). ' +
     'Schema 2 migration filled ind by replaying the log of that time (data.mig).',
   rounds: 'Finished rounds: t, kind, n tasks, ok first-try, med = median answer time (n and ok leave out tasks that came back after a mistake); ' +
-    'ni, oki (0.15.0) = the same for independent tasks only (no dep).',
+    'ni, oki (0.16.0) = the same for independent tasks only (no dep).',
   log: 'Every answered task, oldest first (newest ' + MAX_LOG + ' kept): t, kind, key, mode (practice/weak/mix/again/session/read/feel; feel = By feel, notes on a beat: bpm, step (0-based), late = 1 when the beat ran out, ms = beat length then; read = answered with the letter buttons on the phone, no piano: keys is empty and wrong holds the nearest key of the wrong letter), ' +
     'exp = expected ids per step (pitch classes, or midi when exact = 1), ms answer time, errs, hints, skip, ' +
     'listens = taps on Listen (each use also counts as one hint), again = 1 when the task came back after a mistake, ' +
@@ -88,11 +88,11 @@ const FIELDS = {
     'keys and dev are empty there, ms is the time from the first to the last activity of a stretch with pauses under 2 min.',
   feel: 'By feel ladder per Keys setting (White, All): open = steps open (1..7), steps[i] (0-based) = { bpm = tempo of the next round, n = rounds played, hist = median answer ms of the last rounds, newest last }. A round with at most 1 miss adds 5 bpm (0.14.0; before: only a clean round); a clean round at 40 bpm opens the next step.',
   lessons: 'Lessons taken, oldest first: t, n = lesson number, course = 1 (the 24 numbered lessons), min = planned minutes, extra = second lesson of the day without new material ' +
-    '(only records before 0.15.0: the Extra lesson is gone, every lesson has its New block and can pass), ' +
+    '(only records before 0.16.0: the Extra lesson is gone, every lesson has its New block and can pass), ' +
     'passed = the new material went well and the next lesson opened, ms = time spent, blocks = [{ id: warm|review|new|weak|song|play, key (weak spot id), text, ' +
     'res: tasks { n, ok, rate, by: { chordKey: { n, ok } } for a chord drill } or runs { runs, clean, even, tempo } }].',
   mig: 'Schema migrations of this data: [{ from, to, t = when, log = log entries replayed, items = items given ind, bak = 1 when the old text was copied to the backup key }].',
-  days: 'Per local calendar day with practice, oldest first: day, ms (active time of sessions that started that day), sessions, keys, tasks, runs (finished song runs), n and ok (answers and first-try answers in finished rounds, null if none; rounds since 0.15.0 count only their independent answers ni / oki), lessons (lessons finished), estMs (part of ms that is estimated).',
+  days: 'Per local calendar day with practice, oldest first: day, ms (active time of sessions that started that day), sessions, keys, tasks, runs (finished song runs), n and ok (answers and first-try answers in finished rounds, null if none; rounds since 0.16.0 count only their independent answers ni / oki), lessons (lessons finished), estMs (part of ms that is estimated).',
 };
 
 // Independent attempts only (no `dep`): how many, and their first-try share (null when none).

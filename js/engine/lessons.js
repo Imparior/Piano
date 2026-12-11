@@ -1,7 +1,7 @@
 // Lessons: a numbered course of 24 lessons. One button starts a lesson of short timed blocks:
 //   warm    a warm-up pattern that sounds like music, with the metronome; only evenness is reported
 //   review  a few mixed tasks whose review time has come (what the previous lesson taught comes first)
-//   new     the one new thing of this lesson (every lesson that has one, any length, any time of day; 0.15.0 removed the Extra lesson)
+//   new     the one new thing of this lesson (every lesson that has one, any length, any time of day; 0.16.0 removed the Extra lesson)
 //   weak    one drill picked from the statistics (weakSpots), only on what the course taught so far and what his pieces use
 //   song    the lesson's song phrase: Notes first, then Rhythm
 //   play    something already learned, played through with the metronome
@@ -23,7 +23,7 @@ const items = (keys) => ({ keys });
 // [warm-up id, warm-up hands, what is new, new block, song block]. A warm-up id of '' = the app picks one already seen.
 // Order follows a usual adult method: C position, the chord C, note lengths, G, F, I-IV-V, eighths, A minor,
 // the pop progression, broken chords, the staff, G7, D minor and E minor, 3/4, the C major scale.
-// The Circle progression (Am, Dm, G, C) is not a lesson warm-up since 0.15.0: it uses chords the course teaches in
+// The Circle progression (Am, Dm, G, C) is not a lesson warm-up since 0.16.0: it uses chords the course teaches in
 // lessons 13 and 20. It stays in Practice > Warm-ups.
 const L = [
   ['walk', 'R', 'C position: finger numbers, left hand', song('wu-walk', 0, 4, 'L', 'notes'), song('shchedryk', 0, 4, 'R')],
@@ -61,7 +61,7 @@ export const NEW_PASS = 0.8; // share of first-try answers in the New block that
 
 /* ---------- history ---------- */
 // data.lessons = [{ t, n, course: 1, min, passed, ms, blocks: [{ id, key, text, res }] }], oldest first.
-// Records before 0.15.0 may have extra: true (a second lesson of the day without New); they count for nothing but history.
+// Records before 0.16.0 may have extra: true (a second lesson of the day without New); they count for nothing but history.
 export const COURSE = 1; // the 24 numbered lessons; a later course (skill map sessions) gets another number in the same history
 export const cleanLessons = (a) => (Array.isArray(a) ? a.filter((x) => x && Number.isFinite(x.t) && Number.isFinite(x.n)) : []);
 // The lesson to take now: the one after the last passed lesson (the last lesson stays when the course is done).
@@ -327,7 +327,7 @@ const songRun = (spec, songs, prog, th) => {
 };
 
 // The blocks of one lesson. n = lesson number, minutes = 10 | 20 | 30. Every lesson with new material has its New block,
-// also the second or third one of a day (0.15.0: no Extra lesson).
+// also the second or third one of a day (0.16.0: no Extra lesson).
 export function planLesson({ n, minutes = 20, items = {}, log = [], prog = { songs: {}, log: [] }, songs = [], hist = [], th = DEFAULT_THRESHOLDS, now = Date.now(), blackNames = 'both' } = {}) {
   const lesson = LESSONS[Math.max(1, Math.min(LESSON_COUNT, n)) - 1];
   const min = [...(MIN[minutes] || MIN[20])];

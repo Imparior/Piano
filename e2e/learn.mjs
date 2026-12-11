@@ -92,7 +92,7 @@ await nextReady(2);
 await answer();
 await nextReady(3);
 s = await st();
-// two tasks later, or one more when the task in between happened to be the same item (never the same item twice in a row, 0.15.0)
+// two tasks later, or one more when the task in between happened to be the same item (never the same item twice in a row, 0.16.0)
 let prevKey = (await page.evaluate(() => window.__piano.data().log)).slice(-1)[0].key, nAgain = 3;
 if (!s.again && prevKey === firstKey) { await answer(); await nextReady(4); s = await st(); nAgain = 4; }
 ok(s.again && s.key === firstKey && (await page.textContent('#tk')).startsWith('Again · '), 'the missed task comes back two tasks later, marked Again');

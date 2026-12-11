@@ -101,7 +101,7 @@ test('progress through the lessons: passed opens the next, a failed New repeats 
   const again = E.planLesson({ n: 4, songs, hist });
   assert.ok(again.blocks[0].run.song !== p4.blocks[0].run.song, 'another warm-up: ' + again.blocks[0].run.song);
   assert.ok(again.blocks.some((b) => b.id === 'new'));
-  // 0.15.0: no Extra lesson. A second lesson the same day (even after a dropped 20-minute one) is the next number
+  // 0.16.0: no Extra lesson. A second lesson the same day (even after a dropped 20-minute one) is the next number
   // when the last one passed, has its New block and can pass; the Circle progression is never a lesson warm-up.
   assert.equal(E.isExtra, undefined);
   const now = 10 * E.DAY + 5000;
@@ -256,7 +256,7 @@ test('chord drill summary: first try on the weak chords, was', () => {
   assert.equal(E.blockLine(rec.blocks[0], rec.blocks[0].res), 'Chords: E♭ · 4 of 6 first try');
 });
 
-test('weak spot (0.15.0): only what the course taught before this lesson or his pieces use', () => {
+test('weak spot (0.16.0): only what the course taught before this lesson or his pieces use', () => {
   const now = 100 * E.DAY;
   const st = (n, first, conf = {}) => ({ ...E.newStat(), n, first, last: now, conf, ind: { n, first, last: now } });
   // E♭ met in free Practice is weak, but lesson 1 has taught no chord: it stays out

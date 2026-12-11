@@ -1,7 +1,7 @@
 // HTML for every screen. Pure string builders: take state in, return markup. No DOM access, no side effects.
 import * as E from './engine/index.js';
 
-export const APP_VERSION = '0.15.0';
+export const APP_VERSION = '0.16.0';
 export const KIND_LABEL = { feel: 'Notes by feel', note: 'Notes', interval: 'Intervals', chord: 'Chords', weak: 'Weak points', mix: 'Mixed drills', again: 'Repeat of missed', read: 'Read notes', staff: 'Play from the staff' };
 const I = {
   home: '<path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>',
@@ -144,7 +144,7 @@ export function vPath(S, path) {
    <div class="meta" style="padding:0 4px">Practice and Songs stay open at every stage. The path only decides what Today suggests.</div></div>`;
 }
 
-// a round since 0.15.0 also has ni / oki (independent answers only): that share is shown; older rounds show their own
+// a round since 0.16.0 also has ni / oki (independent answers only): that share is shown; older rounds show their own
 const roundRow = (r) => row(KIND_LABEL[r.kind] || r.kind, when(r.t) + (r.ni !== undefined && r.ni < r.n ? ` · ${r.n - r.ni} not on your own` : ''), `<div class="num">${r.ni !== undefined ? pct(r.oki, r.ni) : pct(r.ok, r.n)}</div><div class="meta num" style="width:48px;text-align:right">${r.med ? fmt(r.med) : '—'}</div>`);
 
 export function vConnect(S) {

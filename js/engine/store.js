@@ -5,7 +5,7 @@
 //   stat: see adaptive.js (legacy counters plus ind = independent attempts); attempt: see stats.js (raw log, dep = why it is dependent).
 //   mig: [{ from, to, t, log, items, bak }] one entry per schema migration done on this data.
 // Each browser (MIDI browser on iPad, Chrome on Fold) keeps its own copy; backup + merge moves progress across.
-// Schema 2 (0.15.0): fields this version does not know are kept as they are (a newer version may have written them);
+// Schema 2 (0.16.0): fields this version does not know are kept as they are (a newer version may have written them);
 // only prototype-like keys are refused. Version 1 data (and old JSON backups) are migrated on load: see migrateData().
 
 import { cleanFeel, mergeFeel } from './feel.js';
