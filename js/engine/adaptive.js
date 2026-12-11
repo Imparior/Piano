@@ -28,6 +28,7 @@ export const DUE_DAYS = [0.25, 1, 3, 7, 21];
 export const PROMOTE_GAP = [0, 0, 0, 8 * 3600000, 3 * DAY];
 // At most this many unsettled items (box < 2, new included) are in rotation at once.
 export const MAX_OPEN = 3;
+const RECENT_MS = 120000, RECENT_W = 0.25; // pickItem: the item before the last one, see there
 
 export const newStat = () => ({ n: 0, first: 0, err: 0, hints: 0, streak: 0, avg: 0, last: 0, box: 0, conf: {}, ind: { n: 0, first: 0, last: 0 } });
 
@@ -148,6 +149,14 @@ export function pickItem(pool, items, { now = Date.now(), rnd = Math.random, avo
   if (!cands.length) return null;
   const ref = median(cands.map((k) => items[k]?.avg).filter((x) => x > 0)) || 2000;
   const ws = cands.map((k) => weight(items[k], now, ref));
+  // Not A B A B: the item answered just before the avoided one comes rarely while two others can come instead. Two
+  // new or weak items weigh far more than the rest, so without this a round opened with them strictly in turn
+  // (F4 C4 F4 C4 ..., seen 2026-12-11).
+  if (av && cands.length >= 3) {
+    let r = -1, rt = 0;
+    cands.forEach((k, i) => { const t = (items[k] && items[k].last) || 0; if (t > rt) { rt = t; r = i; } });
+    if (r >= 0 && now - rt < RECENT_MS) ws[r] *= RECENT_W;
+  }
   let r = rnd() * ws.reduce((a, b) => a + b, 0);
   for (let i = 0; i < cands.length; i++) {
     r -= ws[i];

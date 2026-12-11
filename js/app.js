@@ -145,7 +145,7 @@ function note(m, on, src = 'screen', vel = 64, t = performance.now()) {
   else if (S.screen === 'beat') beatKey(m, on, t);
   else if (S.screen === 'rhy') rhyKey(m, on, t);
   else if (S.screen === 'shift') shKey(m, on, t);
-  else if (S.screen === 'readp') { rp2Key(m, on, t); if (on && m >= 0) tones([m]); }
+  else if (S.screen === 'readp') { rp2Key(m, on, t); if (on && m >= 0 && src !== 'midi') tones([m]); } // the piano sounds by itself: sent back to it, every note struck twice and was cut after 0.6 s
   else if (S.screen === 'check') ckKey(m, on, t);
 }
 
@@ -1166,6 +1166,11 @@ let feelRaf = 0, feelTm = 0;
 const feelBeat = () => 60000 / S.feel.bpm;
 const FEEL_GRACE = 90; // ms: a brushed neighbour key is forgiven when the right key follows this fast
 const FEEL_EXTRA = 10; // missed notes that come back: at most this many on top of the round
+// Nobody plays: after IDLE_N notes (or moves, in Shifts) in a row that ran out without any key, and at least IDLE_MS
+// without one, the round waits on its pause sheet. Until 0.22.4 a round left alone ran to its end by itself: every
+// note was stored as missed, the tempo stepped back and the minutes counted as practice time.
+const IDLE_N = 3, IDLE_MS = 8000;
+const idleStop = (D) => D.idle >= IDLE_N && performance.now() - D.keyT >= IDLE_MS;
 function feelStop() { cancelAnimationFrame(feelRaf); clearTimeout(feelTm); if (S.feel) clearTimeout(S.feel.graceTm); }
 // force (a session's choice, as shStart): the step the skill asks for, also when the Practice ladder has not opened it
 // yet; feelFinish opens nothing from a step above the ladder.
@@ -1175,7 +1180,7 @@ function feelStart(step, force) {
   step = Math.max(0, Math.min(step || 0, force ? E.LADDER.length - 1 : lad.open - 1));
   S.feelSel = step;
   const q = E.feelRound(step, keys);
-  S.feel = { step, keys, bpm: E.feelStep(lad, step).bpm, q, i: 0, total: q.length, res: [], st: 'count', count: 3, paused: false, started: false, finished: false, cur: null, frac: 0, ms: 0, wrong: null, grace: null, graceTm: 0 };
+  S.feel = { step, keys, bpm: E.feelStep(lad, step).bpm, q, i: 0, total: q.length, res: [], st: 'count', count: 3, paused: false, started: false, finished: false, cur: null, frac: 0, ms: 0, wrong: null, grace: null, graceTm: 0, idle: 0, keyT: performance.now(), away: false };
   if (S.screen === 'feel') show('feel'); else go('feel');
 }
 function feelCount() {
@@ -1208,6 +1213,7 @@ function feelLoop() {
 }
 function feelKey(m, on, t) {
   const D = S.feel;
+  if (on && D) { D.idle = 0; D.keyT = performance.now(); } // any key, also one after the note ran out: somebody is playing
   if (!on || !D || D.paused || D.finished || D.st !== 'wait' || t < D.t0) return;
   const ms = t - D.t0;
   if (m === D.cur.m) {
@@ -1230,6 +1236,8 @@ function feelMiss(wrong, ms) {
   feelRecord({ ok: false, late, ms: D.ms, wrong: late ? null : wrong });
   if (D.q.length < E.FEEL.ROUND + FEEL_EXTRA) D.q = E.feelRequeue(D.q, D.i - 1, D.step, D.keys);
   D.total = D.q.length;
+  if (late) D.idle++;
+  if (late && idleStop(D)) { D.away = true; feelPaint(); return feelPause(); }
   feelPaint();
   feelTm = setTimeout(() => { if (S.feel === D && !D.paused) feelNext(); }, feelBeat() * 2);
 }
@@ -1237,8 +1245,10 @@ function feelRecord(res) {
   const D = S.feel, x = D.cur;
   D.res.push({ m: x.m, ok: res.ok, ms: res.ms, late: !!res.late, again: !!x.again });
   E.logAttempt(data, E.feelAttempt({ m: x.m, res, step: D.step, bpm: D.bpm, again: x.again, now: Date.now() }));
-  // the answer also goes to the exact-key stats (redesign stage 5: By feel results count for the note, a missed note comes back as dep again)
-  E.recordAnswer(data.items, 'pitch:' + x.m, { ms: res.ms, errs: res.ok ? 0 : 1, hints: 0, skipped: false, wrong: res.wrong != null ? [res.wrong] : [], dep: x.again ? ['again'] : [] });
+  // the answer also goes to the exact-key stats (redesign stage 5: By feel results count for the note, a missed note comes back as dep again).
+  // Not a note that only ran out of time: slow but right is not an error of the key (stage 1 rule); as an error it made the
+  // exact-octave keys look weaker the faster the By feel tempo was. The log entry above keeps it (late: 1).
+  if (!res.late) E.recordAnswer(data.items, 'pitch:' + x.m, { ms: res.ms, errs: res.ok ? 0 : 1, hints: 0, skipped: false, wrong: res.wrong != null ? [res.wrong] : [], dep: x.again ? ['again'] : [] });
   touch('task'); // saved at the end of the round (or on pause / close), so the ring never waits for storage
 }
 function feelPaint(pulse) {
@@ -1270,7 +1280,7 @@ function feelPause() {
 function feelResume() {
   const D = S.feel;
   if (!D || !D.paused) return;
-  D.paused = false;
+  D.paused = false; D.away = false; D.idle = 0; D.keyT = performance.now();
   if (D.st === 'count') { D.count = 3; return feelCount(); }
   if (D.st === 'wait' || D.st === 'ok') { D.t0 = performance.now() - (D.frac || 0) * feelBeat(); feelPaint(); feelLoop(); return; }
   feelPaint();
@@ -1289,12 +1299,18 @@ function feelDone(complete) {
   feelStop();
   D.finished = true;
   const r = E.feelFinish(data, D.keys, D.step, D.bpm, D.res, complete);
-  const ok = D.res.filter((x) => x.ok).length;
-  data.rounds.push({ t: Date.now(), kind: 'feel', n: D.res.length, ok, med: r.med, bpm: D.bpm, step: D.step });
+  const ok = D.res.filter((x) => x.ok).length, own = D.res.filter((x) => !x.again);
+  // ni / oki: the notes of the round without the ones that came back after a miss (the honest first-try numbers of Progress)
+  data.rounds.push({ t: Date.now(), kind: 'feel', n: D.res.length, ok, med: r.med, bpm: D.bpm, step: D.step, ni: own.length, oki: own.filter((x) => x.ok).length });
   data.rounds = data.rounds.slice(-300);
   saveData();
   if (r.unlock != null) S.feelSel = r.unlock;
-  S.feelSum = { ...r, step: D.step, keys: D.keys, open: E.feelLadder(data.feel, D.keys).open, n: D.res.length, ok, slowList: D.res.filter((x) => !x.ok || x.ms > E.FEEL.FAST).slice(0, 6) };
+  // Missed or slow: one entry per key (its worst answer), missed keys first, then the slowest. Until 0.22.4 the list was
+  // the first six in playing order, so a missed key could be absent from it.
+  const worst = new Map();
+  for (const x of D.res) { const w = worst.get(x.m); if (!w || (w.ok && !x.ok) || (w.ok === x.ok && x.ms > w.ms)) worst.set(x.m, x); }
+  const slowList = [...worst.values()].filter((x) => !x.ok || x.ms >= E.FEEL.FAST + 50).sort((a, b) => a.ok - b.ok || b.ms - a.ms).slice(0, 6);
+  S.feelSum = { ...r, step: D.step, keys: D.keys, open: E.feelLadder(data.feel, D.keys).open, n: D.res.length, ok, slowList };
   go('feeldone');
 }
 
@@ -1366,23 +1382,36 @@ function blip(at, f, dur, vol) {
   o.start(at); o.stop(at + dur + 0.02);
 }
 const beepAt = (at, one) => blip(at, one ? 1600 : 1000, 0.05, one ? 0.35 : 0.2);
+// Listen is kept as the playing Listen (as in Songs): a second tap, Start, another pattern or leaving the screen stops
+// it (stopListen closes the audio context, which cuts what is still scheduled). Until 0.22.4 nothing could stop it:
+// Listen then Start gave two click tracks, two taps two demos.
+const rpListenBtn = () => { const b = document.querySelector('[data-act="rp-listen"]'); if (b) b.textContent = listen && listen.rp ? 'Stop' : 'Listen'; };
 function rpListen(p, bpm) {
+  const was = listen && listen.rp;
+  stopListen();
+  if (was) { rpListenBtn(); return; }
   let a;
   try { a = audio(); } catch (_) { toast('No sound output available'); return; }
-  const beat = 60 / bpm, t = a.currentTime + 0.15;
-  E.patRunBars(p, Math.max(2, p.bars.length)).forEach((b, bi) => {
+  const beat = 60 / bpm, t = a.currentTime + 0.15, bars = E.patRunBars(p, Math.max(2, p.bars.length));
+  bars.forEach((b, bi) => {
     for (let k = 0; k < p.sig; k++) beepAt(t + (bi * p.sig + k) * beat, k === 0);
     for (const [st, ln] of b) tone(72, t + (bi * p.sig + st) * beat, ln * beat * 0.9, 0.16);
   });
+  const mine = (listen = { tms: [], raf: 0, rp: 1 });
+  mine.tms.push(setTimeout(() => { if (listen === mine) { listen = null; rpListenBtn(); } }, (bars.length * p.sig * beat + 0.4) * 1000));
+  rpListenBtn();
 }
 // o.drop (a session's choice) overrides the Metronome setting; Again keeps a session run in its session.
+// lat: the calibrated delay between the click you hear and the key the app gets (Settings, as in Songs › Rhythm): key
+// times are shifted back by it, so a note played with the click is on the beat also over Bluetooth (0.22.5).
 function rpStart(p, o = {}) {
   if (!p) return;
-  try { audio(); } catch (_) { toast('No sound output available'); }
+  stopListen();
+  try { audio(); latGuess(); } catch (_) { toast('No sound output available'); }
   rhyStop();
   const keep = S.rr && S.rr.sesRun && S.rr.p.id === p.id && S.ses.on ? S.rr.sesRun : null;
   const bpm = rpBpm(p), drop = o.drop !== undefined ? !!o.drop : keep ? S.rr.drop : cfg.rhythm.drop !== 'steady';
-  S.rr = { sesRun: keep, p, bpm, beat: 60000 / bpm, drop, quiet: E.quietBars(drop), clickT0: performance.now() + 700, next: 0, t0: null, J: null, presses: [], extraAt: [], down: new Map(), fb: null, paused: false, done: false, now: 0 };
+  S.rr = { sesRun: keep, p, bpm, beat: 60000 / bpm, drop, quiet: E.quietBars(drop), lat: latMs().ms || 0, clickT0: performance.now() + 700, next: 0, t0: null, J: null, presses: [], extraAt: [], down: new Map(), fb: null, started: false, paused: false, done: false, now: 0 };
   if (S.screen === 'rhy') show('rhy'); else go('rhy');
 }
 function rhyStop() { cancelAnimationFrame(rhyRaf); rhyRaf = 0; }
@@ -1393,6 +1422,7 @@ function rhyMount() {
     const up = () => { if (!tap.classList.contains('dn')) return; tap.classList.remove('dn'); rhyKey(-1, false, performance.now()); };
     tap.addEventListener('pointerup', up); tap.addEventListener('pointercancel', up); tap.addEventListener('pointerleave', up);
   }
+  S.rr.started = true;
   rhyPaint();
   if (!S.rr.paused && !S.rr.done) rhyLoop();
 }
@@ -1411,7 +1441,7 @@ function rhyLoop() {
       if (!quiet && !after) beepAt(actx.currentTime + Math.max(0, (tc - now) / 1000), one);
     }
     if (D.t0 == null && now - D.clickT0 > 60000) { rhyPause(); return; } // a minute of clicks and no key: stop
-    if (D.J) { D.J.tick(now); if ((now - D.t0) / D.beat > total + 0.6) return rhyFinish(); }
+    if (D.J) { D.J.tick(now - D.lat); if ((now - D.t0) / D.beat > total + 0.6) return rhyFinish(); }
     rhyPaint();
     rhyRaf = requestAnimationFrame(f);
   };
@@ -1421,6 +1451,7 @@ const lenWords = (d) => (d === 0.5 ? 'half a beat' : d === 1 ? '1 beat' : String
 function rhyKey(m, on, t) {
   const D = S.rr;
   if (!D || D.done || D.paused || S.screen !== 'rhy') return;
+  t -= D.lat || 0;
   if (on) {
     if (m < 0) tone(72, audio().currentTime, 0.2, 0.12); // the tap pad has no sound of its own
     if (D.t0 == null) { D.t0 = E.snapStart(D.p, t, D.clickT0, D.beat); D.J = E.runJudge(D.p, D.t0, D.beat); }
@@ -1462,9 +1493,12 @@ function rhyPaint() {
   $('rpause').innerHTML = DV.rhyPauseHtml(D);
 }
 // Pause stops the run: a run that was stopped is not stored (only finished runs count).
+// A run that is not on screen yet is not paused: Start again and the next run of a session block make the new run
+// while the old screen is still open, and leaving that screen (unmount) paused the NEW run at once: "Stopped ·
+// Nothing was played yet" for good (0.22.0 to 0.22.4).
 function rhyPause() {
   const D = S.rr;
-  if (!D || D.done) return;
+  if (!D || D.done || !D.started) return;
   rhyStop();
   D.paused = true;
   if (sessDirty) saveData();
@@ -1477,6 +1511,7 @@ function rhyFinish() {
   D.J.tick(performance.now() + 1e7);
   const sc = E.scoreRun(D.p, D.J, { bpm: D.bpm, quiet: D.quiet, presses: D.presses });
   const r = E.patFinish(data, D.p, sc, { bpm: D.bpm, drop: D.drop, now: Date.now() });
+  if (D.lat) r.entry.lat = Math.round(D.lat);
   E.logAttempt(data, r.entry);
   touch('task');
   saveData();
@@ -1502,7 +1537,7 @@ function shStart(step, force) {
   const lad = E.shiftLadder(data.shift);
   step = Math.max(0, Math.min(step || 0, force ? E.SHIFT_STEPS.length - 1 : lad.open - 1));
   S.shiftSel = step;
-  S.sh = { step, bpm: E.shiftStep(lad, step).bpm, q: E.shiftRound(step), i: 0, res: [], st: 'count', count: 3, paused: false, started: false, finished: false, cur: null, prev: null, frac: 0, ms: 0, pressed: [], why: '', win: null, winTm: 0 };
+  S.sh = { step, bpm: E.shiftStep(lad, step).bpm, q: E.shiftRound(step), i: 0, res: [], st: 'count', count: 3, paused: false, started: false, finished: false, cur: null, prev: null, frac: 0, ms: 0, pressed: [], why: '', win: null, winTm: 0, idle: 0, keyT: performance.now(), away: false };
   if (S.screen === 'shift') show('shift'); else go('shift');
 }
 function shCount() {
@@ -1535,6 +1570,7 @@ function shLoop() {
 }
 function shKey(m, on, t) {
   const D = S.sh;
+  if (on && D) { D.idle = 0; D.keyT = performance.now(); } // see IDLE_N
   if (!on || !D || D.paused || D.finished || D.st !== 'wait' || t < D.t0) return;
   if (!D.win) { D.win = { t, keys: [m] }; D.winTm = setTimeout(() => { if (S.sh === D && D.st === 'wait' && D.win) shJudge(D.win); }, Math.max(E.SHIFT.WINDOW, cfg.window || 0)); }
   else D.win.keys.push(m);
@@ -1550,6 +1586,8 @@ function shJudge(win) {
   D.st = j.ok ? 'ok' : win ? 'bad' : 'late';
   D.res.push({ ok: j.ok, ms: D.ms, why: j.why, move: D.prev ? E.moveText(D.prev, x) : 'Start · ' + x.title, late: !win });
   touch('task');
+  if (!win) D.idle++;
+  if (!win && idleStop(D)) { D.away = true; shPaint(); return shPause(); }
   shPaint();
   if (!j.ok) { shStop(); shTm = setTimeout(() => { if (S.sh === D && !D.paused) shNext(); }, mv); }
 }
@@ -1581,7 +1619,7 @@ function shPause() {
 function shResume() {
   const D = S.sh;
   if (!D || !D.paused) return;
-  D.paused = false;
+  D.paused = false; D.away = false; D.idle = 0; D.keyT = performance.now();
   if (D.st === 'count') { D.count = 3; return shCount(); }
   if (D.st === 'wait' || D.st === 'ok') { D.t0 = performance.now() - (D.frac || 0) * E.moveMs(D.bpm); shPaint(); shLoop(); return; }
   shPaint();
@@ -1619,8 +1657,8 @@ function rp2Items(step) {
   }
   return null;
 }
-function rp2Phrase(step, avoid, served) {
-  const ms = E.makePhrase(step, { clef: cfg.read.clef, avoid, served });
+function rp2Phrase(step, avoid, served, seen) {
+  const ms = E.makePhrase(step, { clef: cfg.read.clef, avoid, served, seen });
   const notes = ms.map((m) => ({ m, name: E.noteName(m) }));
   const clef = step === 0 ? (cfg.read.clef === 'Treble' ? 'treble' : cfg.read.clef === 'Bass' ? 'bass' : E.clefOf(ms[0])) : cfg.read.clef === 'Bass' ? 'bass' : 'treble';
   return { id: E.phraseId(ms), notes, clef, barAt: [], title: notes.map((n) => n.name).join(' ') };
@@ -1628,7 +1666,7 @@ function rp2Phrase(step, avoid, served) {
 // n phrases of a step, made in advance (a session's cold check)
 function rp2List(step, n) {
   const out = [];
-  for (let i = 0; i < n; i++) out.push(rp2Phrase(step, out.length ? out[out.length - 1].id : null, i));
+  for (let i = 0; i < n; i++) out.push(rp2Phrase(step, out.length ? out[out.length - 1].id : null, i, out.map((x) => x.id)));
   return out;
 }
 function rp2Start(step, list, force) {
@@ -1654,7 +1692,7 @@ function rp2Next() {
   if (q >= 0) { ph = R.queue.splice(q, 1)[0].ph; again = true; }
   else if (R.list) ph = R.list[n];
   else if (R.mel) ph = R.mel[n % R.mel.length];
-  else ph = rp2Phrase(R.step, R.avoid, R.served);
+  else ph = rp2Phrase(R.step, R.avoid, R.served, R.res.map((x) => x.id));
   R.served++; R.avoid = ph.id; R.ph = ph; R.again = again;
   R.k = 0; R.errAt = new Set(); R.errs = 0; R.wrong = []; R.mix = []; R.per = []; R.st = 'wait'; R.shown = false; R.wrongNow = null; R.fb = ''; R.fbc = '';
   R.t0 = R.tNote = performance.now();
@@ -1665,6 +1703,9 @@ function rp2Next() {
 function rp2Kb() {
   const ms = S.rp2.ph.notes.map((n) => n.m), lo = Math.max(21, Math.floor(Math.min(...ms) / 12) * 12 - 12), hi = Math.min(108, Math.max(lo + 35, Math.floor(Math.max(...ms) / 12) * 12 + 11)); // three octaves, as in the mockup: the keys stay small enough to keep the buttons on screen
   if (!kb || kb.lo !== lo || kb.hi !== hi) mountKb([lo, hi], true);
+  // On a short and wide screen (Fold open) the keys are kept low and the keyboard narrower, centred as in the mockup,
+  // so that "Don't know" stays on screen; until 0.22.4 it sat below the fold there.
+  if (kb && kb.svg) { const vb = kb.svg.viewBox.baseVal, h = Math.max(110, Math.min(200, window.innerHeight * 0.22)); kb.svg.style.maxWidth = Math.round((h * vb.width) / vb.height) + 'px'; kb.svg.style.margin = '0 auto'; }
 }
 function rp2Key(m, on, t) {
   const R = S.rp2;
@@ -1772,7 +1813,7 @@ function ckStart() {
   ckStop();
   const pool = ckPool();
   if (!pool.length) { toast('Nothing to check. Turn on at least one option.'); return; }
-  S.ck = { pool, nz: cfg.notes.zone === 'new', res: [], task: null, avoid: null, t0: 0, start: 0, tm: 0, st: 'wait', fb: '', fbc: '', marks: {}, done: false };
+  S.ck = { pool, nz: cfg.notes.zone === 'new', res: [], task: null, avoid: null, seen: new Set(), t0: 0, start: 0, last: 0, tm: 0, st: 'wait', fb: '', fbc: '', marks: {}, done: false };
   if (S.screen === 'check') show('check'); else go('check');
 }
 let ckClock = 0;
@@ -1780,13 +1821,27 @@ function ckStop() { clearInterval(ckClock); ckClock = 0; if (S.ck) clearTimeout(
 function ckMount() {
   const C = S.ck;
   if (!C.start) C.start = performance.now();
+  C.last = performance.now();
   clearInterval(ckClock);
   ckClock = setInterval(ckTick, 250);
   if (!C.task) ckNext(); else { ckKb(); ckPaint(); }
 }
+// The minute is practice time, not wall time: while the app is hidden (a call, another app) or the ticks stop for more
+// than CK_GAP, the clock stands (start moves on by the time away). Until 0.22.4 the minute ran out while he was away
+// and the check was stored with the few answers given.
+const CK_GAP = 2000;
+function ckSync() {
+  const C = S.ck, now = performance.now();
+  if (document.hidden) return false; // C.last stays: the whole time away becomes one gap
+  const gap = C.last ? now - C.last : 0;
+  if (gap > CK_GAP) { C.start += gap; if (C.st === 'wait') C.t0 += gap; }
+  C.last = now;
+  return true;
+}
 function ckTick() {
   const C = S.ck;
   if (!C || C.done || S.screen !== 'check') { clearInterval(ckClock); return; }
+  if (!ckSync()) return;
   const left = Math.max(0, CK_MS - (performance.now() - C.start));
   const el = $('ckclock'); if (el) el.textContent = '0:' + String(Math.ceil(left / 1000)).padStart(2, '0');
   const pb = $('pbar'); if (pb) pb.style.width = ((CK_MS - left) / CK_MS) * 100 + '%';
@@ -1795,8 +1850,14 @@ function ckTick() {
 function ckNext() {
   const C = S.ck;
   clearTimeout(C.tm);
+  if (!ckSync()) { C.tm = setTimeout(() => { if (S.ck === C && !C.done) ckNext(); }, 400); return; } // hidden: the next note waits
   if (performance.now() - C.start >= CK_MS) return ckFinish();
-  const key = E.pickItem(C.pool, data.items, { avoid: C.avoid, unlock: false });
+  // a check is a sample: no key comes a second time while others were not asked yet (weak and skipped keys weigh more,
+  // so a skipped key was back two notes later although the screen said it would not come back)
+  let pool = C.pool.filter((k) => !C.seen.has(k));
+  if (!pool.length) { C.seen.clear(); pool = C.pool; }
+  const key = E.pickItem(pool, data.items, { avoid: C.avoid, unlock: false });
+  C.seen.add(key);
   C.avoid = key;
   const exact = key.startsWith('pitch:'), id = exact ? +key.slice(6) : +key.slice(5);
   C.task = { key, exact, m: exact ? id : null, pc: exact ? id % 12 : id };
@@ -1847,7 +1908,7 @@ function ckSkip() {
   ckRecord({ ms: 0, errs: 0, hints: 0, skipped: true, wrong: [] });
   C.st = 'skip';
   C.marks = T.exact ? { [T.m]: 'tgt' } : {};
-  C.fb = `Skipped · ${ckName(T)}${T.exact ? E.octaveOf(T.m) : ''} ${T.exact ? 'is shown on the keys' : ''}. It does not come back in a check`; C.fbc = 'warn';
+  C.fb = T.exact ? `Skipped · ${ckName(T)}${E.octaveOf(T.m)} is shown on the keys. It does not come back in this check` : `Skipped · ${ckName(T)}. The next note comes`; C.fbc = 'warn';
   ckPaint();
   C.tm = setTimeout(() => { if (S.ck === C && !C.done) ckNext(); }, CK_SHOW);
 }
@@ -1875,7 +1936,7 @@ function ckFinish() {
   data.rounds = data.rounds.slice(-300);
   saveData();
   const order = C.nz ? ['Black keys · octaves 3–5', 'Octave 2', 'Octave 6'] : [...new Set(rs.map((r) => r.zone))].sort();
-  const zones = order.map((z) => { const zr = rs.filter((r) => r.zone === z), w = zr.find((r) => r.wrong && r.wrong.length); return { title: z, n: zr.length, ok: zr.filter((r) => r.ok).length, med: E.median(zr.filter((r) => r.ok).map((r) => r.ms)), mix: w ? `${w.title} played as ${E.noteName(w.wrong[0], cfg.blackNames === 'flat' ? 'flat' : 'sharp')}` : '' }; }).filter((z) => z.n);
+  const zones = order.map((z) => { const zr = rs.filter((r) => r.zone === z), w = zr.find((r) => r.wrong && r.wrong.length); return { title: z, n: zr.length, ok: zr.filter((r) => r.ok).length, med: E.median(zr.filter((r) => r.ok).map((r) => r.ms)), mix: w ? `${w.title} played as ${E.noteName(w.wrong[0], cfg.blackNames === 'flat' ? 'flat' : 'sharp').replace(w.key.startsWith('note:') ? /-?\d+$/ : /$^/, '')}` : '' }; }).filter((z) => z.n);
   S.ckSum = { n: rs.length, ok: ok.length, med: E.median(ok.map((r) => r.ms)), skipped: rs.filter((r) => r.skipped).length, nz: C.nz, zones };
   go('checkdone');
 }
