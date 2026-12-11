@@ -8,6 +8,7 @@ import * as DV from './drillviews.js';
 import * as UPD from './updatescreen.js';
 import * as SV from './songview.js';
 import * as HV from './harmonyview.js';
+import * as STF from './staffview.js';
 import { SHCHEDRYK } from './songs/shchedryk.js';
 import { LESSON_SONGS, WARMUPS, DRILLS, CIRCLE } from './songs/lessonsongs.js';
 
@@ -18,7 +19,7 @@ const appEl = $('app');
 const SKEY = 'piano.settings';
 const read = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (_) { return d; } };
 const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) { /* private mode or full: keep running */ } };
-const DEFAULTS = { theme: 'graphite', lesLen: 20, autoNext: true, round: 20, window: 250, blackNames: 'both', lastKind: 'note', read: { clef: 'Auto', len: 20, input: 'Piano', plen: 10 }, notes: { keys: 'White', octave: 'Any', span: 'wide', prompt: 'Letter', hands: 'One', mode: 'classic', zone: 'all', len: '20' }, feel: { keys: 'White', kind: 'notes' }, rhythm: { src: 'basics', drop: 'drop' }, intervals: { max: 7, dir: 'Up', prompt: 'Name' }, chords: { major: true, minor: true, dom7: true, mode: 'Single' }, sesDone: 0, midiIn: null, midiOut: null, pianoMetro: false, song: { hands: 'R', hide: false, metro: false, mode: 'notes', tempo: {}, solid: 3 } };
+const DEFAULTS = { theme: 'graphite', lesLen: 20, autoNext: true, round: 20, window: 250, blackNames: 'both', lastKind: 'note', read: { clef: 'Auto', len: 20, input: 'Piano', plen: 10 }, notes: { keys: 'White', octave: 'Any', span: 'wide', prompt: 'Letter', hands: 'One', mode: 'classic', zone: 'all', len: '20' }, feel: { keys: 'White', kind: 'notes' }, rhythm: { src: 'basics', drop: 'drop' }, intervals: { max: 7, dir: 'Up', prompt: 'Name' }, chords: { major: true, minor: true, dom7: true, mode: 'Single' }, sesDone: 0, midiIn: null, midiOut: null, pianoMetro: false, song: { hands: 'R', hide: false, metro: false, mode: 'notes', tempo: {}, solid: 3, lview: 'staff', cview: 'staff', view: 'staff', snames: false, guides: true } };
 const mergeDeep = (a, b) => { const o = { ...a }; for (const k in b) o[k] = a[k] && typeof a[k] === 'object' && b[k] && typeof b[k] === 'object' ? mergeDeep(a[k], b[k]) : b[k]; return o; };
 const cfg = mergeDeep(DEFAULTS, read(SKEY, {}));
 let data = E.emptyData();
@@ -27,6 +28,8 @@ const saveCfg = () => write(SKEY, cfg);
 const replaceCfg = (o) => { for (const k of Object.keys(cfg)) delete cfg[k]; Object.assign(cfg, mergeDeep(DEFAULTS, o)); }; // cfg is const: changed in place
 if (cfg.song.hints !== undefined) { cfg.song.hide = cfg.song.hints === 2; delete cfg.song.hints; } // 0.2.0 had a 3-step hint setting
 delete cfg.song.rhythm; // 0.2.x toggle of the hold check in wait mode; 0.5.0 has the modes Notes and Rhythm instead
+// 0.26.0 Songs on the staff (Viktor 2026-12-11, "Строить, по умолчанию Staff"): Rhythm's stored Timeline becomes Staff once; Blank stays
+if (!cfg.song.sv) { if (cfg.song.view !== 'blank') cfg.song.view = 'staff'; cfg.song.sv = 1; }
 if (cfg.intervals.max === 3) cfg.intervals.max = 4; else if (cfg.intervals.max === 5) cfg.intervals.max = 7; // the choice is by interval name now
 /* songs: built-in + imported (own key), practice progress (own key) */
 const LIB_KEY = 'piano.songs.lib';
@@ -308,7 +311,7 @@ const BODY = {
   progress: () => V.vProgress(S, data, cfg),
   settings: () => V.vSettings(S, cfg),
   songs: () => SV.vSongs(S, realSongs().map((s) => findSong(s.id)), { model: (s) => E.stripModel(s, PV(s)), next: (s) => E.nextStep(s, PV(s), Date.now(), { tzMin: tzNow() }), perf: songPerfLine, lh: songLhLine }),
-  song: () => { S.pianoClick = pianoClick(); const P = S.sp; return SV.vSong(S, { ...cfg, song: SC() }, V.chip(S.midi), { mode: smode(), scored: scored(P.song), model: scored(P.song) ? E.stripModel(P.song, PV(P.song)) : null, lh: lhInfo(P.song), sec: P.sec, perfAll: P.perfAll, view: SC().view === 'blank' ? 'blank' : 'tl', lat: latMs(), ladder: ladInfo() }); },
+  song: () => { S.pianoClick = pianoClick(); const P = S.sp; return SV.vSong(S, { ...cfg, song: SC() }, V.chip(S.midi), { mode: smode(), scored: scored(P.song), model: scored(P.song) ? E.stripModel(P.song, PV(P.song)) : null, lh: lhInfo(P.song), sec: P.sec, perfAll: P.perfAll, view: sview(), lat: latMs(), ladder: ladInfo() }); },
   hsum: () => HV.vHSum(S.hsum, E.H_BUILD),
   beat: () => HV.vBeat(S.beat, V.chip(S.midi)),
   bsum: () => HV.vBeatSum(S.bsum, E.H_RULES.beat),
@@ -394,6 +397,7 @@ function paintSheet() {
   const bg = (h) => `<div class="sheetbg" data-act="sheet" data-v="" data-bg><div class="sheet">${h}</div></div>`;
   if (S.sheet === 'songbar' && S.sp && S.barInfo) { $('sheet').innerHTML = bg(SV.barSheet(S.sp.song, S.barInfo)); return; }
   if (S.sheet === 'songcal' && cal) { $('sheet').innerHTML = bg(calSheetHtml()); return; }
+  if (S.sheet === 'songhow') { $('sheet').innerHTML = bg(STF.howToHtml()); const K = STF.HOWTO_KEYS, h = $('hkb'); if (h) buildKeyboard(h, K.lo, K.hi, 110).paint(K.states, K.labels, {}); return; }
   if (S.sheet === 'songpat' && S.sp && S.sp.song.base) { $('sheet').innerHTML = bg(SV.patSheet(lhBase(S.sp.song), patStates(S.sp.song), S.sp.song.pat, S.patSel || S.sp.song.pat)); return; }
   if (S.sheet === 'songchords' && S.sp && S.sp.song.base) { $('sheet').innerHTML = bg(chordSheetHtml(S.sp.song)); return; }
   const ss = sesSheet();
@@ -3172,6 +3176,8 @@ const finH = (s) => s.fin || E.finalHands(s); // final hands of a piece; a scale
 const scored = (s) => (!s.warm || !!s.scale) && !s.drill; // warm-ups and lesson drills are not scored: Learn and Rhythm only; scales (0.24.0) go the Songs path (Learn, Rhythm, Performance)
 const smode = () => { const m = SC().mode, P = S.sp; if (P && !scored(P.song) && (m === 'recall' || m === 'perf')) return 'notes'; return m === 'recall' || m === 'rhythm' || m === 'perf' ? m : 'notes'; };
 const timed = () => smode() === 'rhythm' || smode() === 'perf'; // the line moves (timing.js); else the next note waits (matcher)
+// The box of the song screen per mode (0.26.0): Learn staff | tl, Recall staff | blank, Rhythm staff | tl | blank; Performance 'perf' (blank, unchanged)
+const sview = () => { const c = SC(), m = smode(); if (m === 'notes') return c.lview === 'tl' ? 'tl' : 'staff'; if (m === 'recall') return c.cview === 'blank' ? 'blank' : 'staff'; if (m === 'rhythm') return c.view === 'blank' || c.view === 'tl' ? c.view : 'staff'; return 'perf'; };
 const MODE_CODE = { notes: 'n', recall: 'c', rhythm: 'r', perf: 'p' };
 const barAt = (beat) => { const bs = sbars(); const i = bs.findIndex((b) => beat < b.t + b.len - 1e-6); return i < 0 ? bs.length - 1 : i; };
 const running = (P) => P.rs === 'run';
@@ -3264,7 +3270,7 @@ function unloop() {
   setRange(l.from, l.to);
 }
 
-let songRaf = 0, dirty = true;
+let songRaf = 0, dirty = true, stfC = null; // stfC: the staff last built for the song box (key, systems, line in view)
 function mountSong(resizeOnly) {
   const P = S.sp;
   stopListen();
@@ -3312,7 +3318,7 @@ function startRun(keepPm, skip) {
   P.m.startTask({ steps: P.steps.length ? P.steps.map((x) => ({ ids: x.ids, exact: true })) : [{ ids: [], exact: true }] }, [...held.keys()].filter((k) => k !== skip));
   P.off = offBlock(P);
   clearTimeout(P.cnt);
-  Object.assign(P, { ped: [], pedRes: null, chg: null, eN: 0, eIdx: -1, st: new Map(), rs: 'idle', T: null, click: null, gr: null, idx: 0, errs: 0, missed: [], t0: 0, keys: [], down: new Map(), extra: new Set(), wrongT: null, live: false, bad: new Set(), hint: -1, help: false, rev: false, snap: null, lat: 0, fbc: P.fbc === 'ok' ? 'ok' : '', fb: P.steps.length ? (P.fbc === 'ok' ? P.fb : '') : 'No ' + SV.HAND_LABEL[P.hands] + ' notes in these bars' });
+  Object.assign(P, { ped: [], pedRes: null, chg: null, eN: 0, eIdx: -1, st: new Map(), rs: 'idle', T: null, click: null, gr: null, idx: 0, errs: 0, missed: [], t0: 0, keys: [], down: new Map(), extra: new Set(), wrongT: null, wrongM: null, wrongH: null, live: false, bad: new Set(), hint: -1, help: false, rev: false, snap: null, lat: 0, fbc: P.fbc === 'ok' ? 'ok' : '', fb: P.steps.length ? (P.fbc === 'ok' ? P.fb : '') : 'No ' + SV.HAND_LABEL[P.hands] + ' notes in these bars' });
   if (!timed()) P.res = '';
   // Recall: Listen played while the review of the last run was up, so this run is help as well (0.23.0)
   if (P.heard && smode() === 'recall' && P.steps.length) { P.help = true; P.fb = 'Listen counts as help: this run is kept but does not count.'; P.fbc = 'warn'; }
@@ -3352,6 +3358,20 @@ function startLine(cur) {
   const n = cur.notes.length === 1 ? cur.notes[0] : null;
   if (n && !E.isWhite(n.m)) return nm(n.m) + ' is the black key just left of ' + E.SHARP[(n.m + 1) % 12] + '. Play ' + nm(n.m) + ' to start.';
   return 'Play ' + stepNames(cur) + ' to start. No rush: the next note waits for you.';
+}
+// Staff view (0.26.0, as in the mockup): the first line names the place of the first note on the staff
+function startLineStaff(cur) {
+  const n = cur.notes.length === 1 ? cur.notes[0] : null;
+  if (!n) return 'Play ' + stepNames(cur) + ' together to start. The next notes wait for you.';
+  const p = STF.parseName(nm(n.m));
+  const where = n.h === 'R' ? (p.st === 6 ? 'the middle line of the top staff' : p.st === 4 ? 'the G4 line' : p.st === 0 ? 'the short line under the top staff (middle C)' : p.st > 0 && p.st < 12 ? (p.st % 2 === 0 ? 'a line of the top staff' : 'a space of the top staff') : 'a short line outside the top staff') : p.st === -4 ? 'the F3 line' : p.st === 0 ? 'the short line over the bottom staff (middle C)' : 'the bottom staff';
+  return `The first note sits on ${where}: ${nm(n.m)}${E.isWhite(n.m) ? '' : ', a black key'}. Play it to start.`;
+}
+// Staff view: a wrong key is told as a distance on the staff (steps = white keys), and the note to play
+function staffWrongText(m, n) {
+  const a = STF.parseName(nm(n.m)), b = STF.parseName(nm(m)), d = b.st - a.st, k = Math.abs(d);
+  if (!d) return `${nm(m)}: right place on the staff, but ${a.alt === -1 ? 'the note is flat: the black key just left' : a.alt === 1 ? 'the note is sharp: the black key just right' : 'play the white key'}. Play ${nm(n.m)}.`;
+  return `${nm(m)} is ${k === 1 ? 'one step' : k + ' steps'} ${d > 0 ? 'higher' : 'lower'} on the staff (red). Go ${d > 0 ? 'down' : 'up'} ${k === 1 ? 'one white key' : k + ' white keys'}: ${nm(n.m)}.`;
 }
 // Hints stay on until the phrase was played clean twice in this mode (a lesson may ask for hidden hints from the start).
 const playedClean = (id, from, to, hands) => { const m = E.modeStat(prog, id, E.rangeKey(from, to), hands); return !!(m && m.clean >= 2); };
@@ -3404,8 +3424,12 @@ function songKey(m, on, t, vel = 64) {
       P.missed.push(...st.ids);
       st.notes.forEach((n) => P.bad.add(n));
       P.wrongT = st.t;
+      // the key played (0.26.0): the staff draws it red at its pitch, on the staff of the nearest note of this step
+      const near = st.notes.slice().sort((a, b) => Math.abs(a.m - m) - Math.abs(b.m - m))[0];
+      P.wrongM = m; P.wrongH = near ? near.h : 'R';
       P.eN = P.eIdx === P.idx ? P.eN + 1 : 1; P.eIdx = P.idx;
-      P.fb = smode() === 'recall' ? 'Wrong key. Try again, or tap Hint.' : 'That is ' + nm(m) + wrongSongTail(P, st);
+      P.fb = smode() === 'recall' ? 'Wrong key. Try again, or tap Hint.' : sview() === 'staff' && near && !P.song.warm ? staffWrongText(m, near) : // warm-ups keep keys, hand and finger
+         'That is ' + nm(m) + wrongSongTail(P, st);
       P.fbc = 'bad';
       P.resKeep = 0;
       // a left-hand chord (0.20.0): say what is wrong with it (not root position, an octave off, another chord)
@@ -3413,10 +3437,10 @@ function songKey(m, on, t, vel = 64) {
       if (cf && cf.kind !== 'partial') P.fb = cf.text;
     } else if (r.type === 'step') {
       P.idx = r.index + 1;
-      P.wrongT = null;
+      P.wrongT = null; P.wrongM = null;
       if (P.hint >= 0 && P.hint < P.idx) P.hint = -1; // a Hint shows until its note is played
       if (P.fbc && !(smode() === 'recall' && P.help && P.fbc === 'warn') && !(t < (P.resKeep || 0))) { P.fb = ''; P.fbc = ''; }
-    } else if (r.type === 'done') finishRun(t);
+    } else if (r.type === 'done') { P.wrongM = null; finishRun(t); }
     else if (on && r.type === 'ok' && P.song.base && smode() === 'notes' && st && st.notes.filter((n) => n.h === 'L').length > 1) {
       // keys of a chord come one by one: while a wrong key is still down, the message follows what is held now
       const cf = P.fbc === 'bad' ? E.chordFeedback(st.notes, [...held.keys()], E.segAt(E.harmSegs(P.song), st.t), P.song.flats, E.spellOf(P.song)) : null;
@@ -3800,8 +3824,9 @@ function paintSong() {
   const sl = box.scrollLeft;
   const fing = c.fingers !== false;
   const blank = (k, big, sub, extra = '', cls = '') => `<div class="blank"><span class="k">${k}</span><span class="big${cls}">${big}</span><span class="s">${sub}</span>${extra}</div>`;
-  let html, ovl = '';
-  if (mode === 'recall' && !P.rev && P.playT == null) {
+  let html, ovl = '', stf = null;
+  const sv = sview();
+  if (mode === 'recall' && !P.rev && P.playT == null && sv !== 'staff') {
     const hs = P.hint >= 0 && P.steps[P.hint];
     html = hs ? blank('Hint · next note', hesc(stepNames(hs)), 'The key is lit below until you play it.', '', ' hint') : blank('From memory', SV.barsText(P.from, P.to), SV.HAND_LABEL[P.hands] + ' · ' + P.steps.length + ' steps · no timeline, no marker');
   } else if (mode === 'perf' && running(P)) {
@@ -3812,6 +3837,23 @@ function paintSong() {
     const ch = E.rangeChips(s, PV(s), P.from, P.to, P.hands);
     const st = whole && P.hands === finH(s) ? (pc.learned ? 'Learned: the first try of the day passed on two days.' : pc.passed ? 'Passed twice in a row. Learned check ' + pc.days.length + ' of 2' + '.' : 'Not passed yet. Learned = first try of the day passes twice, the next day and 4+ days later.') : ch.perf.runs ? 'Passes in a row: ' + ch.perf.streak + '.' : 'Not tried yet.';
     html = blank('Performance', whole ? 'Whole piece' : SV.barsText(P.from, P.to), (P.to - P.from) + ' bars · ' + SV.HAND_LABEL[P.hands] + ' · ' + Math.round(songBpm(s)) + ' bpm', `<span class="meta" style="margin-top:6px">${hesc(st)}${E.firstTry(PV(s), s.id, P.from, P.to, P.hands, Date.now(), tzNow()) ? ' The next run is the first try today: it counts.' : ' First try today is done: more runs are practice.'}</span>`);
+  } else if (sv === 'staff') {
+    // Songs on the staff (0.26.0): grand staff, built only when something on it changed (stfC); the playhead moves below
+    const lhC = !!(s.base && scored(s) && cfg.song.lhv === 'chords' && (mode === 'notes' || mode === 'rhythm'));
+    const live = mode === 'recall' && !P.rev && P.playT == null, played = new Set(), marks = new Map();
+    for (const [n, x] of P.st) { if (x.press != null) played.add(n); if (x.j || x.short) marks.set(n, x.j === 'ok' && x.short ? 'short' : x.j || 'short'); }
+    const hint = new Set(mode === 'recall' && P.hint >= 0 && P.steps[P.hint] ? P.steps[P.hint].notes : []);
+    const curT = (mode === 'notes' || live) && P.playT == null && cur ? cur.t : null;
+    const wrong = curT != null && P.wrongM != null ? { m: P.wrongM, h: P.wrongH || 'R' } : null;
+    const o = { song: s, bars: bs, label: (m) => E.songLabel(s, m), from: P.from, to: P.to, hands: P.hands, widthPx: box.clientWidth || 360, names: mode !== 'recall' && !!c.snames, fingers: mode === 'notes' && fing, guides: c.guides !== false, chords: s.base && scored(s) ? E.harmSegs(s) : null, lhChords: lhC, mode: mode === 'recall' ? 'recall' : mode === 'rhythm' ? 'rhythm' : 'learn', ph: true, curT, wrong, show: live ? played : 'all', past: mode === 'rhythm' || (mode === 'recall' && !live) ? new Set() : played, hint, bad: mode === 'recall' && P.rev ? P.bad : null, marks: mode === 'rhythm' ? marks : null };
+    const key = [s.id, P.from, P.to, P.hands, o.widthPx, mode, o.names, o.fingers, o.guides, lhC, curT, wrong ? wrong.m + wrong.h : '', live, P.rev, [...played].map((n) => s.notes.indexOf(n)).join('.'), [...hint].length && P.hint, P.rev ? P.bad.size : 0, [...marks.values()].join('')].join('|');
+    if (!stfC || stfC.k !== key) stfC = { k: key, r: STF.songStaff(o), si: -1 };
+    html = `<div class="stbox${stfC.r.systems.length > 2 ? ' many' : ''}">${stfC.r.systems.map((q) => q.html).join('')}</div>`;
+    stf = { t: phT != null ? phT : P.playT, cur: curT };
+    if (P.rs === 'click' && P.gr) {
+      const g = P.gr, per = g.per, k = Math.floor((now - g.t) / g.bm), on = k >= 0 ? ((k % per) + per) % per : -1;
+      ovl = `<div class="ovl"><div class="bts">${Array.from({ length: per }, (_, i) => `<span class="${on === i ? 'on' + (i === 0 ? ' a1' : '') : ''}">${i + 1}</span>`).join('')}</div><div class="s"><b>The click is running.</b><br>Come in on any click when ready. Your first note is placed on the nearest click.</div></div>`;
+    }
   } else {
     const showNotes = !(mode === 'perf' && armed(P)) && !(mode === 'rhythm' && c.view === 'blank' && P.rs !== 'done');
     const names = mode === 'notes' ? !c.hide : mode === 'recall' ? true : mode === 'rhythm' ? !c.hide && c.view !== 'blank' : false;
@@ -3822,8 +3864,27 @@ function paintSong() {
       ovl = `<div class="ovl"><div class="bts">${Array.from({ length: per }, (_, i) => `<span class="${on === i ? 'on' + (i === 0 ? ' a1' : '') : ''}">${i + 1}</span>`).join('')}</div><div class="s"><b>The click is running.</b><br>Come in on any click when ready. Your first note is placed on the nearest click.</div></div>`;
     }
   }
-  box.innerHTML = html + ovl;
-  box.scrollLeft = sl;
+  if (stf) {
+    // the staff is redrawn only when it changed; the Rhythm line / Listen position moves on it every frame
+    const bk = stfC.k + '|' + ovl;
+    if (box.dataset.sk !== bk) { box.innerHTML = html + ovl; box.dataset.sk = bk; }
+    box.classList.add('stf');
+    const sys = stfC.r.systems, svgs = box.querySelectorAll('svg.staff.song'), inS = (q, t) => t != null && t >= q.tFrom - 1e-3 && t < q.tTo - 1e-3;
+    sys.forEach((q, i) => {
+      const ln = svgs[i] && svgs[i].querySelector('.ph');
+      if (!ln) return;
+      if (inS(q, stf.t)) { const x = q.xAt(stf.t).toFixed(1); ln.setAttribute('x1', x); ln.setAttribute('x2', x); ln.setAttribute('visibility', 'visible'); } else if (ln.getAttribute('visibility') !== 'hidden') ln.setAttribute('visibility', 'hidden');
+    });
+    // more than two lines: the box scrolls inside and keeps the line with the current note (or the playhead) in view
+    const t = stf.t != null ? stf.t : stf.cur, si = sys.findIndex((q) => inS(q, t)), sb = box.querySelector('.stbox');
+    if (si >= 0 && si !== stfC.si && sb && sb.scrollHeight > sb.clientHeight + 2 && svgs[si]) { sb.scrollTop = Math.max(0, svgs[si].offsetTop - sb.offsetTop - 2); }
+    if (si >= 0) stfC.si = si;
+  } else {
+    box.innerHTML = html + ovl;
+    box.dataset.sk = '';
+    box.classList.remove('stf');
+    box.scrollLeft = sl;
+  }
   // when the range is wider than the screen, keep the current step, the line or the playback in view
   if (box.scrollWidth > box.clientWidth + 2) {
     const mark = box.querySelector('.ph') || box.querySelector(P.playT != null ? '.nb.play .edge' : '.col');
@@ -3869,7 +3930,7 @@ function paintSong() {
       : P.rs === 'click' ? 'The click is running. Come in on any click when ready.'
       : P.rs === 'wait' ? (P.pm ? 'The piano is clicking. Start on a click when you are ready: the line starts with your first note.' : 'Play the first note when you are ready. The line starts with it.')
       : P.snap != null && !P.pm ? `First note ${Math.abs(P.snap)} ms ${P.snap > 0 ? 'before' : 'after'} a click: placed on it.` : mode === 'perf' ? 'Keep going: nothing stops.' : 'Keep going, the line does not wait.';
-  } else if (!txt) txt = mode === 'recall' ? (P.help ? 'Hint used in this run: it does not count.' : P.idx ? 'Keep going.' : 'Start with the first note when ready.') : cur && P.idx === 0 && !P.rn ? (c.hide ? 'Names are off. Turn them on if you get stuck.' : startLine(cur)) : ' ';
+  } else if (!txt) txt = mode === 'recall' ? (P.help ? 'Hint used in this run: it does not count.' : P.idx ? 'Keep going.' : 'Start with the first note when ready.') : cur && P.idx === 0 && !P.rn ? (sv === 'staff' ? startLineStaff(cur) : c.hide ? 'Names are off. Turn them on if you get stuck.' : startLine(cur)) : ' ';
   f.className = 'fb ' + cls;
   f.textContent = txt;
   $('sst').textContent = P.rn ? 'Runs ' + P.rn : '';
@@ -3902,8 +3963,8 @@ function paintSong() {
   if (P.playT != null) tgt = P.notes.filter((n) => n.t <= P.playT && P.playT < n.t + n.d);
   else if (mode === 'recall') tgt = P.hint >= 0 && P.steps[P.hint] ? P.steps[P.hint].notes : [];
   else if (mode === 'notes') tgt = cur ? cur.notes : [];
-  else if (mode === 'rhythm' && c.view !== 'blank' && !c.hide) tgt = phT != null && P.rs === 'run' ? P.notes.filter((n) => n.t <= phT + 0.05 && phT < n.t + n.d) : P.rs === 'done' || !P.steps.length ? [] : P.steps[0].notes;
-  const lbl = mode === 'notes' ? !c.hide : mode === 'recall' || mode === 'rhythm';
+  else if (mode === 'rhythm' && (sv === 'staff' ? !!c.snames : c.view !== 'blank' && !c.hide)) tgt = phT != null && P.rs === 'run' ? P.notes.filter((n) => n.t <= phT + 0.05 && phT < n.t + n.d) : P.rs === 'done' || !P.steps.length ? [] : P.steps[0].notes;
+  const lbl = mode === 'notes' ? (sv === 'staff' ? !!c.snames : !c.hide) : mode === 'recall' || mode === 'rhythm';
   if (s.base && cfg.song.lhv === 'chords' && (mode === 'notes' || mode === 'rhythm')) tgt = tgt.filter((n) => n.h === 'R'); // song-book view: you build the chord
   for (const n of tgt) { o[n.m] = n.h === 'R' ? 'rh' : 'lh'; if (lbl) labels[n.m] = E.songLabel(s, n.m).replace(/\d+$/, ''); if (n.f && mode === 'notes' && fing) fingers[n.m] = String(n.f); }
   held.forEach((_, k) => { if (!o[k]) o[k] = 'held'; });
@@ -3992,11 +4053,14 @@ function songAct(x, v, t) {
     case 'alt': if (P && P.nx && P.nx.alt) goStep(P.nx.alt); return;
     case 'hint':
       if (!P || P.rev || !P.steps.length) return;
-      P.hint = Math.min(P.idx, P.steps.length - 1); P.help = true; P.wrongT = null;
+      P.hint = Math.min(P.idx, P.steps.length - 1); P.help = true; P.wrongT = null; P.wrongM = null;
       P.fb = 'Hint used: this run is kept but does not count.'; P.fbc = 'warn';
       paintSong(); return;
     case 'fingers': { const c = SC(); c.fingers = c.fingers === false; saveCfg(); t.setAttribute('aria-checked', c.fingers !== false); paintSong(); return; }
-    case 'view': { SC().view = v; saveCfg(); show('song'); return; }
+    // View per mode (0.26.0): Learn lview, Recall cview, Rhythm view (a block's own settings in a session, like Fingers)
+    case 'view': { const k = { notes: 'lview', recall: 'cview', rhythm: 'view' }[smode()]; if (!k) return; SC()[k] = v; saveCfg(); show('song'); return; }
+    case 'snames': case 'guides': { const k = x, on = k === 'snames' ? !SC().snames : SC().guides === false; SC()[k] = on; saveCfg(); t.setAttribute('aria-checked', on); dirty = true; paintSong(); return; }
+    case 'howto': S.sheet = 'songhow'; paintSheet(); return;
     case 'scope': { const n = sbars().length; P.perfAll = v === 'all'; const r = P.perfAll ? { from: 0, to: n } : P.sec || { from: P.from, to: P.to }; setRange(r.from, r.to); return; }
     case 'bar': { S.barInfo = E.barInfo(P.song, PV(P.song), +v); S.sheet = 'songbar'; paintSheet(); return; }
     case 'barloop': { S.sheet = null; paintSheet(); abandon(); const loop = { from: P.from, to: P.to, hands: P.hands }; if (smode() === 'perf') { Object.assign(loop, { mode: 'perf', pre: P.pre }); SC().mode = 'recall'; saveCfg(); } setRange(+t.dataset.from, +t.dataset.to, loop); return; }
