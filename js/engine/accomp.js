@@ -103,6 +103,9 @@ export function lhNotes(song, pid) {
   song = song.lhSrc || song;
   const lp = song.lhp, out = [];
   const N = (m, t, d, f) => out.push({ m, t, d, h: 'L', f });
+  // a key a semitone (or a minor ninth) from a melody note that sounds at the same time
+  const mel = song.notes.filter((n) => n.h === 'R');
+  const clash = (m, t, d) => mel.some((n) => n.t < t + d - EPS && t < n.t + n.d - EPS && [1, 11].includes((((n.m - m) % 12) + 12) % 12));
   for (const s of harmSegs(song)) {
     const ch = segChord(song, s);
     if (!ch) continue;
@@ -116,7 +119,9 @@ export function lhNotes(song, pid) {
       case 'pulse': for (let k = 0; k < s.d - EPS; k += 2) { const d = Math.min(2, s.d - k); N(r, s.t + k, d, 5); N(th, s.t + k, d, 3); N(fi, s.t + k, d, 1); } break;
       case 'broken': for (let k = 0; k < s.d - EPS; k++) N(seq[k % 4][0], s.t + k, Math.min(1, s.d - k), seq[k % 4][1]); break;
       case 'alberti': for (let k = 0; k < s.d * 2 - EPS; k++) N(seq[k % 4][0], s.t + k / 2, 0.5, seq[k % 4][1]); break;
-      case 'waltz': for (let k = 0; k < s.d - EPS; k += 3) { N(r, s.t + k, 1, 5); for (const j of [1, 2]) if (k + j < s.d - EPS) { N(th, s.t + k + j, 1, 3); N(fi, s.t + k + j, 1, 1); } } break;
+      // beats 2 and 3: the third and the fifth; a key that would strike a semitone against the melody is left out on that
+      // beat (Viktor 2026-12-11, "Да": in Shchedryk B♭3 under A4 and F♯3 under G4 clashed 21 times in 24 bars)
+      case 'waltz': for (let k = 0; k < s.d - EPS; k += 3) { N(r, s.t + k, 1, 5); for (const j of [1, 2]) if (k + j < s.d - EPS) { const t = s.t + k + j; if (!clash(th, t, 1)) N(th, t, 1, 3); if (!clash(fi, t, 1)) N(fi, t, 1, 1); } } break;
       default: break;
     }
   }
