@@ -230,7 +230,7 @@ export function mergeHarmony(a, b) {
   return out;
 }
 
-// Backup text for "Copy JSON". extra (0.22.7, Viktor 2026-12-11 "Да"): { songs: { progress, lib }, settings }: the song
+// Backup text for "Copy JSON". extra (0.23.1, Viktor 2026-12-11 "Да"): { songs: { progress, lib }, settings }: the song
 // progress (its own storage key, songprogress.js), the imported songs and the settings go along, so a backup restores
 // everything. A full stats export carries the same two fields, so it restores the same way.
 export const toBackup = (data, extra = null) => JSON.stringify(extra ? { ...data, ...extra } : data);

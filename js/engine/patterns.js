@@ -9,8 +9,9 @@
 import { createTiming, rhythmScore, RHYTHM_PASS } from './timing.js';
 import { bars as songBars } from './song.js';
 
-// MAX_MISS (Viktor 2026-12-11 "Да"): one missed note no longer fails a run; 35 of 36 on the beat was "Not yet".
-export const PAT = { MAX_MISS: 1, RUN_BARS: 6, QUIET: [2, 3], START: 60, MIN: 30, MAX: 160, UP: 1.1, PASSES: 2, HOLD: 0.6, MIN_HOLD: 0.5 };
+// MAX_MISS (Viktor 2026-12-11 "Да"): one missed note no longer fails a run (35 of 36 on the beat was "Not yet"); the rule
+// itself is RHYTHM_PASS of timing.js, shared with Songs › Rhythm.
+export const PAT = { MAX_MISS: RHYTHM_PASS.maxMiss, RUN_BARS: 6, QUIET: [2, 3], START: 60, MIN: 30, MAX: 160, UP: 1.1, PASSES: 2, HOLD: 0.6, MIN_HOLD: 0.5 };
 
 // Basics in teaching order. tags = the rhythm skills of skills.js the pattern counts for.
 export const BASICS = [
@@ -179,9 +180,7 @@ export function scoreRun(p, judge, { bpm, quiet = [], presses = null } = {}) {
     const kb = ks[want.length];
     if (next && kb !== undefined) backOff = Math.round(((kb - (t0 + next.t * beatMs)) / beatMs) * 100) / 100;
   }
-  // the Rhythm tab's own pass rule: rhythmScore (Songs) asks for no missed note, a pattern run allows PAT.MAX_MISS
-  const pass = sc.total > 0 && sc.missed <= PAT.MAX_MISS && sc.extra <= RHYTHM_PASS.maxExtra && sc.onBeat >= RHYTHM_PASS.onBeatPass * sc.total - 1e-9;
-  return { ...sc, pass, lengthsHeld: sc.lengths.total - sc.lengths.short, played: st.filter((s) => s.press !== null && s.j !== 'miss').length, per, qTempo, backOff, bpm };
+  return { ...sc, lengthsHeld: sc.lengths.total - sc.lengths.short, played: st.filter((s) => s.press !== null && s.j !== 'miss').length, per, qTempo, backOff, bpm };
 }
 // Why a run did not pass, in words ('' when it passed): every rule it broke, each with what passes.
 export function patWhy(sc) {

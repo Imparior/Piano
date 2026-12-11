@@ -321,7 +321,7 @@ async function open({ W = 412, H = 915, seed = null, settings = {} } = {}) {
   }
 }
 
-/* ---------- 0.22.7: backup with songs and settings, Rhythm pass with one missed note, Progress numbers, By feel under 30 ---------- */
+/* ---------- 0.23.1: backup with songs and settings, Rhythm pass with one missed note, Progress numbers, By feel under 30 ---------- */
 {
   const T = Date.parse('2026-12-11T15:00:00Z');
   // device A: some song progress, an imported song, own settings

@@ -553,8 +553,9 @@ test('the play-through at the end only has bars passed from memory; before that,
   sim.run('shchedryk', 12, 16, { mode: 'rhythm', tempo: 30 });
   const s = buildSession({ data: sim.data, prog: sim.prog, songs: SONGS, song: SHCHEDRYK, minutes: 10, now: sim.t, drills: ALL, nextStep: pieceNextStep });
   const piece = s.parts.find((p) => p.part === 'piece'), free = s.parts.find((p) => p.part === 'free');
-  assert.deepEqual([piece.mode, piece.from, piece.to], ['c', 0, 4], piece.why);
-  assert.deepEqual([free.mode, free.from, free.to], ['n', 0, 4], 'nothing passed from memory: Learn of today\'s bars, not Performance of ' + barsText(free.from, free.to));
+  // 0.23.0 (Viktor, 2026-12-11): the first step from memory is two bars of the phrase, not the whole phrase
+  assert.deepEqual([piece.mode, piece.from, piece.to], ['c', 0, 2], piece.why);
+  assert.deepEqual([free.mode, free.from, free.to], ['n', 0, 2], 'nothing passed from memory: Learn of today\'s bars, not Performance of ' + barsText(free.from, free.to));
   sim.run('shchedryk', 0, 4, { mode: 'recall' }); sim.run('shchedryk', 0, 4, { mode: 'recall' });
   const f2 = buildSession({ data: sim.data, prog: sim.prog, songs: SONGS, song: SHCHEDRYK, minutes: 10, now: sim.t, drills: ALL, nextStep: pieceNextStep }).parts.find((p) => p.part === 'free');
   assert.deepEqual([f2.mode, f2.from, f2.to], ['p', 0, 4], 'bars 1-4 passed from memory: those without stops');

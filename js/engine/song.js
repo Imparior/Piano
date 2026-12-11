@@ -60,7 +60,9 @@ export function midiOf(name) {
 // Note name with octave for a song in a flat or sharp key: label(70, true) = "B♭4".
 const SH = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
 const FL = ['C', 'D♭', 'D', 'E♭', 'E', 'F', 'G♭', 'G', 'A♭', 'A', 'B♭', 'B'];
-export const noteLabel = (m, flats = false) => (flats ? FL : SH)[((m % 12) + 12) % 12] + octaveOf(m);
+// spell = { [pitch class]: name } for the few keys a piece spells against its setting (accomp.js spellOf: F♯ of a D
+// chord in a piece written with flats).
+export const noteLabel = (m, flats = false, spell = null) => { const pc = ((m % 12) + 12) % 12; return ((spell && spell[pc]) || (flats ? FL : SH)[pc]) + octaveOf(m); };
 
 export function makeSong({ id, title, composer = '', source = '', keyName = '', flats = false, bpm = 100, sig = [4, 4], rh = '', lh = '', phrases = null, tempos = null, sigs = null }) {
   const notes = [...parseHand(rh, 'R').notes, ...parseHand(lh, 'L').notes];
