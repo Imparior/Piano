@@ -92,13 +92,13 @@ export function changesSetup(S, cfg, H) {
     if (!c || c.lock) right = `<div class="blk" style="align-self:start"><div class="empty">${esc(c ? c.lock : 'Pick a pair or a chain')}</div></div>`;
     else right = `<div class="blk" style="align-self:start"><div style="display:flex;align-items:center;gap:12px"><div class="bigc" style="font-size:36px">${c.seq.join(' – ')}</div><span class="sp"></span><span class="state ${stCls(c.state)}">${c.state}</span></div><div class="meta" style="margin:6px 0 12px">Round the chain: 8 changes · ${c.bpm} bpm · ${how}</div>
      <p class="cap" style="margin-top:6px">Last 8 changes of each · on the beat · change time</p>${c.dirs.map((d) => dbar(d.a, d.b, d)).join('')}
-     <p class="meta" style="margin:12px 0 14px">${c.state === 'Practiced' ? 'Practiced at ' + R.goal + ' bpm. Rounds now keep it fresh.' : '7 of 8 on the beat adds ' + R.step + ' bpm. A round like that at ' + R.goal + ' bpm and the chain is Practiced.'} Each change counts for its own pair and direction too. Start whenever you like: the click runs, the first chord you play sets the start.</p><button class="btn pri lg" style="width:100%" data-act="h-beat" data-v="chain" data-i="${psel.slice(1)}">Start</button></div>`;
+     <p class="meta" style="margin:12px 0 14px">${c.state === 'Practiced' ? 'Practiced at ' + R.goal + ' bpm. Rounds now keep it fresh.' : '7 of 8 on the beat adds ' + R.step + ' bpm, 8 of 8 goes straight to ' + R.goal + '. A round like that at ' + R.goal + ' bpm and the chain is Practiced.'} Each change counts for its own pair and direction too. Start whenever you like: the click runs, the first chord you play sets the start.</p><button class="btn pri lg" style="width:100%" data-act="h-beat" data-v="chain" data-i="${psel.slice(1)}">Start</button></div>`;
   } else {
     const p = H.pairs[psel];
     if (!p || p.lock) right = `<div class="blk" style="align-self:start"><div class="empty">${esc(p ? p.a + ' ⇄ ' + p.b + ': ' + p.lock : 'Pick a pair or a chain')}. Pairs open when both chords reach step 3 in Steps.</div></div>`;
     else {
       const tol = Math.max(R.tolMs, Math.round((R.tolShare * 60000) / p.bpm));
-      const goal = p.state === 'Practiced' ? 'Practiced at ' + R.goal + ' bpm. Rounds now keep it fresh.' : '7 of 8 on the beat adds ' + R.step + ' bpm. At ' + R.goal + ' bpm the pair is Practiced when each direction has 7 of its last 8 on the beat.';
+      const goal = p.state === 'Practiced' ? 'Practiced at ' + R.goal + ' bpm. Rounds now keep it fresh.' : '7 of 8 on the beat adds ' + R.step + ' bpm, 8 of 8 goes straight to ' + R.goal + '. At ' + R.goal + ' bpm the pair is Practiced when each direction has 7 of its last 8 on the beat.';
       right = `<div class="blk" style="align-self:start"><div style="display:flex;align-items:center;gap:12px"><div class="bigc" style="font-size:36px">${p.a} ⇄ ${p.b}</div><span class="sp"></span><span class="state ${stCls(p.state)}">${p.state}</span></div>
      <div class="meta" style="margin:6px 0 10px">8 changes · ${p.bpm} bpm · ${how}</div>
      <p class="cap" style="margin-top:6px">Last 8 changes of each · on the beat · change time</p>${dbar(p.a, p.b, p.ab)}${dbar(p.b, p.a, p.ba)}
@@ -233,7 +233,7 @@ export function vBeatSum(M, R) {
   else if (M.practiced) verdict = `<div class="banner pos" style="margin:0"><div class="g"><b>${esc(M.title)} is Practiced.</b> ${M.on} of ${M.n} on the beat at ${M.bpm} bpm.</div></div>`;
   else if (M.pass && M.bpm >= R.goal) verdict = `<div class="banner pos" style="margin:0"><div class="g"><b>${M.on} of ${M.n} on the beat at ${M.bpm} bpm.</b> ${M.type === 'pair' ? 'The pair is Practiced when each direction has 7 of its last 8 on the beat at ' + R.goal + ' bpm.' : 'Rounds now keep it fresh.'}</div></div>`;
   else if (M.pass) verdict = `<div class="banner pos" style="margin:0"><div class="g"><b>${M.on} of ${M.n} on the beat.</b> Next round is faster: ${M.bpm} → ${up} bpm. At ${R.goal} bpm the ${M.type === 'chain' ? 'chain' : 'pair'} is Practiced.</div></div>`;
-  else verdict = `<div class="banner" style="margin:0"><div class="g"><b>Not yet: ${M.on} of ${M.n} on the beat.</b> Tempo stays at ${M.bpm} bpm. 7 of 8 adds ${R.step} bpm.</div></div>`;
+  else verdict = `<div class="banner" style="margin:0"><div class="g"><b>Not yet: ${M.on} of ${M.n} on the beat.</b> Tempo stays at ${M.bpm} bpm. 7 of 8 adds ${R.step} bpm, 8 of 8 goes straight to ${R.goal}.</div></div>`;
   const rows = Object.entries(M.by).map(([k, v]) => ({ k, ...v, med: median(v.ms) }));
   const worst = rows.slice().sort((a, b) => a.on / a.n - b.on / b.n || b.med - a.med)[0];
   const tl = rows.map((r) => `<div class="tline"><b>${r.k}</b><div class="bar ${r.on / r.n >= 0.875 ? 'ok' : 'weak'}"><i style="width:${Math.round((r.on / r.n) * 100)}%"></i></div><span class="meta">${r.on} of ${r.n}</span><span class="meta" style="width:44px;text-align:right">${r.med ? fmt(r.med) : '—'}</span></div>`).join('');

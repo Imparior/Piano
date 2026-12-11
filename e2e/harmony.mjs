@@ -188,6 +188,7 @@ await page.click('[data-act=h-bdstart]');
 await sleep(250);
 s = await st();
 ok(s.key === 'build:third' && /^from [A-G]\d$/.test(await page.textContent('#ts')), 'third up from a note: ' + (await page.textContent('#ts')));
+ok(/^Play two keys together: [A-G]\d and the third up from it$/.test(await page.textContent('#tf')), 'one line says what to play: ' + (await page.textContent('#tf')));
 const [r0] = s.step.ids;
 await tap([r0, r0 + 5]);
 await sleep(250);

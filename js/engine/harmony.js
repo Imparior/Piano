@@ -254,7 +254,7 @@ export function hTask(key) {
       const names = chordNames(p, type), root = 48 + p.pc, ms = CHORDS[type].map(([, s]) => root + s);
       const minor = type === 'minor', lab = Object.fromEntries(ms.map((m, j) => [m, names[j]]));
       const rule = id + ': ' + names.join(' ') + '. ' + (minor ? 'Minor: the middle key is 3 keys above the root.' : 'Major: the middle key is 4 keys above the root.');
-      return { key: 'build:triad', rep: key, kind: 'build', h: 'build', what, k: 'Build the triad', title: id, root, sub: 'from ' + nid(root, names[0]) + ' · root, ' + (minor ? 'minor third' : 'major third') + ', fifth',
+      return { key: 'build:triad', rep: key, kind: 'build', h: 'build', what, k: 'Build the triad', title: id, root, sub: 'from ' + nid(root, names[0]) + ' · root, ' + (minor ? 'minor third' : 'major third') + ', fifth', how: 'Play three keys together: ' + nid(root, names[0]) + ', the ' + (minor ? 'minor' : 'major') + ' third and the fifth above it',
         tones: names.join(' – '), rule, steps: [{ ids: ms, exact: true, neutral: [], disp: ms, hintLab: lab, hv: 'chord', name: id, hints: H2(rule) }] };
     }
     const r = +arg, rn = SHARP[pcOf(r)];
@@ -265,7 +265,7 @@ export function hTask(key) {
     else { const maj = what === 'third-major'; t = r + (maj ? 4 : 3); title = (maj ? 'Major' : 'Minor') + ' third'; rule = title + ': ' + (maj ? 4 : 3) + ' keys up from ' + rn + ', black keys count. ' + rn + ' – ' + spellThird(r, maj) + '.'; }
     const tn = what.startsWith('third-') ? spellThird(r, what === 'third-major') : SHARP[pcOf(t)];
     const lab = { [r]: rn, [t]: tn };
-    return { key: kk, rep: key, kind: 'build', h: 'build', what, k: 'Build', title, root: r, sub: (what.startsWith('third-') ? 'up from ' : 'from ') + nid(r), tones: rn + ' – ' + tn, rule,
+    return { key: kk, rep: key, kind: 'build', h: 'build', what, k: 'Build', title, root: r, sub: (what.startsWith('third-') ? 'up from ' : 'from ') + nid(r), how: 'Play two keys together: ' + nid(r) + ' and the ' + (what === 'octave' ? 'same letter an octave' : title.replace(/ up$/, '').toLowerCase()) + ' up from it', tones: rn + ' – ' + tn, rule,
       steps: [{ ids: [r, t], exact: true, neutral: [], disp: [r, t], hintLab: lab, hv: 'chord', name: title, hints: H2(rule) }] };
   }
   return null;
@@ -394,7 +394,8 @@ export function finishBeat(h, D, marks, { hint = false, now = 0 } = {}) {
     b.n++; if (m.k === 'ok') b.on++; if (m.ms > 0) b.ms.push(m.ms);
   }
   const counts = full && !hint, pass = counts && on >= H_RULES.beat.need, R = H_RULES.beat;
-  const up = pass ? Math.min(R.goal, D.bpm + R.step) : D.bpm;
+  // every change on the beat: straight to the goal tempo, not 5 bpm a round (2026-12-11: four rounds of the same C)
+  const up = pass ? (on === ch.length ? Math.max(D.bpm, R.goal) : Math.min(R.goal, D.bpm + R.step)) : D.bpm;
   const out = { type: D.type, key: D.key, title: D.title, bpm: D.bpm, every: D.every, hand: D.hand, n: ch.length, on, ms, by, seq: D.seq, marks, full, hint, counts, pass, next: up, practiced: false, entries: [] };
   if (!full) return out;
   const dep = hint ? { dep: ['hint'] } : {}, errs = ch.filter((m) => m.k === 'wrong').length;

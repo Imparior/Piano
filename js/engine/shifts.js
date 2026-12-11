@@ -14,15 +14,16 @@ export const pitchName = (m) => NAMES[((m % 12) + 12) % 12] + (Math.floor(m / 12
 
 // A right-hand five-finger position: thumb on the root, pinky a fifth higher.
 const POS = { C: 60, F: 65, G: 67 };
-const rhPos = (p) => ({ id: p, title: p, kind: 'pos', keys: [POS[p], POS[p] + 7], thumb: POS[p], pinky: POS[p] + 7, fingers: { [POS[p]]: 1, [POS[p] + 7]: 5 }, hand: 'r' });
+const rhPos = (p, m = POS[p], title = p) => ({ id: title, title, kind: 'pos', keys: [m, m + 7], thumb: m, pinky: m + 7, fingers: { [m]: 1, [m + 7]: 5 }, hand: 'r' });
 const bass = (m) => ({ id: pitchName(m), title: pitchName(m), kind: 'bass', keys: [m], fingers: { [m]: 5 }, hand: 'l' });
 const ROOT = { C: 48, F: 41, G: 43, A: 45 }; // left-hand roots of C, F, G, Am (one note; octave 2 and 3 in step 4)
 const both = (p) => { const r = rhPos(p), lo = { C: 48, F: 41, G: 43 }[p]; return { ...r, kind: 'both', keys: [lo, ...r.keys], root: lo, fingers: { ...r.fingers, [lo]: 5 }, hand: 'b' }; };
 
 // key = the drill key in data.log (skills.js reads shift:pos, shift:bass, shift:roots).
 export const SHIFT_STEPS = [
-  { t: 'Right hand · C and G positions', text: 'Thumb on C4 or G4, land thumb and pinky together', key: 'pos', hand: 'r', targets: () => ['C', 'G'].map(rhPos) },
-  { t: 'Right hand · C, F and G positions', text: 'Thumb on C4, F4 or G4', key: 'pos', hand: 'r', targets: () => ['C', 'F', 'G'].map(rhPos) },
+  // three places, not two: C4 and G4 alone strictly alternate, which is no move to find (Viktor 2026-12-11, "тупо с и ж по очереди")
+  { t: 'Right hand · C and G positions', text: 'Thumb on C4, G4 or C5, land thumb and pinky together', key: 'pos', hand: 'r', targets: () => [rhPos('C', 60, 'C4'), rhPos('G', 67, 'G4'), rhPos('C', 72, 'C5')] },
+  { t: 'Right hand · C, F and G positions', text: 'Thumb on C4, F4 or G4', key: 'pos', hand: 'r', targets: () => ['C', 'F', 'G'].map((p) => rhPos(p)) },
   { t: 'Left hand · bass by an octave', text: 'C, F, G: octave 3 to octave 2 and back', key: 'bass', hand: 'l', targets: () => [48, 53, 55, 36, 41, 43].map(bass) },
   { t: 'Left hand · roots C, F, G, A', text: 'The root of C, F, G, Am, one note, octaves 2 and 3', key: 'roots', hand: 'l', targets: () => Object.values(ROOT).flatMap((m) => [m, m + 12 <= 57 ? m + 12 : m - 12]).filter((m, i, a) => a.indexOf(m) === i).map(bass) },
   { t: 'Both hands · root and position', text: 'Left root and right position land together', key: 'both', hand: 'b', targets: () => ['C', 'F', 'G'].map(both) },

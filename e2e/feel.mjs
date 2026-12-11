@@ -119,11 +119,11 @@ for (let n = 0; n < 30; n++) {
 }
 await sleep(1700);
 const s2 = await page.evaluate(() => window.__piano.state().feelSum);
-ok(s2 && s2.clean && s2.unlock === 1 && s2.up === 50 && s2.why === 'ten', 'clean fast round at 40 bpm opens step 2, +10 bpm ' + JSON.stringify(s2 && { clean: s2.clean, unlock: s2.unlock, up: s2.up, why: s2.why, miss: s2.miss }));
+ok(s2 && s2.clean && s2.unlock === 1 && s2.up > 50 && s2.why === 'jump', 'clean fast round at 40 bpm opens step 2, the tempo jumps to his speed (0.22.3) ' + JSON.stringify(s2 && { clean: s2.clean, unlock: s2.unlock, up: s2.up, why: s2.why, miss: s2.miss }));
 ok(/Step 2 is open/.test(await page.textContent('.banner')), 'verdict: Step 2 is open');
 await shot('10-summary-unlock');
 await page.click('[data-act="feel-back"]'); await sleep(200);
-ok(/✓/.test(await page.textContent('.lstep[data-v="0"]')) && /50 bpm/.test(await page.textContent('.lstep[data-v="0"]')), 'step 1 done, 50 bpm');
+ok(/✓/.test(await page.textContent('.lstep[data-v="0"]')) && new RegExp(s2.up + ' bpm').test(await page.textContent('.lstep[data-v="0"]')), 'step 1 done, at the new tempo');
 ok(await page.locator('.lstep.now[data-v="1"]').count() === 1 && (await page.locator('.lstep.sel[data-v="1"]').count()) === 1, 'step 2 now and picked');
 await shot('11-setup-step2');
 // step 2 drill is left hand, octave 3
