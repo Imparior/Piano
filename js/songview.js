@@ -20,7 +20,7 @@ export function timeline(song, o) {
   // pixels per beat: fill the given width, but never narrower than 52 px per beat (then the box scrolls sideways)
   const PX = Math.max(52, Math.floor(((o.width || 768) - 2) / beats));
   const W = beats * PX;
-  // 0.18.0: o.chords = harmony segments (accomp.js harmSegs) draw a chord lane above the tracks (names where the chord
+  // 0.19.0: o.chords = harmony segments (accomp.js harmSegs) draw a chord lane above the tracks (names where the chord
   // changes; o.late = { t, ms } marks a late change); o.lhChords = the left hand as chord names only (song-book view);
   // o.pedal = a pedal lane under the tracks (press after each chord, lift at the next), o.pedRes = pedalCheck result.
   const HEAD0 = 20, CHL = o.chords && o.chords.length ? 22 : 0, TRK = o.blank ? 34 : 66, GAP = 8, PED = o.pedal && o.chords ? 26 : 0;
@@ -273,7 +273,7 @@ export function perfResult(r) {
 // Next card after a run: the step, its reason, the step and "again".
 export function nextCard(st, againLabel) {
   const w = stepWords(st);
-  return `<div class="nextc"><p class="cap" style="margin:0">Next</p><div class="h2">${esc(w.cap.replace('Next · ', '') + ' · ' + w.title)}</div><div class="why">${esc(st.why)}</div><div class="btns"><button class="btn pri" data-act="sg" data-x="next">${esc(w.btn)}</button><button class="btn" data-act="song-restart">${esc(againLabel)}</button>${st.alt && st.alt.mode === 'r' ? `<button class="btn" data-act="sg" data-x="alt">Rhythm at ${st.alt.tempo} %</button>` : ''}</div></div>`;
+  return `<div class="nextc"><p class="cap" style="margin:0">Next</p><div class="h2">${esc(w.cap.replace('Next · ', '') + ' · ' + w.title)}</div><div class="why">${esc(st.why)}</div><div class="btns">${st.drill ? `<button class="btn pri" data-act="sg" data-x="hpair" data-v="${esc(st.drill.join('>'))}">Drill ${esc(st.drill.join(' → '))}</button>` : ''}<button class="btn${st.drill ? '' : ' pri'}" data-act="sg" data-x="next">${esc(w.btn)}</button><button class="btn" data-act="song-restart">${esc(againLabel)}</button>${st.alt && st.alt.mode === 'r' ? `<button class="btn" data-act="sg" data-x="alt">Rhythm at ${st.alt.tempo} %</button>` : ''}</div></div>`;
 }
 
 // Bar sheet: per hand the pattern, the bars that share it, its level; both hands per mode; Loop.
@@ -323,7 +323,7 @@ export function vImportSheet(S) {
    <div class="btns eq"><button class="btn" data-act="sheet" data-v="">Cancel</button><button class="btn pri" data-act="imp-go">Import</button></div>`;
 }
 
-/* ---------- Accompaniment (0.18.0, redesign stage 6; mockup approved 2026-12-10) ---------- */
+/* ---------- Accompaniment (0.19.0, redesign stage 6; mockup approved 2026-12-10) ---------- */
 const DOWN = '<path d="M6 9l6 6 6-6"/>';
 const TAGC = { ok: 'ok', now: 'now', ahead: 'ahead', ready: '' };
 // The "Left hand" bar on the song screen. lh = { name, step, st, label, view: 'keys'|'chords', pedal }

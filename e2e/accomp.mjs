@@ -1,4 +1,4 @@
-// Accompaniment (0.18.0, redesign stage 6): left-hand patterns per piece, root position chords, chord feedback in Learn,
+// Accompaniment (0.19.0, redesign stage 6): left-hand patterns per piece, root position chords, chord feedback in Learn,
 // Chord names view, Chords sheet, pedal lane, Rhythm with chord changes on time + Balance + Pedal, progress per pattern.
 // Fake Web MIDI piano, Galaxy Z Fold open size. Run: python3 -m http.server 8123 & node e2e/accomp.mjs   (SHOTS=dir)
 import { createRequire } from 'module';
@@ -149,9 +149,14 @@ ok(/chord changes on time/.test(await text('#sres')) && /3 of 5|1 of 3|2 of 4|3 
 ok(!!(await page.$('#tl .late')), 'late label in the chord lane');
 ok(/Balance/.test(await text('#sres')) && /left hand was louder/.test(await text('#sres')), 'Balance observation: left hand louder');
 ok(/Pedal/.test(await text('#sres')) && /Held through the change/.test(await text('#sres')), 'Pedal observation: held through a change');
-ok(/Chord change C → G in bar 2 came late/.test(await text('#snext')), 'Next: loop around the late change: ' + (await text('#snext .why')));
+ok(/reached G late/.test(await text('#snext')) && /Drill C → G/.test(await text('#snext')) && /Start the loop/.test(await text('#snext')), 'Next: drill C → G or loop around the late change: ' + (await text('#snext .why')));
 await shot('06-rhythm-late-balance-pedal');
 await page.evaluate(() => window.__fake.pedal(false));
+await page.click('[data-x=hpair]');
+await sleep(400);
+ok(await page.evaluate(() => window.__piano.state().screen === 'beat' && /C ⇄ G/.test(window.__piano.state().beat.title)), 'Drill C → G opens Harmony chord changes on the beat');
+await page.click('[data-act=h-close]').catch(() => {});
+await sleep(200);
 
 // ---------- Shchedryk: Waltz pattern ----------
 await page.evaluate(() => window.__piano.openSong('shchedryk~waltz', 0, 'L', { from: 0, to: 4 }));

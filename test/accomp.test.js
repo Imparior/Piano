@@ -1,4 +1,4 @@
-// Accompaniment (0.18.0, redesign stage 6): left-hand patterns from a chord chart, root position, progress per pattern.
+// Accompaniment (0.19.0, redesign stage 6): left-hand patterns from a chord chart, root position, progress per pattern.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as A from '../js/engine/accomp.js';

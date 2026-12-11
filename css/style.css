@@ -390,7 +390,7 @@ textarea.code{height:110px;resize:none;color:var(--ink)}
 .nname.long{font-size:clamp(40px,13vw,76px)}
 .reveal .kb svg{max-height:120px}
 
-/* ---- Accompaniment (0.18.0, redesign stage 6): left-hand bar, pattern and chord sheets, chord lane, pedal lane, Balance / Pedal ---- */
+/* ---- Accompaniment (0.19.0, redesign stage 6): left-hand bar, pattern and chord sheets, chord lane, pedal lane, Balance / Pedal ---- */
 .lhbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:var(--blk);border-radius:18px;padding:10px 12px}
 .lhbar .cap{margin:0}
 .lhpick{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 12px;border-radius:12px;border:0;background:var(--blk2);color:var(--ink);font-weight:600;font-size:14px}

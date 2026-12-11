@@ -32,7 +32,7 @@ const LIB_KEY = 'piano.songs.lib';
 let lib = read(LIB_KEY, []).filter((x) => E.validSong(x));
 const realSongs = () => [SHCHEDRYK, ...LESSON_SONGS.filter((s) => !s.alias), ...lib]; // what the Songs screen lists
 const allSongs = () => [...realSongs(), ...LESSON_SONGS.filter((s) => s.alias), ...WARMUPS, ...CIRCLE, ...DRILLS]; // plus the old "· chords" songs, warm-ups and lesson drills, which open in the same player
-// A song by id, with its left-hand pattern (0.18.0, accomp.js): 'ode~chord1' = Ode with Chord on beat 1; a piece with
+// A song by id, with its left-hand pattern (0.19.0, accomp.js): 'ode~chord1' = Ode with Chord on beat 1; a piece with
 // patterns opens with the pattern picked for it (cfg.song.lh); the old 'ode2' / 'jingle2' open their piece with that pattern.
 const lhPick = (id) => (cfg.song.lh || {})[id];
 function findSong(id) {
@@ -85,7 +85,7 @@ const midi = createMidi({
   onNote: (n) => { note(n.midi, n.on, 'midi', n.vel, n.t); if (n.on) E.sessionLag(data.sessions[data.sessions.length - 1], n.lag); },
   onLog: (text) => { addLog(text); if (S.screen === 'play') paintPlay(); },
   onSysex: (d, t) => pm.handle(d, t),
-  onPedal: (down, t) => songPedal(down, t), // CC64 (0.18.0): the Pedal observation in Rhythm and Performance
+  onPedal: (down, t) => songPedal(down, t), // CC64 (0.19.0): the Pedal observation in Rhythm and Performance
   onChange: (m) => {
     S.midi = m;
     pmLink(m);
@@ -1300,7 +1300,7 @@ function preview(id) {
 const tid = (s) => s.base || s.id; // the tempo is per piece, shared by its left-hand patterns
 const tempoPct = (s) => cfg.song.tempo[tid(s)] || 60;
 const setTempo = (s, v) => { cfg.song.tempo[tid(s)] = v; };
-// Left-hand patterns (0.18.0): runs of the right hand alone go to the piece, the rest to the pattern (E.progId); every
+// Left-hand patterns (0.19.0): runs of the right hand alone go to the piece, the rest to the pattern (E.progId); every
 // reader sees the merged view E.patProg (the same prog for a song without patterns).
 const PV = (s) => E.patProg(prog, s);
 const pidOf = (P) => E.progId(P.song, P.hands);
@@ -1429,7 +1429,7 @@ function startRun(keepPm, skip) {
 
 const stepNames = (st) => {
   const s = S.sp.song;
-  // Chord names view (0.18.0): the left hand's chord is named, not its keys
+  // Chord names view (0.19.0): the left hand's chord is named, not its keys
   if (s.base && cfg.song.lhv === 'chords' && st.notes.filter((n) => n.h === 'L').length > 1) { const c = E.segAt(E.harmSegs(s), st.t); return [...st.notes.filter((n) => n.h === 'R').map((n) => E.noteLabel(n.m, s.flats)), (c ? c.c : 'the chord') + ' (left hand)'].join(' + '); }
   return st.notes.map((n) => E.noteLabel(n.m, s.flats)).join(' + ');
 };
@@ -1492,7 +1492,7 @@ function songKey(m, on, t, vel = 64) {
       P.eN = P.eIdx === P.idx ? P.eN + 1 : 1; P.eIdx = P.idx;
       P.fb = smode() === 'recall' ? 'Wrong key. Try again, or tap Hint.' : 'That is ' + nm(m) + wrongSongTail(P, st);
       P.fbc = 'bad';
-      // a left-hand chord (0.18.0): say what is wrong with it (not root position, an octave off, another chord)
+      // a left-hand chord (0.19.0): say what is wrong with it (not root position, an octave off, another chord)
       const cf = P.song.base && smode() === 'notes' ? E.chordFeedback(st.notes, [...held.keys()], E.segAt(E.harmSegs(P.song), st.t), P.song.flats) : null;
       if (cf && cf.kind !== 'partial') P.fb = cf.text;
     } else if (r.type === 'step') {
@@ -1534,10 +1534,12 @@ function afterRun(P, ok) {
   }
   const now = Date.now(), tz = tzNow();
   let st = null;
-  // left hand (0.18.0): a late chord change gets a loop of the two bars around it, entered from the bar before
+  // left hand (0.19.0): a late chord change gets a loop of the two bars around it, entered from the bar before
   if (mode === 'rhythm' && !ok && P.chg && P.chg.late && P.to - P.from > 2) {
     const L = P.chg.late, b = L.bar, f = Math.max(P.from, b - 1), to = Math.min(P.to, Math.max(f + 2, b + 1));
     st = { mode: 'r', from: f, to, hands: P.hands, kind: 'loop', bar: b, why: `Chord change ${L.from} → ${L.to} in bar ${b + 1} came late${L.ms ? ' (about ' + L.ms + ' ms)' : ''}. Loop ${SV.barsText(f, to).toLowerCase()}: the left hand moves to ${L.to} on the beat; it restarts by itself. Two clean in a row and you go back to ${SV.barsText(P.from, P.to).toLowerCase()}.` };
+    // Harmony › Changes (0.18.0) drills the pair on the beat: offered first when the pair is one of its pairs
+    if (E.H_PAIRS.some(([a, c]) => (a === L.from && c === L.to) || (a === L.to && c === L.from))) { st.drill = [L.from, L.to]; st.why = `In bar ${b + 1} the left hand reached ${L.to} late${L.ms ? ' (about ' + L.ms + ' ms)' : ''}. Drill ${L.from} → ${L.to} in Harmony › Chord changes for 2 minutes, then back here, or loop ${SV.barsText(f, to).toLowerCase()} (it restarts by itself).`; }
   }
   // the whole piece passed Performance on the first try of the day: offer the next left hand on the ladder
   if (!st && mode === 'perf' && ok && P.first && P.song.base && P.from === 0 && P.to === sbars().length) {
@@ -1755,7 +1757,7 @@ function rhythmEnd(t) {
   const sc = E.rhythmScore(P.T, { beatMs: P.bm });
   const ps = perf ? E.perfScore(P.T, { beatMs: P.bm, presses: P.keys.map((k) => k[0] + P.t0), end: t - (P.lat || 0), barOf: (n) => barAt(n.t) }) : null;
   const pass = perf ? ps.pass : sc.pass;
-  const lhr = lhResult(P); // left hand (0.18.0): chord changes on time, Balance, Pedal
+  const lhr = lhResult(P); // left hand (0.19.0): chord changes on time, Balance, Pedal
   P.chg = lhr.chg;
   const scs = { on: sc.onBeat, total: sc.total, missed: sc.missed, extra: sc.extra, long: sc.lengths.total, short: sc.lengths.short, tempo: sc.tempo, pace: sc.pace };
   const ms = E.recordRun(prog, pidOf(P), key, { ...runRes(P), errs: sum.issues.length + sum.extra, extra: sum.extra, rhythm: sum.issues, dev: P.T.states.map((x) => (x.j && x.j !== 'miss' ? x.d : null)), ms: Math.round(t - P.t0), missed: [...new Set(sum.issues.map((i) => i.m))], pass, sc: scs, ...(perf ? { stops: ps.stops.length, notes: ps.notes } : {}) }, Date.now(), sbars());
@@ -2042,7 +2044,7 @@ function songAct(x, v, t) {
     case 'barloop': { S.sheet = null; paintSheet(); const loop = { from: P.from, to: P.to, hands: P.hands }; if (smode() === 'perf') { SC().mode = 'recall'; saveCfg(); } setRange(+t.dataset.from, +t.dataset.to, loop); return; }
     case 'cal': calStart(); return;
     case 'calstop': calStop(); S.sheet = null; paintSheet(); return;
-    // left hand (0.18.0)
+    // left hand (0.19.0)
     case 'pats': if (P && P.song.base) { S.patSel = P.song.pat; S.sheet = 'songpat'; paintSheet(); } return;
     case 'lhlist': { const v = findSong(t.dataset.id); if (!v || !v.base) return; openSong(v.id, 0); S.patSel = v.pat; S.sheet = 'songpat'; paintSheet(); return; }
     case 'psel': S.patSel = v; paintSheet(); return;
@@ -2050,6 +2052,7 @@ function songAct(x, v, t) {
     case 'puse': { S.sheet = null; paintSheet(); const b = lhBase(P.song); if (!b) return; const fresh = !patStarted(b)(v); usePattern(b.id, v, fresh && v !== b.lhp.keep ? { mode: 'notes', from: b.phrases[0].from, to: b.phrases[0].to, hands: 'L' } : {}); return; }
     case 'lhgo': { const b = allSongs().find((x) => x.id === t.dataset.id); if (!b) return; usePattern(b.id, v, { open: true, mode: 'notes', from: b.phrases[0].from, to: b.phrases[0].to, hands: 'L' }); return; }
     case 'chords': if (P && P.song.base) { S.sheet = 'songchords'; paintSheet(); } return;
+    case 'hpair': beatStart('pair', v.split('>')); return; // Harmony › Chord changes with the pair of a late change
     case 'lhview': cfg.song.lhv = v; saveCfg(); if (P) { P.fb = ''; P.fbc = ''; } show('song'); return;
     case 'pedal': cfg.song.pedal = !cfg.song.pedal; saveCfg(); t.setAttribute('aria-checked', !!cfg.song.pedal); dirty = true; paintSong(); return;
   }
@@ -2077,7 +2080,7 @@ function listenHelp() {
   P.fbc = 'warn';
 }
 
-/* ---------- left hand: accompaniment patterns (0.18.0, redesign stage 6; mockup approved by Viktor 2026-12-10) ----------
+/* ---------- left hand: accompaniment patterns (0.19.0, redesign stage 6; mockup approved by Viktor 2026-12-10) ----------
    A piece keeps one melody and takes several left-hand patterns generated from its chord chart (accomp.js). The pick per
    piece is cfg.song.lh; Keys | Chord names is cfg.song.lhv; the Pedal switch cfg.song.pedal shows the pedal lane and the
    Pedal observation. A pattern ahead of the skill map is never locked: "Use anyway" keeps cfg.song.lhAhead[piece] =

@@ -18,6 +18,7 @@
 //   harmony.js  Harmony drills: chords in six steps, Build a chord tasks, chord changes on the beat (state in data.harmony)
 //   roland.js   Roland piano SysEx: metronome on/off, tempo and beat (trial, FP-30 protocol), beat grid snap
 //   songmodes.js Songs modes: the per-bar strip, path chips, Performance score with stops, tap calibration
+//   accomp.js   accompaniment: left-hand patterns from a chord chart (root position), progress per pattern, chord feedback, balance, pedal
 // Tests: `npm test` (node --test).
 
 export * from './theory.js';
@@ -40,3 +41,4 @@ export * from './roland.js';
 export * from './piece.js';
 export * from './harmony.js';
 export * from './songmodes.js';
+export * from './accomp.js';
