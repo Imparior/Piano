@@ -203,7 +203,7 @@ export function vSongs(S, songs, x) {
       <div class="meta" style="margin-top:8px">${esc(pc)}</div>
       ${lh ? `<div class="meta" style="margin-top:4px">${lh.line}</div>` : ''}
       ${lh && lh.next ? lh.next : card}
-      <div class="btns" style="margin-top:12px">${nx ? `<button class="btn pri" data-act="sg" data-x="go" data-id="${esc(s.id)}" data-mode="${nx.mode}" data-from="${nx.from}" data-to="${nx.to}" data-hands="${nx.hands}"${nx.kind === 'loop' ? ' data-loop="1"' : ''}>Continue</button>` : ''}<button class="btn${nx || (lh && lh.next) ? '' : ' pri'}" data-act="song-open" data-id="${esc(s.id)}" data-ph="0">Open</button>${lh ? `<button class="btn" data-act="sg" data-x="lhlist" data-id="${esc(s.id)}">Left hand…</button>` : ''}</div>
+      <div class="btns" style="margin-top:12px">${nx ? `<button class="btn pri" data-act="sg" data-x="go" data-id="${esc(s.id)}" data-mode="${nx.mode}" data-from="${nx.from}" data-to="${nx.to}" data-hands="${nx.hands}"${nx.tempo ? ` data-tempo="${nx.tempo}"` : ''}${nx.kind === 'loop' ? ' data-loop="1"' : ''}>Continue</button>` : ''}<button class="btn${nx || (lh && lh.next) ? '' : ' pri'}" data-act="song-open" data-id="${esc(s.id)}" data-ph="0">Open</button>${lh ? `<button class="btn" data-act="sg" data-x="lhlist" data-id="${esc(s.id)}">Left hand…</button>` : ''}</div>
       <div class="meta" style="margin-top:10px">${esc(x.perf(s))}</div></div>`;
   }).join('');
   return `<div class="top"><h1>Songs</h1><button class="btn" data-act="song-import">Import MIDI</button></div>
@@ -227,7 +227,7 @@ export function vSong(S, cfg, chip, x) {
     <div class="seg">${HANDS.map(([v, l]) => `<button aria-pressed="${P.hands === v}" data-act="song-hands" data-v="${v}" class="h${v}">${l}</button>`).join('')}</div>`;
   const sw = (act, on, l, extra = '') => `<span class="tog meta">${l}<button class="sw" role="switch" aria-checked="${!!on}" data-act="${act}"${extra} aria-label="${l}"></button></span>`;
   const tempoCtl = `<label class="tempo meta"><span class="num" id="tpv">${tempo}%</span><input type="range" min="25" max="100" step="5" value="${tempo}" data-act="song-tempo" aria-label="Tempo"></label>`;
-  const metroCtl = `<span class="metro meta"${S.pianoClick ? ' title="The piano clicks (Settings › Metronome on piano)"' : ''}>Metronome <button class="sw" role="switch" aria-checked="${!!c.metro}" data-act="song-metro" aria-label="Metronome"></button></span><span class="msrc" id="msrc"></span>`;
+  const metroCtl = `<span class="metro meta"${S.pianoClick ? ' title="The piano clicks (Settings › Metronome on piano)"' : ''}>Metronome <button class="sw" role="switch" aria-checked="${!!c.metro}" data-act="song-metro" aria-label="Metronome"></button><span class="msrc" id="msrc"></span></span>`;
   const delay = `<button class="btn ghost" data-act="sg" data-x="cal" id="calBtn" title="Delay between the click you hear and the key the app gets">Delay ${x.lat.ms} ms${x.lat.guess ? ' (guess)' : ''}</button>`;
   let ctl;
   if (m === 'notes') ctl = `<button class="btn" data-act="song-restart" id="runBtn">Restart</button><button class="btn" data-act="song-listen" id="lsBtn">Listen</button>${sw('song-hide', !c.hide, 'Names')}${sw('sg', c.fingers !== false, 'Fingers', ' data-x="fingers"')}${tempoCtl}${metroCtl}`;
@@ -265,7 +265,7 @@ export function rhythmResult(r) {
   const cg = r.chg && r.chg.total ? `<div><div class="kpi">${r.chg.on} of ${r.chg.total}</div><div class="meta">chord changes on time${r.chg.late ? ` · <b>bar ${r.chg.late.bar + 1} late</b>` : ''}</div></div>` : '';
   return `<div class="blk"><div class="vrow"><span class="verdict ${r.pass ? 'ok' : 'no'}">${r.pass ? 'Pass' : 'Not yet'}</span><span class="meta">${esc(r.lad)}</span></div>
    <div class="res${cg ? ' r4' : ''}"><div><div class="kpi">${sc.onBeat} of ${sc.total}</div><div class="meta">on the beat (${pct} %)</div></div>${cg}<div><div class="kpi">${sc.lengths.total ? held + ' of ' + sc.lengths.total : '—'}</div><div class="meta">long notes held${sc.lengths.short ? ` · <b>${sc.lengths.short} released early</b>` : ''}</div></div><div><div class="kpi">${tw}</div><div class="meta">${esc(r.tempoLine)}</div></div></div>
-   <div class="meta">Missed ${sc.missed} · extra ${sc.extra}. Pass = no missed note, at most 1 extra, at least 85 % on the beat.${r.where ? ' ' + esc(r.where) : ''}</div></div>`;
+   <div class="meta">Missed ${sc.missed} · extra ${sc.extra}. Pass = at most 1 missed note, at most 1 extra, at least 85 % on the beat.${r.where ? ' ' + esc(r.where) : ''}</div></div>`;
 }
 
 // Result block of a Performance run. r = perfScore result + { first, line, tempoLine, where }

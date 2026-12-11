@@ -92,6 +92,17 @@ test('progress: right hand shared by all patterns, left and both hands per patte
   assert.equal(A.patProg(prog, ODE), prog); // no pattern variant: the same object
 });
 
+test('0.23.0: the right hand played clean with both hands in another pattern counts as known in a new pattern', () => {
+  const prog = emptyProgress(), v = A.withPattern(ODE, 'chord1'), bs = bars(v);
+  for (let k = 0; k < 2; k++) recordRun(prog, 'ode', '0-4', { hands: 'B', errs: 0, mode: 'notes', keys: [] }, 1000 + k, bs); // with the bass line
+  recordRun(prog, 'ode~fifth', '4-8', { hands: 'B', errs: 0, mode: 'recall', keys: [] }, 2000, bs); // with another pattern
+  const m = A.patProg(prog, v).songs['ode~chord1'];
+  assert.equal(m.bars[0].R.n.clean, 2);
+  assert.equal(m.bars[5].R.c.clean, 1);
+  assert.ok(!m.bars[0].B, 'both hands in this pattern start fresh');
+  assert.ok(!prog.songs.ode.bars[0].R, 'the stored progress is not changed');
+});
+
 test('pattern states: ahead of the map until its skills are Practiced; next pattern on the ladder', () => {
   const st = A.patternStates(ODE, { skills: {} }, { cur: 'bass', learned: (p) => p === 'bass', started: () => false });
   assert.equal(st.find((x) => x.id === 'bass').st, 'ok');

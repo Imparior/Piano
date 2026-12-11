@@ -33,9 +33,13 @@ test('graded: 14 of 17 on the beat (82 %) does not pass, 15 of 17 (88 %) does', 
   assert.equal(off2.pass, true);
 });
 
-test('a missed note fails; one extra key passes, two do not; short holds are counted, not failed', () => {
+test('one missed note passes, two do not (Viktor 2026-12-11); one extra key passes, two do not; short holds are counted, not failed', () => {
   const miss = rhythmScore(run(undefined, { skip: [5] }), { beatMs: BEAT });
-  assert.deepEqual([miss.missed, miss.pass], [1, false]);
+  assert.deepEqual([miss.missed, miss.pass], [1, true]);
+  const miss2 = rhythmScore(run(undefined, { skip: [5, 9] }), { beatMs: BEAT });
+  assert.deepEqual([miss2.missed, miss2.pass], [2, false]);
+  const both = rhythmScore(run(undefined, { skip: [5], extra: 1 }), { beatMs: BEAT });
+  assert.deepEqual([both.missed, both.extra, both.pass], [1, 1, true]);
   assert.equal(rhythmScore(run(undefined, { extra: 1 }), { beatMs: BEAT }).pass, true);
   assert.equal(rhythmScore(run(undefined, { extra: 2 }), { beatMs: BEAT }).pass, false);
   const sh = rhythmScore(run(undefined, { short: [3, 16] }), { beatMs: BEAT });

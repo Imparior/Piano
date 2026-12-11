@@ -98,9 +98,10 @@ export function createTiming({ notes, beatMs, t0, fromBeat = 0, ...o } = {}) {
 //           out as "slower".) When the number of keys does not fit the notes it falls back to the judged notes, and
 //           only while few of them are missed or extra (paceMaxOff); else tempo is null, paceWhy 'off'.
 //           paceWhy: 'few' (too few notes to tell) | 'off' (too many notes missed or extra to tell) | null
-//   pass    no missed note, at most maxExtra extra keys, at least onBeatPass of the notes on the beat
+//   pass    at most maxMiss missed notes, at most maxExtra extra keys, at least onBeatPass of the notes on the beat
+//           (one missed note may pass: Viktor 2026-12-11, "Да")
 // o.offsetMs re-judges every played note with that constant subtracted (tap calibration); misses stay misses.
-export const RHYTHM_PASS = { onBeatPass: 0.85, maxExtra: 1, paceTol: 0.05, paceMinNotes: 4, paceMinBeats: 2, paceMaxOff: 0.2 };
+export const RHYTHM_PASS = { onBeatPass: 0.85, maxMiss: 1, maxExtra: 1, paceTol: 0.05, paceMinNotes: 4, paceMinBeats: 2, paceMaxOff: 0.2 };
 
 // least squares y = a + slope * x over [[x, y]]
 function slopeOf(pts) {
@@ -146,6 +147,6 @@ export function rhythmScore(T, o = {}) {
       tempo = pace > 1 + c.paceTol ? 'rushing' : pace < 1 - c.paceTol ? 'dragging' : 'steady';
     } else paceWhy = 'off';
   } else paceWhy = 'few';
-  const pass = total > 0 && missed === 0 && extra <= c.maxExtra && onBeat >= c.onBeatPass * total - 1e-9;
+  const pass = total > 0 && missed <= c.maxMiss && extra <= c.maxExtra && onBeat >= c.onBeatPass * total - 1e-9;
   return { onBeat, total, missed, extra, lengths: { total: lenTotal, short }, tempo, pace, paceWhy, pass };
 }

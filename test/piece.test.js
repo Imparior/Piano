@@ -572,6 +572,16 @@ test('three failures in a row of the same step change it; six runs of the same s
   const w = walk(p2, SHCHEDRYK, (x) => x.mode === 'c');
   const rc = { mode: 'c', from: w.step.from, to: w.step.to, hands: 'B' };
   assert.equal(nextStep(SHCHEDRYK, p2, w.t, { recent: Array(3).fill({ ...rc, ok: false }) }).mode, 'n');
+  // 0.23.0: a Learn run with mistakes after that keeps Learn; a clean one goes back to memory; three more misses in
+  // Learn make the Learn step easier in turn
+  const fails = Array(3).fill({ ...rc, ok: false }), ln = { ...rc, mode: 'n' };
+  const again = nextStep(SHCHEDRYK, p2, w.t, { recent: [...fails, { ...ln, ok: false }] });
+  assert.deepEqual([again.mode, again.from, again.to], ['n', rc.from, rc.to]);
+  assert.match(again.why, /Not clean in Learn yet/);
+  assert.equal(nextStep(SHCHEDRYK, p2, w.t, { recent: [...fails, { ...ln, ok: false }, { ...ln, ok: true }] }).mode, 'c');
+  const easier = nextStep(SHCHEDRYK, p2, w.t, { recent: [...fails, ...Array(3).fill({ ...ln, ok: false })] });
+  assert.equal(easier.mode, 'n');
+  assert.ok(easier.to - easier.from < rc.to - rc.from || easier.hands !== 'B', JSON.stringify(easier));
 });
 
 test('a Rhythm step whose tempo went up is not a repeat; six runs at one tempo are', () => {

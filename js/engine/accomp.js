@@ -162,7 +162,17 @@ export function patProg(prog, song) {
     }
   };
   put(b, true); put(v, false);
-  const out = { ...prog, songs: { ...prog.songs, [song.id]: m }, log: log.filter((e) => e && (e.song === song.id || (e.song === song.base && e.hands === 'R'))).map((e) => (e.song === song.id ? e : { ...e, song: song.id })) };
+  // The right hand stays learned with another left hand (0.23.0): its bar record here is the best of its own record and
+  // the both-hands records of the piece's other patterns, so a right-hand pattern played clean with another left hand is
+  // not taught again (the new left hand starts alone, then both hands in this pattern's own records).
+  const others = [b, ...Object.keys(prog.songs).filter((k) => k !== song.id && k.startsWith(song.base + '~')).map((k) => prog.songs[k])];
+  for (const o of others) for (const [i, bb] of Object.entries((o && o.bars) || {})) {
+    const x = bb && bb.B;
+    if (!x) continue;
+    const t = ((m.bars[i] = m.bars[i] || {}).R = { ...((m.bars[i] || {}).R || {}) });
+    for (const [md, r] of Object.entries(x)) if (r && (r.clean || 0) > ((t[md] && t[md].clean) || 0)) t[md] = r;
+  }
+  const out ={ ...prog, songs: { ...prog.songs, [song.id]: m }, log: log.filter((e) => e && (e.song === song.id || (e.song === song.base && e.hands === 'R'))).map((e) => (e.song === song.id ? e : { ...e, song: song.id })) };
   Object.assign(pv, { key, src: prog, out });
   return out;
 }

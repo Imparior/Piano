@@ -611,6 +611,24 @@ export function nextStep(song, prog, now = 0, opts = {}) {
   let step = main || alt;
   if (!step) return null;
   const recent = opts.recent || [];
+  // Back to Learn after three misses from memory holds until one Learn run of those bars is clean (0.23.0: one Learn
+  // run with mistakes sent him straight back to memory)
+  if (step.mode === 'c') {
+    let k = recent.length - 1;
+    const learnOf = (r) => r.mode === 'n' && r.from === step.from && r.to === step.to && r.hands === step.hands;
+    while (k >= 0 && learnOf(recent[k]) && !recent[k].ok) k--;
+    const lf = recent.length - 1 - k; // Learn runs with mistakes since the step went back to Learn
+    if (lf > 0 && !(k >= 0 && learnOf(recent[k]))) {
+      let f = 0;
+      for (; k >= 0 && same(recent[k], step) && !recent[k].ok; k--) f++;
+      if (f >= PIECE_RULES.failChange) {
+        const ch = changeStep(song, prog, step);
+        // three misses in Learn as well: the Learn step gets easier in turn (a hand alone, the worst bars)
+        if (ch.mode === 'n' && lf >= PIECE_RULES.failChange) return changeStep(song, prog, ch);
+        if (ch.mode === 'n') return { ...ch, why: 'Not clean in Learn yet: once more with the notes shown, then from memory again.' };
+      }
+    }
+  }
   let run = 0, fails = 0;
   for (let k = recent.length - 1; k >= 0 && same(recent[k], step); k--) { run++; if (!recent[k].ok && fails === run - 1) fails++; }
   if (run >= PIECE_RULES.maxRepeats) {
