@@ -169,11 +169,11 @@ export function vTrain(S, cfg) {
   const R = S.round;
   return `<div class="top"><button class="btn sq" data-go="home" aria-label="Close">×</button><div class="bar"><i id="pbar" style="width:0%"></i></div><span class="meta num" id="pcount"></span>${chip(S.midi)}</div>
   <div class="scroll"><div class="train"><div class="grid">
-   <div class="blk"><div class="prompt"><div class="k" id="tk"></div><div id="tstaff"></div><div class="big" id="tt"></div><div class="pchips" id="tp"></div><div class="s" id="ts"></div><div class="fb" id="tf">&nbsp;</div></div></div>
+   <div class="blk"><div class="prompt"><div class="k" id="tk"></div><div id="th"></div><div id="tstaff"></div><div class="big" id="tt"></div><div class="pchips" id="tp"></div><div class="s" id="ts"></div><div class="fb" id="tf">&nbsp;</div></div></div>
    <div class="blk" style="padding:12px"><div class="kb" id="kbw"></div></div>
    <div class="btns eq"><button class="btn" data-act="hint" id="hintBtn">Hint</button><button class="btn" data-act="listen">Listen</button><button class="btn" data-act="skip">Skip</button><button class="btn pri" data-act="next" id="nextBtn" hidden>Next</button></div>
    <div class="stats"><span id="sAcc"></span><span id="sMed"></span><span style="display:flex;align-items:center;gap:8px">Auto-next ${sw('autoNext', cfg.autoNext)}</span></div>
-  </div><div class="side2"><div class="blk"><p class="cap">This round</p><div class="kpi num" id="sAcc2">—</div><div class="meta">first-try accuracy</div></div><div class="blk flush"><p class="cap" style="padding-top:10px">Answers</p><div id="alog"></div></div></div></div></div>`;
+  </div><div class="side2"><div class="blk"><p class="cap">This round</p><div class="kpi num" id="sAcc2">—</div><div class="meta" id="sAccL">first-try accuracy</div></div><div class="blk flush"><p class="cap" style="padding-top:10px">Answers</p><div id="alog"></div></div></div></div></div>`;
 }
 
 export function answersLog(results) {

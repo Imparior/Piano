@@ -326,7 +326,7 @@ export function finishSteps(h, id, step, results, now = 0) {
   r.t = now;
   const was = r.now || 1;
   if (pass && step === was) r.now = step + 1;
-  return { kind: 'chord', id, step, n: counted.length, first: first.length, med, teach, pass, practiced: pass && step === 4 && was === 4, dep: results.filter((x) => !x.again && x.dep && x.dep.length && !x.teach) };
+  return { kind: 'chord', id, step, n: counted.length, first: first.length, med, teach, pass, practiced: pass && step === 4 && was === 4, dep: results.filter((x) => x.dep && x.dep.length && !x.teach) };
 }
 export function finishBuild(h, step, results, now = 0) {
   const counted = results.filter((x) => !x.again && !(x.dep && x.dep.length)), first = counted.filter((x) => x.ok);
@@ -336,7 +336,7 @@ export function finishBuild(h, step, results, now = 0) {
   h.build.res[step - 1] = { first: first.length, n: counted.length, med };
   h.build.t = now;
   if (pass && step === (h.build.now || 1)) h.build.now = step + 1;
-  return { kind: 'build', step, n: counted.length, first: first.length, med, pass, dep: results.filter((x) => !x.again && x.dep && x.dep.length) };
+  return { kind: 'build', step, n: counted.length, first: first.length, med, pass, dep: results.filter((x) => x.dep && x.dep.length) };
 }
 
 // ---------- chords on the beat (Changes and chord step 5) ----------
