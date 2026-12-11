@@ -88,8 +88,25 @@ const touchRange = (prog, songId, key, now) => { const s = prog.songs[songId]; s
 export function recordRun(prog, songId, key, res, now = Date.now(), barList = null) {
   const m = rangeStat(prog, songId, key, res.hands);
   const need = res.solidStreak || DEFAULT_THRESHOLDS.solidStreak;
-  if (m.v !== 2) { if (m.best >= need) m.old = 1; m.v = 2; }
   const clean = !res.errs;
+  // Recall and Performance (0.16.0) keep their own counters (m.c, m.p) and leave the Notes / Rhythm ladder alone.
+  // Performance is clean when it passed (res.pass). A run with a Hint or Listen (res.hint) is only logged: it counts nowhere.
+  if (res.mode === 'recall' || res.mode === 'perf') {
+    const e = { ...runEntry(songId, key, res, now), errs: res.errs, rhythm: res.rhythm || [], ...(res.dev ? { dev: res.dev, extra: res.extra || 0 } : {}) };
+    if (!res.hint) {
+      const ok = res.mode === 'perf' ? !!res.pass : clean;
+      const k = res.mode === 'perf' ? 'p' : 'c';
+      const x = (m[k] = m[k] || { runs: 0, clean: 0, streak: 0, best: 0, bestTempo: 0 });
+      x.runs++;
+      if (ok) { x.clean++; x.streak++; x.best = Math.max(x.best, x.streak); x.bestTempo = Math.max(x.bestTempo, res.tempo || 0); } else x.streak = 0;
+      m.last = now;
+      touchRange(prog, songId, key, now);
+      if (barList) addBars(prog, e, barList);
+    }
+    pushLog(prog, e);
+    return m;
+  }
+  if (m.v !== 2) { if (m.best >= need) m.old = 1; m.v = 2; }
   m.runs++;
   m.errs += res.errs;
   m.avgMs = Math.round(m.avgMs + ((res.ms || 0) - m.avgMs) / m.runs);
@@ -125,6 +142,14 @@ const runEntry = (songId, key, res, now) => ({
   tempo: res.tempo || 0, bpm: res.bpm || 0, ms: res.ms || 0, keys: res.keys || [],
   ...(res.pm ? { pm: res.pm } : {}), // Metronome on piano: { rtt, snap }
   ...(res.off ? { off: 1 } : {}),
+  // 0.16.0: Recall with a Hint or Listen (not counted), graded Rhythm / Performance pass, Performance stops and share of
+  // right notes (0..1), the graded score { on, total, missed, extra, long, short, tempo, pace }, the tap-calibrated delay
+  ...(res.hint ? { hint: 1 } : {}),
+  ...(typeof res.pass === 'boolean' ? { pass: res.pass } : {}),
+  ...(res.stops != null ? { stops: res.stops } : {}),
+  ...(res.notes != null ? { notes: res.notes } : {}),
+  ...(res.sc ? { sc: res.sc } : {}),
+  ...(res.lat ? { lat: res.lat } : {}),
 });
 
 // A run that was not finished: restarted, stopped, or the screen was left. res = recordRun's res plus { bar, step, steps, errs }
@@ -132,7 +157,7 @@ const runEntry = (songId, key, res, now) => ({
 // the streaks of its phrase and hand reset (Notes or Rhythm, and the fast streak), M.ab + 1, per-bar summaries updated.
 export function logAbandoned(prog, songId, key, res, now = Date.now(), barList = null) {
   const e = { ...runEntry(songId, key, res, now), ab: 1, bar: res.bar ?? null, step: res.step || 0, steps: res.steps || 0, errs: res.errs || 0, ...(res.rhythm && res.rhythm.length ? { rhythm: res.rhythm } : {}) };
-  if (e.errs > 0) {
+  if (e.errs > 0 && !e.hint) {
     const m = rangeStat(prog, songId, key, res.hands);
     failAbandoned(m, e.mode);
     m.last = now;
@@ -144,6 +169,7 @@ export function logAbandoned(prog, songId, key, res, now = Date.now(), barList =
 const failAbandoned = (m, mode) => {
   m.ab = (m.ab || 0) + 1;
   m.streak = 0;
+  if (mode === 'recall' || mode === 'perf') { const x = m[mode === 'perf' ? 'p' : 'c']; if (x) x.streak = 0; return; }
   if (mode === 'rhythm') { if (m.r) { m.r.streak = 0; m.r.fast = 0; } } else if (m.n) m.n.streak = 0;
 };
 
@@ -162,7 +188,7 @@ export function runBars(e, barList) {
   const add = (bar, n = 1) => { if (bar >= from && bar < to) { errs[bar] = (errs[bar] || 0) + n; return n; } return 0; };
   let got = 0;
   const beatMs = e.bpm ? 60000 / e.bpm : 0;
-  if (e.mode === 'rhythm') {
+  if (e.mode === 'rhythm' || e.mode === 'perf') {
     for (const i of e.rhythm || []) got += add(i.bar);
     // extra keys: no expected note, placed by their time (ms from the first beat of the range)
     if (beatMs) for (const k of e.keys || []) if (k[5] === 0 && k[4] == null) got += add(barIndex(barList, barList[from].t + k[0] / beatMs));
@@ -181,7 +207,7 @@ export function runBars(e, barList) {
 
 // Add one logged run to prog.songs[song].bars. An abandoned run without a mistake adds nothing.
 export function addBars(prog, e, barList) {
-  if (e.ab && !(e.errs > 0)) return;
+  if ((e.ab && !(e.errs > 0)) || e.hint) return; // a Recall run with a Hint or Listen counts nowhere
   const rb = runBars(e, barList);
   if (!rb) return;
   const s = songRec(prog, e.song), mk = BAR_MODE[e.mode] || 'n';

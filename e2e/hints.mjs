@@ -244,7 +244,7 @@ ok((await text('phName')) === 'Bar 3', 'one bar is "Bar 3", not "Bars 3–3": ' 
 // hidden hints: the note is named after the second miss
 await page.evaluate(() => { const P = window.__piano; P.cfg().song.hide = true; P.openSong('ode', 0, 'R'); P.cfg().song.hide = true; P.paintSong(); });
 await sleep(300);
-ok((await text('sfb')) === 'Hints are off. Tap Show hints if you get stuck.', 'hidden hints start line: ' + (await text('sfb')));
+ok((await text('sfb')) === 'Names are off. Turn them on if you get stuck.', 'names off start line: ' + (await text('sfb')));
 await tap(62); // wrong D4, E4 expected
 await sleep(60);
 ok((await text('sfb')) === 'That is D4', 'first mistake with hints hidden: ' + (await text('sfb')));
@@ -254,11 +254,11 @@ ok((await text('sfb')) === 'That is D4. Needed: E4.', 'second mistake names the 
 // ladder label
 await page.evaluate(() => { const P = window.__piano; P.cfg().song.hide = false; P.openSong('ode', 0, 'B'); });
 await sleep(300);
-ok(/80 % tempo, no hints/.test(await text('path')), 'ladder step says what 80 % is: ' + (await text('path')));
+ok(/Learn 0\/2.*Recall 0\/2.*Rhythm 60 % · 0\/2.*Performance/.test(await text('path')), 'path chips name the four modes: ' + (await text('path')));
 // Rhythm: idle line, verdict
 await page.evaluate(() => { const P = window.__piano; P.cfg().song.mode = 'rhythm'; P.show('song'); });
 await sleep(300);
-ok(/^Rhythm does not wait for you\. Learn the notes in Notes mode first\./.test(await text('sfb')), 'Rhythm before Notes: the screen says it does not wait: ' + (await text('sfb')));
+ok(/^Rhythm does not wait for you\. Learn the notes first/.test(await text('sfb')), 'Rhythm before Notes: the screen says it does not wait: ' + (await text('sfb')));
 await shot('song-rhythm-idle');
 
 // Viktor's case: phrase 4, both hands, Rhythm at 30 %, played at his own pace instead of following the line
