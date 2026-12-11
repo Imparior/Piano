@@ -25,6 +25,7 @@
 | MIDI file reader (and tiny writer) | `js/engine/midifile.js` | `test/midifile.test.js` |
 | Song progress per bar range and hand, what to practice next | `js/engine/songprogress.js` | `test/song.test.js` |
 | Song modes: Notes (wait mode, keys only) and Rhythm (starts on the first note, moving line, verdict per note, hold judged at release, summary by bar, loop a bar, tempo +10 %) | `js/engine/timing.js`, `js/app.js` (songKey, rhythmStart, rhythmEnd, songFrame), `js/songview.js` (timeline: note fill, marks) | `test/timing.test.js`, `e2e/song.mjs` |
+| Piece analysis (redesign stage 2 engine, no screen yet): identical-bar patterns, per-bar state, `nextStep` (new patterns, Learn, Recall, loops, hands apart, joint, pair, section, whole piece, day checks, Rhythm tempo ladder, repeat and failure rules); graded Rhythm score `rhythmScore` (on the beat, missed, extra, lengths, rushing / dragging, pass) | `js/engine/piece.js`, `js/engine/timing.js` (rhythmScore) | `test/piece.test.js`, `test/rhythmscore.test.js` |
 | Song ladder per phrase and hand: Notes, Rhythm, 80 % without hints, next day | `js/engine/songprogress.js` (stage, suggestNext) | `test/song.test.js` |
 | 0.2.x hold check for wait mode (kept, not used by the UI) | `js/engine/rhythm.js` | `test/rhythm.test.js` |
 | Shchedryk arrangement (data) | `js/songs/shchedryk.js` | `test/song.test.js` |
