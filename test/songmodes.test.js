@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { stripModel, barInfo, rangeChips, perfScore, firstTry, calibrate, PERF_PASS, STRIP_LEVELS } from '../js/engine/songmodes.js';
 import { recordRun, logAbandoned, emptyProgress, rangeKey } from '../js/engine/songprogress.js';
 import { createTiming } from '../js/engine/timing.js';
-import { bars, sliceNotes } from '../js/engine/song.js';
+import { bars, sliceNotes, makeSong } from '../js/engine/song.js';
 import { nextStep, rangeRuns } from '../js/engine/piece.js';
 import { SHCHEDRYK } from '../js/songs/shchedryk.js';
 
@@ -145,6 +145,23 @@ test('bar info: pattern per hand, shared bars, counts per mode', () => {
   assert.equal(i.both, 'B');
   assert.equal(i.modes.n.clean, 1);
   assert.equal(i.modes.c, null);
+});
+
+test('bar sheet: a bar where one hand rests shows the runs played with both hands (they are stored that way)', () => {
+  const s = makeSong({ id: 'rest', title: 'rest', sig: [3, 4], rh: 'E4:1 F4:1 G4:1 | r:3 | E4:3', lh: 'C3:3 | G3:1 C3:1 G3:1 | C3:3', phrases: [{ name: 'All', from: 0, to: 3 }] });
+  const p = emptyProgress(), bs = bars(s);
+  for (const t of [1000, 2000]) recordRun(p, s.id, rangeKey(0, 3), { hands: 'B', mode: 'notes', errs: 0, ms: 1000, tempo: 100, keys: [[0, 64, 64, null, 0, 1]] }, t, bs);
+  const i = barInfo(s, p, 1); // bar 2: the right hand rests
+  assert.deepEqual(Object.keys(i.hands), ['L']);
+  assert.equal(i.both, 'L');
+  assert.deepEqual(i.modes.n, { runs: 2, clean: 2, streak: 2 }, 'runs of the phrase with both hands count for the bar');
+  // a later drill of that bar with the left hand alone is the same task: one history, the newer run last
+  recordRun(p, s.id, rangeKey(1, 2), { hands: 'L', mode: 'notes', errs: 1, ms: 1000, tempo: 100, keys: [[0, 50, 64, null, 3, 0]] }, 3000, bs);
+  assert.deepEqual(barInfo(s, p, 1).modes.n, { runs: 3, clean: 2, streak: 0 });
+  assert.equal(stripModel(s, p).rows.B[1].lv, 1, 'one slip after two clean runs: the notes stay known on the strip');
+  // in a bar that both hands play, a hand alone is another task: bar 1 keeps the record of both hands
+  recordRun(p, s.id, rangeKey(0, 1), { hands: 'R', mode: 'notes', errs: 1, ms: 1000, tempo: 100, keys: [[0, 50, 64, null, 0, 0]] }, 4000, bs);
+  assert.deepEqual(barInfo(s, p, 0).modes.n, { runs: 2, clean: 2, streak: 2 });
 });
 
 test('the path moves from Learn to Recall with runs written by the app', () => {

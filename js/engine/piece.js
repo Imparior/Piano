@@ -8,8 +8,8 @@
 //   that bar, newest last, '1' clean / '0' error. Without rec the rules fall back to streak and runs.
 //   lg (mode n) = how many of the runs were made on the old Notes screen, before the Learn mode: see freshLearn().
 //   `bars` may be an array or an object keyed by bar index.
-//   A run is stored with the hands of the run. The path reads a bar with the piece's final hands, and in a bar where
-//   one hand plays also with that hand alone, whichever was played last (pathStat).
+//   A run is stored with the hands of the run. The path reads a bar with the piece's final hands; in a bar where only
+//   one hand plays, runs of that hand alone are the same task, so both records count as one history (pathStat).
 // Range facts that must outlive the log (it keeps the newest 2000 runs) come from the range counters
 //   prog.songs[id].ranges['from-to'].modes[hands]: c.best / p.best (a joint, a pair, a section passed twice in a row),
 //   c.clean / p.clean (a phrase played whole from memory), n.cl (clean Learn runs), r.pt (Rhythm passes by tempo),
@@ -173,15 +173,23 @@ function patternKnown(prog, song, h, c) {
 // Hands that play bar b. For the final hands of a one-hand song, that hand.
 const handsOf = (F, b) => (F.has(b, 'R') && F.has(b, 'L') ? 'B' : F.has(b, 'R') ? 'R' : 'L');
 
+// Two records of the same bar as one history: the results of the record played last come after the other's.
+function mergeStat(a, o) {
+  if (!a || !o) return a || o || null;
+  const [x, y] = (o.last || 0) > (a.last || 0) ? [a, o] : [o, a]; // x the older record, y the newer
+  const rx = recOf(x), ry = recOf(y);
+  const out = { runs: (x.runs || 0) + (y.runs || 0), clean: (x.clean || 0) + (y.clean || 0), errs: (x.errs || 0) + (y.errs || 0),
+    streak: streakOf(y) + ((y.clean || 0) >= (y.runs || 0) ? streakOf(x) : 0), last: Math.max(x.last || 0, y.last || 0) };
+  if (rx !== null && ry !== null) out.rec = (rx + ry).slice(-6);
+  if (x.lg || y.lg) out.lg = (x.lg || 0) + (y.lg || 0);
+  return out;
+}
 // The record of bar b the path goes by: the final hands' record (a phrase run of a two-hand piece is stored with both
-// hands, also in a bar where one hand rests), or the record of the one hand that plays the bar (a drill of that bar
-// alone), whichever was played last.
-function pathStat(prog, song, F, b, mode) {
-  const own = handsOf(F, b);
-  const a = barStat(prog, song.id, b, F.fin, mode);
-  const o = own !== F.fin ? barStat(prog, song.id, b, own, mode) : null;
-  if (!a || !o) return a || o;
-  return (o.last || 0) > (a.last || 0) ? o : a;
+// hands, also in a bar where one hand rests) together with the record of the one hand that plays the bar (a drill of
+// that bar alone): in such a bar both are the same task. fresh = Learn without the runs of the old Notes screen.
+function pathStat(prog, song, F, b, mode, fresh = false) {
+  const own = handsOf(F, b), pick = (h) => { const x = barStat(prog, song.id, b, h, mode); return fresh ? freshLearn(x) : x; };
+  return own !== F.fin ? mergeStat(pick(F.fin), pick(own)) : pick(F.fin);
 }
 // The same for callers outside: barRec(song, prog)(bar, mode)
 export function barRec(song, prog) {
@@ -196,7 +204,7 @@ const learnDone = (prog, song, F, b) => heldStreak(pathStat(prog, song, F, b, 'n
 // Recall may open (rule 3): two clean runs in a row made in the Learn mode. One lucky bar in a run from memory does
 // not open it (2026-12-11: the app had sent him into Recall on old runs; those tries prove nothing). A bar that is
 // clean twice in a row from memory has nothing left to learn.
-const learnOpen = (prog, song, F, b) => heldStreak(freshLearn(pathStat(prog, song, F, b, 'n')), PIECE_RULES.learnStreak) || recallDone(prog, song, F, b);
+const learnOpen = (prog, song, F, b) => heldStreak(pathStat(prog, song, F, b, 'n', true), PIECE_RULES.learnStreak) || recallDone(prog, song, F, b);
 
 // ---------- per-bar state (rule 2) ----------
 // One entry per bar: { bar, phrase, pattern: { R, L } (class index or -1), shared: { R, L } (bars sharing the
@@ -400,7 +408,7 @@ function memRunsSince(prog, song, F, b, since, hand = null) {
 
 function loopStep(prog, song, F, p, mode, from, to) {
   // the bar's record in a mode; in Learn only the runs made in the Learn mode start a loop
-  const rec = (b, m) => { const s = pathStat(prog, song, F, b, m); return m === 'n' ? freshLearn(s) : s; };
+  const rec = (b, m) => pathStat(prog, song, F, b, m, m === 'n');
   // the first bar in [from, to) that struggles in this mode with the hands that play it
   for (let b = from; b < to; b++) {
     if (!F.played(b)) continue;
@@ -500,10 +508,10 @@ function phraseStep(prog, song, F, p) {
   if (loop) return loop;
   if (!learnt) {
     // old Notes runs on these bars and none in Learn yet: say why Learn comes first
-    const old = !open && playedBars.some((b) => { const s = pathStat(prog, song, F, b, 'n'); return !!(s && s.lg) && !freshLearn(s); });
+    const old = !open && playedBars.some((b) => { const s = pathStat(prog, song, F, b, 'n'); return !!(s && s.lg) && !pathStat(prog, song, F, b, 'n', true); });
     // clean runs still needed: every bar twice in a row, the phrase once in one piece
     let need = joined ? 0 : 1;
-    for (const b of playedBars) if (!learnOpen(prog, song, F, b)) need = Math.max(need, PIECE_RULES.learnStreak - Math.min(PIECE_RULES.learnStreak, streakOf(freshLearn(pathStat(prog, song, F, b, 'n')))));
+    for (const b of playedBars) if (!learnOpen(prog, song, F, b)) need = Math.max(need, PIECE_RULES.learnStreak - Math.min(PIECE_RULES.learnStreak, streakOf(pathStat(prog, song, F, b, 'n', true))));
     return { mode: 'n', from: p.from, to: p.to, hands: F.fin, kind: 'learn', phrase: p.i,
       why: p.name + ': ' + HAND_TXT[F.fin] + ' in Learn, ' + barsText(p.from, p.to) + '. ' + (need <= 1 ? 'One clean run' : 'Two clean runs') + ' and it goes to memory.' + (old ? ' Runs from before the Learn mode do not count for this.' : '') };
   }

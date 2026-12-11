@@ -20,6 +20,7 @@ export function createTiming({ notes, beatMs, t0, fromBeat = 0, ...o } = {}) {
   const c = { ...TIMING_DEFAULTS, ...o };
   const st = notes.map((n) => ({ n, at: t0 + (n.t - fromBeat) * beatMs, press: null, rel: null, j: null, d: 0, short: false }));
   let extra = 0;
+  const presses = []; // the time of every key that counted (a note or an extra key), for the pace (rhythmScore)
   const near = () => c.near * beatMs;
   const firstBeat = notes.length ? Math.min(...notes.map((n) => n.t)) : 0;
   const firstMs = new Set(notes.filter((n) => n.t < firstBeat + 1 - 1e-6).map((n) => n.m));
@@ -28,6 +29,7 @@ export function createTiming({ notes, beatMs, t0, fromBeat = 0, ...o } = {}) {
 
   return {
     states: st,
+    presses,
     get extra() { return extra; },
     beatAt: (t) => fromBeat + (t - t0) / beatMs,
     // Key pressed at t. Returns { type: 'note', s } with s.j set, or { type: 'extra' }.
@@ -37,10 +39,12 @@ export function createTiming({ notes, beatMs, t0, fromBeat = 0, ...o } = {}) {
       if (!best || Math.abs(t - best.at) > near()) {
         let late = null;
         for (const s of st) if (s.n.m === m && s.j === 'miss' && s.press === null && t - s.at > 0 && t - s.at <= beatMs && (late === null || s.at > late.at)) late = s;
-        if (late && !(best && Math.abs(t - best.at) <= Math.abs(t - late.at))) { late.press = t; late.d = Math.round(t - late.at); late.j = 'late'; return { type: 'note', s: late, veryLate: true }; }
+        if (late && !(best && Math.abs(t - best.at) <= Math.abs(t - late.at))) { presses.push(t); late.press = t; late.d = Math.round(t - late.at); late.j = 'late'; return { type: 'note', s: late, veryLate: true }; }
         if (c.loop && t > endAt() - near() && firstMs.has(m)) return { type: 'ignored' };
+        presses.push(t);
         extra++; return { type: 'extra' };
       }
+      presses.push(t);
       best.press = t; best.rel = null; best.d = Math.round(t - best.at);
       best.j = Math.abs(best.d) <= okWin() ? 'ok' : best.d < 0 ? 'early' : 'late';
       return { type: 'note', s: best };
@@ -86,11 +90,26 @@ export function createTiming({ notes, beatMs, t0, fromBeat = 0, ...o } = {}) {
 // Graded Rhythm result of a finished run (redesign stage 2), from a createTiming object (or { states, extra }).
 //   onBeat  notes inside the ok window; total expected notes; missed (a note never played counts here too); extra keys
 //   lengths { total: notes of minBeats or longer that were played, short: released too early }
-//   tempo   'steady' | 'rushing' | 'dragging' | null (too few notes to tell), from the drift of the offsets over the run:
-//           pace = played tempo / set tempo (1.06 = 6 % fast). A constant delay (Bluetooth, audio) does not change it.
+//   tempo   'steady' | 'rushing' | 'dragging' | null (cannot tell), pace = played tempo / set tempo (1.06 = 6 % fast).
+//           A constant delay (Bluetooth, audio) does not change it. The pace is read from the keys in the order they
+//           were played against the written onsets in order (a chord or both hands together = one onset), so it stays
+//           right when he runs ahead of the line or falls behind it by more than the judging window. (0.22.3 read it
+//           from the judged notes only: once he drifted, keys matched other notes or became extra, and 8 % fast came
+//           out as "slower".) When the number of keys does not fit the notes it falls back to the judged notes, and
+//           only while few of them are missed or extra (paceMaxOff); else tempo is null, paceWhy 'off'.
+//           paceWhy: 'few' (too few notes to tell) | 'off' (too many notes missed or extra to tell) | null
 //   pass    no missed note, at most maxExtra extra keys, at least onBeatPass of the notes on the beat
 // o.offsetMs re-judges every played note with that constant subtracted (tap calibration); misses stay misses.
-export const RHYTHM_PASS = { onBeatPass: 0.85, maxExtra: 1, paceTol: 0.05, paceMinNotes: 4, paceMinBeats: 2 };
+export const RHYTHM_PASS = { onBeatPass: 0.85, maxExtra: 1, paceTol: 0.05, paceMinNotes: 4, paceMinBeats: 2, paceMaxOff: 0.2 };
+
+// least squares y = a + slope * x over [[x, y]]
+function slopeOf(pts) {
+  const n = pts.length;
+  const mx = pts.reduce((a, p) => a + p[0], 0) / n, my = pts.reduce((a, p) => a + p[1], 0) / n;
+  let sxy = 0, sxx = 0;
+  for (const [x, y] of pts) { sxy += (x - mx) * (y - my); sxx += (x - mx) * (x - mx); }
+  return sxx ? sxy / sxx : 0;
+}
 
 export function rhythmScore(T, o = {}) {
   const c = { ...TIMING_DEFAULTS, ...RHYTHM_PASS, ...o };
@@ -109,19 +128,24 @@ export function rhythmScore(T, o = {}) {
   }
   const total = st.length;
   const extra = T.extra || 0;
-  let tempo = null, pace = null;
-  const ts = pts.map((p) => p[0]);
-  if (beatMs && pts.length >= c.paceMinNotes && Math.max(...ts) - Math.min(...ts) >= c.paceMinBeats) {
-    // least squares: offset (ms) = a + slope * beat; the played beat lasts beatMs + slope
-    const n = pts.length;
-    const mx = ts.reduce((a, x) => a + x, 0) / n;
-    const my = pts.reduce((a, p) => a + p[1], 0) / n;
-    let sxy = 0, sxx = 0;
-    for (const [x, y] of pts) { sxy += (x - mx) * (y - my); sxx += (x - mx) * (x - mx); }
-    const slope = sxx ? sxy / sxx : 0;
-    pace = Math.round((beatMs / (beatMs + slope)) * 100) / 100;
-    tempo = pace > 1 + c.paceTol ? 'rushing' : pace < 1 - c.paceTol ? 'dragging' : 'steady';
-  }
+  let tempo = null, pace = null, paceWhy = null;
+  // written onsets in order (notes that sound together are one), keys in order (keys of one chord are one)
+  const onsets = [...new Set(st.map((s) => Math.round(s.n.t * 48)))].sort((a, b) => a - b).map((x) => x / 48);
+  const enough = (xs) => xs.length >= c.paceMinNotes && xs[xs.length - 1] - xs[0] >= c.paceMinBeats;
+  if (beatMs && enough(onsets)) {
+    let gap = Infinity;
+    for (let i = 1; i < onsets.length; i++) gap = Math.min(gap, onsets[i] - onsets[i - 1]);
+    const chord = Math.min(120, 0.25 * gap * beatMs); // keys closer than this are one chord
+    const keys = [];
+    for (const t of [...(T.presses || [])].sort((a, b) => a - b)) if (!keys.length || t - keys[keys.length - 1] > chord) keys.push(t);
+    let msPerBeat = null;
+    if (keys.length === onsets.length) msPerBeat = slopeOf(onsets.map((b, i) => [b, keys[i]]));
+    else if (enough(pts.map((p) => p[0]).sort((a, b) => a - b)) && missed + extra <= c.paceMaxOff * total) msPerBeat = beatMs + slopeOf(pts);
+    if (msPerBeat !== null && msPerBeat > 0) {
+      pace = Math.round((beatMs / msPerBeat) * 100) / 100;
+      tempo = pace > 1 + c.paceTol ? 'rushing' : pace < 1 - c.paceTol ? 'dragging' : 'steady';
+    } else paceWhy = 'off';
+  } else paceWhy = 'few';
   const pass = total > 0 && missed === 0 && extra <= c.maxExtra && onBeat >= c.onBeatPass * total - 1e-9;
-  return { onBeat, total, missed, extra, lengths: { total: lenTotal, short }, tempo, pace, pass };
+  return { onBeat, total, missed, extra, lengths: { total: lenTotal, short }, tempo, pace, paceWhy, pass };
 }

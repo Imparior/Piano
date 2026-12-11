@@ -126,7 +126,7 @@ export function timeline(song, o) {
       out.push(`<g class="${cls}"><clipPath id="tla${k}"><rect x="${bx}" y="${by}" width="${fw}" height="${bh}"/></clipPath><clipPath id="tlb${k}"><rect x="${bx + fw}" y="${by}" width="${bw - fw}" height="${bh}"/></clipPath><clipPath id="tlr${k}"><rect x="${bx}" y="${by}" width="${bw}" height="${bh}" rx="7"/></clipPath>`);
       out.push(`<rect class="base" x="${bx}" y="${by}" width="${bw}" height="${bh}" rx="7"/><g clip-path="url(#tlr${k})"><rect class="fill" x="${bx}" y="${by}" width="${fw}" height="${bh}"/></g>`);
       const two = (c, a) => `<text class="${c} t0" clip-path="url(#tlb${k})" ${a}</text><text class="${c} t1" clip-path="url(#tla${k})" ${a}</text>`;
-      if (o.names && bw >= 20) out.push(two('nn', `x="${bx + tx}" y="${ty}" style="font-size:${big}px">${esc(E.noteLabel(n.m, song.flats))}`));
+      if (o.names && bw >= 20) out.push(two('nn', `x="${bx + tx}" y="${ty}" style="font-size:${big}px">${esc(E.songLabel(song, n.m))}`));
       if (o.fingers && n.f && bw >= 30) out.push(two('fg', `x="${bx + bw - 7}" y="${by + (g.length === 1 ? 15 : bh / 2 + 4)}">${n.f}`));
       out.push(`<rect class="edge" x="${bx}" y="${by}" width="${bw}" height="${bh}" rx="7"/>`);
       if (s && (s.j || s.short) && bh >= 20) {
@@ -279,7 +279,7 @@ export function nextCard(st, againLabel) {
 // Bar sheet: per hand the pattern, the bars that share it, its level; both hands per mode; Loop.
 export function barSheet(song, info) {
   const LVC = ['', 'lv1', 'lv1', 'lv2'];
-  const notes = (h) => song.notes.filter((n) => n.h === h && n.t >= E.bars(song)[info.bar].t - 1e-6 && n.t < E.bars(song)[info.bar].t + E.bars(song)[info.bar].len - 1e-6).sort((a, b) => a.t - b.t).map((n) => E.noteLabel(n.m, song.flats)).join(' ');
+  const notes = (h) => song.notes.filter((n) => n.h === h && n.t >= E.bars(song)[info.bar].t - 1e-6 && n.t < E.bars(song)[info.bar].t + E.bars(song)[info.bar].len - 1e-6).sort((a, b) => a.t - b.t).map((n) => E.songLabel(song, n.m)).join(' ');
   const ranges = (arr) => { const out = []; let s = arr[0], p = arr[0]; for (const b of arr.slice(1).concat([null])) { if (b === p + 1) { p = b; continue; } out.push(s === p ? `${s + 1}` : `${s + 1}–${p + 1}`); s = p = b; } return out.join(', '); };
   const row = (h) => {
     const x = info.hands[h];
@@ -362,7 +362,7 @@ export function patSheet(song, states, cur, sel) {
   const x = states.find((q) => q.id === sel) || states[0];
   const seg = E.harmSegs(song)[0], ns = E.lhNotes(song, x.id).filter((n) => n.t < seg.t + seg.d - 1e-6), fg = {}, st = {};
   ns.forEach((n) => { fg[n.m] = n.f; st[n.m] = 'lh'; });
-  const keys = ns.filter((n, i, a) => a.findIndex((q) => q.m === n.m) === i).map((n) => E.noteLabel(n.m, song.flats) + ' (' + n.f + ')').join(' · ');
+  const keys = ns.filter((n, i, a) => a.findIndex((q) => q.m === n.m) === i).map((n) => E.songLabel(song, n.m) + ' (' + n.f + ')').join(' · ');
   const lo = Math.min(40, ...ns.map((n) => n.m)), hi = Math.max(64, ...ns.map((n) => n.m));
   const use = x.id === cur ? '<button class="btn" data-act="sheet" data-v="">Keep</button>' : `<button class="btn pri" data-act="sg" data-x="puse" data-v="${x.id}">${x.st === 'ahead' ? 'Use anyway · adds a short drill' : 'Use ' + esc(x.name)}</button>`;
   return `<div class="h2">Left hand in ${esc(song.title)}</div><p class="meta" style="margin:0">Pick how the left hand accompanies the melody. Listen plays bars 1–4 with the melody. Progress is kept per pattern; switching back loses nothing.</p>
@@ -374,7 +374,7 @@ export function patSheet(song, states, cur, sel) {
 
 // Chords of the piece in root position. chords = [{ name, keys: [midi] }]
 export function chordSheet(song, chords, move) {
-  const cards = chords.map((c) => { const st = {}, fg = {}; c.keys.forEach((m, i) => { st[m] = i ? 'lh' : 'root'; fg[m] = [5, 3, 1][i]; }); const lo = Math.min(40, ...c.keys), hi = Math.max(64, ...c.keys); return `<div class="chc"><div class="nm">${esc(c.name)}</div><div class="meta">${c.keys.map((m) => E.noteLabel(m, song.flats)).join(' ')} · fingers 5 3 1</div><div class="kb">${miniKb(st, fg, lo, hi)}</div></div>`; }).join('');
+  const cards = chords.map((c) => { const st = {}, fg = {}; c.keys.forEach((m, i) => { st[m] = i ? 'lh' : 'root'; fg[m] = [5, 3, 1][i]; }); const lo = Math.min(40, ...c.keys), hi = Math.max(64, ...c.keys); return `<div class="chc"><div class="nm">${esc(c.name)}</div><div class="meta">${c.keys.map((m) => E.songLabel(song, m)).join(' ')} · fingers 5 3 1</div><div class="kb">${miniKb(st, fg, lo, hi)}</div></div>`; }).join('');
   return `<div class="h2">Chords in ${esc(song.title)}</div><p class="meta" style="margin:0">Root position only: the lowest key is the chord's name, then the third and the fifth. Outlined key = root.</p><div class="chgrid">${cards}</div><div class="note2">${esc(move)} Close position and inversions (fewer moves) come at step 5.</div><button class="btn" data-act="sheet" data-v="">Close</button>`;
 }
 

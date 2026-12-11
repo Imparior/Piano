@@ -84,7 +84,7 @@ export const WARMUPS = [
   wu('skips', 'Skips', 'Every other key: thirds and finger independence', 100, skipsRh, lhOf(skipsRh), 'R'),
   wu('broken', 'Broken chords', 'C, F and G one key at a time, root position: the lowest key names the chord', 120,
     'C4:1:1 E4:1:3 G4:1:5 E4:1:3 | F4:1:1 A4:1:3 C5:1:5 A4:1:3 | C4:1:1 E4:1:3 G4:1:5 E4:1:3 | G3:1:1 B3:1:3 D4:1:5 B3:1:3 | C4+E4+G4:4:1+3+5', // root position (0.20.0)
-    'C3:4:5 | F3:4:2 | C3:4:5 | G3:4:1 | C3:4:5', 'R'),
+    'C3:4:5 | F3:4:2 | C3:4:5 | G2:4:5 | C3:4:2', 'R'), // bar 4: G2, not G3 (0.23.0: both thumbs were sent to the same key G3)
   wu('harp', 'Harp', 'Arpeggio from the left hand into the right, like a harp', 132,
     harps.map((h) => h[1]).join(' | ') + ' | C4+E4+G4:4:1+3+5', harps.map((h) => h[0]).join(' | ') + ' | C3+G3:4:5+1', 'B'),
   wu('hanon', 'Hanon lite', 'Fluency: the first bars of Hanon No. 1', 100, hanonRh, lhOf(hanonRh).replace('G3:2:5 C3:2:5', 'G3:2:1 C3:2:5'), 'R'),

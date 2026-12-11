@@ -8,7 +8,7 @@
 //   calibrate(taps, clicks, o)   tap calibration: the delay between the click you hear and the key the app gets
 
 import { bars } from './song.js';
-import { patterns, barStat, barStates, rangeRuns, rangeStreak, rhythmLadder, PIECE_RULES } from './piece.js';
+import { patterns, barStat, barStates, barRec, rangeRuns, rangeStreak, rhythmLadder, PIECE_RULES } from './piece.js';
 import { rhythmScore } from './timing.js';
 import { dayOf } from './session.js';
 
@@ -51,8 +51,9 @@ export function stripModel(song, prog) {
   return out;
 }
 
-// What one bar holds, for the bar sheet: per hand the pattern, the bars sharing it, its level; per mode for the hands
-// that play the bar: { runs, clean } or null.
+// What one bar holds, for the bar sheet: per hand the pattern, the bars sharing it, its level; per mode the record
+// the path goes by (piece.js barRec: runs of the piece's hands, or of the one hand that plays the bar, whichever was
+// played last): { runs, clean, streak } or null.
 export function barInfo(song, prog, b, model = stripModel(song, prog)) {
   const hands = {};
   for (const h of ['R', 'L']) {
@@ -61,8 +62,8 @@ export function barInfo(song, prog, b, model = stripModel(song, prog)) {
     hands[h] = { p: r.p, lv: r.lv, bars: model.pat[h].classes[r.cls].bars.slice() };
   }
   const hh = hands.R && hands.L ? 'B' : hands.R ? 'R' : 'L';
-  const modes = {};
-  for (const m of MODES) { const s = barStat(prog, song.id, b, hh, m); modes[m] = s ? { runs: s.runs || 0, clean: s.clean || 0, streak: s.streak || 0 } : null; }
+  const modes = {}, rec = barRec(song, prog);
+  for (const m of MODES) { const s = rec(b, m); modes[m] = s ? { runs: s.runs || 0, clean: s.clean || 0, streak: s.streak || 0 } : null; }
   return { bar: b, hands, both: hh, lvB: (model.rows.B[b] || { lv: -1 }).lv, modes };
 }
 

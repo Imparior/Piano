@@ -2384,10 +2384,10 @@ function startRun(keepPm, skip) {
 const stepNames = (st) => {
   const s = S.sp.song;
   // Chord names view (0.20.0): the left hand's chord is named, not its keys
-  if (s.base && cfg.song.lhv === 'chords' && st.notes.filter((n) => n.h === 'L').length > 1) { const c = E.segAt(E.harmSegs(s), st.t); return [...st.notes.filter((n) => n.h === 'R').map((n) => E.noteLabel(n.m, s.flats)), (c ? c.c : 'the chord') + ' (left hand)'].join(' + '); }
-  return st.notes.map((n) => E.noteLabel(n.m, s.flats)).join(' + ');
+  if (s.base && cfg.song.lhv === 'chords' && st.notes.filter((n) => n.h === 'L').length > 1) { const c = E.segAt(E.harmSegs(s), st.t); return [...st.notes.filter((n) => n.h === 'R').map((n) => E.songLabel(s, n.m)), (c ? c.c : 'the chord') + ' (left hand)'].join(' + '); }
+  return st.notes.map((n) => E.songLabel(s, n.m)).join(' + ');
 };
-const nm = (m) => E.noteLabel(m, S.sp.song.flats);
+const nm = (m) => E.songLabel(S.sp.song, m);
 const FINGER = ['', 'thumb', 'index finger', 'middle finger', 'ring finger', 'little finger'];
 // After a wrong key in a song: with names shown the next note; with names off the note is named after the second
 // mistake on it; in warm-ups it is always named, with the hand and the finger. Recall names nothing: Hint does.
@@ -2447,7 +2447,7 @@ function songKey(m, on, t, vel = 64) {
       P.fb = smode() === 'recall' ? 'Wrong key. Try again, or tap Hint.' : 'That is ' + nm(m) + wrongSongTail(P, st);
       P.fbc = 'bad';
       // a left-hand chord (0.20.0): say what is wrong with it (not root position, an octave off, another chord)
-      const cf = P.song.base && smode() === 'notes' ? E.chordFeedback(st.notes, [...held.keys()], E.segAt(E.harmSegs(P.song), st.t), P.song.flats) : null;
+      const cf = P.song.base && smode() === 'notes' ? E.chordFeedback(st.notes, [...held.keys()], E.segAt(E.harmSegs(P.song), st.t), P.song.flats, E.spellOf(P.song)) : null;
       if (cf && cf.kind !== 'partial') P.fb = cf.text;
     } else if (r.type === 'step') {
       P.idx = r.index + 1;
@@ -2457,7 +2457,7 @@ function songKey(m, on, t, vel = 64) {
     } else if (r.type === 'done') finishRun(t);
     else if (on && r.type === 'ok' && P.song.base && smode() === 'notes' && st && st.notes.filter((n) => n.h === 'L').length > 1) {
       // keys of a chord come one by one: while a wrong key is still down, the message follows what is held now
-      const cf = P.fbc === 'bad' ? E.chordFeedback(st.notes, [...held.keys()], E.segAt(E.harmSegs(P.song), st.t), P.song.flats) : null;
+      const cf = P.fbc === 'bad' ? E.chordFeedback(st.notes, [...held.keys()], E.segAt(E.harmSegs(P.song), st.t), P.song.flats, E.spellOf(P.song)) : null;
       if (cf && cf.kind !== 'partial') P.fb = cf.text; else chordNudgeSong(P);
     }
   }
@@ -2910,7 +2910,7 @@ function paintSong() {
   else if (mode === 'rhythm' && c.view !== 'blank' && !c.hide) tgt = phT != null && P.rs === 'run' ? P.notes.filter((n) => n.t <= phT + 0.05 && phT < n.t + n.d) : P.rs === 'done' || !P.steps.length ? [] : P.steps[0].notes;
   const lbl = mode === 'notes' ? !c.hide : mode === 'recall' || mode === 'rhythm';
   if (s.base && cfg.song.lhv === 'chords' && (mode === 'notes' || mode === 'rhythm')) tgt = tgt.filter((n) => n.h === 'R'); // song-book view: you build the chord
-  for (const n of tgt) { o[n.m] = n.h === 'R' ? 'rh' : 'lh'; if (lbl) labels[n.m] = E.noteLabel(n.m, s.flats).replace(/\d+$/, ''); if (n.f && mode === 'notes' && fing) fingers[n.m] = String(n.f); }
+  for (const n of tgt) { o[n.m] = n.h === 'R' ? 'rh' : 'lh'; if (lbl) labels[n.m] = E.songLabel(s, n.m).replace(/\d+$/, ''); if (n.f && mode === 'notes' && fing) fingers[n.m] = String(n.f); }
   held.forEach((_, k) => { if (!o[k]) o[k] = 'held'; });
   if (tm) {
     for (const [n, x] of P.st) if (x.press != null && x.rel == null && held.has(n.m)) o[n.m] = n.h === 'R' ? 'rh2' : 'lh2';
@@ -3120,7 +3120,7 @@ function chordNudgeSong(P) {
   const idx = P.idx;
   P.cnt = setTimeout(() => {
     if (S.sp !== P || P.idx !== idx || P.m.done || timed() || smode() !== 'notes') return;
-    const st = P.steps[P.idx], f = st && E.chordFeedback(st.notes, [...held.keys()], E.segAt(E.harmSegs(P.song), st.t), P.song.flats);
+    const st = P.steps[P.idx], f = st && E.chordFeedback(st.notes, [...held.keys()], E.segAt(E.harmSegs(P.song), st.t), P.song.flats, E.spellOf(P.song));
     if (f && f.kind === 'partial') { P.fb = f.text; P.fbc = 'warn'; paintSong(); }
   }, 450);
 }

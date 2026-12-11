@@ -397,6 +397,16 @@ test('a two-hand piece with bars where one hand rests: runs with both hands coun
   play(q, s, w.step, { t: ++w.t, bad: [1] });
   play(q, s, w.step, { t: ++w.t, bad: [1] });
   assert.deepEqual(pick(nextStep(s, q, w.t)), { mode: 'n', from: 0, to: 2, hands: 'B', kind: 'loop' });
+  // in a one-hand bar a run of that hand alone and a run of the piece's hands are the same task: one history
+  const r = empty();
+  const whole = { mode: 'n', from: 0, to: 4, hands: 'B' }, bar2 = { mode: 'n', from: 1, to: 2, hands: 'R' };
+  play(r, s, whole, { t: 1 }); play(r, s, whole, { t: 2 });
+  assert.equal(barStates(s, r)[1].open, true);
+  play(r, s, bar2, { t: 3, bad: [1] }); // one slip with the right hand alone after two clean runs: still open
+  assert.equal(barStates(s, r)[1].open, true);
+  play(r, s, bar2, { t: 4, bad: [1] }); // two in three: the bar struggles, whichever hands were used
+  assert.equal(barStates(s, r)[1].open, false);
+  assert.equal(nextStep(s, r, 4).kind, 'loop');
 });
 
 // ---------- runs of the old Notes screen ----------

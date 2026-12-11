@@ -5,7 +5,7 @@ import * as A from '../js/engine/accomp.js';
 import { bars, sliceNotes } from '../js/engine/song.js';
 import { emptyProgress, recordRun } from '../js/engine/songprogress.js';
 import { createTiming } from '../js/engine/timing.js';
-import { ODE, ODE2, JINGLE, SAINTS, WARMUPS } from '../js/songs/lessonsongs.js';
+import { ODE, ODE2, JINGLE, SAINTS, WARMUPS, DRILLS, CIRCLE } from '../js/songs/lessonsongs.js';
 import { SHCHEDRYK } from '../js/songs/shchedryk.js';
 
 const lh = (s) => s.notes.filter((n) => n.h === 'L').map((n) => [n.m, n.t, n.d, n.f].join(':')).join(' ');
@@ -63,6 +63,17 @@ test('warm-ups in root position, new Waltz in 3/4', () => {
   assert.deepEqual(w.notes.filter((n) => n.h === 'L' && n.t === 3).map((n) => n.m), [41]); // F2 on beat 1 of bar 2
 });
 
+test('no piece, warm-up, drill or left-hand pattern asks both hands for one key at the same time', () => {
+  const all = [SHCHEDRYK, ODE, JINGLE, SAINTS, ...WARMUPS, ...DRILLS, ...CIRCLE].flatMap((s) => (A.hasPatterns(s) ? A.patternsOf(s).map((p) => A.withPattern(s, p)) : [s]));
+  assert.ok(all.length > 30);
+  for (const s of all) {
+    const R = s.notes.filter((n) => n.h === 'R'), L = s.notes.filter((n) => n.h === 'L');
+    for (const r of R) for (const l of L) assert.ok(!(r.m === l.m && r.t < l.t + l.d - 1e-6 && l.t < r.t + r.d - 1e-6), `${s.id}: both hands on key ${r.m} at beat ${Math.max(r.t, l.t)}`);
+  }
+  const b = WARMUPS.find((w) => w.id === 'wu-broken');
+  assert.deepEqual(b.notes.filter((n) => n.h === 'L').map((n) => n.m), [48, 53, 48, 43, 48]); // bar 4: G2 under the right hand's G3
+});
+
 test('progress: right hand shared by all patterns, left and both hands per pattern', () => {
   const prog = emptyProgress(), v = A.withPattern(ODE, 'chord1'), bs = bars(v);
   const run = (id, hands, errs = 0) => recordRun(prog, id, '0-4', { hands, errs, mode: 'notes', keys: [] }, 1000, bs);
@@ -100,6 +111,56 @@ test('chord feedback: partial, not root position, octave, another chord', () => 
   assert.equal(A.chordFeedback(C, [48, 52, 55], seg), null);
   assert.equal(A.chordFeedback([{ h: 'L', m: 48 }], [50], seg), null); // one key: not a chord step
   assert.equal(A.chordFeedback([...C, { h: 'R', m: 64 }], [48, 55, 64], seg).kind, 'partial'); // the melody key is not part of it
+});
+
+test('chord feedback: a wrong melody key is never reported as a wrong chord (0.22.3: "Not C: you played C3 E3 G3 F4")', () => {
+  const v = A.withPattern(ODE, 'chord1'), st = sliceNotes(v, 0, 1, 'B').filter((n) => n.t === 0); // bar 1, beat 1: C chord + E4
+  assert.deepEqual(st.map((n) => n.h + n.m).join(' '), 'L48 L52 L55 R64');
+  const seg = A.segAt(A.harmSegs(v), 0), fb = (held) => A.chordFeedback(st, held, seg, v.flats, A.spellOf(v));
+  // the chord is right, the right hand pressed F4, D4 or a chord tone (G4) for E4: nothing to say about the chord
+  for (const wrong of [65, 62, 67, 60, 72]) assert.equal(fb([48, 52, 55, wrong]), null, 'melody key ' + wrong);
+  // a wrong melody key alone, the chord not down yet
+  for (const wrong of [65, 62, 60]) assert.equal(fb([wrong]), null);
+  // the chord half down and a wrong melody key: still only the chord's own nudge (the app keeps "That is F4")
+  assert.equal(fb([48, 52, 65]).kind, 'partial');
+  // a wrong key at the chord is the chord's: named without the melody key
+  assert.equal(fb([48, 53, 55, 65]).text, 'Not C: you played C3 F3 G3. C = C E G.');
+  // the chord an octave up lies in the right hand's keys: still told apart (three keys, the chord shape)
+  assert.equal(fb([60, 64, 67]), null); // E4 is the right melody key here: C4 and G4 around it are not the chord
+  assert.equal(A.chordFeedback(st.filter((n) => n.h === 'L'), [60, 64, 67], seg).kind, 'oct');
+  // the right keys by name, one in another octave
+  assert.equal(fb([36, 52, 55]).text, 'C sits at C3 E3 G3 here: C2 is in another octave.');
+  assert.equal(fb([36, 40]).text, 'C sits at C3 E3 G3 here: C2 E2 are in another octave.');
+});
+
+test('spelling: chord tones are named from the chord; Shchedryk shows F♯ in its D chord, not G♭', () => {
+  const names = (c, root) => A.chordLetters(A.chordOf(c, root)).join(' ');
+  assert.equal(names('D'), 'D F♯ A');
+  assert.equal(names('Gm'), 'G B♭ D');
+  assert.equal(names('E♭'), 'E♭ G B♭');
+  assert.equal(names('Cm'), 'C E♭ G');
+  assert.equal(names('F'), 'F A C');
+  assert.equal(names('Am'), 'A C E');
+  assert.equal(names('B'), 'B D♯ F♯');
+  assert.equal(names('F♯m'), 'F♯ A C♯');
+  assert.equal(names('B♭m'), 'B♭ D♭ F');
+  const w = A.withPattern(SHCHEDRYK, 'waltz');
+  assert.deepEqual(A.spellOf(w), { 6: 'F♯' });
+  assert.deepEqual(A.spellOf(SHCHEDRYK), { 6: 'F♯' });
+  assert.equal(A.songLabel(w, 54), 'F♯3');
+  assert.equal(A.songLabel(w, 58), 'B♭3'); // the rest stays in flats
+  assert.equal(A.songLabel(w, 51), 'E♭3');
+  // every left-hand key of the D bars
+  const bs = bars(w), d = w.notes.filter((n) => n.h === 'L' && n.t >= bs[7].t && n.t < bs[8].t).map((n) => A.songLabel(w, n.m));
+  assert.deepEqual(d, ['D3', 'F♯3', 'A3', 'F♯3', 'A3']);
+  // the chord text of a wrong chord in that bar
+  const st = sliceNotes(w, 7, 8, 'B').filter((n) => Math.abs(n.t - (bs[7].t + 1)) < 1e-6), seg = A.segAt(A.harmSegs(w), bs[7].t + 1);
+  assert.equal(A.chordFeedback(st, [53, 57], seg, w.flats, A.spellOf(w)).text, 'Not D: you played F3 A3. D = D F♯ A.');
+  assert.equal(A.chordFeedback(st, [54], seg, w.flats, A.spellOf(w)).text, 'D: you hold F♯3. Missing: A3.');
+  // pieces in C have nothing to respell
+  assert.equal(A.spellOf(ODE), null);
+  assert.equal(A.songLabel(ODE, 61), 'C♯4');
+  assert.equal(A.spellOf({ id: 'x', notes: [] }), null);
 });
 
 test('Rhythm: chord changes on time, the late one named', () => {

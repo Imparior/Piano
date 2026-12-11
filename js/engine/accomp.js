@@ -39,7 +39,19 @@ export function chordOf(name, root = null) {
   return { name: String(name).replace('b', '♭').replace('#', '♯'), root: r, iv: m[3] ? [0, 3, 7] : [0, 4, 7] };
 }
 export const triad = (ch) => ch.iv.map((x) => ch.root + x);
-const letters = (ch, flats) => triad(ch).map((m) => noteLabel(m, flats).replace(/-?\d+$/, '')).join(' ');
+// Chord tones by name, spelled from the chord: the third is two letters above the root, the fifth four.
+// D = D F♯ A (never D G♭ A, also in a piece written with flats), E♭ = E♭ G B♭, Cm = C E♭ G.
+const LET = ['C', 'D', 'E', 'F', 'G', 'A', 'B'];
+export function chordLetters(ch) {
+  const li = LET.indexOf(String(ch.name)[0]);
+  return ch.iv.map((iv, i) => {
+    const L = LET[(li + 2 * i) % 7];
+    let a = (((ch.root + iv - PC[L]) % 12) + 12) % 12;
+    if (a > 6) a -= 12;
+    return L + (a === 1 ? '♯' : a === -1 ? '♭' : a === 2 ? '♯♯' : a === -2 ? '♭♭' : '');
+  });
+}
+const letters = (ch) => chordLetters(ch).join(' ');
 
 export const hasPatterns = (song) => !!(song && song.lhp && song.lhp.pats && song.lhp.pats.length);
 export const patternsOf = (song) => (hasPatterns(song) ? song.lhp.pats.slice() : []);
@@ -65,6 +77,26 @@ export function harmSegs(song) {
 const barIdx = (bs, t) => { const i = bs.findIndex((b) => t < b.t + b.len - 1e-6); return i < 0 ? bs.length - 1 : i; };
 export const segAt = (segs, t) => segs.find((s) => s.t <= t + EPS && t < s.t + s.d - EPS) || null;
 const segChord = (song, s) => chordOf(s.c, song.lhp.onBass ? s.bass : null);
+
+// Keys a piece names against its flats setting, because a chord of its chart is spelled that way: { [pitch class]:
+// name } (Shchedryk, G minor: the third of D is F♯, on the keys and in every text, not G♭). Empty for most pieces.
+const spells = new WeakMap();
+export function spellOf(song) {
+  song = (song && song.lhSrc) || song;
+  if (!song || !song.lhp) return null;
+  if (spells.has(song)) return spells.get(song);
+  const out = {};
+  for (const s of harmSegs(song)) {
+    const ch = segChord(song, s);
+    if (!ch) continue;
+    chordLetters(ch).forEach((nm, i) => { const pc = (ch.root + ch.iv[i]) % 12; if (!(pc in out) && nm !== noteLabel(60 + pc, song.flats).replace(/-?\d+$/, '')) out[pc] = nm; });
+  }
+  const v = Object.keys(out).length ? out : null;
+  spells.set(song, v);
+  return v;
+}
+// A key's name in a piece: noteLabel with the piece's flats setting and the spelling of its chords.
+export const songLabel = (song, m) => noteLabel(m, song.flats, spellOf(song));
 
 // Left-hand notes of one pattern.
 export function lhNotes(song, pid) {
@@ -195,25 +227,35 @@ export function nextPattern(song, cur, learned) {
   return null;
 }
 
-// Learn: what is wrong with the left-hand chord he holds. step = the notes of this step, held = midi keys down.
-// Returns { kind: 'partial'|'inv'|'oct'|'name', text } or null (not a chord step, nothing held, or it is right).
-export function chordFeedback(stepNotes, held, seg, flats = false) {
+// Learn: what is wrong with the left-hand chord he holds. step = the notes of this step, held = midi keys down,
+// spell = the piece's own spelling (spellOf).
+// Returns { kind: 'partial'|'inv'|'oct'|'place'|'name', text } or null (not a chord step, nothing of the chord held, or
+// the chord is right). Only keys at the chord are the left hand's: a key more than a third above its top key is the
+// right hand's (the melody lies right there), so a wrong melody key keeps its own text ("That is F4") and is never
+// reported as a wrong chord. Higher keys count only when all of them together are the chord an octave up or one of
+// its inversions.
+export function chordFeedback(stepNotes, held, seg, flats = false, spell = null) {
   const lh = stepNotes.filter((n) => n.h === 'L');
   if (lh.length < 2) return null;
   const want = [...new Set(lh.map((n) => n.m))].sort((a, b) => a - b);
   const rh = new Set(stepNotes.filter((n) => n.h === 'R').map((n) => n.m));
-  const top = want[want.length - 1] + 12, lo = want[0] - 14;
-  const H = [...new Set(held)].filter((m) => !rh.has(m) && m <= top && m >= lo).sort((a, b) => a - b);
+  const top = want[want.length - 1], lo = want[0] - 14;
+  const H = [...new Set(held)].filter((m) => !rh.has(m) && m <= top + 12 && m >= lo).sort((a, b) => a - b);
   if (!H.length) return null;
-  const lab = (m) => noteLabel(m, flats), list = (a) => a.map(lab).join(' ');
+  const lab = (m) => noteLabel(m, flats, spell), list = (a) => a.map(lab).join(' ');
   const name = seg ? seg.c : 'The chord';
   const pcs = (a) => [...new Set(a.map((m) => m % 12))].sort((x, y) => x - y).join();
   const k = H[0] - want[0];
   if (H.length === want.length && k && k % 12 === 0 && H.every((m, i) => m - want[i] === k)) return { kind: 'oct', text: `Right chord, ${Math.abs(k) === 12 ? 'one octave' : Math.abs(k / 12) + ' octaves'} ${k > 0 ? 'high' : 'low'} (${list(H)}). Play it at ${lab(want[0])}, under the right hand.` };
-  if (pcs(H) === pcs(want) && H[0] % 12 !== want[0] % 12) return { kind: 'inv', text: `That is ${name}, but ${lab(H[0])} is the lowest key. Root position: ${lab(want[0])} at the bottom, ${list(want)}.` };
-  if (H.every((m) => want.includes(m))) return H.length < want.length ? { kind: 'partial', text: `${name}: you hold ${H.map(lab).join(' and ')}. Missing: ${list(want.filter((m) => !H.includes(m)))}.` } : null;
+  if (H.length === want.length && pcs(H) === pcs(want) && H[0] % 12 !== want[0] % 12) return { kind: 'inv', text: `That is ${name}, but ${lab(H[0])} is the lowest key. Root position: ${lab(want[0])} at the bottom, ${list(want)}.` };
+  const L = H.filter((m) => m <= top + 4); // the keys at the chord
+  if (!L.length) return null;
+  if (L.every((m) => want.includes(m))) return L.length < want.length ? { kind: 'partial', text: `${name}: you hold ${L.map(lab).join(' and ')}. Missing: ${list(want.filter((m) => !L.includes(m)))}.` } : null;
+  // the right keys by name in another octave (C2 with E3 G3, or the chord started an octave low)
+  const tones = new Set(want.map((m) => m % 12)), off = L.filter((m) => !want.includes(m));
+  if (L.every((m) => tones.has(m % 12))) return { kind: 'place', text: `${name} sits at ${list(want)} here: ${list(off)} ${off.length === 1 ? 'is' : 'are'} in another octave.` };
   const ch = seg ? chordOf(seg.c) : null;
-  return { kind: 'name', text: `Not ${name}: you played ${list(H)}.${ch ? ` ${name} = ${letters(ch, flats)}.` : ` Needed: ${list(want)}.`}` };
+  return { kind: 'name', text: `Not ${name}: you played ${list(L)}.${ch ? ` ${name} = ${letters(ch)}.` : ` Needed: ${list(want)}.`}` };
 }
 
 // Rhythm: chord changes on time. states = timing.js states; segs = harmSegs; range [fromBeat, toBeat).
