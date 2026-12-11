@@ -1,0 +1,456 @@
+// Skill map (redesign stage 3): six tracks, five steps, about 90 skills, each with its own prerequisites, one
+// control series and the drills that train it. Pure: no DOM, no clock (callers pass `now` and the time zone).
+//
+// State of a skill, kept in data.skills[id] (absent = not started):
+//   { s: 'I' | 'P' | 'R', i, p, r, ok, cold, d, c, fail, t }
+//   I Introduced  done at least once (help allowed)                               i = when
+//   P Practiced   the control series of independent attempts passed               p = when; this opens new skills
+//   R Retained    the first try of a day passed twice: on a later day and 4+ days after that   r = when
+//   ok = cold checks passed in a row (2 = Retained, then checks after 14 and 30 days), cold = time of the last one,
+//   d = last day looked at for cold checks, c = cold checks count only after this time (seeding from history sets it
+//   to "now", so no skill becomes Retained from old data), fail = time of a failed cold check (the skill returns to
+//   Practiced, goes into the next session and needs its control series again), t = last evidence.
+// Evidence is read from what the app already stores (data contract of schema 2 in the redesign hand-off):
+//   data.log   task attempts; `dep` lists why an attempt is dependent (again, same, hint, teach), none = independent.
+//              By feel attempts (mode 'feel') are grouped into rounds. Results of the drills still to be built are
+//              expected here as one entry per series: { t, kind: 'drill', key: 'change:C>G' | 'pat:<id>' | 'shift:<id>',
+//              bpm, n, ok (hits or on-beat count), tags: [...], dep }.
+//   prog.log   song runs (mode notes | rhythm | recall | perf, ab = abandoned, hint = Hint or Listen used, pass =
+//              graded Rhythm pass, stops and notes (share 0..1) for Performance).
+//   prog.songs[id].bars[bar][R|L|B][n|r|c|p] = { runs, clean, errs, streak, last }   per-bar summaries.
+// Not counted as mastery, by construction: a retry, the same task as the one before, a hinted answer, teaching
+// repeats, a series with fewer than three different items (flag `teach`), and a single success.
+
+import { dayOf } from './session.js';
+import { baseKey } from './tasks.js';
+import { bars, sliceNotes } from './song.js';
+import { detectChord, chordTitle } from './theory.js';
+
+export const TRACKS = [
+  { id: 'kb', title: 'Keyboard' }, { id: 'rh', title: 'Rhythm' }, { id: 'ha', title: 'Harmony' },
+  { id: 'co', title: 'Coordination' }, { id: 're', title: 'Repertoire' }, { id: 'rd', title: 'Reading' },
+];
+export const trackTitle = (id) => (TRACKS.find((t) => t.id === id) || {}).title || id;
+export const MAP_STEPS = ['First sounds', 'Melody over a bass', 'Chords in the left hand', 'Moving accompaniment', 'Expression and independence'];
+
+// Control series, starting thresholds (tune on real data). `cold` = how many first tries of a day make a cold check.
+export const SERIES = {
+  name: { of: 10, need: 9, med: 2000, cold: 3 }, // note by name: 9 of 10 first try, median under 2 s
+  one: { of: 6, need: 5, med: 3000, cold: 2 }, // one or two items mixed with known ones
+  chord: { of: 6, need: 5, each: 3000, cold: 1 }, // chord by name, mixed with two others: 5 of 6, each under 3 s
+  shape: { of: 3, need: 3, allow: ['teach', 'same'], cold: 1 }, // chord tones and shape: three times right without a hint
+  feel: { bpm: 60, n: 20, miss: 1 }, // a By feel round of 20 with at most one miss at 60 bpm
+  change: { bpm: 60, n: 8, need: 7 }, // 8 changes at 60 bpm, a chord per two beats, 7 of 8 on the beat
+  shift: { bpm: 60, n: 12, miss: 1 },
+  pattern: { share: 0.85, row: 2 }, // two different patterns in a row, 85 % on the beat each
+  recall: { row: 2 }, // two clean Recall runs in a row without Hint
+  tempo: { tempo: 70, count: 2 }, // fragment in rhythm: two passes at 70 % tempo
+  perf: { tempo: 80, notes: 0.9 }, // Performance without stops: 90 % of the notes and a rhythm pass at 80 % tempo
+  runs: { row: 2 }, // a warm-up or drill: two clean runs in a row
+};
+// Days that must pass before the next cold check, by checks already passed: next day, 4+ days, then 14 and 30.
+export const COLD_GAP = [1, 4, 14, 30];
+// At most this many open (Introduced, not Practiced) skills per track before a new one opens. No calendar limit.
+export const MAX_OPEN_SKILLS = 3;
+// Drill kinds the app can run in 0.14.0. The generator schedules a skill only through a drill that exists; the
+// threads that build Chord changes, Rhythm patterns, Shifts, Build a chord, Recall and Performance add their kind.
+export const DRILLS_NOW = ['notes', 'feel', 'chords', 'intervals', 'read', 'song'];
+
+const n = (pcs) => pcs.map((pc) => 'note:' + pc);
+const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
+const CH = { C: 'major:C', F: 'major:F', G: 'major:G', Am: 'minor:A', G7: 'dom7:G', Dm: 'minor:D', Em: 'minor:E' };
+const chordName = (k) => { const [type, root] = k.split(':'); return chordTitle(root, type); };
+const pat = (tags, songs = []) => ({ type: 'pattern', tags, songs });
+const play = (songs, hands) => ({ type: 'runs', songs, ...(hands ? { hands } : {}) });
+const both = (feature, songs = []) => ({ type: 'runs', songs, feature, hands: 'B' });
+const song = (id) => ['song', { song: id }];
+const LATER = { type: 'later' }; // nothing in the app can train or measure it yet
+
+// [id, track, step, title, needs, check, drills (first available kind wins), extra]
+const ROWS = [
+  // ---- Keyboard
+  ['kb.landmarks', 'kb', 1, 'C and F by the black keys', [], { type: 'tasks', keys: n([0, 5]), ...SERIES.one }, [['notes', { pcs: [0, 5] }]]],
+  ['kb.white', 'kb', 1, 'All white keys by name', ['kb.landmarks'], { type: 'tasks', keys: n([0, 2, 4, 5, 7, 9, 11]), ...SERIES.name }, [['notes', { pcs: [0, 2, 4, 5, 7, 9, 11] }]]],
+  ['kb.cpos', 'kb', 1, 'Five-finger position from C', ['kb.landmarks'], play(['wu-walk']), [song('wu-walk')]],
+  ['kb.exact', 'kb', 2, 'The exact key in octaves 3 to 5', ['kb.white'], { type: 'tasks', keys: range(48, 83).map((m) => 'pitch:' + m), ...SERIES.name, med: 3000 }, [['notes', { octave: 'Exact', span: 'near' }]]],
+  ['kb.black.10', 'kb', 2, 'B♭', ['kb.white'], { type: 'tasks', keys: ['note:10'], ...SERIES.one }, [['notes', { pcs: [10] }]]],
+  ['kb.black.3', 'kb', 2, 'E♭', ['kb.white'], { type: 'tasks', keys: ['note:3'], ...SERIES.one }, [['notes', { pcs: [3] }]]],
+  ['kb.feel.r4', 'kb', 2, 'By feel: right hand, octave 4', ['kb.white', 'kb.cpos'], { type: 'feel', steps: [0], ...SERIES.feel }, [['feel', { step: 0 }]]],
+  ['kb.feel.l3', 'kb', 2, 'By feel: left hand, octave 3', ['kb.white', 'kb.cpos'], { type: 'feel', steps: [1], ...SERIES.feel }, [['feel', { step: 1 }]]],
+  ['kb.feel.two', 'kb', 3, 'By feel over two octaves', ['kb.feel.r4', 'kb.feel.l3'], { type: 'feel', steps: [2], ...SERIES.feel }, [['feel', { step: 2 }]]],
+  ['kb.shifts', 'kb', 3, 'Shifts: positions C, F and G without looking', ['kb.feel.r4'], { type: 'drill', keys: ['shift:pos'], ...SERIES.shift }, [['shifts', { id: 'pos' }]]],
+  ['kb.shifts.bass', 'kb', 3, 'Shifts: the bass by an octave and the roots C, F, G, A', ['kb.feel.l3'], { type: 'drill', keys: ['shift:bass', 'shift:roots'], ...SERIES.shift }, [['shifts', { id: 'bass' }]]],
+  ['kb.scale.C', 'kb', 4, 'C major scale, one octave', ['kb.cpos', 'rh.eighths'], play(['wu-scale']), [song('wu-scale')]],
+  ['kb.scale.G', 'kb', 4, 'G major scale, one octave', ['kb.scale.C'], play(['wu-scale-G']), [['scale', { key: 'G' }]]],
+  ['kb.scale.F', 'kb', 4, 'F major scale, one octave', ['kb.scale.C', 'kb.black.10'], play(['wu-scale-F']), [['scale', { key: 'F' }]]],
+  ['kb.scale.Am', 'kb', 4, 'A minor scale, one octave', ['kb.scale.C'], play(['wu-scale-Am']), [['scale', { key: 'Am' }]]],
+  ['kb.feel.wide', 'kb', 4, 'By feel across the working range', ['kb.feel.two'], { type: 'feel', steps: [5], ...SERIES.feel }, [['feel', { step: 5 }]]],
+  ['kb.dynamics', 'kb', 5, 'Soft and loud', ['kb.feel.two'], LATER, []],
+  ['kb.legato', 'kb', 5, 'Legato: joined notes', ['kb.scale.C'], LATER, []],
+  // ---- Rhythm
+  ['rh.pulse', 'rh', 1, 'A steady pulse with the click', [], pat(['pulse'], ['dr-count']), [['patterns', { tags: ['pulse'] }], song('dr-count')]],
+  ['rh.quarters', 'rh', 1, 'Quarter and half notes', ['rh.pulse'], pat(['quarters'], ['dr-count']), [['patterns', { tags: ['quarters'] }], song('dr-count')]],
+  ['rh.44', 'rh', 1, 'Counting in 4/4', ['rh.pulse'], pat(['4/4'], ['dr-count', 'dr-bass']), [['patterns', { tags: ['4/4'] }], song('dr-bass')]],
+  ['rh.eighths', 'rh', 2, 'Eighth notes in pairs', ['rh.quarters'], pat(['eighths'], ['dr-eighths']), [['patterns', { tags: ['eighths'] }], song('dr-eighths')]],
+  ['rh.34', 'rh', 2, '3/4 time', ['rh.quarters'], pat(['3/4'], ['dr-34']), [['patterns', { tags: ['3/4'] }], song('dr-34')]],
+  ['rh.whole', 'rh', 2, 'Whole and dotted half notes', ['rh.quarters'], pat(['long'], []), [['patterns', { tags: ['long'] }]]],
+  ['rh.rests', 'rh', 2, 'Rests', ['rh.quarters'], pat(['rests'], ['dr-rests']), [['patterns', { tags: ['rests'] }], song('dr-rests')]],
+  ['rh.dotquarter', 'rh', 3, 'Dotted quarter and eighth', ['rh.eighths'], pat(['dotted-quarter']), [['patterns', { tags: ['dotted-quarter'] }]]],
+  ['rh.fade', 'rh', 3, 'Keeping the tempo when the metronome drops out', ['rh.eighths'], pat(['fade']), [['patterns', { tags: ['fade'] }]]],
+  ['rh.accomp8', 'rh', 4, 'Eighths in the accompaniment', ['rh.eighths', 'co.bassbar'], pat(['lh-eighths']), [['patterns', { tags: ['lh-eighths'] }]]],
+  ['rh.sync', 'rh', 4, 'Syncopation', ['rh.dotquarter'], pat(['sync']), [['patterns', { tags: ['sync'] }]]],
+  ['rh.free', 'rh', 4, 'Playing without the metronome, tempo checked', ['rh.fade'], pat(['free']), [['patterns', { tags: ['free'] }]]],
+  ['rh.dotted', 'rh', 5, 'Dotted rhythm', ['rh.dotquarter'], pat(['dotted']), [['patterns', { tags: ['dotted'] }]]],
+  ['rh.ties', 'rh', 5, 'Tied notes', ['rh.dotquarter'], pat(['ties']), [['patterns', { tags: ['ties'] }]]],
+  ['rh.68', 'rh', 5, '6/8 time', ['rh.34', 'rh.eighths'], pat(['6/8']), [['patterns', { tags: ['6/8'] }]]],
+  // ---- Harmony (root position only, lead-sheet names)
+  ['ha.step', 'ha', 1, 'Step: the next key', ['kb.white'], { type: 'tasks', keys: ['build:step', 'int:+2', 'int:-2', 'int:+1', 'int:-1'], ...SERIES.one }, [['build', { what: 'step' }], ['intervals', { semis: [2] }]]],
+  ['ha.skip', 'ha', 1, 'Skip: over one key, a third', ['ha.step'], { type: 'tasks', keys: ['build:third', 'int:+4', 'int:+3', 'int:-4', 'int:-3'], ...SERIES.one }, [['build', { what: 'third' }], ['intervals', { semis: [4, 3] }], song('wu-skips')]],
+  ['ha.triad', 'ha', 2, 'The triad: root, third, fifth', ['ha.skip'], { type: 'tasks', keys: ['build:triad', 'build:fifth', 'int:+7'], ...SERIES.one }, [['build', { what: 'triad' }], ['intervals', { semis: [7] }]]],
+  ['ha.thirds', 'ha', 2, 'Major and minor third', ['ha.skip'], { type: 'tasks', keys: ['build:third-major', 'build:third-minor', 'int:+4', 'int:+3'], ...SERIES.one, kinds: 2 }, [['build', { what: 'thirds' }], ['intervals', { semis: [4, 3] }]]],
+  ...['C', 'F', 'G', 'Am'].map((c) => ['ha.shape.' + CH[c], 'ha', 2, c + ': tones and shape', ['ha.triad'], { type: 'tasks', keys: ['chord:' + CH[c]], ...SERIES.shape }, [['chords', { keys: [CH[c]], stage: 'shape' }]]]),
+  ...['C', 'F', 'G', 'Am'].map((c) => ['ha.name.' + CH[c], 'ha', 3, c + ' by name, no help', ['ha.shape.' + CH[c]], { type: 'tasks', keys: ['chord:' + CH[c]], ...SERIES.chord }, [['chords', { keys: [CH[c]], stage: 'name' }]]]),
+  ...[['C', 'F'], ['C', 'G'], ['F', 'G'], ['G', 'Am'], ['Am', 'F']].map(([a, b]) => ['ha.change.' + a + '-' + b, 'ha', 3, 'Chord change ' + a + ' ↔ ' + b, ['ha.name.' + CH[a], 'ha.name.' + CH[b], 'rh.pulse', 'kb.shifts.bass'],
+    { type: 'drill', keys: ['change:' + a + '>' + b, 'change:' + b + '>' + a], all: true, ...SERIES.change }, [['changes', { seq: [a, b] }]]]),
+  ['ha.chain.CFGC', 'ha', 3, 'C – F – G – C to the metronome', ['ha.change.C-F', 'ha.change.F-G', 'ha.change.C-G'], { type: 'drill', keys: ['change:C>F>G>C'], ...SERIES.change }, [['changes', { seq: ['C', 'F', 'G', 'C'] }]]],
+  ['ha.chain.CGAmF', 'ha', 3, 'C – G – Am – F to the metronome', ['ha.change.C-G', 'ha.change.G-Am', 'ha.change.Am-F', 'ha.change.C-F'], { type: 'drill', keys: ['change:C>G>Am>F'], ...SERIES.change }, [['changes', { seq: ['C', 'G', 'Am', 'F'] }]]],
+  ...['G7', 'Dm', 'Em'].map((c) => ['ha.name.' + CH[c], 'ha', 4, c + ' by name, no help', ['C', 'F', 'G', 'Am'].map((x) => 'ha.name.' + CH[x]), { type: 'tasks', keys: ['chord:' + CH[c]], ...SERIES.chord }, [['chords', { keys: [CH[c]], stage: 'name' }]]]),
+  ['ha.broken', 'ha', 4, 'Broken chords', ['ha.name.major:C', 'ha.name.major:F', 'ha.name.major:G', 'rh.eighths'], play(['wu-broken']), [song('wu-broken')]],
+  ['ha.alberti', 'ha', 4, 'Alberti bass', ['ha.broken'], play(['wu-alberti']), [song('wu-alberti')]],
+  ['ha.waltz', 'ha', 4, 'Waltz pattern', ['ha.broken', 'rh.34'], play(['wu-waltz']), [['waltz', {}]]],
+  ['ha.circle', 'ha', 4, 'Circle Am – Dm – G – C', ['ha.name.minor:A', 'ha.name.minor:D', 'ha.name.major:G', 'ha.name.major:C', 'ha.broken'], play(['wu-circle-0']), [song('wu-circle-0')]],
+  ['ha.close', 'ha', 5, 'Close position (inversions)', ['ha.chain.CFGC', 'ha.chain.CGAmF'], LATER, []],
+  ['ha.chart', 'ha', 5, 'Playing from a chord chart', ['ha.chain.CGAmF'], LATER, []],
+  // ---- Coordination
+  ['co.turns', 'co', 1, 'Hands in turn', ['kb.cpos'], play(['wu-harp'], 'B'), [song('wu-harp')]],
+  ['co.mirror', 'co', 1, 'Mirror: both hands move apart and back', ['kb.cpos'], play(['wu-mirror'], 'B'), [song('wu-mirror')]],
+  ['co.longbass', 'co', 2, 'A long bass note under the melody', ['kb.cpos', 'rh.quarters'], both('longbass', ['dr-bass']), [song('dr-bass')]],
+  ['co.bassbar', 'co', 2, 'The bass changes every bar', ['co.longbass'], both('bassbar', ['dr-bass']), [song('dr-bass')]],
+  ['co.chord1', 'co', 3, 'A chord on beat one under the melody', ['co.longbass', 'ha.change.C-F', 'ha.change.C-G'], both('chord1', ['dr-both']), [song('dr-both')]],
+  ['co.bass5', 'co', 3, 'Bass with a fifth', ['co.bassbar'], both('bass5'), [['bass5', {}]]],
+  ['co.pattern', 'co', 4, 'A steady left-hand pattern under a free melody', ['ha.broken', 'co.chord1'], both('lhpattern', ['wu-alberti']), [song('wu-alberti')]],
+  ['co.poly', 'co', 4, 'Different rhythms in the two hands', ['co.pattern'], both('poly'), [['poly', {}]]],
+  ['co.balance', 'co', 5, 'Melody louder than the accompaniment', ['co.pattern'], LATER, []],
+  ['co.pedal', 'co', 5, 'Pedal', ['co.chord1'], LATER, []],
+  // ---- Repertoire (a piece is never blocked: `needs` only orders the map)
+  ['re.ode.line', 're', 1, 'Ode to Joy: the first line, right hand', ['kb.cpos'], { type: 'recall', song: 'ode', from: 0, to: 4, hands: 'R' }, []],
+  ['re.shch.1-16', 're', 2, 'Shchedryk: bars 1 to 16', ['re.ode.line'], { type: 'recall', song: 'shchedryk', from: 0, to: 16, hands: 'B' }, []],
+  ['re.shch.rhythm', 're', 2, 'Shchedryk: bars 1 to 16 in rhythm at 70 %', ['re.shch.1-16'], { type: 'tempo', song: 'shchedryk', from: 0, to: 16, hands: 'B' }, []],
+  ['re.ode', 're', 2, 'Ode to Joy with the bass, whole', ['re.ode.line', 'co.longbass'], { type: 'recall', song: 'ode', hands: 'B' }, []],
+  ['re.shch.17-24', 're', 3, 'Shchedryk: bars 17 to 24', ['re.shch.1-16'], { type: 'recall', song: 'shchedryk', from: 16, to: 24, hands: 'B' }, []],
+  ['re.shch', 're', 3, 'Shchedryk: the whole piece in Performance', ['re.shch.17-24'], { type: 'perf', song: 'shchedryk', hands: 'B' }, []],
+  ['re.ode2', 're', 3, 'Ode to Joy with chords', ['re.ode', 'co.chord1'], { type: 'perf', song: 'ode2', hands: 'B' }, []],
+  ['re.jingle', 're', 3, 'Jingle Bells with chords', ['co.chord1'], { type: 'perf', song: 'jingle', hands: 'B' }, []],
+  ['re.saints', 're', 3, 'When the Saints Go Marching In', ['co.chord1'], { type: 'perf', song: 'saints', hands: 'B' }, []],
+  ['re.jingle2', 're', 4, 'Jingle Bells with broken chords', ['re.jingle', 'co.pattern'], { type: 'perf', song: 'jingle2', hands: 'B' }, []],
+  ['re.byheart', 're', 5, 'Whole pieces by heart, without the app', ['re.shch'], LATER, []],
+  ['re.chart', 're', 5, 'Pieces from a chord chart', ['ha.chart'], LATER, []],
+  // ---- Reading (blocks nothing: no skill of another track needs it)
+  ['rd.landmarks', 'rd', 1, 'Three landmarks on the staff: Middle C, treble G, bass F', [], { type: 'tasks', keys: ['staff:60', 'staff:67', 'staff:53'], ...SERIES.one, med: 4000 }, [['read', { notes: [60, 67, 53] }]]],
+  ['rd.steps', 'rd', 2, 'Steps and skips from the landmarks', ['rd.landmarks'], { type: 'tasks', keys: [60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77].map((m) => 'staff:' + m), ...SERIES.name, med: 4000 }, [['read', { stage: 'treble' }]]],
+  ['rd.phrases', 'rd', 2, 'Playing 2 to 4 note phrases from the staff', ['rd.steps'], { type: 'tasks', keys: ['phrase:'], prefix: true, ...SERIES.one, med: 0 }, [['readplay', {}]]],
+  ['rd.melody', 'rd', 3, 'Right-hand melodies of known pieces from the staff', ['rd.phrases'], LATER, []],
+  ['rd.bass', 'rd', 4, 'Bass clef', ['rd.steps'], { type: 'tasks', keys: [53, 48, 55, 57, 50, 52, 59, 43, 45, 47].map((m) => 'staff:' + m), ...SERIES.name, med: 4000 }, [['read', { stage: 'bass' }]]],
+  ['rd.grand', 'rd', 4, 'Simple pieces on two staves', ['rd.bass', 'rd.melody'], LATER, []],
+  ['rd.sight', 'rd', 5, 'Sight-reading simple pieces with both hands', ['rd.grand'], LATER, []],
+];
+
+const mk = ([id, track, step, title, needs, check, drills, extra]) => ({ id, track, step, title, needs, check, drills: drills.map(([kind, o]) => ({ kind, ...o })), core: true, ...extra });
+export const SKILLS = ROWS.map(mk);
+const BY_ID = new Map(SKILLS.map((s) => [s.id, s]));
+
+const BLACK = { 1: 'C♯', 3: 'E♭', 6: 'F♯', 8: 'A♭', 10: 'B♭' };
+// A skill by id. Chords, black keys and pieces outside the table get a skill made on the spot (core: false): they
+// can be Introduced or Practiced from free Practice, but no mandatory block takes them until a piece needs them.
+export function skillOf(id) {
+  const s = BY_ID.get(id);
+  if (s) return s;
+  let m;
+  if ((m = /^ha\.name\.([a-z0-9]+:[^:.]+)$/.exec(id))) return mk([id, 'ha', 4, chordName(m[1]) + ' by name, no help', [], { type: 'tasks', keys: ['chord:' + m[1]], ...SERIES.chord }, [['chords', { keys: [m[1]], stage: 'name' }]], { core: false }]);
+  if ((m = /^kb\.black\.(\d+)$/.exec(id)) && BLACK[m[1]]) return mk([id, 'kb', 4, BLACK[m[1]], ['kb.white'], { type: 'tasks', keys: ['note:' + m[1]], ...SERIES.one }, [['notes', { pcs: [+m[1]] }]], { core: false }]);
+  if ((m = /^re\.song\.(.+)$/.exec(id))) return mk([id, 're', 4, 'A piece of your choice', [], { type: 'perf', song: m[1], hands: 'B' }, [], { core: false }]);
+  return null;
+}
+
+// Table skills plus the ones the data and the song list call for (free-Practice chords, imported pieces).
+export function allSkills(data = {}, songs = []) {
+  const ids = new Set(Object.keys(data.skills || {}));
+  for (const k of Object.keys(data.items || {})) if (k.startsWith('chord:')) ids.add('ha.name.' + baseKey(k).slice(6));
+  for (const e of data.log || []) if (typeof e.key === 'string' && e.key.startsWith('chord:')) ids.add('ha.name.' + baseKey(e.key).slice(6));
+  const inTable = new Set(SKILLS.filter((s) => s.check.song).map((s) => s.check.song));
+  for (const s of songs) if (!s.warm && !s.drill && !inTable.has(s.id)) ids.add('re.song.' + s.id);
+  const out = [...SKILLS];
+  for (const id of ids) if (!BY_ID.has(id)) { const s = skillOf(id); if (s) out.push(s); }
+  return out;
+}
+
+// ---------- state ----------
+export const skillState = (data, id) => ((data && data.skills && data.skills[id]) || {}).s || '';
+export const isPracticed = (data, id) => 'PR'.includes(skillState(data, id) || '-');
+export const STATE_LABEL = { '': 'Not started', I: 'Introduced', P: 'Practiced', R: 'Retained' };
+// Prerequisites ready = every one Practiced or Retained (Retained never blocks, Reading is never a prerequisite).
+export const skillReady = (data, skill) => skill.needs.every((id) => isPracticed(data, id));
+export const openSkills = (data, track) => SKILLS.filter((s) => s.track === track && skillState(data, s.id) === 'I');
+// What a skill waits for, for the map screen: [] when it can start.
+export const waitsFor = (data, skill) => skill.needs.filter((id) => !isPracticed(data, id)).map((id) => skillOf(id));
+
+const today = (now, tzMin) => dayOf(now, tzMin);
+// Is a cold check due at `now`? One per day; the gap grows with the checks already passed.
+export function coldDue(rec, now, tzMin = 0) {
+  if (!rec || !'PR'.includes(rec.s) || rec.fail) return false;
+  const d = today(now, tzMin);
+  if (rec.d >= d) return false;
+  const from = dayOf(Math.max(rec.cold || 0, rec.p || 0), tzMin);
+  return d - from >= COLD_GAP[Math.min(rec.ok || 0, COLD_GAP.length - 1)];
+}
+// How far past its date a cold check is (1 = just due); for the order of the cold part.
+export const coldOverdue = (rec, now, tzMin = 0) => (today(now, tzMin) - dayOf(Math.max(rec.cold || 0, rec.p || 0), tzMin)) / COLD_GAP[Math.min(rec.ok || 0, COLD_GAP.length - 1)];
+
+// ---------- evidence ----------
+const MODE = { notes: 'n', learn: 'n', n: 'n', rhythm: 'r', r: 'r', recall: 'c', c: 'c', perf: 'p', performance: 'p', p: 'p' };
+const SAME_GAP = 10 * 60000;
+
+// Reads the logs once: task units per item key, By feel rounds, drill results, song runs.
+// A unit = { t, id, ok, ms, dep: [reasons], done } ; ok is the unit's own success, the series decides the rest.
+export function evidenceIndex(data = {}, prog = null, songs = []) {
+  const tasks = new Map(), drills = [], rounds = [];
+  let prev = null, cur = null;
+  const close = () => { if (cur && cur.n) rounds.push({ t: cur.t, id: 'feel:' + cur.step, step: cur.step, bpm: cur.bpm, n: cur.n, miss: cur.miss, dep: [], done: true }); cur = null; };
+  for (const e of data.log || []) {
+    if (!e || typeof e.key !== 'string') continue;
+    if (e.mode === 'feel') {
+      if (cur && (cur.step !== e.step || cur.bpm !== e.bpm || e.t - cur.t > 60000 || cur.n >= 20)) close();
+      cur = cur || { step: e.step, bpm: e.bpm, n: 0, miss: 0, t: e.t };
+      if (!e.again) { cur.n++; if (!e.first) cur.miss++; }
+      cur.t = e.t;
+      continue;
+    }
+    if (e.kind === 'drill') { drills.push({ t: e.t, id: e.key, bpm: e.bpm || 0, n: e.n || 0, hits: e.ok || 0, tags: e.tags || [], dep: e.dep || [], done: true }); continue; }
+    const id = baseKey(e.key);
+    // Entries written before schema 2 have no `dep`: the old flags and "same key as the one before" stand in.
+    const dep = e.dep ? [...e.dep] : [];
+    if (!e.dep) {
+      if (e.again) dep.push('again');
+      if (e.hints || e.listens) dep.push('hint');
+      if (prev && baseKey(prev.key) === id && e.t - prev.t < SAME_GAP && !e.again) dep.push('same');
+    }
+    if (e.mode === 'read' && !dep.includes('hint')) dep.push('hint'); // letter buttons without the piano: seen, not played
+    if (!tasks.has(id)) tasks.set(id, []);
+    tasks.get(id).push({ t: e.t, id, ok: e.first === 1, ms: e.ms || 0, dep, done: !e.skip });
+    prev = e;
+  }
+  close();
+  const runs = [];
+  for (const r of (prog && prog.log) || []) {
+    if (!r || typeof r.range !== 'string' || (r.ab && !r.errs)) continue; // abandoned without an error: not an attempt
+    const [from, to] = r.range.split('-').map(Number);
+    const mode = MODE[r.mode || 'notes'] || 'n';
+    runs.push({ t: r.t, song: r.song, from, to, hands: r.hands, mode, ab: !!r.ab, clean: !r.ab && !r.errs, errs: r.errs || 0, hint: !!r.hint,
+      pass: r.pass !== undefined ? !!r.pass : !r.ab && !r.errs, tempo: r.tempo || 0, stops: r.stops || 0, notes: r.notes === undefined ? (r.errs ? 0 : 1) : r.notes });
+  }
+  return { tasks, drills, rounds, runs, prog, songs: new Map(songs.map((s) => [s.id, s])), feat: new Map() };
+}
+
+const covers = (r, c, total) => r.song === c.song && r.from <= (c.from || 0) && r.to >= (c.to || total || r.to) && (r.hands === c.hands || r.hands === 'B');
+const songBars = (ix, id) => { const s = ix.songs.get(id); return s ? bars(s).length : 0; };
+
+// Units of one skill in time order, each already judged by the skill's own rule.
+export function skillUnits(skill, ix) {
+  const c = skill.check;
+  let out = [];
+  if (c.type === 'tasks') {
+    for (const [k, us] of ix.tasks) if (c.prefix ? c.keys.some((p) => k.startsWith(p)) : c.keys.includes(k)) out.push(...us);
+  } else if (c.type === 'feel') {
+    out = ix.rounds.filter((r) => c.steps.includes(r.step)).map((r) => ({ ...r, ok: r.n >= c.n && r.miss <= c.miss && r.bpm >= c.bpm }));
+  } else if (c.type === 'drill') {
+    out = ix.drills.filter((d) => c.keys.includes(d.id)).map((d) => ({ ...d, ok: d.n >= c.n && d.bpm >= c.bpm && d.hits >= (c.need !== undefined ? c.need : d.n - c.miss) }));
+  } else if (c.type === 'pattern') {
+    out = ix.drills.filter((d) => d.id.startsWith('pat:') && c.tags.some((t) => d.tags.includes(t))).map((d) => ({ ...d, ok: d.n > 0 && d.hits / d.n >= SERIES.pattern.share - 1e-9 }));
+    out.push(...ix.runs.filter((r) => c.songs.includes(r.song) && r.mode === 'r').map((r) => ({ t: r.t, id: 'run:' + r.song + ':' + r.t, ok: r.pass, dep: r.hint ? ['hint'] : [], done: !r.ab })));
+  } else if (c.type === 'runs') {
+    // A both-hands run of a real piece counts when the bars played need this very skill (long bass, chord on one...).
+    const feat = (r) => {
+      const s = ix.songs.get(r.song);
+      if (!c.feature || r.hands !== 'B' || !s || s.warm || s.drill) return false;
+      const k = r.song + ':' + r.from + '-' + r.to;
+      if (!ix.feat.has(k)) ix.feat.set(k, fragmentSkills(s, r.from, r.to, 'B'));
+      return ix.feat.get(k).includes(skill.id);
+    };
+    out = ix.runs.filter((r) => r.mode !== 'p' && (!c.hands || r.hands === c.hands) && (c.songs.includes(r.song) || feat(r)))
+      .map((r) => ({ t: r.t, id: r.song, ok: r.mode === 'r' ? r.pass : r.clean, dep: r.hint ? ['hint'] : [], done: !r.ab }));
+  } else if (c.type === 'recall' || c.type === 'perf' || c.type === 'tempo') {
+    const total = songBars(ix, c.song), want = c.type === 'recall' ? 'c' : c.type === 'perf' ? 'p' : 'r';
+    out = ix.runs.filter((r) => r.song === c.song).map((r) => {
+      const full = covers(r, c, total) && r.mode === want;
+      const ok = full && !r.hint && (want === 'c' ? r.clean : want === 'r' ? r.pass && r.tempo >= SERIES.tempo.tempo : !r.ab && !r.stops && r.notes >= SERIES.perf.notes && r.pass && r.tempo >= SERIES.perf.tempo);
+      // Learn runs and runs of a part of the fragment introduce it; only a full run in the right mode is a try.
+      return { t: r.t, id: r.song, ok, dep: full ? (r.hint ? ['hint'] : []) : ['teach'], done: !r.ab };
+    });
+  }
+  return out.sort((a, b) => a.t - b.t);
+}
+
+const med = (a) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[s.length >> 1] : 0; };
+const free = (u, allow = []) => u.dep.every((d) => allow.includes(d));
+
+// Time the control series passed (0 = not yet), looking only at units after `since`.
+export function seriesPass(skill, units, ix, since = 0) {
+  const c = skill.check;
+  const us = units.filter((u) => u.t > since && free(u, c.allow));
+  if (c.type === 'later') return 0;
+  if (c.type === 'recall') {
+    // Per-bar summaries: two clean Recall runs in a row on every bar of the fragment (identical bars and other
+    // ranges count there), or the same from the run log.
+    const sg = ix.prog && ix.prog.songs && ix.prog.songs[c.song];
+    const total = songBars(ix, c.song) || c.to || 0;
+    if (sg && sg.bars && total) {
+      let t = 0, all = true;
+      for (let b = c.from || 0; b < (c.to || total) && all; b++) {
+        const m = (sg.bars[b] || {})[c.hands], x = m && m.c;
+        if (x && x.streak >= SERIES.recall.row && x.last > since) t = Math.max(t, x.last); else all = false;
+      }
+      if (all && t) return t;
+    }
+  }
+  if (!us.length) return 0;
+  const last = us[us.length - 1].t;
+  if (c.type === 'tasks') {
+    const w = us.slice(-c.of);
+    const good = w.filter((u) => u.ok);
+    if (w.length < c.of || good.length < c.need) return 0;
+    if (c.med && med(good.map((u) => u.ms)) >= c.med) return 0;
+    if (c.each && good.some((u) => u.ms >= c.each)) return 0;
+    if (c.kinds && new Set(good.map((u) => u.id)).size < c.kinds) return 0;
+    return last;
+  }
+  if (c.type === 'drill' && c.all) return c.keys.every((k) => { const mine = us.filter((u) => u.id === k); return mine.length && mine[mine.length - 1].ok; }) ? last : 0;
+  if (c.type === 'feel' || c.type === 'drill' || c.type === 'perf') return us[us.length - 1].ok ? last : 0;
+  if (c.type === 'tempo') return us.filter((u) => u.ok).length >= SERIES.tempo.count ? last : 0;
+  const row = c.type === 'pattern' ? SERIES.pattern.row : c.type === 'recall' ? SERIES.recall.row : SERIES.runs.row;
+  const tail = us.slice(-row);
+  if (tail.length < row || !tail.every((u) => u.ok)) return 0;
+  if (c.type === 'pattern' && tail.every((u) => u.id.startsWith('pat:')) && new Set(tail.map((u) => u.id)).size < row) return 0;
+  return last;
+}
+
+// The cold check of one day: the first tries on the skill that day. true / false, or null when there are not enough.
+function coldResult(skill, dayUnits) {
+  const need = skill.check.cold || 1;
+  let got = 0;
+  for (const u of dayUnits) {
+    if (u.dep.some((d) => d === 'same' || d === 'teach')) continue; // a repeat or a part of the fragment is not a try
+    if (!u.ok || u.dep.length) return false;
+    if (++got >= need) return true;
+  }
+  return null;
+}
+
+// Brings data.skills up to date with the evidence. Safe to call after every block, round and run: calling it again
+// with the same data changes nothing. seed: true = first run over old history (Practiced where the log already
+// passes the series, Introduced for the rest, cold checks start counting from `now`).
+// Returns the changes: [{ id, from, to, t }] plus { id, cold: true|false } for each cold check judged.
+export function syncSkills(data, { prog = null, songs = [], now = Date.now(), tzMin = 0, seed = false } = {}) {
+  const sk = data.skills || (data.skills = {});
+  const ix = evidenceIndex(data, prog, songs);
+  const out = [];
+  for (const skill of allSkills(data, songs)) {
+    const units = skillUnits(skill, ix);
+    let rec = sk[skill.id];
+    let introT = (units.find((u) => u.done) || {}).t || 0;
+    if (!introT && skill.check.song) introT = barsPlayed(ix, skill.check);
+    if (!rec) {
+      if (!introT) continue;
+      rec = sk[skill.id] = { s: 'I', i: introT };
+      out.push({ id: skill.id, from: '', to: 'I', t: introT });
+    }
+    if (units.length) rec.t = Math.max(rec.t || 0, units[units.length - 1].t);
+    for (let guard = 0; guard < 50; guard++) {
+      if (rec.s === 'I' || rec.fail) {
+        const t = seriesPass(skill, units, ix, rec.fail || 0);
+        if (!t) break;
+        if (rec.s === 'I') out.push({ id: skill.id, from: 'I', to: 'P', t });
+        Object.assign(rec, { s: 'P', p: t, ok: 0, c: seed ? now : t, d: Math.max(rec.d || 0, dayOf(t, tzMin)) });
+        delete rec.fail;
+        if (seed) break; // history gives Practiced at most
+        continue;
+      }
+      // cold checks: the first tries of each later day, when one is due
+      const next = units.find((u) => dayOf(u.t, tzMin) > (rec.d || 0) && u.t > (rec.c || 0));
+      if (!next) break;
+      const d = dayOf(next.t, tzMin);
+      if (!coldDue({ ...rec, d: d - 1 }, next.t, tzMin)) { rec.d = d; continue; }
+      const dayUnits = units.filter((u) => dayOf(u.t, tzMin) === d);
+      if (dayUnits[0].t <= (rec.c || 0)) { rec.d = d; continue; } // the day had started before the count began
+      const res = coldResult(skill, dayUnits);
+      if (res === null) { if (d < today(now, tzMin)) { rec.d = d; continue; } break; } // today: wait for the rest
+      const t = dayUnits[0].t;
+      rec.d = d;
+      rec.cold = t;
+      out.push({ id: skill.id, cold: res, t });
+      if (res) {
+        rec.ok = (rec.ok || 0) + 1;
+        if (rec.ok >= 2 && rec.s !== 'R') { rec.s = 'R'; rec.r = t; out.push({ id: skill.id, from: 'P', to: 'R', t }); }
+      } else {
+        if (rec.s === 'R') out.push({ id: skill.id, from: 'R', to: 'P', t });
+        Object.assign(rec, { s: 'P', ok: 0, fail: t });
+      }
+    }
+  }
+  return out;
+}
+
+// First placement on the map from history (data migration, backup import). Changes only data.skills.
+export const seedSkills = (data, opts = {}) => syncSkills(data, { ...opts, seed: true });
+
+function barsPlayed(ix, c) {
+  const sg = ix.prog && ix.prog.songs && ix.prog.songs[c.song];
+  let t = 0;
+  if (sg && sg.bars) for (const [b, hands] of Object.entries(sg.bars)) {
+    if (+b < (c.from || 0) || (c.to && +b >= c.to)) continue;
+    for (const modes of Object.values(hands || {})) for (const m of Object.values(modes || {})) if (m && m.runs) t = Math.max(t, m.last || 1);
+  }
+  return t;
+}
+
+// ---------- what a fragment of a piece needs ----------
+const EPS = 1 / 48;
+// Skill ids the bars [from, to) need, read from the notes: black keys, meter, note lengths, rests, hand moves,
+// what the left hand does under the melody, the chords it plays. Order: keyboard, rhythm, harmony, coordination.
+export function fragmentSkills(song, from, to, hands = 'B') {
+  const bs = bars(song);
+  const ns = sliceNotes(song, from, to, hands, bs);
+  const out = [];
+  const add = (id) => { if (!out.includes(id)) out.push(id); };
+  if (!ns.length) return out;
+  for (const pc of [...new Set(ns.map((x) => ((x.m % 12) + 12) % 12))].sort((a, b) => a - b)) if (BLACK[pc]) add('kb.black.' + pc);
+  const R = ns.filter((x) => x.h === 'R'), L = ns.filter((x) => x.h === 'L');
+  const span = (a) => (a.length ? Math.max(...a.map((x) => x.m)) - Math.min(...a.map((x) => x.m)) : 0);
+  if (span(R) > 8) add('kb.shifts');
+  const lOn = [...new Set(L.map((x) => Math.round(x.t * 48)))].map((t) => L.filter((x) => Math.round(x.t * 48) === t));
+  if (L.length && span(lOn.map((g) => g.reduce((a, x) => (x.m < a.m ? x : a)))) > 8) add('kb.shifts.bass');
+  const b0 = bs[Math.min(from, bs.length - 1)];
+  if (b0.num === 3 && b0.den === 4) add('rh.34');
+  if (b0.num === 6 && b0.den === 8) add('rh.68');
+  const ds = new Set(ns.map((x) => Math.round(x.d * 48) / 48));
+  if (ds.has(1) || ds.has(2)) add('rh.quarters');
+  if (ds.has(0.5)) add('rh.eighths');
+  if (ds.has(3) || ds.has(4)) add('rh.whole');
+  if (ds.has(1.5)) add('rh.dotquarter');
+  if (ds.has(0.75) || ds.has(0.25)) add('rh.dotted');
+  const a = bs[Math.min(from, bs.length - 1)].t, end = to >= bs.length ? bs[bs.length - 1].t + bs[bs.length - 1].len : bs[to].t;
+  for (const h of [R, L]) {
+    let at = a;
+    for (const x of h) { if (x.t - at >= 0.5 - EPS) { add('rh.rests'); break; } at = Math.max(at, x.t + x.d); }
+    if (h.length && end - at >= 0.5 - EPS) add('rh.rests');
+  }
+  for (const g of lOn) if (g.length >= 3) { const c = detectChord(g.map((x) => x.m)); if (c) add('ha.name.' + c.type + ':' + c.root); }
+  if (hands === 'B' && R.length && L.length) {
+    const perBar = bs.slice(from, to).map((b) => lOn.filter((g) => g[0].t >= b.t - EPS && g[0].t < b.t + b.len - EPS));
+    const busy = Math.max(...perBar.map((g) => g.length));
+    if (lOn.some((g) => g.length >= 3)) { add('co.longbass'); add('co.chord1'); }
+    else if (lOn.some((g) => g.length === 2)) { add('co.longbass'); add('co.bass5'); }
+    else if (busy <= 2) { add('co.longbass'); if (new Set(L.map((x) => x.m)).size > 1) add('co.bassbar'); } // one or two long notes a bar
+    else { add('ha.broken'); add('co.pattern'); }
+  }
+  return out;
+}
