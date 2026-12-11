@@ -132,6 +132,9 @@ test('wrong answers: the right keys in another octave, black keys in the white-k
   assert.equal(W('hshape:C@3', [48, 52, 55]), 'Right chord, but two octaves too low. This one starts on C5, the lit keys');
   assert.equal(W('htone:C', [60, 64, 67], 3), 'Right chord, but one octave too high. This one starts on C3, the lit keys');
   assert.equal(W('build:third@52', [52, 56]), 'You played E – G♯: G♯ is a black key. White keys only here. A third skips one white key', 'major / minor is taught two steps later');
+  // the added key is spelled from the given note, as the task spells its answer (it said C – D♯ and F – A♯)
+  assert.equal(W('build:third-major@48', [48, 51]), 'You played C – E♭: that is a minor third. Major is one key higher');
+  assert.equal(W('build:third@53', [53, 58]), 'You played F – B♭: B♭ is a black key. White keys only here. A third skips one white key');
   assert.equal(W('build:fifth@52', [52, 60]), 'You played E – C: that is a sixth. A fifth skips three white keys', 'not "a minor sixth"');
   assert.equal(W('build:third-major@52', [52, 59]), 'You played E – B: that is 7 keys up. A major third is 4 keys up, black keys count');
   assert.equal(W('build:third@52', [55]), 'You played G3. The lit E3 is one of the two keys: E G');

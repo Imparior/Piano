@@ -13,7 +13,7 @@
 // a finished round of changes adds { t, kind: 'drill', key: 'change:C>G' | 'change:C>F>G>C', bpm, n, ok, ms, errs, dep? }
 // (skills.js reads them: a direction entry is the window of its last 8 changes, see dirWindow).
 
-import { CHORDS, chordNames, chordTitle, detectChord, isWhite, parseName, pcOf, LETTERS, LETTER_PC, SHARP, FLAT } from './theory.js';
+import { CHORDS, chordNames, chordTitle, detectChord, intervalNote, isWhite, parseName, pcOf, LETTERS, LETTER_PC, SHARP, FLAT } from './theory.js';
 import { bars, sliceNotes } from './song.js';
 
 // Teaching order: the basics C F G Am, then G7 Dm Em (open after the basics and the changes between them).
@@ -345,12 +345,13 @@ export function hWrongText(task, keys, stepIndex = 0, reason = 'note') {
     }
     if (!ks.includes(r)) return 'You played ' + spellKeys(null, ks, true).join(' ') + '. The lit ' + nid(r) + ' is one of the two keys: ' + tones;
     if (other.length !== 1) return 'You played ' + spellKeys(null, ks).join(' ') + '. Two keys only: ' + tones;
-    const o = other[0], semis = o - r, pair = rn + ' – ' + SHARP[pcOf(o)];
-    if (semis < 0) return 'You played ' + pair + ': ' + SHARP[pcOf(o)] + ' is below ' + rn + '. Build up, to the right of the lit key';
+    // the key he added is spelled from the given note, as the task spells its answer: C and E♭, not C and D♯
+    const o = other[0], semis = o - r, on = semis >= 1 && semis <= 12 && isWhite(r) ? intervalNote(parseName(rn), semis) : SHARP[pcOf(o)], pair = rn + ' – ' + on;
+    if (semis < 0) return 'You played ' + pair + ': ' + on + ' is below ' + rn + '. Build up, to the right of the lit key';
     if (task.what === 'octave') return 'You played ' + nid(o) + ' · the octave is the next ' + rn + ' up: ' + nid(r + 12);
     if (task.what === 'third' || task.what === 'fifth') {
       const rule = task.what === 'third' ? 'A third skips one white key' : 'A fifth skips three white keys';
-      if (!isWhite(o)) return 'You played ' + pair + ': ' + SHARP[pcOf(o)] + ' is a black key. White keys only here. ' + rule;
+      if (!isWhite(o)) return 'You played ' + pair + ': ' + on + ' is a black key. White keys only here. ' + rule;
       return 'You played ' + pair + ': that is ' + (STEP_WORD[whiteSteps(r, o) - 1] || 'more than an octave') + '. ' + rule;
     }
     const maj = task.what === 'third-major';

@@ -407,11 +407,15 @@ function startRound(kind, list, opts = {}) {
   // A Weak spot round is no longer than three tasks per weak item: one weak item was asked ten times in a row (2026-12-11).
   const total = kind === 'again' ? pools[0].length : kind === 'weak' ? Math.min(cfg.round, Math.max(3, distinct * 3)) : cfg.round, groups = kind === 'again' ? new Set(pools[0].map(E.groupOf)).size : pools.length;
   const pi0 = kind === 'mix' ? Math.floor(Math.random() * pools.length) : 0;
-  S.round = newRound({ avoid: opts.avoid || null, teach: !!opts.teach || distinct < 3, kind, pools, multi: groups > 1, runLen: E.runLength(total, groups), run: { pi: pi0, left: runOf(pools[pi0], E.runLength(total, groups)) }, list: kind === 'again' ? pools[0] : null, total });
+  const runLen = E.runLength(total, groups), even = kind !== 'again' && pools.some((x) => itemsOf(x) < 2);
+  S.round = newRound({ avoid: opts.avoid || null, teach: !!opts.teach || distinct < 3, kind, pools, multi: groups > 1, runLen, even, run: { pi: pi0, left: runOf({ even, runLen }, pools[pi0]) }, list: kind === 'again' ? pools[0] : null, total });
   if (S.screen === 'train') show('train'); else go('train');
 }
-// A run of one kind is never longer than the kind has different items: a pool of one note gives one task, then the next kind.
-const runOf = (pool, len) => Math.min(len, Math.max(1, new Set(pool.map(E.baseKey)).size));
+// Each kind comes as one block (a run), as long as every kind has two or more items. A kind with a single item would be
+// asked a whole run in a row (one weak note five times, 2026-12-11): then every kind gives each of its items once and
+// the kinds take turns, so all items get the same number of tries and none comes twice in a row.
+const itemsOf = (pool) => new Set(pool.map(E.baseKey)).size;
+const runOf = (R, pool) => (R.even ? Math.min(R.runLen, itemsOf(pool)) : R.runLen);
 const newRound = (o) => ({ teach: false, same: false, dep: null, hintBeforeErr: false, multi: false, runLen: 99, run: { pi: 0, left: 99 }, list: null, results: [], queue: [], served: 0, task: null, m: E.createMatcher({ windowMs: cfg.window }), t0: 0, hint: 0, hs: 0, had: 0, pt: 0, flat: false, listens: 0, errs: 0, wrong: [], fb: '', fbc: '', done: false, show: null, again: false, finished: false, tm: 0, avoid: null, ...o });
 
 // Harmony drills (stage 4): chord steps 1-4 and Build a chord are rounds of this trainer with a fixed task list.
@@ -435,7 +439,7 @@ function nextTask() {
   if (S.ses.on && S.ses.over && !S.ses.wait) return sesBlockDone(); // the block's time is up: stop between two tasks
   if (n >= R.total) return finishRound();
   let key, again = false;
-  if (R.multi && !R.list && R.run.left <= 0) { R.run.pi++; R.run.left = runOf(R.pools[R.run.pi % R.pools.length], R.runLen); } // the next kind starts
+  if (R.multi && !R.list && R.run.left <= 0) { R.run.pi++; R.run.left = runOf(R, R.pools[R.run.pi % R.pools.length]); } // the next kind starts
   const pool0 = R.list ? null : R.pools[R.run.pi % R.pools.length], curG = E.groupOf(R.list ? R.list[n] : pool0[0]);
   // a missed task comes back inside a run of its own kind, never right after the same item (it waits one more task)
   const prevB = R.avoid ? E.baseKey(R.avoid) : null;
@@ -656,7 +660,8 @@ function finishRound() {
 //   chords:    1 the notes in words, 2 letters on the white keys, 3 the keys of the chord
 function trainView() {
   const R = S.round, st = R.show || R.m.step, o = {}, labels = {}, h = R.show ? 3 : R.hs;
-  const lab = (m) => nameOf(R, st, m, !!(st.exact || st.any || st.hv === 'hands'));
+  // a Build a chord task keeps its own spelling (a minor third up from F is A♭, it was labelled G♯3 after the answer)
+  const lab = (m) => (R.task.h && (st.hintLab || {})[m]) || nameOf(R, st, m, !!(st.exact || st.any || st.hv === 'hands'));
   if (st.root !== undefined) { o[st.root] = 'root'; labels[st.root] = (st.hintLab || {})[st.root]; }
   if (R.task.h === 'build' && R.task.root !== undefined) { o[R.task.root] = 'root'; labels[R.task.root] = (st.hintLab || {})[R.task.root]; } // Build a chord in a Weak spot round: the given note is lit
   if ((st.hv === 'land' || st.hv === 'hands') && h >= 1 && h < 3) { // outline the black keys that surround the answer

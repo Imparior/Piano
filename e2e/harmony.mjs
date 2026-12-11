@@ -39,6 +39,8 @@ const screen = () => page.evaluate(() => window.__piano.state().screen);
 const H = () => page.evaluate(() => JSON.parse(JSON.stringify(window.__piano.data().harmony || {})));
 // the right keys for the current task: exact keys as they are; any-octave chords in octave 4 (root lowest)
 const answer = (s) => (s.step.exact ? s.step.ids : s.step.ids.map((pc) => 60 + ((pc - s.step.ids[0] + 12) % 12) + s.step.ids[0]));
+// the white key `n` white keys above a white key (3 = a fourth by counting letters, whatever the root)
+const whiteUp = (m, n) => { let k = m; while (n > 0) { k++; if ([0, 2, 4, 5, 7, 9, 11].includes(k % 12)) n--; } return k; };
 async function answerRound() {
   for (let k = 0; k < 40; k++) {
     if ((await screen()) !== 'train') return;
@@ -221,7 +223,7 @@ ok(s.key === 'build:third' && /^from [A-G]\d$/.test(await page.textContent('#ts'
 ok(/^Play two keys together: [A-G]\d and the third up from it\. A third skips one white key\.$/.test(await page.textContent('#tf')), 'one line says what to play, with the rule while the step is new: ' + (await page.textContent('#tf')));
 ok((await page.$$eval('#kbw rect.root', (a) => a.length)) === 1 && (await page.$$eval('#kbw rect.ok, #kbw rect.tgt, #kbw rect.held, #kbw rect.bad, #kbw rect.cnt', (a) => a.length)) === 0, 'a new task with no key down: only the given note is lit');
 const [r0] = s.step.ids, missed = s.rep;
-await tap([r0, r0 + 5]);
+await tap([r0, whiteUp(r0, 3)]);
 await sleep(250);
 ok(/: that is a fourth. A third skips one white key/.test(await page.textContent('#tf')), 'a fourth named: ' + (await page.textContent('#tf')));
 await shot('h12-build-wrong-fold');
@@ -384,7 +386,7 @@ for (let k = 0; k < 30; k++) {
     sawBuild = true;
     ok((await page.$$eval('#kbw rect.root', (a) => a.length)) === 1, 'Weak spot, Build a chord: the given note is lit');
     ok(/^Play two keys together: [A-G]\d and the third up from it\. A third skips one white key\.$/.test(await page.textContent('#tf')), 'and one line says what to play: ' + (await page.textContent('#tf')));
-    await tap([x.step.ids[0], x.step.ids[0] + 5], 200);
+    await tap([x.step.ids[0], whiteUp(x.step.ids[0], 3)], 200);
     await sleep(250);
     ok(/: that is a fourth\. A third skips one white key$/.test(await page.textContent('#tf')), 'a wrong answer names what was played (it said "The note is 8 keys to the left"): ' + (await page.textContent('#tf')));
     await sleep(100);
@@ -394,6 +396,16 @@ for (let k = 0; k < 30; k++) {
 }
 ok(sawBuild, 'the weak round served a Build a chord task');
 ok(wkeys.every((k, i) => !i || k !== wkeys[i - 1]), 'no item twice in a row in the weak round: ' + wkeys.map((k) => k.split(':').slice(0, 2).join(':')).join(' '));
+if ((await screen()) === 'train') await page.click('.top .btn.sq');
+// a black-key answer keeps the spelling of the task: a minor third up from F is A♭ (it was labelled G♯3)
+await page.evaluate(() => window.__piano.startRound('again', ['build:third-minor@53', 'build:third-minor@53']));
+await sleep(300);
+const bt = await st();
+ok(bt.rep === 'build:third-minor@53' && JSON.stringify(bt.step.ids) === '[53,56]', 'a minor third up from F3 as a plain round task: ' + bt.rep);
+await tap([53, 56], 300);
+const labs = await page.$$eval('#kbw text', (a) => a.map((x) => x.textContent).filter(Boolean));
+ok(labs.includes('A♭') && !labs.some((x) => /G♯/.test(x)), 'the answer is labelled F and A♭, not G♯: ' + labs.join(' '));
+await sleep(200);
 if ((await screen()) === 'train') await page.click('.top .btn.sq');
 
 // phone width: the setup screens fit
