@@ -28,7 +28,7 @@ export function timeline(song, o) {
   const HEAD = HEAD0 + CHL;
   const H = HEAD + TRK * 2 + GAP + PED, HT = H - PED;
   const x = (t) => (t - t0) * PX;
-  const st = o.st || new Map(), now = o.now || 0, bm = o.beatMs || 500;
+  const st = o.st || new Map(), now = o.now || 0, bm = o.beatMs || 500, pills = [];
   const out = [];
   out.push(`<svg class="tl" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Timeline, bars ${o.from + 1} to ${o.to}">`);
   const trackY = { R: HEAD, L: HEAD + TRK + GAP };
@@ -108,7 +108,7 @@ export function timeline(song, o) {
       out.push(`<g class="nb lh chblk${off ? ' off' : ''}${done ? ' past' : ''}${cur ? ' cur' : ''}${bad ? ' bad' : ''}${j ? ' j-' + j : ''}"><rect class="base" x="${bx}" y="${by}" width="${bw}" height="${bh}" rx="7"/>${bw >= 22 && c ? `<text class="cn" x="${bx + 7}" y="${by + bh / 2 + 6}">${esc(c.c)}</text>` : ''}<rect class="edge" x="${bx}" y="${by}" width="${bw}" height="${bh}" rx="7"/>`);
       if (j && bh >= 20) { const mx = bx + Math.max(1, Math.min(bw - 23, bw - 26)); out.push(`<rect class="mkb" x="${mx}" y="${by + bh - 21}" width="20" height="18" rx="9"/><text class="mk ${j}" x="${mx + 10}" y="${by + bh - 7.5}">${MARK[j]}</text>`); }
       const pc = o.pills && g.map((q) => o.pills.get(q)).find(Boolean);
-      if (pc && !off) out.push(pill(bx, by, bw, bh, pc));
+      if (pc && !off) pills.push(pill(bx, by, bw, bh, pc));
       out.push('</g>');
       continue;
     }
@@ -138,10 +138,11 @@ export function timeline(song, o) {
         const mw = both ? 34 : 20, mx = bx + Math.max(1, Math.min(bw - mw - 3, 5));
         out.push(`<rect class="mkb" x="${mx}" y="${by + bh - 21}" width="${mw}" height="18" rx="9"/><text class="mk ${kind}" x="${mx + mw / 2}" y="${by + bh - 7.5}">${MARK[kind]}${both ? ' ⇤' : ''}</text>`);
       }
-      if (o.pills && !off && o.pills.has(n)) out.push(pill(bx, by, bw, bh, o.pills.get(n)));
+      if (o.pills && !off && o.pills.has(n)) pills.push(pill(bx, by, bw, bh, o.pills.get(n)));
       out.push('</g>');
     });
   }
+  out.push(...pills); // drawn last, at full strength over played (faded) notes
   if (o.phT != null && o.phT >= t0 - EPS) { const px = x(Math.min(o.phT, tEnd)); out.push(`<line class="ph" x1="${px}" x2="${px}" y1="${HEAD - 6}" y2="${HT}"/>`); }
   out.push('</svg>');
   return out.join('');
