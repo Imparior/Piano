@@ -300,7 +300,7 @@ test('a save that fails for good leaves the log in memory whole', () => {
   assert.equal(save2(tight, d), 'cut'); assert.equal(d.log.length, 200); assert.equal(d.cut.n, 200); assert.equal(n, 1);
 });
 
-test('backup carries song progress, imported songs and settings; Restore merges them without losing newer data (0.22.6)', () => {
+test('backup carries song progress, imported songs and settings; Restore merges them without losing newer data (0.22.7)', () => {
   const data = { v: 2, items: {}, rounds: [], log: [], sessions: [], lessons: [] };
   const progB = { v: 2, songs: { ode: { ranges: { '0-4': { modes: { R: { runs: 6, clean: 4, last: 200 } } } }, bars: { 0: { R: { n: { runs: 6 } } } } }, sh: { ranges: { '0-2': { modes: { R: { runs: 1, last: 50 } } } }, bars: {} } }, log: [{ t: 100, song: 'ode' }, { t: 200, song: 'ode' }, { t: 50, song: 'sh' }] };
   const text = E.toBackup(data, { songs: { progress: progB, lib: [{ id: 'my1', title: 'Mine' }] }, settings: { round: 40, midiIn: 'x', lat: { ms: 90 }, notes: { keys: 'All' } } });

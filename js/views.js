@@ -3,7 +3,7 @@ import * as E from './engine/index.js';
 import * as DV from './drillviews.js';
 import * as HV from './harmonyview.js';
 
-export const APP_VERSION = '0.22.6';
+export const APP_VERSION = '0.22.7';
 export const KIND_LABEL = { feel: 'Notes by feel', note: 'Notes', interval: 'Intervals', chord: 'Chords', build: 'Build a chord', weak: 'Weak points', mix: 'Mixed drills', again: 'Repeat of missed', read: 'Read notes', staff: 'Play from the staff', pat: 'Rhythm pattern', shift: 'Shifts', readp: 'Read notes on the piano', check: 'Notes · 1 min check' };
 const I = {
   home: '<path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>',
@@ -385,7 +385,7 @@ export function vProgress(S, d, cfg) {
   // First try on your own: only answers that were not a retry, a repeat of the task before, hinted or a teaching repeat (log dep)
   const wlog = (d.log || []).filter((a) => now - a.t < 7 * 86400000 && a.mode !== 'feel' && a.kind !== 'drill'), ind = wlog.filter((a) => !(a.dep && a.dep.length));
   const acc = ind.filter((a) => a.first).length, tot = ind.length;
-  // the same answers as the first-try KPI: By feel rounds (0.9 s at a fast beat) are not mixed into this median (0.22.6)
+  // the same answers as the first-try KPI: By feel rounds (0.9 s at a fast beat) are not mixed into this median (0.22.7)
   const med = E.median(wk.filter((r) => r.med && r.kind !== 'feel').map((r) => r.med));
   const other = !tot && (wk.length || (d.log || []).some((a) => now - a.t < 7 * 86400000)); // only By feel or drills this week
   const empty = !d.rounds.length;
