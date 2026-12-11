@@ -38,6 +38,7 @@ const FILES = [
   'js/engine/songmodes.js',
   'js/engine/today.js',
   'js/engine/accomp.js',
+  'js/engine/wrongkeys.js',
   'js/keyboard.js',
   'js/lion.js',
   'js/lionstage.js',
