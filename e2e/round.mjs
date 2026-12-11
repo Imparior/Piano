@@ -120,6 +120,7 @@ await page.click('.top .btn.sq');
 // 6. chord round: sequential presses with 100 ms gaps (inside the 250 ms window) and a staccato chord
 await page.click('.bbar [data-go=practice]');
 await page.click('[data-act=ptab][data-v=chords]');
+await page.click('[data-act=cfg][data-p="harmony.cmode"][data-v=free]'); // 0.17.0: the old trainer is Chords › Free
 await page.click('[data-act=start]');
 await sleep(200);
 await shot('06-train-chord');
@@ -148,7 +149,7 @@ await page.click('.top .btn.sq');
 
 // 7. interval round with the reference note pressed first (neutral)
 await page.click('.bbar [data-go=practice]');
-await page.click('[data-act=ptab][data-v=intervals]');
+await page.click('[data-act=ptab][data-v=build]'); await page.click('[data-act=cfg][data-p="harmony.bmode"][data-v=int]'); // 0.17.0: Intervals = Build a chord › All intervals
 await page.click('[data-act=start]');
 await sleep(200);
 for (let i = 0; i < 4; i++) {

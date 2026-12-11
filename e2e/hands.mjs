@@ -95,7 +95,7 @@ await page.click('[data-act="ptab"][data-v="read"]'); await sleep(150);
 await page.click('[data-act="cfg"][data-p="read.input"][data-v="Piano"]'); await sleep(150);
 ok(/Play what you see on the piano/.test(await page.textContent('.scroll')), 'Read notes tab: Answer with Piano / Buttons');
 await shot('s1-read-tab-piano');
-// since 0.18.0 the piano answers are Read notes on the piano: step 1 = one landmark note on the staff (e2e/drills.mjs has the rest)
+// since 0.19.0 the piano answers are Read notes on the piano: step 1 = one landmark note on the staff (e2e/drills.mjs has the rest)
 await page.click('[data-act="rp2-start"]'); await sleep(300);
 const rp = () => page.evaluate(() => { const R = window.__piano.state().rp2; return { notes: R.ph.notes.map((n) => n.m), k: R.k }; });
 let r2 = await rp();

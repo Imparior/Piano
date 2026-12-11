@@ -1,9 +1,10 @@
 // HTML for every screen. Pure string builders: take state in, return markup. No DOM access, no side effects.
 import * as E from './engine/index.js';
 import * as DV from './drillviews.js';
+import * as HV from './harmonyview.js';
 
-export const APP_VERSION = '0.18.0';
-export const KIND_LABEL = { feel: 'Notes by feel', note: 'Notes', interval: 'Intervals', chord: 'Chords', weak: 'Weak points', mix: 'Mixed drills', again: 'Repeat of missed', read: 'Read notes', staff: 'Play from the staff', pat: 'Rhythm pattern', shift: 'Shifts', readp: 'Read notes on the piano', check: 'Notes · 1 min check' };
+export const APP_VERSION = '0.19.0';
+export const KIND_LABEL = { feel: 'Notes by feel', note: 'Notes', interval: 'Intervals', chord: 'Chords', build: 'Build a chord', weak: 'Weak points', mix: 'Mixed drills', again: 'Repeat of missed', read: 'Read notes', staff: 'Play from the staff', pat: 'Rhythm pattern', shift: 'Shifts', readp: 'Read notes on the piano', check: 'Notes · 1 min check' };
 const I = {
   home: '<path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>',
   practice: '<path d="M5 6h14M5 12h14M5 18h9"/>',
@@ -14,7 +15,7 @@ const I = {
 };
 const ic = (n) => `<svg viewBox="0 0 24 24">${I[n]}</svg>`;
 export const NAV = [['home', 'Home', 'home'], ['practice', 'Practice', 'practice'], ['songs', 'Songs', 'music'], ['play', 'Free play', 'play'], ['progress', 'Progress', 'chart'], ['settings', 'Settings', 'gear']];
-export const NAV_OF = { home: 'home', path: 'home', connect: 'home', train: 'home', summary: 'home', lessons: 'home', warmups: 'home', lesdone: 'home', read: 'practice', readdone: 'practice', feel: 'practice', feeldone: 'practice', rhy: 'practice', rhydone: 'practice', shift: 'practice', shiftdone: 'practice', readp: 'practice', readpdone: 'practice', check: 'practice', checkdone: 'practice', practice: 'practice', play: 'play', progress: 'progress', settings: 'settings', songs: 'songs', song: 'songs' };
+export const NAV_OF = { home: 'home', path: 'home', connect: 'home', train: 'home', summary: 'home', lessons: 'home', warmups: 'home', lesdone: 'home', read: 'practice', readdone: 'practice', feel: 'practice', feeldone: 'practice', rhy: 'practice', rhydone: 'practice', shift: 'practice', shiftdone: 'practice', readp: 'practice', readpdone: 'practice', check: 'practice', checkdone: 'practice', practice: 'practice', hsum: 'practice', beat: 'practice', bsum: 'practice', play: 'play', progress: 'progress', settings: 'settings', songs: 'songs', song: 'songs' };
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 export const fmt = (ms) => (ms / 1000).toFixed(1).replace('.', ',') + ' s';
@@ -55,7 +56,7 @@ export function vLesNext(ses) {
 export function shell(screen, body, banner, strip) {
   const cur = NAV_OF[screen];
   const items = NAV.map((n) => `<button class="nav" data-go="${n[0]}" ${cur === n[0] ? 'aria-current="page"' : ''}>${ic(n[2])}<span>${n[1]}</span></button>`).join('');
-  const full = ['train', 'song', 'read', 'feel', 'rhy', 'shift', 'readp', 'check'].includes(screen);
+  const full = ['train', 'song', 'read', 'feel', 'beat', 'rhy', 'shift', 'readp', 'check'].includes(screen);
   return `<aside class="side"><div class="brand">Piano</div>${items}</aside><div class="main">${banner || ''}${strip || ''}${body}${full ? '' : `<nav class="bbar">${items}</nav>`}</div>`;
 }
 
@@ -170,11 +171,11 @@ export function vTrain(S, cfg) {
   const R = S.round;
   return `<div class="top"><button class="btn sq" data-go="home" aria-label="Close">×</button><div class="bar"><i id="pbar" style="width:0%"></i></div><span class="meta num" id="pcount"></span>${chip(S.midi)}</div>
   <div class="scroll"><div class="train"><div class="grid">
-   <div class="blk"><div class="prompt"><div class="k" id="tk"></div><div id="tstaff"></div><div class="big" id="tt"></div><div class="pchips" id="tp"></div><div class="s" id="ts"></div><div class="fb" id="tf">&nbsp;</div></div></div>
+   <div class="blk"><div class="prompt"><div class="k" id="tk"></div><div id="th"></div><div id="tstaff"></div><div class="big" id="tt"></div><div class="pchips" id="tp"></div><div class="s" id="ts"></div><div class="fb" id="tf">&nbsp;</div></div></div>
    <div class="blk" style="padding:12px"><div class="kb" id="kbw"></div></div>
    <div class="btns eq"><button class="btn" data-act="hint" id="hintBtn">Hint</button><button class="btn" data-act="listen">Listen</button><button class="btn" data-act="skip">Skip</button><button class="btn pri" data-act="next" id="nextBtn" hidden>Next</button></div>
    <div class="stats"><span id="sAcc"></span><span id="sMed"></span><span style="display:flex;align-items:center;gap:8px">Auto-next ${sw('autoNext', cfg.autoNext)}</span></div>
-  </div><div class="side2"><div class="blk"><p class="cap">This round</p><div class="kpi num" id="sAcc2">—</div><div class="meta">first-try accuracy</div></div><div class="blk flush"><p class="cap" style="padding-top:10px">Answers</p><div id="alog"></div></div></div></div></div>`;
+  </div><div class="side2"><div class="blk"><p class="cap">This round</p><div class="kpi num" id="sAcc2">—</div><div class="meta" id="sAccL">first-try accuracy</div></div><div class="blk flush"><p class="cap" style="padding-top:10px">Answers</p><div id="alog"></div></div></div></div></div>`;
 }
 
 export function answersLog(results) {
@@ -223,7 +224,7 @@ export function vReadDone(S, cfg, data) {
 // X = what app.js works out for the drills of stage 5: { rhy: { list, sel, bpm } }.
 export function vPractice(S, cfg, data, X = {}) {
   const t = S.ptab;
-  const tabs = [['read', 'Read notes'], ['notes', 'Notes'], ['rhythm', 'Rhythm' + DV.NW], ['intervals', 'Intervals'], ['chords', 'Chords'], ['mix', 'Mixed']];
+  const tabs = [['read', 'Read notes'], ['notes', 'Notes'], ['rhythm', 'Rhythm' + DV.NW], ['build', 'Build a chord'], ['chords', 'Chords'], ['mix', 'Mixed']]; // Intervals live in Build a chord › All intervals
   const stf = cfg.notes.prompt === 'Staff', hnd = cfg.notes.hands === 'Both', prg = cfg.chords.mode === 'Progression';
   const canCheck = !stf && !hnd, nz = canCheck && cfg.notes.zone === 'new', check = canCheck && cfg.notes.len === '1min';
   const body = {
@@ -232,17 +233,27 @@ export function vPractice(S, cfg, data, X = {}) {
     notes: feelRow(cfg) + row('Prompt', stf ? 'A note on the staff: play that key on the piano. The same notes as Read notes' : 'The note name', seg('notes.prompt', [['Letter', 'Letter'], ['Staff', 'Staff']], cfg.notes.prompt))
       + (stf ? row('Clef', 'Auto adds the bass clef as the notes settle in', seg('read.clef', E.READ_CLEFS.map((c) => [c, c]), cfg.read.clef)) : row('Hands', hnd ? 'The same note in two octaves at once: left hand the lower, right hand the higher' : 'One note, one hand', seg('notes.hands', [['One', 'One'], ['Both', 'Both']], cfg.notes.hands)) + (canCheck ? row('Notes' + DV.NEW, nz ? 'Only where you are not sure yet: black keys and octaves 2 and 6' : 'Every key of the range', DV.segH('notes.zone', [['all', 'All'], ['new', 'New zones']], nz ? 'new' : 'all')) : '') + (nz ? '' : row('Keys', '', seg('notes.keys', [['White', 'White'], ['Black', 'Black'], ['All', 'All']], cfg.notes.keys))) + (hnd || nz ? '' : row('Octave', cfg.notes.octave === 'Exact' ? 'Find the key in the right octave, e.g. C4 or B6' : 'Any octave counts', seg('notes.octave', [['Any', 'Any'], ['Exact', 'Exact']], cfg.notes.octave))) + (!hnd && !nz && cfg.notes.octave === 'Exact' ? row('Range', 'Middle C is C4', seg('notes.span', [['near', 'C3–B5'], ['wide', 'C2–B6'], ['full', 'All 88']], cfg.notes.span)) : '') + row('Black key names', '', seg('blackNames', [['sharp', '♯'], ['flat', '♭'], ['both', 'Both']], cfg.blackNames)))
       + (canCheck ? row('Round' + DV.NEW, check ? 'One minute, as many notes as fit. No hints. The same check opens a session' : cfg.round + ' tasks with hints, a missed task comes back', DV.segH('notes.len', [['20', cfg.round + ' tasks'], ['1min', '1 min check']], check ? '1min' : '20')) : ''),
-    intervals: row('Up to', 'First note, second note, then both together', seg('intervals.max', [[2, '2nd'], [4, '3rd'], [7, '5th'], [12, 'Octave']], cfg.intervals.max)) + row('Direction', '', seg('intervals.dir', [['Up', 'Up'], ['Down', 'Down'], ['Both', 'Both']], cfg.intervals.dir)) + row('Show', 'Staff adds the two notes on the grand staff', seg('intervals.prompt', [['Name', 'Name'], ['Staff', 'Staff']], cfg.intervals.prompt)),
+    build: row('Up to', 'First note, second note, then both together', seg('intervals.max', [[2, '2nd'], [4, '3rd'], [7, '5th'], [12, 'Octave']], cfg.intervals.max)) + row('Direction', '', seg('intervals.dir', [['Up', 'Up'], ['Down', 'Down'], ['Both', 'Both']], cfg.intervals.dir)) + row('Show', 'Staff adds the two notes on the grand staff', seg('intervals.prompt', [['Name', 'Name'], ['Staff', 'Staff']], cfg.intervals.prompt)),
     chords: row('Task', prg ? 'I – IV – I – V7 – I in C, G and F, chord after chord' : 'One chord at a time', seg('chords.mode', [['Single', 'Single'], ['Progression', 'Progression']], cfg.chords.mode))
       + (prg ? '' : row('Major', '', sw('chords.major', cfg.chords.major)) + row('Minor', '', sw('chords.minor', cfg.chords.minor)) + row('Seventh', '', sw('chords.dom7', cfg.chords.dom7)) + row('Order', 'Basics first: C, F, G, Am, then G7, Dm, Em, then D, E, A; rarer chords after them', '<span class="chip acc">8 roots</span>')),
     mix: row('Notes, intervals and chords in turn', 'With the settings of each tab. What is due comes first.', ''),
   }[t];
-  const kind = { read: 'read', notes: 'note', intervals: 'interval', chords: 'chord', mix: 'mix' }[t];
+  const kind = { read: 'read', notes: 'note', build: 'interval', chords: 'chord', mix: 'mix' }[t];
   const tabRow = `<div class="seg ptabs">${tabs.map(([v, l]) => `<button aria-pressed="${v === t}" data-act="ptab" data-v="${v}">${l}</button>`).join('')}</div>`;
   if (t === 'notes' && cfg.notes.mode === 'feel') return topChip('Practice', S.midi) + vFeelSetup(S, cfg, data, tabRow);
   if (t === 'notes' && cfg.notes.mode === 'shift') return topChip('Practice', S.midi) + DV.vShiftSetup(S, data, feelRow(cfg), tabRow);
   if (t === 'rhythm') return topChip('Practice', S.midi) + DV.vRhySetup(S, cfg, X.rhy.list, X.rhy.sel, X.rhy.bpm, tabRow);
   if (t === 'read' && cfg.read.input === 'Piano') return topChip('Practice', S.midi) + DV.vReadPSetup(S, cfg, data, tabRow, readInput(cfg));
+  // Harmony (stage 4): Chords › Steps | Changes | Free (Free = the trainer as before); Build a chord › Build a chord | All intervals (the old Intervals drill)
+  if (t === 'chords' || t === 'build') {
+    const H = S.hmodel(), hc = cfg.harmony;
+    let left, right;
+    if (t === 'chords' && hc.cmode === 'steps') [left, right] = HV.chordSteps(S, H);
+    else if (t === 'chords' && hc.cmode === 'changes') [left, right] = HV.changesSetup(S, cfg, H);
+    else if (t === 'build' && hc.bmode !== 'int') [left, right] = HV.buildSetup(S, H, E.H_BUILD);
+    else [left, right] = [`<div class="blk flush">${body}</div>`, t === 'chords' ? HV.freeCard(cfg.round) : HV.intervalsCard(cfg.round)];
+    return topChip('Practice', S.midi) + `<div class="scroll"><div class="grid g21"><div class="grid">${tabRow}${t === 'chords' ? HV.chordsModeRow(cfg) : HV.buildModeRow(cfg)}${left}</div>${right}</div></div>`;
+  }
   return topChip('Practice', S.midi) + `<div class="scroll"><div class="grid g21"><div class="grid">${tabRow}<div class="blk flush">${body}</div></div>
   ${t === 'notes' && check ? DV.checkCard(cfg, data) : `<div class="blk" style="align-self:start"><p class="cap">Round</p><div class="h2" style="margin-bottom:4px">${t === 'read' ? cfg.read.len : cfg.round} ${t === 'read' ? 'notes' : 'tasks'}</div><p class="meta" style="margin:0 0 14px">Weaker items come up more often. A task you miss comes back two tasks later.</p><button class="btn pri lg" data-act="start" data-kind="${kind}" style="width:100%">Start</button></div>`}</div></div>`;
 }

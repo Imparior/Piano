@@ -9,6 +9,10 @@
 //   chord:<type>:<root>[:<inv>]@<oct>  an exact rep of a chord: the lowest key is in octave <oct> (C4 = 60), every key exact.
 //                                   Used by the Weak spot drill. Stats stay on the base item chord:<type>:<root>.
 //   prog:<key>                      prog:C (I – IV – I – V7 – I in C major, one chord per step)
+//   build:<what>[@<root>]           Build a chord (harmony.js): build:third@52 (a third up from E3), build:third-major@50,
+//                                   build:triad@Dm. Stats stay on build:<what>; without @ a root is picked at random.
+//   htone:<id>, hshape:<id>@<i>, hchord:<id>   Chords in six steps (harmony.js), id = C F G Am G7 Dm Em. Stats go to
+//                                   the chord item (chord:major:C); hchord = by name, any octave, root position.
 //
 // opts (all optional): {
 //   blackNames: 'sharp'|'flat'|'both',
@@ -24,6 +28,7 @@ import {
   rootFor, SHARP, FLAT,
 } from './theory.js';
 import { readPool, clefOf } from './read.js';
+import { hTask, H_BUILD } from './harmony.js';
 
 export const RANGE = [60, 83]; // midi range every task target stays inside (C4..B5)
 
@@ -111,6 +116,7 @@ export const baseKey = (key) => (key.includes('@') ? key.slice(0, key.indexOf('@
 export const repKey = (base, inv, oct) => base + (inv ? ':' + inv : '') + '@' + oct;
 
 export function kindOf(key) {
+  if (key.startsWith('build:')) return 'build';
   return key.startsWith('note:') || key.startsWith('pitch:') || key.startsWith('staff:') || key.startsWith('hands:') ? 'note' : key.startsWith('int:') ? 'interval' : 'chord';
 }
 
@@ -184,6 +190,8 @@ export function itemLabel(key, blackNames = 'both') {
   if (key.startsWith('staff:')) return noteName(+key.slice(6)) + ' on the staff';
   if (key.startsWith('hands:')) return pcName(+key.slice(6), blackNames).split(' / ')[0] + ' with both hands';
   if (key.startsWith('prog:')) return PROG_ROMAN + ' in ' + key.slice(5);
+  if (kind === 'build') { const w = key.slice(6); const b = H_BUILD.find((x) => x.id === w); return b ? b.t : w === 'third-major' ? 'Major third' : w === 'third-minor' ? 'Minor third' : cap(w); }
+  if (/^h(tone|shape|chord):/.test(key)) { const t = hTask(key); return t ? t.title : key; }
   if (kind === 'note') return pcName(+key.slice(5), blackNames);
   if (kind === 'interval') return cap(INTERVALS[+key.slice(5)].name) + (key[4] === '+' ? ' up' : ' down');
   const [, type, root, inv] = key.split(':');
@@ -201,6 +209,15 @@ export function mixPools(opts) {
 export function makeTask(key, opts, rnd = Math.random) {
   const o = withDefaults(opts);
   const kind = kindOf(key);
+
+  if (kind === 'build' || /^h(tone|shape|chord):/.test(key)) { // Harmony drills (harmony.js); a bare build key gets a root
+    if (kind === 'build' && !key.includes('@')) {
+      const w = key.slice(6), roots = [48, 50, 52, 53, 55, 57, 59, 60, 62, 64, 65, 67].filter((m) => w !== 'fifth' || m % 12 !== 11);
+      key = key + '@' + (w === 'triad' ? pick(['C', 'Dm', 'Em', 'F', 'G', 'Am'], rnd) : pick(roots, rnd));
+    }
+    const t = hTask(key);
+    if (t) return t;
+  }
 
   if (key.startsWith('staff:')) {
     const m = +key.slice(6);

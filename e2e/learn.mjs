@@ -134,7 +134,7 @@ await go('practice');
 await page.click('[data-act=cfg][data-p="notes.prompt"][data-v=Letter]');
 
 // ---- Intervals: named, staff option
-await page.click('[data-act=ptab][data-v=intervals]');
+await page.click('[data-act=ptab][data-v=build]'); await page.click('[data-act=cfg][data-p="harmony.bmode"][data-v=int]'); // 0.17.0: Intervals = Build a chord › All intervals
 await page.click('[data-act=cfg][data-p="intervals.prompt"][data-v=Staff]');
 await page.click('[data-act=start]');
 await sleep(200);
@@ -146,6 +146,7 @@ await page.click('.top .btn.sq');
 // ---- Chords: tones hidden until a hint, error names what does not belong, C F G7 first
 await go('practice');
 await page.click('[data-act=ptab][data-v=chords]');
+await page.click('[data-act=cfg][data-p="harmony.cmode"][data-v=free]'); // 0.17.0: the old trainer is Chords › Free
 await page.click('[data-act=start]');
 await sleep(200);
 s = await st();
