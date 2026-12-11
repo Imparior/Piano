@@ -26,7 +26,7 @@ test('phrases: one note, 2 notes, 3-4 notes by steps and skips inside the clef r
 test('melody chunks: two bars each, bar line after the first bar', () => {
   const rh = SHCHEDRYK.notes.filter((n) => n.h === 'R').sort((a, b) => a.t - b.t);
   const ch = E.melodyChunks('shchedryk', rh, 3, true);
-  // 12 two-bar chunks, but 8 of them are the same motif: one chunk per different line of notes (0.22.4)
+  // 12 two-bar chunks, but 8 of them are the same motif: one chunk per different line of notes (0.22.5)
   assert.equal(ch.length, 5);
   assert.equal(new Set(ch.map((c) => c.notes.map((n) => n.m).join('-'))).size, 5, 'no two chunks with the same notes');
   assert.equal(ch[0].same, 6, 'the motif of bars 1-2 comes 6 more times');
@@ -55,7 +55,7 @@ test('attempt and mix-ups', () => {
   assert.deepEqual(E.mixUps([{ mix: [[64, 62]] }, { mix: [[64, 62], [81, 79]] }])[0], { m: 64, as: 62, n: 2 });
 });
 
-// 0.22.4, check thread: a round showed one phrase three times and more while others never came
+// 0.22.5, check thread: a round showed one phrase three times and more while others never came
 const lcg = (s) => () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296;
 test('a round of phrases: what the round already showed waits until the rest has come', () => {
   for (const [step, clef, most] of [[0, 'Auto', 1], [0, 'Treble', 2], [1, 'Auto', 1], [1, 'Bass', 1], [2, 'Auto', 1]]) {

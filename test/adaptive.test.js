@@ -183,7 +183,7 @@ test('weakest and median', () => {
   assert.equal(median([]), 0);
 });
 
-// 0.22.4, check thread: items that were answered slowly or wrong weigh more than new ones, so a round went on with
+// 0.22.5, check thread: items that were answered slowly or wrong weigh more than new ones, so a round went on with
 // two of them strictly in turn (7 % of all windows of four tasks; "F4 C4 F4 C4" as the opening of a round)
 test('pickItem: no A B A B runs while other items can come', () => {
   let s = 12345; const rnd = () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296;

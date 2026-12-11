@@ -248,7 +248,7 @@ export const shiftLog = (res) => logRows(res.map((r) => [r.move, r.ok, r.ok ? r.
 export function vShiftDone(S) {
   const M = S.shSum, s = E.SHIFT_STEPS[M.step], w = tempoWords(M, M.moveMs, 'move');
   const head = M.unlock != null ? `Step ${M.unlock + 1} is open: ${esc(E.SHIFT_STEPS[M.unlock].t)}.${M.up !== M.bpm ? ` And ${M.bpm} → ${M.up} bpm here.` : ''}` : w.head;
-  // rows: the moves that missed first, then by time; the chip says which is which (until 0.22.3 the first row was
+  // rows: the moves that missed first, then by time; the chip says which is which (until 0.22.4 the first row was
   // always marked "slowest", also when it was a missed move with the fastest time)
   const WHY = { narrow: 'the hand was too narrow', wide: 'the hand was too wide', low: 'the hand was one key too low', high: 'the hand was one key too high', thumb: 'the thumb was off', partial: 'only a part of the hand landed', extra: 'an extra key went down', late: 'too late' };
   const slow = M.slow.slice(0, 5).map((x) => row(esc(x.move), `Landed ${x.ok} of ${x.n}${x.ok < x.n ? ': ' + (WHY[x.whys.find((y) => WHY[y])] || 'a wrong landing') : ''}${x.med ? ', median ' + fmt(x.med) : ''}`, x.ok < x.n ? '<span class="chip acc">missed</span>' : x.slowest ? '<span class="chip acc">slowest</span>' : `<span class="meta num">${x.med ? fmt(x.med) : '—'}</span>`)).join('');

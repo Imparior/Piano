@@ -144,7 +144,7 @@ test('the full stats export carries the By feel ladder', () => {
   assert.deepEqual(E.fullStats(E.emptyData()).feel, {});
 });
 
-// 0.22.4, check thread
+// 0.22.5, check thread
 test('a new By feel step starts near the tempo of the step below; a step back needs two good rounds to go up again', () => {
   assert.equal(E.feelStep({ open: 2, steps: { 0: { bpm: 70, n: 2, hist: [] } } }, 1).bpm, 50);
   assert.equal(E.feelStep({ open: 2, steps: { 0: { bpm: 110, n: 2, hist: [] } } }, 1).bpm, 60);

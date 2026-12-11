@@ -1,4 +1,4 @@
-// Regression checks of the 0.22.4 check of the Rhythm and Keyboard drills (play-through of every drill with a simulated
+// Regression checks of the 0.22.5 check of the Rhythm and Keyboard drills (play-through of every drill with a simulated
 // piano, plus the code review of 2026-12-11). One check per bug that was found; e2e/drills.mjs keeps the main flows.
 // The page runs on Playwright's clock, paused: only run() moves the app's time, so rhythm checks are exact and fast.
 // Run: python3 -m http.server 8123 & node e2e/drillcheck.mjs
@@ -72,7 +72,7 @@ async function open({ W = 412, H = 915, seed = null, settings = {} } = {}) {
   ok((await page.evaluate(() => window.__closed)) === 2, 'Start cuts a Listen that still plays (no second click track)');
   await run(300);
   ok((await st('S.rr.paused')) === false, 'the run is live');
-  // Pause, then Start again (0.22.0 to 0.22.3: the new run came up "Stopped · Nothing was played yet" for good)
+  // Pause, then Start again (0.22.0 to 0.22.4: the new run came up "Stopped · Nothing was played yet" for good)
   const beat = await st('S.rr.beat');
   await run(4 * beat);
   await key(60, true); await run(300); await key(60, false);

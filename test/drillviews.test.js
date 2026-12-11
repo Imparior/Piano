@@ -1,4 +1,4 @@
-// Words and marks of the Rhythm and Keyboard drill screens (0.22.4, check thread). The views are pure string builders.
+// Words and marks of the Rhythm and Keyboard drill screens (0.22.5, check thread). The views are pure string builders.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as E from '../js/engine/index.js';

@@ -223,7 +223,7 @@ test('schema 2: fields this version does not know are kept, prototype-like keys 
   assert.deepEqual(back.skills, d.skills);
 });
 
-// 0.22.4, check thread (code review 2026-12-11)
+// 0.22.5, check thread (code review 2026-12-11)
 import { mergeData as merge2, loadData as load2, saveData as save2, emptyData as empty2, DATA_BAD_KEY, STORAGE_KEY as KEY2, parseBackup as parse2, logAttempt as log2 } from '../js/engine/store.js';
 import { fullStats } from '../js/engine/stats.js';
 

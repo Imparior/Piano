@@ -1119,7 +1119,7 @@ const feelBeat = () => 60000 / S.feel.bpm;
 const FEEL_GRACE = 90; // ms: a brushed neighbour key is forgiven when the right key follows this fast
 const FEEL_EXTRA = 10; // missed notes that come back: at most this many on top of the round
 // Nobody plays: after IDLE_N notes (or moves, in Shifts) in a row that ran out without any key, and at least IDLE_MS
-// without one, the round waits on its pause sheet. Until 0.22.3 a round left alone ran to its end by itself: every
+// without one, the round waits on its pause sheet. Until 0.22.4 a round left alone ran to its end by itself: every
 // note was stored as missed, the tempo stepped back and the minutes counted as practice time.
 const IDLE_N = 3, IDLE_MS = 8000;
 const idleStop = (D) => D.idle >= IDLE_N && performance.now() - D.keyT >= IDLE_MS;
@@ -1255,7 +1255,7 @@ function feelDone(complete) {
   data.rounds = data.rounds.slice(-300);
   saveData();
   if (r.unlock != null) S.feelSel = r.unlock;
-  // Missed or slow: one entry per key (its worst answer), missed keys first, then the slowest. Until 0.22.3 the list was
+  // Missed or slow: one entry per key (its worst answer), missed keys first, then the slowest. Until 0.22.4 the list was
   // the first six in playing order, so a missed key could be absent from it.
   const worst = new Map();
   for (const x of D.res) { const w = worst.get(x.m); if (!w || (w.ok && !x.ok) || (w.ok === x.ok && x.ms > w.ms)) worst.set(x.m, x); }
@@ -1333,7 +1333,7 @@ function blip(at, f, dur, vol) {
 }
 const beepAt = (at, one) => blip(at, one ? 1600 : 1000, 0.05, one ? 0.35 : 0.2);
 // Listen is kept as the playing Listen (as in Songs): a second tap, Start, another pattern or leaving the screen stops
-// it (stopListen closes the audio context, which cuts what is still scheduled). Until 0.22.3 nothing could stop it:
+// it (stopListen closes the audio context, which cuts what is still scheduled). Until 0.22.4 nothing could stop it:
 // Listen then Start gave two click tracks, two taps two demos.
 const rpListenBtn = () => { const b = document.querySelector('[data-act="rp-listen"]'); if (b) b.textContent = listen && listen.rp ? 'Stop' : 'Listen'; };
 function rpListen(p, bpm) {
@@ -1353,7 +1353,7 @@ function rpListen(p, bpm) {
 }
 // o.drop (a session's choice) overrides the Metronome setting; Again keeps a session run in its session.
 // lat: the calibrated delay between the click you hear and the key the app gets (Settings, as in Songs › Rhythm): key
-// times are shifted back by it, so a note played with the click is on the beat also over Bluetooth (0.22.4).
+// times are shifted back by it, so a note played with the click is on the beat also over Bluetooth (0.22.5).
 function rpStart(p, o = {}) {
   if (!p) return;
   stopListen();
@@ -1445,7 +1445,7 @@ function rhyPaint() {
 // Pause stops the run: a run that was stopped is not stored (only finished runs count).
 // A run that is not on screen yet is not paused: Start again and the next run of a session block make the new run
 // while the old screen is still open, and leaving that screen (unmount) paused the NEW run at once: "Stopped ·
-// Nothing was played yet" for good (0.22.0 to 0.22.3).
+// Nothing was played yet" for good (0.22.0 to 0.22.4).
 function rhyPause() {
   const D = S.rr;
   if (!D || D.done || !D.started) return;
@@ -1648,7 +1648,7 @@ function rp2Kb() {
   const ms = S.rp2.ph.notes.map((n) => n.m), lo = Math.max(21, Math.floor(Math.min(...ms) / 12) * 12 - 12), hi = Math.min(108, Math.max(lo + 35, Math.floor(Math.max(...ms) / 12) * 12 + 11)); // three octaves, as in the mockup: the keys stay small enough to keep the buttons on screen
   if (!kb || kb.lo !== lo || kb.hi !== hi) mountKb([lo, hi], true);
   // On a short and wide screen (Fold open) the keys are kept low and the keyboard narrower, centred as in the mockup,
-  // so that "Don't know" stays on screen; until 0.22.3 it sat below the fold there.
+  // so that "Don't know" stays on screen; until 0.22.4 it sat below the fold there.
   if (kb && kb.svg) { const vb = kb.svg.viewBox.baseVal, h = Math.max(110, Math.min(200, window.innerHeight * 0.22)); kb.svg.style.maxWidth = Math.round((h * vb.width) / vb.height) + 'px'; kb.svg.style.margin = '0 auto'; }
 }
 function rp2Key(m, on, t) {
@@ -1771,7 +1771,7 @@ function ckMount() {
   if (!C.task) ckNext(); else { ckKb(); ckPaint(); }
 }
 // The minute is practice time, not wall time: while the app is hidden (a call, another app) or the ticks stop for more
-// than CK_GAP, the clock stands (start moves on by the time away). Until 0.22.3 the minute ran out while he was away
+// than CK_GAP, the clock stands (start moves on by the time away). Until 0.22.4 the minute ran out while he was away
 // and the check was stored with the few answers given.
 const CK_GAP = 2000;
 function ckSync() {

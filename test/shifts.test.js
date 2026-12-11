@@ -37,7 +37,7 @@ test('landing: both keys together, one key off says which way', () => {
   assert.equal(E.judgeLanding(F, [65]).why, 'partial');
   assert.equal(E.judgeLanding(F, [64, 72]).why, 'thumb');
   j = E.judgeLanding(F, [64, 71]); assert.equal(j.why, 'low'); assert.match(j.text, /one key too low/);
-  // 0.22.4: thumb and pinky right with fingers between them down too (1-3-5, the whole hand) is the hand in its place;
+  // 0.22.5: thumb and pinky right with fingers between them down too (1-3-5, the whole hand) is the hand in its place;
   // until then it was a miss that said "one key too high" with the thumb on the right key
   assert.equal(E.judgeLanding(F, [65, 72, 69]).ok, true, 'a finger between thumb and pinky does not spoil the landing');
   assert.equal(E.judgeLanding(F, [65, 67, 69, 70, 72]).ok, true, 'the whole hand in the position');
@@ -78,7 +78,7 @@ test('round result: tempo by the move time, next step at most 1 miss at 40, log 
   assert.deepEqual(E.cleanShift({ open: 99, steps: { 0: { bpm: 999, n: 2, hist: [1, 'x'] } } }), { open: 5, steps: { 0: { bpm: 120, n: 2, hist: [1] } } });
 });
 
-// 0.22.4, check thread
+// 0.22.5, check thread
 const lcg = (s) => () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296;
 test('a round of moves: never A B A B, every place of the step comes, all six moves of three places', () => {
   for (let s = 0; s < E.SHIFT_STEPS.length; s++) {

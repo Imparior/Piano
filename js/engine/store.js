@@ -178,7 +178,7 @@ export function mergeData(local, incoming) {
   data.lessons = data.lessons.slice(-MAX_LESSONS);
   const feel = mergeFeel(local.feel, inc.feel);
   if (feel) data.feel = feel;
-  // The drills' own state (0.18.0 to 0.22.0). Until 0.22.3 a backup's copy was taken only when this device had none at
+  // The drills' own state (0.18.0 to 0.22.0). Until 0.22.4 a backup's copy was taken only when this device had none at
   // all, and a fresh device already has an empty skills object, so a Restore lost the ladders, tempos and skill states.
   const shift = mergeShift(local.shift, inc.shift);
   if (shift) data.shift = shift;
@@ -297,7 +297,7 @@ export function saveData(storage, data) {
       cut += k;
     }
   }
-  // nothing was stored: the log in memory stays whole (until 0.22.3 it stayed cut to a sixteenth, and the next save
+  // nothing was stored: the log in memory stays whole (until 0.22.4 it stayed cut to a sixteenth, and the next save
   // that fitted stored that short log without a cut note)
   if (cut) { data.log = full; if (was) data.cut = was; else delete data.cut; }
   return false; // quota or private mode: the session still works, progress is not kept

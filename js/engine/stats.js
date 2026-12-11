@@ -80,7 +80,7 @@ const FIELDS = {
     'result: ok/wrong/step/done/ghost (held from before, ignored)/neutral/release/ignored].',
   summary: 'Per trainer: attempts, first-try accuracy (legacy, all attempts), median time, median time of first-try answers, errors per attempt, ' +
     'independent = attempts without dep, indAccuracy = first-try share of those. drill (Rhythm patterns, Shifts, chord changes; one log entry per ' +
-    'finished run or round) is counted its own way: runs, units = notes / moves / changes in them, ok = those on the beat or landed, share = ok / units, passed = runs with pass.',
+    'finished run or round) is counted its own way: runs, counted = runs without dep (a warm-up round of the chord changes has dep easy, 0.22.4), units = notes / moves / changes in them, ok = those on the beat or landed, share = ok / units, passed = runs with pass.',
   sessions: 'Practice sessions, oldest first: a = start, b = last activity, ms = active time (pauses up to ' + SESSION_GAP / 60000 +
     ' min count, a longer pause starts a new session), keys = key presses, tasks = answered trainer tasks, runs = finished song runs, ' +
     'dev = { w, h viewport px, land = landscape, os, app = installed app }, in = MIDI input name, lag = delay of MIDI events ' +
@@ -116,7 +116,7 @@ function summarize(log) {
     // drill entries (Rhythm patterns, Shifts, Changes: one entry per finished run or round) carry n and ok, no first / errs / ms
     if (k === 'drill') {
       const n = as.reduce((s, a) => s + (a.n || 0), 0), ok = as.reduce((s, a) => s + (a.ok || 0), 0);
-      out[k] = { runs: as.length, units: n, ok, share: n ? +(ok / n).toFixed(3) : null, passed: as.filter((a) => a.pass).length };
+      out[k] = { runs: as.length, counted: as.filter((a) => !(a.dep && a.dep.length)).length, units: n, ok, share: n ? +(ok / n).toFixed(3) : null, passed: as.filter((a) => a.pass).length };
       continue;
     }
     const firsts = as.filter((a) => a.first);
