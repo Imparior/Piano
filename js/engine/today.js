@@ -288,7 +288,10 @@ export function planRows(session, { songs = [], data = {} } = {}) {
     const row = { part: p.part, tag: PART_TAG[p.part], track: p.track ? trackTitle(p.track) : '', min: p.min, why: p.why || '', skill: p.skill || '' };
     if (p.part === 'cold') {
       const names = (p.items || []).map((x) => short(x.title));
-      return { ...row, title: names.slice(0, 3).join(', ') + (names.length > 3 ? ' +' + (names.length - 3) : ''), text: (p.items || []).reduce((a, x) => a + (x.n || 1), 0) + ' first tries, no hints, no retry' };
+      // ("E♭ +3" read as an interval: the rest is "and 3 more"; the count is what the check really asks: partRuns
+      // drops doubles and fills up to three items, a piece or a drill is one try)
+      const tries = partRuns(p, { data, songs }).reduce((a, r) => a + (r.keys ? r.keys.length : r.n || 1), 0);
+      return { ...row, title: names.slice(0, 3).join(', ') + (names.length > 3 ? ' and ' + (names.length - 3) + ' more' : ''), text: tries + (tries === 1 ? ' first try' : ' first tries') + ', no hints, no retry' };
     }
     if (p.part === 'tech') return { ...row, title: p.title, text: drillText(p, songs), isNew: !skillState(data, p.skill) };
     const where = capFirst(barsText(p.from, p.to));
@@ -305,8 +308,10 @@ export function dayKind({ data = {}, prog = null, now = 0, tzMin = 0, songs = []
   const today = dayOf(now, tzMin);
   const doneToday = hist.filter((x) => x.course === 2 && dayOf(x.t, tzMin) === today);
   if (doneToday.length) {
-    const done = [...new Set(doneToday.flatMap((x) => (x.blocks || []).filter((b, i) => blockPlayed(x, i)).map((b) => (b.skill ? short((skillOf(b.skill) || { title: '' }).title) : b.song ? songTitle(songs, b.song) + ' ' + (b.range ? barsText(+b.range.split('-')[0], +b.range.split('-')[1]) : '') : '')).filter(Boolean)))];
-    return { kind: 'second', cap: doneToday.length === 1 ? 'Second session today' : 'Session ' + (doneToday.length + 1) + ' today', note: 'Done today: ' + done.slice(0, 5).join(', ') + '. This session does not repeat them, and its check takes only skills not checked today. New material is open in every session.' };
+    // only the technique: the piece goes on where it stopped (the note said "does not repeat them" and the plan below
+    // it had the same piece and bars again)
+    const done = [...new Set(doneToday.flatMap((x) => (x.blocks || []).filter((b, i) => blockPlayed(x, i) && b.skill).map((b) => short((skillOf(b.skill) || { title: '' }).title))).filter(Boolean))];
+    return { kind: 'second', cap: doneToday.length === 1 ? 'Second session today' : 'Session ' + (doneToday.length + 1) + ' today', note: (done.length ? 'Done today: ' + done.slice(0, 5).join(', ') + (done.length > 5 ? ' and ' + (done.length - 5) + ' more' : '') + '. This session takes other technique' : 'This session') + ', its check only skills not checked today, and the piece goes on where you stopped.' };
   }
   const last = Math.max(...times.filter((t) => t <= now));
   const gap = today - dayOf(last, tzMin);

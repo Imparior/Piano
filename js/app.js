@@ -727,7 +727,7 @@ function trainView() {
   for (const m in v) { o[m] = v[m]; labels[m] = lab(+m); }
   return [o, labels];
 }
-const hintLine = (R, st) => (R.hs && !R.done && !R.show && (st.hints || [])[R.hs - 1] ? 'Hint ' + R.hs + ' · ' + st.hints[R.hs - 1] : '');
+const hintLine = (R, st) => (R.hs && !R.done && !R.show && (st.hints || [])[R.hs - 1] ? (R.keys ? '' : 'Hint ' + R.hs + ' · ') + st.hints[R.hs - 1] : ''); // a teaching repeat shows the key: no hint number
 
 function paintTrain() {
   const R = S.round;
@@ -2198,9 +2198,16 @@ function pieceMove(b, r) {
   const ses = S.ses, song = allSongs().find((s) => s.id === r.song);
   if (!song) return false;
   const last = b.res.slice(-2), two = last.length === 2 && last.every((x) => x.ok) && b.res.length - (b.moved || 0) >= 2;
-  const st = E.pieceStep(song, planProg(), { now: Date.now(), tzMin: tzNow(), drills: SES_DRILLS, recent: b.steps });
-  const mode = E.SONG_MODE[st.mode] || 'notes';
-  if (st.from === r.from && st.to === r.to && st.hands === r.hands && mode === r.mode) return false;
+  let st = E.pieceStep(song, planProg(), { now: Date.now(), tzMin: tzNow(), drills: SES_DRILLS, recent: b.steps });
+  let mode = E.SONG_MODE[st.mode] || 'notes';
+  if (st.from === r.from && st.to === r.to && st.hands === r.hands && mode === r.mode) {
+    // The engine keeps the step although it went clean twice in a row (or ran six times): a one-bar loop in Learn was
+    // played clean 40 times in a simulated block. Go back up to the step of this block he came down from.
+    const up = (two || st.changed === 'repeats') && upStep(b, r);
+    if (!up) return false;
+    st = { ...up, why: 'Two clean in a row: back to ' + E.barsText(up.from, up.to) + (up.mode === 'c' ? ' from memory' : '') };
+    mode = E.SONG_MODE[st.mode] || 'notes';
+  }
   if (!two && st.changed !== 'repeats') return false; // after misses the step-back sheet asks first
   b.moved = b.mark = b.res.length;
   b.afterBack = false;
@@ -2214,6 +2221,21 @@ function pieceMove(b, r) {
   clearTimeout(ses.moveTm);
   ses.moveTm = setTimeout(() => { if (S.ses.on && S.ses.blocks[S.ses.block] === b && b.run === nr && !S.ses.wait && !S.sheet && S.screen === 'song' && !(S.sp && S.sp.sesRun === nr)) runStart(nr); }, 1400);
   return true;
+}
+// The harder step of this block the current one came down from: the newest earlier step that holds its bars and asks
+// more (from memory or in rhythm instead of Learn, more bars, or hands together). null when there is none.
+const MODE_RANK = { n: 0, r: 1, c: 2, p: 3 };
+function upStep(b, r) {
+  const m = MODE_CODE[r.mode] || 'n';
+  for (let i = b.steps.length - 1; i >= 0; i--) {
+    const x = b.steps[i];
+    if (x.from > r.from || x.to < r.to) continue;
+    // never easier in any way (mode, bars, hands), harder in at least one
+    if ((MODE_RANK[x.mode] || 0) < (MODE_RANK[m] || 0) || (r.hands === 'B' && x.hands !== 'B') || (r.hands !== 'B' && x.hands !== 'B' && x.hands !== r.hands)) continue;
+    const harder = (MODE_RANK[x.mode] || 0) > (MODE_RANK[m] || 0) || x.to - x.from > r.to - r.from || (x.hands === 'B' && r.hands !== 'B');
+    if (harder) return { mode: x.mode, from: x.from, to: x.to, hands: x.hands };
+  }
+  return null;
 }
 // Ways a song block can be made easier now, the generator's suggestion first.
 function backWays(r) {
