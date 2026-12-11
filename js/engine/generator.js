@@ -15,9 +15,12 @@ import { DAY } from './adaptive.js';
 import { dayOf } from './session.js';
 import { bars } from './song.js';
 import { nextStep as pieceNextStep, PIECE_MODES } from './piece.js';
+import { BASICS } from './patterns.js';
 import { SKILLS, DRILLS_NOW, MAX_OPEN_SKILLS, skillOf, allSkills, skillState, isPracticed, openSkills, coldDue, coldOverdue, fragmentSkills, trackTitle } from './skills.js';
 
 export const SESSION_LENGTHS = [10, 20, 30];
+// Minutes of the short drill before the piece when its left-hand pattern is ahead of the map.
+export const AHEAD_MIN = 2;
 export const SESSION_PARTS = { 10: { cold: 1, tech: [4], piece: 4, free: 1 }, 20: { cold: 2, tech: [4, 4], piece: 8, free: 2 }, 30: { cold: 3, tech: [4, 4, 4], piece: 12, free: 3 } };
 // Technique time is shared by these three over a week; Keyboard and Reading get a block of their own when they lag.
 const MAIN_TRACKS = ['ha', 'rh', 'co'];
@@ -40,8 +43,11 @@ export function drillFor(skill, drills = DRILLS_NOW) {
     const kind = c.type === 'tempo' ? 'song' : c.type;
     return drills.includes(kind) ? { kind, song: c.song, from: c.from || 0, to: c.to, hands: c.hands, mode: SONG_MODE[c.type] } : null;
   }
-  return skill.drills.find((d) => drills.includes(d.kind)) || null;
+  return skill.drills.find((d) => drills.includes(d.kind) && (!RUNNABLE[d.kind] || RUNNABLE[d.kind](d))) || null;
 }
+// Drill kinds that cover only part of what a skill row may ask: Rhythm patterns has the Basics (and the click that drops
+// out for `fade`), so a tag no Basics pattern has (lh-eighths, free, dotted, ties, 6/8) is not runnable yet.
+const RUNNABLE = { patterns: (d) => (d.tags || []).some((t) => t === 'fade' || BASICS.some((p) => p.tags.includes(t))) };
 
 // Map sessions (course 2) of today and the skills their technique blocks trained.
 const sessionsOf = (history, now, tzMin) => (history || []).filter((x) => x && x.course === 2 && dayOf(x.t, tzMin) === dayOf(now, tzMin));
@@ -142,7 +148,7 @@ function knownStretch(song, prog, hands, step) {
 //   tech   { track, skill, title, drill, src: 'piece' | 'failed' | 'balance' | 'open' | 'new' }
 //   piece  { song, mode, from, to, hands } plus what the piece engine adds (kind, bar, slow, tempo, alt ...)
 //   free   { song, mode, from, to, hands, hide }   mode p (Performance) or, until the app has it, n with hints hidden
-export function buildSession({ data = {}, prog = null, songs = [], song = null, nextStep = null, minutes = 20, now = Date.now(), tzMin = 0, drills = DRILLS_NOW, history = null, cold = null } = {}) {
+export function buildSession({ data = {}, prog = null, songs = [], song = null, nextStep = null, minutes = 20, now = Date.now(), tzMin = 0, drills = DRILLS_NOW, history = null, cold = null, ahead = null } = {}) {
   const min = SESSION_PARTS[minutes] ? minutes : 20;
   const plan = SESSION_PARTS[min];
   const hist = history || data.lessons || [];
@@ -207,13 +213,27 @@ export function buildSession({ data = {}, prog = null, songs = [], song = null, 
   // the blocks that prepare today's bars go last, right before the piece
   picks.sort((a, b) => (a.src === 'piece') - (b.src === 'piece'));
   const tech = picks.map((p, i) => ({ part: 'tech', min: plan.tech[i], track: p.s.track, skill: p.s.id, title: p.s.title, drill: drillFor(p.s, drills), src: p.src, why: p.why }));
+  // a left-hand pattern picked ahead of the map ("Use anyway", accompaniment): a 2-minute drill of the first skill it
+  // still needs goes right before the piece, its minutes taken from the piece
+  // (a technique block that already drills it moves right before the piece and says why)
+  const want = step && ahead && ahead[piece.id];
+  let prep = null;
+  for (const id of (want && want.need) || []) {
+    const x = firstUnmet(data, skillOf(id), drills, new Set());
+    if (!x || x === WAIT) continue;
+    const why = 'Your left-hand pattern for ' + shortTitle(piece) + ' needs it';
+    const at = tech.findIndex((t) => t.skill === x.id);
+    if (at >= 0) { const [t] = tech.splice(at, 1); tech.push({ ...t, src: 'ahead', why }); } // blocks are all 4 min here
+    else prep = { part: 'tech', min: AHEAD_MIN, track: x.track, skill: x.id, title: x.title, drill: drillFor(x, drills), src: 'ahead', why };
+    break;
+  }
 
   // ---- minutes nobody took go to the first technique block, else to the piece
   let spare = (coldPart ? 0 : plan.cold) + plan.tech.slice(tech.length).reduce((a, b) => a + b, 0);
   if (tech.length && !coldPart) { tech[0].min += plan.cold; spare -= plan.cold; }
-  const parts = [...(coldPart ? [coldPart] : []), ...tech];
+  const parts = [...(coldPart ? [coldPart] : []), ...tech, ...(prep ? [prep] : [])];
   if (step) {
-    parts.push({ part: 'piece', min: plan.piece + spare, track: 're', song: piece.id, ...step, why: step.why || 'The next step of ' + shortTitle(piece) });
+    parts.push({ part: 'piece', min: plan.piece + spare - (prep ? prep.min : 0), track: 're', song: piece.id, ...step, why: step.why || 'The next step of ' + shortTitle(piece) });
     const k = knownStretch(piece, prog, step.hands, step);
     const perf = drills.includes('perf');
     parts.push({ part: 'free', min: plan.free, track: 're', song: piece.id, mode: perf ? 'p' : 'n', hide: true, from: k.from, to: k.to, hands: step.hands,
@@ -263,6 +283,9 @@ export function prereqOf(data, skill) {
 }
 
 // ---------- after the session ----------
+// What "ok of n" counts in a block: first tries (tasks), runs clean (pieces), or the drill's own unit (results[i].u).
+export const UNIT = { clean: ['run clean', 'runs clean'], pass: ['run passed', 'runs passed'], beat: ['change on the beat', 'changes on the beat'], moves: ['move clean', 'moves clean'], found: ['found on the beat', 'found on the beat'], first: ['first try', 'first try'] };
+export const unitText = (u, n) => (UNIT[u] || UNIT.first)[n === 1 ? 0 : 1];
 const label = (p, songs) => {
   if (p.part === 'tech') return p.title;
   if (p.part === 'cold') return 'First tries';
@@ -272,12 +295,12 @@ const label = (p, songs) => {
 const score = (r) => (r && r.n ? (r.ok || 0) / r.n : null);
 
 // The record of a finished session for the history (data.lessons, next to the old numbered lessons: course 2, n 0).
-// results[i] belongs to session.parts[i]: { ms, n (tries: independent tasks or runs), ok (good ones), closed }.
+// results[i] belongs to session.parts[i]: { ms, n (tries: independent tasks or runs), ok (good ones), u (unit, see UNIT), closed }.
 export function sessionRecord(session, results = [], now = Date.now()) {
   const blocks = session.parts.map((p, i) => {
     const r = results[i] || {};
     return { id: p.part, ...(p.track ? { track: p.track } : {}), ...(p.skill ? { skill: p.skill, src: p.src } : {}), ...(p.items ? { skills: p.items.map((x) => x.skill) } : {}),
-      ...(p.song ? { song: p.song, mode: p.mode, range: p.from + '-' + p.to, hands: p.hands } : {}), text: p.why, min: p.min, ms: r.ms || 0, n: r.n || 0, ok: r.ok || 0, ...(r.closed ? { closed: r.closed } : {}) };
+      ...(p.song ? { song: p.song, mode: p.mode, range: p.from + '-' + p.to, hands: p.hands } : {}), text: p.why, min: p.min, ms: r.ms || 0, n: r.n || 0, ok: r.ok || 0, ...(r.u ? { u: r.u } : {}), ...(r.closed ? { closed: r.closed } : {}) };
   });
   return { t: session.t, course: 2, n: 0, min: session.min, ms: blocks.reduce((a, b) => a + b.ms, 0), end: now, blocks };
 }
@@ -286,7 +309,7 @@ export function sessionRecord(session, results = [], now = Date.now()) {
 // changes = what syncSkills returned during the session; next = the session buildSession gives after it (optional).
 export function sessionSummary(session, results = [], { changes = [], next = null, songs = [] } = {}) {
   const rows = session.parts.map((p, i) => ({ p, r: results[i], sc: score(results[i]) })).filter((x) => x.sc !== null);
-  const num = (x) => label(x.p, songs) + ': ' + x.r.ok + ' of ' + x.r.n + (x.p.part === 'piece' || x.p.part === 'free' ? ' runs clean' : ' first try');
+  const num = (x) => label(x.p, songs) + ': ' + x.r.ok + ' of ' + x.r.n + ' ' + unitText(x.p.part === 'piece' || x.p.part === 'free' ? 'clean' : x.r.u, x.r.n);
   const up = changes.filter((c) => c.to === 'P' || c.to === 'R');
   const best = [...rows].sort((a, b) => b.sc - a.sc || b.r.n - a.r.n)[0];
   const worst = [...rows].sort((a, b) => a.sc - b.sc || b.r.n - a.r.n)[0];

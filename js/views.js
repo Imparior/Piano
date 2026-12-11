@@ -3,7 +3,7 @@ import * as E from './engine/index.js';
 import * as DV from './drillviews.js';
 import * as HV from './harmonyview.js';
 
-export const APP_VERSION = '0.21.0';
+export const APP_VERSION = '0.22.0';
 export const KIND_LABEL = { feel: 'Notes by feel', note: 'Notes', interval: 'Intervals', chord: 'Chords', build: 'Build a chord', weak: 'Weak points', mix: 'Mixed drills', again: 'Repeat of missed', read: 'Read notes', staff: 'Play from the staff', pat: 'Rhythm pattern', shift: 'Shifts', readp: 'Read notes on the piano', check: 'Notes · 1 min check' };
 const I = {
   home: '<path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>',
@@ -185,8 +185,12 @@ export function vLessons(S, T) {
 }
 
 // Warm-up library. open = ids (without "wu-") already used in lessons; the rest can be listened to and tried too.
-export function vWarmups(S, list, open) {
-  return top('Warm-ups', back(), '') + `<div class="scroll"><div class="lgrid w">${list.filter(Boolean).map((w, i) => `<div class="blk wrow"><div class="g"><b>${i + 1} · ${esc(w.circle !== undefined ? 'Circle progression' : w.title)}</b><div class="meta">${esc(w.circle !== undefined ? w.chords.join(' – ') + ' · ' + w.what : w.what)}</div></div><button class="btn${S.pv && S.pv.id === w.id ? '' : ' pri'}" data-act="preview" data-id="${esc(w.id)}">${S.pv && S.pv.id === w.id ? 'Stop' : 'Listen'}</button><button class="btn" data-act="song-open" data-id="${esc(w.id)}" data-hands="${w.hands || 'R'}" data-warm="1">Play</button></div>`).join('')}</div>
+export function vWarmups(S, groups) {
+  const name = (w) => (w.circle !== undefined ? 'Circle progression' : w.title);
+  const what = (w) => (w.circle !== undefined ? w.chords.join(' – ') + ' · ' + w.what : w.what);
+  const rowOf = ({ w, tag, line }) => `<div class="wurow"><div><div class="t">${esc(name(w))}${tag ? ` <span class="stag">${esc(tag)}</span>` : ''}</div><div class="d">${esc(what(w))}</div><div class="d">${esc(line)}</div></div><div class="btns"><button class="btn${S.pv && S.pv.id === w.id ? '' : ' pri'}" data-act="preview" data-id="${esc(w.id)}">${S.pv && S.pv.id === w.id ? 'Stop' : 'Listen'}</button><button class="btn" data-act="song-open" data-id="${esc(w.id)}" data-hands="${w.hands || 'R'}" data-warm="1">Play</button></div></div>`;
+  return top('Warm-ups', back(), '') + `<div class="scroll"><div class="grid g2">${groups.map((g) => `<div class="blk"><p class="cap">${esc(g.title)}</p>${g.rows.map(rowOf).join('')}</div>`).join('')}
+   <div class="blk"><p class="cap">How warm-ups are picked</p><div class="meta">A session's warm-up follows the skill you work on or the pattern your piece needs next. All warm-ups stay open in Practice › Warm-ups; nothing is removed.</div></div></div>
    <div class="meta" style="padding:0 4px">Warm-ups are not scored. Play with the metronome; after two even rounds the tempo goes up by itself. Listen plays through your piano when a MIDI output is selected, otherwise through this device.</div></div>`;
 }
 

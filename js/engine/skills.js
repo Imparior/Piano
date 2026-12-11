@@ -52,9 +52,11 @@ export const SERIES = {
 export const COLD_GAP = [1, 4, 14, 30];
 // At most this many open (Introduced, not Practiced) skills per track before a new one opens. No calendar limit.
 export const MAX_OPEN_SKILLS = 3;
-// Drill kinds the app can run in 0.14.0. The generator schedules a skill only through a drill that exists; the
-// threads that build Chord changes, Rhythm patterns, Shifts, Build a chord, Recall and Performance add their kind.
+// Drill kinds the app could run in 0.14.0. The generator schedules a skill only through a drill that exists.
 export const DRILLS_NOW = ['notes', 'feel', 'chords', 'intervals', 'read', 'song'];
+// Every kind the app runs since 0.22.0 (Today sessions): + Songs Recall and Performance, Harmony (chord steps, Build a
+// chord, Changes), Rhythm patterns, Shifts, Read notes on the piano. The first kind of a skill's list that is here wins.
+export const DRILLS_ALL = [...DRILLS_NOW, 'recall', 'perf', 'steps', 'build', 'changes', 'patterns', 'shifts', 'readplay'];
 
 const n = (pcs) => pcs.map((pc) => 'note:' + pc);
 const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
@@ -104,20 +106,20 @@ const ROWS = [
   ['rh.ties', 'rh', 5, 'Tied notes', ['rh.dotquarter'], pat(['ties']), [['patterns', { tags: ['ties'] }]]],
   ['rh.68', 'rh', 5, '6/8 time', ['rh.34', 'rh.eighths'], pat(['6/8']), [['patterns', { tags: ['6/8'] }]]],
   // ---- Harmony (root position only, lead-sheet names)
-  ['ha.step', 'ha', 1, 'Step: the next key', ['kb.white'], { type: 'tasks', keys: ['build:step', 'int:+2', 'int:-2', 'int:+1', 'int:-1'], ...SERIES.one }, [['build', { what: 'step' }], ['intervals', { semis: [2] }]]],
+  ['ha.step', 'ha', 1, 'Step: the next key', ['kb.white'], { type: 'tasks', keys: ['build:step', 'int:+2', 'int:-2', 'int:+1', 'int:-1'], ...SERIES.one }, [['intervals', { semis: [2] }]]],
   ['ha.skip', 'ha', 1, 'Skip: over one key, a third', ['ha.step'], { type: 'tasks', keys: ['build:third', 'int:+4', 'int:+3', 'int:-4', 'int:-3'], ...SERIES.one }, [['build', { what: 'third' }], ['intervals', { semis: [4, 3] }], song('wu-skips')]],
   ['ha.triad', 'ha', 2, 'The triad: root, third, fifth', ['ha.skip'], { type: 'tasks', keys: ['build:triad', 'build:fifth', 'int:+7'], ...SERIES.one }, [['build', { what: 'triad' }], ['intervals', { semis: [7] }]]],
   ['ha.thirds', 'ha', 2, 'Major and minor third', ['ha.skip'], { type: 'tasks', keys: ['build:third-major', 'build:third-minor', 'int:+4', 'int:+3'], ...SERIES.one, kinds: 2 }, [['build', { what: 'thirds' }], ['intervals', { semis: [4, 3] }]]],
-  ...['C', 'F', 'G', 'Am'].map((c) => ['ha.shape.' + CH[c], 'ha', 2, c + ': tones and shape', ['ha.triad'], { type: 'tasks', keys: ['chord:' + CH[c]], ...SERIES.shape }, [['chords', { keys: [CH[c]], stage: 'shape' }]]]),
-  ...['C', 'F', 'G', 'Am'].map((c) => ['ha.name.' + CH[c], 'ha', 3, c + ' by name, no help', ['ha.shape.' + CH[c]], { type: 'tasks', keys: ['chord:' + CH[c]], ...SERIES.chord }, [['chords', { keys: [CH[c]], stage: 'name' }]]]),
+  ...['C', 'F', 'G', 'Am'].map((c) => ['ha.shape.' + CH[c], 'ha', 2, c + ': tones and shape', ['ha.triad'], { type: 'tasks', keys: ['chord:' + CH[c]], ...SERIES.shape }, [['steps', { chord: c, stage: 'shape' }], ['chords', { keys: [CH[c]], stage: 'shape' }]]]),
+  ...['C', 'F', 'G', 'Am'].map((c) => ['ha.name.' + CH[c], 'ha', 3, c + ' by name, no help', ['ha.shape.' + CH[c]], { type: 'tasks', keys: ['chord:' + CH[c]], ...SERIES.chord }, [['steps', { chord: c, stage: 'name' }], ['chords', { keys: [CH[c]], stage: 'name' }]]]),
   ...[['C', 'F'], ['C', 'G'], ['F', 'G'], ['G', 'Am'], ['Am', 'F']].map(([a, b]) => ['ha.change.' + a + '-' + b, 'ha', 3, 'Chord change ' + a + ' ↔ ' + b, ['ha.name.' + CH[a], 'ha.name.' + CH[b], 'rh.pulse', 'kb.shifts.bass'],
     { type: 'drill', keys: ['change:' + a + '>' + b, 'change:' + b + '>' + a], all: true, ...SERIES.change }, [['changes', { seq: [a, b] }]]]),
   ['ha.chain.CFGC', 'ha', 3, 'C – F – G – C to the metronome', ['ha.change.C-F', 'ha.change.F-G', 'ha.change.C-G'], { type: 'drill', keys: ['change:C>F>G>C'], ...SERIES.change }, [['changes', { seq: ['C', 'F', 'G', 'C'] }]]],
   ['ha.chain.CGAmF', 'ha', 3, 'C – G – Am – F to the metronome', ['ha.change.C-G', 'ha.change.G-Am', 'ha.change.Am-F', 'ha.change.C-F'], { type: 'drill', keys: ['change:C>G>Am>F'], ...SERIES.change }, [['changes', { seq: ['C', 'G', 'Am', 'F'] }]]],
-  ...['G7', 'Dm', 'Em'].map((c) => ['ha.name.' + CH[c], 'ha', 4, c + ' by name, no help', ['C', 'F', 'G', 'Am'].map((x) => 'ha.name.' + CH[x]), { type: 'tasks', keys: ['chord:' + CH[c]], ...SERIES.chord }, [['chords', { keys: [CH[c]], stage: 'name' }]]]),
+  ...['G7', 'Dm', 'Em'].map((c) => ['ha.name.' + CH[c], 'ha', 4, c + ' by name, no help', ['C', 'F', 'G', 'Am'].map((x) => 'ha.name.' + CH[x]), { type: 'tasks', keys: ['chord:' + CH[c]], ...SERIES.chord }, [['steps', { chord: c, stage: 'name' }], ['chords', { keys: [CH[c]], stage: 'name' }]]]),
   ['ha.broken', 'ha', 4, 'Broken chords', ['ha.name.major:C', 'ha.name.major:F', 'ha.name.major:G', 'rh.eighths'], play(['wu-broken']), [song('wu-broken')]],
   ['ha.alberti', 'ha', 4, 'Alberti bass', ['ha.broken'], play(['wu-alberti']), [song('wu-alberti')]],
-  ['ha.waltz', 'ha', 4, 'Waltz pattern', ['ha.broken', 'rh.34'], play(['wu-waltz']), [['waltz', {}]]],
+  ['ha.waltz', 'ha', 4, 'Waltz pattern', ['ha.broken', 'rh.34'], play(['wu-waltz']), [song('wu-waltz')]],
   ['ha.circle', 'ha', 4, 'Circle Am – Dm – G – C', ['ha.name.minor:A', 'ha.name.minor:D', 'ha.name.major:G', 'ha.name.major:C', 'ha.broken'], play(['wu-circle-0']), [song('wu-circle-0')]],
   ['ha.close', 'ha', 5, 'Close position (inversions)', ['ha.chain.CFGC', 'ha.chain.CGAmF'], LATER, []],
   ['ha.chart', 'ha', 5, 'Playing from a chord chart', ['ha.chain.CGAmF'], LATER, []],
