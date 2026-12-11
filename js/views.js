@@ -3,7 +3,7 @@ import * as E from './engine/index.js';
 import * as DV from './drillviews.js';
 import * as HV from './harmonyview.js';
 
-export const APP_VERSION = '0.22.7';
+export const APP_VERSION = '0.23.1';
 export const KIND_LABEL = { feel: 'Notes by feel', note: 'Notes', interval: 'Intervals', chord: 'Chords', build: 'Build a chord', weak: 'Weak points', mix: 'Mixed drills', again: 'Repeat of missed', read: 'Read notes', staff: 'Play from the staff', pat: 'Rhythm pattern', shift: 'Shifts', readp: 'Read notes on the piano', check: 'Notes · 1 min check' };
 const I = {
   home: '<path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>',
@@ -59,10 +59,9 @@ export function vSesNext(ses, line) {
   const cap = ses.why === 'time' ? 'Time is up · ' + b.title : b.title + ' done';
   return `<p class="cap" style="margin:0">${esc(cap)}</p><div class="h2">${esc(line)}</div>${nextLine(nx)}<div class="btns eq"><button class="btn" data-act="ses-extend" data-v="2">+2 min</button><button class="btn" data-act="ses-extend" data-v="5">+5 min</button></div>${nextBtns(nx)}`;
 }
-// The block may close early (too easy, its series passed, six rounds of the same): its minutes go to the next block
-// (bonus = that block when it can use them, nx = the block that follows).
-export function vSesEarly(ses, line, left, bonus, cap, nx = bonus) {
-  return `<p class="cap" style="margin:0">${esc(cap || 'Too easy · block closes early')}</p><div class="h2">${esc(line)}</div><p class="meta" style="margin:0">${bonus ? 'The ' + left + ' min left go to the next block.' : nx ? 'The next block follows.' : 'The session can end here.'}</p>${nextLine(nx)}<div class="btns eq"><button class="btn" data-act="ses-extend" data-v="2">Stay 2 more min</button></div><div class="btns eq"><button class="btn" data-act="ses-end">End session</button>${nx ? `<button class="btn pri lg" data-act="ses-early">Next: ${esc(nx.title)}</button>` : '<button class="btn pri lg" data-act="ses-early">Finish session</button>'}</div>`;
+// Too easy: the block closes early, its minutes go to the next one.
+export function vSesEarly(ses, line, left, nx) {
+  return `<p class="cap" style="margin:0">Too easy · block closes early</p><div class="h2">${esc(line)}</div><p class="meta" style="margin:0">${nx ? 'The ' + left + ' min left go to the next block.' : 'The session can end here.'}</p>${nextLine(nx)}<div class="btns eq"><button class="btn" data-act="ses-extend" data-v="2">Stay 2 more min</button></div><div class="btns eq"><button class="btn" data-act="ses-end">End session</button>${nx ? `<button class="btn pri lg" data-act="ses-early">Next: ${esc(nx.title)}</button>` : '<button class="btn pri lg" data-act="ses-early">Finish session</button>'}</div>`;
 }
 // Two misses in a row: step back (first option suggested), or keep as is.
 export function vSesStep(opts, pick) {
@@ -239,7 +238,7 @@ export function vTrain(S, cfg) {
   <div class="scroll"><div class="train"><div class="grid">
    <div class="blk"><div class="prompt"><div class="k" id="tk"></div><div id="th"></div><div id="tstaff"></div><div class="big" id="tt"></div><div class="pchips" id="tp"></div><div class="s" id="ts"></div><div class="fb" id="tf">&nbsp;</div></div></div>
    <div class="blk" style="padding:12px"><div class="kb" id="kbw"></div></div>
-   <div class="btns eq"><button class="btn" data-act="hint" id="hintBtn">Hint</button><button class="btn" data-act="listen" id="listenBtn">Listen</button><button class="btn" data-act="skip">Skip</button><button class="btn pri" data-act="next" id="nextBtn" hidden>Next</button></div>
+   <div class="btns eq"><button class="btn" data-act="hint" id="hintBtn">Hint</button><button class="btn" data-act="listen">Listen</button><button class="btn" data-act="skip">Skip</button><button class="btn pri" data-act="next" id="nextBtn" hidden>Next</button></div>
    <div class="stats"><span id="sAcc"></span><span id="sMed"></span><span style="display:flex;align-items:center;gap:8px">Auto-next ${sw('autoNext', cfg.autoNext)}</span></div>
   </div><div class="side2"><div class="blk"><p class="cap">This round</p><div class="kpi num" id="sAcc2">—</div><div class="meta" id="sAccL">first-try accuracy</div></div><div class="blk flush"><p class="cap" style="padding-top:10px">Answers</p><div id="alog"></div></div></div></div></div>`;
 }

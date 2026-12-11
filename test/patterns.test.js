@@ -74,7 +74,9 @@ test('score: on the beat, lengths, pass rule, metronome drop-out', () => {
   sc = E.scoreRun(p, play(p, { len: (k, n) => (n.d === 0.5 && k % 6 === 1 ? 0.3 : 0.9) }), { bpm: 60 });
   assert.equal(sc.lengthsHeld, 30, 'eighths released at 30 % are short');
   sc = E.scoreRun(p, play(p, { offs: (k) => (k === 7 ? null : 0) }), { bpm: 60 });
-  assert.equal(sc.missed, 1); assert.equal(sc.pass, false, 'a missed note fails');
+  assert.equal(sc.missed, 1); assert.equal(sc.pass, true, 'one missed note may pass (Viktor 2026-12-11)');
+  sc = E.scoreRun(p, play(p, { offs: (k) => (k === 7 || k === 20 ? null : 0) }), { bpm: 60 });
+  assert.equal(sc.missed, 2); assert.equal(sc.pass, false, 'two missed notes fail');
   sc = E.scoreRun(p, play(p, { extra: [0.25, 4.25] }), { bpm: 60 });
   assert.equal(sc.extra, 2); assert.equal(sc.pass, false, 'two extra keys fail');
   sc = E.scoreRun(p, play(p, { offs: (k) => (k % 6 === 0 ? 0.2 : 0) }), { bpm: 60 });

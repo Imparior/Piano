@@ -50,7 +50,7 @@ ok(served.length >= Math.min(25, +(process.env.N || 30) - 2), 'answered ' + serv
 ok(distinct.size >= 7, 'B♭ and at least six other notes: ' + [...distinct].join(' '));
 ok(served.every((k, i) => !i || k !== served[i - 1]), 'never the same note twice in a row, also where a series ends');
 ok(served.filter((k) => k === 'note:10').length >= served.length / 2 - 1, 'B♭ about every other task');
-// (0.22.7: B♭ is not Practiced yet, so the block closes when its series passed, not on "too easy"; after an early miss
+// (0.23.1: B♭ is not Practiced yet, so the block closes when its series passed, not on "too easy"; after an early miss
 // it comes when B♭ has its five of six in the series, about every other task)
 const at = sheets[0] && /^(\d+):early$/.exec(sheets[0]);
 ok(at && +at[1] >= 5 && +at[1] <= 14 && /Series passed/.test(await page.evaluate(() => window.__piano.state().ses.blocks[0].earlyCap || '')), 'early sheet (series passed): ' + sheets.join(' '));

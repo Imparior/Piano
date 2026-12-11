@@ -1,4 +1,4 @@
-// Regression checks for the Today session fixes (thread "Finish Today session fixes", 0.22.7): each runnable skill
+// Regression checks for the Today session fixes (thread "Finish Today session fixes", 0.23.1): each runnable skill
 // is played through its drill's own finish (the evidence the app writes) and syncSkills until Practiced; series
 // coverage; cold checks; history rules. Review INDEX lines 196 = 223, 197, 198, 238, 244, 247 (handoff.md).
 import test from 'node:test';

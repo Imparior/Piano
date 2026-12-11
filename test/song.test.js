@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { parseHand, midiOf, makeSong, bars, sliceNotes, steps, keyRange, suggestPhrases, suggestHands, fromMidi, validSong, noteLabel } from '../js/engine/song.js';
 import { parseMidi, writeMidi } from '../js/engine/midifile.js';
 import { SHCHEDRYK, SHCHEDRYK_TEXT } from '../js/songs/shchedryk.js';
-import { emptyProgress, recordRun, logAbandoned, suggestNext, level, stage, finalHands, rangeKey, modeStat, MAX_RUNS, runBars, barSummary, migrateProgress, loadProgress, saveProgress, thinLog, SONG_KEY, SONG_BAK, SONG_BUDGET } from '../js/engine/songprogress.js';
+import { emptyProgress, recordRun, logAbandoned, suggestNext, level, stage, finalHands, rangeKey, modeStat, MAX_RUNS, runBars, barSummary, migrateProgress, loadProgress, saveProgress, thinLog, upgradeProgress, SONG_KEY, SONG_BAK, SONG_UNREAD, SONG_BUDGET, PROG_UP, LEARN_SINCE } from '../js/engine/songprogress.js';
 
 test('note names to midi', () => {
   assert.equal(midiOf('C4'), 60);
@@ -277,9 +277,13 @@ test('migration v1 -> v2: backup copy, per-bar summaries from the log, legacy ma
   assert.equal(p.log.length, 5, 'the log is kept as it was');
   assert.deepEqual(p.log.map((e) => e.t), [3, 1, 4, 2, 5]);
   // replayed in time order: bar 1 = mistake (t1), clean (t2), clean (t3); the abandoned run (t4) stopped in bar 0 with its mistake there
-  assert.deepEqual(barSummary(p, SID, 1, 'R'), { runs: 3, clean: 2, errs: 1, streak: 2, last: 3, rec: '011' });
-  assert.deepEqual(barSummary(p, SID, 0, 'R'), { runs: 4, clean: 3, errs: 1, streak: 0, last: 4, rec: '1110' });
+  // lg (0.23.0): all of these runs were made on the old Notes screen, before the Learn mode
+  assert.deepEqual(barSummary(p, SID, 1, 'R'), { runs: 3, clean: 2, errs: 1, streak: 2, last: 3, rec: '011', lg: 3 });
+  assert.deepEqual(barSummary(p, SID, 0, 'R'), { runs: 4, clean: 3, errs: 1, streak: 0, last: 4, rec: '1110', lg: 4 });
   assert.deepEqual(p.mig, { from: 1, t: 1000, runs: 4, skipped: 1 });
+  assert.equal(p.up, PROG_UP);
+  assert.ok(p.log.every((e) => e.lg === 1), 'every old Notes run is marked in the log');
+  assert.equal(m.n.cl, undefined, 'no clean run in the Learn mode yet');
   // twice = no change
   const once = JSON.stringify(p);
   migrateProgress(p, barsOf, 2000);
@@ -322,4 +326,126 @@ test('storage budget: oldest runs lose their raw keys first, never the summaries
   assert.ok(saved.length <= full * 0.4);
   assert.equal(saveProgress({ setItem: () => { throw new Error('QuotaExceededError'); } }, p), false, 'still full: false, the app says so');
   assert.ok(SONG_BUDGET >= 1000000 && MAX_RUNS >= 2000);
+});
+
+// --- 0.23.0: runs of the old Notes screen, facts that outlive the log, unreadable storage ---
+// Progress as 0.22.3 stored it: the same runs, without the fields 0.23.0 writes.
+const asStoredBefore = (p) => {
+  delete p.up;
+  for (const s of Object.values(p.songs)) for (const r of Object.values(s.ranges)) for (const m of Object.values(r.modes)) {
+    if (m.n) delete m.n.cl;
+    if (m.r) delete m.r.pt;
+    if (m.p) delete m.p.h;
+  }
+  return p;
+};
+
+test('upgrade: Learn runs made before the Learn mode get a legacy mark, newer ones do not; nothing is recounted', () => {
+  const p = emptyProgress();
+  const T = LEARN_SINCE;
+  const learn = (t, wrong = []) => recordRun(p, SID, '0-4', { hands: 'R', errs: wrong.length, ms: 1, tempo: 100, mode: 'notes', keys: notesKeys(wrong) }, t, BL);
+  learn(T - 3000); learn(T - 2000, [4]); learn(T - 1000); // the old Notes screen: three runs, bar 1 failed once
+  learn(T + 1000); learn(T + 2000, [0]); // the Learn mode: two runs, bar 0 failed once
+  logAbandoned(p, SID, '0-4', { hands: 'R', mode: 'notes', bar: 1, step: 5, steps: 12, errs: 1, keys: notesKeys([3]).slice(0, 6) }, T + 3000, BL); // bars 0 and 1
+  recordRun(p, SID, '0-4', { hands: 'R', errs: 0, ms: 1, tempo: 100, mode: 'recall', keys: notesKeys() }, T - 500, BL);
+  // Rhythm: a graded pass with two small issues at 60 %, a failed run at 60 %, a pass at 70 %
+  const rhythm = (t, tempo, pass, errs) => recordRun(p, SID, '0-4', { hands: 'R', errs, ms: 1, tempo, bpm: 60, mode: 'rhythm', pass, rhythm: [], dev: [], keys: notesKeys() }, t, BL);
+  rhythm(T - 400, 60, true, 2); rhythm(T + 4000, 60, false, 5); rhythm(T + 5000, 70, true, 0);
+  // Performance: the whole piece twice (failed, passed), a section once
+  const perf = (t, key, pass) => recordRun(p, SID, key, { hands: 'B', errs: pass ? 0 : 3, ms: 1, tempo: 100, bpm: 60, mode: 'perf', pass, rhythm: [], dev: [], keys: [] }, t, BL);
+  perf(T + 6000, '0-24', false); perf(T + 7000, '0-24', true); perf(T + 8000, '0-8', true);
+  const fresh = JSON.parse(JSON.stringify(p)); // what 0.23.0 wrote run by run
+  const sums = (q) => JSON.stringify(Object.values(q.songs[SID].bars).map((b) => Object.values(b).map((h) => Object.values(h).map((x) => [x.runs, x.clean, x.errs, x.streak, x.last, x.rec]))));
+  const before = sums(p);
+  upgradeProgress(asStoredBefore(p), (id) => (id === SID ? BL : null));
+  assert.equal(p.up, PROG_UP);
+  assert.equal(sums(p), before, 'runs, clean, errs, streak, last, rec: untouched');
+  // the log: only the three old Learn runs are marked (the old Recall and Rhythm runs are not Learn)
+  assert.deepEqual(p.log.filter((e) => e.lg).map((e) => [e.mode, e.t - T]), [['notes', -3000], ['notes', -2000], ['notes', -1000]]);
+  // per bar: bars 0 and 1 have 6 Learn runs (3 old, 2 new, the abandoned one), bars 2 and 3 have 5 (3 old, 2 new)
+  assert.deepEqual([0, 1, 2, 3].map((b) => [barSummary(p, SID, b, 'R').runs, barSummary(p, SID, b, 'R').lg]), [[6, 3], [6, 3], [5, 3], [5, 3]]);
+  assert.equal(barSummary(p, SID, 0, 'R', 'c').lg, undefined, 'only Learn summaries carry the mark');
+  // facts copied from the log to the counters: the same values 0.23.0 writes run by run
+  const m = modeStat(p, SID, '0-4', 'R'), f = modeStat(fresh, SID, '0-4', 'R');
+  assert.equal(m.n.cl, 1, 'one clean run in the Learn mode (the three old runs are not in it)');
+  assert.deepEqual(m.r.pt, { 60: 1, 70: 1 });
+  assert.deepEqual(m.r.pt, f.r.pt);
+  assert.deepEqual(modeStat(p, SID, '0-24', 'B').p.h, [[T + 6000, 0], [T + 7000, 1]]);
+  assert.deepEqual(modeStat(p, SID, '0-24', 'B').p.h, modeStat(fresh, SID, '0-24', 'B').p.h);
+  assert.equal(modeStat(p, SID, '0-8', 'B').p.h, undefined, 'a section keeps no history');
+  // run by run 0.23.0 counts every clean Learn run made from now on (the old ones were stored before it)
+  assert.equal(f.n.cl, 3);
+  // twice = no change; progress written by 0.23.0 is left alone
+  const once = JSON.stringify(p);
+  upgradeProgress(p, () => BL);
+  assert.equal(JSON.stringify(p), once);
+  const mine = JSON.stringify(fresh);
+  upgradeProgress(fresh, () => BL);
+  assert.equal(JSON.stringify(fresh), mine);
+});
+
+test('upgrade: a device that moved to schema 2 after the Learn mode went live: its runs until then are old ones too', () => {
+  const T = LEARN_SINCE;
+  const p = emptyProgress();
+  recordRun(p, SID, '0-4', { hands: 'R', errs: 0, ms: 1, mode: 'notes', keys: notesKeys() }, T + 1000, BL); // still on the old version
+  recordRun(p, SID, '0-4', { hands: 'R', errs: 0, ms: 1, mode: 'notes', keys: notesKeys() }, T + 9000, BL);
+  asStoredBefore(p).mig = { from: 1, t: T + 5000, runs: 1, skipped: 0 };
+  upgradeProgress(p, () => BL);
+  assert.deepEqual(p.log.map((e) => e.lg || 0), [1, 0]);
+  assert.equal(barSummary(p, SID, 0, 'R').lg, 1);
+  assert.equal(modeStat(p, SID, '0-4', 'R').n.cl, 1);
+});
+
+test('load: stored progress from before 0.23.0 is upgraded and saved once; a song that left the library keeps its runs', () => {
+  const p = emptyProgress();
+  recordRun(p, SID, '0-4', { hands: 'R', errs: 0, ms: 1, mode: 'notes', keys: notesKeys() }, LEARN_SINCE - 1000, BL);
+  recordRun(p, 'gone', '0-2', { hands: 'R', errs: 0, ms: 1, mode: 'notes', keys: [[0, 60, 64, 90, 0, 1]] }, LEARN_SINCE - 900, null);
+  const store = new Map([[SONG_KEY, JSON.stringify(asStoredBefore(p))]]);
+  let writes = 0;
+  const storage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => { writes++; store.set(k, String(v)); } };
+  const q = loadProgress(storage, (id) => (id === SID ? BL : null));
+  assert.equal(q.up, PROG_UP);
+  assert.equal(barSummary(q, SID, 0, 'R').lg, 1);
+  assert.equal(q.log.length, 2);
+  assert.equal(q.log[1].lg, 1, 'the run of the unknown song is an old Notes run as well');
+  assert.equal(writes, 1);
+  assert.equal(JSON.parse(store.get(SONG_KEY)).up, PROG_UP);
+  assert.equal(store.has(SONG_BAK), false, 'no v1 backup for a v2 store');
+  loadProgress(storage, (id) => (id === SID ? BL : null));
+  assert.equal(writes, 1, 'the second load writes nothing');
+});
+
+test('load: a stored string this version cannot read is copied aside before empty progress replaces it', () => {
+  for (const raw of ['{"v":7,"songs":{"x":{}},"log":[]}', '{"v":2,"songs":', 'null']) {
+    const store = new Map([[SONG_KEY, raw]]);
+    const storage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)) };
+    assert.deepEqual(loadProgress(storage, () => BL), emptyProgress());
+    assert.equal(store.get(SONG_UNREAD), raw, 'kept: ' + raw);
+    assert.equal(store.get(SONG_KEY), raw, 'loading alone overwrites nothing');
+    // a later unreadable string does not replace the first copy
+    store.set(SONG_KEY, '{"v":9}');
+    loadProgress(storage, () => BL);
+    assert.equal(store.get(SONG_UNREAD), raw);
+  }
+  // nothing stored, or an empty string: no copy
+  const store = new Map();
+  loadProgress({ getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, v) }, () => BL);
+  assert.equal(store.size, 0);
+  // no room for the copy: still empty progress, no throw
+  assert.deepEqual(loadProgress({ getItem: (k) => (k === SONG_KEY ? '{"v":7}' : null), setItem: () => { throw new Error('QuotaExceededError'); } }, () => BL), emptyProgress());
+});
+
+test('save: when the smaller copy does not fit either, the raw keys in memory are kept', () => {
+  const p = emptyProgress();
+  const keys = Array.from({ length: 60 }, (_, i) => [i * 100, 60 + (i % 12), 64, 90, i, 1]);
+  for (let i = 0; i < 20; i++) recordRun(p, SID, '0-4', { hands: 'R', errs: 0, ms: 1, mode: 'notes', keys: keys.map((k) => [...k]) }, i, BL);
+  const before = JSON.stringify(p);
+  assert.equal(saveProgress({ setItem: () => { throw new Error('QuotaExceededError'); } }, p), false);
+  assert.equal(JSON.stringify(p), before, 'nothing was dropped for a save that did not happen');
+  // the second write fits: memory is thinned the same way as the stored copy
+  let saved = '';
+  const tight = { setItem: (k, v) => { if (v.length > before.length * 0.6) throw new Error('QuotaExceededError'); saved = v; } };
+  assert.equal(saveProgress(tight, p), true);
+  assert.equal(JSON.stringify(p), saved);
+  assert.ok(p.log[0].thin === 1 && p.log[19].thin === undefined);
 });

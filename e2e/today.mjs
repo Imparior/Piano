@@ -105,14 +105,14 @@ rows = await page.$$eval('#planRows .prow', (a) => a.map((x) => x.innerText.repl
 ok(/^Check/i.test(rows[0]) && /first tries, no hints/.test(rows[0]), 'the first block is the check: ' + rows[0]);
 ok(rows.some((r) => /^Piece Shchedryk/i.test(r)), 'the piece block is Shchedryk');
 const card = await text('#pieceCard');
-ok(/Shchedryk/.test(card) && /Next step: bars 1–4 from memory \(Recall\)/.test(card) && /Bars 1–4 with the timeline · 5–24 not started/.test(card), 'piece card: next step and the bars line: ' + card.replace(/\s+/g, ' ').slice(0, 160));
+ok(/Shchedryk/.test(card) && /Next step: bars 1–2 from memory \(Recall\)/.test(card) && /Bars 1–4 with the timeline · 5–24 not started/.test(card), 'piece card: next step and the bars line: ' + card.replace(/\s+/g, ' ').slice(0, 160));
 ok((await page.$$('#pieceCard .bstrip i')).length === 24 && (await page.$$('#pieceCard .bstrip i.l')).length === 4 && (await page.$$('#pieceCard .bstrip i.now')).length === 1, 'bar strip: 24 bars, 4 clean with the timeline, the next one marked');
 await shot('t03-today');
 // Continue the piece: the next step alone, outside a session
 await page.click('[data-act=piece-go]');
 await sleep(400);
 let p = await sp();
-ok(p.screen === 'song' && p.id === 'shchedryk' && p.from === 0 && p.to === 4 && p.mode === 'recall' && (await ses()).on === false, 'Continue the piece opens bars 1–4 in Recall (piece.js step since 0.19.0), no session');
+ok(p.screen === 'song' && p.id === 'shchedryk' && p.from === 0 && p.to === 2 && p.mode === 'recall' && (await ses()).on === false, 'Continue the piece opens bars 1–2 in Recall (first Recall of a phrase goes 2 bars, Viktor 2026-12-10), no session');
 await go('home');
 
 // ---------- the session
@@ -141,7 +141,7 @@ await sleep(500);
 s = await ses();
 ok(s.block === 1 && s.parts[1] === 'tech', 'block 2: technique');
 // right and fast answers close the block early: a skill not Practiced yet when its series passed ("Series passed ·
-// Practiced", 0.22.7: "Too easy" after five answers left it Introduced), a Practiced one when too easy
+// Practiced", 0.23.1: "Too easy" after five answers left it Introduced), a Practiced one when too easy
 if (s.run === 'round') {
   for (let i = 0; i < 12 && (await ses()).sheet !== 'early'; i++) { t = await st(); if (t.screen !== 'train') break; await answer(); await waitFor(async () => { const x = await st(); return (await ses()).sheet === 'early' || (x.n > t.n && !x.done && !x.show); }, 3000); }
   ok(await waitFor(async () => (await ses()).sheet === 'early', 3000), 'series passed or too easy: the block closes early');
@@ -159,7 +159,7 @@ if (s.run === 'round') {
 while ((await ses()).parts[(await ses()).block] !== 'piece' && (await ses()).block < 4) { await page.click('[data-act=ses-next]'); await sleep(300); if ((await ses()).sheet === 'lesnext') { await page.click('[data-act=ses-cont]'); await sleep(500); } }
 s = await ses();
 p = await sp();
-ok(s.parts[s.block] === 'piece' && p.screen === 'song' && p.id === 'shchedryk' && p.from === 0 && p.to === 4 && p.mode === 'recall', 'piece block: Shchedryk bars 1–4 from memory on the song screen');
+ok(s.parts[s.block] === 'piece' && p.screen === 'song' && p.id === 'shchedryk' && p.from === 0 && p.to === 2 && p.mode === 'recall', 'piece block: Shchedryk bars 1–2 from memory on the song screen');
 await shot('t07-piece');
 await playSong(40, true);
 await sleep(1500);
