@@ -434,8 +434,14 @@ test('step 6: finds a piece whose left hand plays the chord, done after a clean 
   const pr2 = { songs: { [pc.song]: { bars: {} } } };
   for (let b = pc.from; b < pc.to; b++) pr2.songs[pc.song].bars[b] = { L: { n: { runs: 1, clean: 1, errs: 0, streak: 1, last: 1 } } };
   assert.ok(pieceDone(pr2, pc));
-  const data = { harmony: { ch: { C: { now: 6, res: [] } } } };
+  // the bars of step 6 hold other chords too: with only C taught, "C in a piece" waits for them (no untaught G asked)
+  const alone = hModel({ harmony: { ch: { C: { now: 6, res: [] } } } }, { songs: vars }).chords[0].piece;
+  assert.ok(alone && !alone.need && alone.song !== pc.song, 'C alone: a phrase with C only (not Ode to Joy 1-4 with its G): ' + JSON.stringify(alone));
+  const ode = pieceFor('C', vars.filter((x) => x.id === pc.song), (x) => x === 'F');
+  assert.deepEqual(ode && ode.need, ['G'], 'only Ode to Joy: it says that G is still needed: ' + JSON.stringify(ode));
+  const data = { harmony: { ch: { C: { now: 6, res: [] }, F: { now: 3, res: [] }, G: { now: 3, res: [] }, Am: { now: 3, res: [] } } } };
   const M = hModel(data, { songs: vars, prog: pr2 });
+  assert.ok(!M.chords[0].piece.need, 'with F, G and Am taught the piece opens: ' + JSON.stringify(M.chords[0].piece));
   assert.ok(M.chords[0].pieceDone);
   assert.ok(stepSixDone(hState(data), 'C'), 'the sixth step closes');
   assert.equal(data.harmony.ch.C.now, 7);
@@ -462,7 +468,8 @@ test('recheck 2026-12-11: a wrong chord that is another known chord is spelled a
   assert.equal(hWrongText(hTask('hchord:C'), [48, 51, 55]), 'You played C E♭ G · that is Cm. C is C E G');
   assert.equal(hWrongText(hTask('build:triad@F'), [53, 56, 60]), 'You played F A♭ C: that is Fm. F is F A C');
   assert.equal(hWrongText(hTask('hchord:Am'), [45, 49, 52]), 'You played A C♯ E · that is A. Am is A C E');
-  assert.equal(hWrongText(hTask('hchord:F'), [53, 58, 60]), 'You played F A♯ C · F is F A C', 'no chord: the asked chord\'s spelling');
+  assert.equal(hWrongText(hTask('hchord:F'), [53, 58, 60]), 'You played F A♯ C · F is F A C', 'no chord: a moved tone keeps its letter');
+  assert.equal(hWrongText(hTask('hchord:G7'), [55, 58, 62, 65]), 'You played G B♭ D F · G7 is G B D F', 'a lowered third is spelled flat');
 });
 
 test('recheck 2026-12-11: step 4 reports how many first tries were under 3 s', () => {
@@ -474,4 +481,23 @@ test('recheck 2026-12-11: step 4 reports how many first tries were under 3 s', (
   assert.equal(h.ch.C.now, 4);
   const M2 = finishSteps(h, 'C', 4, [r(1000), r(2000), r(2900), r(2500), r(3100), r(2200)]);
   assert.equal(M2.fast, 5); assert.equal(M2.pass, true);
+});
+
+test('recheck 2026-12-11: single notes between the chords do not decide steps 3 and 4', () => {
+  const h = hState({});
+  h.ch.Em = { now: 3, res: [] };
+  const t = (rep, ok, ms = 1500) => ({ ok, ms, dep: [], teach: false, again: false, rep });
+  let M = finishSteps(h, 'Em', 3, [t('note:9', false), t('hchord:Em', true), t('note:7', true), t('hchord:Em', true)]);
+  assert.ok(M.pass, 'Em right twice, a slipped A: step 3 passes');
+  assert.equal(M.first, 3); assert.equal(M.n, 4); assert.equal(M.cfirst, 2); assert.equal(M.cn, 2);
+  assert.equal(h.ch.Em.now, 4);
+  M = finishSteps(h, 'Em', 3, [t('note:9', true), t('hchord:Em', false), t('note:7', true), t('hchord:Em', true)]);
+  assert.ok(!M.pass, 'a missed Em fails it');
+  // step 4 with nothing else known: C three times between notes, all three first try and under 3 s
+  h.ch.C = { now: 4, res: [] };
+  M = finishSteps(h, 'C', 4, [t('hchord:C', true), t('note:2', false), t('hchord:C', true), t('note:5', false), t('hchord:C', true), t('note:9', true)]);
+  assert.ok(M.pass && M.need === 3, 'all three C right: passes although two notes slipped');
+  h.ch.C = { now: 4, res: [] };
+  M = finishSteps(h, 'C', 4, [t('hchord:C', true), t('note:2', true), t('hchord:C', true, 3400), t('note:5', true), t('hchord:C', true), t('note:9', true)]);
+  assert.ok(!M.pass && M.fast === 2, 'one C over 3 s fails a round of three');
 });
