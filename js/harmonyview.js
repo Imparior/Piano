@@ -178,9 +178,10 @@ export function vHSum(M, BUILD) {
   // the chords decide steps 3 and 4 (single notes between them are fillers); step 4 also needs each under 3 s
   else if (M.kind === 'chord' && M.cn !== undefined) {
     const ch = M.notes ? ' chords' : '', slow = M.step === 4 && M.fast < M.cfirst ? ', ' + M.fast + ' of them under 3 s' : '';
-    const rule = M.step === 3 ? 'every chord right first try' + (M.notes ? '; the single notes between do not count' : '')
-      : (M.need < M.cn ? M.need + ' of ' + M.cn : 'all ' + M.cn) + ch + ' first try, each under 3 s' + (M.notes ? '; the single notes do not count' : '');
-    verdict = `<div class="banner" style="margin:0"><div class="g"><b>Not yet: ${M.cfirst} of ${M.cn}${ch} first try${slow}.</b> Step ${M.step} passes at ${rule}.</div></div>`;
+    const rule = M.step === 3 ? 'when every chord is right first try' + (M.notes ? '; the single notes between do not count' : '')
+      : M.need < M.cn ? 'at ' + M.need + ' of ' + M.cn + ch + ' first try, each under 3 s' + (M.notes ? '; the single notes do not count' : '')
+        : 'when all ' + M.cn + ch + ' are right first try, each under 3 s' + (M.notes ? '; the single notes do not count' : '');
+    verdict = `<div class="banner" style="margin:0"><div class="g"><b>Not yet: ${M.cfirst} of ${M.cn}${ch} first try${slow}.</b> Step ${M.step} passes ${rule}.</div></div>`;
   } else verdict = `<div class="banner" style="margin:0"><div class="g"><b>Not yet: ${M.first} of ${M.n} first try.</b> ${M.kind === 'chord' ? 'Step ' + M.step + ' passes at ' + STEP_PASS[M.step - 1] : 'The next step opens at 10 of 12'}.${M.kind === 'build' && M.miss && M.miss.length ? ' The missed ones come first next round.' : ''}</div></div>`;
   const kpis = M.teach ? `<div><div class="kpi num">${M.step === 2 ? '4' : '1'}</div><div class="meta">${M.step === 2 ? 'placements' : 'chord'}</div></div><div><div class="kpi">—</div><div class="meta">not scored</div></div><div><div class="kpi">—</div><div class="meta">with help</div></div>`
     : `<div><div class="kpi num">${M.first}/${M.n}</div><div class="meta">first try</div></div><div><div class="kpi num">${M.med ? fmt(M.med) : '—'}</div><div class="meta">median</div></div><div><div class="kpi num">${M.dep.length}</div><div class="meta">not counted</div></div>`;
