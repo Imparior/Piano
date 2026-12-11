@@ -31,7 +31,7 @@ if (cfg.intervals.max === 3) cfg.intervals.max = 4; else if (cfg.intervals.max =
 /* songs: built-in + imported (own key), practice progress (own key) */
 const LIB_KEY = 'piano.songs.lib';
 [SHCHEDRYK, ...LESSON_SONGS, ...WARMUPS, ...DRILLS, ...CIRCLE].forEach((s) => { s.builtin = true; });
-let lib = read(LIB_KEY, []).filter((x) => E.validSong(x)).map(E.fingerSong); // songs imported before 0.25.5 have no fingers
+let lib = read(LIB_KEY, []).filter((x) => E.validSong(x)).map(E.fingerSong); // songs imported before 0.26.1 have no fingers
 const realSongs = () => [SHCHEDRYK, ...LESSON_SONGS.filter((s) => !s.alias), ...lib]; // what the Songs screen lists
 const allSongs = () => [...realSongs(), ...LESSON_SONGS.filter((s) => s.alias), ...WARMUPS, ...CIRCLE, ...DRILLS]; // plus the old "· chords" songs, warm-ups and lesson drills, which open in the same player
 // A song by id, with its left-hand pattern (0.20.0, accomp.js): 'ode~chord1' = Ode with Chord on beat 1; a piece with
@@ -308,7 +308,7 @@ const BODY = {
   progress: () => V.vProgress(S, data, cfg),
   settings: () => V.vSettings(S, cfg),
   songs: () => SV.vSongs(S, realSongs().map((s) => findSong(s.id)), { model: (s) => E.stripModel(s, PV(s)), next: (s) => E.nextStep(s, PV(s), Date.now(), { tzMin: tzNow() }), perf: songPerfLine, lh: songLhLine }),
-  song: () => { S.pianoClick = pianoClick(); const P = S.sp; return SV.vSong(S, { ...cfg, song: SC() }, V.chip(S.midi), { mode: smode(), scored: scored(P.song), model: scored(P.song) ? E.stripModel(P.song, PV(P.song)) : null, lh: lhInfo(P.song), sec: P.sec, perfAll: P.perfAll, view: SC().view === 'blank' ? 'blank' : 'tl', lat: latMs() }); },
+  song: () => { S.pianoClick = pianoClick(); const P = S.sp; return SV.vSong(S, { ...cfg, song: SC() }, V.chip(S.midi), { mode: smode(), scored: scored(P.song), model: scored(P.song) ? E.stripModel(P.song, PV(P.song)) : null, lh: lhInfo(P.song), sec: P.sec, perfAll: P.perfAll, view: SC().view === 'blank' ? 'blank' : 'tl', lat: latMs(), ladder: ladInfo() }); },
   hsum: () => HV.vHSum(S.hsum, E.H_BUILD),
   beat: () => HV.vBeat(S.beat, V.chip(S.midi)),
   bsum: () => HV.vBeatSum(S.bsum, E.H_RULES.beat),
@@ -2315,7 +2315,7 @@ function planProg() {
 }
 // "Another 10 min" is a one-off (for that day): the length picked on Today stays as it was.
 const sesLen = () => (S.lenOnce && S.lenDay === E.dayOf(Date.now(), tzNow()) ? S.lenOnce : cfg.lesLen);
-const genSession = (min, cold, song) => E.buildSession({ data, prog: planProg(), songs: allSongs(), minutes: min, now: Date.now(), tzMin: tzNow(), drills: SES_DRILLS, ahead: cfg.song.lhAhead || null, ...(cold ? { cold } : {}), ...(song ? { song } : {}) });
+const genSession = (min, cold, song, only) => E.buildSession({ data, prog: planProg(), songs: allSongs(), minutes: min, now: Date.now(), tzMin: tzNow(), drills: SES_DRILLS, ahead: cfg.song.lhAhead || null, ...(cold ? { cold } : {}), ...(song ? { song } : {}), ...(only ? { only } : {}) });
 let planCache = null; // the plan on Today stays the same until the data, the length, the left-hand patterns or the day changes
 function todayPlan() {
   const key = sesLen() + ':' + skSig + ':' + (data.lessons || []).length + ':' + JSON.stringify(cfg.song.lh || {}) + ':' + (prog.log || []).length + ':' + E.dayOf(Date.now(), tzNow()); // a song run or a new day plans again
@@ -2374,7 +2374,8 @@ function runOpen(r) {
   else if (r.type === 'read') { readStart([...r.keys], { check: !!r.check }); if (S.read) S.read.sesRun = r; }
   else if (r.type === 'feel') { feelStart(r.step, true); if (S.feel) S.feel.sesRun = r; }
   else { const sg = r.tempo && allSongs().find((x) => x.id === r.song); if (sg && tempoPct(sg) < r.tempo) { setTempo(sg, r.tempo); saveCfg(); } // a scale run counts only at its ladder tempo or faster
-    openSong(r.own ? ownArr(r.song) : r.song, null, r.hands, { from: r.from, to: r.to, mode: r.mode, hide: !!r.hide, metro: !!r.metro }); if (S.sp) { S.sp.sesRun = r; r.r0 = S.sp.runs || 0; r.c0 = S.sp.cleans || 0; } }
+    openSong(r.own ? ownArr(r.song) : r.song, null, r.hands, { from: r.from, to: r.to, mode: r.mode, hide: !!r.hide, metro: !!r.metro }); if (S.sp) { S.sp.sesRun = r; r.r0 = S.sp.runs || 0; r.c0 = S.sp.cleans || 0; if (r.lad && S.screen === 'song') paintSong(); } // the ladder card needs the run
+    if (r.listen) setTimeout(() => ladListenGo(r), 150); } // a lesson's Listen step: the bars play once by themselves
 }
 // One staff note as a Read-on-the-piano phrase (the Reading skills are played, one note at a time).
 const notePhrase = (key) => { const m = +String(key).slice(6), name = E.noteName(m); return { id: 'staff:' + m, notes: [{ m, name }], clef: E.clefOf(m), barAt: [], title: name }; };
@@ -2384,6 +2385,8 @@ const ownArr = (id) => { const s = allSongs().find((x) => x.id === id); return s
 function setBlocks(parts, from) {
   const songs = allSongs(), rows = E.planRows({ parts }, { songs, data });
   const made = parts.slice(from).map((p, i) => ({ ...rows[from + i], p, runs: E.partRuns(p, { data, songs, prog }).map((r) => (p.part === 'cold' && r.type === 'song' ? { ...r, own: true } : r)), ri: -1, run: null, ms: 0, n: 0, ok: 0, res: [], adj: '', bonus: 0, closed: '', steps: [] }));
+  // a piece lesson (0.26.0): the ladder decides the runs of the block, one step after another (ladMove)
+  for (const b of made) if (b.p.part === 'piece' && b.p.ladder) { b.lad = { L: b.p.ladder, st: E.ladderStart(), pend: false }; const r = ladRunObj(b); b.runs = r ? [r] : []; }
   S.ses.blocks.splice(from, S.ses.blocks.length - from, ...made);
 }
 // The drill on a screen belongs to the running session (it was started by one of its blocks). A session left open
@@ -2391,9 +2394,9 @@ function setBlocks(parts, from) {
 const sesObj = (name) => ({ train: S.round, summary: S.round, read: S.read, readdone: S.read, feel: S.feel, feeldone: S.feel, beat: S.beat, rhy: S.rr, shift: S.sh, readp: S.rp2, song: S.sp, moves: S.mv, movesdone: S.mv, chfeel: S.cf, chfeeldone: S.cf }[name] || null);
 const inSes = (o) => { const r = sesNow || (o && o.sesRun); return !!(S.ses.on && r && S.ses.blocks.some((b) => b.runs.includes(r))); };
 const sesActive = () => inSes(sesObj(S.screen));
-function sesStart() {
+function sesStart(only) {
   syncSk(true);
-  const gen = genSession(sesLen());
+  const gen = only === 'piece' ? genSession(10, null, null, 'piece') : genSession(sesLen());
   planCache = null;
   S.ses = { on: true, gen, blocks: [], block: 0, t0: Date.now(), bEnd: 0, last: performance.now(), over: false, wait: false, why: '', changes: [], replanned: false, tempo0: {} };
   setBlocks(gen.parts, 0);
@@ -2417,16 +2420,13 @@ function sesTick() {
   if ((S.screen === 'feeldone' && b.run && S.feel && S.feel.sesRun === b.run) || (S.screen === 'readdone' && b.run && S.read && S.read.sesRun === b.run)) { sesRunDone(); return; }
   if (!live) { if (ses.over && !ses.wait && !sesActive()) ses.over = false; return; } // he left the block: it ends when he is back in it
   if (sesWatch()) return;
-  if (now < ses.bEnd) return;
+  if (now < ses.bEnd || ses.over) return;
+  // Soft time (0.26.0, Viktor 2026-12-11: "убрать эти жесткие 10 или 20 мин. Пусть как ориентир на блок"): the clock
+  // never ends a block. Over its minutes the clock shows +m:ss and Next lights up; the block ends at its next natural
+  // point: a technique round or run that ends (sesRunDone, sesBlockDone), a piece lesson step that passes (then From
+  // the start, ladMove).
   ses.over = true;
-  // soft end: a song run, a task or a By feel round under way may finish (up to 30 s), then the next block is offered
-  const busy = S.screen === 'song' ? S.sp && S.sp.live : S.screen === 'train' ? S.round && S.round.task && !S.round.done && !S.round.show && S.round.m.trace.length > 0 : S.screen === 'feel' ? S.feel && S.feel.started && !S.feel.finished
-    : S.screen === 'beat' ? S.beat && S.beat.started && !S.beat.done : S.screen === 'rhy' ? S.rr && S.rr.t0 != null && !S.rr.done && !S.rr.paused
-      : S.screen === 'shift' ? S.sh && S.sh.started && !S.sh.finished && !S.sh.paused : S.screen === 'moves' ? S.mv && S.mv.started && !S.mv.finished && !S.mv.paused
-      : S.screen === 'chfeel' ? S.cf && S.cf.started && !S.cf.finished && !S.cf.paused : S.screen === 'readp' ? S.rp2 && !S.rp2.finished && S.rp2.k > 0 && S.rp2.st !== 'done' : false;
-  // the closing play-through is one run: it may play to its end (up to 3 min over), it is never cut in the middle
-  const grace = b.p.part === 'free' ? 180000 : 30000;
-  if (!busy || now > ses.bEnd + grace) sesBlockDone(false, 'time');
+  paintSesStrip();
 }
 // New results of the running block: kept for the record and judged (adaptBlock). True when a sheet or a new run took over.
 function sesWatch() {
@@ -2438,7 +2438,7 @@ function sesWatch() {
   else if (r.type === 'readp' && S.rp2 && S.rp2.sesRun === r) { fresh = S.rp2.res.slice(r.seen).map((x) => ({ ok: !!x.first, fast: x.ms < 4000 * x.notes.length, dep: x.again ? ['again'] : [], id: x.id })); r.seen = S.rp2.res.length; }
   else if (r.type === 'song' && S.sp && S.sp.sesRun === r) {
     const runs = (S.sp.runs || 0) - r.r0;
-    for (let k = r.seen; k < runs; k++) fresh.push({ ok: (S.sp.cleans || 0) - r.c0 > (r.okSeen || 0), id: r.song + ':' + S.sp.from + '-' + S.sp.to });
+    for (let k = r.seen; k < runs; k++) fresh.push({ ok: (S.sp.cleans || 0) - r.c0 > (r.okSeen || 0), id: r.song + ':' + S.sp.from + '-' + S.sp.to, help: !!((S.sp.rlog || [])[r.r0 + k] || {}).help });
     if (fresh.length) { r.okSeen = (S.sp.cleans || 0) - r.c0; r.seen = runs; }
     if (r.max && !r.ending && runs >= r.max && !S.sp.live) { if (!r.doneAt) r.doneAt = performance.now() + 1500; else if (performance.now() > r.doneAt) { r.ending = true; sesRunDone(); return true; } }
   }
@@ -2456,6 +2456,7 @@ function sesWatch() {
 //   90 % of the last ten) = the block may close early; two misses in a row = a step back; one more miss right after
 //   a step back = the prerequisite; under 70 % of the last ten = a step back too
 function judge(b, r, fresh) {
+  if (r.type === 'song' && b.lad) return ladMove(b, r, fresh); // a Hint run counts in the ladder too (neither way)
   const ind = fresh.filter((x) => !(x.dep && x.dep.length));
   if (!ind.length) return false;
   const song = r.type === 'song', tech = b.p.part === 'tech';
@@ -2799,6 +2800,7 @@ function sesRunDone() {
   const res = drillResult(b);
   collectRun(b);
   if (res && ((res.ok && seriesDone(b)) || drillAdapt(b, res))) return;
+  if (ses.over && !b.lad) { sesBlockDone(false, 'time'); return; } // over its minutes: the run that ended is the natural end
   if (b.ri + 1 < b.runs.length) { b.ri++; b.run = b.runs[b.ri]; if (b.run.adj !== undefined) b.adj = b.run.adj; runStart(b.run); return; }
   if (b.p.part === 'tech' && ses.bEnd - performance.now() > 45000) { // time left: another series of the same skill
     const more = E.partRuns(b.p, { data, songs: allSongs(), prog });
@@ -2835,26 +2837,153 @@ function sesBlockDone(manual = false, why = '') {
   S.sheet = 'lesnext';
   paintSheet();
 }
-// "+2 min" / "+5 min" / "Stay 2 more min": the same block goes on where it stopped.
-function sesExtend(arg) {
+// "Keep going" on the sheet between blocks (0.26.0, replaces +2 / +5 min): the same block goes on until its next natural
+// end (the next round or run that ends, the next lesson step); the clock keeps counting over its planned minutes. A
+// piece lesson that was done starts the next lesson of the piece.
+function sesMore() {
   const ses = S.ses;
   if (!ses.on) return;
-  const b = ses.blocks[ses.block], now = performance.now();
-  S.sheet = null; ses.over = false;
-  if (!ses.wait) { // the early-close sheet: stay that long, the rest of the block still goes to the next one
-    const nx = ses.blocks[ses.block + 1], keep = now + +arg * 60000;
-    if (nx && nx.p.part !== 'free' && ses.bEnd > keep) nx.bonus = (nx.bonus || 0) + ses.bEnd - keep; // the play-through is one run: more minutes are no use to it
-    ses.bEnd = keep;
-  } else ses.bEnd = Math.max(ses.bEnd, now) + +arg * 60000;
-  paintSheet(); paintSesTime();
+  const b = ses.blocks[ses.block];
+  S.sheet = null; paintSheet();
   if (!ses.wait) { sesCarryOn(); return; } // the early-close sheet: keep going
   ses.wait = false;
+  b.closed = '';
+  paintSesTime();
+  if (b.lad) {
+    if (b.lad.st.end) { const L = ladNext(b); if (!L) { sesBlockDone(false, 'tasks'); return; } b.lad = { L, st: E.ladderStart(), pend: false, prev: [...(b.lad.prev || []), b.lad] }; }
+    const nr = ladRunObj(b);
+    if (!nr) { sesBlockDone(false, 'tasks'); return; }
+    b.runs.push(nr); b.ri = b.runs.length - 1; b.run = nr; runStart(nr); paintSesStrip(); return;
+  }
   const r = b.run;
   const finished = !r || runOver() || (r.type === 'song' && r.max);
   if (finished) { const more = b.p.part === 'tech' || b.p.part === 'cold' ? E.partRuns(b.p, { data, songs: allSongs(), prog }).map((x) => ({ ...x, max: undefined })) : [{ ...r, max: undefined }]; b.runs.push(...more); b.ri++; b.run = b.runs[b.ri]; runStart(b.run); return; }
   // the run goes on where it stopped (collectRun adds only what is new)
   if (r.type === 'song' && !(S.sp && S.sp.sesRun === r)) runStart(r); // the song screen went to another piece meanwhile
   else show(r.type === 'song' ? 'song' : S.screen);
+}
+
+/* ---------- piece lesson ladder (0.26.0): listen, remind, new bars, from memory, join, from the start ----------
+   The plan "Fix abrupt song block in lessons", approved by Viktor 2026-12-11 1:07 PM ET ("Да: лесенка в сессии +
+   урок"): the piece block of a session (and Today's "Lesson: <piece>") runs a ladder (js/engine/ladder.js). piece.js
+   judges what is learned; the ladder gives the order and the rules inside a step: two misses in a row from memory =
+   one run with the notes, then from memory again; three misses with the notes = the worst bar or one hand until two
+   clean; never other bars; 8 runs of a step without passing = From the start. No step-back or prerequisite sheets. */
+const ladSong = (b) => allSongs().find((x) => x.id === b.p.song) || findSong(b.p.song);
+const ladBlock = () => { const ses = S.ses, b = ses.on && ses.blocks[ses.block]; return b && b.lad ? b : null; };
+// The run of the ladder's current step: a song run of the block (listen = the song screen in Learn that plays the bars).
+function ladRunObj(b) {
+  const L = b.lad.L, x = E.ladderRun(L, b.lad.st);
+  if (!x) return null;
+  const r = { type: 'song', song: b.p.song, from: x.from, to: x.to, hands: x.hands, mode: x.mode === 'listen' ? 'notes' : E.SONG_MODE[x.mode] || 'notes', hide: !!x.hide, metro: x.mode === 'r', lad: true, step: x.step, sub: x.sub || '', ...(x.tempo ? { tempo: x.tempo } : {}), ...(x.mode === 'listen' ? { listen: true } : {}) };
+  if (x.step === 'start' && !x.sub) {
+    const song = ladSong(b), sr = song && E.startRange(song, planProg(), L);
+    if (sr) {
+      Object.assign(r, { from: sr.from, to: sr.to, mode: E.SONG_MODE[sr.mode], hide: true, hands: sr.mode === 'p' ? E.finalHands(song) : r.hands });
+      const s = L.steps[b.lad.st.i];
+      if (s) s.sub = E.ladBars(sr.from, sr.to) + (sr.mode === 'n' ? ' with the notes, names hidden' : sr.mode === 'p' ? ', without stops' : ''); // the card and the record name the bars it really plays
+    }
+  }
+  return r;
+}
+// The next lesson of the piece (Keep going after a lesson ended).
+function ladNext(b) {
+  const song = ladSong(b);
+  try { return song ? E.pieceLesson(song, planProg(), { now: Date.now(), tzMin: tzNow() }) : null; } catch (err) { addLog('lesson: ' + err.message); return null; }
+}
+const sameRun = (a, c) => !!a && !!c && a.from === c.from && a.to === c.to && a.hands === c.hands && a.mode === c.mode && !!a.listen === !!c.listen && !!a.hide === !!c.hide;
+// New results of a ladder run: the ladder moves (ladderAfter), the next run starts when it is another one.
+function ladMove(b, r, fresh) {
+  const lad = b.lad, L = lad.L, song = ladSong(b);
+  if (lad.st.end) return false;
+  let out = null, passed = false;
+  for (const f of fresh) {
+    if (lad.st.end) break;
+    out = E.ladderAfter(L, lad.st, { ok: !!f.ok, help: !!f.help }, song ? E.pieceFacts(song, planProg()) : null);
+    lad.st = out.st;
+    if (out.passed) { passed = true; if (S.ses.over && !lad.st.end) lad.st = E.ladderToStart(L, lad.st); } // over its minutes: after this step, From the start
+  }
+  if (!out) return false;
+  const s = L.steps[lad.st.i];
+  if (lad.st.many) { delete lad.st.many; lad.tired = true; toast('Enough for today, next time from here · From the start'); }
+  else if (out.toast) toast(out.toast);
+  else if (passed && s) toast('Step done · next: ' + s.title + ', ' + s.sub);
+  paintSesStrip();
+  if (lad.st.end) { // the lesson is over: its last run stays on screen a moment
+    lad.pend = true;
+    clearTimeout(S.ses.moveTm);
+    S.ses.moveTm = setTimeout(() => { lad.pend = false; if (S.ses.on && S.ses.blocks[S.ses.block] === b && !S.ses.wait && !ladGoOn(b)) ladDone(b); }, 1800);
+    if (S.sp) paintSong();
+    return true;
+  }
+  const nr = ladRunObj(b);
+  if (!nr || sameRun(nr, r)) { if (S.sp) paintSong(); return false; } // the same bars again: the run restarts as it does
+  collectRun(b);
+  b.runs.splice(b.ri + 1, 0, nr);
+  b.ri++; b.run = nr;
+  lad.pend = true; // keys wait for the next run (sesHold)
+  if (S.sp && S.sp.sesRun === r) paintSong();
+  clearTimeout(S.ses.moveTm);
+  S.ses.moveTm = setTimeout(() => { lad.pend = false; if (S.ses.on && S.ses.blocks[S.ses.block] === b && b.run === nr && !S.ses.wait && !S.sheet) runStart(nr); }, r.listen ? 300 : 1400);
+  return true;
+}
+// A lesson that ended well before the block's planned minutes (2 min or more left): the next lesson of the piece
+// starts by itself, as a teacher goes on to the next bars (at most 4 lessons in one block, never the same goal twice, none after "Enough for today").
+const LAD_MORE_MS = 120000;
+function ladGoOn(b) {
+  const ses = S.ses, prev = b.lad.prev || [];
+  if (ses.over || b.lad.tired || ses.bEnd - performance.now() < LAD_MORE_MS || prev.length >= 3) return false; // "Enough for today" ends the block
+  const L = ladNext(b);
+  if (!L || L.goal === b.lad.L.goal || prev.some((x) => x.L.goal === L.goal)) return false;
+  b.lad = { L, st: E.ladderStart(), pend: false, prev: [...prev, b.lad] };
+  const nr = ladRunObj(b);
+  if (!nr) return false;
+  collectRun(b);
+  b.runs.push(nr); b.ri = b.runs.length - 1; b.run = nr;
+  toast('Lesson done · next lesson: ' + L.goal.replace(/^Today: /, ''));
+  paintSesStrip();
+  runStart(nr);
+  return true;
+}
+// The lesson ended with From the start: the session's last block ends the session, else the sheet between blocks.
+function ladDone(b) {
+  const ses = S.ses;
+  b.closed = '';
+  if (ses.block >= ses.blocks.length - 1) { collectRun(b); sesEnd(true); return; }
+  sesBlockDone(false, 'tasks');
+}
+// Listen step: the song screen plays the bars at his tempo with the keys lit; it moves on when the playback ends.
+function ladListenGo(r, tries = 0) {
+  const b = ladBlock();
+  if (!b || b.run !== r) return;
+  if (S.screen !== 'song' || !S.sp || S.sp.sesRun !== r || !kb) { if (tries < 30) setTimeout(() => ladListenGo(r, tries + 1), 120); return; }
+  startListen(() => ladListenEnd(r));
+  paintSong();
+}
+function ladListenEnd(r) {
+  const b = ladBlock();
+  if (!b || b.run !== r || b.lad.pend) return;
+  ladMove(b, r, [{ ok: true }]);
+}
+// Buttons of the Listen step: Play again / I remember · skip.
+function ladAct(x) {
+  const b = ladBlock();
+  if (!b || !b.run || !b.run.listen) return;
+  if (x === 'again') { startListen(() => ladListenEnd(b.run)); paintSong(); return; }
+  if (x === 'skip') { stopListen(); ladMove(b, b.run, [{ ok: true }]); }
+}
+// What the song screen's ladder card shows (vSong x.ladder), or null outside a lesson run.
+function ladInfo() {
+  const b = ladBlock();
+  if (!b || !S.sp || !b.runs.includes(S.sp.sesRun)) return null;
+  const L = b.lad.L, st = b.lad.st, s = L.steps[st.i] || L.steps[L.steps.length - 1], n = L.steps.indexOf(s) + 1;
+  const sub = st.sub === 'notes' ? 'once with the notes' : st.sub === 'hard' && st.hard ? E.ladBars(st.hard.from, st.hard.to) + (st.hard.hands !== s.hands ? ', ' + ({ R: 'right hand', L: 'left hand', B: 'both hands' })[st.hard.hands] : '') + ' with the notes' : '';
+  const warn = st.sub === 'notes' ? 'Two misses in a row from memory: one run with the notes, then from memory again. Same bars, nothing else changes.'
+    : st.sub === 'hard' ? 'Three misses with the notes: this part alone until two clean in a row, then ' + E.ladBars(s.from, s.to) + ' again.'
+      : S.ses.over && s.id !== 'start' ? 'Planned time is up: this step finishes, then From the start.' : '';
+  const r = b.run || {};
+  return { rows: E.ladderRows(L, st), n, title: s.title + ': ' + (s.id === 'new' ? E.ladBars(s.from, s.to) + ' with notes' : s.id === 'join' ? E.ladBars(s.from, s.to) + ' in one go, from memory' : s.id === 'remind' && !st.warm && s.warm ? E.ladBars(s.from, s.to) : s.id === 'start' ? E.ladBars(r.from ?? s.from, r.to ?? s.to) : s.sub),
+    sub, count: st.end ? 'Lesson done' : E.ladderCount(L, st), why: s.why, warn, listen: !!r.listen && !st.end, goal: L.goal };
 }
 // Early close: the minutes left go to the next block.
 function sesEarlyNext() {
@@ -2908,6 +3037,10 @@ function sesStore(done) {
   rec.done = !!done;
   rec.reached = ses.block + 1;
   rec.titles = ses.blocks.map((x) => x.title);
+  // the piece lesson's ladder as it went (sesdone "Today's ladder", History)
+  const lb = ses.blocks.find((x, i) => x.lad && i <= ses.block);
+  const lrows = (x) => E.ladderRows(x.L, x.st).map((y) => ({ t: y.t, sub: y.sub, k: y.k === 'cur' && x.st.end ? 'done' : y.k }));
+  if (lb) rec.ladder = { goal: lb.lad.L.goal, song: lb.p.song, rows: [...(lb.lad.prev || []), lb.lad].flatMap(lrows), done: !!lb.lad.st.end, lessons: (lb.lad.prev || []).length + 1 }; // lessons one after another in the block: all their steps
   if (at >= 0) hist[at] = rec; else hist.push(rec);
   return { rec, gen, results };
 }
@@ -2950,9 +3083,13 @@ function paintSesStrip() {
 function paintSesTime() {
   const el = $('sesT');
   if (!el || !S.ses.on) return;
-  const left = Math.max(0, S.ses.bEnd - performance.now());
-  el.textContent = Math.floor(left / 60000) + ':' + String(Math.floor(left / 1000) % 60).padStart(2, '0');
-  el.classList.toggle('low', left < 30000);
+  const d = S.ses.bEnd - performance.now(), left = Math.max(0, d), over = S.ses.over || d < 0, x = over ? Math.max(0, -d) : left;
+  // over the planned minutes (0.26.0): +m:ss in the warning colour, Next block / Finish lights up; nothing is cut off
+  el.textContent = (over ? '+' : '') + Math.floor(x / 60000) + ':' + String(Math.floor(x / 1000) % 60).padStart(2, '0');
+  el.classList.toggle('low', !over && left < 30000);
+  el.classList.toggle('over', over);
+  const nb = $('sesNext');
+  if (nb) nb.classList.toggle('ring', over);
 }
 // One line about a block for the sheets: "5 of 6 first try", "2 of 3 runs clean".
 function sesLine(b) {
@@ -3224,8 +3361,9 @@ const playedClean = (id, from, to, hands) => { const m = E.modeStat(prog, id, E.
 function sesHold(P) {
   const ses = S.ses;
   if (!ses.on || ses.wait) return false; // between blocks the song screen is his own (runs are logged off the block)
-  if (ses.over) return true;
   const b = ses.blocks[ses.block], r = P.sesRun;
+  if (b && b.lad) return !!b.lad.pend || !!b.lad.st.end; // a lesson: keys wait while the next step opens (ladMove)
+  if (ses.over) return true;
   if (!r || !b || b.run !== r) return false;
   if (r.max && (P.runs || 0) - (r.r0 || 0) >= r.max) return true;
   const last = P.recent.slice(-2);
@@ -3353,7 +3491,9 @@ function loopAgain(P, ms) {
   const mine = P;
   P.tm = setTimeout(() => {
     if (S.sp !== mine || S.screen !== 'song' || timed()) return;
-    if (S.ses.on && S.ses.over) { sesBlockDone(); return; }
+    if (S.ses.on && S.ses.over && !ladBlock()) { sesBlockDone(); return; }
+    const lb = ladBlock();
+    if (lb && (lb.lad.pend || lb.lad.st.end)) return; // a lesson's next step opens instead
     startRun(); paintSong();
   }, ms);
 }
@@ -3369,7 +3509,7 @@ function finishRun(t) {
   saveProg();
   touch('run');
   P.rn++;
-  if (!P.off) P.runs++;
+  if (!P.off) { P.runs++; (P.rlog || (P.rlog = [])).push({ help: mode === 'recall' && !!P.help }); } // per counted run: a Hint run (ladder: counts neither way)
   if (mode === 'recall') {
     // every run says at once whether it counted, and why not
     if (P.help) { P.fb = 'Run done with a Hint or Listen · not counted. Play it once more without help'; P.fbc = 'warn'; }
@@ -3565,7 +3705,7 @@ function rhythmEnd(t) {
   touch('run');
   if (P.pm && !P.loop) { P.pm = false; pm.stop(); } // a bar loop keeps the piano clicking into the next pass
   P.rn++;
-  if (!P.off) P.runs++;
+  if (!P.off) { P.runs++; (P.rlog || (P.rlog = [])).push({ help: false }); }
   P.sumBar = null;
   P.lastStops = perf ? ps.stops : null;
   afterRun(P, pass);
@@ -3576,7 +3716,7 @@ function rhythmEnd(t) {
       rhythmStart(); paintSong();
     }, 2000);
   }
-  if (S.ses.on && S.ses.over) setTimeout(() => { if (S.sp === P && S.screen === 'song') sesBlockDone(); }, 1500);
+  if (S.ses.on && S.ses.over && !ladBlock()) setTimeout(() => { if (S.sp === P && S.screen === 'song') sesBlockDone(); }, 1500);
   if (perf) {
     const n = sbars().length, whole = P.from === 0 && P.to === n, one = P.hands !== finH(s) ? SV.HAND_LABEL[P.hands] : '';
     const One = one ? one[0].toUpperCase() + one.slice(1) : '';
@@ -3717,6 +3857,9 @@ function paintSong() {
   }
   const pe = $('path');
   if (pe.dataset.k !== path) { pe.dataset.k = path; pe.innerHTML = path; }
+  // the lesson's ladder card (0.26.0): repainted when its step, count or warning changes
+  const lc = $('ladc');
+  if (lc) { const li = ladInfo(), lh = li ? SV.ladderCard(li) : ''; if (lc.dataset.k !== lh) { lc.dataset.k = lh; lc.innerHTML = lh; } }
   const f = $('sfb');
   let txt = P.fb, cls = P.fbc;
   if (tm && P.rs !== 'done') {
@@ -4025,7 +4168,7 @@ function tone(m, at, dur, vol = 0.18) {
   o.start(at);
   o.stop(at + Math.max(0.15, dur) + 0.05);
 }
-function startListen() {
+function startListen(onEnd) {
   stopListen();
   const P = S.sp, s = P.song;
   const notes = E.sliceNotes(s, P.from, P.to, P.hands);
@@ -4046,7 +4189,7 @@ function startListen() {
   listen = { tms, raf: 0 };
   const frame = () => {
     const b = t0 + ((performance.now() - start) / 1000) / spb;
-    if (b >= end) { stopListen(); paintSong(); return; }
+    if (b >= end) { stopListen(); paintSong(); if (onEnd) onEnd(); return; }
     P.playT = Math.max(t0, b);
     paintSong();
     listen.raf = requestAnimationFrame(frame);
@@ -4208,7 +4351,8 @@ document.addEventListener('click', async (e) => {
     case 'ses-start': sesStart(); break;
     case 'ses-resume': sesResumeGo(); break;
     case 'ses-next': sesBlockDone(true); break;
-    case 'ses-extend': sesExtend(t.dataset.v); break;
+    case 'ses-more': sesMore(); break;
+    case 'lad': ladAct(v); break;
     case 'ses-finish': sesEnd(true); break;
     case 'ses-cont': sesGo(S.ses.block + 1); break;
     case 'ses-end': sesEnd(false); break;
@@ -4226,6 +4370,7 @@ document.addEventListener('click', async (e) => {
     case 'ses-skip': sesSkip(); break;
     case 'ses-again': S.lenOnce = 10; S.lenDay = E.dayOf(Date.now(), tzNow()); planCache = null; go('home'); break; // one more short session: the length he picked on Today stays
     case 'piece-go': pieceGo(); break;
+    case 'piece-lesson': if (S.ses.on) sesEnd(false); S.lenOnce = 0; sesStart('piece'); break; // Today's "Lesson: <piece>" (0.26.0)
     case 'map': S.mapTrack = v || ''; go('skills'); break;
     case 'map-all': S.mapAll = !S.mapAll; show('skills'); break;
     case 'skill': S.skillSel = v; S.sheet = 'skill'; paintSheet(); break;
@@ -4457,7 +4602,7 @@ window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); inst
 window.addEventListener('appinstalled', () => { installEv = null; toast('Installed'); if (S.screen === 'settings') show('settings'); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && swReg) swReg.update().catch(() => {}); });
 
-window.__piano = { harmony: { hRound, hStep, beatStart, beatEnd, hAct }, mvStart, cfStart, sesTick, sesRunDone, sesEnd, syncSk, todayPlan, feelStart, feelNext, rpStart, rpList, rhyKey, shStart, shNext, rp2Start, ckStart, ckFinish, drillAct, state: () => S, note, held, prog: () => prog, data: () => data, cfg: () => cfg, E, startRound, nextTask, show, go, openSong, readStart, readNext, readAnswer, paintRead, sesStart, sesGo, sesBlockDone, sesExtend, hintTask, repaint, planProg, stepBack, todayPlan2: () => todayPlan(), skip, listenTask, paintTrain, paintSong, fitKb, setRange, rhythmStart, allSongs, kb: () => kb, cal: () => cal, songMode }; // handles for the e2e checks
+window.__piano = { harmony: { hRound, hStep, beatStart, beatEnd, hAct }, mvStart, cfStart, sesTick, sesRunDone, sesEnd, syncSk, todayPlan, feelStart, feelNext, rpStart, rpList, rhyKey, shStart, shNext, rp2Start, ckStart, ckFinish, drillAct, state: () => S, note, held, prog: () => prog, data: () => data, cfg: () => cfg, E, startRound, nextTask, show, go, openSong, readStart, readNext, readAnswer, paintRead, sesStart, sesGo, sesBlockDone, sesMore, ladMove, ladAct, ladInfo, hintTask, repaint, planProg, stepBack, todayPlan2: () => todayPlan(), skip, listenTask, paintTrain, paintSong, fitKb, setRange, rhythmStart, allSongs, kb: () => kb, cal: () => cal, songMode }; // handles for the e2e checks
 show(location.hash.replace('#/', '') || 'home');
 midi.autoConnect();
 initSW().then(() => checkUpdate(false));
