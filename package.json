@@ -4,6 +4,6 @@
   "type": "module",
   "scripts": {
     "test": "node --test",
-    "e2e": "node e2e/round.mjs && node e2e/song.mjs && node e2e/songmodes.mjs && node e2e/learn.mjs && node e2e/read.mjs && node e2e/hands.mjs && node e2e/progress.mjs && node e2e/feel.mjs && node e2e/harmony.mjs && node e2e/drills.mjs"
+    "e2e": "node e2e/round.mjs && node e2e/song.mjs && node e2e/songmodes.mjs && node e2e/learn.mjs && node e2e/today.mjs && node e2e/read.mjs && node e2e/hands.mjs && node e2e/progress.mjs && node e2e/feel.mjs && node e2e/harmony.mjs && node e2e/drills.mjs"
   }
 }

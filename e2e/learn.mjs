@@ -47,14 +47,12 @@ const nextReady = (n) => waitFor(async () => { const x = await st(); return x.sc
 
 await page.goto(URL);
 await sleep(400);
-// ---- Today and Path
+// ---- Today (0.19.0: the generated session) and Path (kept, no longer on Today)
 ok((await page.textContent('.top h1')) === 'Today', 'home is the Today screen');
-const rows = await page.$$eval('.blk:first-child .rows .row .t', (a) => a.map((x) => x.textContent));
-ok(rows.join('|') === 'Warm-up|Review|New|Weak spot|Song|Play', 'first day: lesson 1 of six blocks: ' + rows.join('|'));
-ok((await page.textContent('#lesTitle')).startsWith('C position') && (await page.textContent('[data-act=ses-start]')) === 'Start lesson', 'one Start lesson button');
-ok(/Stage 1 of 6 · Keyboard/.test(await page.textContent('.main')), 'Your path shows stage 1 of 6');
+const rows = await page.$$eval('#planRows .prow', (a) => a.map((x) => x.textContent));
+ok(rows.length >= 3 && (await page.textContent('#planTitle')) === 'First sounds' && (await page.textContent('[data-act=ses-start]')) === 'Start', 'first day: the generated plan and one Start button: ' + rows.length + ' blocks');
 await shot('01-today');
-await page.click('[data-go=path]');
+await page.evaluate(() => (location.hash = '#/path'));
 await sleep(150);
 ok((await page.$$eval('.row', (a) => a.length)) === 6 && (await page.textContent('.lvchip.lv1')).startsWith('Now'), 'Path lists six stages, the first is Now');
 await shot('02-path');
@@ -123,7 +121,7 @@ await page.click('[data-act=cfg][data-p="notes.prompt"][data-v=Staff]');
 await page.click('[data-act=start]');
 await sleep(200);
 s = await st();
-ok(['staff:60', 'staff:67', 'staff:72'].includes(s.key), 'staff: starts with a landmark (G4, C4, C5): ' + s.key);
+ok(['staff:67', 'staff:60', 'staff:72'].includes(s.key), 'staff: starts with one of the first three notes of the teaching order (G4, C4, C5): ' + s.key);
 ok((await page.$('#tstaff svg.staff .nh')) && (await page.textContent('#tt')) === '', 'staff: the note is drawn, its name is not shown');
 await shot('07-staff');
 await answer();

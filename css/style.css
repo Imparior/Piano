@@ -449,6 +449,69 @@ textarea.code{height:110px;resize:none;color:var(--ink)}
 .nc.dep{color:var(--mut)}
 .ex{display:inline-flex;gap:4px;align-items:center}
 .nowc .n span{display:block}
+/* ---- Today, session frame, skill map, history (redesign stage 3, as in the approved mockup) ---- */
+.wy{font-size:12.5px;color:var(--acc);margin-top:2px}
+.ptag{font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--dim);font-weight:500;width:78px;flex:none;align-self:flex-start;padding-top:4px}
+.prow{align-items:flex-start;padding:10px 0}
+.prow .t b{font-weight:600}
+.prow .min{padding-top:2px}
+.prow.done .t,.prow.done .meta{color:var(--dim)}.prow.done .wy{display:none}
+.prow.done .ptag{color:var(--pos)}
+.prow.now .ptag{color:var(--acc)}
+.newb{display:inline-block;font-size:11px;font-weight:600;color:var(--accink);background:var(--accfill);border-radius:6px;padding:1px 6px;margin-left:6px;vertical-align:1px}
+.note{margin-top:10px;padding:10px 12px;border-radius:12px;background:var(--blk2);font-size:13px;color:var(--mut)}
+.bstrip{display:grid;grid-template-columns:repeat(24,1fr);gap:3px;margin:10px 0 6px}
+.bstrip i{height:10px;border-radius:3px;background:var(--blk2)}
+.bstrip i.l{background:color-mix(in srgb,var(--acc) 45%,var(--blk2))}
+.bstrip i.m{background:var(--pos)}
+.bstrip i.now{outline:2px solid var(--acc);outline-offset:1px}
+.trow{display:flex;align-items:center;gap:10px;min-height:46px;border-top:1px solid var(--line);width:100%;background:none;border-left:0;border-right:0;border-bottom:0;padding:6px 0;text-align:left}
+.cap+.trow{border-top:0}
+.trow .g{flex:1;min-width:0}
+.trow .t{font-size:14.5px}
+.chev{color:var(--dim);font-size:18px}
+.ses2{flex:none;padding:8px 12px 10px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:6px}
+.ses2 .r1{display:flex;align-items:center;gap:8px}
+.ses2 .r2{font-size:13px;color:var(--mut);line-height:1.35}
+.ses2 .r2 b{color:var(--ink);font-weight:600}
+.ses2 .r2 .wy{display:inline;font-size:13px}
+.ses2 .clock{font-size:15px;font-weight:600;font-variant-numeric:tabular-nums;min-width:44px;text-align:right}
+.ses2 .clock.low{color:var(--warn)}
+.ses2 .one{display:none;font-size:13px;color:var(--mut);white-space:nowrap}
+@media (max-width:599px){.ses2 .path{display:none}.ses2 .one{display:inline}.ses2 .tag2{display:none}}
+@media (min-width:900px){.ses2{padding:10px 20px 12px}}
+.opt{display:flex;align-items:center;gap:12px;min-height:50px;width:100%;border:0;background:var(--blk2);border-radius:12px;padding:8px 12px;text-align:left}
+.opt .g{flex:1}
+.opt .rd{width:18px;height:18px;border-radius:50%;box-shadow:inset 0 0 0 2px var(--dim);flex:none}
+.opt[aria-checked="true"]{box-shadow:inset 0 0 0 2px var(--acc)}
+.opt[aria-checked="true"] .rd{box-shadow:inset 0 0 0 5px var(--acc)}
+.opts{display:flex;flex-direction:column;gap:6px}
+.sheet .h2{line-height:1.25}
+.sc{font-size:12px;padding:3px 8px;border-radius:8px;white-space:nowrap;font-weight:500;flex:none}
+.sc.r{background:color-mix(in srgb,var(--pos) 18%,transparent);color:var(--pos)}
+.sc.p{background:var(--accsoft);color:var(--acc)}
+.sc.i{box-shadow:inset 0 0 0 1px var(--line2);color:var(--mut)}
+.sc.n{color:var(--dim)}
+.sc.w{color:var(--dim);display:inline-flex;align-items:center;gap:4px}
+.mapgrid{display:grid;gap:12px;grid-template-columns:1fr}
+@media (min-width:600px){.mapgrid{grid-template-columns:1fr 1fr}}
+@media (min-width:1200px){.mapgrid{grid-template-columns:1fr 1fr 1fr}}
+.stp{font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--dim);font-weight:500;padding:10px 0 2px;border-top:1px solid var(--line)}
+.cap+.stp{border-top:0;padding-top:0}
+.srow2{display:flex;align-items:center;gap:10px;min-height:46px;width:100%;background:none;border:0;padding:5px 0;text-align:left}
+.srow2 .g{flex:1;min-width:0}
+.srow2 .t{font-size:14.5px}
+.srow2.lockd .t{color:var(--mut)}
+.today-dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--acc);margin-left:6px;vertical-align:2px}
+.lgnd{display:grid;gap:6px;font-size:13px;color:var(--mut)}
+.lgnd div{display:flex;gap:10px;align-items:baseline}
+.lgnd .sc{width:84px;text-align:center}
+.lad2 .lstep{min-height:58px}
+.hrow{display:flex;align-items:center;gap:12px;min-height:56px;border-top:1px solid var(--line);width:100%;background:none;border-left:0;border-right:0;border-bottom:0;padding:8px 0;text-align:left}
+.cap+.hrow{border-top:0}
+.hrow .g{flex:1;min-width:0}
+.oldc{font-size:11.5px;padding:2px 7px;border-radius:7px;background:var(--blk2);color:var(--dim);margin-left:6px;font-weight:500}
+.rres{text-align:right;max-width:46%;flex:none}
 
 /* ---- Rhythm and Keyboard drills (redesign stage 5, mockup W1-F): Rhythm patterns, By feel tempo rule, Shifts, Read on the piano, 1-min check ---- */
 .ptabs{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none;max-width:100%}
