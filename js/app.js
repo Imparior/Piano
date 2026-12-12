@@ -2906,7 +2906,7 @@ function drillTally(r) {
   if (r.type === 'pattern' && S.rr && S.rr.sesRun === r) return { n: r.res ? 1 : 0, ok: r.res && r.res.pass ? 1 : 0, u: 'pass' };
   if (r.type === 'shift' && S.sh && S.sh.sesRun === r) return { n: S.sh.res.length, ok: S.sh.res.filter((x) => x.ok).length, u: 'moves' };
   if (r.type === 'moves' && S.mv && S.mv.sesRun === r) return { n: S.mv.res.length, ok: S.mv.res.filter((x) => x.ok).length, u: S.mv.grp ? 'groups' : 'found' };
-  if (r.type === 'keys' && S.kc && S.kc.sesRun === r) { const o = S.kc.res.filter((x) => !x.dep.length); return { n: o.length, ok: o.filter((x) => x.first).length, u: 'first' }; }
+  if (r.type === 'keys' && S.kc && S.kc.sesRun === r) return { n: S.kc.res.length, ok: S.kc.res.filter((x) => !x.dep.length && x.first).length, u: 'first' }; // a shown key is played (n) but never a first try
   if (r.type === 'chfeel' && S.cf && S.cf.sesRun === r) return { n: S.cf.res.length, ok: S.cf.res.filter((x) => x.ok).length, u: 'landed' };
   if (r.type === 'readp' && S.rp2 && S.rp2.sesRun === r) { const o = S.rp2.res.filter((x) => !x.again && !(x.dep && x.dep.length)); return { n: o.length, ok: o.filter((x) => x.first).length, u: 'first' }; }
   return null;
