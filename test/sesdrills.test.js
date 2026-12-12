@@ -8,7 +8,9 @@ import { LESSON_SONGS, WARMUPS, CIRCLE, DRILLS } from '../js/songs/lessonsongs.j
 
 const SONGS = [SHCHEDRYK, ...LESSON_SONGS, ...WARMUPS, ...CIRCLE, ...DRILLS];
 const NOW = Date.UTC(2026, 11, 11, 18), TZ = 300;
-const runsOf = (id, data = E.emptyData(), o = {}) => { const s = E.skillOf(id); return E.drillRuns(s, E.drillFor(s, E.DRILLS_ALL), { data, songs: SONGS, ...o }); };
+const runsOf = (id, data = E.emptyData(), o = {}) => { const s = E.skillOf(id); return E.drillRuns(s, E.drillFor(s, o.list || E.DRILLS_ALL), { data, songs: SONGS, ...o }); };
+// the Rhythm patterns drill as before the rhythm course (0.30.0 lists the course first for the rows it trains)
+const PAT_DRILLS = E.DRILLS_ALL.filter((k) => k !== 'rcourse');
 const practiced = (data, ids) => { data.skills = data.skills || {}; for (const id of ids) data.skills[id] = { s: 'P', i: NOW - 9e8, p: NOW - 9e8, t: NOW - 9e8 }; };
 
 test('every skill the app can drill has runs, as practice and as a cold check', () => {
@@ -24,8 +26,10 @@ test('more skills are runnable than with the old drills; rhythm tags without a B
   const can = (list) => E.SKILLS.filter((s) => E.drillFor(s, list)).length;
   assert.ok(can(E.DRILLS_ALL) > can(E.DRILLS_NOW));
   assert.equal(E.drillFor(E.skillOf('rh.accomp8'), E.DRILLS_ALL), null); // lh-eighths: no pattern yet
-  assert.equal(E.drillFor(E.skillOf('rh.eighths'), E.DRILLS_ALL).kind, 'patterns');
-  assert.equal(E.drillFor(E.skillOf('rh.fade'), E.DRILLS_ALL).kind, 'patterns');
+  assert.equal(E.drillFor(E.skillOf('rh.eighths'), E.DRILLS_ALL).kind, 'rcourse'); // 0.30.0: the rhythm course first
+  assert.equal(E.drillFor(E.skillOf('rh.eighths'), PAT_DRILLS).kind, 'patterns');
+  assert.equal(E.drillFor(E.skillOf('rh.fade'), PAT_DRILLS).kind, 'patterns');
+  assert.equal(E.drillFor(E.skillOf('rh.dotquarter'), E.DRILLS_ALL).kind, 'patterns'); // not in the course
   assert.equal(E.drillFor(E.skillOf('ha.waltz'), E.DRILLS_ALL).song, 'wu-waltz');
   assert.equal(E.drillFor(E.skillOf('ha.step'), E.DRILLS_ALL).kind, 'intervals'); // Build a chord has no "step"
 });
@@ -61,12 +65,13 @@ test('Harmony: Changes run a pair or a chain on the beat', () => {
 
 test('Rhythm patterns: the first Basics pattern with the tag not passed yet; fade drops the click on a passed one', () => {
   const data = E.emptyData();
-  assert.deepEqual(runsOf('rh.quarters', data)[0], { type: 'pattern', pat: 'quarters', drop: false });
+  const list = PAT_DRILLS;
+  assert.deepEqual(runsOf('rh.quarters', data, { list })[0], { type: 'pattern', pat: 'quarters', drop: false });
   data.pat = { quarters: { bpm: 66, best: 60 } };
-  assert.equal(runsOf('rh.quarters', data)[0].pat, 'halves');
-  assert.deepEqual(runsOf('rh.fade', data)[0], { type: 'pattern', pat: 'quarters', drop: true });
-  assert.equal(runsOf('rh.fade', E.emptyData())[0].pat, 'quarters'); // nothing passed yet: the first pattern
-  assert.equal(runsOf('rh.34', data)[0].pat, 'three');
+  assert.equal(runsOf('rh.quarters', data, { list })[0].pat, 'halves');
+  assert.deepEqual(runsOf('rh.fade', data, { list })[0], { type: 'pattern', pat: 'quarters', drop: true });
+  assert.equal(runsOf('rh.fade', E.emptyData(), { list })[0].pat, 'quarters'); // nothing passed yet: the first pattern
+  assert.equal(runsOf('rh.34', data, { list })[0].pat, 'three');
 });
 
 test('Shifts and Read on the piano: the step that logs the skill, phrases of 2 to 4 notes', () => {

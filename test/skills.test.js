@@ -345,12 +345,12 @@ test('chords from free Practice get a skill of their own, outside the mandatory 
 
 test('what a fragment needs is read from its notes', () => {
   // Shchedryk (Viktor's arrangement): bars 1-4 right hand alone, the bass walks down in bars 5-8, the run up in 25-28
-  assert.deepEqual(fragmentSkills(SHCHEDRYK, 0, 4, 'B'), ['kb.black.10', 'rh.34', 'rh.quarters', 'rh.eighths']);
-  assert.deepEqual(fragmentSkills(SHCHEDRYK, 4, 8, 'B'), ['kb.black.3', 'kb.black.10', 'rh.34', 'rh.quarters', 'rh.eighths', 'rh.whole', 'co.longbass', 'co.bassbar']);
+  assert.deepEqual(fragmentSkills(SHCHEDRYK, 0, 4, 'B'), ['kb.black.10', 'rh.34', 'rh.shch', 'rh.quarters', 'rh.eighths']);
+  assert.deepEqual(fragmentSkills(SHCHEDRYK, 4, 8, 'B'), ['kb.black.3', 'kb.black.10', 'rh.34', 'rh.shch', 'rh.quarters', 'rh.eighths', 'rh.whole', 'co.longbass', 'co.bassbar']);
   assert.ok(fragmentSkills(SHCHEDRYK, 20, 24, 'B').includes('kb.shifts'), 'bars 21-24 leave the hand position');
   assert.ok(fragmentSkills(SHCHEDRYK, 24, 28, 'B').includes('kb.black.6'), 'F♯ in the run up');
   assert.ok(!fragmentSkills(SHCHEDRYK, 0, 12, 'B').includes('kb.shifts'));
-  assert.deepEqual(fragmentSkills(SHCHEDRYK, 0, 4, 'R'), ['kb.black.10', 'rh.34', 'rh.quarters', 'rh.eighths']);
+  assert.deepEqual(fragmentSkills(SHCHEDRYK, 0, 4, 'R'), ['kb.black.10', 'rh.34', 'rh.shch', 'rh.quarters', 'rh.eighths']);
   const ode2 = LESSON_SONGS.find((s) => s.id === 'ode2'), jingle2 = LESSON_SONGS.find((s) => s.id === 'jingle2');
   const o = fragmentSkills(ode2, 0, 4, 'B');
   assert.ok(o.includes('co.chord1') && o.includes('ha.name.major:C'));

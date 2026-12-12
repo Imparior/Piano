@@ -17,16 +17,22 @@ import { bars } from './song.js';
 import { nextStep as pieceNextStep, PIECE_MODES } from './piece.js';
 import { pieceLesson } from './ladder.js';
 import { BASICS } from './patterns.js';
+import { rcSkillToday } from './rcourse.js';
 import { SKILLS, DRILLS_NOW, MAX_OPEN_SKILLS, skillOf, allSkills, skillState, isPracticed, openSkills, coldDue, coldOverdue, fragmentSkills, trackTitle } from './skills.js';
 
 export const SESSION_LENGTHS = [10, 20, 30];
 // Minutes of the short drill before the piece when its left-hand pattern is ahead of the map.
 export const AHEAD_MIN = 2;
+// Rhythm in every session (0.30.0, Viktor 2026-12-12: rhythm and the metronome "должны присутствовать регулярно, даже
+// если пользователь пока плохо с ними справляется"): when no technique block is a Rhythm one, the last block that does
+// not prepare the piece becomes the rhythm course's next step; with one technique block a short rhythm block of RH_MIN
+// minutes is added and its minutes come off the piece.
+export const RH_MIN = 2;
 export const SESSION_PARTS = { 10: { cold: 1, tech: [4], piece: 4, free: 1 }, 20: { cold: 2, tech: [4, 4], piece: 8, free: 2 }, 30: { cold: 3, tech: [4, 4, 4], piece: 12, free: 3 } };
 // Technique time is shared by these three over a week; Keyboard and Reading get a block of their own when they lag.
 const MAIN_TRACKS = ['ha', 'rh', 'co'];
 // Rough seconds one cold check takes, to fill the cold part.
-const COLD_SEC = { tasks: 8, feel: 30, drill: 25, pattern: 25, runs: 40, recall: 45, perf: 60, tempo: 45 };
+const COLD_SEC = { tasks: 8, feel: 30, drill: 25, pattern: 30, runs: 40, recall: 45, perf: 60, tempo: 45 };
 
 const shortTitle = (s) => s.title.split(' (')[0].split(' · ')[0];
 export const barsText = (from, to) => (to - from === 1 ? 'bar ' + (from + 1) : 'bars ' + (from + 1) + '–' + to);
@@ -247,6 +253,18 @@ export function buildSession({ data = {}, prog = null, songs = [], song = null, 
             : st ? 'Started ' + ago(sk[s.id].i || now, now, tzMin) + ', not steady yet' : 'Next skill: what it builds on is ready');
     }
   }
+  // rhythm in every session: the course's next exercise (or the one to review), even when it was done earlier today
+  let rhx = null;
+  if (drills.includes('rcourse') && !picks.some((p) => p.s.track === 'rh')) {
+    const id = rcSkillToday(data), rs = id && skillOf(id);
+    if (rs && drillFor(rs, drills)) {
+      const why = 'Rhythm comes in every session';
+      const at = picks.map((p, i) => (['piece', 'failed', 'ahead'].includes(p.src) ? -1 : i)).filter((i) => i >= 0).pop();
+      if (picks.length < plan.tech.length) picks.push({ s: rs, src: 'rhythm', why });
+      else if (at !== undefined && plan.tech.length > 1) picks[at] = { s: rs, src: 'rhythm', why };
+      else rhx = { part: 'tech', min: RH_MIN, track: 'rh', skill: rs.id, title: rs.title, drill: drillFor(rs, drills), src: 'rhythm', why };
+    }
+  }
   // the blocks that prepare today's bars go last, right before the piece
   picks.sort((a, b) => (a.src === 'piece') - (b.src === 'piece'));
   const tech = picks.map((p, i) => ({ part: 'tech', min: plan.tech[i], track: p.s.track, skill: p.s.id, title: p.s.title, drill: drillFor(p.s, drills), src: p.src, why: p.why }));
@@ -268,12 +286,14 @@ export function buildSession({ data = {}, prog = null, songs = [], song = null, 
   // ---- minutes nobody took go to the first technique block, else to the piece
   let spare = (coldPart ? 0 : plan.cold) + plan.tech.slice(tech.length).reduce((a, b) => a + b, 0);
   if (tech.length && !coldPart) { tech[0].min += plan.cold; spare -= plan.cold; }
+  if (rhx) { const k = tech.findIndex((t) => t.src === 'piece'); tech.splice(k >= 0 ? k : tech.length, 0, rhx); }
   const parts = [...(coldPart ? [coldPart] : []), ...tech, ...(prep ? [prep] : [])];
+  const taken = (prep ? prep.min : 0) + (rhx ? rhx.min : 0);
   // lad = false: the step-by-step piece block of 0.19-0.25 (kept for tests of the piece engine's path and old records)
   const ladder = lad && step && drills.includes('recall') ? pieceLesson(piece, prog, { now, tzMin, step: lost ? step : null, nextStep }) : null;
-  if (ladder) parts.push(ladderPart(piece, ladder, plan.piece + plan.free + spare - (prep ? prep.min : 0)));
+  if (ladder) parts.push(ladderPart(piece, ladder, plan.piece + plan.free + spare - taken));
   else if (step) {
-    parts.push({ part: 'piece', min: plan.piece + spare - (prep ? prep.min : 0), track: 're', song: piece.id, ...step, why: step.why || 'The next step of ' + shortTitle(piece) });
+    parts.push({ part: 'piece', min: plan.piece + spare - taken, track: 're', song: piece.id, ...step, why: step.why || 'The next step of ' + shortTitle(piece) });
     parts.push(freePart(piece, prog, step, { drills, min: plan.free, now, tzMin }));
   } else if (tech.length) tech[tech.length - 1].min += plan.piece + plan.free + spare;
   return { t: now, min, song: piece ? piece.id : null, parts };

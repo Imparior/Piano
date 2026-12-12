@@ -118,7 +118,7 @@ export function vRhySetup(S, cfg, list, sel, bpm, tabRow) {
     return `<button class="lstep ${st === 'pass' ? 'done' : st === 'now' ? 'now' : st === 'lock' ? 'lock' : ''}${i === sel ? ' sel' : ''}" data-act="rp-pat" data-v="${i}"><span class="lnum">${st === 'pass' ? '✓' : i + 1}</span><span class="g"><span class="t">${esc(x.name)}</span><span class="pm">${miniSvg(x)}</span><div class="meta">${x.where ? esc(x.where) + ' · ' : x.sig + '/4 · '}${r}</div></span>${st === 'lock' ? '<span class="r">' + LOCK + '</span>' : ''}</button>`;
   }).join('');
   const left = `<div class="blk flush">
-    ${row('Patterns', SRC_META[src], segH('rhythm.src', [['basics', 'Basics'], ['piece', 'Shchedryk'], ['random', 'Random']], src))}
+    ${row('Patterns', SRC_META[src], segH('rhythm.src', [['course', 'Course'], ['basics', 'Basics'], ['piece', 'Shchedryk'], ['random', 'Random']], src))}
     ${row('Metronome', drop ? 'Bars 3 and 4 have no click and no moving line: keep the tempo yourself' : 'Clicks in every bar', segH('rhythm.drop', [['steady', 'Steady'], ['drop', 'Drops out']], drop ? 'drop' : 'steady'))}
     ${row('Key', 'Play any one key, any hand. Only the timing counts here', '<span class="chip">Any key</span>')}
     ${p ? row('Tempo', 'Quarter note = 1 beat', `<div class="btns" style="flex-wrap:nowrap;align-items:center"><button class="btn sq" data-act="rp-bpm" data-v="-5" aria-label="Slower">−</button><span class="num" style="min-width:64px;text-align:center;font-weight:600">${bpm} bpm</span><button class="btn sq" data-act="rp-bpm" data-v="5" aria-label="Faster">+</button></div>`) : ''}

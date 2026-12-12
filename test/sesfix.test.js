@@ -18,7 +18,7 @@ function rhythmWalk(share) {
   const data = E.emptyData(), out = {};
   let now = T0;
   for (const id of RHYTHM) {
-    const skill = E.skillOf(id), drill = E.drillFor(skill, E.DRILLS_ALL);
+    const skill = E.skillOf(id), drill = E.drillFor(skill, E.DRILLS_ALL.filter((k) => k !== 'rcourse')); // the patterns drill (the course: rcourse.test.js)
     let runs = 0;
     for (; runs < 30 && !E.isPracticed(data, id); runs++) {
       const [r] = E.drillRuns(skill, drill, { data, songs: SONGS, rnd: seeded(runs + 1) });

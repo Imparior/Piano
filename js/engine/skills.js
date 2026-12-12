@@ -61,7 +61,8 @@ export const DRILLS_NOW = ['notes', 'feel', 'chords', 'intervals', 'read', 'song
 // Every kind the app runs since 0.22.0 (Today sessions): + Songs Recall and Performance, Harmony (chord steps, Build a
 // chord, Changes), Rhythm patterns, Shifts, Read notes on the piano. The first kind of a skill's list that is here wins.
 // 0.24.1: + Moves (By feel › Moves), Chords by feel, scales through the song modes (today.js drillRuns 'scale').
-export const DRILLS_ALL = [...DRILLS_NOW, 'recall', 'perf', 'steps', 'build', 'changes', 'patterns', 'shifts', 'readplay', 'moves', 'chfeel', 'scale'];
+// 0.30.0: + the rhythm course (rcourse.js; Practice › Rhythm › Course), listed before Rhythm patterns in the rows it trains.
+export const DRILLS_ALL = [...DRILLS_NOW, 'recall', 'perf', 'steps', 'build', 'changes', 'patterns', 'shifts', 'readplay', 'moves', 'chfeel', 'scale', 'rcourse'];
 
 const n = (pcs) => pcs.map((pc) => 'note:' + pc);
 const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
@@ -102,15 +103,17 @@ const ROWS = [
   ['kb.dynamics', 'kb', 5, 'Soft and loud', ['kb.feel.two'], LATER, []],
   ['kb.legato', 'kb', 5, 'Legato: joined notes', ['kb.scale.C'], LATER, []],
   // ---- Rhythm
-  ['rh.pulse', 'rh', 1, 'A steady pulse with the click', [], pat(['pulse'], ['dr-count'], { same: true, of: 3 }), [['patterns', { tags: ['pulse'] }], song('dr-count')]], // a pulse is one pattern: two good runs of it, one miss between them allowed (of: 3)
-  ['rh.quarters', 'rh', 1, 'Quarter and half notes', ['rh.pulse'], pat(['quarters'], ['dr-count']), [['patterns', { tags: ['quarters'] }], song('dr-count')]],
-  ['rh.44', 'rh', 1, 'Counting in 4/4', ['rh.pulse'], pat(['4/4'], ['dr-count', 'dr-bass']), [['patterns', { tags: ['4/4'] }], song('dr-bass')]],
-  ['rh.eighths', 'rh', 2, 'Eighth notes in pairs', ['rh.quarters'], pat(['eighths'], ['dr-eighths']), [['patterns', { tags: ['eighths'] }], song('dr-eighths')]],
-  ['rh.34', 'rh', 2, '3/4 time', ['rh.quarters'], pat(['3/4'], ['dr-34']), [['patterns', { tags: ['3/4'] }], song('dr-34')]],
-  ['rh.whole', 'rh', 2, 'Whole and dotted half notes', ['rh.quarters'], pat(['long'], []), [['patterns', { tags: ['long'] }]]],
-  ['rh.rests', 'rh', 2, 'Rests', ['rh.quarters'], pat(['rests'], ['dr-rests']), [['patterns', { tags: ['rests'] }], song('dr-rests')]],
+  ['rh.pulse', 'rh', 1, 'A steady pulse with the click', [], pat(['pulse'], ['dr-count'], { same: true, of: 3 }), [['rcourse', { tags: ['pulse'] }], ['patterns', { tags: ['pulse'] }], song('dr-count')]], // a pulse is one pattern: two good runs of it, one miss between them allowed (of: 3)
+  ['rh.quarters', 'rh', 1, 'Quarter and half notes', ['rh.pulse'], pat(['quarters'], ['dr-count']), [['rcourse', { tags: ['quarters'] }], ['patterns', { tags: ['quarters'] }], song('dr-count')]],
+  ['rh.44', 'rh', 1, 'Counting in 4/4', ['rh.pulse'], pat(['4/4'], ['dr-count', 'dr-bass']), [['rcourse', { tags: ['4/4'] }], ['patterns', { tags: ['4/4'] }], song('dr-bass')]],
+  ['rh.eighths', 'rh', 2, 'Eighth notes in pairs', ['rh.quarters'], pat(['eighths'], ['dr-eighths']), [['rcourse', { tags: ['eighths'] }], ['patterns', { tags: ['eighths'] }], song('dr-eighths')]],
+  ['rh.34', 'rh', 2, '3/4 time', ['rh.quarters'], pat(['3/4'], ['dr-34']), [['rcourse', { tags: ['3/4'] }], ['patterns', { tags: ['3/4'] }], song('dr-34')]],
+  // 0.30.0 rhythm course stage 7: the motif of Shchedryk (quarter, two eighths, quarter) on one key, then its real notes
+  ['rh.shch', 'rh', 2, 'Shchedryk rhythm: quarter, two eighths, quarter', ['rh.eighths', 'rh.34'], pat(['shch']), [['rcourse', { tags: ['shch'] }]]],
+  ['rh.whole', 'rh', 2, 'Whole and dotted half notes', ['rh.quarters'], pat(['long'], []), [['rcourse', { tags: ['long'] }], ['patterns', { tags: ['long'] }]]],
+  ['rh.rests', 'rh', 2, 'Rests', ['rh.quarters'], pat(['rests'], ['dr-rests']), [['rcourse', { tags: ['rests'] }], ['patterns', { tags: ['rests'] }], song('dr-rests')]],
   ['rh.dotquarter', 'rh', 3, 'Dotted quarter and eighth', ['rh.eighths'], pat(['dotted-quarter']), [['patterns', { tags: ['dotted-quarter'] }]]],
-  ['rh.fade', 'rh', 3, 'Keeping the tempo when the metronome drops out', ['rh.eighths'], pat(['fade']), [['patterns', { tags: ['fade'] }]]],
+  ['rh.fade', 'rh', 3, 'Keeping the tempo when the metronome drops out', ['rh.eighths'], pat(['fade']), [['rcourse', { tags: ['fade'] }], ['patterns', { tags: ['fade'] }]]],
   ['rh.accomp8', 'rh', 4, 'Eighths in the accompaniment', ['rh.eighths', 'co.bassbar'], pat(['lh-eighths']), [['patterns', { tags: ['lh-eighths'] }]]],
   ['rh.sync', 'rh', 4, 'Syncopation', ['rh.dotquarter'], pat(['sync']), [['patterns', { tags: ['sync'] }]]],
   ['rh.free', 'rh', 4, 'Playing without the metronome, tempo checked', ['rh.fade'], pat(['free']), [['patterns', { tags: ['free'] }]]],
@@ -378,7 +381,8 @@ export function seriesPass(skill, units, ix, since = 0) {
   if (c.of) { const w = us.slice(-c.of); return w.length >= row && w[w.length - 1].ok && w.filter((u) => u.ok).length >= row ? last : 0; }
   const tail = us.slice(-row);
   if (tail.length < row || !tail.every((u) => u.ok)) return 0;
-  if (c.type === 'pattern' && !c.same && tail.every((u) => u.id.startsWith('pat:')) && new Set(tail.map((u) => u.id)).size < row) return 0;
+  // runs of the rhythm course (pat:rc.*) climb their own ladder (help off, windows tighter), so two passes of one exercise count
+  if (c.type === 'pattern' && !c.same && tail.every((u) => u.id.startsWith('pat:') && !u.id.startsWith('pat:rc.')) && new Set(tail.map((u) => u.id)).size < row) return 0;
   return last;
 }
 
@@ -479,6 +483,7 @@ export function fragmentSkills(song, from, to, hands = 'B') {
   if (L.length && span(lOn.map((g) => g.reduce((a, x) => (x.m < a.m ? x : a)))) > 8) add('kb.shifts.bass');
   const b0 = bs[Math.min(from, bs.length - 1)];
   if (b0.num === 3 && b0.den === 4) add('rh.34');
+  if (String(song.id).split('~')[0] === 'shchedryk' && b0.num === 3) add('rh.shch'); // its motif, rhythm course stage 7
   if (b0.num === 6 && b0.den === 8) add('rh.68');
   const ds = new Set(ns.map((x) => Math.round(x.d * 48) / 48));
   if (ds.has(1) || ds.has(2)) add('rh.quarters');
