@@ -6,7 +6,7 @@ import * as HV from './harmonyview.js';
 import * as KV from './keysview.js';
 import * as SRV from './sreadview.js';
 
-export const APP_VERSION = '0.34.0';
+export const APP_VERSION = '0.35.0';
 export const KIND_LABEL = { feel: 'Notes by feel', note: 'Notes', interval: 'Intervals', chord: 'Chords', build: 'Build a chord', weak: 'Weak points', mix: 'Mixed drills', again: 'Repeat of missed', read: 'Read notes', staff: 'Play from the staff', keys: 'Keyboard step by step', pat: 'Rhythm pattern', shift: 'Shifts', readp: 'Read notes on the piano', check: 'Notes · 1 min check' };
 const I = {
   home: '<path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>',
@@ -394,7 +394,7 @@ export function practiceBlock(S, rep, today) {
     if (cnt) parts.push(plural(cnt, 'task') + (x.n ? ' · ' + Math.round((x.ok / x.n) * 100) + '%' : ''));
     if (x.runs) parts.push(plural(x.runs, 'song run'));
     if (x.lessons) parts.push(plural(x.lessons, 'lesson'));
-    const split = x.splitMs ? ' · piano ' + dur(x.pianoMs) + ' · app ' + dur(x.splitMs - x.pianoMs) + (x.ms > x.splitMs ? ' · ' + dur(x.ms - x.splitMs) + ' not split' : '') : '';
+    const split = x.splitMs ? ' · piano ' + dur(x.pianoMs) + (x.splitMs > x.pianoMs ? ' · app ' + dur(x.splitMs - x.pianoMs) : '') + (x.ms > x.splitMs ? ' · ' + dur(x.ms - x.splitMs) + ' not split' : '') : '';
     return row(esc(dayTitle(x.day, today)), (parts.length ? parts.join(' · ') : x.keys ? 'Keys only' : 'No exercises') + split, `<span class="num dtime">${x.estMs ? '~' : ''}${dur(x.ms)}</span>`);
   }).join('');
   const more = rep.days.length > 14 ? `<button class="btn" data-act="days-all" style="margin:8px 0 10px">${S.daysAll ? 'Show last 14 days' : 'Show all ' + rep.days.length + ' days'}</button>` : '';
@@ -403,7 +403,7 @@ export function practiceBlock(S, rep, today) {
    <div class="blk"><p class="cap">Last 7 days</p><div class="kpi num">${dur(rep.weekMs)}</div><div class="meta">${rep.weekMs ? 'about ' + dur(Math.round(rep.weekMs / 7)) + ' a day' : 'nothing yet'}</div>${splitLine(rep.weekPianoMs, rep.weekSplitMs, rep.weekMs)}</div>
    <div class="blk"><p class="cap">Days in a row</p><div class="kpi num">${rep.streak}</div><div class="meta">${rep.today ? 'including today' : rep.streak ? 'practise today to keep it' : 'practise today to start'}</div></div></div>
    <div class="blk"><p class="cap">Minutes per day · 14 days</p><div class="dbars" role="img" aria-label="Practice minutes per day, last 14 days">${bars}</div>${legend}</div>
-   <div class="blk flush"><p class="cap" style="padding-top:10px">By day</p>${rows}${more}<div class="meta" style="padding:4px 0 10px">Counts time with keys, answers or taps in any mode (free play, lessons, songs); a pause over 2 min is not counted. Piano = time between keys of the real piano, up to 1 min apart; app only = the rest (taps, letter buttons, on-screen keys, reading). Each day is by this device's clock.${rep.estimatedMs ? ' ~ = before time was measured: estimated from saved answers and song runs.' : ''}</div></div>`;
+   <div class="blk flush"><p class="cap" style="padding-top:10px">By day</p>${rows}${more}<div class="meta" style="padding:4px 0 10px">Counts only active time: keys or taps in any mode (free play, lessons, songs). A pause over 1 min between them, or time with the app in the background, is not counted. Piano = time between keys of the real piano, up to 1 min apart; app only = the rest (taps, letter buttons, on-screen keys, reading). Time from before piano and app were measured apart counts as piano. Each day is by this device's clock.${rep.estimatedMs ? ' ~ = before time was measured: estimated from saved answers and song runs.' : ''}</div></div>`;
 }
 
 export function vProgress(S, d, cfg) {

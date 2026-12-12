@@ -90,6 +90,16 @@ const shot = async (page, n) => { if (shots) await page.screenshot({ path: `${sh
   s = await page.evaluate(() => __piano.data().sessions);
   ok(s[0].pms === pms0 && s[0].pk === 2 && (!key || s[0].keys > k0) && s[0].ms > pms0 + 1000, 'taps and on-screen keys: app time grows, piano time stays (' + s[0].pms + ' of ' + s[0].ms + ' ms)' + (key ? '' : ' [no on-screen key found, taps only]'));
   ok(/Piano .* app only/.test(await page.textContent('.ptime')), 'total tile splits piano and app time');
+  // the app goes to the background: the time until his next input is not counted (0.35.0)
+  const away = async (h) => page.evaluate((h) => { Object.defineProperty(document, 'hidden', { value: h, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }, h);
+  await away(true);
+  ok(await page.evaluate(() => { const l = __piano.data().sessions; return l[l.length - 1].w === 1; }), 'background marks the session: the gap is not counted');
+  const ms1 = await page.evaluate(() => { const l = __piano.data().sessions; return l[l.length - 1].ms; });
+  await page.waitForTimeout(1500);
+  await away(false);
+  await page.evaluate(() => __fake.on(64)); await page.waitForTimeout(80); await page.evaluate(() => __fake.off(64));
+  const l2 = await page.evaluate(() => { const l = __piano.data().sessions; return l[l.length - 1]; });
+  ok(l2.ms === ms1 && !l2.w, 'back from the background: the 1.5 s away added nothing (' + ms1 + ' -> ' + l2.ms + ')');
   ok(errors.length === 0, 'no page errors (A) ' + errors.join('|'));
   await ctx.close();
 }
@@ -111,9 +121,9 @@ const shot = async (page, n) => { if (shots) await page.screenshot({ path: `${sh
   const meta = await page.$$eval('.blk.flush', (a) => a.find((b) => b.textContent.includes('By day')).querySelector('.row .meta').textContent);
   ok(/\d+ tasks? · \d+%/.test(meta), 'day row has tasks and accuracy: ' + meta);
   const pt = await page.textContent('.ptime');
-  ok(exp.pianoMs > 0 && exp.splitMs > exp.pianoMs && exp.totalMs > exp.splitMs, 'report: piano ' + exp.pianoMs + ', split ' + exp.splitMs + ', total ' + exp.totalMs);
-  ok(pt.includes('Piano') && pt.includes('app only') && pt.includes('not split'), 'total tile: piano, app only, not split');
-  ok((await page.$$('.dbars .sp')).length >= 3 && (await page.$$('.dbars .su')).length >= 5 && (await page.$$('.dbars .sa')).length >= 3, 'bars show piano, app and not-split parts');
+  ok(exp.pianoMs > 0 && exp.splitMs > exp.pianoMs && exp.totalMs === exp.splitMs && exp.oldMs > 0, 'report: piano ' + exp.pianoMs + ' (old ' + exp.oldMs + '), split ' + exp.splitMs + ', total ' + exp.totalMs);
+  ok(pt.includes('Piano') && pt.includes('app only') && !pt.includes('not split'), 'total tile: piano, app only; old unsplit time counts as piano (0.35.0)');
+  ok((await page.$$('.dbars .sp')).length >= 10 && (await page.$$('.dbars .su')).length === 0 && (await page.$$('.dbars .sa')).length >= 3, 'bars show piano and app parts, no not-split part');
   ok((await page.textContent('.dleg')).includes('App only'), 'bar legend');
   ok(/piano \d+ min · app \d+ min/.test(meta), 'today row has piano and app time: ' + meta);
   await shot(page, 'p1-progress-top');
