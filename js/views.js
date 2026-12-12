@@ -2,9 +2,10 @@
 import * as E from './engine/index.js';
 import * as DV from './drillviews.js';
 import * as HV from './harmonyview.js';
+import * as KV from './keysview.js';
 
-export const APP_VERSION = '0.29.1';
-export const KIND_LABEL = { feel: 'Notes by feel', note: 'Notes', interval: 'Intervals', chord: 'Chords', build: 'Build a chord', weak: 'Weak points', mix: 'Mixed drills', again: 'Repeat of missed', read: 'Read notes', staff: 'Play from the staff', pat: 'Rhythm pattern', shift: 'Shifts', readp: 'Read notes on the piano', check: 'Notes · 1 min check' };
+export const APP_VERSION = '0.30.0';
+export const KIND_LABEL = { feel: 'Notes by feel', note: 'Notes', interval: 'Intervals', chord: 'Chords', build: 'Build a chord', weak: 'Weak points', mix: 'Mixed drills', again: 'Repeat of missed', read: 'Read notes', staff: 'Play from the staff', pat: 'Rhythm pattern', shift: 'Shifts', readp: 'Read notes on the piano', check: 'Notes · 1 min check', keys: 'Keyboard step by step' };
 const I = {
   home: '<path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>',
   practice: '<path d="M5 6h14M5 12h14M5 18h9"/>',
@@ -15,7 +16,7 @@ const I = {
 };
 const ic = (n) => `<svg viewBox="0 0 24 24">${I[n]}</svg>`;
 export const NAV = [['home', 'Home', 'home'], ['practice', 'Practice', 'practice'], ['songs', 'Songs', 'music'], ['play', 'Free play', 'play'], ['progress', 'Progress', 'chart'], ['settings', 'Settings', 'gear']];
-export const NAV_OF = { home: 'home', path: 'home', connect: 'home', train: 'home', summary: 'home', lessons: 'home', warmups: 'home', lesdone: 'home', sesdone: 'home', skills: 'home', history: 'home', read: 'practice', readdone: 'practice', feel: 'practice', feeldone: 'practice', rhy: 'practice', rhydone: 'practice', shift: 'practice', shiftdone: 'practice', readp: 'practice', readpdone: 'practice', check: 'practice', checkdone: 'practice', practice: 'practice', hsum: 'practice', beat: 'practice', bsum: 'practice', play: 'play', progress: 'progress', settings: 'settings', songs: 'songs', song: 'songs' };
+export const NAV_OF = { home: 'home', path: 'home', connect: 'home', train: 'home', summary: 'home', lessons: 'home', warmups: 'home', lesdone: 'home', sesdone: 'home', skills: 'home', history: 'home', read: 'practice', readdone: 'practice', feel: 'practice', feeldone: 'practice', rhy: 'practice', rhydone: 'practice', shift: 'practice', shiftdone: 'practice', readp: 'practice', readpdone: 'practice', check: 'practice', checkdone: 'practice', keys: 'practice', keysdone: 'practice', practice: 'practice', hsum: 'practice', beat: 'practice', bsum: 'practice', play: 'play', progress: 'progress', settings: 'settings', songs: 'songs', song: 'songs' };
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 export const fmt = (ms) => (ms / 1000).toFixed(1).replace('.', ',') + ' s';
@@ -86,7 +87,7 @@ export function vSesPrereq(p) {
 export function shell(screen, body, banner, strip) {
   const cur = NAV_OF[screen];
   const items = NAV.map((n) => `<button class="nav" data-go="${n[0]}" ${cur === n[0] ? 'aria-current="page"' : ''}>${ic(n[2])}<span>${n[1]}</span></button>`).join('');
-  const full = ['train', 'song', 'read', 'feel', 'beat', 'rhy', 'shift', 'moves', 'chfeel', 'readp', 'check'].includes(screen) || (strip && /ses2/.test(strip));
+  const full = ['train', 'song', 'read', 'feel', 'beat', 'rhy', 'shift', 'moves', 'chfeel', 'readp', 'check', 'keys'].includes(screen) || (strip && /ses2/.test(strip));
   return `<aside class="side"><div class="brand">Piano</div>${items}</aside><div class="main">${banner || ''}${strip || ''}${body}${full ? '' : `<nav class="bbar">${items}</nav>`}</div>`;
 }
 
@@ -320,6 +321,7 @@ export function vPractice(S, cfg, data, X = {}) {
   const kind = { read: 'read', notes: 'note', build: 'interval', chords: 'chord', mix: 'mix' }[t];
   const tabRow = `<div class="seg ptabs">${tabs.map(([v, l]) => `<button aria-pressed="${v === t}" data-act="ptab" data-v="${v}">${l}</button>`).join('')}</div>`;
   if (t === 'notes' && cfg.notes.mode === 'feel') return topChip('Practice', S.midi) + vFeelSetup(S, cfg, data, tabRow);
+  if (t === 'notes' && cfg.notes.mode === 'course') return topChip('Practice', S.midi) + KV.vKcSetup(S, data, feelRow(cfg), tabRow);
   if (t === 'notes' && cfg.notes.mode === 'shift') return topChip('Practice', S.midi) + DV.vShiftSetup(S, data, feelRow(cfg), tabRow);
   if (t === 'rhythm') return topChip('Practice', S.midi) + DV.vRhySetup(S, cfg, X.rhy.list, X.rhy.sel, X.rhy.bpm, tabRow);
   if (t === 'read' && cfg.read.input === 'Piano') return topChip('Practice', S.midi) + DV.vReadPSetup(S, cfg, data, tabRow, readInput(cfg));
@@ -487,8 +489,8 @@ export function vSheet(S, d) {
 
 /* ---------- By feel (0.12.0): Practice > Notes > Mode By feel ---------- */
 const LOCK = '<svg class="lock-i" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
-const FEEL_MODES = { classic: 'Find the key, with hints and the on-screen keys', feel: 'Find keys without looking: one note per beat, no keys on the screen', shift: 'Move the whole hand without looking: land a position or a bass note on the beat' };
-const feelRow = (cfg) => { const m = FEEL_MODES[cfg.notes.mode] ? cfg.notes.mode : 'classic'; return row('Mode', FEEL_MODES[m], DV.segH('notes.mode', [['classic', 'Classic'], ['feel', 'By feel'], ['shift', 'Shifts' + DV.NW]], m)); };
+const FEEL_MODES = { course: 'Step by step from zero: each key shown first, then the help fades', classic: 'Find the key, with hints and the on-screen keys', feel: 'Find keys without looking: one note per beat, no keys on the screen', shift: 'Move the whole hand without looking: land a position or a bass note on the beat' };
+const feelRow = (cfg) => { const m = FEEL_MODES[cfg.notes.mode] ? cfg.notes.mode : 'classic'; return row('Mode', FEEL_MODES[m], DV.segH('notes.mode', [['course', 'Learn' + DV.NW], ['classic', 'Classic'], ['feel', 'By feel'], ['shift', 'Shifts']], m)); };
 export const feelSel = (S, lad) => Math.max(0, Math.min(S.feelSel == null ? lad.open - 1 : S.feelSel, lad.open - 1));
 
 // Task Notes | Moves (0.24.0): Moves is a second ladder next to the seven octave steps (drillviews.js vMovesSetup)

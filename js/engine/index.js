@@ -27,6 +27,7 @@
 //   today.js    Today screen and the generated session: runs per part, plan rows, piece card, skill map, history
 //   accomp.js   accompaniment: left-hand patterns from a chord chart (root position), progress per pattern, chord feedback, balance, pedal
 //   wrongkeys.js  wrong keys in a song run: the key played per note, how far, Rhythm extra keys paired with missed notes
+//   keycourse.js  keyboard course: black key groups to sharps and flats, each item shown first, help fading per item
 // Tests: `npm test` (node --test).
 
 export * from './theory.js';
@@ -60,3 +61,4 @@ export * from './generator.js';
 export * from './today.js';
 export * from './accomp.js';
 export * from './wrongkeys.js';
+export * from './keycourse.js';

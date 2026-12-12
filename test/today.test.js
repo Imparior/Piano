@@ -102,7 +102,8 @@ test('skill map: six tracks, near steps by default, waits names what is missing,
   const kb = map.find((t) => t.id === 'kb').steps.flatMap((s) => s.skills);
   assert.equal(kb.find((s) => s.id === 'kb.landmarks').code, 'p');
   assert.equal(kb.find((s) => s.id === 'kb.landmarks').x, 'Check due today');
-  assert.equal(kb.find((s) => s.id === 'kb.white').code, 'n');
+  assert.equal(kb.find((s) => s.id === 'kb.c4g4').code, 'n'); // keyboard course 0.30.0: C4-G4 comes next, all white keys wait for C5
+  assert.equal(kb.find((s) => s.id === 'kb.white').code, 'w');
   assert.match(kb.find((s) => s.id === 'kb.exact').x, /^Needs: All white keys by name/);
   const lad = E.skillLadder(d, E.skillOf('kb.landmarks'), { now: NOW, tzMin: TZ });
   assert.deepEqual(lad.map((l) => l.c), ['done', 'done', 'now']);

@@ -127,7 +127,7 @@ test('scenario 1: a beginner from zero', () => {
   assert.ok(!first.parts.some((p) => p.part === 'cold'), 'nothing to check yet');
   assert.equal(mins(first), 20, 'the cold minutes go to the first block');
   assert.deepEqual(first.parts.map((p) => p.part), ['tech', 'tech', 'piece', 'free']);
-  for (const p of first.parts.filter((x) => x.part === 'tech')) { assert.equal(skillOf(p.skill).step, 1); assert.deepEqual(skillOf(p.skill).needs, []); }
+  for (const p of first.parts.filter((x) => x.part === 'tech')) { assert.equal(skillOf(p.skill).step, 1); assert.ok(skillOf(p.skill).needs.every((n) => !drillFor(skillOf(n), DRILLS_NOW)), p.skill); } // a need the drills cannot train (the course's kb.grp) does not hold it
   const piece = first.parts.find((p) => p.part === 'piece');
   assert.deepEqual([piece.song, piece.mode, piece.from, piece.to], ['ode', 'n', 0, 4], 'the first piece of the map, its first line');
   everyBlockHasWhy(first);
@@ -486,7 +486,7 @@ test('a piece ahead of the map pulls its missing skills forward and is not block
   assert.deepEqual([s.song, s.parts.find((p) => p.part === 'piece').from], ['jingle2', 0]);
   const tech = s.parts.filter((p) => p.part === 'tech');
   assert.deepEqual(tech.filter((p) => p.src === 'piece').map((p) => p.skill), ['rh.pulse', 'kb.landmarks'], 'the way to what the bars need starts at the roots');
-  assert.ok(tech.length === 3 && tech.every((p) => skillOf(p.skill).needs.length === 0));
+  assert.ok(tech.length === 3 && tech.every((p) => skillOf(p.skill).needs.every((n) => !drillFor(skillOf(n), ALL))), tech.map((p) => p.skill).join());
   // a chord from outside the table that a piece plays is pulled like any other skill
   const data = { skills: Object.fromEntries(SKILLS.map((k) => [k.id, { s: 'P', p: T0, ok: 0, d: Math.floor(T0 / D) }])) };
   const song = { id: 'x', title: 'Test piece', notes: [{ m: 72, t: 0, d: 4, h: 'R', f: 0 }, ...[51, 55, 58].map((m) => ({ m, t: 0, d: 4, h: 'L', f: 0 }))], sigs: [{ t: 0, num: 4, den: 4 }], phrases: [{ name: 'All', from: 0, to: 1 }] };

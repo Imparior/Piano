@@ -8,6 +8,7 @@
 // Schema 2 (0.16.0): fields this version does not know are kept as they are (a newer version may have written them);
 // only prototype-like keys are refused. Version 1 data (and old JSON backups) are migrated on load: see migrateData().
 
+import { mergeKc } from './keycourse.js';
 import { cleanFeel, mergeFeel } from './feel.js';
 import { mergeChf } from './chfeel.js';
 import { mergeShift } from './shifts.js';
@@ -55,7 +56,7 @@ const EXPORT_ONLY = new Set(['format', 'version', 'exportedAt', 'fields', 'engin
 const ITEM_DERIVED = new Set(['label', 'kind', 'accuracy', 'indAccuracy', 'mastery', 'weight']);
 const KNOWN = new Set(['v', 'items', 'rounds', 'log', 'sessions', 'lessons', 'feel', 'est', 'mig', 'cut']);
 // merged field by field on Restore (mergeData); on load they are kept as they are, like every field clean() does not know
-const MERGED = new Set(['skills', 'harmony', 'pat', 'shift', 'readp']);
+const MERGED = new Set(['skills', 'harmony', 'pat', 'shift', 'readp', 'kc']);
 
 // Known fields checked, unknown fields kept, junk and anything like "__proto__" dropped. The schema version stays as it came.
 function clean(o) {
@@ -191,6 +192,8 @@ export function mergeData(local, incoming) {
   if (skills) data.skills = skills;
   const harmony = mergeHarmony(local.harmony, inc.harmony);
   if (harmony) data.harmony = harmony;
+  const kc = mergeKc(local.kc, inc.kc); // keyboard course levels (0.30.0)
+  if (kc) data.kc = kc;
   for (const k of Object.keys(inc)) if (!KNOWN.has(k) && !MERGED.has(k) && data[k] === undefined) data[k] = inc[k]; // fields of a newer version
   return { data, added, updated, kept };
 }

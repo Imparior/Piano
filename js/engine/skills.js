@@ -51,6 +51,9 @@ export const SERIES = {
   groups: { bpm: 60, n: 5, miss: 1 }, // Groups of four: 5 groups, at most one failed, at 60 bpm
   chfeel: { bpm: 60, n: 12, miss: 1 }, // Chords by feel: a round of 12+ chords with at most one miss at 60 bpm
   scale: { row: 2 }, // a scale: two clean Performance runs in a row with each hand (perf rule per run)
+  // keyboard course (0.30.0, Viktor 2026-12-12: "90% точности без подсказок ... стабильность в нескольких раундах"):
+  // 9 of the last 10 independent first tries, over at least two rounds, no time limit (speed is kb.white / kb.exact)
+  course: { of: 10, need: 9, rounds: 2, cold: 2 },
 };
 // Days that must pass before the next cold check, by checks already passed: next day, 4+ days, then 14 and 30.
 export const COLD_GAP = [1, 4, 14, 30];
@@ -61,7 +64,7 @@ export const DRILLS_NOW = ['notes', 'feel', 'chords', 'intervals', 'read', 'song
 // Every kind the app runs since 0.22.0 (Today sessions): + Songs Recall and Performance, Harmony (chord steps, Build a
 // chord, Changes), Rhythm patterns, Shifts, Read notes on the piano. The first kind of a skill's list that is here wins.
 // 0.24.1: + Moves (By feel › Moves), Chords by feel, scales through the song modes (today.js drillRuns 'scale').
-export const DRILLS_ALL = [...DRILLS_NOW, 'recall', 'perf', 'steps', 'build', 'changes', 'patterns', 'shifts', 'readplay', 'moves', 'chfeel', 'scale'];
+export const DRILLS_ALL = [...DRILLS_NOW, 'recall', 'perf', 'steps', 'build', 'changes', 'patterns', 'shifts', 'readplay', 'moves', 'chfeel', 'scale', 'keys'];
 
 const n = (pcs) => pcs.map((pc) => 'note:' + pc);
 const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
@@ -76,12 +79,18 @@ const LATER = { type: 'later' }; // nothing in the app can train or measure it y
 // [id, track, step, title, needs, check, drills (first available kind wins), extra]
 const ROWS = [
   // ---- Keyboard
-  ['kb.landmarks', 'kb', 1, 'C and F by the black keys', [], { type: 'tasks', keys: n([0, 5]), ...SERIES.one }, [['notes', { pcs: [0, 5] }]]],
-  ['kb.white', 'kb', 1, 'All white keys by name', ['kb.landmarks'], { type: 'tasks', keys: n([0, 2, 4, 5, 7, 9, 11]), ...SERIES.name }, [['notes', { pcs: [0, 2, 4, 5, 7, 9, 11] }]]],
+  // keyboard course (0.30.0): the course screen (drill kind keys, keycourse.js) teaches with help that fades; the plain
+  // trainer stays as the second drill (cold checks of note keys are merged into its first-try round)
+  ['kb.grp', 'kb', 1, 'Groups of two and three black keys', [], { type: 'tasks', keys: ['kgrp:2', 'kgrp:3'], ...SERIES.course, kinds: 2 }, [['keys', { step: 0 }]]],
+  ['kb.landmarks', 'kb', 1, 'C and F by the black keys', ['kb.grp'], { type: 'tasks', keys: n([0, 5]), ...SERIES.one, med: 0 }, [['keys', { step: 1 }], ['notes', { pcs: [0, 5] }]]],
+  ['kb.c4g4', 'kb', 1, 'C4 D4 E4 F4 G4 from middle C', ['kb.landmarks'], { type: 'tasks', keys: [60, 62, 64, 65, 67].map((m) => 'pitch:' + m), ...SERIES.course, kinds: 3 }, [['keys', { step: 2 }]]],
+  ['kb.c5', 'kb', 1, 'Up to C5: A4 B4 C5', ['kb.c4g4'], { type: 'tasks', keys: [69, 71, 72].map((m) => 'pitch:' + m), ...SERIES.course, kinds: 3 }, [['keys', { step: 3 }]]],
+  ['kb.white', 'kb', 1, 'All white keys by name', ['kb.landmarks', 'kb.c5'], { type: 'tasks', keys: n([0, 2, 4, 5, 7, 9, 11]), ...SERIES.name }, [['keys', { step: 4 }], ['notes', { pcs: [0, 2, 4, 5, 7, 9, 11] }]]],
   ['kb.cpos', 'kb', 1, 'Five-finger position from C', ['kb.landmarks'], play(['wu-walk']), [song('wu-walk')]],
-  ['kb.exact', 'kb', 2, 'The exact key in octaves 3 to 5', ['kb.white'], { type: 'tasks', keys: range(48, 83).map((m) => 'pitch:' + m), ...SERIES.name, med: 3000 }, [['notes', { octave: 'Exact', span: 'near' }]]],
-  ['kb.black.10', 'kb', 2, 'B♭', ['kb.white'], { type: 'tasks', keys: ['note:10'], ...SERIES.one }, [['notes', { pcs: [10] }]]],
-  ['kb.black.3', 'kb', 2, 'E♭', ['kb.white'], { type: 'tasks', keys: ['note:3'], ...SERIES.one }, [['notes', { pcs: [3] }]]],
+  ['kb.exact', 'kb', 2, 'The exact key in octaves 3 to 5', ['kb.white'], { type: 'tasks', keys: range(48, 83).map((m) => 'pitch:' + m), ...SERIES.name, med: 3000 }, [['keys', { step: 5 }], ['notes', { octave: 'Exact', span: 'near' }]]],
+  ['kb.black', 'kb', 2, 'Black keys: sharps and flats', ['kb.white'], { type: 'tasks', keys: n([1, 3, 6, 8, 10]), ...SERIES.course, kinds: 3 }, [['keys', { step: 6 }]]],
+  ['kb.black.10', 'kb', 2, 'B♭', ['kb.white'], { type: 'tasks', keys: ['note:10'], ...SERIES.one }, [['keys', { step: 6, keys: ['note:10'] }], ['notes', { pcs: [10] }]]],
+  ['kb.black.3', 'kb', 2, 'E♭', ['kb.white'], { type: 'tasks', keys: ['note:3'], ...SERIES.one }, [['keys', { step: 6, keys: ['note:3'] }], ['notes', { pcs: [3] }]]],
   ['kb.feel.r4', 'kb', 2, 'By feel: right hand, octave 4', ['kb.white', 'kb.cpos'], { type: 'feel', steps: [0], ...SERIES.feel }, [['feel', { step: 0 }]]],
   ['kb.feel.l3', 'kb', 2, 'By feel: left hand, octave 3', ['kb.white', 'kb.cpos'], { type: 'feel', steps: [1], ...SERIES.feel }, [['feel', { step: 1 }]]],
   ['kb.feel.two', 'kb', 3, 'By feel over two octaves', ['kb.feel.r4', 'kb.feel.l3'], { type: 'feel', steps: [2], ...SERIES.feel }, [['feel', { step: 2 }]]],
@@ -190,7 +199,7 @@ export function skillOf(id) {
   if (s) return s;
   let m;
   if ((m = /^ha\.name\.([a-z0-9]+:[^:.]+)$/.exec(id))) return mk([id, 'ha', 4, chordName(m[1]) + ' by name, no help', [], { type: 'tasks', keys: ['chord:' + m[1]], ...SERIES.chord }, [['chords', { keys: [m[1]], stage: 'name' }]], { core: false }]);
-  if ((m = /^kb\.black\.(\d+)$/.exec(id)) && BLACK[m[1]]) return mk([id, 'kb', 4, BLACK[m[1]], ['kb.white'], { type: 'tasks', keys: ['note:' + m[1]], ...SERIES.one }, [['notes', { pcs: [+m[1]] }]], { core: false }]);
+  if ((m = /^kb\.black\.(\d+)$/.exec(id)) && BLACK[m[1]]) return mk([id, 'kb', 4, BLACK[m[1]], ['kb.white'], { type: 'tasks', keys: ['note:' + m[1]], ...SERIES.one }, [['keys', { step: 6, keys: ['note:' + m[1]] }], ['notes', { pcs: [+m[1]] }]], { core: false }]);
   if ((m = /^re\.song\.(.+)$/.exec(id))) return mk([id, 're', 4, 'A piece of your choice', [], { type: 'perf', song: m[1], hands: 'B' }, [], { core: false }]);
   return null;
 }
@@ -259,7 +268,7 @@ export function evidenceIndex(data = {}, prog = null, songs = []) {
     }
     if (e.mode === 'read' && !dep.includes('hint')) dep.push('hint'); // letter buttons without the piano: seen, not played
     if (!tasks.has(id)) tasks.set(id, []);
-    tasks.get(id).push({ t: e.t, id, ok: e.first === 1, ms: e.ms || 0, dep, done: !e.skip });
+    tasks.get(id).push({ t: e.t, id, ok: e.first === 1, ms: e.ms || 0, dep, done: !e.skip, ...(e.rd ? { rd: e.rd } : {}) });
     prev = e;
   }
   close();
@@ -362,6 +371,13 @@ export function seriesPass(skill, units, ix, since = 0) {
     if (c.med && med(good.map((u) => u.ms)) >= c.med) return 0;
     if (c.each && good.some((u) => u.ms >= c.each)) return 0;
     if (c.kinds && new Set(good.map((u) => u.id)).size < c.kinds) return 0;
+    // several rounds (course): among the last 2 x `of` tries, at least this many rounds of 3+ tries each at the
+    // series' share (old entries without a round: 10-minute stretches)
+    if (c.rounds) {
+      const by = new Map();
+      for (const u of us.slice(-c.of * 2)) { const k = u.rd || 'm' + Math.floor(u.t / 600000); const b = by.get(k) || { n: 0, ok: 0 }; b.n++; if (u.ok) b.ok++; by.set(k, b); }
+      if ([...by.values()].filter((b) => b.n >= 3 && b.ok / b.n >= c.need / c.of - 1e-9).length < c.rounds) return 0;
+    }
     return last;
   }
   if (c.type === 'scale') {

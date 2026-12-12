@@ -69,7 +69,7 @@ for (const id of ['rd.landmarks', 'rd.steps', 'rd.bass']) {
 // Series: no task twice in a row, every target asked, over many series (review 198).
 for (const id of ['kb.landmarks', 'kb.white', 'kb.exact', 'kb.black.10', 'rd.landmarks', 'rd.steps', 'rd.bass']) {
   test(id + ': 100 series without back-to-back repeats, every target asked', () => {
-    const skill = E.skillOf(id), data = E.emptyData(), drill = E.drillFor(skill, E.DRILLS_ALL), rnd = seeded(3), seen = new Set();
+    const skill = E.skillOf(id), data = E.emptyData(), drill = E.drillFor(skill, E.DRILLS_ALL.filter((k) => k !== 'keys')), rnd = seeded(3), seen = new Set();
     for (let i = 0; i < 100; i++) {
       const [r] = E.drillRuns(skill, drill, { data, songs: SONGS, rnd });
       r.keys.forEach((k, j) => { seen.add(k); assert.ok(!j || E.baseKey(r.keys[j - 1]) !== E.baseKey(k), id + ': ' + r.keys.join(' ')); });
