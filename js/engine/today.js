@@ -6,7 +6,7 @@ import { DAY } from './adaptive.js';
 import { dayOf } from './session.js';
 import { bars } from './song.js';
 import { baseKey } from './tasks.js';
-import { SKILLS, TRACKS, MAP_STEPS, SERIES, COLD_GAP, skillOf, allSkills, skillState, waitsFor, coldDue, trackTitle, patOk } from './skills.js';
+import { SKILLS, TRACKS, MAP_STEPS, SERIES, COLD_GAP, skillOf, allSkills, skillState, isPracticed, waitsFor, coldDue, trackTitle, patOk } from './skills.js';
 import { barsText, unitText, blockPlayed } from './generator.js';
 import { H_BUILD, H_CHORDS } from './harmony.js';
 import { MOVE_STEPS } from './moves.js';
@@ -287,7 +287,7 @@ export function drillRuns(skill, drill, { data = {}, songs = [], cold = false, n
 
 // The runs of a generator part (see buildSession in generator.js).
 export function partRuns(part, { data = {}, songs = [], rnd = Math.random, prog = null } = {}) {
-  if (part.part === 'cold') {
+  if (part.part === 'cold' || part.part === 'check') {
     // task checks are merged into one round of first tries (one per trainer); the rest run one by one after it
     const round = [], read = [], readp = [], other = [], seen = new Set();
     for (const it of part.items || []) {
@@ -313,7 +313,11 @@ export function partRuns(part, { data = {}, songs = [], rnd = Math.random, prog 
     if (readp.length) out.push({ type: 'readp', step: 0, keys: spread(full(readp.flatMap((r) => r.keys)), rnd), check: true });
     return [...out, ...other];
   }
-  if (part.part === 'tech') { const s = skillOf(part.skill); return s ? drillRuns(s, part.drill, { data, songs, rnd, prog }) : []; }
+  if (part.part === 'tech') {
+    const s = skillOf(part.skill), rs = s ? drillRuns(s, part.drill, { data, songs, rnd, prog }) : [];
+    // the piece brings new bars today (0.34.0): the rhythm course repeats learned exercises, no new one on top
+    return part.calm ? rs.map((r) => (r.type === 'rc' && r.pick === 'skill' ? { ...r, pick: 'review' } : r)) : rs;
+  }
   // a piece lesson (0.26.0): the app runs its ladder step by step (app.js ladGo); this is its first run
   if (part.part === 'piece' && part.ladder) {
     const r = ladderRun(part.ladder, ladderStart());
@@ -327,8 +331,13 @@ export function partRuns(part, { data = {}, songs = [], rnd = Math.random, prog 
 }
 
 // ---------- words ----------
-export const PART_TAG = { cold: 'Check', tech: 'Technique', piece: 'Piece', free: 'Play through' };
-export const PART_CHIP = { cold: 'Check', piece: 'Piece', free: 'Play' };
+export const PART_TAG = { cold: 'Review', tech: 'Technique', check: 'Check', piece: 'Piece', free: 'Play through' };
+export const PART_CHIP = { cold: 'Review', check: 'Check', piece: 'Piece', free: 'Play' };
+// What a technique block is in the lesson (0.34.0, Viktor 2026-12-12: every lesson has review, new material explained,
+// practice, a check without help, music, a summary): a skill not started = New (the course shows it first), started =
+// Practice, Practiced = Review.
+export const SEC_TAG = { notes: 'Keys', read: 'Staff', rhythm: 'Rhythm', hands: 'Hands' };
+export const roleOf = (p, data = {}) => (p.part !== 'tech' ? PART_TAG[p.part] : p.src === 'review' ? 'Review' : !skillState(data, p.skill) ? 'New' : isPracticed(data, p.skill) ? 'Review' : 'Practice');
 const short = (t) => String(t || '').split(' (')[0].split(' · ')[0];
 const songTitle = (songs, id) => short((songs.find((s) => s.id === id) || { title: id || '' }).title);
 const HAND = { R: 'right hand', L: 'left hand', B: 'hands together' };
@@ -369,14 +378,14 @@ export const stepText = (p) => capFirst(barsText(p.from, p.to)) + ', ' + (p.hand
 export function planRows(session, { songs = [], data = {} } = {}) {
   return ((session && session.parts) || []).map((p) => {
     const row = { part: p.part, tag: PART_TAG[p.part], track: p.track ? trackTitle(p.track) : '', min: p.min, why: p.why || '', skill: p.skill || '' };
-    if (p.part === 'cold') {
+    if (p.part === 'cold' || p.part === 'check') {
       const names = (p.items || []).map((x) => short(x.title));
       // ("E♭ +3" read as an interval: the rest is "and 3 more"; the count is what the check really asks: partRuns
       // drops doubles and fills up to three items, a piece or a drill is one try)
       const tries = partRuns(p, { data, songs }).reduce((a, r) => a + (r.keys ? r.keys.length : r.n || 1), 0);
-      return { ...row, title: names.slice(0, 3).join(', ') + (names.length > 3 ? ' and ' + (names.length - 3) + ' more' : ''), text: tries + (tries === 1 ? ' first try' : ' first tries') + ', no hints, no retry' };
+      return { ...row, title: names.slice(0, 3).join(' · ') + (names.length > 3 ? ' and ' + (names.length - 3) + ' more' : ''), text: tries + (tries === 1 ? ' first try' : ' first tries') + ', no hints, no retry', role: roleOf(p, data) };
     }
-    if (p.part === 'tech') return { ...row, title: p.title, text: drillText(p, songs), isNew: !skillState(data, p.skill) };
+    if (p.part === 'tech') return { ...row, title: p.title, text: drillText(p, songs), isNew: !skillState(data, p.skill), role: roleOf(p, data), ...(p.sec ? { sec: SEC_TAG[p.sec] } : {}) };
     const where = capFirst(barsText(p.from, p.to));
     if (p.part === 'piece' && p.ladder) return { ...row, lesson: true, tag: 'Piece lesson', title: songTitle(songs, p.song) + ', ' + barsText(p.from, p.to), text: ladderLine(p.ladder) };
     if (p.part === 'piece') return { ...row, title: songTitle(songs, p.song), text: stepText(p) };
@@ -557,7 +566,7 @@ export function recordRows(rec, songs = []) {
   return ((rec && rec.blocks) || []).map((b, i) => {
     const s = b.skill ? skillOf(b.skill) : null;
     const song = b.id === 'piece' || b.id === 'free';
-    const title = (rec.titles && rec.titles[i]) || (b.id === 'cold' ? 'First tries' : s ? s.title : b.song ? songTitle(songs, b.song) : b.id);
+    const title = (rec.titles && rec.titles[i]) || (b.id === 'cold' ? 'First tries' : b.id === 'check' ? 'Check without help' : s ? s.title : b.song ? songTitle(songs, b.song) : b.id);
     const sub = (b.id === 'tech' ? trackTitle(b.track) : PART_TAG[b.id] || '') + ' · ' + b.min + ' min';
     const gone = rec.reached !== undefined && i >= rec.reached;
     const res = gone ? 'not reached' : b.n ? b.ok + ' of ' + b.n + ' ' + unitText(song ? 'clean' : b.u, b.n) + (b.closed === 'early' ? ' · closed early' : '') : b.ms > 20000 ? 'played, nothing counted' : 'not reached';

@@ -102,9 +102,10 @@ await page.reload();
 await sleep(600);
 ok(/Built from your last/i.test(await text('.blk .cap')), 'normal day: "Built from your last N days": ' + (await text('.blk .cap')));
 rows = await page.$$eval('#planRows .prow', (a) => a.map((x) => x.innerText.replace(/\s+/g, ' ')));
-ok(/^Check/i.test(rows[0]) && /first tries, no hints/.test(rows[0]), 'the first block is the check: ' + rows[0]);
+ok(/^Review/i.test(rows[0]) && /first tries, no hints/.test(rows[0]), 'the first block is the review (first tries): ' + rows[0]);
+ok(rows.some((r) => /^Check/i.test(r) && /no hints/.test(r)), 'a check without help comes before the piece (0.34.0): ' + rows.join(' / '));
 ok(rows.some((r) => /^Piece lesson Shchedryk, bars 1–2/i.test(r) && /Listen, from memory/.test(r)), 'the piece block is a Shchedryk lesson: ' + rows.find((r) => /^Piece/.test(r)));
-ok(/Minutes are a guide/.test(await text('.main')) && /≈20 min/.test(await text('.lesgo')), 'lengths are a guide (≈10 / ≈20 / ≈30)');
+ok(/Minutes are a guide/.test(await text('.main')) && /10\s*15\s*20\s*30\s*45\s*60 min/.test(await text('.lesgo')), 'lengths 10 15 20 30 45 60, a guide: ' + (await text('.lesgo')));
 const card = await text('#pieceCard');
 ok(/Shchedryk/.test(card) && /Next lesson: bars 1–2 from memory/.test(card) && /Lesson: Shchedryk/.test(card) && /Bars 1–4 with the timeline · 5–69 not started/.test(card), 'piece card: next step and the bars line: ' + card.replace(/\s+/g, ' ').slice(0, 160));
 ok((await page.$$('#pieceCard .bstrip i')).length === 69 && (await page.$$('#pieceCard .bstrip i.l')).length === 4 && (await page.$$('#pieceCard .bstrip i.now')).length === 1, 'bar strip: 69 bars, 4 clean with the timeline, the next one marked');
@@ -132,7 +133,7 @@ await sleep(500);
 let s = await ses();
 ok(s.on && s.parts[0] === 'cold' && s.run === 'round', 'Start: block 1 is the check, a round of first tries');
 ok(/^Session · ≈20 min/i.test(await text('.ses2 .tag2')) && /^\d:\d\d$/.test(await text('#sesT')) && !(await page.$('.bbar')), 'strip: session length, clock, no bottom bar');
-ok(/Check/.test(await text('.ses2 .path .cur')) && /First try of the day|first try of the day/i.test(await text('.ses2 .r2')), 'strip names the block and its why: ' + (await text('.ses2 .r2')));
+ok(/Review/.test(await text('.ses2 .path .cur')) && /First try of the day|first try of the day/i.test(await text('.ses2 .r2')), 'strip names the block and its why: ' + (await text('.ses2 .r2')));
 await shot('t04-check');
 let t = await st();
 while (t.screen === 'train' && !t.finished) { await answer(); await waitFor(async () => { const x = await st(); return x.finished || x.screen !== 'train' || (x.n > t.n && !x.done); }, 3000); t = await st(); }
@@ -200,7 +201,7 @@ if (s.run === 'sread') {
   ok(did >= 3 && (await ses()).n[1] === 0, 'the Reading block runs the course: ' + did + ' answers, helped ones not counted as first tries');
 }
 // the piece lesson (0.26.0): Listen first, then from memory; misses bring one run with the notes, never a sheet
-while ((await ses()).parts[(await ses()).block] !== 'piece' && (await ses()).block < 4) { await page.click('[data-act=ses-next]'); await sleep(300); if ((await ses()).sheet === 'lesnext') { await page.click('[data-act=ses-cont]'); await sleep(500); } }
+while ((await ses()).parts[(await ses()).block] !== 'piece' && (await ses()).block < (await ses()).parts.length - 1) { await page.click('[data-act=ses-next]'); await sleep(300); if ((await ses()).sheet === 'lesnext') { await page.click('[data-act=ses-cont]'); await sleep(500); } }
 s = await ses();
 p = await sp();
 ok(s.parts[s.block] === 'piece' && p.screen === 'song' && p.id === 'shchedryk' && p.from === 0 && p.to === 2 && p.mode === 'notes' && await page.evaluate(() => { const S = window.__piano.state().ses; return !!S.blocks[S.block].run.listen; }), 'piece lesson opens with Listen to bars 1–2 (never from memory first)');

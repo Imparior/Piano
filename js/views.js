@@ -6,7 +6,7 @@ import * as HV from './harmonyview.js';
 import * as KV from './keysview.js';
 import * as SRV from './sreadview.js';
 
-export const APP_VERSION = '0.33.0';
+export const APP_VERSION = '0.34.0';
 export const KIND_LABEL = { feel: 'Notes by feel', note: 'Notes', interval: 'Intervals', chord: 'Chords', build: 'Build a chord', weak: 'Weak points', mix: 'Mixed drills', again: 'Repeat of missed', read: 'Read notes', staff: 'Play from the staff', keys: 'Keyboard step by step', pat: 'Rhythm pattern', shift: 'Shifts', readp: 'Read notes on the piano', check: 'Notes · 1 min check' };
 const I = {
   home: '<path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>',
@@ -41,8 +41,8 @@ const back = (to = 'home') => `<button class="btn sq" data-go="${to}" aria-label
 
 // Session strip, shown above every drill screen while a session runs: the blocks, the block clock, Next block / End,
 // and a second line with what this block is and why. On a phone only "2 of 5 · Technique · Harmony" stays.
-const PART_TAG = { cold: 'Check', tech: 'Technique', piece: 'Piece', free: 'Play through' };
-const PART_CHIP = { cold: 'Check', piece: 'Piece', free: 'Play' };
+const PART_TAG = E.PART_TAG;
+const PART_CHIP = E.PART_CHIP;
 // "Shchedryk (Carol of the Bells), bars 7–8" -> "Shchedryk lesson"
 const lessonName = (t) => String(t || '').split(',')[0].split(' (')[0] + ' lesson';
 const HAND_NAME = { R: 'right hand', L: 'left hand', B: 'both hands' };
@@ -52,7 +52,7 @@ export function sesStrip(ses, hands) {
   const r = b.run, swap = hands && r && r.type === 'song' && r.hands !== hands ? ' · now ' + HAND_NAME[hands] + ' (plan: ' + HAND_NAME[r.hands] + ')' : '';
   const total = ses.blocks.reduce((a, x) => a + x.min, 0);
   const path = ses.blocks.map((x, i) => `<span class="${i < ses.block ? 'done' : i === ses.block ? 'cur' : ''}">${esc(x.part === 'tech' ? x.title.split(' (')[0] : x.lad ? lessonName(x.title) : PART_CHIP[x.part])} · ${x.min}</span>`).join('');
-  const tag = b.part === 'tech' ? 'Technique · ' + b.track : b.lad ? 'Piece lesson' : PART_TAG[b.part];
+  const tag = b.part === 'tech' ? (b.role || 'Technique') + ' · ' + b.track : b.lad ? 'Piece lesson' : PART_TAG[b.part];
   // over the planned minutes (0.26.0): one line says what finishes before the next block; nothing is cut off
   const warn = !ses.over ? '' : b.lad ? 'Planned time is up: this step finishes, then From the start.' : 'Planned ' + b.min + ' min ' + (b.min === 1 ? 'is' : 'are') + ' up: this ' + (b.run && b.run.type === 'song' ? 'run' : 'round') + ' finishes, then ' + (last ? 'the session ends.' : 'the next block.');
   const r2 = b.lad ? `<b>${esc(lessonName(b.title))}</b> · ${esc(b.lad.L.goal + swap)}` : `<b>${esc(b.title)}</b>${b.isNew ? '<span class="newb">New</span>' : ''} · ${esc((b.adj || b.text) + swap)} · <span class="wy">${esc(b.why2 || b.why)}</span>`;
@@ -124,18 +124,18 @@ export function staff(notes, clef = 'grand') {
 // Today (redesign stage 3): the generated plan with Start and its length, the piece card, the last session in three
 // lines, the next skill of each track, the tiles. T = todayInfo() in app.js.
 const LOCK_I = '<svg class="lock-i" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
-const sumLines = (L) => [['Worked', L.good], ['Not yet', L.bad], ['Next time', String(L.next || '').replace(/^Next time: /, '')]].map(([c, t]) => `<div class="sumrow"><small>${c}</small>${esc(t)}</div>`).join('');
+const sumLines = (L) => [...(L.fresh ? [['New today', L.fresh]] : []), ['Worked', L.good], ['Not yet', L.bad], ['Next time', String(L.next || '').replace(/^Next time: /, '')]].map(([c, t]) => `<div class="sumrow"><small>${c}</small>${esc(t)}</div>`).join('');
 const planRows = (rows, ses) => rows.map((b, i) => {
   const st = ses ? (i < ses.block ? ' done' : i === ses.block ? ' now' : '') : '';
-  const tag = b.part === 'tech' ? 'Technique<br><span style="color:var(--mut)">' + esc(b.track) + '</span>' : PART_TAG[b.part];
-  return `<div class="row prow${st}"><span class="ptag">${b.lesson || b.lad ? 'Piece lesson' : tag}</span><div class="g"><div class="t"><b>${esc(b.title)}</b>${b.isNew ? '<span class="newb">New</span>' : ''}</div><div class="meta">${esc(b.text)}</div><div class="wy">${esc(b.why)}</div></div><span class="meta num min">${b.lesson || b.lad ? '≈' : ''}${b.min} min</span></div>`;
+  const tag = b.part === 'tech' ? esc(b.role || 'Technique') + '<br><span style="color:var(--mut)">' + esc(b.track) + '</span>' : PART_TAG[b.part];
+  return `<div class="row prow${st}"><span class="ptag">${b.lesson || b.lad ? 'Piece lesson' : tag}</span><div class="g"><div class="t"><b>${esc(b.title)}</b>${b.isNew && b.role !== 'New' ? '<span class="newb">New</span>' : ''}</div><div class="meta">${esc(b.text)}</div><div class="wy">${esc(b.why)}</div></div><span class="meta num min">${b.lesson || b.lad ? '≈' : ''}${b.min} min</span></div>`;
 }).join('');
 export function vHome(S, d, cfg, T) {
   const m = S.midi, on = T.ses.on, rows = T.rows, K = T.kind;
   const total = rows.reduce((a, b) => a + b.min, 0);
   const go = on
     ? `<button class="btn" data-act="ses-end">End session</button><span class="sp"></span><span class="meta num">${T.ses.block} of ${rows.length} blocks done</span><button class="btn pri lg" data-act="ses-resume">Resume session</button>`
-    : `${seg('lesLen', E.SESSION_LENGTHS.map((n) => [n, '≈' + n + ' min']), T.len)}<span class="sp"></span><button class="btn pri lg" data-act="ses-start" ${rows.length ? '' : 'disabled'}>Start</button>`;
+    : `${seg('lesLen', E.SESSION_LENGTHS.map((n, i, a) => [n, i === a.length - 1 ? n + ' min' : String(n)]), T.len)}<span class="sp"></span><button class="btn pri lg" data-act="ses-start" ${rows.length ? '' : 'disabled'}>Start</button>`;
   const plan = `<div class="blk"><p class="cap">${esc(on ? 'Session in progress' : K.cap)} · ≈${total} min</p><div class="h1b" id="planTitle">${esc(T.title)}</div><div class="lesgo">${go}</div>${on ? '' : '<div class="meta guide">Minutes are a guide. Nothing stops in the middle of a round or a step.</div>'}
     ${K.note && !on ? `<div class="note">${esc(K.note)}</div>` : ''}<div class="rows" id="planRows">${rows.length ? planRows(rows, on ? T.ses : null) : '<div class="empty">Nothing to plan yet. Pick a piece in Songs.</div>'}</div></div>`;
   const P = T.piece;
