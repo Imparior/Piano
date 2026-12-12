@@ -40,14 +40,29 @@ export function songStaff(o) {
   const song = o.song, bs = o.bars, ks = keyAlts(song.keyName);
   let scale = o.widthPx < 600 ? 1.1 : o.widthPx < 1100 ? 1.28 : 1.4;
   const sig = song.sigs[0];
-  const all = song.notes.filter((n) => n.t >= bs[o.from].t - EPS && n.t < (o.to >= bs.length ? 1e9 : bs[o.to].t) - EPS);
-  const named = all.map((n) => ({ n, k: n, ...parseName(o.label(n.m)) }));
+  const rangeEnd = o.to >= bs.length ? 1e9 : bs[o.to].t;
+  const all = song.notes.filter((n) => n.t >= bs[o.from].t - EPS && n.t < rangeEnd - EPS);
+  // display pieces (0.29.0): a note held over a bar line is drawn once per bar, tied (Shchedryk's G3 held four bars);
+  // t / d = the piece, n = the note (k = the note, so past / hint / marks follow it), tie = tied from the piece before
+  const named = [];
+  for (const n of all) {
+    const nm = parseName(o.label(n.m)), end = Math.min(n.t + n.d, rangeEnd);
+    let t = n.t, first = true;
+    for (let guard = 0; t < end - EPS && guard < 64; guard++) {
+      const B = bs.find((b) => t >= b.t - EPS && t < b.t + b.len - EPS) || bs[bs.length - 1];
+      const z = Math.min(end, B.t + B.len);
+      named.push({ n, k: n, ...nm, t, d: z - t > EPS ? z - t : n.d, tie: !first, tieOut: z < end - EPS });
+      first = false;
+      if (z <= t + EPS) break;
+      t = z;
+    }
+  }
   // per-bar layout
   const barInfo = [];
   for (let b = o.from; b < o.to; b++) {
     const B = bs[b], end = B.t + B.len;
-    const ns = named.filter((x) => x.n.t >= B.t - EPS && x.n.t < end - EPS);
-    const ts = new Set(ns.map((x) => Math.round(x.n.t * 48) / 48));
+    const ns = named.filter((x) => x.t >= B.t - EPS && x.t < end - EPS);
+    const ts = new Set(ns.map((x) => Math.round(x.t * 48) / 48));
     // rests: gaps per hand
     const rests = [];
     for (const h of ['R', 'L']) {
@@ -55,21 +70,21 @@ export function songStaff(o) {
       if (!hn.length) { rests.push({ h, t: B.t, d: B.len, whole: true }); continue; }
       let cur = B.t;
       const push = (a, z) => { let t = a; while (z - t >= 0.5 - EPS) { const d = z - t >= 2 - EPS && Math.abs((t - B.t) % 2) < EPS ? 2 : z - t >= 1 - EPS && Math.abs((t - B.t) % 1) < EPS ? 1 : 0.5; rests.push({ h, t, d }); ts.add(Math.round(t * 48) / 48); t += d; } };
-      for (const x of hn.sort((a, c) => a.n.t - c.n.t)) { if (x.n.t - cur >= 0.5 - EPS) push(cur, x.n.t); cur = Math.max(cur, x.n.t + x.n.d); }
+      for (const x of hn.sort((a, c) => a.t - c.t)) { if (x.t - cur >= 0.5 - EPS) push(cur, x.t); cur = Math.max(cur, x.t + x.d); }
       if (end - cur >= 0.5 - EPS) push(cur, end);
     }
     const on = [...ts].sort((a, c) => a - c);
     // accidentals with bar memory per staff
     const mem = { R: {}, L: {} };
-    for (const x of ns.sort((a, c) => a.n.t - c.n.t || a.n.m - c.n.m)) {
+    for (const x of ns.sort((a, c) => a.t - c.t || a.n.m - c.n.m)) {
       const key = x.letter + x.oct, h = x.n.h;
       const curAlt = key in mem[h] ? mem[h][key] : ks.a[x.letter];
-      x.acc = x.alt !== curAlt ? ACC_CH[x.alt] : '';
+      x.acc = x.alt !== curAlt && !x.tie ? ACC_CH[x.alt] : '';
       mem[h][key] = x.alt;
     }
     const slots = on.map((t, i) => {
       const d = (i + 1 < on.length ? on[i + 1] : end) - t;
-      const acc = ns.some((x) => Math.abs(x.n.t - t) < EPS && x.acc);
+      const acc = ns.some((x) => Math.abs(x.t - t) < EPS && x.acc);
       return { t, w: onsetW(d), pre: acc ? 9 : 0 };
     });
     const nat = 10 + slots.reduce((a, s) => a + s.w + s.pre, 0) + 4;
@@ -169,18 +184,24 @@ function drawSystem(o, grp, ks, H, Wu, sig, bps, si, named) {
     // notes: groups by onset
     const off = handOff(h);
     const hn = named.filter((xn) => xn.n.h === h && grp.some((bi) => bi.ns.includes(xn)));
+    // two voices in one hand (0.29.0): a note held while the same hand plays on (Shchedryk: D3 under B♭3 A3 B♭3 G3) is
+    // its own group, stem down, and the moving notes stem up; otherwise notes of one onset are one chord
+    const held = (xn) => hn.some((q) => q !== xn && q.t > xn.t + EPS && q.t < xn.t + xn.d - EPS);
     const byT = new Map();
-    for (const xn of hn) { const k = Math.round(xn.n.t * 48); if (!byT.has(k)) byT.set(k, []); byT.get(k).push(xn); }
-    const groups = [...byT.entries()].sort((a, b) => a[0] - b[0]).map(([k, ns]) => ({ t: k / 48, ns: ns.sort((a, b) => a.st - b.st), d: Math.max(...ns.map((q) => q.n.d)) }));
+    for (const xn of hn) { xn.v2 = held(xn) && hn.some((q) => q !== xn && !held(q) && q.t < xn.t + xn.d - EPS && q.t + q.d > xn.t + EPS); const k = Math.round(xn.t * 48) * 2 + (xn.v2 ? 1 : 0); if (!byT.has(k)) byT.set(k, []); byT.get(k).push(xn); }
+    const v2span = hn.filter((q) => q.v2);
+    const groups = [...byT.entries()].sort((a, b) => a[0] - b[0]).map(([k, ns]) => ({ t: Math.floor(k / 2) / 48, v2: k % 2 === 1, ns: ns.sort((a, b) => a.st - b.st), d: Math.max(...ns.map((q) => q.d)) }))
+      .map((G) => ({ ...G, v1: !G.v2 && v2span.some((q) => G.t < q.t + q.d - EPS && G.t + G.d > q.t + EPS) }));
     // beams: eighths in one beat
     const beamOf = new Map();
     for (let i = 0; i < groups.length; i++) {
       const G = groups[i];
-      if (Math.abs(G.d - 0.5) > EPS || beamOf.has(i)) continue;
+      if (Math.abs(G.d - 0.5) > EPS || beamOf.has(i) || G.v2) continue;
       const run = [i];
       for (let j = i + 1; j < groups.length; j++) {
         const Q = groups[j];
-        if (Math.abs(Q.d - 0.5) > EPS || Math.floor(Q.t + EPS) !== Math.floor(G.t + EPS) || Math.abs(Q.t - (groups[j - 1].t + 0.5)) > EPS) break;
+        if (Q.v2) continue;
+        if (Math.abs(Q.d - 0.5) > EPS || Math.floor(Q.t + EPS) !== Math.floor(G.t + EPS) || Math.abs(Q.t - (groups[run[run.length - 1]].t + 0.5)) > EPS) break;
         run.push(j);
       }
       if (run.length > 1) run.forEach((j) => beamOf.set(j, run));
@@ -188,13 +209,17 @@ function drawSystem(o, grp, ks, H, Wu, sig, bps, si, named) {
     const dirOf = (idxs) => { const sts = idxs.flatMap((j) => groups[j].ns.map((q) => q.st)); const avg = (Math.max(...sts) + Math.min(...sts)) / 2; return avg < mid ? 'u' : 'd'; };
     const rows = { name: [], fing: [], mark: [] };
     const stems = [];
+    const headAt = new Map(); // piece -> its head { x, y }: ties are drawn after every head is placed
     groups.forEach((G, i) => {
       let vis = G.ns.filter(shown);
-      const xc = tX(G.t);
+      const x0 = tX(G.t);
+      // a held note a second away from a moving note of the same onset sits right of it (Shchedryk bar 29: G3 under F3)
+      const twin = G.v2 && groups.find((Q) => Q !== G && !Q.v2 && Math.abs(Q.t - G.t) < EPS);
+      const xc = x0 + (twin && G.ns.some((a) => twin.ns.some((b) => Math.abs(a.st - b.st) <= 1)) ? 13 : 0);
       if (!vis.length) return;
       // song-book view: one slash on the middle line per hit of the left hand, the chord name above the staff
       if (o.lhChords && h === 'L') vis = [Object.assign({}, vis[0], { st: -6, acc: '' })];
-      const beam = beamOf.get(i), dir = beam ? dirOf(beam) : dirOf([i]);
+      const beam = beamOf.get(i), dir = G.v2 ? 'd' : G.v1 ? 'u' : beam ? dirOf(beam) : dirOf([i]);
       const hollow = G.d >= 2 - EPS, whole = G.d >= 4 - EPS;
       const cls = (xn) => ['nt', h === 'R' ? 'r' : 'l', off ? 'off' : '', o.past && o.past.has(xn.k) ? 'past' : '', o.hint && o.hint.has(xn.k) && !(o.past && o.past.has(xn.k)) ? 'hint' : '', o.bad && o.bad.has(xn.k) ? 'bad' : '', o.marks && o.marks.get(xn.k) ? 'j-' + o.marks.get(xn.k) : ''].filter(Boolean).join(' ');
       const gcls = cls(vis[0]);
@@ -209,6 +234,7 @@ function drawSystem(o, grp, ks, H, Wu, sig, bps, si, named) {
       });
       for (const hd of heads) {
         const { xn } = hd;
+        headAt.set(xn, { x: hd.x, y: hd.y, dir });
         // ledger lines
         const led = [];
         if (h === 'R') { if (xn.st <= 0) for (let l = 0; l >= xn.st; l -= 2) led.push(l); if (xn.st >= 12) for (let l = 12; l <= xn.st; l += 2) led.push(l); }
@@ -240,10 +266,13 @@ function drawSystem(o, grp, ks, H, Wu, sig, bps, si, named) {
       if (/\bhint\b/.test(gcls)) { const top = heads.reduce((a, q) => (q.y < a.y ? q : a), heads[0]); parts.push(`<text class="hl" x="${top.x + 11}" y="${top.y - 8}">${escS(vis.map((q) => o.label(q.n.m)).join(' '))}</text>`); ext(top.y - 18); }
       g.push(`<g class="${gcls}" data-t="${G.t}">${parts.join('')}</g>`);
       // rows: names / fingers / marks collected with x
-      rows.name.push({ x: xc, t: vis.map((q) => q.n).sort((a, b) => b.m - a.m).map((n) => o.label(n.m)), cls: gcls });
-      rows.fing.push({ x: xc, t: vis.map((q) => q.n).sort((a, b) => b.m - a.m).map((n) => n.f || ''), cls: gcls });
+      // names and fingers once per note: not again under a tied piece; two voices at one onset share one column
+      const fresh = vis.filter((q) => !q.tie).map((q) => q.n);
+      const addRow = (list, vals) => { if (!fresh.length) return; const same = list.find((q) => Math.abs(q.x - x0) < 0.5); if (same) { same.ns = same.ns.concat(fresh).sort((a, b) => b.m - a.m); same.t = same.ns.map(vals); } else { const ns2 = fresh.slice().sort((a, b) => b.m - a.m); list.push({ x: x0, ns: ns2, t: ns2.map(vals), cls: gcls }); } };
+      addRow(rows.name, (n) => o.label(n.m));
+      addRow(rows.fing, (n) => n.f || '');
       const mk = vis.map((q) => o.marks && o.marks.get(q.k)).filter(Boolean);
-      if (mk.length) rows.mark.push({ x: xc, j: mk.find((q) => q !== 'ok') || 'ok' });
+      if (mk.length) { const was = rows.mark.find((q) => Math.abs(q.x - x0) < 0.5), j = mk.find((q) => q !== 'ok') || 'ok'; if (!was) rows.mark.push({ x: x0, j }); else if (j !== 'ok') was.j = j; }
     });
     // stems and beams (beams flat at the extreme tip of the run)
     const done = new Set();
@@ -262,6 +291,14 @@ function drawSystem(o, grp, ks, H, Wu, sig, bps, si, named) {
       const cl = (g.find((e) => e.includes(`data-t="${groups[s.i].t}"`)) || '').match(/class="([^"]+)"/);
       g.push(`<line class="stem ${cl ? cl[1] : ''}" x1="${s.sx}" x2="${s.sx}" y1="${s.y0}" y2="${s.yTip}"/>`);
       ext(s.yTip);
+    }
+    // ties: from a piece to the next piece of the same note (to the line's end when that one is on the next line)
+    for (const [xn, hd] of headAt) {
+      if (!xn.tieOut) continue;
+      const nx = [...headAt.entries()].find(([q]) => q.k === xn.k && Math.abs(q.t - (xn.t + xn.d)) < EPS);
+      const x1 = hd.x + 8, x2 = nx ? nx[1].x - 8 : endX - 2, s1 = hd.dir === 'd' ? -1 : 1; // the tie bends away from the stem
+      const yy = hd.y + s1 * 6, cy = yy + s1 * 7;
+      g.push(`<path class="tie ${h === 'R' ? 'r' : 'l'}" d="M${x1} ${yy} Q${(x1 + x2) / 2} ${cy} ${x2} ${yy}"/>`);
     }
     // rests
     if (o.show === 'all' || o.restsAlways) for (const bi of grp) for (const r of bi.rests.filter((q) => q.h === h)) {

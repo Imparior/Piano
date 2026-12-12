@@ -30,6 +30,9 @@ if (cfg.song.hints !== undefined) { cfg.song.hide = cfg.song.hints === 2; delete
 delete cfg.song.rhythm; // 0.2.x toggle of the hold check in wait mode; 0.5.0 has the modes Notes and Rhythm instead
 // 0.26.0 Songs on the staff (Viktor 2026-12-11, "Строить, по умолчанию Staff"): Rhythm's stored Timeline becomes Staff once; Blank stays
 if (!cfg.song.sv) { if (cfg.song.view !== 'blank') cfg.song.view = 'staff'; cfg.song.sv = 1; }
+// 0.29.0 Shchedryk = Viktor's MIDI arrangement (quarter 84, not 120): the tempo and left-hand pattern set for the old
+// arrangement move with its runs to `shchedryk-v1` (songprogress retireOldShchedryk), once
+if (!cfg.song.shch2) { for (const o of [cfg.song.tempo, cfg.song.lh]) if (o) for (const k of Object.keys(o)) if (k === 'shchedryk' || k.startsWith('shchedryk~')) { o[E.RETIRED_SHCH + k.slice(9)] = o[k]; delete o[k]; } cfg.song.shch2 = 1; }
 if (cfg.intervals.max === 3) cfg.intervals.max = 4; else if (cfg.intervals.max === 5) cfg.intervals.max = 7; // the choice is by interval name now
 /* songs: built-in + imported (own key), practice progress (own key) */
 const LIB_KEY = 'piano.songs.lib';
@@ -1996,7 +1999,10 @@ const RP2_GO = 1200;
 function rp2Items(step) {
   if (step === 3) {
     const ode = LESSON_SONGS.find((s) => s.id === 'ode');
-    const of = (s) => { const bl = E.bars(s)[0].len; return E.melodyChunks(s.id, s.notes.filter((n) => n.h === 'R').sort((a, b) => a.t - b.t), bl, !!s.flats).map((c) => ({ ...c, clef: 'treble', title: s.title.split(' (')[0] + ' · ' + c.title })); };
+    // the melody = the top key of each right-hand onset (Shchedryk's thirds read as their upper line); names spelled as
+    // in the piece (F♯ in Shchedryk, not G♭)
+    const top = (s) => s.notes.filter((n) => n.h === 'R' && !s.notes.some((x) => x.h === 'R' && Math.abs(x.t - n.t) < 1e-6 && x.m > n.m)).sort((a, b) => a.t - b.t);
+    const of = (s) => { const bl = E.bars(s)[0].len; return E.melodyChunks(s.id, top(s), bl, !!s.flats).map((c) => ({ ...c, notes: c.notes.map((n) => ({ ...n, name: E.songLabel(s, n.m) })), clef: 'treble', title: s.title.split(' (')[0] + ' · ' + c.title })); };
     return [...(ode ? of(ode) : []), ...of(SHCHEDRYK)];
   }
   return null;
@@ -3955,7 +3961,12 @@ function paintSong() {
   $('phMeta').textContent = SV.barsText(P.from, P.to).toLowerCase() + ' · ' + SV.HAND_LABEL[P.hands] + (tm ? ' · ' + Math.round(songBpm(s)) + ' bpm (' + Math.round(tempoPct(s)) + ' %)' : '');
   // the strip follows the runs (its bars and levels change only when a run is stored or the range changes)
   const sw = $('stripw'), sk = scored(s) ? [s.id, P.rn, P.from, P.to, P.hands, (prog.log || []).length].join() : '';
-  if (sw && sw.dataset.k !== sk) { sw.dataset.k = sk; sw.innerHTML = SV.strip(E.stripModel(s, PV(s)), { from: P.from, to: P.to, hands: P.hands }); }
+  if (sw && sw.dataset.k !== sk) {
+    sw.dataset.k = sk; sw.innerHTML = SV.strip(E.stripModel(s, PV(s)), { from: P.from, to: P.to, hands: P.hands });
+    // a long piece (Shchedryk: 69 bars) scrolls in its strip: keep the bars being played in view (0.29.0)
+    const c = sw.querySelector('.c.in');
+    if (c && sw.scrollWidth > sw.clientWidth + 1) { const cr = c.getBoundingClientRect(), wr = sw.getBoundingClientRect(); if (cr.left < wr.left + 56 || cr.right > wr.right - 12) sw.scrollLeft += cr.left - wr.left - 64; }
+  }
   // path of this range: Learn n/2, Recall n/2, Rhythm tempo · passes/2, Performance
   let path = '';
   if (scored(s)) {
@@ -4601,6 +4612,7 @@ function merge() {
   S.undo = { data, prog: copyOf(prog), lib: copyOf(lib), cfg: copyOf(cfg) };
   data = r.data;
   const more = [];
+  if (ex.progress && !(ex.progress.up >= 2)) E.retireOldShchedryk(ex.progress); // a backup from before 0.29.0: its Shchedryk runs are of the old arrangement
   if (ex.progress) { const m = E.mergeSongProgress(prog, ex.progress, E.MAX_RUNS); prog = m.prog; for (const sg of Object.values(prog.songs)) if (sg && !sg.bars) sg.bars = {}; saveProg(); if (m.songs || m.runs) more.push(m.songs + ' songs updated, ' + m.runs + ' song runs added'); }
   if (ex.lib) { const m = E.mergeLib(lib, ex.lib.filter((x) => E.validSong(x)).map(E.fingerSong)); if (m.added) { lib = m.lib; write(LIB_KEY, lib); more.push(m.added + ' imported songs added'); } }
   if (ex.settings) { replaceCfg(E.mergeSettings(cfg, ex.settings)); saveCfg(); more.push('settings restored'); }

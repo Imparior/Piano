@@ -736,6 +736,7 @@ textarea.code{height:110px;resize:none;color:var(--ink)}
 .staff.song .nt .acc.na{fill:currentColor}
 .staff.song .stem{stroke:var(--ink);stroke-width:1.4}
 .staff.song .stem.r{stroke:var(--rh)}.staff.song .stem.l{stroke:var(--lh)}
+.staff.song .tie{fill:none;stroke-width:1.4;stroke:var(--ink)}.staff.song .tie.r{stroke:var(--rh)}.staff.song .tie.l{stroke:var(--lh)}
 .staff.song .beam,.staff.song .flag{fill:var(--ink)}
 .staff.song .beam.r,.staff.song .flag{fill:var(--rh)}.staff.song .beam.l{fill:var(--lh)}
 .staff.song .nt.l .flag{fill:var(--lh)}

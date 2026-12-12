@@ -143,7 +143,7 @@ test('exact-octave, staff and progression items survive a reload (pitch: was dro
 
 test('path and session plan', async () => {
   const E = await import('../js/engine/index.js');
-  const { SHCHEDRYK } = await import('../js/songs/shchedryk.js');
+  const { SHCHEDRYK } = await import('./shchedryk-v1.js');
   const songs = [SHCHEDRYK], prog = E.emptyProgress(), DAY = 86400000;
   let p = E.pathState({ items: {}, prog, songs });
   assert.equal(p.cur, 0);

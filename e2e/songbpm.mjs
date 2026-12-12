@@ -1,5 +1,5 @@
 // Song tempo in bpm by hand (0.25.1, Viktor 2026-12-11 "сделай чтобы я мог и руками бпм указать"): next to the % slider
-// a bpm field (type it, or − / + by 5), above 100 % too (160 on Shchedryk), the slider still works, the Rhythm click and
+// a bpm field (type it, or − / + by 5), above 100 % too (160 on Shchedryk, quarter 84), the slider still works, the Rhythm click and
 // the log take the typed tempo. Fold 832x655 and phone 412 (W=412 H=915). Run: python3 -m http.server 8123 & node e2e/songbpm.mjs
 import { createRequire } from 'module';
 const require = createRequire(import.meta.url);
@@ -33,13 +33,13 @@ for (const [W, H] of process.env.W ? [[+process.env.W, +(process.env.H || 915)]]
   await open('notes');
   await sleep(300);
   let s = await st();
-  ok(s.bpm === 72 && s.tpv === '60%', `${W}: Learn shows 60 % = 72 bpm next to the slider: ${JSON.stringify(s)}`);
+  ok(s.bpm === 50 && s.tpv === '60%', `${W}: Learn shows 60 % = 50 bpm (Shchedryk: quarter 84 = 100 %) next to the slider: ${JSON.stringify(s)}`);
   const box = await page.$eval('#tpb', (e) => { const r = e.getBoundingClientRect(); return { r: r.right, w: r.width, vw: innerWidth }; });
   ok(box.w >= 48 && box.r <= box.vw, `${W}: bpm field fits on screen ${JSON.stringify(box)}`);
 
   await typeBpm(160);
   s = await st();
-  ok(s.bpm === 160 && s.pct === 133.33 && s.tpv === '133%' && s.slider === 100, `${W}: typed 160 bpm -> 133.33 %, slider at its end: ${JSON.stringify(s)}`);
+  ok(s.bpm === 160 && s.pct === 190.48 && s.tpv === '190%' && s.slider === 100, `${W}: typed 160 bpm -> 190.48 %, slider at its end: ${JSON.stringify(s)}`);
   await shot('01-learn-160');
   await page.click('[data-act=song-bpm][data-v="5"]');
   await sleep(150);
@@ -65,14 +65,14 @@ for (const [W, H] of process.env.W ? [[+process.env.W, +(process.env.H || 915)]]
   await page.$eval('[data-act=song-tempo]', (e) => { e.value = 75; e.dispatchEvent(new Event('input', { bubbles: true })); });
   await sleep(150);
   s = await st();
-  ok(s.pct === 75 && s.bpm === 90 && s.tpv === '75%', `${W}: slider 75 % -> 90 bpm: ${JSON.stringify(s)}`);
+  ok(s.pct === 75 && s.bpm === 63 && s.tpv === '75%', `${W}: slider 75 % -> 63 bpm: ${JSON.stringify(s)}`);
 
   // Rhythm: the typed tempo is the tempo of the run (beat length) and stays after reopening
   await typeBpm(160);
   await open('rhythm');
   await sleep(300);
   s = await st();
-  ok(s.bpm === 160 && /160 bpm \(133 %\)/.test(s.meta), `${W}: Rhythm keeps 160 bpm, header says it: ${JSON.stringify(s)}`);
+  ok(s.bpm === 160 && /160 bpm \(190 %\)/.test(s.meta), `${W}: Rhythm keeps 160 bpm, header says it: ${JSON.stringify(s)}`);
   await shot('02-rhythm-160');
   const beat = await page.evaluate(() => 60000 / ((window.__piano.state().sp.song.bpm * window.__piano.cfg().song.tempo.shchedryk) / 100));
   ok(Math.abs(beat - 375) < 1, `${W}: beat at 160 bpm = 375 ms (${beat.toFixed(1)})`);

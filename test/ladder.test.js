@@ -4,7 +4,8 @@ import { pieceLesson, ladderRun, ladderAfter, ladderStart, ladderToStart, ladder
 import { pieceFacts } from '../js/engine/piece.js';
 import { bars, sliceNotes, steps } from '../js/engine/song.js';
 import { recordRun, emptyProgress, rangeKey } from '../js/engine/songprogress.js';
-import { SHCHEDRYK } from '../js/songs/shchedryk.js';
+import { SHCHEDRYK } from './shchedryk-v1.js';
+import { SHCHEDRYK as SHCH } from '../js/songs/shchedryk.js'; // the app's piece: Viktor's MIDI arrangement, 69 bars
 import { LESSON_SONGS } from '../js/songs/lessonsongs.js';
 
 // Synthetic progress only, stored through songprogress recordRun as the app stores it (as test/piece.test.js).
@@ -206,6 +207,22 @@ test('lesson after lesson, every run clean: the whole of Shchedryk is learned ph
   assert.ok(seen.some((x) => x.startsWith('phrase:') && x.endsWith('-24')), 'reached the last phrase: ' + seen.join(' '));
   assert.ok(seen.includes('piece:0-24'), 'then the whole piece: ' + seen.join(' '));
   assert.ok(seen.some((x) => x.startsWith('section') || x.startsWith('pair')), seen.join(' '));
+  assert.ok(new Set(seen).size === seen.length, 'no lesson repeats after a clean run: ' + seen.join(' '));
+});
+
+test('Viktor\'s Shchedryk (69 bars, bars 37-64 repeat 5-32): lesson after lesson, every run clean, to the whole piece', () => {
+  const prog = emptyProgress();
+  const seen = [];
+  for (let k = 0; k < 120; k++) {
+    const L = pieceLesson(SHCH, prog, { now: 1000 * k });
+    seen.push(L.kind + ':' + L.focus.from + '-' + L.focus.to);
+    if (L.kind === 'piece' || L.kind === 'check') break;
+    const { runs } = lessonRuns(prog, SHCH, L, { t: 1000 * k + 1 });
+    assert.ok(runs.length <= 16, 'a clean lesson is short: ' + runs.length + ' ' + seen[seen.length - 1]);
+  }
+  if (process.env.SHOW) console.log(seen.join(' '));
+  assert.ok(seen.some((x) => x.startsWith('phrase:') && x.endsWith('-69')), 'reached the ending: ' + seen.join(' '));
+  assert.ok(seen.includes('piece:0-69'), 'then the whole piece: ' + seen.join(' '));
   assert.ok(new Set(seen).size === seen.length, 'no lesson repeats after a clean run: ' + seen.join(' '));
 });
 

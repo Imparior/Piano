@@ -92,6 +92,10 @@ export function timeline(song, o) {
     if (!groups.has(k)) groups.set(k, []);
     groups.get(k).push(n);
   }
+  // a note held while the same hand plays on (Shchedryk: D3 under B♭3 A3 B♭3 G3) keeps the bottom half of the track and
+  // the moving notes the top half, so the later notes do not cover it (0.29.0)
+  const heldSet = new Set(notes.filter((n) => notes.some((q) => q.h === n.h && q.t > n.t + EPS && q.t < n.t + n.d - EPS)));
+  const hasHeld = { R: notes.some((n) => n.h === 'R' && heldSet.has(n)), L: notes.some((n) => n.h === 'L' && heldSet.has(n)) };
   let id = 0;
   for (const g of groups.values()) {
     g.sort((a, b) => b.m - a.m);
@@ -112,9 +116,10 @@ export function timeline(song, o) {
       out.push('</g>');
       continue;
     }
-    const hh = (TRK - 8) / g.length;
-    g.forEach((n, i) => {
-      const bx = x(n.t) + 2, bw = Math.max(8, Math.min(n.d, tEnd - n.t) * PX - 4), by = trackY[h] + 4 + i * hh, bh = hh - 3;
+    g.forEach((n) => {
+      const part = hasHeld[h] ? g.filter((q) => heldSet.has(q) === heldSet.has(n)) : g;
+      const area = hasHeld[h] ? (TRK - 8) / 2 : TRK - 8, top = hasHeld[h] && heldSet.has(n) ? area : 0, hh = area / part.length, i = part.indexOf(n);
+      const bx = x(n.t) + 2, bw = Math.max(8, Math.min(n.d, tEnd - n.t) * PX - 4), by = trackY[h] + 4 + top + i * hh, bh = hh - 3;
       const s = off ? null : st.get(n);
       let frac = 0;
       if (s && s.press != null) frac = Math.max(0.06, Math.min(1, ((s.rel == null ? now : s.rel) - s.press) / (n.d * bm)));
@@ -124,7 +129,8 @@ export function timeline(song, o) {
       const bad = (o.wrongT != null && Math.abs(n.t - o.wrongT) < EPS) || (!!o.bad && o.bad.has(n));
       const past = s && s.press != null && s.rel != null;
       const cls = ['nb', h === 'R' ? 'rh' : 'lh', off ? 'off' : '', past ? 'past' : '', cur ? 'cur' : '', play ? 'play' : '', bad && (cur || (o.bad && o.bad.has(n))) ? 'bad' : '', s && s.j ? 'j-' + s.j : '', s && s.short ? 'short' : ''].filter(Boolean).join(' ');
-      const big = Math.max(g.length > 2 ? 9 : 11, Math.min(g.length === 1 ? 15 : g.length === 2 ? 12 : 10, Math.floor((bw - 6) / 2.2)));
+      const nn = hasHeld[h] ? part.length + 1 : g.length; // a half track reads like a two-key chord
+      const big = Math.max(nn > 2 ? 9 : 11, Math.min(nn === 1 ? 15 : nn === 2 ? 12 : 10, Math.floor((bw - 6) / 2.2)));
       const tx = bw < 40 ? 4 : 7, fw = bw * frac, k = id++, ty = by + bh / 2 + big / 3;
       out.push(`<g class="${cls}"><clipPath id="tla${k}"><rect x="${bx}" y="${by}" width="${fw}" height="${bh}"/></clipPath><clipPath id="tlb${k}"><rect x="${bx + fw}" y="${by}" width="${bw - fw}" height="${bh}"/></clipPath><clipPath id="tlr${k}"><rect x="${bx}" y="${by}" width="${bw}" height="${bh}" rx="7"/></clipPath>`);
       out.push(`<rect class="base" x="${bx}" y="${by}" width="${bw}" height="${bh}" rx="7"/><g clip-path="url(#tlr${k})"><rect class="fill" x="${bx}" y="${by}" width="${fw}" height="${bh}"/></g>`);
@@ -135,9 +141,9 @@ export function timeline(song, o) {
       const fg = o.fingers && n.f;
       let nb = big;
       const lbl = o.names && bw >= 20 ? E.songLabel(song, n.m) : '';
-      if (lbl && fg && g.length > 1) { const room = bw - tx - 12; while (nb > 8 && lbl.length * nb * 0.62 > room) nb--; }
-      if (lbl && (!fg || g.length === 1 || lbl.length * nb * 0.62 <= bw - tx - 12)) out.push(two('nn', `x="${bx + tx}" y="${g.length === 1 ? ty : by + bh / 2 + nb / 3}" style="font-size:${nb}px">${esc(lbl)}`));
-      if (fg) out.push(two('fg', `x="${bx + bw - (bw < 30 ? 5 : 7)}" y="${by + (g.length === 1 ? 15 : bh / 2 + 4)}">${n.f}`));
+      if (lbl && fg && nn > 1) { const room = bw - tx - 12; while (nb > 8 && lbl.length * nb * 0.62 > room) nb--; }
+      if (lbl && (!fg || nn === 1 || lbl.length * nb * 0.62 <= bw - tx - 12)) out.push(two('nn', `x="${bx + tx}" y="${nn === 1 ? ty : by + bh / 2 + nb / 3}" style="font-size:${nb}px">${esc(lbl)}`));
+      if (fg) out.push(two('fg', `x="${bx + bw - (bw < 30 ? 5 : 7)}" y="${by + (nn === 1 ? 15 : bh / 2 + 4)}">${n.f}`));
       out.push(`<rect class="edge" x="${bx}" y="${by}" width="${bw}" height="${bh}" rx="7"/>`);
       if (s && (s.j || s.short) && bh >= 20) {
         const kind = s.j === 'ok' && s.short ? 'short' : s.j || 'short';

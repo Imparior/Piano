@@ -46,6 +46,22 @@ export function parseHand(text, h, start = 0) {
   return { notes, barLens };
 }
 
+// Timed text format, for parts a bar-by-bar line cannot hold (a note held under other notes of the same hand, a long
+// note across bars): one string per bar, tokens split by spaces. Token = pitch@beat:beats[:finger], a chord
+// "G3+D4@0:3:5+1"; beat = where in the bar the note starts (0 = the downbeat). barLen = beats per bar (3/4 = 3).
+export function parseTimed(barsText, h, barLen) {
+  const notes = [];
+  barsText.forEach((bar, i) => {
+    for (const tok of bar.trim().split(/\s+/).filter(Boolean)) {
+      const mt = /^([^@]+)@([\d.]+):([\d.]+)(?::([\d+]+))?$/.exec(tok);
+      if (!mt || !(Number(mt[3]) > 0)) throw new Error('Bad token "' + tok + '"');
+      const fs = (mt[4] || '').split('+');
+      mt[1].split('+').forEach((pn, k) => notes.push({ m: midiOf(pn), t: i * barLen + Number(mt[2]), d: Number(mt[3]), h, f: Number(fs[k]) || 0 }));
+    }
+  });
+  return notes;
+}
+
 // "Bb4" -> 70. Middle C is C4 = 60.
 export function midiOf(name) {
   const mt = /^(.+?)(-?\d)$/.exec(name.trim());

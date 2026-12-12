@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseHand, midiOf, makeSong, bars, sliceNotes, steps, keyRange, suggestPhrases, suggestHands, fromMidi, validSong, noteLabel } from '../js/engine/song.js';
 import { parseMidi, writeMidi } from '../js/engine/midifile.js';
-import { SHCHEDRYK, SHCHEDRYK_TEXT } from '../js/songs/shchedryk.js';
+import { SHCHEDRYK, SHCHEDRYK_TEXT } from './shchedryk-v1.js';
 import { emptyProgress, recordRun, logAbandoned, suggestNext, level, stage, finalHands, rangeKey, modeStat, MAX_RUNS, runBars, barSummary, migrateProgress, loadProgress, saveProgress, thinLog, upgradeProgress, SONG_KEY, SONG_BAK, SONG_UNREAD, SONG_BUDGET, PROG_UP, LEARN_SINCE } from '../js/engine/songprogress.js';
 
 test('note names to midi', () => {
@@ -255,7 +255,7 @@ test('per-bar summaries: mistakes go to their bar; Rhythm issues and extra keys 
 
 test('migration v1 -> v2: backup copy, per-bar summaries from the log, legacy marks, idempotent, nothing lost', () => {
   // a v1 store shaped like his export: counters, a log with finished and abandoned runs, a 0.4.0 run without flags, an unknown song
-  const v1 = { v: 1, songs: { [SID]: { last: 9, ranges: { '0-4': { last: 9, modes: { R: { runs: 3, clean: 2, streak: 2, best: 2, errs: 1, avgMs: 1, bestTempo: 90, last: 9, missed: { 70: 1 }, v: 2, n: { streak: 2, best: 2 } } } } } }, gone: { last: 1, ranges: {} } },
+  const v1 = { v: 1, ret: { shchedryk: { to: 'shchedryk-v1', t: 0, songs: 0, runs: 0 } }, songs: { [SID]: { last: 9, ranges: { '0-4': { last: 9, modes: { R: { runs: 3, clean: 2, streak: 2, best: 2, errs: 1, avgMs: 1, bestTempo: 90, last: 9, missed: { 70: 1 }, v: 2, n: { streak: 2, best: 2 } } } } } }, gone: { last: 1, ranges: {} } },
     log: [
       { t: 3, song: SID, range: '0-4', hands: 'R', mode: 'notes', hide: false, metro: false, loop: false, tempo: 90, bpm: 108, ms: 1, keys: notesKeys(), errs: 0, rhythm: [] },
       { t: 1, song: SID, range: '0-4', hands: 'R', tempo: 60, bpm: 72, ms: 1, keys: notesKeys([5]), errs: 1, rhythm: [] }, // 0.4.0: no mode / hide / metro
@@ -330,8 +330,11 @@ test('storage budget: oldest runs lose their raw keys first, never the summaries
 
 // --- 0.23.0: runs of the old Notes screen, facts that outlive the log, unreadable storage ---
 // Progress as 0.22.3 stored it: the same runs, without the fields 0.23.0 writes.
+// pass 1 alone: SID is the 24-bar test fixture here, not stored runs of the old arrangement for pass 2 to retire
+const FIXTURE_RET = { shchedryk: { to: 'shchedryk-v1', t: 0, songs: 0, runs: 0 } };
 const asStoredBefore = (p) => {
   delete p.up;
+  p.ret = FIXTURE_RET;
   for (const s of Object.values(p.songs)) for (const r of Object.values(s.ranges)) for (const m of Object.values(r.modes)) {
     if (m.n) delete m.n.cl;
     if (m.r) delete m.r.pt;

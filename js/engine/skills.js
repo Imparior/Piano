@@ -153,16 +153,18 @@ const ROWS = [
   ['co.pedal', 'co', 5, 'Pedal', ['co.chord1'], LATER, []],
   // ---- Repertoire (a piece is never blocked: `needs` only orders the map)
   ['re.ode.line', 're', 1, 'Ode to Joy: the first line, right hand', ['kb.cpos'], { type: 'recall', song: 'ode', from: 0, to: 4, hands: 'R' }, []],
-  ['re.shch.1-16', 're', 2, 'Shchedryk: bars 1 to 16', ['re.ode.line'], { type: 'recall', song: 'shchedryk', from: 0, to: 16, hands: 'B' }, []],
-  ['re.shch.rhythm', 're', 2, 'Shchedryk: bars 1 to 16 in rhythm at 70 %', ['re.shch.1-16'], { type: 'tempo', song: 'shchedryk', from: 0, to: 16, hands: 'B' }, []],
+  // Shchedryk = Viktor's MIDI arrangement since 2026-12-12 (69 bars, bars 37-64 repeat 5-32); new row ids, so nothing
+  // stored for the old 24-bar arrangement (re.shch.1-16, re.shch.17-24) carries over
+  ['re.shch.1-12', 're', 2, 'Shchedryk: bars 1 to 12', ['re.ode.line'], { type: 'recall', song: 'shchedryk', from: 0, to: 12, hands: 'B' }, []],
+  ['re.shch.rhythm12', 're', 2, 'Shchedryk: bars 1 to 12 in rhythm at 70 %', ['re.shch.1-12'], { type: 'tempo', song: 'shchedryk', from: 0, to: 12, hands: 'B' }, []],
   ['re.ode', 're', 2, 'Ode to Joy with the bass, whole', ['re.ode.line', 'co.longbass'], { type: 'recall', song: 'ode', hands: 'B' }, []],
-  ['re.shch.17-24', 're', 3, 'Shchedryk: bars 17 to 24', ['re.shch.1-16'], { type: 'recall', song: 'shchedryk', from: 16, to: 24, hands: 'B' }, []],
-  ['re.shch', 're', 3, 'Shchedryk: the whole piece in Performance', ['re.shch.17-24'], { type: 'perf', song: 'shchedryk', hands: 'B' }, []],
+  ['re.shch.13-36', 're', 3, 'Shchedryk: bars 13 to 36', ['re.shch.1-12'], { type: 'recall', song: 'shchedryk', from: 12, to: 36, hands: 'B' }, []],
+  ['re.shch.all', 're', 3, 'Shchedryk: the whole piece in Performance', ['re.shch.13-36'], { type: 'perf', song: 'shchedryk', hands: 'B' }, []],
   ['re.ode2', 're', 3, 'Ode to Joy with chords', ['re.ode', 'co.chord1'], { type: 'perf', song: 'ode2', hands: 'B' }, []],
   ['re.jingle', 're', 3, 'Jingle Bells with chords', ['co.chord1'], { type: 'perf', song: 'jingle', hands: 'B' }, []],
   ['re.saints', 're', 3, 'When the Saints Go Marching In', ['co.chord1'], { type: 'perf', song: 'saints', hands: 'B' }, []],
   ['re.jingle2', 're', 4, 'Jingle Bells with broken chords', ['re.jingle', 'co.pattern'], { type: 'perf', song: 'jingle2', hands: 'B' }, []],
-  ['re.byheart', 're', 5, 'Whole pieces by heart, without the app', ['re.shch'], LATER, []],
+  ['re.byheart', 're', 5, 'Whole pieces by heart, without the app', ['re.shch.all'], LATER, []],
   ['re.chart', 're', 5, 'Pieces from a chord chart', ['ha.chart'], LATER, []],
   // ---- Reading (blocks nothing: no skill of another track needs it). Single notes are read and played on the piano
   // (Read notes on the piano, one note at a time); the letter buttons of Read notes name a note without playing it, so

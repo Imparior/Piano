@@ -83,6 +83,7 @@ const segChord = (song, s) => chordOf(s.c, song.lhp.onBass ? s.bass : null);
 const spells = new WeakMap();
 export function spellOf(song) {
   song = (song && song.lhSrc) || song;
+  if (song && song.spell) return song.spell; // a piece that sets its own spelling (Shchedryk: F♯ in G minor)
   if (!song || !song.lhp) return null;
   if (spells.has(song)) return spells.get(song);
   const out = {};

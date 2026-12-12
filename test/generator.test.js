@@ -213,30 +213,30 @@ test('scenario 4: Shchedryk from the first motif to Performance, led by the piec
   sim.runs = 2; // two clean runs of every step
   const first = sim.plan(20);
   const p0 = first.parts.find((p) => p.part === 'piece');
-  assert.deepEqual([p0.song, p0.mode, p0.from, p0.to, p0.hands, p0.kind], ['shchedryk', 'n', 0, 1, 'B', 'pattern'], 'the first motif, at once, with nothing Practiced');
+  assert.deepEqual([p0.song, p0.mode, p0.from, p0.to, p0.hands, p0.kind], ['shchedryk', 'n', 0, 1, 'R', 'pattern'], 'the first motif, at once, with nothing Practiced (bars 1-4: right hand alone)');
   assert.ok(first.parts.filter((p) => p.part === 'tech').every((p) => p.src === 'piece' && p.why === 'Needed for bars 1–4 of Shchedryk'));
   let at17 = -1, whenP = -1, whenR = -1, checked = 0, shifts = -1, joined = -1;
-  for (let day = 0; day < 30 && whenR < 0; day++) {
+  for (let day = 0; day < 60 && whenR < 0; day++) {
     const n0 = sim.steps.length;
     const x = sim.session(20, { steps: 2 });
     if (shifts < 0 && techOf(x).some((p) => p.skill === 'kb.shifts' && p.src === 'piece')) shifts = day;
-    if (joined < 0 && sim.steps.slice(n0).some((p) => p.kind === 'pair' && p.to === 20)) joined = day;
+    if (joined < 0 && sim.steps.slice(n0).some((p) => p.kind === 'pair' && p.to === 24)) joined = day;
     const piece = partOf(x, 'piece'), tech = techOf(x);
     assert.ok(piece && piece.song === 'shchedryk' && piece.why.length > 5, 'the piece is never blocked');
     // blocks that prepare today's bars sit right before the piece
     const lastOther = tech.map((p) => p.src === 'piece').lastIndexOf(false), firstPiece = tech.map((p) => p.src === 'piece').indexOf(true);
     assert.ok(firstPiece < 0 || firstPiece > lastOther, 'day ' + day);
-    if (piece.from >= 16 && piece.to <= 20 && at17 < 0) {
+    if (piece.from >= 20 && piece.to <= 24 && at17 < 0) { // bars 21-24, the high bells: the first bars out of the hand position
       at17 = day;
       assert.ok(!sim.sessions.slice(0, -1).some((y) => techOf(y).some((p) => p.skill === 'kb.shifts')), 'Shifts waited for the bars that need it');
       const last = tech[tech.length - 1];
       assert.equal(last.src, 'piece');
       assert.ok(['kb.shifts', 'kb.feel.r4'].includes(last.skill), 'on the way to Shifts: ' + last.skill);
-      assert.equal(last.why, 'Needed for bars 17–20 of Shchedryk');
+      assert.equal(last.why, 'Needed for bars 21–24 of Shchedryk');
     }
-    checked += x.changes.filter((c) => c.id === 're.shch' && c.cold === true).length;
-    if (whenP < 0 && isPracticed(sim.data, 're.shch')) whenP = day;
-    if (state(sim, 're.shch') === 'R') whenR = day;
+    checked += x.changes.filter((c) => c.id === 're.shch.all' && c.cold === true).length;
+    if (whenP < 0 && isPracticed(sim.data, 're.shch.all')) whenP = day;
+    if (state(sim, 're.shch.all') === 'R') whenR = day;
     sim.nextDay();
   }
   // eighths, 3/4, B♭ and E♭ are pulled forward by the first phrases
@@ -246,10 +246,10 @@ test('scenario 4: Shchedryk from the first motif to Performance, led by the piec
   const kinds = sim.steps.map((p) => p.kind);
   for (const k of ['pattern', 'learn', 'recall', 'joint', 'pair', 'section', 'piece', 'check']) assert.ok(kinds.includes(k), k + ' never came: ' + [...new Set(kinds)]);
   assert.ok(kinds.indexOf('learn') < kinds.indexOf('recall') && kinds.indexOf('recall') < kinds.indexOf('section') && kinds.indexOf('section') < kinds.indexOf('piece'));
-  assert.ok(sim.steps.some((p) => p.mode === 'p' && p.from === 0 && p.to === 24));
-  assert.ok(at17 > 0 && shifts >= at17 && shifts <= at17 + 2, 'a short Shifts block when bars 17-20 begin: ' + at17 + ' ' + shifts);
-  assert.ok(joined > shifts, 'Shifts came before bars 17-20 were joined to the rest');
-  assert.ok(isPracticed(sim.data, 're.shch.1-16') && isPracticed(sim.data, 're.shch.17-24'));
+  assert.ok(sim.steps.some((p) => p.mode === 'p' && p.from === 0 && p.to === 69));
+  assert.ok(at17 > 0 && shifts >= at17 && shifts <= at17 + 2, 'a short Shifts block when bars 21-24 begin: ' + at17 + ' ' + shifts);
+  assert.ok(joined > shifts, 'Shifts came before bars 21-24 were joined to the rest');
+  assert.ok(isPracticed(sim.data, 're.shch.1-12') && isPracticed(sim.data, 're.shch.13-36'));
   assert.ok(whenP >= 10 && checked === 2, 'Performance passed, then its first try of the day held twice: ' + whenP + ' ' + checked);
   assert.ok(whenR - whenP >= 5, 'learned = the first try passes the next day and 4+ days later');
   assert.equal(sim.plan(20).song, 'shchedryk', 'a piece asked for by name stays');
@@ -258,7 +258,8 @@ test('scenario 4: Shchedryk from the first motif to Performance, led by the piec
   const old = makeSim({ song: 'shchedryk' });
   const seen = [];
   for (let day = 0; day < 14; day++) { const x = old.session(20); const p = partOf(x, 'piece'); assert.equal(p.mode, 'n'); seen.push(p.from); old.nextDay(); }
-  assert.deepEqual([...new Set(seen)], [0, 4, 8, 12, 16, 20]);
+  assert.deepEqual([...new Set(seen)], [...new Set(seen)].map((_, i) => i * 4), 'phrase by phrase, in order: ' + [...new Set(seen)]);
+  assert.ok(new Set(seen).size >= 6);
   assert.ok(pieceNextStep && pieceStep(SHCHEDRYK, old.prog, { now: old.t, drills: ALL }).kind, 'with Recall in the app the piece engine takes over');
 });
 
@@ -335,10 +336,10 @@ function oldBackup() {
     for (let i = 0; i < 20; i++) data.log.push({ t: (t += 2000), kind: 'note', key: 'pitch:' + (60 + W[i % 7]), mode: 'feel', bpm: 30, step: 0, exp: [[60]], exact: 1, ms: 1150, errs: 0, hints: 0, listens: 0, again: 0, t1: 1150, skip: 0, first: 1, late: 0, wrong: [], keys: [] });
     for (const m of [60, 67, 53, 60, 67, 53]) { a('note:2'); a('staff:' + m, { mode: 'read' }); }
     prog.log.push({ t: (t += 30000), song: 'shchedryk', range: '4-8', hands: 'B', mode: 'notes', tempo: 60, ms: 4000, keys: [], ab: 1, bar: 5, step: 3, steps: 16, errs: 1 });
-    for (let i = 0; i < 6; i++) prog.log.push({ t: (t += 30000), song: 'shchedryk', range: '0-4', hands: 'B', ...(day ? { mode: 'notes', hide: false, metro: false } : {}), loop: false, tempo: 100, bpm: 120, ms: 9000, keys: [], errs: i < 2 ? 3 : 0, rhythm: [] });
+    for (let i = 0; i < 6; i++) prog.log.push({ t: (t += 30000), song: 'shchedryk', range: '4-8', hands: 'B', ...(day ? { mode: 'notes', hide: false, metro: false } : {}), loop: false, tempo: 100, bpm: 120, ms: 9000, keys: [], errs: i < 2 ? 3 : 0, rhythm: [] });
     data.lessons.push({ t: T0 + day * D, n: day ? 2 : 1, min: 20, passed: !day, ...(day ? { extra: true } : {}), ms: 1200000, blocks: [{ id: 'warm', ms: 180000 }, { id: 'weak', key: 'chord:major:E♭', ms: 240000 }] });
   }
-  prog.songs.shchedryk = { last: t, ranges: { '0-4': { last: t, modes: { B: { runs: 18, clean: 12, streak: 4, best: 4, errs: 18, avgMs: 9000, bestTempo: 100, last: t, missed: {} } } } } };
+  prog.songs.shchedryk = { last: t, ranges: { '4-8': { last: t, modes: { B: { runs: 18, clean: 12, streak: 4, best: 4, errs: 18, avgMs: 9000, bestTempo: 100, last: t, missed: {} } } } } };
   data.sessions.push({ a: T0, b: T0 + H, ms: H, keys: 900, tasks: 100, runs: 6 });
   return { data, prog };
 }
@@ -361,7 +362,7 @@ test('scenario 6: an old backup is placed on the map, and nothing else in it cha
   assert.equal(skillState(data, 'ha.name.major:D'), 'I');
   assert.equal(skillState(data, 'kb.feel.r4'), 'I', 'By feel at 30 bpm is a start, not the series');
   assert.equal(skillState(data, 'rd.landmarks'), 'I', 'letter buttons, no piano');
-  assert.equal(skillState(data, 're.shch.1-16'), 'I', 'clean on the timeline, never from memory');
+  assert.equal(skillState(data, 're.shch.1-12'), 'I', 'clean on the timeline, never from memory');
   assert.equal(skillState(data, 'co.longbass'), 'P', 'both hands over a held bass, clean in a row');
   assert.ok(Object.values(skills).every((r) => r.s === 'I' || r.s === 'P'), 'three days of first tries in the log make nothing Retained');
   // twice changes nothing

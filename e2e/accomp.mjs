@@ -159,17 +159,14 @@ ok(await page.evaluate(() => window.__piano.state().screen === 'beat' && /C ⇄ 
 await page.click('[data-act=h-close]').catch(() => {});
 await sleep(200);
 
-// ---------- Shchedryk: Waltz pattern ----------
-await page.evaluate(() => window.__piano.openSong('shchedryk~waltz', 0, 'L', { from: 0, to: 4 }));
+// ---------- Shchedryk (0.29.0): Viktor's arrangement has its own written left hand, no generated patterns ----------
+await page.evaluate(() => window.__piano.openSong('shchedryk~waltz', 0, 'L', { from: 4, to: 8 })); // an old link to a pattern
 await sleep(300);
 await page.click('[data-act=song-mode][data-v=notes]').catch(() => {});
 await sleep(200);
 s = await sp();
-ok(s.id === 'shchedryk~waltz' && s.ids.length === 1 && s.ids[0] === 55, 'Shchedryk waltz: G3 on beat 1');
-await page.click('.lhpick');
-await sleep(200);
-ok((await page.$$('.sheet .prow')).length === 3 && /Bass and fifth/.test(await text('.sheet .plist')), 'Shchedryk: Bass line, Bass and fifth, Waltz');
-await page.click('.sheet [data-act=sheet]').catch(() => {});
+ok(s.id === 'shchedryk' && s.ids.length === 1 && s.ids[0] === 55, 'Shchedryk: an old pattern id opens the piece itself, bar 5 starts on G3: ' + s.id + ' ' + JSON.stringify(s.ids));
+ok(!(await page.$('.lhpick')), 'Shchedryk: no left-hand pattern picker');
 
 ok(!errors.length, 'no console errors: ' + errors.join(' | '));
 await browser.close();

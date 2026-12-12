@@ -38,10 +38,10 @@ test('the arrangement skill still counts only its own runs', () => {
 test('Shchedryk in Performance with the waltz left hand passes re.shch', () => {
   const p = prog(), n = E.bars(SHCHEDRYK).length;
   p.log.push({ t: T0, song: 'shchedryk~waltz', range: '0-' + n, hands: 'B', mode: 'perf', errs: 0, tempo: 90, pass: true, notes: 1, stops: 0 });
-  assert.ok(pass('re.shch', p));
+  assert.ok(pass('re.shch.all', p));
   const q = prog();
   q.log.push({ t: T0, song: 'shchedryk~waltz', range: '0-8', hands: 'B', mode: 'perf', errs: 0, tempo: 90, pass: true, notes: 1, stops: 0 });
-  assert.equal(pass('re.shch', q), false, 'a part of the piece is not the whole');
+  assert.equal(pass('re.shch.all', q), false, 'a part of the piece is not the whole');
 });
 test('another piece whose id starts the same is not counted', () => {
   const p = prog();

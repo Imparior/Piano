@@ -6,7 +6,7 @@ import { bars, sliceNotes } from '../js/engine/song.js';
 import { emptyProgress, recordRun } from '../js/engine/songprogress.js';
 import { createTiming } from '../js/engine/timing.js';
 import { ODE, ODE2, JINGLE, SAINTS, WARMUPS, DRILLS, CIRCLE } from '../js/songs/lessonsongs.js';
-import { SHCHEDRYK } from '../js/songs/shchedryk.js';
+import { SHCHEDRYK } from './shchedryk-v1.js';
 
 const lh = (s) => s.notes.filter((n) => n.h === 'L').map((n) => [n.m, n.t, n.d, n.f].join(':')).join(' ');
 
