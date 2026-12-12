@@ -3920,7 +3920,13 @@ function paintSong() {
   if (stf) {
     // the staff is redrawn only when it changed; the Rhythm line / Listen position moves on it every frame
     const bk = stfC.k + '|' + ovl;
-    if (box.dataset.sk !== bk) { box.innerHTML = html + ovl; box.dataset.sk = bk; }
+    if (box.dataset.sk !== bk) {
+      // a rebuild replaces the scroll box: keep where it was so the line does not jump back to the top on every note
+      const ob = box.querySelector('.stbox'), oy = ob ? ob.scrollTop : 0;
+      box.innerHTML = html + ovl; box.dataset.sk = bk;
+      const nb = oy && box.querySelector('.stbox');
+      if (nb) { nb.style.scrollBehavior = 'auto'; nb.scrollTop = oy; nb.style.scrollBehavior = ''; }
+    }
     box.classList.add('stf');
     const sys = stfC.r.systems, svgs = box.querySelectorAll('svg.staff.song'), inS = (q, t) => t != null && t >= q.tFrom - 1e-3 && t < q.tTo - 1e-3;
     sys.forEach((q, i) => {
@@ -3930,8 +3936,16 @@ function paintSong() {
     });
     // more than two lines: the box scrolls inside and keeps the line with the current note (or the playhead) in view
     const t = stf.t != null ? stf.t : stf.cur, si = sys.findIndex((q) => inS(q, t)), sb = box.querySelector('.stbox');
-    if (si >= 0 && si !== stfC.si && sb && sb.scrollHeight > sb.clientHeight + 2 && svgs[si]) { sb.scrollTop = Math.max(0, svgs[si].offsetTop - sb.offsetTop - 2); }
-    if (si >= 0) stfC.si = si;
+    // (an svg has no offsetTop: measure with getBoundingClientRect; 0.29.1, the box never moved before)
+    if (si >= 0 && sb && sb.scrollHeight > sb.clientHeight + 2 && svgs[si] && (si !== stfC.si || box.dataset.si !== String(si))) {
+      const y = Math.max(0, Math.min(sb.scrollHeight - sb.clientHeight, sb.scrollTop + svgs[si].getBoundingClientRect().top - sb.getBoundingClientRect().top - 2));
+      if (Math.abs(y - sb.scrollTop) > 1) sb.scrollTop = y;
+      // and the screen itself: a line below the fold (short screens) is brought into view
+      const r = svgs[si].getBoundingClientRect(), sc = box.closest('.scroll'), cr = sc ? sc.getBoundingClientRect() : { top: 0, bottom: innerHeight };
+      const vb = Math.min(cr.bottom, sb.getBoundingClientRect().bottom + 2);
+      if (sc && (r.bottom > vb || r.top < cr.top)) sc.scrollTop += r.bottom > vb ? Math.min(r.bottom - vb + 8, r.top - cr.top - 8) : r.top - cr.top - 8;
+    }
+    if (si >= 0) { stfC.si = si; box.dataset.si = String(si); }
   } else {
     box.innerHTML = html + ovl;
     box.dataset.sk = '';
