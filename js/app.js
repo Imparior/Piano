@@ -9,6 +9,7 @@ import * as UPD from './updatescreen.js';
 import * as SV from './songview.js';
 import * as HV from './harmonyview.js';
 import * as STF from './staffview.js';
+import * as DSR from './sreadview.js';
 import { SHCHEDRYK } from './songs/shchedryk.js';
 import { LESSON_SONGS, WARMUPS, DRILLS, CIRCLE } from './songs/lessonsongs.js';
 
@@ -19,7 +20,7 @@ const appEl = $('app');
 const SKEY = 'piano.settings';
 const read = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (_) { return d; } };
 const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) { /* private mode or full: keep running */ } };
-const DEFAULTS = { theme: 'graphite', lesLen: 20, autoNext: true, round: 20, window: 250, blackNames: 'both', lastKind: 'note', read: { clef: 'Auto', len: 20, input: 'Piano', plen: 10 }, notes: { keys: 'White', octave: 'Any', span: 'wide', prompt: 'Letter', hands: 'One', mode: 'classic', zone: 'all', len: '20' }, feel: { keys: 'White', kind: 'notes' }, rhythm: { src: 'basics', drop: 'drop' }, intervals: { max: 7, dir: 'Up', prompt: 'Name' }, chords: { major: true, minor: true, dom7: true, mode: 'Single' }, sesDone: 0, midiIn: null, midiOut: null, pianoMetro: false, song: { hands: 'R', hide: false, metro: false, mode: 'notes', tempo: {}, solid: 3, lview: 'staff', cview: 'staff', view: 'staff', snames: false, guides: true } };
+const DEFAULTS = { theme: 'graphite', lesLen: 20, autoNext: true, round: 20, window: 250, blackNames: 'both', lastKind: 'note', read: { clef: 'Auto', len: 20, input: 'Course', plen: 10 }, notes: { keys: 'White', octave: 'Any', span: 'wide', prompt: 'Letter', hands: 'One', mode: 'classic', zone: 'all', len: '20' }, feel: { keys: 'White', kind: 'notes' }, rhythm: { src: 'basics', drop: 'drop' }, intervals: { max: 7, dir: 'Up', prompt: 'Name' }, chords: { major: true, minor: true, dom7: true, mode: 'Single' }, sesDone: 0, midiIn: null, midiOut: null, pianoMetro: false, song: { hands: 'R', hide: false, metro: false, mode: 'notes', tempo: {}, solid: 3, lview: 'staff', cview: 'staff', view: 'staff', snames: false, guides: true } };
 const mergeDeep = (a, b) => { const o = { ...a }; for (const k in b) o[k] = a[k] && typeof a[k] === 'object' && b[k] && typeof b[k] === 'object' ? mergeDeep(a[k], b[k]) : b[k]; return o; };
 const cfg = mergeDeep(DEFAULTS, read(SKEY, {}));
 let data = E.emptyData();
@@ -33,6 +34,8 @@ if (!cfg.song.sv) { if (cfg.song.view !== 'blank') cfg.song.view = 'staff'; cfg.
 // 0.29.0 Shchedryk = Viktor's MIDI arrangement (quarter 84, not 120): the tempo and left-hand pattern set for the old
 // arrangement move with its runs to `shchedryk-v1` (songprogress retireOldShchedryk), once
 if (!cfg.song.shch2) { for (const o of [cfg.song.tempo, cfg.song.lh]) if (o) for (const k of Object.keys(o)) if (k === 'shchedryk' || k.startsWith('shchedryk~')) { o[E.RETIRED_SHCH + k.slice(9)] = o[k]; delete o[k]; } cfg.song.shch2 = 1; }
+// 0.31.0 Staff course: Practice › Read notes opens on the Course once; Piano and Buttons stay one tap away
+if (!cfg.read.c30) { cfg.read.input = 'Course'; cfg.read.c30 = 1; }
 if (cfg.intervals.max === 3) cfg.intervals.max = 4; else if (cfg.intervals.max === 5) cfg.intervals.max = 7; // the choice is by interval name now
 /* songs: built-in + imported (own key), practice progress (own key) */
 const LIB_KEY = 'piano.songs.lib';
@@ -165,6 +168,7 @@ function note(m, on, src = 'screen', vel = 64, t = performance.now()) {
   else if (S.screen === 'chfeel') cfKey(m, on, t);
   else if (S.screen === 'readp') { rp2Key(m, on, t); if (on && m >= 0 && src !== 'midi') tones([m]); } // the piano sounds by itself: sent back to it, every note struck twice and was cut after 0.6 s
   else if (S.screen === 'check') ckKey(m, on, t);
+  else if (S.screen === 'sread' || S.screen === 'srintro') { if (S.screen === 'sread') srKey(m, on, t); else srIntroKey(m, on); if (on && m >= 0 && src !== 'midi') tones([m]); }
 }
 
 document.addEventListener('keydown', (e) => { // Read notes: the keys C D E F G A B answer too (desktop)
@@ -307,6 +311,9 @@ const BODY = {
   chfeel: () => DV.vChf(S),
   chfeeldone: () => DV.vChfDone(S),
   readp: () => DV.vReadP(S),
+  sread: () => DSR.vSread(S),
+  srintro: () => DSR.vSreadIntro(S),
+  sreaddone: () => DSR.vSreadDone(S),
   readpdone: () => DV.vReadPDone(S),
   check: () => DV.vCheck(S),
   checkdone: () => DV.vCheckDone(S),
@@ -338,6 +345,7 @@ function unmount() {
   if (S.screen === 'chfeel') cfPause();
   if (S.screen === 'check') ckStop();
   if (S.rp2) clearTimeout(S.rp2.tm);
+  if (S.sr) clearTimeout(S.sr.tm);
   kb = null; kbInput = null;
 }
 
@@ -353,6 +361,7 @@ function show(name) {
   if ((name === 'moves' && (!S.mv || S.mv.finished)) || (name === 'movesdone' && !S.mvSum)) name = 'practice';
   if ((name === 'chfeel' && (!S.cf || S.cf.finished)) || (name === 'chfeeldone' && !S.cfSum)) name = 'practice';
   if ((name === 'readp' && (!S.rp2 || S.rp2.finished)) || (name === 'readpdone' && !S.rpdSum)) name = 'practice';
+  if ((name === 'sread' && (!S.sr || S.sr.finished)) || (name === 'srintro' && (!S.sri || S.sri.finished)) || (name === 'sreaddone' && !S.srSum)) name = 'practice';
   if ((name === 'check' && (!S.ck || S.ck.done)) || (name === 'checkdone' && !S.ckSum)) name = 'practice';
   if ((name === 'train' && (!S.round || S.round.finished)) || (name === 'summary' && !(S.round && S.round.finished))) name = 'home';
   if ((name === 'hsum' && !S.hsum) || (name === 'bsum' && !S.bsum) || (name === 'beat' && (!S.beat || S.beat.done))) name = 'practice';
@@ -380,6 +389,8 @@ function show(name) {
   if (name === 'moves') { if (S.mv.started) mvPaint(); else mvCount(); }
   if (name === 'chfeel') { if (S.cf.started) cfPaint(); else cfCount(); }
   if (name === 'readp') { if (!S.rp2.ph) rp2Next(); else { rp2Kb(); rp2Paint(); } }
+  if (name === 'sread') { if (!S.sr.t) srNextTask(); else { srMountKb(srKbRange(E.srUnit(S.sr.unit))); srPaint(); } }
+  if (name === 'srintro') { kb = null; srIntroPaint(); }
   if (name === 'check') ckMount();
 }
 let goHash = ''; // the hash go() asked for last: any other hash change is Back / Forward
@@ -1704,7 +1715,7 @@ function drillAct(a, v) {
   }
   return false;
 }
-const drillInfo = () => { if (S.ptab !== 'rhythm') return {}; const list = rpList(), sel = rpSelIx(list), p = list[sel]; return { rhy: { list, sel, bpm: p ? rpBpm(p) : E.PAT.START } }; };
+const drillInfo = () => { if (S.ptab === 'read' && cfg.read.input === 'Course') return { course: courseInfo() }; if (S.ptab !== 'rhythm') return {}; const list = rpList(), sel = rpSelIx(list), p = list[sel]; return { rhy: { list, sel, bpm: p ? rpBpm(p) : E.PAT.START } }; };
 
 /* Rhythm patterns: one key, the click from Start, the first key sets bar 1 on the nearest click (start rule C). */
 let rhyRaf = 0;
@@ -2154,6 +2165,371 @@ function rp2Finish() {
   go('readpdone');
 }
 
+/* Staff course (0.31.0, Viktor 2026-12-12 "Обучение чтению нотного стана с нуля"): explanations, then notes one by one
+   on the piano with six help stages (sread.js), reading drills; a wrong key shows both notes on the staff and keys. */
+const SR_GO = { ok: 800, bad: 1500 };
+const srDay = () => E.dayOf(Date.now(), tzNow());
+const srOpts = () => ({ skillState: (id) => E.skillState(data, id), ready: (id) => { const s = E.skillOf(id); return !s || E.skillReady(data, s); } });
+function courseInfo() {
+  syncSk();
+  E.srSeed(data, { practiced: (id) => E.isPracticed(data, id) });
+  const units = E.srCourse(data, srOpts());
+  return { units, sel: S.srSel && units.some((u) => u.id === S.srSel) ? S.srSel : E.srCurrent(data, srOpts()), seen: E.srState(data).intro };
+}
+// The keys a unit plays on: three octaves around its staff (four for both clefs).
+const SR_KB = { treble: [48, 83], bass: [36, 71], both: [36, 83] };
+const srKbRange = (u) => (u.kind === 'clefs' || u.kind === 'grand' ? SR_KB.both : SR_KB[u.clef || 'treble']);
+function srMountKb(range) {
+  if (!kb || kb.lo !== range[0] || kb.hi !== range[1]) mountKb(range, true);
+  if (kb && kb.svg) { const vb = kb.svg.viewBox.baseVal, h = Math.max(110, Math.min(190, window.innerHeight * 0.22)); kb.svg.style.maxWidth = Math.round((h * vb.width) / vb.height) + 'px'; kb.svg.style.margin = '0 auto'; }
+}
+// Start a unit: the explanations it still needs come first (not in a check).
+function srStart(unitId, o = {}) {
+  syncSk();
+  E.srSeed(data, { practiced: (id) => E.isPracticed(data, id) });
+  const u = E.srUnit(unitId) || E.srUnit(E.srCurrent(data, srOpts()));
+  const due = o.check ? [] : E.srIntrosDue(E.srState(data), u.id);
+  if (due.length && !o.noIntro) { srIntroStart(due, { unit: u.id, o }); return; }
+  srBegin(u.id, o);
+}
+function srBegin(unitId, o = {}) {
+  const u = E.srUnit(unitId), drill = E.SR_DRILLS.includes(u.kind);
+  const R = { tasks: [], day: srDay(), check: !!o.check, help: !o.check && drill && E.srDrillHelp(data, u.kind), helpLeft: 0, streak: 0 };
+  S.srSel = u.id;
+  S.sr = { unit: u.id, R, total: drill ? E.SREAD.DRILL_N : o.check ? Math.max(2, o.n || 3) : E.SREAD.ROUND, res: [], t: null, k: 0, errs: 0, wrong: [], wrongNow: null, shown: false, st: 'wait', tm: 0, fb: '', fbc: '', t0: 0, finished: false, sesRun: o.sesRun || sesNow || null, mix: [], ups: [], downs: [] };
+  if (S.screen === 'sread') show('sread'); else go('sread');
+}
+// Answers that count: without help. A drill round goes on until DRILL_N of them (at most DRILL_MAX tasks).
+const srOwn = (X) => X.res.filter((r) => !(r.dep && r.dep.length));
+function srDone() { const X = S.sr, u = E.srUnit(X.unit); return E.SR_DRILLS.includes(u.kind) && !X.R.check ? srOwn(X).length >= X.total || X.res.length >= E.SREAD.DRILL_MAX : X.res.length >= X.total; }
+function srNextTask() {
+  const X = S.sr;
+  if (!X || X.finished) return;
+  clearTimeout(X.tm);
+  if (S.ses.on && S.ses.over && sesOwn(X)) return sesBlockDone(); // the block's time is up: stop between two tasks
+  if (srDone()) return srFinish();
+  const t = E.srNext(data, X.unit, X.R);
+  X.R.tasks.push(t);
+  Object.assign(X, { t, k: 0, errs: 0, wrong: [], wrongNow: null, shown: false, st: 'wait', fb: '', fbc: '', t0: performance.now(), got: new Map() });
+  srMountKb(srKbRange(E.srUnit(X.unit)));
+  srPaint();
+  if (t.intro) tones([t.m]); // a new note: hear it once
+}
+const srName = (m, t) => (t && t.kind === 'keysig' ? t.name : t && t.kind === 'acc' ? t.names[t.ms.indexOf(m)] || E.noteName(m) : E.noteName(m));
+const srLabel = (nm) => nm.replace('♮', '');
+// The staff of the task as drawn now: done notes green, the wanted one in the accent once its name is shown, a wrong
+// key as a red note at the height it was played, both named.
+function srStaffHtml(X) {
+  const t = X.t, help = t.hl <= 2 || X.shown, bad = X.wrongNow, badCol = (m) => ({ m, name: E.noteName(m, /♭/.test(srName(t.m || 0, t)) ? 'flat' : 'sharp'), cls: 'bad', shift: 20, label: E.noteName(m), labelY: undefined });
+  const lab = (i, m) => (help || bad != null || X.st === 'done' || i < X.k ? srLabel(srName(m, t)) : '');
+  if (t.kind === 'note' || t.kind === 'grand') {
+    const col = [{ m: t.m, staff: t.clef, cls: X.st === 'done' ? 'ok' : bad != null || help ? 'tgt' : '', label: lab(0, t.m) }];
+    if (bad != null) col.push({ ...badCol(bad), staff: t.clef, label: srLabel(E.noteName(bad)) });
+    return DSR.srStaff({ clef: t.kind === 'grand' ? 'grand' : t.clef, cols: [col] });
+  }
+  if (t.kind === 'line' || t.kind === 'acc') {
+    const ms = t.kind === 'line' ? t.notes.map((x) => x.m) : t.ms;
+    const cols = ms.map((m, i) => { const c = [{ m, name: t.kind === 'acc' ? t.names[i] : undefined, cls: i < X.k || X.st === 'done' ? 'ok' : i === X.k && (bad != null || help) ? 'tgt' : '', label: lab(i, m) }]; if (i === X.k && bad != null && X.st !== 'done') c.push(badCol(bad)); return c; });
+    return DSR.srStaff({ clef: t.clef, cols, caret: X.st === 'done' ? null : X.k });
+  }
+  if (t.kind === 'chord') {
+    const col = t.ms.map((m) => ({ m, cls: X.st === 'done' || X.got.has(m) ? 'ok' : help || bad != null ? 'tgt' : '', label: '' }));
+    if (bad != null && X.st !== 'done') col.push(badCol(bad));
+    return DSR.srStaff({ clef: t.clef, cols: [col], aria: 'Notes at once' }) + (help || bad != null || X.st === 'done' ? `<div class="srnames">${t.ms.map((m) => E.noteName(m)).join(' · ')}</div>` : '');
+  }
+  if (t.kind === 'keysig') {
+    const col = [{ m: t.shown, name: E.noteName(t.shown), cls: X.st === 'done' ? 'ok' : bad != null || help ? 'tgt' : '', label: help || bad != null || X.st === 'done' ? t.name : '' }];
+    if (bad != null) col.push(badCol(bad));
+    return DSR.srStaff({ clef: t.clef, key: t.key, cols: [col] });
+  }
+  // dir and move: the first note (known), the second to read
+  const a = { m: t.a.m, cls: t.kind === 'move' ? 'tgt' : '', label: t.kind === 'move' || X.st === 'done' ? E.noteName(t.a.m) : '' };
+  const b = [{ m: t.b.m, cls: X.st === 'done' ? (X.errs ? 'bad' : 'ok') : bad != null ? 'tgt' : '', label: X.st === 'done' || bad != null ? E.noteName(t.b.m) : '' }];
+  if (bad != null && X.st !== 'done') b.push(badCol(bad));
+  return DSR.srStaff({ clef: t.clef, cols: [[a], b] });
+}
+const MOVE_WORD = (t) => (t.what === 'repeat' ? 'The same key again' : (t.what === 'step' ? 'A step ' : 'A skip ') + (t.up ? 'up' : 'down') + (t.what === 'step' ? ': the next white key' : ': over one white key'));
+function srPaint() {
+  const X = S.sr;
+  if (S.screen !== 'sread' || !X || !X.t) return;
+  const t = X.t, help = t.hl <= 2 || X.shown, nm = t.m != null ? srName(t.m, t) : '';
+  const say = t.check || t.cold ? 'Check · play this note, no help' : t.kind === 'note' ? (t.intro ? 'New note: ' + nm : t.hl === 1 ? 'Play ' + nm + ' · the lit key' : t.hl === 2 ? 'Play ' + nm : 'Play this note')
+    : t.kind === 'grand' ? 'Play this note · grand staff' : t.kind === 'line' ? 'Play the line, left to right' : t.kind === 'chord' ? 'Play the notes together'
+      : t.kind === 'dir' ? 'The second note: higher, lower or the same?' : t.kind === 'move' ? 'From the lit ' + E.noteName(t.a.m) + ': play the second note'
+        : t.kind === 'acc' ? 'Play it · mind the ♯ ♭ ♮' : 'Play it in the key · mind the ' + (t.key === 'G' ? '♯' : '♭') + ' after the clef';
+  $('sk').textContent = say;
+  const rec = t.nk && E.srNote(E.srState(data), t.nk);
+  $('slv').innerHTML = (t.kind === 'note' || t.kind === 'grand') && rec ? DSR.levelDots(rec.lv || 1) + `<span class="meta">${esc2(E.SR_LEVELS[rec.lv || 1])}</span>` : '';
+  $('sst').innerHTML = srStaffHtml(X);
+  const sub = t.kind === 'note' && t.hl <= 2 ? 'It sits on ' + E.whereText(t.m, t.clef) : t.kind === 'move' && (help || X.st === 'done') ? MOVE_WORD(t)
+    : t.kind === 'dir' && help ? 'Is it further up the staff, further down, or on the same line or space?' : t.kind === 'keysig' && help ? (t.key === 'G' ? 'Key of G: every F is F♯' : 'Key of F: every B is B♭')
+      : t.kind === 'line' ? 'No clock: read, then play. A wrong key waits for the right one' : '';
+  $('ss').textContent = sub;
+  const f = $('sf'); f.className = 'fb ' + X.fbc; f.textContent = X.fb || ' ';
+  $('sdir').hidden = t.kind !== 'dir' || X.st === 'done';
+  // keys: the wanted key lit while its help is on or after a wrong key; the wrong key red; played ones green
+  const want = E.srKeys(t), marks = {}, labels = {};
+  if (t.kind === 'move') { marks[t.a.m] = 'tgt'; labels[t.a.m] = E.noteName(t.a.m).replace(/\d/, ''); }
+  if (t.hl === 1 || X.shown || X.wrongNow != null) for (const [i, m] of want.entries()) if (t.kind === 'chord' || i === X.k) { marks[m] = 'tgt'; labels[m] = srLabel(srName(m, t)).replace(/\d/, ''); }
+  if (X.wrongNow != null) { marks[X.wrongNow] = 'bad'; labels[X.wrongNow] = E.noteName(X.wrongNow).replace(/\d/, ''); }
+  want.slice(0, X.st === 'done' ? want.length : X.k).forEach((m) => { marks[m] = 'ok'; });
+  if (t.kind === 'chord') X.got.forEach((_, m) => { if (want.includes(m)) marks[m] = 'ok'; });
+  if (kb) kb.paint(marks, labels);
+  $('sshow').disabled = X.st === 'done' || X.shown || t.hl <= 1 || t.kind === 'dir';
+  $('snext').hidden = X.st !== 'done';
+  const own = srOwn(X), n = X.res.length;
+  $('pbar').style.width = Math.min(100, (E.SR_DRILLS.includes(E.srUnit(X.unit).kind) && !X.R.check ? own.length : n) / X.total * 100) + '%';
+  $('pcount').textContent = Math.min(n + (X.st === 'done' ? 0 : 1), Math.max(X.total, n + 1)) + '/' + X.total;
+  $('sAcc').textContent = own.length ? own.filter((r) => r.ok).length + '/' + own.length : '—';
+  const u = E.srUnit(X.unit);
+  $('snotes').innerHTML = DSR.notesList(u.kind === 'notes' ? u.notes.map((m) => { const nk = E.nkOf(u.clef, m); return { name: E.noteName(m), lv: E.srLevel(E.srState(data), nk) }; }) : []);
+}
+const esc2 = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function srKey(m, on, t) {
+  const X = S.sr;
+  if (!on || !X || X.finished || !X.t || X.st === 'done' || S.screen !== 'sread') return;
+  const task = X.t, want = E.srKeys(task);
+  if (task.kind === 'dir') return; // answered with the buttons
+  if (task.kind === 'chord') {
+    X.got.set(m, t);
+    if (!want.includes(m)) return srWrong(m, want[0]);
+    for (const [k, at] of X.got) if (t - at > 1500) X.got.delete(k); // keys struck within 1.5 s count as together
+    if (want.every((k) => X.got.has(k))) return srRight(t);
+    return srPaint();
+  }
+  if (m === want[X.k]) {
+    X.k++; X.wrongNow = null;
+    if (X.k >= want.length) return srRight(t);
+    X.fb = ''; X.fbc = '';
+    return srPaint();
+  }
+  srWrong(m, want[X.k]);
+}
+function srWrong(m, w) {
+  const X = S.sr;
+  X.errs++; X.wrong.push(m); X.wrongNow = m; X.mix.push([w, m]);
+  X.fb = E.srWrongText(w, m) + '. Play ' + srLabel(srName(w, X.t)); X.fbc = 'bad';
+  srPaint();
+}
+function srShow() {
+  const X = S.sr;
+  if (!X || X.st === 'done' || X.shown) return;
+  X.shown = true; X.fb = 'Here it is. Play it'; X.fbc = 'warn';
+  srPaint();
+}
+function srDir(v) {
+  const X = S.sr;
+  if (!X || !X.t || X.t.kind !== 'dir' || X.st === 'done') return;
+  const ok = v === X.t.ans;
+  if (!ok) X.errs++;
+  tones([X.t.a.m, X.t.b.m], 450);
+  X.fb = (ok ? 'Right: ' : 'Not quite: ') + (X.t.ans === 'same' ? 'the same note' : 'the second note is ' + (X.t.ans === 'up' ? 'higher' : 'lower') + ', ' + Math.abs(E.srSteps(X.t.a.m, X.t.b.m)) + (Math.abs(E.srSteps(X.t.a.m, X.t.b.m)) === 1 ? ' step' : ' steps'));
+  X.fbc = ok ? 'ok' : 'bad';
+  srRight(performance.now(), true);
+}
+// The task is done (the last key right, or the direction answered): log it, move the note's stage, go on.
+function srRight(tEnd, dirAnswered = false) {
+  const X = S.sr, t = X.t, ms = tEnd - X.t0, ok = !X.errs && !X.shown;
+  const shownT = X.shown && t.hl > 2 ? { ...t, hl: 2 } : t;
+  const att = E.srAttempt({ t: shownT, now: Date.now(), ms, errs: X.errs, wrong: X.wrong });
+  E.logAttempt(data, att);
+  const dep = att.dep || [];
+  // single staff notes also feed the Read notes stats (weak spots, Progress)
+  const notes = t.kind === 'note' || t.kind === 'grand' ? [t.m] : t.kind === 'line' ? t.notes.map((x) => x.m) : [];
+  for (const m of notes) if (E.isReadKey('staff:' + m)) E.recordAnswer(data.items, 'staff:' + m, { ms: notes.length > 1 ? ms / notes.length : ms, errs: X.mix.some(([w]) => w === m) ? 1 : 0, hints: shownT.hl <= 2 ? 1 : 0, skipped: false, wrong: [], dep: dep.length ? dep : null });
+  const ch = E.srAnswer(data, shownT, { ok, day: srDay(), now: Date.now(), R: X.R }); // ok = no wrong key; the stage rule knows which help it had
+  X.res.push({ key: att.key, ok: ok && shownT.hl >= 3, dep, ms, kind: t.kind });
+  if (ch && ch.up) X.ups.push({ nk: ch.nk, lv: ch.lv }); if (ch && ch.down) X.downs.push({ nk: ch.nk, lv: ch.lv });
+  touch('task');
+  X.st = 'done';
+  if (!dirAnswered) {
+    const name = ch ? srLabel(E.noteName(E.nkMidi(ch.nk))) : '';
+    X.fb = ok ? (shownT.hl >= 3 ? 'Right' : 'Right · with help, it does not count yet') + (ch && ch.up ? ' · ' + name + ': ' + E.SR_LEVELS[ch.lv].toLowerCase() + (ch.lv === 5 && t.kind === 'line' ? ' · check tomorrow' : '') : '')
+      : 'Done · not first try' + (ch && ch.down ? ' · ' + name + ': the help comes back' : '');
+    X.fbc = ok ? 'ok' : 'warn';
+  }
+  srPaint();
+  const mine = X;
+  X.tm = setTimeout(() => { if (S.sr === mine && S.screen === 'sread' && mine.st === 'done') srNextTask(); }, ok ? SR_GO.ok : SR_GO.bad);
+}
+function srClose() {
+  const X = S.sr;
+  if (X) { clearTimeout(X.tm); X.finished = true; }
+  if (sessDirty || (X && X.res.length)) saveData();
+  S.ptab = 'read';
+  go('practice');
+}
+function srFinish() {
+  const X = S.sr;
+  clearTimeout(X.tm);
+  X.finished = true;
+  const r = E.srFinish(data, X.unit, X.res, Date.now());
+  if (r.entry) E.logAttempt(data, r.entry); // a drill round (a check too) is one result of its series
+  data.rounds.push({ t: Date.now(), kind: 'sread', unit: X.unit, n: r.n, ok: r.ok, ni: r.n, oki: r.ok, med: E.median(X.res.map((x) => x.ms)) });
+  data.rounds = data.rounds.slice(-300);
+  saveData();
+  const changes = syncSk(true);
+  const u = E.srUnit(X.unit), st = E.srState(data);
+  const nameOf = (nk) => E.noteName(E.nkMidi(nk)) + (nk[0] === 'b' && E.nkMidi(nk) === 60 ? ' (bass clef)' : '');
+  const mixN = new Map();
+  for (const [w, g] of X.mix) { const k = E.noteName(w) + '>' + E.noteName(g); mixN.set(k, (mixN.get(k) || 0) + 1); }
+  const practiced = changes.some((c) => c.id === u.skill && c.to === 'P');
+  const next = practiced ? E.srCurrent(data, srOpts()) : X.unit;
+  const verdict = practiced ? 'Practiced: ' + u.t + '.' : r.n && r.share >= 0.9 ? 'Steady. The help keeps fading.' : r.n ? 'The help stays where you need it.' : 'Next round: less help.';
+  S.srSum = {
+    unit: X.unit, n: r.n, ok: r.ok, share: r.share, helped: X.res.length - r.n, med: E.median(X.res.map((x) => x.ms)), verdict, next,
+    ups: X.ups.map((x) => ({ name: nameOf(x.nk), lv: x.lv })), downs: X.downs.map((x) => ({ name: nameOf(x.nk), lv: x.lv })),
+    wait: Object.entries(st.n).filter(([, v]) => v.lv === 5 && v.w === srDay()).map(([nk]) => nameOf(nk)),
+    mix: [...mixN.entries()].map(([k, n]) => { const [want, got] = k.split('>'); return { want, got, n }; }).sort((a, b) => b.n - a.n),
+    notes: u.kind === 'notes' ? u.notes.map((m) => ({ name: E.noteName(m), lv: E.srLevel(st, E.nkOf(u.clef, m)) })) : [],
+  };
+  if (sesOwn(X)) return sesDrillDone('Staff course: ' + (r.n ? r.ok + ' of ' + r.n + ' first try' : X.res.length + ' with help'));
+  go('sreaddone');
+}
+
+// ---- explanation cards ----
+// Each card is a few steps; a step waits for a tap on the staff, a key, or a line of keys.
+function introSteps(id) {
+  const n = (m, o = {}) => ({ m, ...o });
+  switch (id) {
+    case 'staff': return [
+      { say: 'Tap the five lines from the bottom up: 1, 2, 3, 4, 5', clef: 'treble', taps: 'lines', seq: ['L1', 'L2', 'L3', 'L4', 'L5'], nums: true, noClef: true },
+      { say: 'A note sits on a line or in a space between two lines. Tap the note in a space', clef: 'treble', cols: [[n(64)], [n(65)]], taps: 'notes', tap: 'N1' },
+      { say: 'Now tap the note on a line', clef: 'treble', cols: [[n(69)], [n(71)]], taps: 'notes', tap: 'N1' },
+    ];
+    case 'updown': return [
+      { say: 'Listen, then tap the note that sounds higher', clef: 'treble', cols: [[n(62)], [n(69)]], taps: 'notes', tap: 'N1', play: [62, 69] },
+      { say: 'Higher on the staff = higher sound. Tap the higher note', clef: 'treble', cols: [[n(71)], [n(65)]], taps: 'notes', tap: 'N0', play: [71, 65] },
+      { say: 'And on the piano higher = further right. Play the two lit keys, the lower one first', clef: 'treble', cols: [[n(60, { label: 'C4' })], [n(67, { label: 'G4' })]], keys: [60, 67], lit: true },
+    ];
+    case 'ledger': return [
+      { say: 'Short ledger lines carry notes just below or above the staff. Tap the note on a ledger line', clef: 'treble', cols: [[n(64)], [n(60)], [n(67)]], taps: 'notes', tap: 'N1' },
+      { say: 'The same above the staff. Tap the note on a ledger line', clef: 'treble', cols: [[n(77)], [n(81)], [n(74)]], taps: 'notes', tap: 'N1' },
+    ];
+    case 'treble': return [
+      { say: 'The treble clef curls around line 2. Every note on that line is G4. Tap line 2', clef: 'treble', taps: 'lines', tap: 'L2', hiLine: 4 },
+      { say: 'Play G4, the lit key', clef: 'treble', cols: [[n(67, { label: 'G4' })]], keys: [67], lit: true, hiLine: 4 },
+    ];
+    case 'c4': return [
+      { say: 'Middle C (C4): one ledger line under the treble staff. On the piano, the C just left of the two black keys in the middle. Play it', clef: 'treble', cols: [[n(60, { label: 'C4' })]], keys: [60], lit: true },
+    ];
+    case 'tokb': return [
+      { say: 'One step up the staff (line, space, line) = the next white key up. Play C D E F G', clef: 'treble', cols: [60, 62, 64, 65, 67].map((m) => [n(m, { label: E.noteName(m) })]), keys: [60, 62, 64, 65, 67], lit: true },
+      { say: 'Now down, no lit keys: read each note and play it', clef: 'treble', cols: [67, 65, 64, 62, 60].map((m) => [n(m)]), keys: [67, 65, 64, 62, 60] },
+    ];
+    case 'bass': return [
+      { say: 'The bass clef: its two dots sit around line 4. Every note on that line is F3. Tap line 4', clef: 'bass', taps: 'lines', tap: 'L4', hiLine: -4 },
+      { say: 'Play F3, the lit key', clef: 'bass', cols: [[n(53, { label: 'F3' })]], keys: [53], lit: true, hiLine: -4 },
+      { say: 'Middle C in the bass clef: one ledger line above the staff. The same key as in the treble clef. Play C4', clef: 'bass', cols: [[n(60, { label: 'C4' })]], keys: [60], lit: true },
+    ];
+    case 'grand': return [
+      { say: 'The grand staff: treble on top (right hand), bass below (left hand). C4 sits between them, on its own ledger line, in either staff. Play C4', clef: 'grand', cols: [[n(60, { staff: 'treble', label: 'C4' })], [n(60, { staff: 'bass', label: 'C4' })]], keys: [60], lit: true },
+      { say: 'Play G4, then F3', clef: 'grand', cols: [[n(67, { staff: 'treble' })], [n(53, { staff: 'bass' })]], keys: [67, 53] },
+    ];
+    case 'acc': return [
+      { say: '♯ sharp: play the next key up (here a black key). Play F♯4', clef: 'treble', cols: [[n(66, { name: 'F♯4', label: 'F♯4' })]], keys: [66], lit: true },
+      { say: '♭ flat: the next key down. Play B♭4', clef: 'treble', cols: [[n(70, { name: 'B♭4', label: 'B♭4' })]], keys: [70], lit: true },
+      { say: '♮ natural: back to the white key for the rest of the bar. Play F♯4, then F4', clef: 'treble', cols: [[n(66, { name: 'F♯4' })], [n(65, { name: 'F♮4' })]], keys: [66, 65] },
+    ];
+    case 'keysig': return [
+      { say: 'A ♯ right after the clef, on the F line, is the key signature: every F is F♯. Play this F', clef: 'treble', key: 'G', cols: [[n(65, { name: 'F4' })]], keys: [66], lit: true },
+      { say: 'One ♭ on the B line: every B is B♭. Play this B', clef: 'treble', key: 'F', cols: [[n(71, { name: 'B4' })]], keys: [70] },
+    ];
+  }
+  return [];
+}
+function srIntroStart(ids, { unit = null, o = {} } = {}) {
+  S.sri = { ids, k: 0, unit, o, sesRun: o.sesRun || sesNow || null, finished: false };
+  srIntroStep(0);
+  if (S.screen === 'srintro') show('srintro'); else go('srintro');
+}
+function srIntroStep(si) {
+  const I = S.sri;
+  I.steps = introSteps(I.ids[I.k]); I.si = si; I.step = I.steps[si];
+  Object.assign(I, { got: [], kk: 0, done: false, fb: '', fbc: '', bad: null });
+}
+function srIntroPaint() {
+  const I = S.sri;
+  if (S.screen !== 'srintro' || !I || !I.step) return;
+  const st = I.step;
+  $('ik').textContent = (I.steps.length > 1 ? 'Step ' + (I.si + 1) + ' of ' + I.steps.length + ' · ' : '') + (E.SR_INTROS.find((x) => x.id === I.ids[I.k]) || {}).text;
+  const nums = st.nums ? I.got.map((v) => +v.slice(1)) : [];
+  const cols = (st.cols || []).map((c, i) => c.map((x) => ({ ...x, cls: st.keys && i < I.kk ? 'ok' : st.keys && i === I.kk && st.lit ? 'tgt' : I.done && st.tap === 'N' + i ? 'ok' : x.cls || '' })));
+  if (I.bad != null && st.keys) { const i = Math.min(I.kk, cols.length - 1); cols[i] = [...cols[i], { m: I.bad, cls: 'bad', shift: 20, label: E.noteName(I.bad), staff: (st.cols[i][0] || {}).staff }]; }
+  $('ist').innerHTML = DSR.srStaff({ clef: st.clef, key: st.key, cols, taps: I.done ? null : st.taps, nums, hiLine: st.hiLine, hiStaff: st.clef === 'bass' ? 'bass' : 'treble', width: st.cols ? 3 : 2, caret: st.keys && !I.done && cols.length > 1 ? I.kk : null });
+  $('ii').textContent = st.say;
+  const f = $('if'); f.className = 'fb ' + I.fbc; f.textContent = I.fb || ' ';
+  $('ikb').hidden = !st.keys;
+  $('ilisten').hidden = !(st.cols && st.cols.length);
+  $('inext').disabled = !I.done;
+  $('inext').textContent = I.si + 1 < I.steps.length ? 'Next' : I.k + 1 < I.ids.length ? 'Next: ' + (E.SR_INTROS.find((x) => x.id === I.ids[I.k + 1]) || {}).t : I.unit ? 'Start the notes' : 'Done';
+  if (st.keys) {
+    const lo = st.clef === 'bass' ? SR_KB.bass : st.clef === 'grand' ? SR_KB.both : SR_KB.treble;
+    if (!kb || kb.lo !== lo[0] || kb.hi !== lo[1]) srMountKb(lo);
+    const marks = {}, labels = {};
+    st.keys.slice(0, I.kk).forEach((m) => { marks[m] = 'ok'; });
+    if (!I.done && (st.lit || I.bad != null)) { const m = st.keys[I.kk]; marks[m] = 'tgt'; labels[m] = E.noteName(m, /♭/.test((st.cols[I.kk] || [{}])[0].name || '') ? 'flat' : 'sharp').replace(/\d/, ''); }
+    if (I.bad != null) { marks[I.bad] = 'bad'; labels[I.bad] = E.noteName(I.bad).replace(/\d/, ''); }
+    if (kb) kb.paint(marks, labels);
+  }
+}
+function srIntroOk() {
+  const I = S.sri;
+  I.done = true; I.bad = null; I.fb = 'Yes'; I.fbc = 'ok';
+  srIntroPaint();
+  const mine = I, si = I.si, k = I.k;
+  setTimeout(() => { if (S.sri === mine && S.screen === 'srintro' && mine.si === si && mine.k === k && mine.done) srIntroNext(); }, 900);
+}
+function srIntroTap(v) {
+  const I = S.sri;
+  if (!I || I.done || S.screen !== 'srintro') return;
+  const st = I.step;
+  if (st.seq) {
+    if (v === st.seq[I.got.length]) { I.got.push(v); I.fb = ''; if (I.got.length >= st.seq.length) return srIntroOk(); } else { I.fb = v[0] === 'S' ? 'That is a space. Lines first: line ' + (I.got.length + 1) + ' is the next one up' : 'Count from the bottom line: line ' + (I.got.length + 1) + ' next'; I.fbc = 'warn'; }
+    return srIntroPaint();
+  }
+  if (v === st.tap) return srIntroOk();
+  I.fb = st.taps === 'lines' ? (v[0] === 'S' ? 'That is a space. Count the lines from the bottom' : 'That is line ' + v.slice(1) + '. Count from the bottom') : 'Not that one. Look again'; I.fbc = 'warn';
+  if (st.play) tones(st.play, 450);
+  srIntroPaint();
+}
+function srIntroKey(m, on) {
+  const I = S.sri;
+  if (!on || !I || I.done || S.screen !== 'srintro' || !I.step.keys) return;
+  const want = I.step.keys[I.kk];
+  if (m === want) { I.kk++; I.bad = null; I.fb = ''; if (I.kk >= I.step.keys.length) return srIntroOk(); } else { I.bad = m; I.fb = E.srWrongText(want, m); I.fbc = 'bad'; }
+  srIntroPaint();
+}
+function srIntroNext() {
+  const I = S.sri;
+  if (!I) return;
+  if (I.si + 1 < I.steps.length) { srIntroStep(I.si + 1); return srIntroPaint(); }
+  E.srState(data).intro[I.ids[I.k]] = Date.now();
+  saveData();
+  if (I.k + 1 < I.ids.length) { I.k++; srIntroStep(0); return show('srintro'); }
+  I.finished = true;
+  if (I.unit) { const run = I.sesRun; srBegin(I.unit, { ...I.o, sesRun: run }); return; }
+  S.ptab = 'read'; go('practice');
+}
+function srIntroListen() { const I = S.sri; if (I && I.step && I.step.cols) tones(I.step.cols.map((c) => c[0].m), 500); }
+function srAct(a, v) {
+  switch (a) {
+    case 'sr-start': srStart(v); return true;
+    case 'sr-unit': S.srSel = v; show('practice'); return true;
+    case 'sr-intro': srIntroStart([v]); return true;
+    case 'sr-close': srClose(); return true;
+    case 'sr-show': srShow(); return true;
+    case 'sr-next': srNextTask(); return true;
+    case 'sr-dir': srDir(v); return true;
+    case 'sr-back': S.ptab = 'read'; go('practice'); return true;
+    case 'sr-tap': srIntroTap(v); return true;
+    case 'sr-inext': srIntroNext(); return true;
+    case 'sr-ilisten': srIntroListen(); return true;
+    case 'sr-iclose': if (S.sri) S.sri.finished = true; saveData(); S.ptab = 'read'; go('practice'); return true;
+  }
+  return false;
+}
+
 /* Notes Classic · one-minute check: first try only, no hints, Skip only; every answer is an independent attempt. */
 const CK_MS = 60000, CK_OK = 350, CK_SHOW = 1400;
 function ckPool() {
@@ -2314,7 +2690,7 @@ const tzNow = () => new Date().getTimezoneOffset();
 // Drill kinds this build can run (0.22.0: all of them, see E.DRILLS_ALL): task rounds, Read notes, By feel, song runs,
 // Harmony (chord steps, Build a chord, Changes on the beat), Rhythm patterns, Shifts, Read notes on the piano.
 const SES_DRILLS = E.DRILLS_ALL;
-const LIVE = ['train', 'song', 'read', 'feel', 'beat', 'rhy', 'shift', 'readp', 'moves', 'chfeel'];
+const LIVE = ['train', 'song', 'read', 'feel', 'beat', 'rhy', 'shift', 'readp', 'moves', 'chfeel', 'sread', 'srintro'];
 const BUSY = [...LIVE, 'check']; // screens where something runs: nothing from outside repaints or reloads them
 const SES_SCREENS = [...LIVE, 'summary', 'readdone', 'feeldone', 'movesdone', 'chfeeldone'];
 let skSig = '';
@@ -2401,6 +2777,7 @@ function runOpen(r) {
   else if (r.type === 'shift') { shStart(r.step, true); S.sh.sesRun = r; }
   else if (r.type === 'moves') { mvStart(r.step, true); S.mv.sesRun = r; }
   else if (r.type === 'chfeel') { if (cfStart(r.step, true, r.also || [])) S.cf.sesRun = r; else r.void = true; }
+  else if (r.type === 'sread') srStart(r.unit, { check: !!r.check, n: r.n || 0, sesRun: r });
   else if (r.type === 'readp') { rp2Start(r.step, r.keys ? r.keys.map(notePhrase) : r.n ? rp2List(r.step, r.n) : null, true); S.rp2.sesRun = r; }
   else if (r.type === 'read') { readStart([...r.keys], { check: !!r.check }); if (S.read) S.read.sesRun = r; }
   else if (r.type === 'feel') { feelStart(r.step, true); if (S.feel) S.feel.sesRun = r; }
@@ -2422,7 +2799,7 @@ function setBlocks(parts, from) {
 }
 // The drill on a screen belongs to the running session (it was started by one of its blocks). A session left open
 // while he practices something else on his own waits on Today's Resume: no strip, no clock, no session sheets there.
-const sesObj = (name) => ({ train: S.round, summary: S.round, read: S.read, readdone: S.read, feel: S.feel, feeldone: S.feel, beat: S.beat, rhy: S.rr, shift: S.sh, readp: S.rp2, song: S.sp, moves: S.mv, movesdone: S.mv, chfeel: S.cf, chfeeldone: S.cf }[name] || null);
+const sesObj = (name) => ({ train: S.round, summary: S.round, read: S.read, readdone: S.read, feel: S.feel, feeldone: S.feel, beat: S.beat, rhy: S.rr, shift: S.sh, readp: S.rp2, sread: S.sr, srintro: S.sri, song: S.sp, moves: S.mv, movesdone: S.mv, chfeel: S.cf, chfeeldone: S.cf }[name] || null);
 const inSes = (o) => { const r = sesNow || (o && o.sesRun); return !!(S.ses.on && r && S.ses.blocks.some((b) => b.runs.includes(r))); };
 const sesActive = () => inSes(sesObj(S.screen));
 function sesStart(only) {
@@ -2466,6 +2843,7 @@ function sesWatch() {
   let fresh = [];
   if (r.type === 'round' && S.round && S.round.sesRun === r) { fresh = S.round.results.slice(r.seen).map((x) => ({ ok: !!x.first, fast: x.ms < 3000, dep: x.dep || (x.again ? ['again'] : []), id: E.baseKey(x.key) })); r.seen = S.round.results.length; }
   else if (r.type === 'read' && S.read && S.read.sesRun === r) { fresh = S.read.results.slice(r.seen).map((x) => ({ ok: !!x.first, fast: x.ms < 4000, dep: x.dep || (x.again ? ['again'] : []), id: x.key })); r.seen = S.read.results.length; }
+  else if (r.type === 'sread' && S.sr && S.sr.sesRun === r) { fresh = S.sr.res.slice(r.seen).map((x) => ({ ok: !!x.ok, fast: true, dep: x.dep || [], id: x.key })); r.seen = S.sr.res.length; }
   else if (r.type === 'readp' && S.rp2 && S.rp2.sesRun === r) { fresh = S.rp2.res.slice(r.seen).map((x) => ({ ok: !!x.first, fast: x.ms < 4000 * x.notes.length, dep: x.again ? ['again'] : [], id: x.id })); r.seen = S.rp2.res.length; }
   else if (r.type === 'song' && S.sp && S.sp.sesRun === r) {
     const runs = (S.sp.runs || 0) - r.r0;
@@ -2488,6 +2866,8 @@ function sesWatch() {
 //   a step back = the prerequisite; under 70 % of the last ten = a step back too
 function judge(b, r, fresh) {
   if (r.type === 'song' && b.lad) return ladMove(b, r, fresh); // a Hint run counts in the ladder too (neither way)
+  // the Staff course makes itself easier (help comes back per note): the block only watches for the series to pass
+  if (r.type === 'sread') return b.p.part === 'tech' && fresh.some((x) => x.ok && !(x.dep && x.dep.length)) && seriesDone(b);
   const ind = fresh.filter((x) => !(x.dep && x.dep.length));
   if (!ind.length) return false;
   const song = r.type === 'song', tech = b.p.part === 'tech';
@@ -2762,6 +3142,7 @@ function drillTally(r) {
   if (r.type === 'shift' && S.sh && S.sh.sesRun === r) return { n: S.sh.res.length, ok: S.sh.res.filter((x) => x.ok).length, u: 'moves' };
   if (r.type === 'moves' && S.mv && S.mv.sesRun === r) return { n: S.mv.res.length, ok: S.mv.res.filter((x) => x.ok).length, u: S.mv.grp ? 'groups' : 'found' };
   if (r.type === 'chfeel' && S.cf && S.cf.sesRun === r) return { n: S.cf.res.length, ok: S.cf.res.filter((x) => x.ok).length, u: 'landed' };
+  if (r.type === 'sread' && S.sr && S.sr.sesRun === r) { const o = srOwn(S.sr); return { n: o.length, ok: o.filter((x) => x.ok).length, u: 'first' }; }
   if (r.type === 'readp' && S.rp2 && S.rp2.sesRun === r) { const o = S.rp2.res.filter((x) => !x.again && !(x.dep && x.dep.length)); return { n: o.length, ok: o.filter((x) => x.first).length, u: 'first' }; }
   return null;
 }
@@ -2779,6 +3160,8 @@ function stopActivity() {
   if (S.screen === 'moves' && S.mv && !S.mv.finished) { mvStop(); S.mv.finished = true; }
   if (S.screen === 'chfeel' && S.cf && !S.cf.finished) { cfStop(); S.cf.finished = true; }
   if (S.screen === 'readp' && S.rp2 && !S.rp2.finished) { clearTimeout(S.rp2.tm); S.rp2.finished = true; }
+  if (S.screen === 'sread' && S.sr && !S.sr.finished) { clearTimeout(S.sr.tm); S.sr.finished = true; }
+  if (S.screen === 'srintro' && S.sri && !S.sri.finished) S.sri.finished = true;
   if (S.screen === 'song' && S.sp) { abandon(); clearTimeout(S.sp.tm); stopListen(); metro(false); S.sp.rs = 'idle'; S.sp.T = null; if (S.sp.pm) { S.sp.pm = false; pm.stop(); } }
 }
 function sesGo(i) {
@@ -2853,7 +3236,7 @@ const runOver = () => {
   return !!r && ((r.type === 'round' && S.round && S.round.sesRun === r && S.round.finished) || (r.type === 'read' && S.read && S.read.sesRun === r && S.read.finished)
     || (r.type === 'feel' && S.feel && S.feel.sesRun === r && S.feel.finished) || (r.type === 'song' && !!r.max && S.sp && S.sp.sesRun === r && (S.sp.runs || 0) - r.r0 >= r.max)
     || (r.type === 'beat' && S.beat && S.beat.sesRun === r && S.beat.done) || (r.type === 'pattern' && S.rr && S.rr.sesRun === r && S.rr.done)
-    || (r.type === 'shift' && S.sh && S.sh.sesRun === r && S.sh.finished) || (r.type === 'readp' && S.rp2 && S.rp2.sesRun === r && S.rp2.finished)
+    || (r.type === 'shift' && S.sh && S.sh.sesRun === r && S.sh.finished) || (r.type === 'readp' && S.rp2 && S.rp2.sesRun === r && S.rp2.finished) || (r.type === 'sread' && S.sr && S.sr.sesRun === r && S.sr.finished)
     || (r.type === 'moves' && S.mv && S.mv.sesRun === r && S.mv.finished) || (r.type === 'chfeel' && ((S.cf && S.cf.sesRun === r && S.cf.finished) || r.void)));
 };
 // The block is over (time is up, its runs ran out, or Next was pressed): keep its result and offer the next block.
@@ -3149,7 +3532,7 @@ function sesResumeGo() {
   if (ses.wait) { show('home'); S.sheet = 'lesnext'; paintSheet(); return; }
   const r = ses.blocks[ses.block].run, mine = (o) => o && o.sesRun === r && !o.finished;
   const scr = !r ? '' : r.type === 'round' && mine(S.round) ? 'train' : r.type === 'read' && mine(S.read) ? 'read' : r.type === 'feel' && mine(S.feel) ? 'feel' : r.type === 'song' && S.sp && S.sp.sesRun === r ? 'song'
-    : r.type === 'beat' && S.beat && S.beat.sesRun === r && !S.beat.done ? 'beat' : r.type === 'pattern' && S.rr && S.rr.sesRun === r && !S.rr.done ? 'rhy' : r.type === 'shift' && mine(S.sh) ? 'shift' : r.type === 'readp' && mine(S.rp2) ? 'readp'
+    : r.type === 'beat' && S.beat && S.beat.sesRun === r && !S.beat.done ? 'beat' : r.type === 'pattern' && S.rr && S.rr.sesRun === r && !S.rr.done ? 'rhy' : r.type === 'shift' && mine(S.sh) ? 'shift' : r.type === 'readp' && mine(S.rp2) ? 'readp' : r.type === 'sread' && mine(S.sri) ? 'srintro' : r.type === 'sread' && mine(S.sr) ? 'sread'
     : r.type === 'moves' && mine(S.mv) ? 'moves' : r.type === 'chfeel' && mine(S.cf) ? 'chfeel' : '';
   if (scr) go(scr); else if (r && runOver()) sesRunDone(); else if (r) runStart(r); else sesGo(ses.block);
 }
@@ -4586,7 +4969,7 @@ document.addEventListener('click', async (e) => {
     case 'reload': applyUpdate(); break;
     case 'check-update': checkUpdate(true); break;
     case 'install': installApp(); break;
-    default: if (a && a.startsWith('h-')) hAct(a, v, t); else drillAct(a, v);
+    default: if (a && a.startsWith('h-')) hAct(a, v, t); else if (a && a.startsWith('sr-')) srAct(a, v); else drillAct(a, v);
   }
 });
 document.addEventListener('change', (e) => {
@@ -4769,7 +5152,7 @@ window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); inst
 window.addEventListener('appinstalled', () => { installEv = null; toast('Installed'); if (S.screen === 'settings') show('settings'); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && swReg) swReg.update().catch(() => {}); });
 
-window.__piano = { harmony: { hRound, hStep, beatStart, beatEnd, hAct }, mvStart, cfStart, sesTick, sesRunDone, sesEnd, syncSk, todayPlan, feelStart, feelNext, rpStart, rpList, rhyKey, shStart, shNext, rp2Start, ckStart, ckFinish, drillAct, state: () => S, note, held, prog: () => prog, data: () => data, cfg: () => cfg, E, startRound, nextTask, show, go, openSong, readStart, readNext, readAnswer, paintRead, sesStart, sesGo, sesBlockDone, sesMore, ladMove, ladAct, ladInfo, hintTask, repaint, planProg, stepBack, todayPlan2: () => todayPlan(), skip, listenTask, paintTrain, paintSong, fitKb, setRange, rhythmStart, allSongs, kb: () => kb, cal: () => cal, songMode }; // handles for the e2e checks
+window.__piano = { srStart, harmony: { hRound, hStep, beatStart, beatEnd, hAct }, mvStart, cfStart, sesTick, sesRunDone, sesEnd, syncSk, todayPlan, feelStart, feelNext, rpStart, rpList, rhyKey, shStart, shNext, rp2Start, ckStart, ckFinish, drillAct, state: () => S, note, held, prog: () => prog, data: () => data, cfg: () => cfg, E, startRound, nextTask, show, go, openSong, readStart, readNext, readAnswer, paintRead, sesStart, sesGo, sesBlockDone, sesMore, ladMove, ladAct, ladInfo, hintTask, repaint, planProg, stepBack, todayPlan2: () => todayPlan(), skip, listenTask, paintTrain, paintSong, fitKb, setRange, rhythmStart, allSongs, kb: () => kb, cal: () => cal, songMode }; // handles for the e2e checks
 show(location.hash.replace('#/', '') || 'home');
 midi.autoConnect();
 initSW().then(() => checkUpdate(false));

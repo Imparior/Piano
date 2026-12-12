@@ -166,6 +166,25 @@ if (s.run === 'round') {
   const bonus = await page.evaluate(() => window.__piano.state().ses.blocks[2].bonus);
   ok(s.block === 2 && bonus > 30000, 'Next: the next block starts and gets the minutes left: +' + Math.round(bonus / 1000) + ' s (block of ' + before + ' min)');
 }
+// the daily Reading block (0.31.0): the staff course inside the session; a few answers count in the block
+if (s.run === 'sread') {
+  ok(['sread', 'srintro'].includes((await st()).screen), 'block 2 runs the staff course');
+  for (let g = 0; g < 60 && (await st()).screen === 'srintro'; g++) { // the first explanation cards: taps and keys as asked
+    const step = await page.evaluate(() => window.__piano.state().sri.step);
+    if (step.seq) for (const v of step.seq) { await page.click(`[data-act="sr-tap"][data-v="${v}"]`, { force: true }); await sleep(50); }
+    else if (step.tap) await page.click(`[data-act="sr-tap"][data-v="${step.tap}"]`, { force: true });
+    else if (step.keys) for (const m of step.keys) { await page.evaluate((m) => { const P = window.__piano; P.note(m, true, 'midi', 70, performance.now()); P.note(m, false, 'midi', 0, performance.now() + 30); }, m); await sleep(50); }
+    await sleep(1100);
+  }
+  for (let i = 0; i < 4; i++) {
+    const t = await page.evaluate(() => { const S = window.__piano.state(); return S.screen === 'sread' && S.sr.t && S.sr.t.m; });
+    if (!t) break;
+    await page.evaluate((m) => { const P = window.__piano; P.note(m, true, 'midi', 70, performance.now()); P.note(m, false, 'midi', 0, performance.now() + 30); }, t);
+    await sleep(1500);
+  }
+  const did = await page.evaluate(() => { const S = window.__piano.state(); return S.sr ? S.sr.res.length : 0; });
+  ok(did >= 3 && (await ses()).n[1] === 0, 'the Reading block runs the course: ' + did + ' answers, helped ones not counted as first tries');
+}
 // the piece lesson (0.26.0): Listen first, then from memory; misses bring one run with the notes, never a sheet
 while ((await ses()).parts[(await ses()).block] !== 'piece' && (await ses()).block < 4) { await page.click('[data-act=ses-next]'); await sleep(300); if ((await ses()).sheet === 'lesnext') { await page.click('[data-act=ses-cont]'); await sleep(500); } }
 s = await ses();

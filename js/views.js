@@ -2,8 +2,9 @@
 import * as E from './engine/index.js';
 import * as DV from './drillviews.js';
 import * as HV from './harmonyview.js';
+import * as SRV from './sreadview.js';
 
-export const APP_VERSION = '0.30.0';
+export const APP_VERSION = '0.31.0';
 export const KIND_LABEL = { feel: 'Notes by feel', note: 'Notes', interval: 'Intervals', chord: 'Chords', build: 'Build a chord', weak: 'Weak points', mix: 'Mixed drills', again: 'Repeat of missed', read: 'Read notes', staff: 'Play from the staff', pat: 'Rhythm pattern', shift: 'Shifts', readp: 'Read notes on the piano', check: 'Notes · 1 min check' };
 const I = {
   home: '<path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>',
@@ -322,6 +323,7 @@ export function vPractice(S, cfg, data, X = {}) {
   if (t === 'notes' && cfg.notes.mode === 'feel') return topChip('Practice', S.midi) + vFeelSetup(S, cfg, data, tabRow);
   if (t === 'notes' && cfg.notes.mode === 'shift') return topChip('Practice', S.midi) + DV.vShiftSetup(S, data, feelRow(cfg), tabRow);
   if (t === 'rhythm') return topChip('Practice', S.midi) + DV.vRhySetup(S, cfg, X.rhy.list, X.rhy.sel, X.rhy.bpm, tabRow);
+  if (t === 'read' && cfg.read.input === 'Course' && X.course) return topChip('Practice', S.midi) + SRV.sreadSetup(X.course, tabRow, readInput(cfg));
   if (t === 'read' && cfg.read.input === 'Piano') return topChip('Practice', S.midi) + DV.vReadPSetup(S, cfg, data, tabRow, readInput(cfg));
   // Harmony (stage 4): Chords › Steps | Changes | Free (Free = the trainer as before); Build a chord › Build a chord | All intervals (the old Intervals drill)
   if (t === 'chords' || t === 'build') {
@@ -337,7 +339,7 @@ export function vPractice(S, cfg, data, X = {}) {
   return topChip('Practice', S.midi) + `<div class="scroll"><div class="grid g21"><div class="grid">${tabRow}<div class="blk flush">${body}</div></div>
   ${t === 'notes' && check ? DV.checkCard(cfg, data) : `<div class="blk" style="align-self:start"><p class="cap">Round</p><div class="h2" style="margin-bottom:4px">${t === 'read' ? cfg.read.len : cfg.round} ${t === 'read' ? 'notes' : 'tasks'}</div><p class="meta" style="margin:0 0 14px">Weaker items come up more often. A task you miss comes back two tasks later.</p><button class="btn pri lg" data-act="start" data-kind="${kind}" style="width:100%">Start</button></div>`}</div></div>`;
 }
-const readInput = (cfg) => row('Answer with', cfg.read.input === 'Piano' ? 'Play what you see on the piano. Exact octave. This is what counts for reading' : 'Tap the letter. No piano needed; one note at a time, to learn the names', seg('read.input', [['Piano', 'Piano'], ['Buttons', 'Buttons']], cfg.read.input));
+const readInput = (cfg) => row('Mode', cfg.read.input === 'Course' ? 'Learn to read from zero, note by note, on the piano. Today\'s sessions use it too' : cfg.read.input === 'Piano' ? 'Play what you see on the piano. Exact octave. This is what counts for reading' : 'Tap the letter. No piano needed; one note at a time, to learn the names', seg('read.input', [['Course', 'Course'], ['Piano', 'Piano'], ['Buttons', 'Buttons']], cfg.read.input));
 
 export function vPlay(S) {
   const m = S.midi;

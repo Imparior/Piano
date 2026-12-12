@@ -28,6 +28,7 @@
 //   generator.js  session generator: cold check, technique, piece, play without hints; adaptation inside a block
 //   today.js    Today screen and the generated session: runs per part, plan rows, piece card, skill map, history
 //   accomp.js   accompaniment: left-hand patterns from a chord chart (root position), progress per pattern, chord feedback, balance, pedal
+//   sread.js    Staff course: reading the staff from zero on the piano, six help stages per note, reading drills
 //   wrongkeys.js  wrong keys in a song run: the key played per note, how far, Rhythm extra keys paired with missed notes
 // Tests: `npm test` (node --test).
 
@@ -63,3 +64,4 @@ export * from './generator.js';
 export * from './today.js';
 export * from './accomp.js';
 export * from './wrongkeys.js';
+export * from './sread.js';
