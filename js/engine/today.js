@@ -299,6 +299,7 @@ export function partRuns(part, { data = {}, songs = [], rnd = Math.random, prog 
   // a piece lesson (0.26.0): the app runs its ladder step by step (app.js ladGo); this is its first run
   if (part.part === 'piece' && part.ladder) {
     const r = ladderRun(part.ladder, ladderStart());
+    if (r && r.mode === 'key') return [{ type: 'pattern', pat: r.pat.id, p: r.pat, lad: true }];
     return r ? [{ type: 'song', song: part.song, from: r.from, to: r.to, hands: r.hands, mode: r.mode === 'listen' ? 'notes' : SONG_MODE[r.mode] || 'notes', hide: !!r.hide, metro: false, lad: true, ...(r.mode === 'listen' ? { listen: true } : {}) }] : [];
   }
   if (part.part === 'piece' || part.part === 'free') {

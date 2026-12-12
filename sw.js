@@ -36,6 +36,7 @@ const FILES = [
   'js/engine/harmony.js',
   'js/engine/piece.js',
   'js/engine/ladder.js',
+  'js/engine/transitions.js',
   'js/engine/skills.js',
   'js/engine/songmodes.js',
   'js/engine/today.js',
