@@ -195,10 +195,14 @@ export function buildSession({ data = {}, prog = null, songs = [], song = null, 
   const lost = piece && allSkills(data, songs).filter((s) => s.track === 're' && s.check.song === piece.id && sk[s.id] && sk[s.id].fail && drillFor(s, drills)).sort((a, b) => sk[a.id].fail - sk[b.id].fail)[0];
   const step = !piece ? null : lost ? { mode: SONG_MODE[lost.check.type], from: lost.check.from || 0, to: lost.check.to || bars(piece).length, hands: lost.check.hands, why: 'Missed in the check ' + ago(sk[lost.id].fail, now, tzMin) }
     : pieceStep(piece, prog, { now, tzMin, drills, nextStep });
+  // the piece lesson; a front lesson (0.30.0: new bars further on than memory) teaches its own bars, so what they need
+  // is read from there
+  const ladder = lad && step && drills.includes('recall') ? pieceLesson(piece, prog, { now, tzMin, step: lost ? step : null, nextStep, pat: data.pat || {} }) : null;
+  const fstep = ladder && ladder.kind === 'front' ? { ...step, from: ladder.focus.from, to: ladder.focus.to } : step;
   // what the bars need is read from the whole phrase the step belongs to, with every hand of the piece: one bar or one
   // hand of it, drilled alone, does not show the hand move or the bass that comes with the rest
-  const over = step ? (piece.phrases || []).filter((p) => p.from < step.to && p.to > step.from) : [];
-  const span = step ? { from: Math.min(step.from, ...over.map((p) => p.from)), to: Math.max(step.to, ...over.map((p) => p.to)) } : null;
+  const over = step ? (piece.phrases || []).filter((p) => p.from < fstep.to && p.to > fstep.from) : [];
+  const span = step ? { from: Math.min(fstep.from, ...over.map((p) => p.from)), to: Math.max(fstep.to, ...over.map((p) => p.to)) } : null;
   const frag = step ? fragmentSkills(piece, span.from, span.to, handsOf(piece)) : [];
   const where = step ? barsText(span.from, span.to) + ' of ' + shortTitle(piece) : '';
 
@@ -270,7 +274,6 @@ export function buildSession({ data = {}, prog = null, songs = [], song = null, 
   if (tech.length && !coldPart) { tech[0].min += plan.cold; spare -= plan.cold; }
   const parts = [...(coldPart ? [coldPart] : []), ...tech, ...(prep ? [prep] : [])];
   // lad = false: the step-by-step piece block of 0.19-0.25 (kept for tests of the piece engine's path and old records)
-  const ladder = lad && step && drills.includes('recall') ? pieceLesson(piece, prog, { now, tzMin, step: lost ? step : null, nextStep }) : null;
   if (ladder) parts.push(ladderPart(piece, ladder, plan.piece + plan.free + spare - (prep ? prep.min : 0)));
   else if (step) {
     parts.push({ part: 'piece', min: plan.piece + spare - (prep ? prep.min : 0), track: 're', song: piece.id, ...step, why: step.why || 'The next step of ' + shortTitle(piece) });
@@ -292,9 +295,10 @@ function pieceOnly({ data, prog, songs, song, nextStep, minutes, now, tzMin, dri
   const piece = pickSong({ data, prog, songs, song });
   if (!piece) return { t: now, min, song: null, kind: 'piece', parts: [] };
   const step = pieceStep(piece, prog, { now, tzMin, drills, nextStep });
-  const ladder = drills.includes('recall') ? pieceLesson(piece, prog, { now, tzMin, nextStep }) : null;
-  const over = (piece.phrases || []).filter((p) => p.from < step.to && p.to > step.from);
-  const span = { from: Math.min(step.from, ...over.map((p) => p.from)), to: Math.max(step.to, ...over.map((p) => p.to)) };
+  const ladder = drills.includes('recall') ? pieceLesson(piece, prog, { now, tzMin, nextStep, pat: data.pat || {} }) : null;
+  const fs = ladder && ladder.kind === 'front' ? ladder.focus : step;
+  const over = (piece.phrases || []).filter((p) => p.from < fs.to && p.to > fs.from);
+  const span = { from: Math.min(fs.from, ...over.map((p) => p.from)), to: Math.max(fs.to, ...over.map((p) => p.to)) };
   const parts = [];
   for (const id of fragmentSkills(piece, span.from, span.to, handsOf(piece))) {
     const x = firstUnmet(data, skillOf(id), drills, new Set());

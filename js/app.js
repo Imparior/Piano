@@ -2396,7 +2396,7 @@ function runOpen(r) {
   else if (r.type === 'readp') { rp2Start(r.step, r.keys ? r.keys.map(notePhrase) : r.n ? rp2List(r.step, r.n) : null, true); S.rp2.sesRun = r; }
   else if (r.type === 'read') { readStart([...r.keys], { check: !!r.check }); if (S.read) S.read.sesRun = r; }
   else if (r.type === 'feel') { feelStart(r.step, true); if (S.feel) S.feel.sesRun = r; }
-  else { const sg = r.tempo && allSongs().find((x) => x.id === r.song); if (sg && tempoPct(sg) < r.tempo) { setTempo(sg, r.tempo); saveCfg(); } // a scale run counts only at its ladder tempo or faster
+  else { const sg = r.tempo && allSongs().find((x) => x.id === r.song); if (sg && (tempoPct(sg) < r.tempo || (r.lad && r.step === 'rhythm' && tempoPct(sg) > r.tempo))) { setTempo(sg, r.tempo); saveCfg(); } // a scale run counts only at its ladder tempo or faster; a lesson's rhythm part plays slowly (0.30.0)
     openSong(r.own ? ownArr(r.song) : r.song, null, r.hands, { from: r.from, to: r.to, mode: r.mode, hide: !!r.hide, metro: !!r.metro }); if (S.sp) { S.sp.sesRun = r; r.r0 = S.sp.runs || 0; r.c0 = S.sp.cleans || 0; if (r.lad && S.screen === 'song') paintSong(); } // the ladder card needs the run
     if (r.listen) setTimeout(() => ladListenGo(r), 150); } // a lesson's Listen step: the bars play once by themselves
 }
@@ -2817,6 +2817,15 @@ function freeReplan(i) {
 function sesRunDone() {
   const ses = S.ses, b = ses.blocks[ses.block];
   if (!ses.on || ses.wait) return;
+  // a lesson's rhythm on one key (0.30.0): its pass moves the ladder; not passed, the same pattern again (up to the step's limit)
+  if (b.lad && b.run && b.run.type === 'pattern' && b.run.lad && !b.run.judged) {
+    const r = b.run;
+    r.judged = true;
+    const ok = !!(r.res && r.res.pass);
+    if (ladMove(b, r, [{ ok }])) return;
+    if (!b.lad.st.end) { runStart(r); return; }
+    return;
+  }
   if (sesWatch()) return; // a sheet asks first; closing it moves on
   // a drill that ends by itself is judged here: its series passed = the block may close; two failed runs = slower;
   // six runs of the same = enough
@@ -2898,6 +2907,8 @@ const ladBlock = () => { const ses = S.ses, b = ses.on && ses.blocks[ses.block];
 function ladRunObj(b) {
   const L = b.lad.L, x = E.ladderRun(L, b.lad.st);
   if (!x) return null;
+  // the rhythm of the bars on one key (0.30.0, a front lesson's rhythm part): a Rhythm patterns run of the piece's bar rhythm
+  if (x.mode === 'key') return { type: 'pattern', pat: x.pat.id, p: x.pat, from: x.from, to: x.to, hands: x.hands, mode: 'key', lad: true, step: x.step, sub: '' };
   const r = { type: 'song', song: b.p.song, from: x.from, to: x.to, hands: x.hands, mode: x.mode === 'listen' ? 'notes' : E.SONG_MODE[x.mode] || 'notes', hide: !!x.hide, metro: x.mode === 'r', lad: true, step: x.step, sub: x.sub || '', ...(x.tempo ? { tempo: x.tempo } : {}), ...(x.mode === 'listen' ? { listen: true } : {}) };
   if (x.step === 'start' && !x.sub) {
     const song = ladSong(b), sr = song && E.startRange(song, planProg(), L);
@@ -2912,7 +2923,7 @@ function ladRunObj(b) {
 // The next lesson of the piece (Keep going after a lesson ended).
 function ladNext(b) {
   const song = ladSong(b);
-  try { return song ? E.pieceLesson(song, planProg(), { now: Date.now(), tzMin: tzNow() }) : null; } catch (err) { addLog('lesson: ' + err.message); return null; }
+  try { return song ? E.pieceLesson(song, planProg(), { now: Date.now(), tzMin: tzNow(), pat: data.pat || {} }) : null; } catch (err) { addLog('lesson: ' + err.message); return null; }
 }
 const sameRun = (a, c) => !!a && !!c && a.from === c.from && a.to === c.to && a.hands === c.hands && a.mode === c.mode && !!a.listen === !!c.listen && !!a.hide === !!c.hide;
 // New results of a ladder run: the ladder moves (ladderAfter), the next run starts when it is another one.
@@ -2928,7 +2939,9 @@ function ladMove(b, r, fresh) {
   }
   if (!out) return false;
   const s = L.steps[lad.st.i];
-  if (lad.st.many) { delete lad.st.many; lad.tired = true; toast('Enough for today, next time from here · From the start'); }
+  const was = L.steps[(lad.st.skipped || []).slice(-1)[0]];
+  if (lad.st.many && was && was.max) { delete lad.st.many; toast(was.title + ': enough for today, it comes back next lesson'); }
+  else if (lad.st.many) { delete lad.st.many; lad.tired = true; toast('Enough for today, next time from here · From the start'); }
   else if (out.toast) toast(out.toast);
   else if (passed && s) toast('Step done · next: ' + s.title + ', ' + s.sub);
   paintSesStrip();
