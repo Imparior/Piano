@@ -179,6 +179,7 @@ if (s.run === 'keys') {
     await tap([m]); await sleep(1300);
   }
   ok(await page.evaluate(() => window.__piano.state().kc.res.length) >= 3, 'the keyboard block takes the answers');
+}
 // the daily Reading block (0.31.0): the staff course inside the session; a few answers count in the block
 if (s.run === 'sread') {
   ok(['sread', 'srintro'].includes((await st()).screen), 'block 2 runs the staff course');
