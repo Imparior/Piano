@@ -242,7 +242,9 @@ test('the session plans a piece lesson; Today\'s Lesson button plans the piece a
   assert.equal(r[0].listen, true);
   const row = planRows({ parts: [p] }, { songs: SONGS })[0];
   assert.equal(row.title, 'Shchedryk, bars 7–8');
-  assert.equal(row.text, 'Listen, remind 5–6, new bars with notes, from memory, join 5–8, from the start');
+  // 0.30.0: the session gives the Rhythm patterns progress (data.pat), so the lesson adds the rhythm part of the bars
+  // known with the notes (bars 1–4: their rhythm on one key first)
+  assert.equal(row.text, 'Listen, remind 5–6, new bars with notes, from memory, join 5–8, rhythm on one key, from the start');
   assert.equal(pieceCard(s, { songs: SONGS, prog }).step, 'Next lesson: bars 7–8 from memory, joined to 5–6');
   const only = buildSession({ data: {}, prog, songs: SONGS, song: 'shchedryk', minutes: 10, now: 5000, drills: DR, only: 'piece' });
   assert.equal(only.kind, 'piece');
