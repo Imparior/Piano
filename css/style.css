@@ -838,7 +838,7 @@ b.neg,.neg{color:var(--neg)}
 .staff.song .stem.l.bad{stroke:var(--lh)}
 .staff.song .beam.bad{fill:var(--rh)}
 .staff.song .wrg.sel .nh{stroke:var(--ink);stroke-width:1.2}
-/* Rhythm course (0.30.0): big count, moving lane, result review */
+/* Rhythm course (0.31.0): big count, moving lane, result review */
 .rcwrap{display:flex;flex-direction:column;gap:12px;max-width:980px;width:100%;margin:0 auto}
 .rcrun{position:relative}
 .rcbig{display:flex;flex-direction:column;align-items:center;justify-content:center;height:132px;margin:2px 0 4px}

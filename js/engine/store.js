@@ -188,7 +188,7 @@ export function mergeData(local, incoming) {
   if (readp) data.readp = readp;
   const pat = mergePat(local.pat, inc.pat);
   if (pat) data.pat = pat;
-  const rc = mergeRc(local.rc, inc.rc); // rhythm course ladders (0.30.0)
+  const rc = mergeRc(local.rc, inc.rc); // rhythm course ladders (0.31.0)
   if (rc) data.rc = rc;
   const skills = mergeSkills(local.skills, inc.skills);
   if (skills) data.skills = skills;

@@ -688,5 +688,14 @@ export function pieceFacts(song, prog) {
     drillHands: (b, mode, from, to) => drillHands(prog, song, F, b, mode, from, to),
     onsets: (b, h) => onsetsIn(song, F.bs[b], h),
     changeStep: (s) => changeStep(song, prog, s),
+    // 0.30.0 (piece lesson from the unlearned part):
+    // hand h alone clean twice in a row in Learn on bar b (or the bar is open for memory: its hands were learned)
+    handLearnt: (b, h) => heldStreak(freshLearn(barStat(prog, song.id, b, h, 'n')), PIECE_RULES.learnStreak) || learnOpen(prog, song, F, b),
+    // bars b-1 and b were played clean in one run (Learn, Recall, Performance; not the old Notes screen) with the
+    // piece's hands: the boundary is joined
+    joined: (b) => ['n', 'c', 'p'].some((m) => rangeRuns(prog, song.id, b - 1, b + 1, m, F.fin).some((r) => r.ok && !r.lg)) ||
+      covering(prog, song.id, b - 1, b + 1, F.fin).some((m) => ((m.n && m.n.cl) || 0) > 0 || ((m.c && m.c.clean) || 0) > 0 || ((m.p && m.p.clean) || 0) > 0),
+    // a Rhythm pass of bars [from, to) with `hands` at any tempo (log or the range counters)
+    rhythmPassed: (from, to, hands) => { const L = rhythmLadder(prog, song.id, from, to, hands, ladderRules(song)); return L.done || L.passes > 0 || L.tempo > ladderRules(song).rhythmStart; },
   };
 }

@@ -32,7 +32,7 @@ import { rcForSkill, rcLearned } from './rcourse.js';
 //   { type: 'readp', step: 0, keys }          Read notes on the piano with these staff notes, one note at a time
 //   { type: 'moves', step }                   one Moves round (By feel › Moves, 0.24.1) on a step of its ladder
 //   { type: 'chfeel', step, also }            one Chords by feel round; also = chords the map has Practiced by name
-//   { type: 'rc', tags, pick, ex, mode, check }   one run of the rhythm course (0.30.0): pick 'skill' = the exercise
+//   { type: 'rc', tags, pick, ex, mode, check }   one run of the rhythm course (0.31.0): pick 'skill' = the exercise
 //                                             rcForSkill gives for these tags when it starts, 'review' = a learned one
 //                                             to repeat; ex = this exercise; mode 'drop' = the click drops out
 //   a scale is a song run: Learn with fingers, Rhythm, then Performance without keys, one hand at a time (scaleRun)
@@ -308,6 +308,7 @@ export function partRuns(part, { data = {}, songs = [], rnd = Math.random, prog 
   // a piece lesson (0.26.0): the app runs its ladder step by step (app.js ladGo); this is its first run
   if (part.part === 'piece' && part.ladder) {
     const r = ladderRun(part.ladder, ladderStart());
+    if (r && r.mode === 'key') return [{ type: 'pattern', pat: r.pat.id, p: r.pat, lad: true }];
     return r ? [{ type: 'song', song: part.song, from: r.from, to: r.to, hands: r.hands, mode: r.mode === 'listen' ? 'notes' : SONG_MODE[r.mode] || 'notes', hide: !!r.hide, metro: false, lad: true, ...(r.mode === 'listen' ? { listen: true } : {}) }] : [];
   }
   if (part.part === 'piece' || part.part === 'free') {

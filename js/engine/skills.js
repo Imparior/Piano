@@ -61,7 +61,7 @@ export const DRILLS_NOW = ['notes', 'feel', 'chords', 'intervals', 'read', 'song
 // Every kind the app runs since 0.22.0 (Today sessions): + Songs Recall and Performance, Harmony (chord steps, Build a
 // chord, Changes), Rhythm patterns, Shifts, Read notes on the piano. The first kind of a skill's list that is here wins.
 // 0.24.1: + Moves (By feel › Moves), Chords by feel, scales through the song modes (today.js drillRuns 'scale').
-// 0.30.0: + the rhythm course (rcourse.js; Practice › Rhythm › Course), listed before Rhythm patterns in the rows it trains.
+// 0.31.0: + the rhythm course (rcourse.js; Practice › Rhythm › Course), listed before Rhythm patterns in the rows it trains.
 export const DRILLS_ALL = [...DRILLS_NOW, 'recall', 'perf', 'steps', 'build', 'changes', 'patterns', 'shifts', 'readplay', 'moves', 'chfeel', 'scale', 'rcourse'];
 
 const n = (pcs) => pcs.map((pc) => 'note:' + pc);
@@ -108,7 +108,7 @@ const ROWS = [
   ['rh.44', 'rh', 1, 'Counting in 4/4', ['rh.pulse'], pat(['4/4'], ['dr-count', 'dr-bass']), [['rcourse', { tags: ['4/4'] }], ['patterns', { tags: ['4/4'] }], song('dr-bass')]],
   ['rh.eighths', 'rh', 2, 'Eighth notes in pairs', ['rh.quarters'], pat(['eighths'], ['dr-eighths']), [['rcourse', { tags: ['eighths'] }], ['patterns', { tags: ['eighths'] }], song('dr-eighths')]],
   ['rh.34', 'rh', 2, '3/4 time', ['rh.quarters'], pat(['3/4'], ['dr-34']), [['rcourse', { tags: ['3/4'] }], ['patterns', { tags: ['3/4'] }], song('dr-34')]],
-  // 0.30.0 rhythm course stage 7: the motif of Shchedryk (quarter, two eighths, quarter) on one key, then its real notes
+  // 0.31.0 rhythm course stage 7: the motif of Shchedryk (quarter, two eighths, quarter) on one key, then its real notes
   ['rh.shch', 'rh', 2, 'Shchedryk rhythm: quarter, two eighths, quarter', ['rh.eighths', 'rh.34'], pat(['shch']), [['rcourse', { tags: ['shch'] }]]],
   ['rh.whole', 'rh', 2, 'Whole and dotted half notes', ['rh.quarters'], pat(['long'], []), [['rcourse', { tags: ['long'] }], ['patterns', { tags: ['long'] }]]],
   ['rh.rests', 'rh', 2, 'Rests', ['rh.quarters'], pat(['rests'], ['dr-rests']), [['rcourse', { tags: ['rests'] }], ['patterns', { tags: ['rests'] }], song('dr-rests')]],

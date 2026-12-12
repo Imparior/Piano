@@ -1,4 +1,4 @@
-// Rhythm course from zero (0.30.0, Viktor 2026-12-12: "Это отдельная обязательная ветка обучения"): seven stages from
+// Rhythm course from zero (0.31.0, Viktor 2026-12-12: "Это отдельная обязательная ветка обучения"): seven stages from
 // "press any key with the click" to the real rhythm of Shchedryk, each exercise on a ladder of help and precision.
 // Pure: no DOM, no clock. Times are ms from beat 1 of bar 1 (callers convert from the audio clock and take off the
 // calibrated delay before they get here).

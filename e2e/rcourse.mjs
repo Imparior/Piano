@@ -1,4 +1,4 @@
-// Rhythm course (0.30.0): Practice › Rhythm › Course, the stage card, a run on the audio clock judged against the
+// Rhythm course (0.31.0): Practice › Rhythm › Course, the stage card, a run on the audio clock judged against the
 // lane (echo, lane, click only), the result with its numbers and tip, the ladder step up and down, the log entry with
 // the real errors, and a Today session block that plays the course. Presses are sent at exact times on the audio clock
 // (window.__piano.rcOff), with a fake Web MIDI piano. Synthetic data only.

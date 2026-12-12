@@ -1,4 +1,4 @@
-// Screens of the rhythm course (0.30.0): the course list in Practice › Rhythm, the trainer with its moving lane, the
+// Screens of the rhythm course (0.31.0): the course list in Practice › Rhythm, the trainer with its moving lane, the
 // result. Pure string builders plus one canvas painter (drawLane); app.js owns the clock and the state (S.rc).
 import * as E from './engine/index.js';
 import { barSvg, segH, LOCK } from './drillviews.js';
