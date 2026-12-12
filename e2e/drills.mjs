@@ -31,7 +31,7 @@ await sleep(400);
 
 // ---- Rhythm patterns
 await page.click('[data-act="ptab"][data-v="rhythm"]'); await sleep(150);
-await page.click('[data-p="rhythm.src"][data-v="basics"]'); await sleep(150); // 0.31.0: the tab opens on Course (e2e/rcourse.mjs)
+await page.click('[data-p="rhythm.src"][data-v="basics"]'); await sleep(150); // 0.32.0: the tab opens on Course (e2e/rcourse.mjs)
 ok(/Patterns/.test(await page.textContent('.scroll')) && /Metronome/.test(await page.textContent('.scroll')), 'Rhythm tab: Patterns and Metronome rows');
 ok((await page.getAttribute('[data-p="rhythm.drop"][data-v="drop"]', 'aria-pressed')) === 'true', 'metronome drops out by default');
 ok((await page.locator('.lstep.lock').count()) >= 4, 'later basics are locked');
@@ -99,7 +99,9 @@ await shot('07-shift-done');
 // ---- Read notes on the piano
 await page.goto(URL + '#/practice'); await sleep(300);
 await page.click('[data-act="ptab"][data-v="read"]'); await sleep(150);
-ok((await page.getAttribute('[data-p="read.input"][data-v="Piano"]', 'aria-pressed')) === 'true', 'Read notes: Piano answers by default');
+ok((await page.getAttribute('[data-p="read.input"][data-v="Course"]', 'aria-pressed')) === 'true', 'Read notes: the staff course by default (0.31.0)');
+await page.click('[data-p="read.input"][data-v="Piano"]'); await sleep(150);
+ok((await page.getAttribute('[data-p="read.input"][data-v="Piano"]', 'aria-pressed')) === 'true', 'Read notes: Piano one tap away');
 ok((await page.locator('.lstep').count()) === 4, '4 steps');
 await shot('08-read-setup');
 await page.click('[data-act="rp2-start"]'); await sleep(300);

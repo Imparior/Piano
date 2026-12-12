@@ -23,11 +23,13 @@ import { SKILLS, DRILLS_NOW, MAX_OPEN_SKILLS, skillOf, allSkills, skillState, is
 export const SESSION_LENGTHS = [10, 20, 30];
 // Minutes of the short drill before the piece when its left-hand pattern is ahead of the map.
 export const AHEAD_MIN = 2;
-// Rhythm in every session (0.31.0, Viktor 2026-12-12: rhythm and the metronome "должны присутствовать регулярно, даже
+// Rhythm in every session (0.32.0, Viktor 2026-12-12: rhythm and the metronome "должны присутствовать регулярно, даже
 // если пользователь пока плохо с ними справляется"): when no technique block is a Rhythm one, the last block that does
 // not prepare the piece becomes the rhythm course's next step; with one technique block a short rhythm block of RH_MIN
-// minutes is added and its minutes come off the piece.
+// minutes is added; its minutes come off that technique block (off the piece when the block is short).
 export const RH_MIN = 2;
+// Minutes of the daily Reading block (0.31.0) by session length; taken from the piece.
+export const READ_MIN = { 10: 2, 20: 3, 30: 5 };
 export const SESSION_PARTS = { 10: { cold: 1, tech: [4], piece: 4, free: 1 }, 20: { cold: 2, tech: [4, 4], piece: 8, free: 2 }, 30: { cold: 3, tech: [4, 4, 4], piece: 12, free: 3 } };
 // Technique time is shared by these three over a week; Keyboard and Reading get a block of their own when they lag.
 const MAIN_TRACKS = ['ha', 'rh', 'co'];
@@ -269,9 +271,19 @@ export function buildSession({ data = {}, prog = null, songs = [], song = null, 
       else rhx = { part: 'tech', min: RH_MIN, track: 'rh', skill: rs.id, title: rs.title, drill: drillFor(rs, drills), src: 'rhythm', why };
     }
   }
+  // Reading every day (0.31.0, Viktor 2026-12-12: the staff in every lesson, simpler when it goes badly): when no block
+  // reads, a short Reading block joins, its minutes taken from the piece. The Staff course inside it picks the help.
+  let daily = null;
+  if (!picks.some((p) => p.s.track === 'rd')) {
+    const s = nextInTrack(data, 'rd', drills, skip);
+    const d = s && drillFor(s, drills);
+    if (s && s.track === 'rd' && d && d.kind === 'sread') { skip.add(s.id); daily = { s, src: 'daily', why: 'The staff every day, a few minutes' }; }
+  }
   // the blocks that prepare today's bars go last, right before the piece
   picks.sort((a, b) => (a.src === 'piece') - (b.src === 'piece'));
   const tech = picks.map((p, i) => ({ part: 'tech', min: plan.tech[i], track: p.s.track, skill: p.s.id, title: p.s.title, drill: drillFor(p.s, drills), src: p.src, why: p.why }));
+  const readMin = daily && (step || tech.length) ? READ_MIN[min] || 3 : 0;
+  if (readMin) tech.splice(tech.filter((t) => t.src !== 'piece').length, 0, { part: 'tech', min: readMin, track: 'rd', skill: daily.s.id, title: daily.s.title, drill: drillFor(daily.s, drills), src: 'daily', why: daily.why });
   // a left-hand pattern picked ahead of the map ("Use anyway", accompaniment): a 2-minute drill of the first skill it
   // still needs goes right before the piece, its minutes taken from the piece
   // (a technique block that already drills it moves right before the piece and says why)
@@ -288,17 +300,23 @@ export function buildSession({ data = {}, prog = null, songs = [], song = null, 
   }
 
   // ---- minutes nobody took go to the first technique block, else to the piece
-  let spare = (coldPart ? 0 : plan.cold) + plan.tech.slice(tech.length).reduce((a, b) => a + b, 0);
-  if (tech.length && !coldPart) { tech[0].min += plan.cold; spare -= plan.cold; }
-  if (rhx) { const k = tech.findIndex((t) => t.src === 'piece'); tech.splice(k >= 0 ? k : tech.length, 0, rhx); }
+  let spare = (coldPart ? 0 : plan.cold) + plan.tech.slice(picks.length).reduce((a, b) => a + b, 0);
+  const first = tech.find((t) => t.src !== 'daily');
+  if (first && !coldPart) { first.min += plan.cold; spare -= plan.cold; }
+  let rhTaken = 0;
+  if (rhx) {
+    const from = tech.find((t) => t.src !== 'daily' && t.src !== 'piece' && t.src !== 'ahead' && t.min >= rhx.min + 2);
+    if (from) from.min -= rhx.min; else rhTaken = rhx.min;
+    const k = tech.findIndex((t) => t.src === 'piece'); tech.splice(k >= 0 ? k : tech.length, 0, rhx);
+  }
   const parts = [...(coldPart ? [coldPart] : []), ...tech, ...(prep ? [prep] : [])];
-  const taken = (prep ? prep.min : 0) + (rhx ? rhx.min : 0);
+  const taken = (prep ? prep.min : 0) + rhTaken + readMin;
   // lad = false: the step-by-step piece block of 0.19-0.25 (kept for tests of the piece engine's path and old records)
   if (ladder) parts.push(ladderPart(piece, ladder, plan.piece + plan.free + spare - taken));
   else if (step) {
     parts.push({ part: 'piece', min: plan.piece + spare - taken, track: 're', song: piece.id, ...step, why: step.why || 'The next step of ' + shortTitle(piece) });
     parts.push(freePart(piece, prog, step, { drills, min: plan.free, now, tzMin }));
-  } else if (tech.length) tech[tech.length - 1].min += plan.piece + plan.free + spare;
+  } else if (tech.length) tech[tech.length - 1].min += plan.piece + plan.free + spare - readMin - rhTaken;
   return { t: now, min, song: piece ? piece.id : null, parts };
 }
 

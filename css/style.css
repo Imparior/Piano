@@ -838,7 +838,7 @@ b.neg,.neg{color:var(--neg)}
 .staff.song .stem.l.bad{stroke:var(--lh)}
 .staff.song .beam.bad{fill:var(--rh)}
 .staff.song .wrg.sel .nh{stroke:var(--ink);stroke-width:1.2}
-/* Rhythm course (0.31.0): big count, moving lane, result review */
+/* Rhythm course (0.32.0): big count, moving lane, result review */
 .rcwrap{display:flex;flex-direction:column;gap:12px;max-width:980px;width:100%;margin:0 auto}
 .rcrun{position:relative}
 .rcbig{display:flex;flex-direction:column;align-items:center;justify-content:center;height:132px;margin:2px 0 4px}
@@ -864,3 +864,26 @@ b.neg,.neg{color:var(--neg)}
 @media (min-width:900px){.rcbig{height:170px}.rcbig .n{font-size:128px}.rclanew{height:150px}}
 @media (max-width:599px){.rcbig{height:112px}.rcbig .n{font-size:80px}}
 .rcbig.ear .n{color:var(--dim);font-size:64px}
+/* Staff course (0.31.0): staff drawn with Bravura glyphs, help-stage dots, explanation cards */
+.srs{display:block;margin:4px auto 2px;width:min(100%,400px);height:auto;overflow:visible}
+.srs.grand{width:min(100%,340px)}
+.srbox.intro .srs{width:min(100%,460px)}
+.srs .sl{stroke:var(--mut);stroke-width:1.1}
+.srs .sl.hi{stroke:var(--acc);stroke-width:2.2}
+.srs .gl{fill:var(--ink)}
+.srs .gl.tgt{fill:var(--acc)}.srs .gl.ok{fill:var(--pos)}.srs .gl.bad{fill:var(--neg)}
+.srs .nl{font:600 10px 'Inter Tight',sans-serif;fill:var(--mut);text-anchor:middle}
+.srs .nl.tgt{fill:var(--acc)}.srs .nl.ok{fill:var(--pos)}.srs .nl.bad{fill:var(--neg)}
+.srs .lnum{font:700 9px 'Inter Tight',sans-serif;fill:var(--acc);text-anchor:end}
+.srs .tap{fill:transparent;cursor:pointer}
+.srs .tap:hover{fill:var(--accsoft)}
+.srs .car{fill:var(--acc)}
+.srs .brace{fill:none;stroke:var(--ink);stroke-width:2.2;stroke-linecap:round}
+.srlv{display:flex;gap:8px;align-items:center;justify-content:center;min-height:18px;margin-top:4px}
+.srlv .meta{font-size:12px}
+.lvd{display:inline-flex;gap:3px;vertical-align:middle}
+.lvd i{width:7px;height:7px;border-radius:50%;background:var(--line2)}
+.lvd i.on{background:var(--acc)}
+.srnames{text-align:center;color:var(--acc);font-weight:600;font-size:14px}
+.srdir{margin-top:10px}
+@media (max-height:760px){.srs{max-height:170px}.srs.grand{max-height:210px}}

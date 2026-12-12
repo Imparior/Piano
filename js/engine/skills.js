@@ -51,6 +51,7 @@ export const SERIES = {
   groups: { bpm: 60, n: 5, miss: 1 }, // Groups of four: 5 groups, at most one failed, at 60 bpm
   chfeel: { bpm: 60, n: 12, miss: 1 }, // Chords by feel: a round of 12+ chords with at most one miss at 60 bpm
   scale: { row: 2 }, // a scale: two clean Performance runs in a row with each hand (perf rule per run)
+  sread: { bpm: 0, n: 10, need: 9 }, // a Staff course drill round: 10 answers without help, 9 right first try (0.31.0)
 };
 // Days that must pass before the next cold check, by checks already passed: next day, 4+ days, then 14 and 30.
 export const COLD_GAP = [1, 4, 14, 30];
@@ -61,8 +62,9 @@ export const DRILLS_NOW = ['notes', 'feel', 'chords', 'intervals', 'read', 'song
 // Every kind the app runs since 0.22.0 (Today sessions): + Songs Recall and Performance, Harmony (chord steps, Build a
 // chord, Changes), Rhythm patterns, Shifts, Read notes on the piano. The first kind of a skill's list that is here wins.
 // 0.24.1: + Moves (By feel › Moves), Chords by feel, scales through the song modes (today.js drillRuns 'scale').
-// 0.31.0: + the rhythm course (rcourse.js; Practice › Rhythm › Course), listed before Rhythm patterns in the rows it trains.
-export const DRILLS_ALL = [...DRILLS_NOW, 'recall', 'perf', 'steps', 'build', 'changes', 'patterns', 'shifts', 'readplay', 'moves', 'chfeel', 'scale', 'rcourse'];
+// 0.32.0: + the rhythm course (rcourse.js; Practice › Rhythm › Course), listed before Rhythm patterns in the rows it trains.
+// 0.31.0: + the Staff course (sread.js), first for every Reading skill.
+export const DRILLS_ALL = [...DRILLS_NOW, 'recall', 'perf', 'steps', 'build', 'changes', 'patterns', 'shifts', 'readplay', 'moves', 'chfeel', 'scale', 'sread', 'rcourse'];
 
 const n = (pcs) => pcs.map((pc) => 'note:' + pc);
 const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
@@ -108,7 +110,7 @@ const ROWS = [
   ['rh.44', 'rh', 1, 'Counting in 4/4', ['rh.pulse'], pat(['4/4'], ['dr-count', 'dr-bass']), [['rcourse', { tags: ['4/4'] }], ['patterns', { tags: ['4/4'] }], song('dr-bass')]],
   ['rh.eighths', 'rh', 2, 'Eighth notes in pairs', ['rh.quarters'], pat(['eighths'], ['dr-eighths']), [['rcourse', { tags: ['eighths'] }], ['patterns', { tags: ['eighths'] }], song('dr-eighths')]],
   ['rh.34', 'rh', 2, '3/4 time', ['rh.quarters'], pat(['3/4'], ['dr-34']), [['rcourse', { tags: ['3/4'] }], ['patterns', { tags: ['3/4'] }], song('dr-34')]],
-  // 0.31.0 rhythm course stage 7: the motif of Shchedryk (quarter, two eighths, quarter) on one key, then its real notes
+  // 0.32.0 rhythm course stage 7: the motif of Shchedryk (quarter, two eighths, quarter) on one key, then its real notes
   ['rh.shch', 'rh', 2, 'Shchedryk rhythm: quarter, two eighths, quarter', ['rh.eighths', 'rh.34'], pat(['shch']), [['rcourse', { tags: ['shch'] }]]],
   ['rh.whole', 'rh', 2, 'Whole and dotted half notes', ['rh.quarters'], pat(['long'], []), [['rcourse', { tags: ['long'] }], ['patterns', { tags: ['long'] }]]],
   ['rh.rests', 'rh', 2, 'Rests', ['rh.quarters'], pat(['rests'], ['dr-rests']), [['rcourse', { tags: ['rests'] }], ['patterns', { tags: ['rests'] }], song('dr-rests')]],
@@ -169,19 +171,31 @@ const ROWS = [
   ['re.jingle2', 're', 4, 'Jingle Bells with broken chords', ['re.jingle', 'co.pattern'], { type: 'perf', song: 'jingle2', hands: 'B' }, []],
   ['re.byheart', 're', 5, 'Whole pieces by heart, without the app', ['re.shch.all'], LATER, []],
   ['re.chart', 're', 5, 'Pieces from a chord chart', ['ha.chart'], LATER, []],
-  // ---- Reading (blocks nothing: no skill of another track needs it). Single notes are read and played on the piano
-  // (Read notes on the piano, one note at a time); the letter buttons of Read notes name a note without playing it, so
-  // their answers only introduce a skill (evidenceIndex) and are the drill of an app that has no `readplay`.
-  ['rd.landmarks', 'rd', 1, 'Three landmarks on the staff: Middle C, treble G, bass F', [], { type: 'tasks', keys: ['staff:60', 'staff:67', 'staff:53'], ...SERIES.one, med: 4000 }, [['readplay', { notes: [60, 67, 53] }], ['read', { notes: [60, 67, 53] }]]],
-  ['rd.steps', 'rd', 2, 'Steps and skips from the landmarks', ['rd.landmarks'], { type: 'tasks', keys: [60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77].map((m) => 'staff:' + m), ...SERIES.name, med: 4000 }, [['readplay', { stage: 'treble' }], ['read', { stage: 'treble' }]]],
-  ['rd.phrases', 'rd', 2, 'Playing 2 to 4 note phrases from the staff', ['rd.steps'], { type: 'tasks', keys: ['phrase:'], prefix: true, ...SERIES.one, med: 0 }, [['readplay', {}]]],
+  // ---- Reading (blocks nothing: no skill of another track needs it). Since 0.31.0 the Staff course (sread.js) teaches
+  // it from zero: note by note on the piano, the six help stages per note, then reading by direction, lines, clefs,
+  // the grand staff, notes at once, accidentals. Only answers without help count (the course logs dep teach / hint).
+  // The letter buttons of Read notes name a note without playing it, so their answers only introduce a skill.
+  ['rd.tr.c4', 'rd', 1, 'Treble clef: C4, D4, E4', [], { type: 'tasks', must: true, keys: ['staff:60', 'staff:62', 'staff:64'], of: 6, need: 5, cold: 2 }, [['sread', { unit: 't1' }], ['readplay', { notes: [60, 62, 64] }]]],
+  ['rd.tr.fg', 'rd', 1, 'Treble clef: F4 and G4', ['rd.tr.c4'], { type: 'tasks', must: true, keys: ['staff:65', 'staff:67'], of: 6, need: 5, kinds: 2, cold: 2 }, [['sread', { unit: 't2' }], ['readplay', { notes: [65, 67] }]]],
+  ['rd.tr.five', 'rd', 1, 'Treble clef: C4 to G4 mixed', ['rd.tr.fg'], { type: 'tasks', must: true, keys: [60, 62, 64, 65, 67].map((m) => 'staff:' + m), ...SERIES.name, med: 0 }, [['sread', { unit: 't3' }]]],
+  ['rd.dir', 'rd', 2, 'Next note: higher, lower or the same', ['rd.tr.fg'], { type: 'drill', keys: ['sread:dir'], ...SERIES.sread }, [['sread', { unit: 'r1' }]]],
+  ['rd.tr.c5', 'rd', 2, 'Treble clef: A4, B4, C5', ['rd.tr.five'], { type: 'tasks', must: true, keys: ['staff:69', 'staff:71', 'staff:72'], of: 6, need: 5, kinds: 2, cold: 2 }, [['sread', { unit: 't4' }]]],
+  ['rd.move', 'rd', 2, 'Step, skip or repeat from a key you know', ['rd.dir'], { type: 'drill', keys: ['sread:move'], ...SERIES.sread }, [['sread', { unit: 'r2' }]]],
+  ['rd.steps', 'rd', 2, 'Treble clef: C4 up to F5', ['rd.tr.c5'], { type: 'tasks', must: ['staff:74', 'staff:76', 'staff:77'], keys: [60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77].map((m) => 'staff:' + m), ...SERIES.name, med: 4000 }, [['sread', { unit: 't5' }], ['readplay', { stage: 'treble' }], ['read', { stage: 'treble' }]]],
+  ['rd.phrases', 'rd', 2, 'Short lines of 3 or 4 notes from the staff', ['rd.move', 'rd.tr.c5'], { type: 'tasks', keys: ['phrase:'], prefix: true, ...SERIES.one, med: 0 }, [['sread', { unit: 'ln' }], ['readplay', {}]]],
+  ['rd.bs.f3', 'rd', 3, 'Bass clef: C4 down to F3', ['rd.steps'], { type: 'tasks', must: true, keys: [59, 57, 55, 53].map((m) => 'staff:' + m), of: 6, need: 5, kinds: 3, cold: 2 }, [['sread', { unit: 'b1' }]]],
+  ['rd.bs.c3', 'rd', 3, 'Bass clef: E3, D3, C3', ['rd.bs.f3'], { type: 'tasks', must: true, keys: ['staff:52', 'staff:50', 'staff:48'], of: 6, need: 5, kinds: 2, cold: 2 }, [['sread', { unit: 'b2' }]]],
+  ['rd.landmarks', 'rd', 3, 'Treble and bass in turns: C4, G4, F3', ['rd.bs.f3'], { type: 'tasks', must: true, keys: ['staff:60', 'staff:67', 'staff:53'], ...SERIES.one, med: 4000 }, [['sread', { unit: 'cl' }], ['readplay', { notes: [60, 67, 53] }], ['read', { notes: [60, 67, 53] }]]],
+  ['rd.bass', 'rd', 3, 'Bass clef: C4 down to G2', ['rd.bs.c3'], { type: 'tasks', must: ['staff:47', 'staff:45', 'staff:43'], keys: [53, 48, 55, 57, 50, 52, 59, 43, 45, 47].map((m) => 'staff:' + m), ...SERIES.name, med: 4000 }, [['sread', { unit: 'b3' }], ['readplay', { stage: 'bass' }], ['read', { stage: 'bass' }]]],
   ['rd.melody', 'rd', 3, 'Right-hand melodies of known pieces from the staff', ['rd.phrases'], LATER, []],
-  ['rd.bass', 'rd', 4, 'Bass clef', ['rd.steps'], { type: 'tasks', keys: [53, 48, 55, 57, 50, 52, 59, 43, 45, 47].map((m) => 'staff:' + m), ...SERIES.name, med: 4000 }, [['readplay', { stage: 'bass' }], ['read', { stage: 'bass' }]]],
-  ['rd.grand', 'rd', 4, 'Simple pieces on two staves', ['rd.bass', 'rd.melody'], LATER, []],
-  ['rd.sight', 'rd', 5, 'Sight-reading simple pieces with both hands', ['rd.grand'], LATER, []],
+  ['rd.grand', 'rd', 4, 'The grand staff: both clefs at once', ['rd.landmarks', 'rd.bs.c3'], { type: 'drill', keys: ['sread:grand'], ...SERIES.sread }, [['sread', { unit: 'gs' }]]],
+  ['rd.chords', 'rd', 4, 'Two and three notes at once', ['rd.tr.c5', 'rd.move'], { type: 'drill', keys: ['sread:chord'], ...SERIES.sread }, [['sread', { unit: 'ch' }]]],
+  ['rd.acc', 'rd', 4, 'Sharps, flats and naturals', ['rd.steps'], { type: 'drill', keys: ['sread:acc'], ...SERIES.sread }, [['sread', { unit: 'ac' }]]],
+  ['rd.keysig', 'rd', 5, 'Key signatures: G major and F major', ['rd.acc'], { type: 'drill', keys: ['sread:keysig'], ...SERIES.sread }, [['sread', { unit: 'ks' }]]],
+  ['rd.sight', 'rd', 5, 'Sight-reading simple pieces with both hands', ['rd.grand', 'rd.melody'], LATER, []],
 ];
 
-const mk = ([id, track, step, title, needs, check, drills, extra]) => ({ id, track, step, title, needs, check, drills: drills.map(([kind, o]) => ({ kind, ...o })), core: true, ...extra });
+const mk = ([id, track, step, title, needs, check, drills, extra]) => ({ id, track, step, title, needs, check: check.must === true ? { ...check, must: check.keys } : check, drills: drills.map(([kind, o]) => ({ kind, ...o })), core: true, ...extra });
 export const SKILLS = ROWS.map(mk);
 const BY_ID = new Map(SKILLS.map((s) => [s.id, s]));
 
@@ -365,6 +379,7 @@ export function seriesPass(skill, units, ix, since = 0) {
     if (c.med && med(good.map((u) => u.ms)) >= c.med) return 0;
     if (c.each && good.some((u) => u.ms >= c.each)) return 0;
     if (c.kinds && new Set(good.map((u) => u.id)).size < c.kinds) return 0;
+    if (c.must && !c.must.every((k) => good.some((u) => u.id === k))) return 0; // each of these right at least once in the window (0.31.0)
     return last;
   }
   if (c.type === 'scale') {

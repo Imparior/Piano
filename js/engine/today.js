@@ -11,6 +11,7 @@ import { barsText, unitText, blockPlayed } from './generator.js';
 import { H_BUILD, H_CHORDS } from './harmony.js';
 import { MOVE_STEPS } from './moves.js';
 import { rangeChips } from './songmodes.js';
+import { srUnit, SR_TEXT } from './sread.js';
 import { BASICS, patPassed, randomPattern, piecePatterns } from './patterns.js';
 import { SHIFT_STEPS } from './shifts.js';
 import { ladderRun, ladderStart, ladderLine } from './ladder.js';
@@ -32,7 +33,7 @@ import { rcForSkill, rcLearned } from './rcourse.js';
 //   { type: 'readp', step: 0, keys }          Read notes on the piano with these staff notes, one note at a time
 //   { type: 'moves', step }                   one Moves round (By feel › Moves, 0.24.1) on a step of its ladder
 //   { type: 'chfeel', step, also }            one Chords by feel round; also = chords the map has Practiced by name
-//   { type: 'rc', tags, pick, ex, mode, check }   one run of the rhythm course (0.31.0): pick 'skill' = the exercise
+//   { type: 'rc', tags, pick, ex, mode, check }   one run of the rhythm course (0.32.0): pick 'skill' = the exercise
 //                                             rcForSkill gives for these tags when it starts, 'review' = a learned one
 //                                             to repeat; ex = this exercise; mode 'drop' = the click drops out
 //   a scale is a song run: Learn with fingers, Rhythm, then Performance without keys, one hand at a time (scaleRun)
@@ -209,6 +210,8 @@ export function drillRuns(skill, drill, { data = {}, songs = [], cold = false, n
   if (!drill) return [];
   const kind = drill.kind;
   if (kind === 'feel') return [{ type: 'feel', step: drill.step || 0, max: 1 }];
+  // the Staff course (0.31.0): one round of the unit; a check is a round of first tries without help
+  if (kind === 'sread') return [{ type: 'sread', unit: drill.unit, ...(cold ? { check: true, n: Math.max(2, n) } : {}) }];
   if (kind === 'moves') return [{ type: 'moves', step: drill.steps ? movesStepOf(drill.steps, data) : drill.step || 0, ...(cold ? { check: true } : {}) }];
   if (kind === 'chfeel') return [{ type: 'chfeel', step: drill.step || 0, also: mapChords(data), ...(cold ? { check: true } : {}) }];
   if (kind === 'scale') {
@@ -339,6 +342,7 @@ const DRILL_TEXT = {
   shifts: 'Move the hand without looking, a move every 2 beats',
   readplay: 'Short phrases from the staff, played on the piano',
   readnote: 'Notes on the staff, played on the piano, exact octave',
+  sread: 'Staff course: on the piano, help fades as you get it',
 };
 function drillText(p, songs) {
   const d = p.drill || {};
@@ -346,6 +350,7 @@ function drillText(p, songs) {
   if (d.kind === 'rcourse' && (d.tags || []).includes('fade')) return 'Rhythm course: the click drops out for two bars';
   if (d.kind === 'patterns' && (d.tags || []).includes('fade')) return 'On one key; the click drops out for two bars';
   if (d.kind === 'readplay' && (d.notes || d.stage)) return DRILL_TEXT.readnote;
+  if (d.kind === 'sread') { const u = srUnit(d.unit); return (u && SR_TEXT[u.kind]) || DRILL_TEXT.sread; }
   if (d.kind === 'song') { const s = songs.find((x) => x.id === d.song); return (s ? short(s.title) : 'Play') + (p.track === 'rh' ? ', in rhythm with the click' : p.track === 'co' ? ', hands together' : ''); }
   return DRILL_TEXT[d.kind] || 'Practice';
 }
