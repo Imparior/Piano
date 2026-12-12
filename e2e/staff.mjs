@@ -153,6 +153,20 @@ for (const W of process.env.W ? [+process.env.W] : [412, 882]) {
   await sleep(300);
   ok(!(await count('#tl svg.staff.song')) && !(await page.$('#viewSeg')) && /Performance/.test(await text('#tl')), 'Performance: blank as before, no View switch');
 
+  // ---------- 0.29.1: the staff follows the current note (Viktor: "Это не двигается за актуальной нотой") ----------
+  // bars 1-12 both hands = 3+ lines in a box that scrolls inside; before, it stayed on the first line (svg has no offsetTop)
+  {
+    const inView = () => page.evaluate(() => { const c = document.querySelector('#tl .col'), sb = document.querySelector('#tl .stbox'), sc = document.querySelector('.scroll'); if (!c || !sb) return null;
+      const r = c.getBoundingClientRect(), b = sb.getBoundingClientRect(), v = sc.getBoundingClientRect(); return r.top >= Math.max(b.top, v.top) - 2 && r.bottom <= Math.min(b.bottom, v.bottom) + 2; });
+    await open(0, 12, 'B');
+    ok(await page.$eval('#tl .stbox', (e) => e.classList.contains('many')), 'bars 1-12 both hands: the staff box scrolls inside');
+    let seen = 0, out = 0, lastTop = 0;
+    for (let i = 0; i < 60; i++) { const q = await sp(); if (!q.ids || q.idx >= q.n) break; await press(q.ids); await sleep(120); const v = await inView(); if (v !== null) seen++; if (v === false) out++; }
+    lastTop = await page.$eval('#tl .stbox', (e) => e.scrollTop).catch(() => 0);
+    ok(seen > 30 && !out && lastTop > 0, `Learn: the current note stays in view through bars 1-12 (${seen} steps, ${out} out of view, box at ${lastTop})`);
+    await shot('09-follow-learn');
+  }
+
   // ---------- warm-up (not scored) also on the staff ----------
   await page.evaluate(() => { window.__piano.cfg().song.mode = 'notes'; const w = window.__piano.allSongs().find((x) => x.warm && x.scale); window.__piano.openSong(w.id, 0); });
   await sleep(300);
