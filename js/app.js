@@ -1226,10 +1226,14 @@ function paintRead() {
 }
 
 /* ---------- By feel: notes on a beat, without looking (0.12.0) ---------- */
-// One note per beat. A right key before the ring closes is clean; the next note still waits for the next beat.
+// One note per beat at most: the ring is the time limit. A right key before the ring closes is clean and the next note
+// comes OK_NEXT ms later (0.29.2, Viktor 2026-12-12 "я нажал правильно, и все равно жду загрузки": until then it waited
+// for the end of the beat, up to 2 s at 30 bpm). Same in Moves, Groups of four, Chords by feel and Shifts.
 // Too late or a wrong key: the name turns red and a small keyboard shows the key for two beats; the note returns two later.
 let feelRaf = 0, feelTm = 0;
 const feelBeat = () => 60000 / S.feel.bpm;
+const OK_NEXT = 150; // ms the green answer stays before the next note, chord or move (long enough to see it, not to wait)
+const okDue = (D) => D.st === 'ok' && performance.now() - D.okT >= OK_NEXT;
 const FEEL_GRACE = 90; // ms: a brushed neighbour key is forgiven when the right key follows this fast
 const FEEL_EXTRA = 10; // missed notes that come back: at most this many on top of the round
 // Nobody plays: after IDLE_N notes (or moves, in Shifts) in a row that ran out without any key, and at least IDLE_MS
@@ -1272,6 +1276,7 @@ function feelLoop() {
     D.frac = Math.min(1, t / b);
     const p = $('prg');
     if (p) { p.setAttribute('stroke-dashoffset', V.FEEL_C * (1 - D.frac)); if (D.st === 'wait') p.setAttribute('class', 'pr' + (D.frac > 0.75 ? ' warn' : '')); }
+    if (okDue(D)) return feelNext();
     if (t >= b) { if (D.st === 'wait' && !D.grace) return feelMiss(null); if (D.st === 'ok') return feelNext(); }
     feelRaf = requestAnimationFrame(f);
   };
@@ -1284,7 +1289,7 @@ function feelKey(m, on, t) {
   const ms = t - D.t0;
   if (m === D.cur.m) {
     clearTimeout(D.graceTm); D.grace = null;
-    D.ms = ms; D.st = 'ok';
+    D.ms = ms; D.st = 'ok'; D.okT = performance.now();
     feelRecord({ ok: true, ms });
     feelPaint();
     return;
@@ -1423,13 +1428,14 @@ function mvLoop() {
     if (D.grp) {
       const ix = Math.floor(t / b);
       if (D.st === 'wait' && t >= (D.k + 1) * b && !D.grace) return mvMiss(null);
-      if (D.st === 'ok' && now >= D.endAt) return mvNext();
+      if (okDue(D)) return mvNext();
       if (ix !== D.beatIx) { D.beatIx = ix; mvPaint(true); }
       D.frac = Math.min(1, (t - D.k * b) / b);
     } else {
       D.frac = Math.min(1, t / b);
       const p = $('prg');
       if (p) { p.setAttribute('stroke-dashoffset', V.FEEL_C * (1 - D.frac)); if (D.st === 'wait') p.setAttribute('class', 'pr' + (D.frac > 0.75 ? ' warn' : '')); }
+      if (okDue(D)) return mvNext();
       if (t >= b) { if (D.st === 'wait' && !D.grace) return mvMiss(null); if (D.st === 'ok') return mvNext(); }
     }
     mvRaf = requestAnimationFrame(f);
@@ -1443,10 +1449,10 @@ function mvKey(m, on, t) {
   const want = D.grp ? D.cur.notes[D.k] : D.cur.m;
   if (m === want) {
     clearTimeout(D.graceTm); D.grace = null;
-    if (!D.grp) { D.ms = t - D.t0; D.st = 'ok'; mvRecord({ ok: true, ms: D.ms }); mvPaint(); return; }
+    if (!D.grp) { D.ms = t - D.t0; D.st = 'ok'; D.okT = performance.now(); mvRecord({ ok: true, ms: D.ms }); mvPaint(); return; }
     const b = mvBeat(), due = D.t0 + D.k * b, ms = Math.round(t - (t >= due ? Math.max(due, D.lastKey) : D.lastKey));
     D.nms.push(Math.max(0, ms)); D.lastKey = t; D.k++;
-    if (D.k >= D.cur.notes.length) { D.st = 'ok'; D.endAt = D.t0 + Math.ceil((t - D.t0) / b + 1e-6) * b; mvRecord({ ok: true }); }
+    if (D.k >= D.cur.notes.length) { D.st = 'ok'; D.okT = performance.now(); mvRecord({ ok: true }); }
     mvPaint();
     return;
   }
@@ -1574,6 +1580,7 @@ function cfLoop() {
     D.frac = Math.min(1, t / mv);
     const p = $('prg');
     if (p) { p.setAttribute('stroke-dashoffset', V.FEEL_C * (1 - D.frac)); if (D.st === 'wait') p.setAttribute('class', 'pr' + (D.frac > 0.75 ? ' warn' : '')); }
+    if (okDue(D)) return cfNext();
     if (t >= mv) { if (D.st === 'wait' && !D.win) return cfJudge(null); if (D.st === 'ok') return cfNext(); }
     cfRaf = requestAnimationFrame(f);
   };
@@ -1594,7 +1601,7 @@ function cfJudge(win) {
   D.ms = win ? win.t - D.t0 : mv;
   D.pressed = win ? win.keys : [];
   D.why = j.text;
-  D.st = j.ok ? 'ok' : win ? 'bad' : 'late';
+  D.st = j.ok ? 'ok' : win ? 'bad' : 'late'; D.okT = performance.now();
   D.res.push({ ok: j.ok, ms: D.ms, why: j.why, from: D.prev ? D.prev.id + (E.CHF_STEPS[D.step].octs.length > 1 ? D.prev.oct : '') : '', to: x.id + (E.CHF_STEPS[D.step].octs.length > 1 ? x.oct : ''), late: !win, again: !!x.again });
   touch('task');
   if (!j.ok && D.extra < E.CHF.EXTRA) { const q = E.chfRequeue(D.q, D.i - 1); if (q.length > D.q.length) { D.q = q; D.extra++; } }
@@ -2138,6 +2145,7 @@ function shLoop() {
     D.frac = Math.min(1, t / mv);
     const p = $('prg');
     if (p) { p.setAttribute('stroke-dashoffset', V.FEEL_C * (1 - D.frac)); if (D.st === 'wait') p.setAttribute('class', 'pr' + (D.frac > 0.75 ? ' warn' : '')); }
+    if (okDue(D)) return shNext();
     if (t >= mv) { if (D.st === 'wait' && !D.win) return shJudge(null); if (D.st === 'ok') return shNext(); }
     shRaf = requestAnimationFrame(f);
   };
@@ -2158,7 +2166,7 @@ function shJudge(win) {
   D.ms = win ? win.t - D.t0 : mv;
   D.pressed = win ? win.keys : [];
   D.why = j.text;
-  D.st = j.ok ? 'ok' : win ? 'bad' : 'late';
+  D.st = j.ok ? 'ok' : win ? 'bad' : 'late'; D.okT = performance.now();
   D.res.push({ ok: j.ok, ms: D.ms, why: j.why, move: D.prev ? E.moveText(D.prev, x) : 'Start · ' + x.title, late: !win });
   touch('task');
   if (!win) D.idle++;
