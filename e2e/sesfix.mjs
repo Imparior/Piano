@@ -86,13 +86,14 @@ for (const [skill, drill, keyRe, need] of READS) if (run('read')) {
   const sk = await page.evaluate((id) => (window.__piano.data().skills || {})[id], skill);
   ok(sk && 'PR'.includes(sk.s), skill + ' is Practiced on the map ' + JSON.stringify(sk));
   const lg = await page.evaluate(() => window.__piano.data().log.filter((e) => e.mode === 'readplay').map((e) => e.key));
-  ok(lg.length === need && lg.every((k) => keyRe.test(k)), 'log: ' + lg.length + ' readplay answers with staff keys');
+  // (since 0.31.0 rd.steps also needs D5 E5 F5 right once, `must`: more than its 10 answers when they come late)
+  ok(lg.length >= need && lg.every((k) => keyRe.test(k)), 'log: ' + lg.length + ' readplay answers with staff keys');
   await shot(page, 'a2-' + skill + '-passed');
   await page.click('[data-act=ses-early]');
   await h.sleep(300);
   const rec = await page.evaluate(() => (window.__piano.data().lessons || []).filter((x) => x.course === 2).pop());
   const r1 = rec && rec.blocks && rec.blocks[0];
-  ok(r1 && r1.n === need && r1.ok === need && rec.done, 'session record: the block counted ' + need + ' of ' + need + ' first try ' + JSON.stringify(r1));
+  ok(r1 && r1.n === lg.length && r1.ok === lg.length && rec.done, 'session record: the block counted every first try ' + JSON.stringify(r1));
   await ctx.close();
 }
 

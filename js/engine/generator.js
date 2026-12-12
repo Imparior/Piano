@@ -20,18 +20,36 @@ import { BASICS } from './patterns.js';
 import { rcSkillToday } from './rcourse.js';
 import { SKILLS, DRILLS_NOW, MAX_OPEN_SKILLS, skillOf, allSkills, skillState, isPracticed, openSkills, coldDue, coldOverdue, fragmentSkills, trackTitle } from './skills.js';
 
-export const SESSION_LENGTHS = [10, 20, 30];
+// Lesson lengths (0.34.0, Viktor 2026-12-12: "Предусмотреть длительность 15, 20, 30, 45 и 60 минут"); 10 stays for
+// "Another 10 min" and for a length picked before 0.34.0.
+export const SESSION_LENGTHS = [10, 15, 20, 30, 45, 60];
 // Minutes of the short drill before the piece when its left-hand pattern is ahead of the map.
 export const AHEAD_MIN = 2;
-// Rhythm in every session (0.32.0, Viktor 2026-12-12: rhythm and the metronome "должны присутствовать регулярно, даже
-// если пользователь пока плохо с ними справляется"): when no technique block is a Rhythm one, the last block that does
-// not prepare the piece becomes the rhythm course's next step; with one technique block a short rhythm block of RH_MIN
-// minutes is added; its minutes come off that technique block (off the piece when the block is short).
+// Sections of a lesson, in order, and their minutes by length (0.34.0). 30 = Viktor's example: 3 warm-up and keyboard
+// orientation (the first tries of the day when something is due), 5 notes and weak spots, 5 staff, 5 rhythm,
+// 3 chords or hands together, 9 the piece; one of the five notes minutes is the check without help before the piece.
+// Reading and rhythm are in every lesson, also while he is weak at them (the courses make the task simpler then).
+//   warm    the first tries of the day (review); without any, its minutes join the notes block
+//   notes   Keyboard: a skill that failed its check, one the piece needs, the next one, else a review
+//   read    Reading (Staff course), rhythm  Rhythm (rhythm course), hands  Harmony or Coordination
+//   check   first tries without help on what this lesson trained (none in the quick 10 min)
+//   piece   the piece lesson (listen, with notes, new bars, from memory, join, from the start = music)
+export const SESSION_PARTS = {
+  10: { warm: 1, notes: 1, read: 2, rhythm: 2, hands: 0, check: 0, piece: 4 },
+  15: { warm: 1, notes: 2, read: 3, rhythm: 3, hands: 0, check: 1, piece: 5 },
+  20: { warm: 2, notes: 3, read: 3, rhythm: 3, hands: 2, check: 1, piece: 6 },
+  30: { warm: 3, notes: 4, read: 5, rhythm: 5, hands: 3, check: 1, piece: 9 },
+  45: { warm: 4, notes: 6, read: 7, rhythm: 7, hands: 5, check: 2, piece: 14 },
+  60: { warm: 5, notes: 8, read: 9, rhythm: 9, hands: 7, check: 2, piece: 20 },
+};
+// Tracks of each technique section.
+export const SECTION_TRACKS = { notes: ['kb'], read: ['rd'], rhythm: ['rh'], hands: ['ha', 'co'] };
+// New keys, chords or hand skills (not started yet) one lesson may open, by length, the piece's new bars counted as one:
+// never new notes, new bars and a new chord all at once; a lesson with new bars repeats learned rhythms (calm) (Viktor 2026-12-12: "Не повышать одновременно темп, количество новых нот и ритмическую сложность").
+export const NEW_MAX = { 10: 1, 15: 1, 20: 2, 30: 2, 45: 3, 60: 3 };
+// The old names (0.31.0, 0.32.0): the rhythm and reading blocks are sections now.
 export const RH_MIN = 2;
-// Minutes of the daily Reading block (0.31.0) by session length; taken from the piece.
-export const READ_MIN = { 10: 2, 20: 3, 30: 5 };
-export const SESSION_PARTS = { 10: { cold: 1, tech: [4], piece: 4, free: 1 }, 20: { cold: 2, tech: [4, 4], piece: 8, free: 2 }, 30: { cold: 3, tech: [4, 4, 4], piece: 12, free: 3 } };
-// Technique time is shared by these three over a week; Keyboard and Reading get a block of their own when they lag.
+export const READ_MIN = { 10: 2, 15: 3, 20: 3, 30: 5, 45: 7, 60: 9 };
 const MAIN_TRACKS = ['ha', 'rh', 'co'];
 // Rough seconds one cold check takes, to fill the cold part.
 const COLD_SEC = { tasks: 8, feel: 30, drill: 25, pattern: 30, runs: 40, recall: 45, perf: 60, tempo: 45 };
@@ -90,7 +108,10 @@ function firstUnmet(data, skill, drills, skip, seen = new Set()) {
 
 // Next skill of a track: the way to its first skill that is not Practiced, which may lead into another track
 // (a Harmony skill that waits for the white keys gives a Keyboard block). A skill already started comes before a new
-// one, and a new one opens only while its track has fewer than MAX_OPEN_SKILLS open.
+// one, and a new one opens only while its track has fewer than MAX_OPEN_SKILLS open. Open skills that wait for an
+// unmet prerequisite are not counted (0.34.0): a key or a staff note shared by several rows introduces skills far ahead
+// (staff:60 is in C4 D4 E4, in C4 to F5 and in the clefs in turns), and counting them closed the track for good.
+const readyOpen = (data, track, drills) => openSkills(data, track).filter((s) => s.needs.every((id) => isPracticed(data, id) || !drillFor(skillOf(id), drills)));
 function nextInTrack(data, track, drills, skip) {
   const cands = [];
   for (const s of SKILLS) {
@@ -98,7 +119,7 @@ function nextInTrack(data, track, drills, skip) {
     const x = firstUnmet(data, s, drills, skip);
     if (x && x !== WAIT && x.core && !cands.includes(x)) cands.push(x);
   }
-  return cands.find((x) => skillState(data, x.id) === 'I') || cands.find((x) => openSkills(data, x.track).length < MAX_OPEN_SKILLS) || null;
+  return cands.find((x) => skillState(data, x.id) === 'I') || cands.find((x) => readyOpen(data, x.track, drills).length < MAX_OPEN_SKILLS) || null;
 }
 
 // Which song the session works on: the one asked for, else the piece worked on last, else the first Repertoire skill
@@ -220,7 +241,7 @@ export function buildSession({ data = {}, prog = null, songs = [], song = null, 
     const due = allSkills(data, songs).filter((s) => (s.core || frag.includes(s.id)) && coldDue(sk[s.id], now, tzMin) && drillFor(s, drills))
       .sort((a, b) => frag.includes(b.id) - frag.includes(a.id) || coldOverdue(sk[b.id], now, tzMin) - coldOverdue(sk[a.id], now, tzMin) || (sk[a.id].p || 0) - (sk[b.id].p || 0));
     const items = [];
-    let left = plan.cold * 60;
+    let left = plan.warm * 60;
     for (const s of due) {
       const sec = (COLD_SEC[s.check.type] || 20) * (s.check.type === 'tasks' ? s.check.cold || 1 : 1);
       if (items.length && sec > left) continue;
@@ -231,59 +252,81 @@ export function buildSession({ data = {}, prog = null, songs = [], song = null, 
         why: frag.includes(s.id) ? 'Needed for ' + where : rec.ok ? 'Not checked for ' + (dayOf(now, tzMin) - dayOf(last, tzMin)) + ' days' : 'Worked ' + ago(last, now, tzMin) + ': did it stay?' });
       if (left <= 0) break;
     }
-    if (items.length) coldPart = { part: 'cold', min: plan.cold, items, why: 'The first try of the day shows what stayed' };
+    if (items.length) coldPart = { part: 'cold', min: plan.warm, items, why: 'The first try of the day shows what stayed' };
   }
 
-  // ---- technique blocks
+  // ---- sections (0.34.0): notes, read, rhythm, hands; then the check, the piece
   const skip = doneToday(hist, now, tzMin);
-  const picks = [];
-  const take = (s, src, why) => { if (s && picks.length < plan.tech.length && !skip.has(s.id)) { skip.add(s.id); picks.push({ s, src, why }); } };
-  for (const id of frag) { const x = firstUnmet(data, skillOf(id), drills, skip); if (x !== WAIT) take(x, 'piece', 'Needed for ' + where); }
-  const failed = allSkills(data, songs).filter((s) => s.track !== 're' && sk[s.id] && sk[s.id].fail && (s.core || frag.includes(s.id)) && drillFor(s, drills)).sort((a, b) => sk[b.id].fail - sk[a.id].fail);
-  for (const s of failed) take(s, 'failed', 'Missed in the check ' + ago(sk[s.id].fail, now, tzMin));
+  const mins = { ...plan };
   const time = trackTime(hist, now);
-  const main = Math.min(...MAIN_TRACKS.map((t) => frontier(data, t, drills)));
-  const tracks = [...MAIN_TRACKS, ...['kb', 'rd'].filter((t) => frontier(data, t, drills) < main)]
-    .sort((a, b) => time[a] - time[b] || frontier(data, a, drills) - frontier(data, b, drills));
-  // when the three have nothing to give, Keyboard and Reading fill in
-  const order = [...tracks, ...['kb', 'rd'].filter((t) => !tracks.includes(t))];
-  for (let round = 0; round < plan.tech.length && picks.length < plan.tech.length; round++) {
-    for (const t of order) {
-      const s = nextInTrack(data, t, drills, skip);
-      if (!s) continue;
-      const st = skillState(data, s.id);
-      const least = round === 0 && t === tracks[0] && s.track === t && !picks.some((p) => p.src === 'balance');
-      take(s, least ? 'balance' : st ? 'open' : 'new',
-        s.track !== t ? 'The next ' + trackTitle(t) + ' skill builds on this'
-          : least ? (time[t] ? trackTitle(t) + ' had the least time this week' : 'No ' + trackTitle(t) + ' practice this week yet')
-            : st ? 'Started ' + ago(sk[s.id].i || now, now, tzMin) + ', not steady yet' : 'Next skill: what it builds on is ready');
-    }
+  // the piece brings new bars today: the rhythm block repeats what is learned and one new skill less opens (never new
+  // notes, a new rhythm and more at once)
+  const newBars = ladder ? ladder.steps.some((x) => x.id === 'new') : !!step && step.mode === 'n';
+  // level of a track: the share of its first two steps that is Practiced; staff or rhythm far behind the keyboard get
+  // minutes of the notes block (Viktor 2026-12-12: finds the keys, cannot read the staff or keep a click yet)
+  const level = (t) => { const xs = SKILLS.filter((x) => x.track === t && x.step <= 2 && drillFor(x, drills)); return xs.length ? xs.filter((x) => isPracticed(data, x.id)).length / xs.length : 1; };
+  const weak = ['read', 'rhythm'].map((k) => ({ k, lv: level(SECTION_TRACKS[k][0]) })).sort((x, y) => x.lv - y.lv)[0];
+  if (mins.notes >= 2 && level('kb') - weak.lv >= 0.34) { const k = Math.min(mins.notes - 1, Math.max(1, Math.round(min / 30))); mins.notes -= k; mins[weak.k] += k; }
+  const secOf = (t) => Object.keys(SECTION_TRACKS).find((k) => SECTION_TRACKS[k].includes(t)) || 'hands';
+  const picks = {};
+  let fresh = newBars ? 1 : 0;
+  const isNew = (x) => !skillState(data, x.id);
+  const take = (sec, x, src, why, { force = false, again = false } = {}) => {
+    if (!x || picks[sec] || (skip.has(x.id) && !again) || !mins[sec] && !force) return false;
+    // staff and rhythm come in every lesson (their courses pace the new material themselves): only new keys, chords
+    // and the piece's new bars count towards NEW_MAX
+    const counts = isNew(x) && sec !== 'read' && sec !== 'rhythm';
+    if (counts && !force && fresh >= NEW_MAX[min]) return false;
+    if (counts) fresh++;
+    skip.add(x.id);
+    picks[sec] = { s: x, src, why };
+    return true;
+  };
+  // a section with no minutes in this length lends two from the piece and the larger of reading and rhythm
+  const lend = (sec) => { if (mins[sec]) return; mins[sec] = 2; mins.piece -= 1; mins[mins.read >= mins.rhythm ? 'read' : 'rhythm'] -= 1; };
+  // 1. what today's bars need (the piece is never blocked)
+  for (const id of frag) {
+    const x = firstUnmet(data, skillOf(id), drills, skip);
+    if (!x || x === WAIT) continue;
+    const sec = secOf(x.track);
+    if (picks[sec]) continue;
+    lend(sec);
+    take(sec, x, 'piece', 'Needed for ' + where, { force: true });
   }
-  // rhythm in every session: the course's next exercise (or the one to review), even when it was done earlier today
-  let rhx = null;
-  if (drills.includes('rcourse') && !picks.some((p) => p.s.track === 'rh')) {
+  // 2. what failed its check
+  const failed = allSkills(data, songs).filter((x) => x.track !== 're' && sk[x.id] && sk[x.id].fail && (x.core || frag.includes(x.id)) && drillFor(x, drills)).sort((x, y) => sk[y.id].fail - sk[x.id].fail);
+  for (const x of failed) take(secOf(x.track), x, 'failed', 'Missed in the check ' + ago(sk[x.id].fail, now, tzMin));
+  // 3. rhythm in every lesson: the rhythm course's next exercise (or the one to review), even when done earlier today
+  if (!picks.rhythm && drills.includes('rcourse')) {
     const id = rcSkillToday(data), rs = id && skillOf(id);
-    if (rs && drillFor(rs, drills)) {
-      const why = 'Rhythm comes in every session';
-      const at = picks.map((p, i) => (['piece', 'failed', 'ahead'].includes(p.src) ? -1 : i)).filter((i) => i >= 0).pop();
-      if (picks.length < plan.tech.length) picks.push({ s: rs, src: 'rhythm', why });
-      else if (at !== undefined && plan.tech.length > 1) picks[at] = { s: rs, src: 'rhythm', why };
-      else rhx = { part: 'tech', min: RH_MIN, track: 'rh', skill: rs.id, title: rs.title, drill: drillFor(rs, drills), src: 'rhythm', why };
+    if (rs && drillFor(rs, drills)) take('rhythm', rs, 'rhythm', isNew(rs) ? 'Rhythm in every lesson: the next step' : 'Rhythm in every lesson', { force: true, again: true });
+  }
+  // 4. the next skill of each section; Harmony and Coordination by the least time this week
+  const nextOf = (t, sk2 = skip) => nextInTrack(data, t, drills, sk2);
+  const review = (t) => SKILLS.filter((x) => x.track === t && isPracticed(data, x.id) && !skip.has(x.id) && drillFor(x, drills) && !coldDue(sk[x.id], now, tzMin) && x.check.type !== 'later' && x.needs.every((id) => isPracticed(data, id) || !drillFor(skillOf(id), drills))).sort((x, y) => (sk[x.id].t || 0) - (sk[y.id].t || 0))[0];
+  const hands = ['ha', 'co'].sort((x, y) => time[x] - time[y] || frontier(data, x, drills) - frontier(data, y, drills));
+  const plain = (sec, x, t) => (!x ? '' : x.track !== t ? 'The next ' + trackTitle(t) + ' skill builds on this'
+    : skillState(data, x.id) ? 'Started ' + ago(sk[x.id].i || now, now, tzMin) + ', not steady yet'
+      : sec === 'hands' && !time[t] ? 'No ' + trackTitle(t) + ' practice this week yet' : 'Next skill: what it builds on is ready');
+  for (const sec of ['read', 'notes', 'rhythm', 'hands']) {
+    if (picks[sec] || !mins[sec]) continue;
+    for (const t of sec === 'hands' ? hands : SECTION_TRACKS[sec]) {
+      const x = nextOf(t);
+      if (x && take(sec, x, sec === 'hands' && t === hands[0] && x.track === t ? 'balance' : skillState(data, x.id) ? 'open' : 'new', plain(sec, x, t))) break;
     }
+    // nothing new to open (or enough new today): a review of something Practiced keeps it fresh
+    if (!picks[sec]) for (const t of sec === 'hands' ? hands : SECTION_TRACKS[sec]) if (take(sec, review(t), 'review', 'Review: keeps it fresh')) break;
   }
-  // Reading every day (0.31.0, Viktor 2026-12-12: the staff in every lesson, simpler when it goes badly): when no block
-  // reads, a short Reading block joins, its minutes taken from the piece. The Staff course inside it picks the help.
-  let daily = null;
-  if (!picks.some((p) => p.s.track === 'rd')) {
-    const s = nextInTrack(data, 'rd', drills, skip);
-    const d = s && drillFor(s, drills);
-    if (s && s.track === 'rd' && d && d.kind === 'sread') { skip.add(s.id); daily = { s, src: 'daily', why: 'The staff every day, a few minutes' }; }
-  }
-  // the blocks that prepare today's bars go last, right before the piece
-  picks.sort((a, b) => (a.src === 'piece') - (b.src === 'piece'));
-  const tech = picks.map((p, i) => ({ part: 'tech', min: plan.tech[i], track: p.s.track, skill: p.s.id, title: p.s.title, drill: drillFor(p.s, drills), src: p.src, why: p.why }));
-  const readMin = daily && (step || tech.length) ? READ_MIN[min] || 3 : 0;
-  if (readMin) tech.splice(tech.filter((t) => t.src !== 'piece').length, 0, { part: 'tech', min: readMin, track: 'rd', skill: daily.s.id, title: daily.s.title, drill: drillFor(daily.s, drills), src: 'daily', why: daily.why });
+  // reading in every lesson, also when every reading skill was done today: the Staff course goes on where it stopped
+  if (!picks.read && mins.read) { const x = nextOf('rd', new Set()) || review('rd'); if (x && x.track === 'rd') take('read', x, 'daily', 'The staff in every lesson, a few minutes', { force: true, again: true }); }
+  // always in this order (keys, staff, rhythm, hands together), whatever prepares the piece: the notes block warms up
+  const order = ['notes', 'read', 'rhythm', 'hands'].filter((k) => picks[k]);
+  const calmRh = newBars && picks.rhythm && picks.rhythm.src !== 'piece';
+  const tech = order.map((k) => { const p = picks[k]; return { part: 'tech', sec: k, min: mins[k], track: p.s.track, skill: p.s.id, title: p.s.title, drill: drillFor(p.s, drills), src: p.src, why: p.why, ...(k === 'rhythm' && calmRh ? { calm: true } : {}) }; });
+  // warm-up minutes without first tries to check: the keyboard block starts the lesson with them (orientation)
+  let spare = 0;
+  if (!coldPart) { const kb = tech.find((x) => x.sec === 'notes') || tech[0]; if (kb) kb.min += mins.warm; else spare += mins.warm; }
+  for (const k of ['notes', 'read', 'rhythm', 'hands']) if (!picks[k]) spare += mins[k];
   // a left-hand pattern picked ahead of the map ("Use anyway", accompaniment): a 2-minute drill of the first skill it
   // still needs goes right before the piece, its minutes taken from the piece
   // (a technique block that already drills it moves right before the piece and says why)
@@ -294,29 +337,39 @@ export function buildSession({ data = {}, prog = null, songs = [], song = null, 
     if (!x || x === WAIT) continue;
     const why = 'Your left-hand pattern for ' + shortTitle(piece) + ' needs it';
     const at = tech.findIndex((t) => t.skill === x.id);
-    if (at >= 0) { const [t] = tech.splice(at, 1); tech.push({ ...t, src: 'ahead', why }); } // blocks are all 4 min here
+    if (at >= 0) { const [t] = tech.splice(at, 1); tech.push({ ...t, src: 'ahead', why }); }
     else prep = { part: 'tech', min: AHEAD_MIN, track: x.track, skill: x.id, title: x.title, drill: drillFor(x, drills), src: 'ahead', why };
     break;
   }
-
-  // ---- minutes nobody took go to the first technique block, else to the piece
-  let spare = (coldPart ? 0 : plan.cold) + plan.tech.slice(picks.length).reduce((a, b) => a + b, 0);
-  const first = tech.find((t) => t.src !== 'daily');
-  if (first && !coldPart) { first.min += plan.cold; spare -= plan.cold; }
-  let rhTaken = 0;
-  if (rhx) {
-    const from = tech.find((t) => t.src !== 'daily' && t.src !== 'piece' && t.src !== 'ahead' && t.min >= rhx.min + 2);
-    if (from) from.min -= rhx.min; else rhTaken = rhx.min;
-    const k = tech.findIndex((t) => t.src === 'piece'); tech.splice(k >= 0 ? k : tech.length, 0, rhx);
+  // ---- the check: first tries without help on what this lesson trained (reading and keys first: quick tasks)
+  let check = null;
+  if (mins.check) {
+    const items = [];
+    let left = mins.check * 60;
+    for (const k of ['read', 'notes', 'hands']) {
+      const p = picks[k];
+      if (!p) continue;
+      const d = drillFor(p.s, drills);
+      if (!(p.s.check.type === 'tasks' || (d && d.kind === 'sread'))) continue;
+      const n = Math.max(2, p.s.check.cold || 2), sec = d.kind === 'sread' ? 30 : COLD_SEC.tasks * n;
+      if (items.length && sec > left) continue;
+      left -= sec;
+      items.push({ skill: p.s.id, title: p.s.title, drill: d, sec, n, why: 'Without help: what stayed from this lesson' });
+      if (left <= 0) break;
+    }
+    if (items.length) check = { part: 'check', min: mins.check, items, why: 'A check without help: what you learned today, on your own' };
+    else spare += mins.check;
   }
-  const parts = [...(coldPart ? [coldPart] : []), ...tech, ...(prep ? [prep] : [])];
-  const taken = (prep ? prep.min : 0) + rhTaken + readMin;
+  const parts = [...(coldPart ? [coldPart] : []), ...tech, ...(check ? [check] : []), ...(prep ? [prep] : [])];
+  const taken = prep ? prep.min : 0;
+  const pieceMin = mins.piece + spare - taken;
   // lad = false: the step-by-step piece block of 0.19-0.25 (kept for tests of the piece engine's path and old records)
-  if (ladder) parts.push(ladderPart(piece, ladder, plan.piece + plan.free + spare - taken));
+  if (ladder) parts.push(ladderPart(piece, ladder, pieceMin));
   else if (step) {
-    parts.push({ part: 'piece', min: plan.piece + spare - taken, track: 're', song: piece.id, ...step, why: step.why || 'The next step of ' + shortTitle(piece) });
-    parts.push(freePart(piece, prog, step, { drills, min: plan.free, now, tzMin }));
-  } else if (tech.length) tech[tech.length - 1].min += plan.piece + plan.free + spare - readMin - rhTaken;
+    const fm = Math.max(1, Math.round(pieceMin / 5));
+    parts.push({ part: 'piece', min: pieceMin - fm, track: 're', song: piece.id, ...step, why: step.why || 'The next step of ' + shortTitle(piece) });
+    parts.push(freePart(piece, prog, step, { drills, min: fm, now, tzMin }));
+  } else if (tech.length) tech[tech.length - 1].min += pieceMin;
   return { t: now, min, song: piece ? piece.id : null, parts };
 }
 
@@ -407,7 +460,7 @@ const score = (r) => (r && r.n ? (r.ok || 0) / r.n : null);
 export function sessionRecord(session, results = [], now = Date.now()) {
   const blocks = session.parts.map((p, i) => {
     const r = results[i] || {};
-    return { id: p.part, ...(p.track ? { track: p.track } : {}), ...(p.skill ? { skill: p.skill, src: p.src } : {}), ...(p.items ? { skills: p.items.map((x) => x.skill) } : {}),
+    return { id: p.part, ...(p.track ? { track: p.track } : {}), ...(p.sec ? { sec: p.sec } : {}), ...(p.calm ? { calm: 1 } : {}), ...(p.skill ? { skill: p.skill, src: p.src } : {}), ...(p.items ? { skills: p.items.map((x) => x.skill) } : {}),
       ...(p.song ? { song: p.song, mode: p.mode, range: p.from + '-' + p.to, hands: p.hands } : {}), text: p.why, min: p.min, ms: r.ms || 0, n: r.n || 0, ok: r.ok || 0, ...(r.u ? { u: r.u } : {}), ...(r.closed ? { closed: r.closed } : {}) };
   });
   return { t: session.t, course: 2, n: 0, min: session.min, ...(session.kind ? { kind: session.kind } : {}), ms: blocks.reduce((a, b) => a + b.ms, 0), end: now, blocks };
@@ -430,5 +483,8 @@ export function sessionSummary(session, results = [], { changes = [], next = nul
   const ps = lesson && (songs || []).find((x) => x.id === np.song);
   const start = lesson ? 'Next time: ' + (ps ? shortTitle(ps) + ' lesson, ' : '') + lesson.goal.replace(/^Today: /, '')
     : np ? 'Next time: ' + label(np, songs) + (np.part === 'piece' ? ' in ' + (PIECE_MODES[np.mode] || np.mode) : '') : 'Next time: pick a piece in Songs';
-  return { good, bad, next: start };
+  // what was new in this lesson (0.34.0: the summary names the new material too)
+  const met = [...new Set(changes.filter((c) => c.to === 'I').map((c) => c.id))].map(skillOf).filter(Boolean);
+  const fresh = met.length ? met.slice(0, 3).map((x) => shortTitle(x)).join(' · ') + (met.length > 3 ? ' and ' + (met.length - 3) + ' more' : '') : '';
+  return { good, bad, next: start, ...(fresh ? { fresh } : {}) };
 }

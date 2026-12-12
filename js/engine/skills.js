@@ -206,6 +206,33 @@ const ROWS = [
 
 const mk = ([id, track, step, title, needs, check, drills, extra]) => ({ id, track, step, title, needs, check: check.must === true ? { ...check, must: check.keys } : check, drills: drills.map(([kind, o]) => ({ kind, ...o })), core: true, ...extra });
 export const SKILLS = ROWS.map(mk);
+// The twelve skills Viktor named to be judged apart (2026-12-12, "Раздельно оценивать навыки"): each is a set of rows
+// of the map, every row judged on its own series. Success in one area opens nothing in another: a row's prerequisites
+// are rows of its own track (Harmony and Coordination build on the keys and the pulse, never the other way round),
+// and the piece (Repertoire) needs nothing to be played. Used by the export and the tests.
+export const SKILL_AREAS = [
+  { id: 'names', title: 'Note names on the keys', ids: ['kb.white', 'kb.black', 'kb.black.10', 'kb.black.3'] },
+  { id: 'orient', title: 'Finding your way on the keyboard', ids: ['kb.grp', 'kb.landmarks', 'kb.cpos', 'kb.feel.r4', 'kb.feel.l3', 'kb.feel.two', 'kb.moves.step', 'kb.moves.skip', 'kb.moves.wide', 'kb.groups', 'kb.shifts', 'kb.shifts.bass', 'kb.feel.wide'] },
+  { id: 'octave', title: 'The exact octave', ids: ['kb.c4g4', 'kb.c5', 'kb.exact'] },
+  { id: 'treble', title: 'Reading the treble clef', ids: ['rd.tr.c4', 'rd.tr.fg', 'rd.tr.five', 'rd.tr.c5', 'rd.steps'] },
+  { id: 'bass', title: 'Reading the bass clef', ids: ['rd.bs.f3', 'rd.bs.c3', 'rd.bass', 'rd.landmarks', 'rd.grand'] },
+  { id: 'intervals', title: 'Reading steps, skips and lines', ids: ['rd.dir', 'rd.move', 'rd.phrases', 'rd.chords'] },
+  { id: 'pulse', title: 'Feeling the pulse', ids: ['rh.pulse', 'rh.44', 'rh.34', 'rh.fade'] },
+  { id: 'duration', title: 'Holding notes for their length', ids: ['rh.quarters', 'rh.whole', 'rh.rests', 'rh.dotquarter'] },
+  { id: 'timing', title: 'Rhythmic accuracy', ids: ['rh.eighths', 'rh.shch', 'rh.sync', 'rh.accomp8', 'rh.dotted'] },
+  { id: 'hands', title: 'Hands together', ids: ['co.turns', 'co.mirror', 'co.longbass', 'co.bassbar', 'co.chord1', 'co.pattern'] },
+  { id: 'chords', title: 'Chords', ids: ['ha.step', 'ha.skip', 'ha.triad', 'ha.thirds', 'ha.shape.major:C', 'ha.shape.major:F', 'ha.shape.major:G', 'ha.shape.minor:A', 'ha.name.major:C', 'ha.name.major:F', 'ha.name.major:G', 'ha.name.minor:A', 'ha.change.C-F', 'ha.change.C-G', 'ha.feel.basic'] },
+  { id: 'pieces', title: 'Playing pieces', ids: ['re.ode.line', 're.shch.1-12', 're.shch.rhythm12', 're.ode', 're.shch.13-36', 're.shch.all'] },
+];
+// Per area: how many rows, and how many are Introduced, Practiced, Retained (export, summary of the map).
+export function areaReport(data = {}) {
+  const sk = data.skills || {};
+  return SKILL_AREAS.map((a) => {
+    const st = a.ids.map((id) => (sk[id] || {}).s || '');
+    return { id: a.id, title: a.title, of: a.ids.length, I: st.filter((x) => x === 'I').length, P: st.filter((x) => x === 'P').length, R: st.filter((x) => x === 'R').length };
+  });
+}
+
 const BY_ID = new Map(SKILLS.map((s) => [s.id, s]));
 
 const BLACK = { 1: 'C♯', 3: 'E♭', 6: 'F♯', 8: 'A♭', 10: 'B♭' };
