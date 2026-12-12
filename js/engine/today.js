@@ -210,6 +210,12 @@ export function drillRuns(skill, drill, { data = {}, songs = [], cold = false, n
   if (!drill) return [];
   const kind = drill.kind;
   if (kind === 'feel') return [{ type: 'feel', step: drill.step || 0, max: 1 }];
+  if (kind === 'keys') {
+    // keyboard course (0.33.0): a cold check of note keys is a first try in the merged task round (the plain trainer);
+    // the black key groups have no task there, so their check is a short course round with no help (check)
+    if (cold) { const alt = skill.drills.find((d) => d.kind === 'notes'); if (alt) return drillRuns(skill, alt, { data, songs, cold, n, rnd, avoid }); return [{ type: 'keys', step: drill.step || 0, check: true, n: Math.max(2, n) }]; }
+    return [{ type: 'keys', step: drill.step || 0, ...(drill.keys ? { keys: [...drill.keys] } : {}) }];
+  }
   // the Staff course (0.31.0): one round of the unit; a check is a round of first tries without help
   if (kind === 'sread') return [{ type: 'sread', unit: drill.unit, ...(cold ? { check: true, n: Math.max(2, n) } : {}) }];
   if (kind === 'moves') return [{ type: 'moves', step: drill.steps ? movesStepOf(drill.steps, data) : drill.step || 0, ...(cold ? { check: true } : {}) }];
@@ -329,6 +335,7 @@ const HAND = { R: 'right hand', L: 'left hand', B: 'hands together' };
 const capFirst = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const modeText = (p) => (p.mode === 'c' ? 'from memory' : p.mode === 'r' ? 'in rhythm' : p.mode === 'p' ? 'without stops' : p.hide ? 'hints hidden' : 'with the timeline');
 const DRILL_TEXT = {
+  keys: 'Step by step: shown first, then the help fades',
   notes: 'Find the keys by name, mixed with known ones',
   chords: 'By name, root position, mixed with two others',
   intervals: 'From a note, mixed with known ones',

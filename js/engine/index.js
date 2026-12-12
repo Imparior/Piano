@@ -31,6 +31,7 @@
 //   rcourse.js  rhythm course from zero (0.32.0): seven stages, exercise ladder, press matching, run stats and tip
 //   sread.js    Staff course: reading the staff from zero on the piano, six help stages per note, reading drills
 //   wrongkeys.js  wrong keys in a song run: the key played per note, how far, Rhythm extra keys paired with missed notes
+//   keycourse.js  keyboard course: black key groups to sharps and flats, each item shown first, help fading per item
 // Tests: `npm test` (node --test).
 
 export * from './theory.js';
@@ -66,4 +67,5 @@ export * from './today.js';
 export * from './rcourse.js';
 export * from './accomp.js';
 export * from './wrongkeys.js';
+export * from './keycourse.js';
 export * from './sread.js';

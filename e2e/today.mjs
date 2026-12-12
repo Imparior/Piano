@@ -166,6 +166,20 @@ if (s.run === 'round') {
   const bonus = await page.evaluate(() => window.__piano.state().ses.blocks[2].bonus);
   ok(s.block === 2 && bonus > 30000, 'Next: the next block starts and gets the minutes left: +' + Math.round(bonus / 1000) + ' s (block of ' + before + ' min)');
 }
+// a keyboard course block (0.33.0: black keys and the course steps open the Keys screen): a few right keys, then Next
+if (s.run === 'keys') {
+  ok((await st()).screen === 'keys' || (await page.evaluate(() => window.__piano.state().screen)) === 'keys', 'the keyboard block opens the course screen');
+  const kt = () => page.evaluate(() => { const R = window.__piano.state().kc; return R && R.task ? { key: R.task.key, st: R.task.st, lv: R.task.lv, oct: R.task.oct } : null; });
+  for (let i = 0; i < 4; i++) {
+    let T = await kt();
+    for (let j = 0; j < 15 && T && T.st !== 'wait'; j++) { await sleep(150); T = await kt(); }
+    if (!T || T.st !== 'wait') break;
+    const pc = T.key === 'kgrp:2' ? 1 : T.key === 'kgrp:3' ? 6 : T.key.startsWith('pitch:') ? null : +T.key.slice(5);
+    const m = pc === null ? +T.key.slice(6) : ((T.lv === 3 && T.oct === 4 ? 3 : 4) + 1) * 12 + pc;
+    await tap([m]); await sleep(1300);
+  }
+  ok(await page.evaluate(() => window.__piano.state().kc.res.length) >= 3, 'the keyboard block takes the answers');
+}
 // the daily Reading block (0.31.0): the staff course inside the session; a few answers count in the block
 if (s.run === 'sread') {
   ok(['sread', 'srintro'].includes((await st()).screen), 'block 2 runs the staff course');
@@ -258,7 +272,7 @@ await shot('t14-skill');
 await page.click('#sheet [data-act=skill-go]');
 await sleep(400);
 t = await st();
-ok(t.screen === 'train' && /^note:/.test(t.key), 'Practice now starts the drill of the skill: ' + t.key);
+ok(t.screen === 'keys' && await page.evaluate(() => window.__piano.state().kc.step === 4), 'Practice now starts the drill of the skill: the keyboard course, white keys step');
 
 ok(!over.length, 'nothing sticks out sideways' + (over.length ? ': ' + over.join(', ') : ''));
 ok(!errors.length, 'no page errors' + (errors.length ? ': ' + errors.join(' | ') : ''));

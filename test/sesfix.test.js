@@ -49,7 +49,7 @@ test('runs that never pass make no rhythm skill Practiced', () => {
 
 // Reading: the three reading skills are played on the piano one note at a time (Read on the piano, log mode readplay).
 // 0.31.0: the Staff course drills them first (test/sread.test.js); Read on the piano stays their drill without it.
-const NO_SREAD = E.DRILLS_ALL.filter((k) => k !== 'sread');
+const NO_SREAD = E.DRILLS_ALL.filter((k) => k !== 'sread' && k !== 'keys'); // the two courses run their own rounds
 for (const id of ['rd.landmarks', 'rd.steps', 'rd.bass']) {
   test(id + ' becomes Practiced from notes played on the piano (P0 197)', () => {
     const data = E.emptyData(), skill = E.skillOf(id), drill = E.drillFor(skill, NO_SREAD);
