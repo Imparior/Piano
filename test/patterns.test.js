@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as E from '../js/engine/index.js';
-import { SHCHEDRYK } from '../js/songs/shchedryk.js';
+import { SHCHEDRYK } from './shchedryk-v1.js';
 
 const B = 1000; // 60 bpm
 // Plays a run: offs[k] = offset in beats of note k (null = not played), len = held share of the written length

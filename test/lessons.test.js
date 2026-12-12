@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as E from '../js/engine/index.js';
 import { LESSON_SONGS, WARMUPS, DRILLS, CIRCLE, ODE, JINGLE, SAINTS } from '../js/songs/lessonsongs.js';
-import { SHCHEDRYK } from '../js/songs/shchedryk.js';
+import { SHCHEDRYK } from './shchedryk-v1.js';
 
 const songs = [SHCHEDRYK, ...LESSON_SONGS, ...WARMUPS, ...CIRCLE, ...DRILLS];
 const WHITE = [0, 2, 4, 5, 7, 9, 11];

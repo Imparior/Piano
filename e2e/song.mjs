@@ -57,7 +57,7 @@ ok(!(await page.$('#hb')) && !(await page.$('[data-act=song-rhythm]')), 'no sepa
 ok((await page.textContent('#path')).includes('Learn 0/2'), 'path shows Learn 0/2: ' + (await page.textContent('#path')));
 let s = await sp();
 ok(s && s.from === 0 && s.to === 4 && s.hands === 'R' && s.n === 16, 'phrase 1 right hand: 16 steps');
-ok((await page.$$eval('#tl .nb', (a) => a.length)) === 20, 'timeline shows 20 note blocks (16 RH + 4 LH)');
+ok((await page.$$eval('#tl .nb', (a) => a.length)) === 16, 'timeline shows 16 note blocks (bars 1-4: right hand alone)');
 ok((await page.$$eval('#tl .barl', (a) => a.length)) === 4, 'timeline has 4 bar lines');
 const tgt = await page.evaluate(() => { const r = document.querySelector('#kbw rect[data-m="70"]'); return r.getAttribute('class'); });
 ok(tgt.includes('rh'), 'next key B♭4 is highlighted green on the keyboard');
@@ -133,8 +133,8 @@ await page.selectOption('[data-act=song-to]', { value: '6' });
 await sleep(150);
 s = await sp();
 ok(s.from === 2 && s.to === 6, 'custom bar range 3–6 (transition between phrases): ' + s.from + '-' + s.to);
-await page.$eval('[data-act=song-tempo]', (el) => { el.value = '40'; el.dispatchEvent(new Event('input', { bubbles: true })); });
-ok((await page.textContent('#tpv')) === '40%', 'tempo 40 %');
+await page.$eval('[data-act=song-tempo]', (el) => { el.value = '55'; el.dispatchEvent(new Event('input', { bubbles: true })); });
+ok((await page.textContent('#tpv')) === '55%', 'tempo 55 % (46 bpm)');
 await page.click('.top .chip');
 await page.waitForTimeout(150);
 await page.goBack();
@@ -176,13 +176,13 @@ ok((await page.$$eval('.blk .h2', (a) => a.map((x) => x.textContent))).includes(
 // note fill: in Notes mode the note block itself fills while the key is held; a short note is not a mistake
 await page.goto(URL + '#/songs');
 await sleep(200);
-await page.click('[data-act=song-open][data-ph="0"]');
+await page.evaluate(() => window.__piano.openSong('shchedryk', null, 'B', { from: 4, to: 8 })); // phrase 2, bars 5-8
 await sleep(250);
 await page.click('[data-act=song-hands][data-v=L]');
 await sleep(200);
-await page.$eval('[data-act=song-tempo]', (el) => { el.value = '100'; el.dispatchEvent(new Event('input', { bubbles: true })); });
+await page.fill('#tpb', '120'); await page.press('#tpb', 'Enter'); await sleep(150); // quarter 120: the timings below
 s = await sp();
-ok(s.hands === 'L' && s.n === 4, 'left hand phrase 1 has 4 long notes');
+ok(s.hands === 'L' && s.n === 4 && s.from === 4, 'left hand phrase 2 (bars 5-8) has 4 long notes');
 const fillW = () => page.evaluate(() => Math.max(...[...document.querySelectorAll('#tl .nb.lh .fill')].map((r) => +r.getAttribute('width'))));
 await page.evaluate((m) => __fake.on(m), s.ids[0]);
 await sleep(300);
@@ -206,7 +206,7 @@ ok((await page.textContent('#runBtn')) === 'Start' && /Press Start/.test(await p
 ok((await page.$$eval('.legend.tlg span', (a) => a.length)) === 5, 'legend explains the five marks');
 const rs = () => page.evaluate(() => { const P = window.__piano.state().sp; return { rs: P.rs, wait: P.t0 - performance.now(), bm: P.bm, fb: P.fb, fbc: P.fbc, from: P.from, to: P.to, loop: !!P.loop, runs: P.runs }; });
 // plan = [[bar, offset ms, hold ms]]: one left-hand note per bar (3 beats of 500 ms at 100 %)
-const LH = [55, 55, 55, 55]; // phrase 1: G3 under every bar
+const LH = [55, 53, 51, 50]; // phrase 2: G3 F3 E♭3 D3, one per bar
 const playRhythm = async (plan) => {
   await page.click('[data-act=song-start]');
   await sleep(60);
@@ -228,7 +228,7 @@ ok(/Play the first note/.test(await page.textContent('#sfb')), 'the screen says 
 await shot('09-wait-first-note');
 await sleep(r.wait + 2200);
 r = await rs();
-ok(r.rs === 'run' && r.bm === 500 && (await page.$('#tl .ph')) && (await page.textContent('#runBtn')) === 'Stop', 'the first key starts the line at the tempo (120 bpm), the button says Stop');
+ok(r.rs === 'run' && Math.abs(r.bm - 500) < 0.5 && (await page.$('#tl .ph')) && (await page.textContent('#runBtn')) === 'Stop', 'the first key starts the line at the tempo (120 bpm), the button says Stop: ' + r.bm);
 await shot('10-rhythm-run');
 ok((await page.evaluate(() => window.__clicks)) === 3, 'metronome off: the first bar after the first note clicks (3 beats), then quiet: ' + (await page.evaluate(() => window.__clicks)));
 await sleep(4600);
@@ -239,44 +239,44 @@ ok((await page.$$eval('#tl .mk.ok', (a) => a.length)) === 4, 'every note carries
 r = await playRhythm([[0, 0, 1350], [1, 110, 1250], [2, 0, 400], [3, 0, 1350]]);
 await sleep(r.wait + 6500);
 r = await rs();
-ok(r.rs === 'done' && /^2 of 4 notes off\. Fix bar [23]: note 1 \(G3\) (came late|let go too early\. Hold it until the next one)\./.test(r.fb), 'summary names the bar and the mistake: ' + r.fb);
+ok(r.rs === 'done' && /^2 of 4 notes off\. Fix bar (6: note 1 \(F3\)|7: note 1 \(E♭3\)) (came late|let go too early\. Hold it until the next one)\./.test(r.fb), 'summary names the bar and the mistake: ' + r.fb);
 ok((await page.$$eval('#tl .mk.late', (a) => a.length)) === 1 && (await page.$$eval('#tl .mk.short', (a) => a.length)) === 1, 'marks → late and ⇤ released early are on the notes');
 await shot('11-rhythm-summary');
-ok((await page.textContent('#sumBtns')).includes('Loop bar 2'), 'offers to loop the first bar with a mistake');
+ok((await page.textContent('#sumBtns')).includes('Loop bar 6'), 'offers to loop the first bar with a mistake');
 await page.click('[data-act=song-loop]');
 await sleep(150);
 r = await rs();
-ok(r.from === 1 && r.to === 2 && r.loop && r.rs === 'wait', 'Loop bar 2: one bar, armed at once, waits for the first note');
+ok(r.from === 5 && r.to === 6 && r.loop && r.rs === 'wait', 'Loop bar 6: one bar, armed at once, waits for the first note');
 await sleep(1500);
 ok((await rs()).rs === 'wait', 'nothing played: the loop keeps waiting, no empty runs');
 // the bar loop restarts by itself: a played pass ends, the marks stay, then it waits for the first note again
-await page.evaluate(() => { __fake.on(55); setTimeout(() => __fake.off(55), 1350); });
+await page.evaluate(() => { __fake.on(53); setTimeout(() => __fake.off(53), 1350); });
 await sleep(1500 + 600);
 r = await rs();
 ok(r.rs === 'done' && r.loop && r.runs >= 1 && r.fbc === 'ok', 'loop pass ended clean, result stays on screen: ' + r.fb);
 await sleep(2000);
 r = await rs();
 ok(r.rs === 'wait' && r.loop, 'loop restarts by itself and waits for the first note, no Again press needed');
-await page.evaluate(() => __fake.on(55));
+await page.evaluate(() => __fake.on(53));
 await sleep(300);
 ok((await rs()).rs === 'run', 'the first note starts the next pass');
-await page.evaluate(() => __fake.off(55));
+await page.evaluate(() => __fake.off(53));
 await page.click('[data-act=song-start]'); // Stop
 await sleep(80);
 await page.click('[data-act=song-unloop]');
 await sleep(200);
 r = await rs();
-ok(r.from === 0 && r.to === 4 && !r.loop, 'Back to phrase restores bars 1-4');
+ok(r.from === 4 && r.to === 8 && !r.loop, 'Back to phrase restores bars 5-8');
 const lg2 = await page.evaluate(() => window.__piano.prog().log);
 const rr = lg2.filter((x) => x.mode === 'rhythm' && !x.ab);
-ok(rr.length === 3 && rr[0].errs === 0 && rr[1].errs === 2 && rr[1].rhythm.map((i) => i.what).join() === 'late,short' && rr[1].rhythm[0].m === 55 && rr[1].rhythm[0].bar === 1 && rr[1].dev.length === 4 && rr[2].loop && rr[2].errs === 0, 'run log: Rhythm runs with issues (bar, note, what) and the offset of every note');
+ok(rr.length === 3 && rr[0].errs === 0 && rr[1].errs === 2 && rr[1].rhythm.map((i) => i.what).join() === 'late,short' && rr[1].rhythm[0].m === 53 && rr[1].rhythm[0].bar === 5 && rr[1].dev.length === 4 && rr[2].loop && rr[2].errs === 0, 'run log: Rhythm runs with issues (bar, note, what) and the offset of every note');
 const ab = lg2.filter((x) => x.ab && x.mode === 'rhythm');
-ok(ab.length === 1 && ab[0].bar === 1 && ab[0].mode === 'rhythm' && ab[0].loop === true, 'stopped run is logged as abandoned with its bar: ' + JSON.stringify(ab.map((x) => [x.bar, x.mode, x.step, x.steps])));
+ok(ab.length === 1 && ab[0].bar === 5 && ab[0].mode === 'rhythm' && ab[0].loop === true, 'stopped run is logged as abandoned with its bar: ' + JSON.stringify(ab.map((x) => [x.bar, x.mode, x.step, x.steps])));
 // three clean runs in a row: Rhythm stage passes for the left hand (hands apart are solid after Rhythm)
 for (let k = 0; k < 3; k++) { r = await playRhythm([[0, 0, 1350], [1, 0, 1350], [2, 0, 1350], [3, 0, 1350]]); await sleep(r.wait + 6500); }
 r = await rs();
 ok(/^Clean and on time · 3 in a row/.test(r.fb), 'three clean Rhythm runs in a row: ' + r.fb);
-ok(/Rhythm ✓/.test(await page.textContent('#path')), 'left hand: the Rhythm ladder of bars 1-4 is done at 100 %: ' + (await page.textContent('#path')));
+ok(/Rhythm ✓/.test(await page.textContent('#path')), 'left hand: the Rhythm ladder of bars 5-8 is done at 100 %: ' + (await page.textContent('#path')));
 ok(!(await page.textContent('#sumBtns')).includes('Tempo'), 'no faster tempo is offered at 100 %');
 await shot('12-rhythm-solid');
 const ses = await page.evaluate(() => window.__piano.data().sessions);
@@ -334,8 +334,9 @@ ok((await page.textContent('#modeSeg [aria-pressed=true]')) === ({ rhythm: 'Rhyt
   await p2.goto(URL + '#/songs');
   await p2.waitForTimeout(400);
   const st = await p2.evaluate(() => ({ cur: JSON.parse(localStorage.getItem('piano.songs.v1')), bak: localStorage.getItem('piano.songs.v1.bak1') }));
-  const bb = st.cur.songs.shchedryk.bars;
-  ok(st.cur.v === 2 && st.bak === v1 && st.cur.songs.shchedryk.ranges['0-2'].modes.R.lg === 1 && bb[0].R.n.rec === '1' && bb[1].R.n.rec === '0' && st.cur.log.length === 1 && !e2.length, 'v1 progress migrated on load: backup kept, bars from the log (bar 2 had the mistake), log kept' + (e2.length ? ' ' + e2.join(' | ') : ''));
+  const old = st.cur.songs['shchedryk-v1'] || { ranges: {} }, bb = old.bars || {}; // the old arrangement's runs, moved aside (0.29.0)
+  ok(!st.cur.songs.shchedryk && st.cur.log[0].song === 'shchedryk-v1', 'Shchedryk runs of the old arrangement are kept under shchedryk-v1');
+  ok(st.cur.v === 2 && st.bak === v1 && old.ranges['0-2'].modes.R.lg === 1 && bb[0].R.n.rec === '1' && bb[1].R.n.rec === '0' && st.cur.log.length === 1 && !e2.length, 'v1 progress migrated on load: backup kept, bars from the log (bar 2 had the mistake), log kept' + (e2.length ? ' ' + e2.join(' | ') : ''));
   await c2.close();
 }
 

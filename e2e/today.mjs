@@ -57,7 +57,7 @@ page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
 const sleep = (ms) => page.waitForTimeout(ms);
 const over = [];
 const shot = async (n) => {
-  const o = await page.evaluate(() => [...document.querySelectorAll('.main *, #sheet *')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.right > innerWidth + 1 && !e.closest('.tlbox,.seg,.code,.path'); }).length);
+  const o = await page.evaluate(() => [...document.querySelectorAll('.main *, #sheet *')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.right > innerWidth + 1 && !e.closest('.tlbox,.seg,.code,.path,.stripw'); }).length);
   if (o) over.push(n + ':' + o);
   if (shots) await page.screenshot({ path: `${shots}/${n}-${W}.png` });
 };
@@ -106,8 +106,8 @@ ok(/^Check/i.test(rows[0]) && /first tries, no hints/.test(rows[0]), 'the first 
 ok(rows.some((r) => /^Piece lesson Shchedryk, bars 1–2/i.test(r) && /Listen, from memory/.test(r)), 'the piece block is a Shchedryk lesson: ' + rows.find((r) => /^Piece/.test(r)));
 ok(/Minutes are a guide/.test(await text('.main')) && /≈20 min/.test(await text('.lesgo')), 'lengths are a guide (≈10 / ≈20 / ≈30)');
 const card = await text('#pieceCard');
-ok(/Shchedryk/.test(card) && /Next lesson: bars 1–2 from memory/.test(card) && /Lesson: Shchedryk/.test(card) && /Bars 1–4 with the timeline · 5–24 not started/.test(card), 'piece card: next step and the bars line: ' + card.replace(/\s+/g, ' ').slice(0, 160));
-ok((await page.$$('#pieceCard .bstrip i')).length === 24 && (await page.$$('#pieceCard .bstrip i.l')).length === 4 && (await page.$$('#pieceCard .bstrip i.now')).length === 1, 'bar strip: 24 bars, 4 clean with the timeline, the next one marked');
+ok(/Shchedryk/.test(card) && /Next lesson: bars 1–2 from memory/.test(card) && /Lesson: Shchedryk/.test(card) && /Bars 1–4 with the timeline · 5–69 not started/.test(card), 'piece card: next step and the bars line: ' + card.replace(/\s+/g, ' ').slice(0, 160));
+ok((await page.$$('#pieceCard .bstrip i')).length === 69 && (await page.$$('#pieceCard .bstrip i.l')).length === 4 && (await page.$$('#pieceCard .bstrip i.now')).length === 1, 'bar strip: 69 bars, 4 clean with the timeline, the next one marked');
 await shot('t03-today');
 // Lesson: Shchedryk (0.26.0, replaces Continue the piece): the piece alone in a session of its own, Listen first
 await page.click('[data-act=piece-lesson]');

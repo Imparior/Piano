@@ -5,7 +5,7 @@ import { fingerSong, stepCost, chordFingers } from '../js/engine/fingering.js';
 import { makeSong, fromMidi, suggestHands, sliceNotes } from '../js/engine/song.js';
 import { parseMidi, writeMidi } from '../js/engine/midifile.js';
 import { withPattern, patternsOf, hasPatterns } from '../js/engine/accomp.js';
-import { SHCHEDRYK } from '../js/songs/shchedryk.js';
+import { SHCHEDRYK } from './shchedryk-v1.js';
 import { ODE, JINGLE, SAINTS, LESSON_SONGS, SCALES, WARMUPS, DRILLS, CIRCLE } from '../js/songs/lessonsongs.js';
 import { timeline } from '../js/songview.js';
 

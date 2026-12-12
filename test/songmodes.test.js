@@ -5,7 +5,7 @@ import { recordRun, logAbandoned, emptyProgress, rangeKey } from '../js/engine/s
 import { createTiming } from '../js/engine/timing.js';
 import { bars, sliceNotes, makeSong } from '../js/engine/song.js';
 import { nextStep, rangeRuns } from '../js/engine/piece.js';
-import { SHCHEDRYK } from '../js/songs/shchedryk.js';
+import { SHCHEDRYK } from './shchedryk-v1.js';
 
 // Synthetic runs only (no real data), written through songprogress.recordRun the way the app writes them.
 const S = SHCHEDRYK, BS = bars(S), DAY = 86400000;

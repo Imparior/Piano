@@ -109,7 +109,8 @@ export function pickSong({ data, prog, songs = [], song = null }) {
   const aside = (e) => ses.some((x) => e.t >= x.t && e.t <= (x.end || x.t) && !(x.blocks || []).some((b) => (b.id === 'piece' || b.id === 'free') && baseId(b.song) === baseId(e.song)));
   for (let i = log.length - 1; i >= 0; i--) {
     if (!log[i] || aside(log[i])) continue;
-    const s = list.find((x) => x.id === baseId(log[i].song));
+    // runs of the old Shchedryk arrangement (moved to shchedryk-v1 in 0.29.0) still say which piece he works on
+    const b0 = baseId(log[i].song), s = list.find((x) => x.id === (b0 === 'shchedryk-v1' ? 'shchedryk' : b0));
     if (s) { if (done(s.id)) break; return s; }
   }
   for (const k of SKILLS) if (k.track === 're' && k.check.song && !isPracticed(data, k.id)) { const s = list.find((x) => x.id === k.check.song); if (s && !done(s.id)) return s; }

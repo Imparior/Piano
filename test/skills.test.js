@@ -61,7 +61,7 @@ test('map: Reading blocks nothing, steps do not gate each other, the old course 
   for (const s of SKILLS) if (s.track !== 'rd') for (const n of s.needs) assert.notEqual(skillOf(n).track, 'rd', s.id + ' waits for Reading');
   const step = (id) => skillOf(id).step;
   // eighths, 3/4, B♭ and E♭ come at step 2, with Shchedryk bars 1-16, not in lessons 11 and 21
-  for (const id of ['rh.eighths', 'rh.34', 'kb.black.10', 'kb.black.3', 're.shch.1-16']) assert.equal(step(id), 2, id);
+  for (const id of ['rh.eighths', 'rh.34', 'kb.black.10', 'kb.black.3', 're.shch.1-12']) assert.equal(step(id), 2, id);
   // G7 after C, F, G, Am and the changes between them; the first chain is C-F-G-C, without G7
   assert.equal(step('ha.name.dom7:G'), 4);
   assert.ok(!skillOf('ha.chain.CFGC').needs.includes('ha.name.dom7:G'));
@@ -203,47 +203,47 @@ test('rhythm pattern: two different patterns in a row at 85 % on the beat', () =
 
 test('fragment from memory: two clean Recall runs in a row without Hint, read per bar', () => {
   const data = empty(), prog = eprog();
-  for (let i = 0; i < 5; i++) run(prog, T0 + i * 60000, 'shchedryk', 0, 16); // clean on the timeline is not "from memory"
+  for (let i = 0; i < 5; i++) run(prog, T0 + i * 60000, 'shchedryk', 0, 12); // clean on the timeline is not "from memory"
   sync(data, T0 + H, { prog });
-  assert.equal(skillState(data, 're.shch.1-16'), 'I');
-  for (const [a, b] of [[0, 8], [8, 16]]) { run(prog, T0 + H + a * 1000, 'shchedryk', a, b, { mode: 'recall' }); run(prog, T0 + H + a * 1000 + 500, 'shchedryk', a, b, { mode: 'recall', hint: 1 }); }
+  assert.equal(skillState(data, 're.shch.1-12'), 'I');
+  for (const [a, b] of [[0, 6], [6, 12]]) { run(prog, T0 + H + a * 1000, 'shchedryk', a, b, { mode: 'recall' }); run(prog, T0 + H + a * 1000 + 500, 'shchedryk', a, b, { mode: 'recall', hint: 1 }); }
   sync(data, T0 + 2 * H, { prog });
-  assert.equal(skillState(data, 're.shch.1-16'), 'I', 'a run with a Hint breaks the row');
-  for (const [a, b] of [[0, 8], [8, 16]]) for (let i = 0; i < 2; i++) run(prog, T0 + 2 * H + a * 1000 + i, 'shchedryk', a, b, { mode: 'recall' });
+  assert.equal(skillState(data, 're.shch.1-12'), 'I', 'a run with a Hint breaks the row');
+  for (const [a, b] of [[0, 6], [6, 12]]) for (let i = 0; i < 2; i++) run(prog, T0 + 2 * H + a * 1000 + i, 'shchedryk', a, b, { mode: 'recall' });
   sync(data, T0 + 3 * H, { prog });
-  assert.equal(skillState(data, 're.shch.1-16'), 'P', 'two halves, two clean each: every bar has its row');
+  assert.equal(skillState(data, 're.shch.1-12'), 'P', 'two halves, two clean each: every bar has its row');
 });
 
 test('fragment in rhythm: two passes at 70 % tempo; piece: Performance without stops', () => {
   const data = empty(), prog = eprog();
-  run(prog, T0, 'shchedryk', 0, 16, { mode: 'rhythm', pass: 1, tempo: 60 });
-  run(prog, T0 + 1000, 'shchedryk', 0, 16, { mode: 'rhythm', pass: 1, tempo: 70 });
+  run(prog, T0, 'shchedryk', 0, 12, { mode: 'rhythm', pass: 1, tempo: 60 });
+  run(prog, T0 + 1000, 'shchedryk', 0, 12, { mode: 'rhythm', pass: 1, tempo: 70 });
   sync(data, T0 + H, { prog });
-  assert.equal(skillState(data, 're.shch.rhythm'), 'I');
-  run(prog, T0 + H, 'shchedryk', 0, 16, { mode: 'rhythm', pass: 1, tempo: 80 });
+  assert.equal(skillState(data, 're.shch.rhythm12'), 'I');
+  run(prog, T0 + H, 'shchedryk', 0, 12, { mode: 'rhythm', pass: 1, tempo: 80 });
   sync(data, T0 + 2 * H, { prog });
-  assert.equal(skillState(data, 're.shch.rhythm'), 'P');
-  const perf = (t, o) => run(prog, t, 'shchedryk', 0, 24, { mode: 'perf', pass: 1, tempo: 80, notes: 0.95, stops: 0, errs: 3, ...o });
+  assert.equal(skillState(data, 're.shch.rhythm12'), 'P');
+  const perf = (t, o) => run(prog, t, 'shchedryk', 0, 69, { mode: 'perf', pass: 1, tempo: 80, notes: 0.95, stops: 0, errs: 3, ...o });
   perf(T0 + 2 * H, { stops: 1 }); sync(data, T0 + 3 * H, { prog });
-  assert.equal(skillState(data, 're.shch'), 'I');
+  assert.equal(skillState(data, 're.shch.all'), 'I');
   perf(T0 + 3 * H, { notes: 0.85 }); sync(data, T0 + 4 * H, { prog });
-  assert.equal(skillState(data, 're.shch'), 'I');
+  assert.equal(skillState(data, 're.shch.all'), 'I');
   perf(T0 + 4 * H, { tempo: 70 }); sync(data, T0 + 5 * H, { prog });
-  assert.equal(skillState(data, 're.shch'), 'I');
+  assert.equal(skillState(data, 're.shch.all'), 'I');
   perf(T0 + 5 * H, {}); sync(data, T0 + 6 * H, { prog });
-  assert.equal(skillState(data, 're.shch'), 'P');
+  assert.equal(skillState(data, 're.shch.all'), 'P');
 });
 
 test('coordination is read from the piece: two clean both-hands runs of bars with a long bass', () => {
   const data = empty(), prog = eprog();
-  run(prog, T0, 'shchedryk', 0, 4, { hands: 'R' });
-  run(prog, T0 + 1000, 'shchedryk', 0, 4);
+  run(prog, T0, 'shchedryk', 4, 5, { hands: 'R' });
+  run(prog, T0 + 1000, 'shchedryk', 4, 5);
   sync(data, T0 + H, { prog });
   assert.equal(skillState(data, 'co.longbass'), 'I');
-  run(prog, T0 + H, 'shchedryk', 0, 4);
+  run(prog, T0 + H, 'shchedryk', 4, 5);
   sync(data, T0 + 2 * H, { prog });
   assert.equal(skillState(data, 'co.longbass'), 'P');
-  assert.equal(skillState(data, 'co.bassbar'), '', 'bars 1-4 hold one bass note');
+  assert.equal(skillState(data, 'co.bassbar'), '', 'bar 5 holds one bass note');
 });
 
 const practiced = (data, t) => { const end = series(data, t, WHITE, 10); sync(data, end); return end; };
@@ -344,10 +344,12 @@ test('chords from free Practice get a skill of their own, outside the mandatory 
 });
 
 test('what a fragment needs is read from its notes', () => {
-  assert.deepEqual(fragmentSkills(SHCHEDRYK, 0, 4, 'B'), ['kb.black.10', 'rh.34', 'rh.quarters', 'rh.eighths', 'rh.whole', 'co.longbass']);
+  // Shchedryk (Viktor's arrangement): bars 1-4 right hand alone, the bass walks down in bars 5-8, the run up in 25-28
+  assert.deepEqual(fragmentSkills(SHCHEDRYK, 0, 4, 'B'), ['kb.black.10', 'rh.34', 'rh.quarters', 'rh.eighths']);
   assert.deepEqual(fragmentSkills(SHCHEDRYK, 4, 8, 'B'), ['kb.black.3', 'kb.black.10', 'rh.34', 'rh.quarters', 'rh.eighths', 'rh.whole', 'co.longbass', 'co.bassbar']);
-  assert.ok(fragmentSkills(SHCHEDRYK, 16, 20, 'B').includes('kb.shifts'), 'bars 17-20 leave the hand position');
-  assert.ok(!fragmentSkills(SHCHEDRYK, 0, 16, 'B').includes('kb.shifts'));
+  assert.ok(fragmentSkills(SHCHEDRYK, 20, 24, 'B').includes('kb.shifts'), 'bars 21-24 leave the hand position');
+  assert.ok(fragmentSkills(SHCHEDRYK, 24, 28, 'B').includes('kb.black.6'), 'F♯ in the run up');
+  assert.ok(!fragmentSkills(SHCHEDRYK, 0, 12, 'B').includes('kb.shifts'));
   assert.deepEqual(fragmentSkills(SHCHEDRYK, 0, 4, 'R'), ['kb.black.10', 'rh.34', 'rh.quarters', 'rh.eighths']);
   const ode2 = LESSON_SONGS.find((s) => s.id === 'ode2'), jingle2 = LESSON_SONGS.find((s) => s.id === 'jingle2');
   const o = fragmentSkills(ode2, 0, 4, 'B');

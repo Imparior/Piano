@@ -48,7 +48,7 @@ const text = (sel) => page.$eval(sel, (e) => e.textContent).catch(() => '');
 
 // ---------- Songs list ----------
 ok((await page.$$('.strip.sm')).length >= 4, 'every song card has a small bar strip');
-ok(/Right hand: 7 patterns in 24 bars/.test(await text('.blk')), 'Shchedryk card: 7 right-hand patterns in 24 bars');
+ok(/Right hand: 11 patterns in 69 bars/.test(await text('.blk')), 'Shchedryk card: 11 right-hand patterns in 69 bars');
 ok(/Next · Learn/.test(await text('.cardnx')) && /Bar 1/.test(await text('.cardnx .t')), 'next step on the card: Learn bar 1: ' + (await text('.cardnx')));
 ok(/Performance: not tried yet/.test(await text('.blk')), 'Performance line on the card');
 await shot('01-songs');

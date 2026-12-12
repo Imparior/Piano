@@ -1,60 +1,176 @@
 // Shchedryk (Carol of the Bells), Mykola Leontovych, 1916. The melody is in the public domain.
-// This is an original beginner arrangement for this app, not a copy of any published arrangement.
-//
-// Key G minor, 3/4, quarter = 120 at 100 %. 24 bars in 6 phrases of 4 bars.
-// Right hand: the four-note motif B♭4 A4 B♭4 G4 (quarter, two eighths, quarter), fingers 3 2 3 1 with the thumb on G4.
-//   Bars 13-16 the motif a third higher (D5 C5 D5 B♭4), bars 17-20 the descending "bells" line
-//   G5 G5 G5 F5 E♭5 | D5 D5 D5 C5 B♭4 | C5 C5 C5 D5 C5 | G4 G4 G4 G4.
-// Left hand: one note per bar (dotted half), all inside one five-finger position C3..G3 (5 on C3, 1 on G3):
-//   G3 held, then the walking bass G F E♭ D, then E♭ D C G; under the higher motif G F G D, leading to E♭.
-// Checked in test/song.test.js: every bar of both hands is 3 beats; only notes of G natural minor; every downbeat
-// has the bass and melody a third, fifth, sixth or octave apart, except the passing B♭/F (a fourth) in the
-// walking bass G-F-E♭-D and Cm7 (B♭ over C); the A and C on the "and" of beat 2 are passing notes.
-import { makeSong } from '../engine/song.js';
-
-const motif = 'Bb4:1:3 A4:.5:2 Bb4:.5:3 G4:1:1';
-const up = 'D5:1:5 C5:.5:4 D5:.5:5 Bb4:1:3';
-const rep = (s, n) => Array(n).fill(s).join(' | ');
+// Notes, rhythm, hands and repeats exactly as in Viktor's MIDI file "Carol of the Bells (Easy version in G minor)"
+// (2 tracks "Right hand", "Left hand", 3/4, quarter = 84; 2026-12-12, his words: "Загрузи мне этот щедрик в урок а не
+// той левый что ты придумал"). It replaced the app's own beginner arrangement of 0.2.0-0.28.0; progress made on that
+// one is kept under the id `shchedryk-v1` (songprogress.js retireSong), not counted for this one.
+// The file has no fingers: these are written by hand (right hand motif 3 2 3 1, thirds 3+5 2+4 3+5 1+3; left hand
+// thumb on top). Bars 37-64 repeat bars 5-32; bar 65 to the end is the ending.
+// One string per bar, timed format (song.js parseTimed): pitch@beat:beats:finger.
+import { makeSong, parseTimed } from '../engine/song.js';
 
 const rh = [
-  rep(motif, 4), // 1-4    motif
-  rep(motif, 4), // 5-8    motif over the walking bass
-  rep(motif, 4), // 9-12   motif, bass goes down to C
-  rep(up, 4), // 13-16  motif a third higher
-  'G5:1:5 G5:.5:5 G5:.5:5 F5:.5:4 Eb5:.5:3 | D5:1:2 D5:.5:2 D5:.5:2 C5:.5:1 Bb4:.5:2 | C5:1:3 C5:.5:3 C5:.5:3 D5:.5:4 C5:.5:3 | G4:1:1 G4:.5:1 G4:.5:1 G4:1:1', // 17-20 bells
-  rep(motif, 3) + ' | G4:3:1', // 21-24  ending
-].join(' | ');
+  'Bb4@0:1:3 A4@1:0.5:2 Bb4@1.5:0.5:3 G4@2:1:1', // 1
+  'Bb4@0:1:3 A4@1:0.5:2 Bb4@1.5:0.5:3 G4@2:1:1', // 2
+  'Bb4@0:1:3 A4@1:0.5:2 Bb4@1.5:0.5:3 G4@2:1:1', // 3
+  'Bb4@0:1:3 A4@1:0.5:2 Bb4@1.5:0.5:3 G4@2:1:1', // 4
+  'Bb4@0:1:3 A4@1:0.5:2 Bb4@1.5:0.5:3 G4@2:1:1', // 5
+  'Bb4@0:1:3 A4@1:0.5:2 Bb4@1.5:0.5:3 G4@2:1:1', // 6
+  'Bb4@0:1:3 A4@1:0.5:2 Bb4@1.5:0.5:3 G4@2:1:1', // 7
+  'Bb4@0:1:3 A4@1:0.5:2 Bb4@1.5:0.5:3 G4@2:1:1', // 8
+  'Bb4@0:1:3 A4@1:0.5:2 Bb4@1.5:0.5:3 G4@2:1:1', // 9
+  'Bb4@0:1:3 A4@1:0.5:2 Bb4@1.5:0.5:3 G4@2:1:1', // 10
+  'Bb4@0:1:3 A4@1:0.5:2 Bb4@1.5:0.5:3 G4@2:1:1', // 11
+  'Bb4@0:1:3 A4@1:0.5:2 Bb4@1.5:0.5:3 G4@2:1:1', // 12
+  'Bb4@0:1:3 A4@1:0.5:2 Bb4@1.5:0.5:3 G4@2:1:1', // 13
+  'Bb4@0:1:3 A4@1:0.5:2 Bb4@1.5:0.5:3 G4@2:1:1', // 14
+  'Bb4@0:1:3 A4@1:0.5:2 Bb4@1.5:0.5:3 G4@2:1:1', // 15
+  'Bb4@0:1:3 A4@1:0.5:2 Bb4@1.5:0.5:3 G4@2:1:1', // 16
+  'Bb4+D5@0:1:3+5 A4+C5@1:0.5:2+4 Bb4+D5@1.5:0.5:3+5 G4+Bb4@2:1:1+3', // 17
+  'Bb4+D5@0:1:3+5 A4+C5@1:0.5:2+4 Bb4+D5@1.5:0.5:3+5 G4+Bb4@2:1:1+3', // 18
+  'Bb4+D5@0:1:3+5 A4+C5@1:0.5:2+4 Bb4+D5@1.5:0.5:3+5 G4+Bb4@2:1:1+3', // 19
+  'Bb4+D5@0:1:3+5 A4+C5@1:0.5:2+4 Bb4+D5@1.5:0.5:3+5 G4+Bb4@2:1:1+3', // 20
+  'G5@0:1:5 G5@1:0.5:5 G5@1.5:0.5:5 F5@2:0.5:4 Eb5@2.5:0.5:3', // 21
+  'D5@0:1:3 D5@1:0.5:3 D5@1.5:0.5:3 C5@2:0.5:2 Bb4@2.5:0.5:1', // 22
+  'C5@0:1:2 C5@1:0.5:2 C5@1.5:0.5:2 D5@2:0.5:3 C5@2.5:0.5:2', // 23
+  'G4@0:1:1 G4@1:0.5:1 G4@1.5:0.5:1 G4@2:1:1', // 24
+  'D4@0:0.5:1 E4@0.5:0.5:2 F#4@1:0.5:3 G4@1.5:0.5:1 A4@2:0.5:2 Bb4@2.5:0.5:3', // 25
+  'C5@0:0.5:4 D5@0.5:0.5:5 F#4+C5@1:1:2+5 G4+Bb4@2:1:1+3', // 26
+  'D4@0:0.5:1 E4@0.5:0.5:2 F#4@1:0.5:3 G4@1.5:0.5:1 A4@2:0.5:2 Bb4@2.5:0.5:3', // 27
+  'C5@0:0.5:4 D5@0.5:0.5:5 F#4+C5@1:1:2+5 G4+Bb4@2:1:1+3', // 28
+  'Bb4@0:1:3 A4@1:0.5:2 Bb4@1.5:0.5:3 G4@2:1:1', // 29
+  'Bb4@0:1:3 A4@1:0.5:2 Bb4@1.5:0.5:3 G4@2:1:1', // 30
+  'Bb4@0:1:3 A4@1:0.5:2 Bb4@1.5:0.5:3 G4@2:1:1', // 31
+  'Bb4@0:1:3 A4@1:0.5:2 Bb4@1.5:0.5:3 G4@2:1:1', // 32
+  'Bb4@0:1:3 A4@1:0.5:2 Bb4@1.5:0.5:3 G4@2:1:1', // 33
+  'Bb4@0:1:3 A4@1:0.5:2 Bb4@1.5:0.5:3 G4@2:1:1', // 34
+  'Bb4@0:1:3 A4@1:0.5:2 Bb4@1.5:0.5:3 G4@2:1:1', // 35
+  'Bb4@0:1:3 A4@1:0.5:2 Bb4@1.5:0.5:3 G4@2:1:1', // 36
+  'Bb4@0:1:3 A4@1:0.5:2 Bb4@1.5:0.5:3 G4@2:1:1', // 37
+  'Bb4@0:1:3 A4@1:0.5:2 Bb4@1.5:0.5:3 G4@2:1:1', // 38
+  'Bb4@0:1:3 A4@1:0.5:2 Bb4@1.5:0.5:3 G4@2:1:1', // 39
+  'Bb4@0:1:3 A4@1:0.5:2 Bb4@1.5:0.5:3 G4@2:1:1', // 40
+  'Bb4@0:1:3 A4@1:0.5:2 Bb4@1.5:0.5:3 G4@2:1:1', // 41
+  'Bb4@0:1:3 A4@1:0.5:2 Bb4@1.5:0.5:3 G4@2:1:1', // 42
+  'Bb4@0:1:3 A4@1:0.5:2 Bb4@1.5:0.5:3 G4@2:1:1', // 43
+  'Bb4@0:1:3 A4@1:0.5:2 Bb4@1.5:0.5:3 G4@2:1:1', // 44
+  'Bb4@0:1:3 A4@1:0.5:2 Bb4@1.5:0.5:3 G4@2:1:1', // 45
+  'Bb4@0:1:3 A4@1:0.5:2 Bb4@1.5:0.5:3 G4@2:1:1', // 46
+  'Bb4@0:1:3 A4@1:0.5:2 Bb4@1.5:0.5:3 G4@2:1:1', // 47
+  'Bb4@0:1:3 A4@1:0.5:2 Bb4@1.5:0.5:3 G4@2:1:1', // 48
+  'Bb4+D5@0:1:3+5 A4+C5@1:0.5:2+4 Bb4+D5@1.5:0.5:3+5 G4+Bb4@2:1:1+3', // 49
+  'Bb4+D5@0:1:3+5 A4+C5@1:0.5:2+4 Bb4+D5@1.5:0.5:3+5 G4+Bb4@2:1:1+3', // 50
+  'Bb4+D5@0:1:3+5 A4+C5@1:0.5:2+4 Bb4+D5@1.5:0.5:3+5 G4+Bb4@2:1:1+3', // 51
+  'Bb4+D5@0:1:3+5 A4+C5@1:0.5:2+4 Bb4+D5@1.5:0.5:3+5 G4+Bb4@2:1:1+3', // 52
+  'G5@0:1:5 G5@1:0.5:5 G5@1.5:0.5:5 F5@2:0.5:4 Eb5@2.5:0.5:3', // 53
+  'D5@0:1:3 D5@1:0.5:3 D5@1.5:0.5:3 C5@2:0.5:2 Bb4@2.5:0.5:1', // 54
+  'C5@0:1:2 C5@1:0.5:2 C5@1.5:0.5:2 D5@2:0.5:3 C5@2.5:0.5:2', // 55
+  'G4@0:1:1 G4@1:0.5:1 G4@1.5:0.5:1 G4@2:1:1', // 56
+  'D4@0:0.5:1 E4@0.5:0.5:2 F#4@1:0.5:3 G4@1.5:0.5:1 A4@2:0.5:2 Bb4@2.5:0.5:3', // 57
+  'C5@0:0.5:4 D5@0.5:0.5:5 F#4+C5@1:1:2+5 G4+Bb4@2:1:1+3', // 58
+  'D4@0:0.5:1 E4@0.5:0.5:2 F#4@1:0.5:3 G4@1.5:0.5:1 A4@2:0.5:2 Bb4@2.5:0.5:3', // 59
+  'C5@0:0.5:4 D5@0.5:0.5:5 F#4+C5@1:1:2+5 G4+Bb4@2:1:1+3', // 60
+  'Bb4@0:1:3 A4@1:0.5:2 Bb4@1.5:0.5:3 G4@2:1:1', // 61
+  'Bb4@0:1:3 A4@1:0.5:2 Bb4@1.5:0.5:3 G4@2:1:1', // 62
+  'Bb4@0:1:3 A4@1:0.5:2 Bb4@1.5:0.5:3 G4@2:1:1', // 63
+  'Bb4@0:1:3 A4@1:0.5:2 Bb4@1.5:0.5:3 G4@2:1:1', // 64
+  'Bb4@0:1:3 A4@1:0.5:2 Bb4@1.5:0.5:3 G4@2:1:1', // 65
+  'Bb4@0:1:3 A4@1:0.5:2 Bb4@1.5:0.5:3 G4@2:1:1', // 66
+  'Bb4@0:1:3 A4@1:0.5:2 Bb4@1.5:0.5:3 G4@2:2:1', // 67
+  'Bb4+D5@1:1:3+5 A4+C5@2:0.5:2+4 Bb4+D5@2.5:0.5:3+5', // 68
+  'G4@0:0.5:1', // 69
+];
 
 const lh = [
-  rep('G3:3:1', 4),
-  'G3:3:1 | F3:3:2 | Eb3:3:3 | D3:3:4',
-  'Eb3:3:3 | D3:3:4 | C3:3:5 | G3:3:1',
-  'G3:3:1 | F3:3:2 | G3:3:1 | D3:3:4',
-  'Eb3:3:3 | D3:3:4 | C3:3:5 | G3:3:1',
-  'G3:3:1 | Eb3:3:3 | D3:3:4 | G3:3:1',
-].join(' | ');
+  '', // 1
+  '', // 2
+  '', // 3
+  '', // 4
+  'G3@0:3:1', // 5
+  'F3@0:3:2', // 6
+  'Eb3@0:3:3', // 7
+  'D3@0:3:4', // 8
+  'Eb3+G3@0:3:3+1', // 9
+  'D3+F3@0:3:4+2', // 10
+  'C3@0:3:5', // 11
+  'G2+D3@0:3:5+1', // 12
+  'Eb3+C4@0:1:5+1 Eb3+C4@1:0.5:5+1 Eb3+C4@1.5:0.5:5+1 Eb3+C4@2:1:5+1', // 13
+  'G3+D4@0:1:5+1 G3+D4@1:0.5:5+1 G3+D4@1.5:0.5:5+1 G3+D4@2:1:5+1', // 14
+  'C4+Eb4@0:1:3+1 C4+Eb4@1:0.5:3+1 C4+Eb4@1.5:0.5:3+1 C4+Eb4@2:1:3+1', // 15
+  'G3+D4@0:1:5+1 G3+D4@1:0.5:5+1 G3+D4@1.5:0.5:5+1 G3+D4@2:1:5+1', // 16
+  'G3+D4@0:3:5+1', // 17
+  'G3+E4@0:3:5+1', // 18
+  'G3@0:3:5 F4@0:1:1 Eb4@1:1:2 D4@2:1:3', // 19
+  'G3@0:3:5 F4@0:1:1 Eb4@1:1:2 D4@2:1:3', // 20
+  'Bb3+D4@0:1:3+1 A3@1:0.5:4 Bb3@1.5:0.5:3 G3@2:1:5', // 21
+  'Bb3+D4@0:1:3+1 A3@1:0.5:4 Bb3@1.5:0.5:3 G3@2:1:5', // 22
+  'Bb3+Eb4@0:1:3+1 A3@1:0.5:4 Bb3@1.5:0.5:3 G3@2:1:5', // 23
+  'Bb3+D4@0:1:3+1 A3@1:0.5:4 Bb3@1.5:0.5:3 G3@2:1:5', // 24
+  'D3@0:3:5 Bb3@0:1:1 A3@1:0.5:2 Bb3@1.5:0.5:1 G3@2:1:3', // 25
+  'D3@0:3:5 Bb3@0:1:1 A3@1:0.5:2 Bb3@1.5:0.5:1 G3@2:1:3', // 26
+  'D3@0:3:5 Bb3@0:1:1 A3@1:0.5:2 Bb3@1.5:0.5:1 G3@2:1:3', // 27
+  'D3@0:2:5 Bb3@0:1:1 A3@1:0.5:2 Bb3@1.5:0.5:1 Eb3+G3@2:1:3+1', // 28
+  'F3@0:3:2 G3@0:12:1', // 29
+  'Eb3@0:3:3', // 30
+  'D3@0:3:4', // 31
+  'C3@0:3:5', // 32
+  'G2+G3@0:2:5+1', // 33
+  '', // 34
+  '', // 35
+  '', // 36
+  'G3@0:3:1', // 37
+  'F3@0:3:2', // 38
+  'Eb3@0:3:3', // 39
+  'D3@0:3:4', // 40
+  'Eb3+G3@0:3:3+1', // 41
+  'D3+F3@0:3:4+2', // 42
+  'C3@0:3:5', // 43
+  'G2+D3@0:3:5+1', // 44
+  'Eb3+C4@0:1:5+1 Eb3+C4@1:0.5:5+1 Eb3+C4@1.5:0.5:5+1 Eb3+C4@2:1:5+1', // 45
+  'G3+D4@0:1:5+1 G3+D4@1:0.5:5+1 G3+D4@1.5:0.5:5+1 G3+D4@2:1:5+1', // 46
+  'C4+Eb4@0:1:3+1 C4+Eb4@1:0.5:3+1 C4+Eb4@1.5:0.5:3+1 C4+Eb4@2:1:3+1', // 47
+  'G3+D4@0:1:5+1 G3+D4@1:0.5:5+1 G3+D4@1.5:0.5:5+1 G3+D4@2:1:5+1', // 48
+  'G3+D4@0:3:5+1', // 49
+  'G3+E4@0:3:5+1', // 50
+  'G3@0:3:5 F4@0:1:1 Eb4@1:1:2 D4@2:1:3', // 51
+  'G3@0:3:5 F4@0:1:1 Eb4@1:1:2 D4@2:1:3', // 52
+  'Bb3+D4@0:1:3+1 A3@1:0.5:4 Bb3@1.5:0.5:3 G3@2:1:5', // 53
+  'Bb3+D4@0:1:3+1 A3@1:0.5:4 Bb3@1.5:0.5:3 G3@2:1:5', // 54
+  'Bb3+Eb4@0:1:3+1 A3@1:0.5:4 Bb3@1.5:0.5:3 G3@2:1:5', // 55
+  'Bb3+D4@0:1:3+1 A3@1:0.5:4 Bb3@1.5:0.5:3 G3@2:1:5', // 56
+  'D3@0:3:5 Bb3@0:1:1 A3@1:0.5:2 Bb3@1.5:0.5:1 G3@2:1:3', // 57
+  'D3@0:3:5 Bb3@0:1:1 A3@1:0.5:2 Bb3@1.5:0.5:1 G3@2:1:3', // 58
+  'D3@0:3:5 Bb3@0:1:1 A3@1:0.5:2 Bb3@1.5:0.5:1 G3@2:1:3', // 59
+  'D3@0:2:5 Bb3@0:1:1 A3@1:0.5:2 Bb3@1.5:0.5:1 Eb3+G3@2:1:3+1', // 60
+  'F3@0:3:2 G3@0:12:1', // 61
+  'Eb3@0:3:3', // 62
+  'D3@0:3:4', // 63
+  'C3@0:3:5', // 64
+  'G2+D3@0:10:5+1', // 65
+  '', // 66
+  '', // 67
+  '', // 68
+  '', // 69
+];
+
+const PH = [
+  ['Motif', 0, 4], ['Bass walks down', 4, 8], ['Bass in two notes', 8, 12], ['Chords in eighths', 12, 16], ['Motif in thirds', 16, 20],
+  ['High bells', 20, 24], ['Run up', 24, 28], ['Long G in the bass', 28, 32], ['Motif alone', 32, 36],
+  ['Bass walks down, again', 36, 40], ['Bass in two notes, again', 40, 44], ['Chords in eighths, again', 44, 48], ['Motif in thirds, again', 48, 52],
+  ['High bells, again', 52, 56], ['Run up, again', 56, 60], ['Long G in the bass, again', 60, 64], ['Ending', 64, 69],
+];
 
 export const SHCHEDRYK = makeSong({
   id: 'shchedryk',
   title: 'Shchedryk (Carol of the Bells)',
   composer: 'Mykola Leontovych',
-  source: 'Original beginner arrangement of the public-domain melody',
+  source: 'Easy version in G minor, from Viktor\'s MIDI file',
   keyName: 'G minor',
   flats: true,
-  bpm: 120,
+  bpm: 84,
   sig: [3, 4],
-  rh,
-  lh,
-  phrases: [
-    { name: 'Motif', from: 0, to: 4 },
-    { name: 'Walking bass', from: 4, to: 8 },
-    { name: 'Down to C', from: 8, to: 12 },
-    { name: 'Motif up', from: 12, to: 16 },
-    { name: 'Bells', from: 16, to: 20 },
-    { name: 'Ending', from: 20, to: 24 },
-  ],
+  phrases: PH.map(([name, from, to]) => ({ name, from, to })),
 });
-// Left-hand patterns (0.20.0, redesign stage 6, js/engine/accomp.js): every chord stands on the written bass note
-// (G3 Gm, F3 F, E♭3 E♭, D3 D, C3 Cm). Bass line = the left hand above (its progress keeps the song id).
-SHCHEDRYK.lhp = { onBass: { 55: 'Gm', 53: 'F', 51: 'E♭', 50: 'D', 48: 'Cm' }, pats: ['line', 'fifth', 'waltz'], pat0: 'line', keep: 'line' };
+SHCHEDRYK.notes = [...parseTimed(rh, 'R', 3), ...parseTimed(lh, 'L', 3)].sort((a, b) => a.t - b.t || a.m - b.m);
+// G minor with F♯ (bars 25-28): name it F♯, never G♭ (accomp.js spellOf reads song.spell)
+SHCHEDRYK.spell = { 6: 'F♯' };
 export const SHCHEDRYK_TEXT = { rh, lh };

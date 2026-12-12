@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { patterns, barStates, nextStep, candidates, struggling, failedInRow, freshLearn, rangeStreak, rhythmLadder, pieceCheck, PIECE_RULES } from '../js/engine/piece.js';
 import { makeSong, bars, sliceNotes, steps } from '../js/engine/song.js';
 import { recordRun, logAbandoned, emptyProgress, upgradeProgress, rangeKey, LEARN_SINCE, MAX_RUNS } from '../js/engine/songprogress.js';
-import { SHCHEDRYK } from '../js/songs/shchedryk.js';
+import { SHCHEDRYK } from './shchedryk-v1.js';
 import { LESSON_SONGS } from '../js/songs/lessonsongs.js';
 import { withPattern } from '../js/engine/accomp.js';
 
@@ -413,6 +413,7 @@ test('a two-hand piece with bars where one hand rests: runs with both hands coun
 test('Learn runs made before the Learn mode do not open Recall; they stay on the strip and keep patterns known', () => {
   const p = empty();
   delete p.up;
+  p.ret = { shchedryk: { to: 'shchedryk-v1', t: 0, songs: 0, runs: 0 } }; // pass 1 alone: the fixture is not data to retire
   let t = LEARN_SINCE - 2 * DAY;
   // the old Notes screen: the motif and phrase 1, many clean runs, also from memory tries forced by the app later
   for (let k = 0; k < 3; k++) play(p, SHCHEDRYK, { mode: 'n', from: 0, to: 1, hands: 'B' }, { t: (t += 1000) });
@@ -422,7 +423,7 @@ test('Learn runs made before the Learn mode do not open Recall; they stay on the
   play(p, SHCHEDRYK, { mode: 'c', from: 0, to: 4, hands: 'B' }, { t: (t += 1000), bad: [1, 2] });
   const before = JSON.parse(JSON.stringify(p.songs.shchedryk));
   upgradeProgress(p, () => bars(SHCHEDRYK));
-  assert.equal(p.up, 1);
+  assert.equal(p.up, 2);
   // additive: the counters are what they were, the bar summaries only got the mark
   const n0 = p.songs.shchedryk.bars[0].B.n;
   assert.deepEqual({ ...n0, lg: undefined }, { ...before.bars[0].B.n, lg: undefined });

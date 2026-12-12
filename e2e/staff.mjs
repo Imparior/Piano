@@ -54,7 +54,7 @@ for (const W of process.env.W ? [+process.env.W] : [412, 882]) {
   ok((await count('#tl .gdl')) > 0 && /G4/.test(await text('#tl svg.staff.song')), 'Guides on by default (G4 / F3 lines, C4)');
   ok(!(await count('#tl .nml')), 'staff Names off by default');
   ok((await count('#tl .col')) === 1, 'current step = one column');
-  ok((await count('#tl .nt.r')) > 0 && (await count('#tl .nt.l.off')) > 0, 'right hand in its colour, left hand dimmed');
+  ok((await count('#tl .nt.r')) > 0 && !(await count('#tl .nt.l')) && (await count('#tl .rest')) > 0, 'right hand in its colour; bars 1-4 have no left hand: rests on the bass staff');
   // four notes right, then a wrong key a step above
   for (let i = 0; i < 4; i++) { const s = await sp(); await press(s.ids); }
   ok((await count('#tl g.nt.past')) >= 4, 'played notes fade: ' + (await count('#tl .nt.past')));
@@ -98,7 +98,7 @@ for (const W of process.env.W ? [+process.env.W] : [412, 882]) {
   await open(4, 8, 'B');
   await page.click('[data-act=sg][data-x=snames]');
   await sleep(150);
-  ok((await count('#tl .nt.l:not(.off)')) > 0 && (await count('#tl .chn2')) > 0, 'both hands: bass staff in hand colour, chord names above');
+  ok((await count('#tl .nt.l:not(.off)')) > 0 && !(await count('#tl .chn2')), 'both hands: bass staff in hand colour; Shchedryk has no chord chart, no chord names');
   ok((await count('#tl .fgr')) > 0, 'fingers above / below the staves');
   await shot('03-both-names');
   await page.click('[data-act=sg][data-x=snames]');

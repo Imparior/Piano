@@ -58,8 +58,8 @@ for (const W of process.env.W ? [+process.env.W] : [412, 882]) {
   await sleep(400);
   console.log(`--- width ${W}`);
 
-  // ---------- Learn, Timeline (Viktor's case: Shchedryk phrase 5, bars 17-20, right hand) ----------
-  await open(16, 20, 'R', 'notes', { lview: 'tl' });
+  // ---------- Learn, Timeline (Viktor's case: Shchedryk bars 21-24 (the high bells, out of the C position), right hand) ----------
+  await open(20, 24, 'R', 'notes', { lview: 'tl' });
   ok((await count('#tl svg.tl')) === 1, 'Learn in the Timeline view');
   let s = await sp();
   const want0 = s.ids[0];
@@ -77,7 +77,7 @@ for (const W of process.env.W ? [+process.env.W] : [412, 882]) {
   ok(s.lrev && s.idx >= s.n, 'the run with wrong keys stays on screen: ' + JSON.stringify(s));
   ok(/^4 wrong keys on 3 notes \(red, list below\) · play the first note to go again/.test(await text('#sfb')), 'after-run line: ' + (await text('#sfb')));
   ok((await count('#sres .wk .wkr')) === 3 && /Wrong keys · 4 on 3 notes/.test(await text('#sres .wk')), 'Wrong keys card: one row per note');
-  ok(/Bar 17 · note \d/.test(await text('#sres .wkr')) && /you played/.test(await text('#sres .wkr')), 'row: bar, note number, key played: ' + (await text('#sres .wkr')));
+  ok(/Bar 21 · note \d/.test(await text('#sres .wkr')) && /you played/.test(await text('#sres .wkr')), 'row: bar, note number, key played: ' + (await text('#sres .wkr')));
   ok(/×2/.test(await text('#sres .wk')), 'the same key twice shows ×2');
   ok((await count('#tl .wpill')) === 3 && (await count('#tl .wpill.sel')) === 1 && (await count('#tl .nb.bad')) === 3, 'pills on every note with a wrong key, the first selected');
   ok(/Loop bar \d+/.test(await text('#sres .wk .btn')), 'Loop of the worst bar: ' + (await text('#sres .wk .btn')));
@@ -95,7 +95,7 @@ for (const W of process.env.W ? [+process.env.W] : [412, 882]) {
   await sleep(100);
 
   // ---------- Learn, Staff: red heads after the run ----------
-  await open(16, 20, 'R', 'notes', { lview: 'staff' });
+  await open(20, 24, 'R', 'notes', { lview: 'staff' });
   await playRun({ 2: { keys: [up1((await page.evaluate(() => window.__piano.state().sp.steps[2].ids[0])))] } });
   await sleep(300);
   ok((await count('#tl .wrg')) === 1 && (await count('#tl .wrg.sel')) === 1 && (await count('#tl g.nt.bad')) === 1, 'staff after the run: red head of the key played, the missed note ringed: ' + [await count('#tl .wrg'), await count('#tl .wrg.sel'), await count('#tl g.nt.bad')]);
@@ -103,7 +103,7 @@ for (const W of process.env.W ? [+process.env.W] : [412, 882]) {
   await shot('03-learn-staff-after-run');
 
   // ---------- Recall: names the key live, nothing gives the note away; review with the card ----------
-  await open(16, 20, 'R', 'recall', { cview: 'blank' });
+  await open(20, 24, 'R', 'recall', { cview: 'blank' });
   s = await sp();
   await press([s.ids[0]]);
   s = await sp();
@@ -119,7 +119,7 @@ for (const W of process.env.W ? [+process.env.W] : [412, 882]) {
   await shot('05-recall-review');
 
   // ---------- Rhythm: a wrong pitch is named, not only "missed + extra" ----------
-  await open(16, 20, 'R', 'rhythm', { view: 'tl', metro: false });
+  await open(20, 24, 'R', 'rhythm', { view: 'tl', metro: false });
   await page.click('#runBtn');
   await sleep(200);
   const wr = await page.evaluate(() => {
@@ -136,7 +136,7 @@ for (const W of process.env.W ? [+process.env.W] : [412, 882]) {
   await shot('06-rhythm-result');
 
   // ---------- Performance: blank run, the card under the result ----------
-  await open(16, 20, 'R', 'perf', {});
+  await open(20, 24, 'R', 'perf', {});
   await page.click('#runBtn');
   await sleep(200);
   await page.evaluate(() => {

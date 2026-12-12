@@ -5,7 +5,7 @@ import { createTiming } from '../js/engine/timing.js';
 import { noteLabel } from '../js/engine/song.js';
 import { bars, sliceNotes, steps } from '../js/engine/song.js';
 import { songLabel } from '../js/engine/accomp.js';
-import { SHCHEDRYK } from '../js/songs/shchedryk.js';
+import { SHCHEDRYK } from './shchedryk-v1.js';
 
 const L = (m) => songLabel(SHCHEDRYK, m); // Shchedryk is spelled with flats
 

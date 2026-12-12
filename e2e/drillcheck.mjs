@@ -339,7 +339,7 @@ async function open({ W = 412, H = 915, seed = null, settings = {} } = {}) {
   await A.ctx.close();
   // device B: its own MIDI port and delay, a song it played more, then Restore
   const B = await open({ W: 832, H: 655, settings: { midiIn: 'in-B', lat: { ms: 60, t: T } } });
-  await B.page.evaluate((T) => localStorage.setItem('piano.songs.v1', JSON.stringify({ v: 2, songs: { shchedryk: { ranges: { '0-2': { modes: { B: { runs: 9, last: T } } } }, bars: {} } }, log: [{ t: T - 1000, song: 'shchedryk', range: '0-2' }] })), T);
+  await B.page.evaluate((T) => localStorage.setItem('piano.songs.v1', JSON.stringify({ v: 2, up: 2, songs: { shchedryk: { ranges: { '0-2': { modes: { B: { runs: 9, last: T } } } }, bars: {} } }, log: [{ t: T - 1000, song: 'shchedryk', range: '0-2' }] })), T);
   await B.page.reload(); await B.run(600);
   await B.page.evaluate(() => { location.hash = '#/progress'; }); await B.run(400);
   await B.page.click('[data-act="sheet"][data-v="import"]'); await B.run(200);

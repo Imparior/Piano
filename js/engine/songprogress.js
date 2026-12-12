@@ -43,7 +43,7 @@ export const rangeKey = (from, to) => from + '-' + to;
 export const SONG_BAK = 'piano.songs.v1.bak1'; // the raw v1 string, copied once before the migration to schema 2
 export const SONG_UNREAD = 'piano.songs.v1.unread'; // a stored string this version cannot read, copied before anything overwrites it
 export const PROG_V = 2;
-export const PROG_UP = 1; // upgradeProgress pass (prog.up)
+export const PROG_UP = 2; // upgradeProgress pass (prog.up): 1 legacy marks (0.23.0), 2 old Shchedryk retired (0.29.0)
 export const MAX_RUNS = 2000;
 export const SONG_BUDGET = 1200000; // characters of the saved progress; past it the oldest runs lose their raw keys
 // The Learn mode went live with 0.17.0 (2026-12-10 8:12 PM Florida time). Runs of the Notes screen before that are
@@ -319,6 +319,8 @@ export function migrateProgress(prog, barsOf = () => null, now = Date.now()) {
 // barsOf as in migrateProgress. Returns prog.
 export function upgradeProgress(prog, barsOf = () => null) {
   if (!prog || prog.up >= PROG_UP) return prog;
+  retireOldShchedryk(prog); // pass 2 first: pass 1 must not read the old arrangement's runs with the new piece's bars
+  if (prog.up >= 1) { prog.up = PROG_UP; return prog; }
   const cut = Math.max(LEARN_SINCE, (prog.mig && prog.mig.t) || 0);
   const fresh = new Map(); // 'song|bar|hands' -> Learn runs since the cut
   const bl = new Map();
@@ -352,6 +354,27 @@ export function upgradeProgress(prog, barsOf = () => null) {
   }
   prog.up = PROG_UP;
   return prog;
+}
+
+// Pass 2 (2026-12-12): the built-in Shchedryk became Viktor's MIDI arrangement (69 bars, js/songs/shchedryk.js); every
+// run and summary stored before that is of the app's old 24-bar arrangement. They move, whole and unchanged, to the id
+// `shchedryk-v1` (`shchedryk~fifth` -> `shchedryk-v1~fifth`), so nothing of them counts for the new piece and nothing
+// is deleted: they stay in the export and in a backup. prog.ret = { shchedryk: { to, t, songs, runs } } says what moved.
+export const RETIRED_SHCH = 'shchedryk-v1';
+export function retireOldShchedryk(prog, now = Date.now()) {
+  if (!prog || !prog.songs || (prog.ret && prog.ret.shchedryk)) return 0;
+  const map = (id) => (id === 'shchedryk' || (typeof id === 'string' && id.startsWith('shchedryk~')) ? RETIRED_SHCH + id.slice(9) : null);
+  let songs = 0, runs = 0;
+  for (const id of Object.keys(prog.songs)) {
+    const to = map(id);
+    if (!to || prog.songs[to]) continue; // already there (never expected): both stay as they are
+    prog.songs[to] = prog.songs[id];
+    delete prog.songs[id];
+    songs++;
+  }
+  for (const e of prog.log || []) { const to = e && map(e.song); if (to) { e.song = to; runs++; } }
+  prog.ret = Object.assign(prog.ret || {}, { shchedryk: { to: RETIRED_SHCH, t: now, songs, runs } });
+  return songs + runs;
 }
 
 // storage = localStorage. barsOf as in migrateProgress. A v1 string is copied once to SONG_BAK, migrated and saved.

@@ -9,7 +9,7 @@ import { makeTask, kindOf, itemLabel, baseKey } from '../js/engine/tasks.js';
 import { createMatcher } from '../js/engine/matcher.js';
 import { SKILLS, evidenceIndex, skillUnits, seriesPass } from '../js/engine/skills.js';
 import { LESSON_SONGS } from '../js/songs/lessonsongs.js';
-import { SHCHEDRYK } from '../js/songs/shchedryk.js';
+import { SHCHEDRYK } from './shchedryk-v1.js';
 
 const seq = (vals) => { let i = 0; return () => vals[i++ % vals.length]; };
 const fresh = () => hState({});

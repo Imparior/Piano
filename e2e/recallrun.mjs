@@ -85,7 +85,7 @@ await playRun(); await sleep(700);
 s = await sp(); b = await blk();
 ok(/Clean from memory · next: bars 7–8/.test(s.fb), 'the clean run says what comes next: ' + s.fb);
 ok(b.run.from === 6 && b.run.to === 8 && b.run.mode === 'recall', 'one clean run of bars 5-6 moves the block to bars 7-8 (as the line says): ' + JSON.stringify(b.run));
-ok(/Bars 7–8, from memory · Walking bass from memory, two bars at a time: bars 7-8\. One clean run, then the whole phrase\.$/.test(b.head.trim()), 'the strip says one thing, the step it is on: ' + b.head);
+ok(/Bars 7–8, from memory · Bass walks down from memory, two bars at a time: bars 7-8\. One clean run, then the whole phrase\.$/.test(b.head.trim()), 'the strip says one thing, the step it is on: ' + b.head);
 ok(!/bars 5-6/.test(b.head), 'no line about the step before stays: ' + b.head);
 if (shots) await page.screenshot({ path: shots + '/c-clean-' + W + '.png' });
 await sleep(1600);
