@@ -397,7 +397,7 @@ export function planRows(session, { songs = [], data = {} } = {}) {
 export function dayKind({ data = {}, prog = null, now = 0, tzMin = 0, songs = [] } = {}) {
   const hist = (data.lessons || []).filter((x) => x && Number.isFinite(x.t));
   const times = [...(data.log || []).map((e) => e.t), ...((prog && prog.log) || []).map((r) => r.t), ...hist.map((x) => x.t)].filter(Number.isFinite);
-  if (!times.length) return { kind: 'first', cap: 'First session', note: 'No data yet. The check shows where to start; after it the session adapts to you.' };
+  if (!times.length) return { kind: 'first', cap: 'First session', note: 'No data yet. Each new thing is shown first, then the help fades; the check before the piece shows what stayed, and the next lesson adapts to you.' };
   const today = dayOf(now, tzMin);
   const doneToday = hist.filter((x) => x.course === 2 && dayOf(x.t, tzMin) === today);
   if (doneToday.length) {
