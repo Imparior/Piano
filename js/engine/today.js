@@ -16,6 +16,7 @@ import { BASICS, patPassed, randomPattern, piecePatterns } from './patterns.js';
 import { SHIFT_STEPS } from './shifts.js';
 import { ladderRun, ladderStart, ladderLine } from './ladder.js';
 import { READP_STEPS } from './read.js';
+import { rcForSkill, rcLearned } from './rcourse.js';
 
 // ---------- what a block runs ----------
 // A run is one thing the app starts:
@@ -32,6 +33,9 @@ import { READP_STEPS } from './read.js';
 //   { type: 'readp', step: 0, keys }          Read notes on the piano with these staff notes, one note at a time
 //   { type: 'moves', step }                   one Moves round (By feel › Moves, 0.24.1) on a step of its ladder
 //   { type: 'chfeel', step, also }            one Chords by feel round; also = chords the map has Practiced by name
+//   { type: 'rc', tags, pick, ex, mode, check }   one run of the rhythm course (0.32.0): pick 'skill' = the exercise
+//                                             rcForSkill gives for these tags when it starts, 'review' = a learned one
+//                                             to repeat; ex = this exercise; mode 'drop' = the click drops out
 //   a scale is a song run: Learn with fingers, Rhythm, then Performance without keys, one hand at a time (scaleRun)
 // Song modes are the song screen's names: notes, rhythm, and recall / perf once the Songs modes are built.
 export const SONG_MODE = { n: 'notes', r: 'rhythm', c: 'recall', p: 'perf' };
@@ -229,6 +233,14 @@ export function drillRuns(skill, drill, { data = {}, songs = [], cold = false, n
     return [{ type: 'round', h: { kind: 'chord', id: drill.chord, step: now >= 4 ? 4 : 3 } }];
   }
   if (kind === 'changes') return drill.seq && drill.seq.length > 1 ? [{ type: 'beat', bt: drill.seq.length === 2 ? 'pair' : 'chain', arg: [...drill.seq], ...(cold ? { check: true } : {}) }] : [];
+  if (kind === 'rcourse') {
+    // the course decides the exercise when the run starts (its ladder moves after every run): new, a learned one to
+    // repeat, new again; a cold check is one run of the skill's exercise to the click only
+    const tags = drill.tags || [], fade = tags.includes('fade');
+    if (cold) { const ex = rcForSkill(data, tags); return [{ type: 'rc', ex, tags, check: true, ...(fade && rcLearned(data, ex) ? { mode: 'drop' } : {}) }]; }
+    if (fade) return [{ type: 'rc', tags, pick: 'skill', mode: 'drop' }, { type: 'rc', tags, pick: 'skill', mode: 'drop' }];
+    return [{ type: 'rc', tags, pick: 'skill' }, { type: 'rc', tags, pick: 'review' }, { type: 'rc', tags, pick: 'skill' }];
+  }
   if (kind === 'patterns') {
     const tags = drill.tags || [], p = nextRhythm(tags, { data, songs, rnd });
     return p ? [{ type: 'pattern', pat: p.id, drop: tags.includes('fade'), ...(BASICS.some((x) => x.id === p.id) ? {} : { p }), ...(cold ? { check: true } : {}) }] : [];
@@ -326,6 +338,7 @@ const DRILL_TEXT = {
   build: 'Build it from a note in one go, different roots',
   changes: 'Chord changes to the click, left hand',
   patterns: 'The rhythm on one key with the click',
+  rcourse: 'Rhythm course: the next step, with the click',
   shifts: 'Move the hand without looking, a move every 2 beats',
   readplay: 'Short phrases from the staff, played on the piano',
   readnote: 'Notes on the staff, played on the piano, exact octave',
@@ -334,6 +347,7 @@ const DRILL_TEXT = {
 function drillText(p, songs) {
   const d = p.drill || {};
   if ((d.kind === 'chords' || d.kind === 'steps') && d.stage === 'shape') return 'Learn the tones and the shape, with help';
+  if (d.kind === 'rcourse' && (d.tags || []).includes('fade')) return 'Rhythm course: the click drops out for two bars';
   if (d.kind === 'patterns' && (d.tags || []).includes('fade')) return 'On one key; the click drops out for two bars';
   if (d.kind === 'readplay' && (d.notes || d.stage)) return DRILL_TEXT.readnote;
   if (d.kind === 'sread') { const u = srUnit(d.unit); return (u && SR_TEXT[u.kind]) || DRILL_TEXT.sread; }

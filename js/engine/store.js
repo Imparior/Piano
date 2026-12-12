@@ -11,6 +11,7 @@
 import { cleanFeel, mergeFeel } from './feel.js';
 import { mergeChf } from './chfeel.js';
 import { mergeShift } from './shifts.js';
+import { mergeRc } from './rcourse.js';
 import { mergeReadp } from './read.js';
 import { mergeSread } from './sread.js';
 import { depReasons } from './adaptive.js';
@@ -56,7 +57,7 @@ const EXPORT_ONLY = new Set(['format', 'version', 'exportedAt', 'fields', 'engin
 const ITEM_DERIVED = new Set(['label', 'kind', 'accuracy', 'indAccuracy', 'mastery', 'weight']);
 const KNOWN = new Set(['v', 'items', 'rounds', 'log', 'sessions', 'lessons', 'feel', 'est', 'mig', 'cut']);
 // merged field by field on Restore (mergeData); on load they are kept as they are, like every field clean() does not know
-const MERGED = new Set(['skills', 'harmony', 'pat', 'shift', 'readp', 'sread']);
+const MERGED = new Set(['skills', 'harmony', 'pat', 'shift', 'readp', 'sread', 'rc']);
 
 // Known fields checked, unknown fields kept, junk and anything like "__proto__" dropped. The schema version stays as it came.
 function clean(o) {
@@ -190,6 +191,8 @@ export function mergeData(local, incoming) {
   if (sread) data.sread = sread;
   const pat = mergePat(local.pat, inc.pat);
   if (pat) data.pat = pat;
+  const rc = mergeRc(local.rc, inc.rc); // rhythm course ladders (0.32.0)
+  if (rc) data.rc = rc;
   const skills = mergeSkills(local.skills, inc.skills);
   if (skills) data.skills = skills;
   const harmony = mergeHarmony(local.harmony, inc.harmony);

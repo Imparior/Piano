@@ -357,7 +357,7 @@ async function open({ W = 412, H = 915, seed = null, settings = {} } = {}) {
 }
 {
   // Rhythm: one missed note in a run passes, two do not, and Not yet says why
-  const A = await open({ settings: { rhythm: { src: 'basics', drop: 'steady' } } });
+  const A = await open({ settings: { rhythm: { src: 'basics', drop: 'steady', rc0: 1 } } });
   const { page, run, key, st, text, screen, tab } = A;
   for (const [skip, want] of [[[5], true], [[5, 14], false]]) {
     await tab('rhythm');

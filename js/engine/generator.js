@@ -17,18 +17,24 @@ import { bars } from './song.js';
 import { nextStep as pieceNextStep, PIECE_MODES } from './piece.js';
 import { pieceLesson } from './ladder.js';
 import { BASICS } from './patterns.js';
+import { rcSkillToday } from './rcourse.js';
 import { SKILLS, DRILLS_NOW, MAX_OPEN_SKILLS, skillOf, allSkills, skillState, isPracticed, openSkills, coldDue, coldOverdue, fragmentSkills, trackTitle } from './skills.js';
 
 export const SESSION_LENGTHS = [10, 20, 30];
 // Minutes of the short drill before the piece when its left-hand pattern is ahead of the map.
 export const AHEAD_MIN = 2;
+// Rhythm in every session (0.32.0, Viktor 2026-12-12: rhythm and the metronome "должны присутствовать регулярно, даже
+// если пользователь пока плохо с ними справляется"): when no technique block is a Rhythm one, the last block that does
+// not prepare the piece becomes the rhythm course's next step; with one technique block a short rhythm block of RH_MIN
+// minutes is added; its minutes come off that technique block (off the piece when the block is short).
+export const RH_MIN = 2;
 // Minutes of the daily Reading block (0.31.0) by session length; taken from the piece.
 export const READ_MIN = { 10: 2, 20: 3, 30: 5 };
 export const SESSION_PARTS = { 10: { cold: 1, tech: [4], piece: 4, free: 1 }, 20: { cold: 2, tech: [4, 4], piece: 8, free: 2 }, 30: { cold: 3, tech: [4, 4, 4], piece: 12, free: 3 } };
 // Technique time is shared by these three over a week; Keyboard and Reading get a block of their own when they lag.
 const MAIN_TRACKS = ['ha', 'rh', 'co'];
 // Rough seconds one cold check takes, to fill the cold part.
-const COLD_SEC = { tasks: 8, feel: 30, drill: 25, pattern: 25, runs: 40, recall: 45, perf: 60, tempo: 45 };
+const COLD_SEC = { tasks: 8, feel: 30, drill: 25, pattern: 30, runs: 40, recall: 45, perf: 60, tempo: 45 };
 
 const shortTitle = (s) => s.title.split(' (')[0].split(' · ')[0];
 export const barsText = (from, to) => (to - from === 1 ? 'bar ' + (from + 1) : 'bars ' + (from + 1) + '–' + to);
@@ -253,6 +259,18 @@ export function buildSession({ data = {}, prog = null, songs = [], song = null, 
             : st ? 'Started ' + ago(sk[s.id].i || now, now, tzMin) + ', not steady yet' : 'Next skill: what it builds on is ready');
     }
   }
+  // rhythm in every session: the course's next exercise (or the one to review), even when it was done earlier today
+  let rhx = null;
+  if (drills.includes('rcourse') && !picks.some((p) => p.s.track === 'rh')) {
+    const id = rcSkillToday(data), rs = id && skillOf(id);
+    if (rs && drillFor(rs, drills)) {
+      const why = 'Rhythm comes in every session';
+      const at = picks.map((p, i) => (['piece', 'failed', 'ahead'].includes(p.src) ? -1 : i)).filter((i) => i >= 0).pop();
+      if (picks.length < plan.tech.length) picks.push({ s: rs, src: 'rhythm', why });
+      else if (at !== undefined && plan.tech.length > 1) picks[at] = { s: rs, src: 'rhythm', why };
+      else rhx = { part: 'tech', min: RH_MIN, track: 'rh', skill: rs.id, title: rs.title, drill: drillFor(rs, drills), src: 'rhythm', why };
+    }
+  }
   // Reading every day (0.31.0, Viktor 2026-12-12: the staff in every lesson, simpler when it goes badly): when no block
   // reads, a short Reading block joins, its minutes taken from the piece. The Staff course inside it picks the help.
   let daily = null;
@@ -285,13 +303,20 @@ export function buildSession({ data = {}, prog = null, songs = [], song = null, 
   let spare = (coldPart ? 0 : plan.cold) + plan.tech.slice(picks.length).reduce((a, b) => a + b, 0);
   const first = tech.find((t) => t.src !== 'daily');
   if (first && !coldPart) { first.min += plan.cold; spare -= plan.cold; }
+  let rhTaken = 0;
+  if (rhx) {
+    const from = tech.find((t) => t.src !== 'daily' && t.src !== 'piece' && t.src !== 'ahead' && t.min >= rhx.min + 2);
+    if (from) from.min -= rhx.min; else rhTaken = rhx.min;
+    const k = tech.findIndex((t) => t.src === 'piece'); tech.splice(k >= 0 ? k : tech.length, 0, rhx);
+  }
   const parts = [...(coldPart ? [coldPart] : []), ...tech, ...(prep ? [prep] : [])];
+  const taken = (prep ? prep.min : 0) + rhTaken + readMin;
   // lad = false: the step-by-step piece block of 0.19-0.25 (kept for tests of the piece engine's path and old records)
-  if (ladder) parts.push(ladderPart(piece, ladder, plan.piece + plan.free + spare - (prep ? prep.min : 0) - readMin));
+  if (ladder) parts.push(ladderPart(piece, ladder, plan.piece + plan.free + spare - taken));
   else if (step) {
-    parts.push({ part: 'piece', min: plan.piece + spare - (prep ? prep.min : 0) - readMin, track: 're', song: piece.id, ...step, why: step.why || 'The next step of ' + shortTitle(piece) });
+    parts.push({ part: 'piece', min: plan.piece + spare - taken, track: 're', song: piece.id, ...step, why: step.why || 'The next step of ' + shortTitle(piece) });
     parts.push(freePart(piece, prog, step, { drills, min: plan.free, now, tzMin }));
-  } else if (tech.length) tech[tech.length - 1].min += plan.piece + plan.free + spare - readMin;
+  } else if (tech.length) tech[tech.length - 1].min += plan.piece + plan.free + spare - readMin - rhTaken;
   return { t: now, min, song: piece ? piece.id : null, parts };
 }
 
