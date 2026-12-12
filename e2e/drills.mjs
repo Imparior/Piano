@@ -31,6 +31,7 @@ await sleep(400);
 
 // ---- Rhythm patterns
 await page.click('[data-act="ptab"][data-v="rhythm"]'); await sleep(150);
+await page.click('[data-p="rhythm.src"][data-v="basics"]'); await sleep(150); // 0.32.0: the tab opens on Course (e2e/rcourse.mjs)
 ok(/Patterns/.test(await page.textContent('.scroll')) && /Metronome/.test(await page.textContent('.scroll')), 'Rhythm tab: Patterns and Metronome rows');
 ok((await page.getAttribute('[data-p="rhythm.drop"][data-v="drop"]', 'aria-pressed')) === 'true', 'metronome drops out by default');
 ok((await page.locator('.lstep.lock').count()) >= 4, 'later basics are locked');

@@ -1,11 +1,12 @@
 // HTML for every screen. Pure string builders: take state in, return markup. No DOM access, no side effects.
 import * as E from './engine/index.js';
 import * as DV from './drillviews.js';
+import * as RV from './rcview.js';
 import * as HV from './harmonyview.js';
 import * as KV from './keysview.js';
 import * as SRV from './sreadview.js';
 
-export const APP_VERSION = '0.32.0';
+export const APP_VERSION = '0.33.0';
 export const KIND_LABEL = { feel: 'Notes by feel', note: 'Notes', interval: 'Intervals', chord: 'Chords', build: 'Build a chord', weak: 'Weak points', mix: 'Mixed drills', again: 'Repeat of missed', read: 'Read notes', staff: 'Play from the staff', keys: 'Keyboard step by step', pat: 'Rhythm pattern', shift: 'Shifts', readp: 'Read notes on the piano', check: 'Notes · 1 min check' };
 const I = {
   home: '<path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>',
@@ -324,6 +325,7 @@ export function vPractice(S, cfg, data, X = {}) {
   if (t === 'notes' && cfg.notes.mode === 'feel') return topChip('Practice', S.midi) + vFeelSetup(S, cfg, data, tabRow);
   if (t === 'notes' && cfg.notes.mode === 'course') return topChip('Practice', S.midi) + KV.vKcSetup(S, data, feelRow(cfg), tabRow);
   if (t === 'notes' && cfg.notes.mode === 'shift') return topChip('Practice', S.midi) + DV.vShiftSetup(S, data, feelRow(cfg), tabRow);
+  if (t === 'rhythm' && X.rc) return topChip('Practice', S.midi) + RV.vRcCourse(S, cfg, X.rc, tabRow); // 0.32.0 rhythm course
   if (t === 'rhythm') return topChip('Practice', S.midi) + DV.vRhySetup(S, cfg, X.rhy.list, X.rhy.sel, X.rhy.bpm, tabRow);
   if (t === 'read' && cfg.read.input === 'Course' && X.course) return topChip('Practice', S.midi) + SRV.sreadSetup(X.course, tabRow, readInput(cfg));
   if (t === 'read' && cfg.read.input === 'Piano') return topChip('Practice', S.midi) + DV.vReadPSetup(S, cfg, data, tabRow, readInput(cfg));

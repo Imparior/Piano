@@ -166,7 +166,7 @@ if (s.run === 'round') {
   const bonus = await page.evaluate(() => window.__piano.state().ses.blocks[2].bonus);
   ok(s.block === 2 && bonus > 30000, 'Next: the next block starts and gets the minutes left: +' + Math.round(bonus / 1000) + ' s (block of ' + before + ' min)');
 }
-// a keyboard course block (0.32.0: black keys and the course steps open the Keys screen): a few right keys, then Next
+// a keyboard course block (0.33.0: black keys and the course steps open the Keys screen): a few right keys, then Next
 if (s.run === 'keys') {
   ok((await st()).screen === 'keys' || (await page.evaluate(() => window.__piano.state().screen)) === 'keys', 'the keyboard block opens the course screen');
   const kt = () => page.evaluate(() => { const R = window.__piano.state().kc; return R && R.task ? { key: R.task.key, st: R.task.st, lv: R.task.lv, oct: R.task.oct } : null; });
