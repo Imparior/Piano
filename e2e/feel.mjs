@@ -75,8 +75,8 @@ await sleep(150);
 f = await F();
 ok(f.st === 'ok', 'a brushed neighbour key right before the right key is forgiven');
 await shot('07-right');
-// early right answer waits for the next beat
-const i0 = f.i; await sleep(400); ok((await F()).i === i0, 'next note waits for the beat');
+// a right answer moves on at once (0.29.2; until then the next note waited for the end of the beat)
+const i0 = f.i; await sleep(400); ok((await F()).i === i0 + 1, 'next note comes right after a right key, not on the beat');
 // pause
 f = await waitSt(['wait']);
 await page.click('#pauseBtn'); await sleep(150);
