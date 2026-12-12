@@ -48,9 +48,11 @@ test('runs that never pass make no rhythm skill Practiced', () => {
 });
 
 // Reading: the three reading skills are played on the piano one note at a time (Read on the piano, log mode readplay).
+// 0.31.0: the Staff course drills them first (test/sread.test.js); Read on the piano stays their drill without it.
+const NO_SREAD = E.DRILLS_ALL.filter((k) => k !== 'sread');
 for (const id of ['rd.landmarks', 'rd.steps', 'rd.bass']) {
   test(id + ' becomes Practiced from notes played on the piano (P0 197)', () => {
-    const data = E.emptyData(), skill = E.skillOf(id), drill = E.drillFor(skill, E.DRILLS_ALL);
+    const data = E.emptyData(), skill = E.skillOf(id), drill = E.drillFor(skill, NO_SREAD);
     assert.equal(drill.kind, 'readplay');
     const [r] = E.drillRuns(skill, drill, { data, songs: SONGS, rnd: seeded(5) });
     assert.equal(r.type, 'readp');
@@ -69,7 +71,7 @@ for (const id of ['rd.landmarks', 'rd.steps', 'rd.bass']) {
 // Series: no task twice in a row, every target asked, over many series (review 198).
 for (const id of ['kb.landmarks', 'kb.white', 'kb.exact', 'kb.black.10', 'rd.landmarks', 'rd.steps', 'rd.bass']) {
   test(id + ': 100 series without back-to-back repeats, every target asked', () => {
-    const skill = E.skillOf(id), data = E.emptyData(), drill = E.drillFor(skill, E.DRILLS_ALL), rnd = seeded(3), seen = new Set();
+    const skill = E.skillOf(id), data = E.emptyData(), drill = E.drillFor(skill, NO_SREAD), rnd = seeded(3), seen = new Set();
     for (let i = 0; i < 100; i++) {
       const [r] = E.drillRuns(skill, drill, { data, songs: SONGS, rnd });
       r.keys.forEach((k, j) => { seen.add(k); assert.ok(!j || E.baseKey(r.keys[j - 1]) !== E.baseKey(k), id + ': ' + r.keys.join(' ')); });
