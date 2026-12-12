@@ -1,4 +1,4 @@
-// Keyboard course (0.30.0): Practice › Notes › Learn and the Keyboard block of a Today session, played with a simulated
+// Keyboard course (0.32.0): Practice › Notes › Learn and the Keyboard block of a Today session, played with a simulated
 // piano. A new user (every key shown first, the help fades, a wrong key shows both keys), an uneven user (what he knows
 // is skipped), a Today session that starts the course by itself; layout and page errors.
 // Run: python3 -m http.server 8123 & node e2e/keys.mjs   (W, H set the size; SHOTS=dir saves screenshots)

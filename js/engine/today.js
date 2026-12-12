@@ -11,6 +11,7 @@ import { barsText, unitText, blockPlayed } from './generator.js';
 import { H_BUILD, H_CHORDS } from './harmony.js';
 import { MOVE_STEPS } from './moves.js';
 import { rangeChips } from './songmodes.js';
+import { srUnit, SR_TEXT } from './sread.js';
 import { BASICS, patPassed, randomPattern, piecePatterns } from './patterns.js';
 import { SHIFT_STEPS } from './shifts.js';
 import { ladderRun, ladderStart, ladderLine } from './ladder.js';
@@ -206,11 +207,13 @@ export function drillRuns(skill, drill, { data = {}, songs = [], cold = false, n
   const kind = drill.kind;
   if (kind === 'feel') return [{ type: 'feel', step: drill.step || 0, max: 1 }];
   if (kind === 'keys') {
-    // keyboard course (0.30.0): a cold check of note keys is a first try in the merged task round (the plain trainer);
+    // keyboard course (0.32.0): a cold check of note keys is a first try in the merged task round (the plain trainer);
     // the black key groups have no task there, so their check is a short course round with no help (check)
     if (cold) { const alt = skill.drills.find((d) => d.kind === 'notes'); if (alt) return drillRuns(skill, alt, { data, songs, cold, n, rnd, avoid }); return [{ type: 'keys', step: drill.step || 0, check: true, n: Math.max(2, n) }]; }
     return [{ type: 'keys', step: drill.step || 0, ...(drill.keys ? { keys: [...drill.keys] } : {}) }];
   }
+  // the Staff course (0.31.0): one round of the unit; a check is a round of first tries without help
+  if (kind === 'sread') return [{ type: 'sread', unit: drill.unit, ...(cold ? { check: true, n: Math.max(2, n) } : {}) }];
   if (kind === 'moves') return [{ type: 'moves', step: drill.steps ? movesStepOf(drill.steps, data) : drill.step || 0, ...(cold ? { check: true } : {}) }];
   if (kind === 'chfeel') return [{ type: 'chfeel', step: drill.step || 0, also: mapChords(data), ...(cold ? { check: true } : {}) }];
   if (kind === 'scale') {
@@ -302,6 +305,7 @@ export function partRuns(part, { data = {}, songs = [], rnd = Math.random, prog 
   // a piece lesson (0.26.0): the app runs its ladder step by step (app.js ladGo); this is its first run
   if (part.part === 'piece' && part.ladder) {
     const r = ladderRun(part.ladder, ladderStart());
+    if (r && r.mode === 'key') return [{ type: 'pattern', pat: r.pat.id, p: r.pat, lad: true }];
     return r ? [{ type: 'song', song: part.song, from: r.from, to: r.to, hands: r.hands, mode: r.mode === 'listen' ? 'notes' : SONG_MODE[r.mode] || 'notes', hide: !!r.hide, metro: false, lad: true, ...(r.mode === 'listen' ? { listen: true } : {}) }] : [];
   }
   if (part.part === 'piece' || part.part === 'free') {
@@ -332,12 +336,14 @@ const DRILL_TEXT = {
   shifts: 'Move the hand without looking, a move every 2 beats',
   readplay: 'Short phrases from the staff, played on the piano',
   readnote: 'Notes on the staff, played on the piano, exact octave',
+  sread: 'Staff course: on the piano, help fades as you get it',
 };
 function drillText(p, songs) {
   const d = p.drill || {};
   if ((d.kind === 'chords' || d.kind === 'steps') && d.stage === 'shape') return 'Learn the tones and the shape, with help';
   if (d.kind === 'patterns' && (d.tags || []).includes('fade')) return 'On one key; the click drops out for two bars';
   if (d.kind === 'readplay' && (d.notes || d.stage)) return DRILL_TEXT.readnote;
+  if (d.kind === 'sread') { const u = srUnit(d.unit); return (u && SR_TEXT[u.kind]) || DRILL_TEXT.sread; }
   if (d.kind === 'song') { const s = songs.find((x) => x.id === d.song); return (s ? short(s.title) : 'Play') + (p.track === 'rh' ? ', in rhythm with the click' : p.track === 'co' ? ', hands together' : ''); }
   return DRILL_TEXT[d.kind] || 'Practice';
 }

@@ -1,4 +1,4 @@
-// Keyboard course (0.30.0): picker never loops, levels fade and come back, a new user goes through every step, an
+// Keyboard course (0.32.0): picker never loops, levels fade and come back, a new user goes through every step, an
 // uneven user is not taught what he knows, hinted or shown tries never make a skill Practiced.
 import test from 'node:test';
 import assert from 'node:assert/strict';

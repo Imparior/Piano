@@ -77,9 +77,13 @@ test('Shifts and Read on the piano: the step that logs the skill, phrases of 2 t
   assert.equal(runsOf('kb.shifts.bass', data)[0].step, 2);
   data.shift.open = 5;
   assert.equal(runsOf('kb.shifts.bass', data)[0].step, 3);
-  assert.deepEqual(runsOf('rd.phrases', E.emptyData())[0], { type: 'readp', step: 1 });
-  assert.equal(runsOf('rd.phrases', { ...E.emptyData(), readp: { open: 4, steps: {} } })[0].step, 2);
-  assert.deepEqual(runsOf('rd.phrases', E.emptyData(), { cold: true, n: 2 })[0], { type: 'readp', step: 1, n: 2, check: true });
+  // 0.31.0: the Staff course comes first for Reading; Read on the piano stays the drill of an app without it
+  assert.deepEqual(runsOf('rd.phrases', E.emptyData())[0], { type: 'sread', unit: 'ln' });
+  assert.deepEqual(runsOf('rd.phrases', E.emptyData(), { cold: true, n: 2 })[0], { type: 'sread', unit: 'ln', check: true, n: 2 });
+  const rp = (id, data = E.emptyData(), o = {}) => { const s = E.skillOf(id); return E.drillRuns(s, E.drillFor(s, E.DRILLS_ALL.filter((k) => k !== 'sread')), { data, songs: SONGS, ...o }); };
+  assert.deepEqual(rp('rd.phrases', E.emptyData())[0], { type: 'readp', step: 1 });
+  assert.equal(rp('rd.phrases', { ...E.emptyData(), readp: { open: 4, steps: {} } })[0].step, 2);
+  assert.deepEqual(rp('rd.phrases', E.emptyData(), { cold: true, n: 2 })[0], { type: 'readp', step: 1, n: 2, check: true });
 });
 
 test('a pattern picked ahead of the map puts a 2-minute drill of what it needs right before the piece', () => {

@@ -1,4 +1,4 @@
-// Keyboard course screens (0.30.0): the step list in Practice › Notes › Learn, the task screen, the round summary.
+// Keyboard course screens (0.32.0): the step list in Practice › Notes › Learn, the task screen, the round summary.
 // Pure string builders, like views.js; app.js paints the live parts (kcPaint).
 import * as E from './engine/index.js';
 import { chip, fmt } from './views.js';

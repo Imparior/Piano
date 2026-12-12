@@ -1,4 +1,4 @@
-// Keyboard course (0.30.0, Viktor 2026-12-12 "Изучение клавиатуры"): the keyboard taught step by step from zero.
+// Keyboard course (0.32.0, Viktor 2026-12-12 "Изучение клавиатуры"): the keyboard taught step by step from zero.
 // Steps in his order: the groups of two and three black keys, C and F, C4 to G4, up to C5, the white keys in every
 // octave, a note with its octave, the black keys with sharps and flats; the last step (without looking) is By feel.
 // Every new item is first shown (name + the key lit + one line where it is), then the help fades per item:
