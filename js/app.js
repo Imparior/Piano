@@ -847,7 +847,8 @@ function paintTrain() {
   const sb = $('tstaff'), sk = withStaff ? T.key + T.title : '';
   if (sb.dataset.k !== sk) { sb.dataset.k = sk; sb.innerHTML = withStaff ? V.staff(T.staff, T.kind === 'note' && T.clef ? T.clef : 'grand') : ''; }
   const tt = $('tt');
-  tt.textContent = T.prog ? st.name : T.title || (R.done || R.show ? T.answer : '');
+  if (T.h === 'chord') tt.innerHTML = hesc(T.title) + kindWord(T);
+  else tt.textContent = T.prog ? st.name : T.title || (R.done || R.show ? T.answer : '');
   tt.className = 'big' + (T.kind === 'interval' || T.prog || withStaff ? ' sm' : '');
   $('tp').innerHTML = T.prog ? T.prog.map((c, i) => `<span class="${R.done || i < R.m.stepIndex ? 'done' : i === R.m.stepIndex ? 'cur' : ''}">${c}</span>`).join('') : '';
   const tones = st.tones || T.tones;
@@ -937,24 +938,30 @@ function hView(R) {
   if (R.stuck != null && !R.show && !R.done && (o[R.stuck] == null || o[R.stuck] === 'cnt' || o[R.stuck] === 'band')) { o[R.stuck] = 'bad'; lab[R.stuck] = hl[R.stuck] || names[R.stuck % 12] || E.SHARP[R.stuck % 12]; }
   return [o, lab, fg];
 }
+// The word under a big letter in a chord round: "F chord" or "F note", so a chord and a single note never look the same.
+const kindWord = (T) => (T.kind === 'chord' ? '<span class="tkind">chord</span>' : T.kind === 'note' ? '<span class="tkind">note</span>' : '');
 function hPaint(R) {
   const T = R.task, st = R.show || R.m.step;
-  $('tk').textContent = (R.again ? 'Again · ' : '') + hCap(R) + ' · ' + T.k;
+  // a task of another chord or a single note mixed into this chord's round: the header must not name this round's
+  // chord over another letter (Viktor 2026-12-13: "C · step 4 · Mixed · Play the chord" over a big F)
+  const mixIn = R.h.kind === 'chord' && T.chord !== R.h.id;
+  $('tk').textContent = (R.again ? 'Again · ' : '') + (mixIn ? 'Mixed in · ' + (T.kind === 'chord' ? 'play another chord' : 'play one note') : hCap(R) + ' · ' + T.k);
   $('th').innerHTML = HV.handTag(T.hand);
   $('tstaff').innerHTML = '';
   const tt = $('tt');
-  tt.textContent = T.title;
+  tt.innerHTML = hesc(T.title) + kindWord(T);
   tt.className = 'big' + (T.title.length > 4 ? ' sm' : '');
   const si = R.m.stepIndex;
   $('tp').innerHTML = T.chips ? T.chips.map((c, j) => `<span class="${R.done || j < si ? 'done' : j === si ? 'cur' : ''}">${c}</span>`).join('')
     : T.rep4 !== undefined ? ['L1', 'L2', 'R1', 'R2'].map((c, j) => `<span class="${j < T.rep4 || (R.done && j === T.rep4) ? 'done' : j === T.rep4 ? 'cur' : ''}">${c}</span>`).join('') : '';
-  $('ts').textContent = T.h === 'tone' ? (R.done ? T.sub : st.say) : T.sub;
+  $('ts').textContent = T.h === 'tone' ? (R.done ? T.sub : st.say) : T.kind === 'note' ? 'one key · any octave' : T.sub;
   const hl = !R.fb && R.hs && !R.done && !R.show ? (st.hints || [])[R.hs - 1] || '' : '';
   const f = $('tf');
   // Build a chord: what to play, in one line; until the step is passed the rule itself stands next to it (a session
   // starts the round without the setup screen, so "Third up from B3" alone said nothing to a first-timer)
   const gen = T.gen && R.h.kind === 'build' && (E.hState(data).build.now || 1) <= R.h.step ? '. ' + T.gen : '';
-  const how = !R.fb && !hl && !R.done && !R.show && T.how ? T.how + gen : '';
+  const mixHow = !mixIn ? '' : T.kind === 'chord' ? 'Another chord you know, mixed in with ' + R.h.id + '.' : 'One key, not a chord: single notes are mixed in between the ' + R.h.id + ' chords.';
+  const how = !R.fb && !hl && !R.done && !R.show && (T.how || mixHow) ? (T.how ? T.how + gen : mixHow) : '';
   f.className = 'fb ' + (hl ? 'hint' : how ? '' : R.fbc);
   f.textContent = R.fb || hl || how || ' ';
   const n = counted(R);
