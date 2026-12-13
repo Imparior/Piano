@@ -291,7 +291,8 @@ async function open({ W = 412, H = 915, seed = null, settings = {} } = {}) {
   ok(/Notes by feel[^%]*2 not on your own 90 ?%/.test(hist), 'Progress history: a By feel round shows its own first tries (18 of 20), not 20 of 22: ' + (hist.match(/Notes by feel.{0,60}/) || [''])[0]);
   ok(/^50 ?%$/.test(await text('#indAcc')) && /1 of 2 tasks · 1 retries/.test(hist), 'First try on your own counts the two independent tasks only: ' + (await text('#indAcc')) + ' · ' + (hist.match(/\d+ of \d+ tasks[^.]{0,60}/) || [''])[0]);
   // full stats export: drill runs have their own summary
-  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-act="export-stats"]')]);
+  await page.click('[data-act="export-stats"]'); await run(100);
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('.sheet [data-act="export-stats"][data-v="90"]')]);
   const file = JSON.parse(require('fs').readFileSync(await dl.path(), 'utf8'));
   ok(file.summary.drill && file.summary.drill.runs === 3 && file.summary.drill.units === 58 && file.summary.drill.ok === 51 && file.summary.drill.passed === 1 && file.summary.drill.share === 0.879, 'export: drill runs are summed as runs / units / on the beat or landed: ' + JSON.stringify(file.summary.drill));
   ok(file.summary.note.attempts === 3 && file.summary.note.independent === 2, 'export: note tasks keep their summary: ' + JSON.stringify({ a: file.summary.note.attempts, i: file.summary.note.independent }));
