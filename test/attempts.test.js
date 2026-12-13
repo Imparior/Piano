@@ -381,3 +381,10 @@ test('MASTERY holds the rule numbers of the plan', () => {
   assert.equal(MASTERY.enough, 6); assert.equal(MASTERY.verify.passes, 2); assert.equal(MASTERY.gap.coldH, 12); assert.equal(MASTERY.retainH, 20);
   assert.equal(MASTERY.hes.ratio, 2.5); assert.equal(MASTERY.hes.minMs, 700); assert.equal(MASTERY.ready.pace, 0.7);
 });
+
+test('Perform attempts read the W1-B measures (pf) and the graded result', () => {
+  const A = readAttempt(entry({ mode: 'perf', pass: false, tempo: 95, extra: 2, rhythm: [{ bar: 0, m: 60, h: 'R', what: 'miss' }, { bar: 0, m: 62, h: 'R', what: 'late' }, { bar: 0, m: 64, h: 'R', what: 'early+short' }], sc: { pace: 0.98 }, stops: 1, pf: { sync: 35, spread: 22, syncOut: 2 } }), { song: SONG });
+  assert.deepEqual([A.kind, A.shown, A.band, A.missed, A.timing, A.short, A.extra, A.problem, A.stops, A.coord, A.sync, A.spread, A.clean], ['perform', 0, 'full', 1, 2, 1, 2, 3, 1, 2, 35, 22, false]);
+  assert.equal(A.pace, 0.931);
+  assert.equal(A.bars[0].p, 3);
+});

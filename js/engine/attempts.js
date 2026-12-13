@@ -10,7 +10,7 @@
 // key rows [ms, midi, velocity, holdMs, stepBeat, result 0 wrong | 1 right | 2 held over | 3 echo]. Classes of a press
 // that was not right (MASTERY.graze, MASTERY.echoMs, MASTERY.slip):
 //   echo   the chord just accepted (2+ keys) struck again: 2+ of its keys within 250 ms, before any other key of this
-//          step, within 1.5 s (no error; matcher ECHO_MS since 0.37.0, recomputed for older runs)
+//          step, within 1.5 s (no error; matcher ECHO_MS since 0.38.0, recomputed for older runs)
 //   graze  short (< 80 ms) or very soft (velocity < 8) press next to a right key of this step pressed within 60 ms
 //   ahead  a key of the NEXT step (one hand went on before the other): a coordination error, not a wrong note
 //   slip   1-2 semitones from a key of this step;  other  anything else.   Wrong notes = slip + other.
@@ -18,7 +18,7 @@
 // hesitation (the gap before the event over 2.5 x the run's own pace per written beat and at least 700 ms).
 // Problem event = an event with a wrong note, an ahead key or a retry. A clean Learn attempt = finished, no problem
 // event, no hesitation. Perform attempts are read from the graded result (rhythm issues, extra keys, pass, stops);
-// hand sync and chord spread come from W1-B (e.sync, e.spread, e.coord) when the run has them.
+// hand sync and chord spread come from W1-B (perform.js perfFields, stored as e.pf: sync, spread, syncOut) when the run has them.
 //
 // Nothing here rewrites a run: every number is recomputed from the raw keys whenever it is read.
 
@@ -190,7 +190,7 @@ export function readAttempt(e, ctx = {}) {
     band: kind === 'perform' ? tempoBand(e.tempo || 0) : null, tempo: e.tempo || 0, arr, bucket: bucketKey(e, arr),
     counted: counted(e), done: completed(e), clean: false, approx: false, ms: e.ms || 0, pace: null, gapMed: null,
     problem: 0, wrong: 0, retries: 0, hes: 0, hesMs: 0, ahead: 0, echo: 0, graze: 0, missed: 0, extra: 0, timing: 0, short: 0,
-    stops: e.stops || 0, coord: 0, sync: e.sync ?? null, spread: e.spread ?? null, pass: typeof e.pass === 'boolean' ? e.pass : null, events: null, bars: {},
+    stops: e.stops || 0, coord: 0, sync: (e.pf && e.pf.sync) ?? e.sync ?? null, spread: (e.pf && e.pf.spread) ?? e.spread ?? null, pass: typeof e.pass === 'boolean' ? e.pass : null, events: null, bars: {},
     gapH: e.gapH ?? null, src: e.src || null, lg: !!e.lg,
   };
   const bs = ctx.barList || (ctx.song ? bars(ctx.song) : null);
@@ -230,7 +230,7 @@ export function readAttempt(e, ctx = {}) {
     A.short = is.filter((i) => /short/.test(i.what)).length;
     A.extra = e.extra || 0;
     A.problem = is.length;
-    A.coord = e.coord || 0;
+    A.coord = (e.pf && e.pf.syncOut) ?? e.coord ?? 0; // W1-B: onsets where the hands were more than the tolerance apart
     if (e.sc && e.sc.pace && A.tempo) A.pace = Math.round(e.sc.pace * A.tempo * 10) / 1000;
     if (bs) { const rbx = runBars(e, bs); if (rbx) for (const b of rbx.bars) A.bars[b] = { p: rbx.errs[b] || 0, h: 0, ok: !rbx.errs[b] }; }
     A.clean = A.done && A.pass === true;

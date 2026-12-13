@@ -1,4 +1,4 @@
-// Attempt engine (0.37.0, plan "Learn vs Perform" W1-A): a chord struck again right after it was accepted is no error
+// Attempt engine (0.38.0, plan "Learn vs Perform" W1-A): a chord struck again right after it was accepted is no error
 // (echo), one key of it again stays wrong; every logged run carries the schema 3 attempt fields.
 // Fake Web MIDI piano. Run: python3 -m http.server 8123 & node e2e/attempts.mjs
 import { createRequire } from 'module';

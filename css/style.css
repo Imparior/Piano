@@ -917,3 +917,28 @@ b.neg,.neg{color:var(--neg)}
 .kbtop{display:flex;align-items:center;justify-content:space-between;margin:-2px 2px 6px}
 .kbtop[hidden],.kbshow[hidden]{display:none}
 .kbshow{align-self:flex-start}
+/* personal fingering (0.37.0): tap a finger or a note on the staff (Learn); your own finger is tinted */
+.staff.song .ftap{fill:transparent;cursor:pointer}
+.staff.song .ftap:hover{fill:rgba(255,255,255,.05)}
+.staff.song .ftap.on{fill:var(--accsoft);stroke:var(--sel);stroke-width:1.4}
+.staff.song .fgr tspan.mine{fill:var(--acc);font-weight:700}
+.staff.song .fgr tspan.sel{fill:var(--ink);font-weight:700}
+.staff.song .fgr tspan.mine.sel{fill:var(--acc)}
+.tl .nb .fg.mine{fill:var(--acc);opacity:1;font-weight:700}
+#fpan:empty{display:none}
+.fpan{margin-top:8px;background:var(--blk2);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px;box-shadow:var(--gshadow)}
+.fph{display:flex;align-items:center;gap:8px;font-size:14px}
+.fph .sp{flex:1}
+.fph .btn.sq{height:36px;width:36px}
+.fprow{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}
+.fpn{min-width:34px;font-size:13px;font-weight:600;color:var(--mut)}
+.fpk{display:inline-flex;gap:6px}
+.fpb{width:44px;height:44px;border:0;border-radius:10px;background:var(--blk);color:var(--ink);font:600 16px 'Inter Tight',sans-serif;cursor:pointer}
+.fpb[aria-pressed="true"]{background:var(--acc);color:var(--accink)}
+.fpan .btn.fpo{height:44px;font-size:13px;padding:0 12px;background:var(--blk)}
+.fpan .btn.fpo[aria-pressed="true"]{box-shadow:inset 0 0 0 1px var(--line2);color:var(--mut)}
+.fpr{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;font-size:12px}
+.fpr .btn{height:36px}
+.fpr .btn:disabled{opacity:.45}
+.fpr span:last-child{flex:1 1 200px}
+@media (max-width:440px){.fpb{width:38px}.fpk{gap:5px}.fpan .btn.fpo{padding:0 10px}}

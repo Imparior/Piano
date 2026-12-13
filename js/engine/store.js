@@ -254,7 +254,8 @@ export function backupExtras(text) {
     const sg = isObj(o.songs) ? o.songs : {};
     const progress = isObj(sg.progress) && sg.progress.v === 2 && isObj(sg.progress.songs) ? safe(sg.progress) : null;
     const lib = Array.isArray(sg.lib) ? safe(sg.lib).filter((x) => isObj(x) && typeof x.id === 'string') : null;
-    return { progress, lib, settings: isObj(o.settings) ? safe(o.settings) : null };
+    const fingers = isObj(sg.fingers) && sg.fingers.v === 1 && isObj(sg.fingers.s) ? safe(sg.fingers) : null; // personal fingering (0.37.0)
+    return { progress, lib, fingers, settings: isObj(o.settings) ? safe(o.settings) : null };
   } catch {
     return null;
   }

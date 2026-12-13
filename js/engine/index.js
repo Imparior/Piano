@@ -11,6 +11,7 @@
 //   songprogress.js  song practice progress per bar range and hand, what to practice next
 //   rhythm.js   0.2.x hold and rest check for wait mode (kept; Rhythm mode uses timing.js)
 //   timing.js   Rhythm mode: real-time verdict per note (ok, early, late, miss), hold judged at release
+//   perform.js  Perform measures: hands together, chord keys together, tempo stability, pedal-aware lengths, tolerances by tempo
 //   session.js  practice sessions: active time, device, MIDI delay, days in a row
 //   plan.js     learning path (six stages) and the plan of today's session
 //   read.js     Read notes: staff reading with letter buttons, no piano (stages, tasks, answer check)
@@ -31,7 +32,7 @@
 //   rcourse.js  rhythm course from zero (0.32.0): seven stages, exercise ladder, press matching, run stats and tip
 //   sread.js    Staff course: reading the staff from zero on the piano, six help stages per note, reading drills
 //   wrongkeys.js  wrong keys in a song run: the key played per note, how far, Rhythm extra keys paired with missed notes
-//   attempts.js   attempt engine (0.37.0): attempt kind / bucket, Learn events and error classes, schema 3 fields
+//   attempts.js   attempt engine (0.38.0): attempt kind / bucket, Learn events and error classes, schema 3 fields
 //   mastery.js    statuses New..Retained per bar, attention, first 5 / last 5, streaks, retention, trouble spots
 //   keycourse.js  keyboard course: black key groups to sharps and flats, each item shown first, help fading per item
 // Tests: `npm test` (node --test).
@@ -45,9 +46,11 @@ export * from './stats.js';
 export * from './midifile.js';
 export * from './song.js';
 export * from './fingering.js';
+export * from './fingers.js';
 export * from './songprogress.js';
 export * from './rhythm.js';
 export * from './timing.js';
+export * from './perform.js';
 export * from './session.js';
 export * from './plan.js';
 export * from './lessons.js';
