@@ -166,6 +166,9 @@ const runEntry = (songId, key, res, now) => ({
   ...(res.notes != null ? { notes: res.notes } : {}),
   ...(res.sc ? { sc: res.sc } : {}),
   ...(res.lat ? { lat: res.lat } : {}),
+  // W1-B: Perform measures (perform.js perfFields: sync, spread, stab, ...) and the pedal (CC64) events [ms from t0, 1|0]
+  ...(res.pf ? { pf: res.pf } : {}),
+  ...(res.ped && res.ped.length ? { ped: res.ped } : {}),
 });
 
 // A run that was not finished: restarted, stopped, or the screen was left. res = recordRun's res plus { bar, step, steps, errs }

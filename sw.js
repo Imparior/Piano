@@ -15,6 +15,7 @@ const FILES = [
   'js/engine/midifile.js',
   'js/engine/rhythm.js',
   'js/engine/timing.js',
+  'js/engine/perform.js',
   'js/engine/session.js',
   'js/engine/plan.js',
   'js/engine/read.js',

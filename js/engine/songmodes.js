@@ -11,6 +11,7 @@ import { bars } from './song.js';
 import { patterns, barStat, barStates, barRec, rangeRuns, rangeStreak, rhythmLadder, ladderRules, PIECE_RULES } from './piece.js';
 import { rhythmScore } from './timing.js';
 import { dayOf } from './session.js';
+import { perfMeasures, perfFields } from './perform.js';
 
 // Levels on the strip: 0 New, 1 Notes known, 2 From memory, 3 In rhythm.
 export const STRIP_LEVELS = ['New', 'Notes known', 'From memory', 'In rhythm'];
@@ -87,8 +88,8 @@ export function rangeChips(song, prog, from, to, hands) {
 // Pass = no stops, at least `notes` of the notes right, at least `onBeat` of them on the beat.
 export const PERF_PASS = { notes: 0.9, onBeat: 0.85, stopBeats: 1 };
 
-// T: createTiming object (or { states, extra }); o: { beatMs, presses: [ms of every key pressed], end (ms), barOf(n) }
-// -> { total, right, notes (0..1), onBeat, onBeatShare, missed, extra, stops: [{ bar, ms }], tempo, pace, pass, sc }
+// T: createTiming object (or { states, extra }); o: { beatMs, presses: [ms of every key pressed], end (ms), barOf(n), ped: [{ t, down }], offsetMs }
+// -> { total, right, notes (0..1), onBeat, onBeatShare, missed, extra, stops: [{ bar, ms }], tempo, pace, pass, sc, m (perfMeasures), fields (perfFields) }
 export function perfScore(T, o = {}) {
   const sc = rhythmScore(T, { beatMs: o.beatMs });
   const bm = o.beatMs || 500, near = 0.3 * bm;
@@ -118,7 +119,10 @@ export function perfScore(T, o = {}) {
   const notes = total ? Math.round((right / (total + sc.extra)) * 1000) / 1000 : 0;
   const onBeatShare = total ? Math.round((sc.onBeat / total) * 1000) / 1000 : 0;
   const pass = total > 0 && !stops.length && notes >= PERF_PASS.notes - 1e-9 && onBeatShare >= PERF_PASS.onBeat - 1e-9;
-  return { total, right, notes, onBeat: sc.onBeat, onBeatShare, missed: sc.missed, extra: sc.extra, stops, tempo: sc.tempo, pace: sc.pace, lengths: sc.lengths, pass, sc };
+  // the separate Perform measures (perform.js): hands together, chord keys together, tempo stability, pedal-aware lengths.
+  // They are reported, never part of `pass` (the pass rule above is unchanged).
+  const m = perfMeasures(T, { beatMs: bm, ped: o.ped, offsetMs: o.offsetMs, barOf: o.barOf, stops });
+  return { total, right, notes, onBeat: sc.onBeat, onBeatShare, missed: sc.missed, extra: sc.extra, stops, tempo: sc.tempo, pace: sc.pace, lengths: sc.lengths, pass, sc, m, fields: perfFields(m) };
 }
 
 // The first Performance try of the day of exactly this range and hands (an abandoned run without a mistake does not count).
