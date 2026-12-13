@@ -562,11 +562,13 @@ export function feelCard(D, bn) {
   } else {
     const x = D.cur, st = D.st, bad = st === 'bad' || st === 'late', c = st === 'ok' ? 'ok' : bad ? 'bad' : '';
     const nm = feelName(x.m, bn), id = feelId(x.m, bn);
+    // Quiet after a miss: the keyboard and the answer show only when this same note was missed twice in the round.
+    const again = bad && (D.res || []).filter((r) => !r.ok && r.m === x.m).length >= 2;
     const fl = st === 'ok' ? `<div class="fl ok">${fmt(D.ms)}${D.ms < F.UNDER ? ' · under 1 s' : D.ms > F.FAST ? ' · slow' : ''}</div>`
-      : st === 'late' ? `<div class="fl bad">Too late · ${id} is here. It comes back soon</div>`
-      : st === 'bad' ? `<div class="fl bad">You played ${esc(feelId(D.wrong, bn))} · ${id} is here. It comes back soon</div>`
+      : st === 'late' ? `<div class="fl bad">Too late${again ? ` · ${id} is here` : ''}</div>`
+      : st === 'bad' ? `<div class="fl bad">You played ${esc(feelId(D.wrong, bn))}${again ? ` · ${id} is here` : ''}</div>`
       : '<div class="fl m">Play before the ring closes</div>';
-    h = `<div class="k">Step ${D.step + 1} · ${esc(s.t)}</div>${handTag(x.hand)}<div class="ring" id="ring">${ring(D.frac || 0, c)}<div class="nname ${c}${nm.length > 2 ? ' long' : ''}">${esc(nm)}<sub>${E.octaveOf(x.m)}</sub></div></div>${fl}${bad ? `<div class="reveal">${feelKb(D.step, x.m, D.wrong)}</div>` : ''}`;
+    h = `<div class="k">Step ${D.step + 1} · ${esc(s.t)}</div>${handTag(x.hand)}<div class="ring" id="ring">${ring(D.frac || 0, c)}<div class="nname ${c}${nm.length > 2 ? ' long' : ''}">${esc(nm)}<sub>${E.octaveOf(x.m)}</sub></div></div>${fl}${again ? `<div class="reveal">${feelKb(D.step, x.m, D.wrong)}</div>` : ''}`;
   }
   if (D.paused) h += `<div class="pausebg"><div class="h2">Paused</div><div class="meta">${D.away ? 'No key for 3 notes, so the round waits for you. ' : ''}${D.res.length} of ${D.total} notes played</div><div class="btns"><button class="btn" data-act="feel-end">End round</button><button class="btn pri" data-act="feel-resume">Resume</button></div></div>`;
   return h;
