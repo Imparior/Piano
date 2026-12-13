@@ -6,26 +6,36 @@
 //   since 0.25.0 also pk: keys from the real piano (MIDI), pms: piano time (part of ms), pt: last piano key time.
 //   Piano time = the time between two keys of the real piano when they are at most PIANO_GAP apart; taps, on-screen keys,
 //   letter buttons and longer stretches without a piano key are app time (ms - pms). A session without pms (older, or
-//   estimated) is not split: its time is neither piano nor app time.
-// A pause longer than SESSION_GAP starts a new session; shorter pauses count as active time.
+//   estimated) is counted as piano time in the report (Viktor 2026-12-12: before Read notes had letter buttons he opened
+//   the app only to play the piano); the stored session stays as it was.
+// Active time (0.35.0, Viktor 2026-12-12 "считало активность, а не просто открытое"): only his own input moves the clock:
+// a key (piano or screen) or a tap. The time between two inputs counts only when it is at most ACTIVE_GAP; a longer
+// pause counts nothing. Answers and runs that a drill records by itself on a timer ('task', 'run') never add time, and
+// going to the background (sessionAway) cuts the stretch. A pause longer than SESSION_GAP starts a new session.
 
 import { MAX_SESSIONS } from './store.js';
 
 export const SESSION_GAP = 2 * 60000;
 export const PIANO_GAP = 60000;
+export const ACTIVE_GAP = 60000;
+const INPUT = new Set(['pkey', 'key', 'tap']);
 const DAY = 86400000;
 
-// Call on every sign of activity. kind: 'pkey' (key of the real piano) | 'key' (on-screen or computer key) | 'task' | 'run' | undefined. info = { dev, in } (stored on a new
-// session, refreshed on an open one). Returns the open session.
+// Call on every sign of activity. kind: 'pkey' (key of the real piano) | 'key' (on-screen or computer key) | 'tap' |
+// 'task' | 'run'. Only pkey / key / tap are his input and move the clock; task and run only count on the open session
+// (a drill on a timer records them while he may be away). info = { dev, in } (stored on a new session, refreshed on an
+// open one). Returns the open session.
 export function touchSession(data, now, kind, info = {}) {
   const list = data.sessions || (data.sessions = []);
   let s = list[list.length - 1];
-  if (!s || now - s.b > SESSION_GAP || now < s.b) {
+  const input = INPUT.has(kind) || kind === undefined;
+  if (!s || now < s.b || (input && now - s.b > SESSION_GAP)) {
     s = { a: now, b: now, ms: 0, keys: 0, tasks: 0, runs: 0, dev: info.dev || null, in: info.in || '', lag: { n: 0, sum: 0, max: 0 }, pk: 0, pms: 0 };
     list.push(s);
     if (list.length > MAX_SESSIONS) list.splice(0, list.length - MAX_SESSIONS);
-  } else {
-    s.ms += now - s.b;
+  } else if (input) {
+    if (!s.w && now - s.b <= ACTIVE_GAP) s.ms += now - s.b;
+    delete s.w;
     s.b = now;
     if (info.dev) s.dev = info.dev;
     if (info.in) s.in = info.in;
@@ -41,6 +51,15 @@ export function touchSession(data, now, kind, info = {}) {
   else if (kind === 'task') s.tasks++;
   else if (kind === 'run') s.runs++;
   return s;
+}
+
+// The app went to the background (phone locked, another app): the time until his next input is not counted, and the
+// piano stretch ends there.
+export function sessionAway(data) {
+  const s = (data.sessions || [])[(data.sessions || []).length - 1];
+  if (!s || s.est) return;
+  s.w = 1;
+  delete s.pt;
 }
 
 // One MIDI event arrived `lag` ms after its own timestamp. Values outside 0..2000 ms mean the device clock is on
@@ -125,16 +144,18 @@ export function dayStreak(times, now, tzMin = 0) {
 //   estMs = part of ms estimated from old saved answers (sessions with est: 1); estimatedMs = the same over all days.
 //   n / ok = answers and first-try answers in finished rounds that day (null when no round was finished).
 //   pianoMs / splitMs (per day, total, and weekPianoMs / weekSplitMs) = piano time, and the time of sessions that measure it
-//   (0.25.0+); app time = splitMs - pianoMs, not split = ms - splitMs.
+//   (0.25.0+); app time = splitMs - pianoMs. Sessions that do not measure it (before 0.25.0, estimated) count as piano
+//   time (Viktor 2026-12-12), so splitMs = ms and nothing is left "not split"; oldMs = that part of pianoMs.
 export function practiceReport(data, now = 0, tzMin = 0) {
   const ss = (data.sessions || []).filter((s) => s.ms > 0 || s.keys || s.tasks || s.runs); // one lone tap is not practice
   const base = dayStats(ss, tzMin);
   const by = new Map(base.map((d) => [d.day, { ...d, n: 0, ok: 0, lessons: 0, estMs: 0, pianoMs: 0, splitMs: 0 }]));
-  const split = (x) => !x.est && Number.isFinite(x.pms);
+  const old = (x) => x.est || !Number.isFinite(x.pms);
+  const pms = (x) => (old(x) ? x.ms || 0 : Math.min(x.pms, x.ms || 0));
   for (const x of ss) {
     const o = by.get(dayLabel(dayOf(x.a, tzMin)));
     if (x.est) o.estMs += x.ms || 0;
-    if (split(x)) { o.splitMs += x.ms || 0; o.pianoMs += Math.min(x.pms, x.ms || 0); }
+    o.splitMs += x.ms || 0; o.pianoMs += pms(x);
   }
   const get = (t) => {
     const day = dayLabel(dayOf(t, tzMin));
@@ -150,7 +171,7 @@ export function practiceReport(data, now = 0, tzMin = 0) {
   const wk = dayOf(now, tzMin) - 6; // today and the 6 days before
   const weekMs = ss.reduce((a, s) => a + (dayOf(s.a, tzMin) >= wk ? s.ms || 0 : 0), 0);
   const estimatedMs = ss.reduce((a, s) => a + (s.est ? s.ms || 0 : 0), 0);
-  const sum = (f, wkOnly) => ss.reduce((a, s) => a + (split(s) && (!wkOnly || dayOf(s.a, tzMin) >= wk) ? f(s) : 0), 0);
-  const pms = (s) => Math.min(s.pms, s.ms || 0), sms = (s) => s.ms || 0;
-  return { totalMs, estimatedMs, pianoMs: sum(pms), splitMs: sum(sms), weekPianoMs: sum(pms, true), weekSplitMs: sum(sms, true), sessions: ss.length, since: days.length ? days[days.length - 1].day : null, activeDays: days.length, streak: st.streak, today: st.today, weekMs, days };
+  const sum = (f, wkOnly) => ss.reduce((a, s) => a + (!wkOnly || dayOf(s.a, tzMin) >= wk ? f(s) : 0), 0);
+  const sms = (s) => s.ms || 0;
+  return { totalMs, estimatedMs, oldMs: sum((s) => (old(s) ? s.ms || 0 : 0)), pianoMs: sum(pms), splitMs: sum(sms), weekPianoMs: sum(pms, true), weekSplitMs: sum(sms, true), sessions: ss.length, since: days.length ? days[days.length - 1].day : null, activeDays: days.length, streak: st.streak, today: st.today, weekMs, days };
 }

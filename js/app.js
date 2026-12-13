@@ -144,7 +144,7 @@ function touch(kind) {
   sessTm = setTimeout(saveData, 20000); // free play and songs do not save data.* by themselves
 }
 
-// Any tap or click counts as presence in every mode (reading a hint, picking a lesson block, free play); the 2 min pause rule still applies.
+// Any tap or click counts as presence in every mode (reading a hint, picking a lesson block, free play); a pause over 1 min between inputs is not counted (session.js ACTIVE_GAP).
 document.addEventListener('pointerdown', () => touch('tap'), true);
 
 /* ---------- input hub ---------- */
@@ -223,6 +223,7 @@ document.addEventListener('visibilitychange', () => {
     away.metro = S.screen === 'song' && metroOn();
     if (away.metro) metro(false); // the app's own click too, not only the piano's
     pm.stop();
+    E.sessionAway(data); // the time away is not practice, even a short look at another app (kept in memory; saved with the next save)
     flushSession();
     return;
   }
