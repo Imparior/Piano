@@ -17,7 +17,7 @@
 
 import { bars as songBars } from './song.js';
 
-export const RC = { TOL: [150, 100, 75, 50], PASS: 0.85, MAX_MISS: 1, MAX_EXTRA: 1, MAX_SHORT: 1, START: 60, UP: 10, BARS: 4, DROP_BARS: 6, QUIET: [2, 3], HOLD: 0.75, BACK_AFTER: 2 };
+export const RC = { TOL: [150, 100, 75, 50], PASS: 0.85, MAX_MISS: 1, MAX_EXTRA: 1, MAX_SHORT: 1, START: 60, UP: 10, BARS: 4, DROP_BARS: 6, QUIET: [2, 3], HOLD: 0.75, HOLD_MIN: 2, BACK_AFTER: 2 };
 // mode: echo = the app plays a bar, you play it back; lane = the moving lane shows every press ahead; sound = the click
 // only (nothing timed on screen); drop = sound, and bars 3-4 have no click. tol = index into RC.TOL.
 export const RC_STEPS = [
@@ -35,8 +35,8 @@ export const RC_MODE_LETTER = { echo: 'e', lane: 'v', sound: 's', drop: 'd', lis
 // Stage intro cards: a few words and a demo in the lane (app.js plays it).
 export const RC_STAGES = [
   { id: 'pulse', n: 1, title: 'Feel the pulse', lines: ['BPM = clicks per minute. 60 bpm = one click every second.', 'Listen first. Then press any key together with each click.'], demo: 'pulse' },
-  { id: 'quarters', n: 2, title: 'Quarter notes in 4/4', lines: ['4/4 = four beats in a bar: 1 2 3 4. Beat 1 is the loud click.', 'Do not wait for the click and answer it: feel it coming and land with it. The lane shows the next press coming.'], demo: 'q44' },
-  { id: 'long', n: 3, title: 'Half and whole notes', lines: ['A half note lasts 2 beats: press on 1, hold while you count 2, let go as 3 comes.', 'A whole note lasts 4 beats. The bar fills while you hold.'], demo: 'halves' },
+  { id: 'quarters', n: 2, title: 'Quarter notes in 4/4', lines: ['4/4 = four beats in a bar: 1 2 3 4. Beat 1 is the loud click.', 'Do not wait for the click and answer it: feel it coming and land with it. The lane shows this bar and the next.'], demo: 'q44' },
+  { id: 'long', n: 3, title: 'Half and whole notes', lines: ['A half note lasts 2 beats: press on 1, hold while you count 2, let go as 3 comes.', 'A whole note lasts 4 beats. On the lane a held note is a block with a long bar after it, "hold 2" or "hold 4". The bar fills green while you hold.'], demo: 'halves' },
   { id: 'eighths', n: 4, title: 'Eighth notes', lines: ['Two even presses per beat: 1 & 2 & 3 & 4 &.', 'The & is exactly halfway. Turn on the & click to hear it.'], demo: 'eighths' },
   { id: 'mixed', n: 5, title: 'Mixed values and rests', lines: ['Quarters, eighths, halves and rests in one bar.', 'A rest is counted, not played: keep the count going.'], demo: 'mix1' },
   { id: '34', n: 6, title: '3/4 time', lines: ['3/4 = three beats in a bar: 1 2 3, beat 1 strongest.', 'Shchedryk is in 3/4.'], demo: 'w34' },
@@ -47,7 +47,7 @@ const Q = (b) => [b, 1], E8 = (b) => [[b, 0.5], [b + 0.5, 0.5]];
 const quarters = (sig) => Array.from({ length: sig }, (_, i) => Q(i));
 // Exercises in course order. bars = one or two pattern bars [start, length] in beats, cycled for the run.
 // key: 'any' (any one key, only the timing counts) or { song, from, to, hands } (the real notes of the piece).
-// hold: lengths of 1 beat or more are judged at release. sub: eighths in it (the & click is offered).
+// hold: lengths of 2 beats or more (RC.HOLD_MIN, 0.35.2) are judged at release. sub: eighths in it (the & click is offered).
 // tags = rhythm skills of skills.js the runs count for (see patterns.js TAG_SKILL).
 export const RC_EX = [
   { id: 'pulse', stage: 'pulse', title: 'Any key with every click', sig: 4, bars: [quarters(4)], tags: ['pulse'], plain: true },
@@ -261,7 +261,7 @@ export function rcMatch(exp, presses, { beatMs, tolMs, any = true, hold = false,
   exp.forEach((e, i) => { if (notes[i].p === null && e.t * beatMs > upTo) notes[i].kind = 'wait'; });
   if (hold) exp.forEach((e, i) => {
     const x = notes[i];
-    if (x.p === null || e.d < 1 - 1e-6) return;
+    if (x.p === null || e.d < RC.HOLD_MIN - 1e-6) return; // 0.35.2: only long notes (2 beats+) are held; shorter ones are a press
     const p = presses[x.p];
     if (p.up == null) return;
     x.held = Math.round(p.up - p.t);

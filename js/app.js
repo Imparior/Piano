@@ -2086,11 +2086,12 @@ function rcHeard() {
   try { const ts = a.getOutputTimestamp && a.getOutputTimestamp(); if (ts && ts.contextTime > 0) return ts.contextTime + (performance.now() - ts.performanceTime) / 1000; } catch (_) { /* not there */ }
   return a.currentTime - (a.outputLatency || 0);
 }
-function rcNode(at, f, dur, vol, type = 'sine') {
+function rcNode(at, f, dur, vol, type = 'sine', held = false) {
   const a = actx, o = a.createOscillator(), g = a.createGain();
   o.type = type; o.frequency.value = f;
   g.gain.setValueAtTime(0.0001, at);
   g.gain.exponentialRampToValueAtTime(vol, at + 0.004);
+  if (held) { g.gain.exponentialRampToValueAtTime(vol * 0.6, at + 0.12); g.gain.setValueAtTime(vol * 0.6, at + dur - 0.08); } // a held note sounds until it is let go
   g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
   o.connect(g).connect(a.destination);
   o.start(at); o.stop(at + dur + 0.02);
@@ -2098,7 +2099,7 @@ function rcNode(at, f, dur, vol, type = 'sine') {
   return o;
 }
 const rcClick = (at, k) => rcNode(at, k === 'one' ? 1600 : k === 'and' ? 700 : 1000, 0.05, k === 'one' ? 0.35 : k === 'and' ? 0.08 : 0.2);
-const rcTone = (m, at, dur) => rcNode(at, 440 * Math.pow(2, ((m || 72) - 69) / 12), Math.max(0.15, dur), 0.18, 'triangle');
+const rcTone = (m, at, dur) => rcNode(at, 440 * Math.pow(2, ((m || 72) - 69) / 12), Math.max(0.15, dur), 0.18, 'triangle', dur > 0.3);
 function rcTimers() { cancelAnimationFrame(rcRaf); clearTimeout(rcTm); rcRaf = 0; rcTm = 0; }
 // Silences everything still scheduled (Close, Pause, a new run).
 function rcHush() {
@@ -2181,7 +2182,7 @@ function rcPump() {
   }
   while (R.app < P.app.length && R.t0 + P.app[R.app].t * beat < horizon) {
     const n = P.app[R.app++], at = R.t0 + n.t * beat;
-    if (at >= a.currentTime - 0.01) rcTone(n.m, at, n.d * beat * 0.9);
+    if (at >= a.currentTime - 0.01) rcTone(n.m, at, P.hold && n.d >= E.RC.HOLD_MIN ? n.d * beat * 0.92 : Math.min(0.2, n.d * beat * 0.9)); // 0.35.2: long only where holding counts
   }
   if ((rcHeard() - R.t0) / beat > end + 0.6) rcEnd();
 }
