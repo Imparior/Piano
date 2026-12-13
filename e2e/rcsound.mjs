@@ -23,14 +23,14 @@ const sleep = (ms) => page.waitForTimeout(ms);
 const st = () => page.evaluate(() => { const R = window.__piano.state().rc; return { st: R && R.st, ov: document.getElementById('rcover')?.textContent.trim().slice(0, 40), osc: window.__osc, ctx: window.__ctx.map((c) => c.state) }; });
 await page.goto((process.env.URL || 'http://localhost:8123/') + '#/practice'); await sleep(800);
 await page.click('[data-act="ptab"][data-v="rhythm"]'); await sleep(300);
-await page.click('[data-act="rc-listen"]'); await sleep(1500);
+await page.click('.rccourse .th.now'); await sleep(300); await page.click('[data-act="rc-go"]'); await sleep(1500);
 let s = await st(); ok(s.st === 'run' && s.osc > 0, 'normal Listen clicks ' + JSON.stringify(s));
 // 1) sound stopped mid-run (Android took it): the run stops and asks for a tap
 await page.evaluate(async () => { window.__block = true; await window.__ctx[0].suspend(); });
 await sleep(500); s = await st(); ok(s.st === 'nosound' && /No sound/.test(s.ov), 'mid-run stop -> No sound ' + JSON.stringify(s));
 // 2) start while asleep (resume does nothing without a real tap): no silent run
 await page.click('[data-act="rc-close"]'); await sleep(300);
-await page.click('[data-act="rc-listen"]'); await sleep(1200);
+await page.click('.rccourse .th.now'); await sleep(300); await page.click('[data-act="rc-go"]'); await sleep(1200);
 s = await st(); ok(s.st === 'nosound', 'start while asleep -> No sound, not a silent run ' + JSON.stringify(s));
 // 3) the tap turns it on and the run plays
 await page.evaluate(() => { window.__block = false; });

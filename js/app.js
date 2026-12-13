@@ -361,8 +361,8 @@ const BODY = {
   feeldone: () => V.vFeelDone(S, cfg.blackNames),
   rhy: () => DV.vRhy(S),
   rhydone: () => DV.vRhyDone(S),
-  rcx: () => RV.vRc(S),
-  rcxdone: () => RV.vRcDone(S, data),
+  rcx: () => RV.vRc(S, data, window.innerWidth),
+  rcxdone: () => RV.vRc(S, data, window.innerWidth), // 0.41.0: the result is on the theme screen
   shift: () => DV.vShift(S),
   shiftdone: () => DV.vShiftDone(S),
   moves: () => DV.vMoves(S),
@@ -418,7 +418,8 @@ function show(name) {
   if ((name === 'read' && (!S.read || S.read.finished)) || (name === 'readdone' && !(S.read && S.read.finished))) name = 'home';
   if ((name === 'feel' && (!S.feel || S.feel.finished)) || (name === 'feeldone' && !S.feelSum)) name = 'practice';
   if ((name === 'rhy' && (!S.rr || S.rr.done)) || (name === 'rhydone' && !S.rpSum)) name = 'practice';
-  if ((name === 'rcx' && (!S.rc || S.rc.st === 'done')) || (name === 'rcxdone' && !S.rcSum)) name = 'practice';
+  if (name === 'rcxdone') name = 'rcx';
+  if (name === 'rcx' && !S.rc) name = 'practice';
   if ((name === 'shift' && (!S.sh || S.sh.finished)) || (name === 'shiftdone' && !S.shSum)) name = 'practice';
   if ((name === 'moves' && (!S.mv || S.mv.finished)) || (name === 'movesdone' && !S.mvSum)) name = 'practice';
   if ((name === 'chfeel' && (!S.cf || S.cf.finished)) || (name === 'chfeeldone' && !S.cfSum)) name = 'practice';
@@ -449,7 +450,6 @@ function show(name) {
   if (name === 'skills' && S.mapTrack) { const el = $('tr-' + S.mapTrack); S.mapTrack = ''; if (el) el.scrollIntoView({ block: 'start' }); }
   if (name === 'rhy') rhyMount();
   if (name === 'rcx') rcMount();
-  if (name === 'rcxdone') requestAnimationFrame(() => { const M = S.rcSum; if (M && S.screen === 'rcxdone') RV.drawLane($('rcreview'), { plan: M.plan, M: M.M, presses: M.presses }, null, { review: true }); });
   if (name === 'shift') { if (S.sh.started) shPaint(); else shCount(); }
   if (name === 'moves') { if (S.mv.started) mvPaint(); else mvCount(); }
   if (name === 'chfeel') { if (S.cf.started) cfPaint(); else cfCount(); }
@@ -1935,7 +1935,7 @@ function drillAct(a, v) {
   }
   return false;
 }
-const drillInfo = () => { if (S.ptab === 'read' && cfg.read.input === 'Course') return { course: courseInfo() }; if (S.ptab !== 'rhythm') return {}; if (cfg.rhythm.src === 'course') { E.rcSeed(data, Date.now()); return { rc: { course: E.rcCourse(data), sel: S.rcSel, lat: latMs(), song: SHCHEDRYK } }; } const list = rpList(), sel = rpSelIx(list), p = list[sel]; return { rhy: { list, sel, bpm: p ? rpBpm(p) : E.PAT.START } }; };
+const drillInfo = () => { if (S.ptab === 'read' && cfg.read.input === 'Course') return { course: courseInfo() }; if (S.ptab !== 'rhythm') return {}; if (cfg.rhythm.src === 'course') { if (E.rcMigrate(data, Date.now())) saveData(); return { rc: { course: E.rcCourse(data), sel: S.rcSel, lat: latMs(), song: SHCHEDRYK } }; } const list = rpList(), sel = rpSelIx(list), p = list[sel]; return { rhy: { list, sel, bpm: p ? rpBpm(p) : E.PAT.START } }; };
 
 /* Rhythm patterns: one key, the click from Start, the first key sets bar 1 on the nearest click (start rule C). */
 let rhyRaf = 0;
@@ -2112,14 +2112,16 @@ function rhyFinish() {
   go('rhydone');
 }
 
-/* ---------- Rhythm course (0.32.0): rhythm and the metronome from zero ---------- */
-// Engine: js/engine/rcourse.js (plan, matching, score, ladder). Screens: js/rcview.js. Timing: the Web Audio clock is the
-// musical clock. Clicks, & clicks and the app's notes are scheduled on it 0.2 s ahead (a 40 ms timer only refills the
-// schedule, it never sets a beat); the lane follows the time the speaker plays now (getOutputTimestamp); a key's time
-// (performance.now / MIDI timeStamp) is put on the same clock, and the calibrated delay (cfg.lat, Settings › Delay) is
-// taken off before it is judged, so the system's delay is never his error.
-// Entry point for other screens (piece lessons): rcStart(id, { step, mode, sesRun, back }) or a Today run
-// { type: 'rc', ex: E.RC_SHCH_ONE_KEY } (the Shchedryk motif on one key).
+/* ---------- Rhythm course (0.41.0): themes taught in five steps, real rhythm notes with the count ---------- */
+// Engine: js/engine/rcourse.js (themes, plan, matching, score, steps, tempo). Screens: js/rcview.js. Timing: the Web
+// Audio clock is the musical clock. Clicks, & clicks and the app's notes are scheduled on it 0.2 s ahead (a 40 ms timer
+// only refills the schedule, it never sets a beat); the lit count follows the time the speaker plays now
+// (getOutputTimestamp); a key's time (performance.now / MIDI timeStamp) is put on the same clock, and the calibrated
+// delay (cfg.lat, Practice › Rhythm › Delay) is taken off before it is judged, so the system's delay is never his error.
+// Entry point for other screens (piece lessons): rcStart(id, { step, sesRun, back }) or a Today run
+// { type: 'rc', ex: E.RC_SHCH_ONE_KEY } (the Shchedryk motif theme).
+// S.rc = { u (theme), step, plan, st: idle | wake | nosound | run | res | done (a session run that ended) | stopped,
+//          res (the last judged run, or { listen }), which, presses, M, t0, ... }
 let rcRaf = 0, rcTm = 0;
 const RC_LOOK = 0.2;
 const rcOffs = [];
@@ -2133,56 +2135,87 @@ function rcOff() {
   return Math.min(...rcOffs);
 }
 // The audio-clock time (s) the speaker plays now.
-function rcHeard() {
+function rcNow() {
   const a = actx;
   if (!a) return 0;
-  if (a.state !== 'running') return a.currentTime; // a stopped clock: the lane stops too (never moves on in silence)
+  if (a.state !== 'running') return a.currentTime; // a stopped clock: the count stops too (never moves on in silence)
   try { const ts = a.getOutputTimestamp && a.getOutputTimestamp(); if (ts && ts.contextTime > 0) return ts.contextTime + (performance.now() - ts.performanceTime) / 1000; } catch (_) { /* not there */ }
   return a.currentTime - (a.outputLatency || 0);
 }
-function rcNode(at, f, dur, vol, type = 'sine', held = false) {
-  const a = actx, o = a.createOscillator(), g = a.createGain();
-  o.type = type; o.frequency.value = f;
-  g.gain.setValueAtTime(0.0001, at);
-  g.gain.exponentialRampToValueAtTime(vol, at + 0.004);
-  if (held) { g.gain.exponentialRampToValueAtTime(vol * 0.6, at + 0.12); g.gain.setValueAtTime(vol * 0.6, at + dur - 0.08); } // a held note sounds until it is let go
-  g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
-  o.connect(g).connect(a.destination);
-  o.start(at); o.stop(at + dur + 0.02);
-  if (S.rc) (S.rc.nodes || (S.rc.nodes = [])).push(o);
-  return o;
+const rcTrack = (o) => { if (S.rc) (S.rc.nodes || (S.rc.nodes = [])).push(o); return o; };
+// The click (research: a woodblock is easier to follow than a beep): two short partials, beat 1 louder and higher.
+function rcClick(at, k) {
+  const a = actx, parts = k === 'one' ? [[1250, 0.5], [2500, 0.18]] : k === 'and' ? [[760, 0.1], [1520, 0.035]] : [[900, 0.3], [1800, 0.1]];
+  for (const [f, v] of parts) {
+    const o = a.createOscillator(), g = a.createGain();
+    o.type = 'sine'; o.frequency.value = f;
+    g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(v, at + 0.002); g.gain.exponentialRampToValueAtTime(0.0001, at + 0.045);
+    o.connect(g).connect(a.destination); o.start(at); o.stop(at + 0.06); rcTrack(o);
+  }
 }
-const rcClick = (at, k) => rcNode(at, k === 'one' ? 1600 : k === 'and' ? 700 : 1000, 0.05, k === 'one' ? 0.35 : k === 'and' ? 0.08 : 0.2);
-const rcTone = (m, at, dur) => rcNode(at, 440 * Math.pow(2, ((m || 72) - 69) / 12), Math.max(0.15, dur), 0.18, 'triangle', dur > 0.3);
+// The app's notes, piano-like: harmonics, a fast attack and decay; a long note sounds to its full value.
+function rcTone(m, at, dur, vol = 0.2) {
+  const a = actx, f0 = 440 * Math.pow(2, ((m || 67) - 69) / 12), out = a.createGain();
+  out.gain.setValueAtTime(0.0001, at); out.gain.exponentialRampToValueAtTime(vol, at + 0.005);
+  out.gain.exponentialRampToValueAtTime(vol * 0.45, at + 0.25);
+  out.gain.setValueAtTime(vol * 0.45, at + 0.26); out.gain.exponentialRampToValueAtTime(vol * 0.25, at + Math.max(0.3, dur - 0.05));
+  out.gain.exponentialRampToValueAtTime(0.0001, at + dur + 0.08);
+  out.connect(a.destination);
+  for (const [h, v] of [[1, 1], [2, 0.35], [3, 0.15], [4, 0.06]]) { const o = a.createOscillator(), g = a.createGain(); o.type = h === 1 ? 'triangle' : 'sine'; o.frequency.value = f0 * h; g.gain.value = v; o.connect(g).connect(out); o.start(at); o.stop(at + dur + 0.1); rcTrack(o); }
+}
+// The tap pad sounds while it is held (a long note is heard as long).
+let rcPadNote = null;
+function rcPadOn() {
+  try {
+    rcPadOff();
+    const a = audio(), t = a.currentTime, f0 = 440 * Math.pow(2, (67 - 69) / 12), g = a.createGain();
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.2, t + 0.005); g.gain.exponentialRampToValueAtTime(0.06, t + 0.6); g.connect(a.destination);
+    const os = [[1, 1], [2, 0.35], [3, 0.12]].map(([h, v]) => { const o = a.createOscillator(), gg = a.createGain(); o.type = h === 1 ? 'triangle' : 'sine'; o.frequency.value = f0 * h; gg.gain.value = v; o.connect(gg).connect(g); o.start(t); return o; });
+    rcPadNote = { g, os };
+  } catch (_) { /* no sound */ }
+}
+function rcPadOff() {
+  if (!rcPadNote || !actx) { rcPadNote = null; return; }
+  const t = actx.currentTime, n = rcPadNote; rcPadNote = null;
+  try { n.g.gain.cancelScheduledValues(t); n.g.gain.setValueAtTime(Math.max(0.0001, n.g.gain.value), t); n.g.gain.exponentialRampToValueAtTime(0.0001, t + 0.08); n.os.forEach((o) => o.stop(t + 0.1)); } catch (_) { /* over */ }
+}
 function rcTimers() { cancelAnimationFrame(rcRaf); clearTimeout(rcTm); rcRaf = 0; rcTm = 0; }
-// Silences everything still scheduled (Close, Pause, a new run).
+// Silences everything still scheduled (Close, Stop, a new run).
 function rcHush() {
   rcTimers();
   const R = S.rc;
-  if (R && R.nodes) { for (const o of R.nodes) { try { o.stop(); o.disconnect(); } catch (_) { /* over */ } } R.nodes = []; }
+  if (R) { clearTimeout(R.wtm); if (R.nodes) { for (const o of R.nodes) { try { o.stop(); o.disconnect(); } catch (_) { /* over */ } } R.nodes = []; } }
 }
-// o: { step, mode ('listen' | 'drop' ...), check, sesRun, intro (show the stage card), then / thenO (after a demo), back }
+// The plan of the step on screen (listen = the app plays the reading bars: "Listen first").
+function rcPlanNow(listen = false) {
+  const R = S.rc;
+  R.plan = E.rcPlan(R.u, { step: listen ? 'listen' : R.step === 'which' ? 'hear' : R.step, bpm: E.rcState(data, R.u).bpm, song: SHCHEDRYK });
+}
+// o: { step, check, sesRun, back }. id: a theme, or an old (0.32.0) exercise id of it.
 function rcStart(id, o = {}) {
-  const ex = E.rcEx(id);
-  if (!ex) return;
+  const u = E.rcUnit(id);
+  if (!u) return;
   stopListen();
   rcHush();
   try { audio(); latGuess(); } catch (_) { toast('No sound output available'); }
-  E.rcSeed(data, Date.now());
-  const st = E.rcState(data, id), lat = latMs();
-  const step = o.step != null ? o.step : E.rcStepNow(data, id);
-  const plan = E.rcPlan(ex, { step, mode: o.mode || null, bpm: st.bpm, song: SHCHEDRYK });
-  const seen = (data.rc.intro || {})[ex.stage];
-  const listen = plan.mode === 'listen';
+  if (E.rcMigrate(data, Date.now())) saveData();
+  const lat = latMs();
   S.rcSong = SHCHEDRYK;
-  S.rc = { plan, sesRun: o.sesRun || null, check: !!o.check, st: o.intro || (!seen && !listen) ? 'intro' : rcNeedsDemo(plan) ? 'show' : 'ready', listen, subOn: cfg.rhythm.sub !== 'off', presses: [], M: null, t0: null, h: 0, app: 0, lat: lat.ms || 0, latGuess: lat.guess, fb: null, nodes: [], then: o.then || null, thenO: o.thenO || null, back: o.back || (S.ses.on && o.sesRun ? 'home' : 'practice'), o, dirty: false, mt: 0, paint: {} };
+  S.rc = { u: u.id, step: o.step || E.rcStepNow(data, u.id), plan: null, sesRun: o.sesRun || null, check: !!o.check, st: 'idle', res: null, which: null, subOn: cfg.rhythm.sub !== 'off', presses: [], M: null, t0: null, h: 0, app: 0,
+    lat: lat.ms || 0, latGuess: lat.guess, fb: null, nodes: [], back: o.back || (S.ses.on && o.sesRun ? 'home' : 'practice'), o, dirty: false, mt: 0, paint: {} };
+  rcPlanNow();
+  S.rcSel = u.id;
   if (S.screen === 'rcx') show('rcx'); else go('rcx');
 }
-// 0.40.1 (Viktor 2026-12-13, "хуль играть в душе не ебу"): a click-only run of an exercise he has not heard since the
-// app was opened starts with a card: the pattern still, what to press and how long, and Listen (the app plays it with
-// the click while the lane shows it, press and hold shapes, long notes sound long). Heard ids live in S.rcHeard.
-const rcEar = (P) => P.mode === 'sound' || P.mode === 'drop';
-const rcNeedsDemo = (P) => rcEar(P) && !(S.rcHeard && S.rcHeard.has(P.ex));
+// Another step of the same theme (a chip, Next).
+function rcStep(step) {
+  const R = S.rc;
+  if (!R) return;
+  rcHush(); rcPadOff();
+  R.step = step; R.res = null; R.which = null; R.fb = null; R.st = 'idle'; R.presses = []; R.M = null; R.t0 = null;
+  rcPlanNow();
+  show('rcx');
+}
 function rcMount() {
   const R = S.rc, tap = $('rctap');
   if (tap) {
@@ -2190,22 +2223,23 @@ function rcMount() {
     const up = () => { if (!tap.classList.contains('dn')) return; tap.classList.remove('dn'); rcKey(-1, false, performance.now()); };
     tap.addEventListener('pointerup', up); tap.addEventListener('pointercancel', up); tap.addEventListener('pointerleave', up);
   }
-  if (R.st === 'ready') rcBegin(); else rcPaint(true);
+  if (R.step === 'which' && !R.which) { rcWhichNew(); return; }
+  rcPaint();
 }
 function rcBegin() {
   const R = S.rc;
   let a;
   try { a = audio(); } catch (_) { toast('No sound output available'); return; }
   rcHush();
-  // 0.35.1 (Viktor 2026-12-12, "Нет метронома звука"): a run never starts on a stopped sound clock. The lane used to run on
-  // in silence. Give resume() a moment (it is async even inside the tap), then ask for one tap that turns the sound on.
+  // 0.35.1 (Viktor 2026-12-12, "Нет метронома звука"): a run never starts on a stopped sound clock. Give resume() a moment
+  // (it is async even inside the tap), then ask for one tap that turns the sound on.
   if (a.state !== 'running') {
     R.st = 'wake'; R.fb = null;
     const w = R.wake = {};
-    const go = () => { if (S.rc === R && R.wake === w && R.st === 'wake' && actx === a && a.state === 'running') { R.wake = null; rcBegin(); } };
-    try { const r = a.resume(); if (r && r.then) r.then(go, () => {}); } catch (_) { /* the tap below */ }
-    setTimeout(() => { if (S.rc === R && R.wake === w && R.st === 'wake') { R.st = 'nosound'; rcPaint(true); } }, 600);
-    rcPaint(true);
+    const go2 = () => { if (S.rc === R && R.wake === w && R.st === 'wake' && actx === a && a.state === 'running') { R.wake = null; rcBegin(); } };
+    try { const r = a.resume(); if (r && r.then) r.then(go2, () => {}); } catch (_) { /* the tap below */ }
+    setTimeout(() => { if (S.rc === R && R.wake === w && R.st === 'wake') { R.st = 'nosound'; show('rcx'); } }, 600);
+    show('rcx');
     return;
   }
   R.wake = null;
@@ -2214,8 +2248,9 @@ function rcBegin() {
   R.ct = a.currentTime; R.ctAt = performance.now();
   R.t0 = a.currentTime + 0.4 + P.count * P.sig * beat;
   R.h = -P.count * P.sig * 2; // next half beat to schedule
-  R.app = 0; R.presses = []; R.M = null; R.fb = null; R.st = 'run'; R.dirty = true; R.paint = {};
-  const ov = $('rcover'); if (ov) ov.innerHTML = '';
+  R.app = 0; R.presses = []; R.M = null; R.res = R.res && R.res.listen && P.step === 'hear' ? R.res : null; R.st = 'run'; R.dirty = true; R.paint = {};
+  R.fb = ['m', 'Count-in: ' + (P.sig === 3 ? '1 2 3' : '1 2 3 4') + (P.listen ? ', then listen' : ', come in on 1')];
+  show('rcx');
   rcPump();
   const tick = () => { rcPump(); if (S.rc === R && R.st === 'run') rcTm = setTimeout(tick, 40); };
   rcTm = setTimeout(tick, 40);
@@ -2228,132 +2263,169 @@ function rcPump() {
   if (!R || R.st !== 'run' || !a) return;
   // The sound stopped during the run (Android took the audio away), or its clock stands still: stop, ask for a tap.
   if (a.currentTime !== R.ct) { R.ct = a.currentTime; R.ctAt = performance.now(); }
-  if (a.state !== 'running' || (!document.hidden && performance.now() - R.ctAt > 1000)) { rcHush(); R.st = 'nosound'; R.fb = null; rcPaint(true); return; }
+  if (a.state !== 'running' || (!document.hidden && performance.now() - R.ctAt > 1000)) { rcHush(); R.st = 'nosound'; R.fb = null; show('rcx'); return; }
   const P = R.plan, beat = P.beatMs / 1000, end = P.nBars * P.sig, horizon = a.currentTime + RC_LOOK;
   rcOff();
   while (R.t0 + (R.h / 2) * beat < horizon && R.h < end * 2) {
     const h = R.h++, at = R.t0 + (h / 2) * beat, b = Math.floor(h / 2), bar = Math.floor(b / P.sig), whole = h % 2 === 0;
     if (at < a.currentTime - 0.01) continue; // never a click that is already late (after a stall)
-    const quiet = b >= 0 && P.quiet.includes(bar);
-    if (quiet) continue;
-    if (whole) rcClick(at, (((b % P.sig) + P.sig) % P.sig) === 0 && !E.rcEx(P.ex).plain ? 'one' : 'beat');
+    if (b >= 0 && P.quiet.includes(bar)) continue;
+    if (whole) rcClick(at, (((b % P.sig) + P.sig) % P.sig) === 0 ? 'one' : 'beat');
     else if (P.sub && R.subOn) rcClick(at, 'and');
   }
   while (R.app < P.app.length && R.t0 + P.app[R.app].t * beat < horizon) {
     const n = P.app[R.app++], at = R.t0 + n.t * beat;
-    if (at >= a.currentTime - 0.01) rcTone(n.m, at, P.hold && n.d >= E.RC.HOLD_MIN ? n.d * beat * 0.92 : Math.min(0.2, n.d * beat * 0.9)); // 0.35.2: long only where holding counts
+    if (at >= a.currentTime - 0.01) rcTone(n.m, at, n.d * beat * 0.95);
   }
-  if ((rcHeard() - R.t0) / beat > end + 0.6) rcEnd();
+  if ((rcNow() - R.t0) / beat > end + 0.3) rcEnd();
 }
-const rcPos = (R) => (R.t0 == null ? null : (rcHeard() - R.t0) / (R.plan.beatMs / 1000));
+const rcPos = (R) => (R.t0 == null ? null : (rcNow() - R.t0) / (R.plan.beatMs / 1000));
 function rcMatchNow(R, pos) {
   const P = R.plan;
-  return E.rcMatch(P.exp, R.presses, { beatMs: P.beatMs, tolMs: P.tolMs, any: P.anyKey, hold: P.hold, upTo: pos == null ? -Infinity : pos * P.beatMs - P.beatMs / 2 });
+  return E.rcMatch(P.exp, R.presses, { beatMs: P.beatMs, win: P.win, any: P.anyKey, hold: P.hold, upTo: pos == null ? -Infinity : pos * P.beatMs - P.beatMs / 2 });
 }
+const rcCnt = (P, beats) => ((((Math.floor(beats + 1e-6) % P.sig) + P.sig) % P.sig) + 1);
 function rcKey(m, on, t) {
   if (cal && cal.st === 'tap') { if (on) calKey(t); return; }
   const R = S.rc;
   if (!R || S.screen !== 'rcx') return;
-  if (on && m < 0) { try { rcTone(72, audio().currentTime, 0.2); } catch (_) { /* no sound */ } } // the tap pad has no sound of its own
-  if (R.st !== 'run' || R.listen || R.t0 == null) return;
+  if (m < 0) { if (on) rcPadOn(); else rcPadOff(); } // the tap pad has no sound of its own
+  if (R.st !== 'run' || R.plan.listen || R.t0 == null) return;
   const P = R.plan, rel = t - (rcOff() + R.t0 * 1000) - R.lat;
   if (on) {
     if (rel < -P.beatMs * 0.6) return; // count-in
-    if (P.mode === 'echo' && Math.floor((rel + P.beatMs / 2) / (P.beatMs * P.sig)) % 2 === 0) return; // the app's bar: listen
+    if (P.roles && P.roles[Math.floor((rel + P.beatMs / 2) / (P.beatMs * P.sig))] === 'app') return; // the app's bar: listen
     R.presses.push({ t: rel, m: P.anyKey ? 0 : m, raw: m, up: null });
     R.M = rcMatchNow(R, rcPos(R));
-    const j = R.presses.length - 1, x = R.M.notes.find((n) => n.p === j);
-    R.fb = !x ? ['bad', P.anyKey ? 'Extra press' : 'Not this key'] : x.kind === 'ok' ? ['ok', 'On time · ' + (x.dev > 0 ? '+' : '') + x.dev + ' ms'] : x.kind === 'early' ? ['warn', 'Early · ' + x.dev + ' ms'] : ['warn', 'Late · +' + x.dev + ' ms'];
+    const j = R.presses.length - 1, i = R.M.notes.findIndex((n) => n.p === j), x = R.M.notes[i];
+    R.fb = !x ? ['bad', P.anyKey ? 'Extra press: nothing to play here' : 'Not this key'] : x.kind === 'ok' ? ['ok', P.hold && P.exp[i].d >= E.RC.HOLD_MIN ? 'On time · now hold it' : 'On time'] : x.kind === 'early' ? ['warn', 'A little early'] : ['warn', 'A little late'];
   } else {
-    for (let j = R.presses.length - 1; j >= 0; j--) if (R.presses[j].raw === m && R.presses[j].up == null) { R.presses[j].up = rel; break; }
+    let j = -1;
+    for (let k = R.presses.length - 1; k >= 0; k--) if (R.presses[k].raw === m && R.presses[k].up == null) { R.presses[k].up = rel; j = k; break; }
+    if (j >= 0) {
+      R.M = rcMatchNow(R, rcPos(R));
+      const i = R.M.notes.findIndex((n) => n.p === j);
+      if (i >= 0 && R.M.notes[i].short) { const n = P.exp[i]; R.fb = ['warn', `Let go on ${rcCnt(P, rel / P.beatMs)}: hold until ${rcCnt(P, n.t + n.d)} comes`]; }
+    }
   }
   R.dirty = true;
 }
-function rcPaint(full) {
+function rcPaint() {
   const R = S.rc;
-  if (!R || S.screen !== 'rcx') return;
-  const P = R.plan, pos = R.st === 'run' ? rcPos(R) : null, end = P.nBars * P.sig;
+  if (!R || S.screen !== 'rcx' || R.step === 'which') return;
+  const P = R.plan, pos = R.st === 'run' ? rcPos(R) : null;
   if (R.st === 'run' && (R.dirty || performance.now() - R.mt > 120)) { R.M = rcMatchNow(R, pos); R.dirty = false; R.mt = performance.now(); }
   const big = $('rcbig');
   if (big) {
     const c = RV.bigCount(P, pos), k = c.n + '|' + c.w + '|' + c.cls;
-    if (R.paint.big !== k) { R.paint.big = k; big.className = 'rcbig ' + c.cls + (pos != null ? ' hit' : ''); big.innerHTML = `<span class="n">${c.n}</span><span class="w">${c.w}</span>`; }
+    if (R.paint.big !== k) { R.paint.big = k; big.className = 'rcbig2' + c.cls; big.innerHTML = `<div class="n">${c.n}</div><div class="w">${c.w}</div>`; }
   }
-  const bt = $('rcbeats');
-  if (bt) { const b = pos == null ? -1 : Math.floor(pos), k = ((b % P.sig) + P.sig) % P.sig, on = pos != null && pos < end && pos - b < 0.3 && !((P.mode === 'sound' || P.mode === 'drop') && pos >= 0); [...bt.children].forEach((x, i) => x.classList.toggle('on', on && i === k)); }
-  const bar = pos == null ? 0 : Math.floor(pos / P.sig);
-  const prog = $('rcprog'); if (prog) prog.style.width = (pos == null ? 0 : Math.max(0, Math.min(100, (pos / end) * 100))) + '%';
-  const cnt = $('rccount'); if (cnt) cnt.textContent = pos == null ? '' : pos < 0 ? 'count-in' : 'bar ' + Math.min(P.nBars, bar + 1) + ' of ' + P.nBars;
-  const st = $('rcst');
-  if (st) { const q = pos != null && pos >= 0 && P.quiet.includes(bar); const t = R.listen ? 'Listen' : q ? 'No click · keep counting' : pos != null && pos < 0 ? 'Count-in' : 'Click on'; if (st.textContent !== t) { st.textContent = t; st.className = 'mstate ' + (q ? 'off' : 'on'); } }
+  if (R.st === 'run') {
+    const box = $('rcstaff'), ss = RV.staffState(P, { pos, M: R.M, presses: R.presses });
+    const key = JSON.stringify([ss.lit, ss.res, ss.extra.length, Object.entries(ss.fill).map(([k, f]) => k + ':' + Math.round(f.v * 24) + f.c[6])]);
+    if (box && R.paint.staff !== key) { R.paint.staff = key; box.innerHTML = RV.staffHtml(P, ss, window.innerWidth); }
+  }
   const fb = $('rcfb');
-  if (fb) { const t = R.fb ? R.fb[1] : R.listen ? 'Listen and count along' : pos != null && pos < 0 ? 'Count-in: get ready, come in on 1' : ' '; if (fb.textContent !== t) { fb.textContent = t; fb.className = 'fl rcfb ' + (R.fb ? R.fb[0] : 'm'); } }
-  RV.drawLane($('rclane'), R, pos == null ? -P.count * P.sig : pos, { blind: P.mode === 'sound' || P.mode === 'drop', show: RV.earShow(P) });
-  if (full) { const ov = $('rcover'); if (ov) ov.innerHTML = RV.overHtml(R, S.rcSong); }
+  if (fb) { const t = R.fb ? R.fb[1] : ' ', c = 'rcfb ' + (R.fb ? R.fb[0] : 'm'); if (fb.textContent !== t) fb.textContent = t; if (fb.className !== c) fb.className = c; }
 }
-// Stopped before its end (Close, Pause, the app hidden): nothing is stored.
+// Stopped before its end (the app hidden, a session sheet): nothing is stored.
 function rcAbort() {
   const R = S.rc;
-  if (!R || R.st !== 'run') return;
-  rcHush();
-  R.st = 'stopped';
-  rcPaint(true);
+  if (!R || (R.st !== 'run' && R.st !== 'wake')) return;
+  rcHush(); rcPadOff();
+  R.st = 'stopped'; R.fb = ['m', 'Stopped: a run cut short is not stored'];
+  rcPlanNow();
+  if (S.screen === 'rcx') show('rcx');
 }
 function rcEnd() {
   const R = S.rc;
   rcTimers();
   if (!R || R.st !== 'run') return;
-  const P = R.plan;
-  if (R.listen) { (S.rcHeard || (S.rcHeard = new Set())).add(P.ex); R.st = 'heard'; R.fb = null; rcPaint(true); return; }
-  R.st = 'done';
-  if (!R.presses.length) { R.st = 'stopped'; R.fb = ['m', 'Nothing was played: the run is not counted']; rcPaint(true); return; }
-  const M = E.rcMatch(P.exp, R.presses, { beatMs: P.beatMs, tolMs: P.tolMs, any: P.anyKey, hold: P.hold });
+  const P = R.plan, ses = sesOwn(R);
+  rcPadOff();
+  if (P.listen) {
+    if (P.step === 'hear') {
+      E.rcHeard(data, R.u, Date.now()); touch('task'); saveData();
+      R.res = { listen: true };
+      if (ses) R.sesRun.res = { pass: true, ex: R.u, step: 'hear' };
+    }
+    R.st = ses && P.step === 'hear' ? 'done' : 'idle'; R.fb = null;
+    rcPlanNow();
+    show('rcx');
+    return;
+  }
+  if (!R.presses.length) { R.st = 'idle'; R.fb = ['m', 'Nothing was played: the run is not counted']; show('rcx'); return; }
+  const M = E.rcMatch(P.exp, R.presses, { beatMs: P.beatMs, win: P.win, any: P.anyKey, hold: P.hold });
   const sc = E.rcScore(M, P, R.presses);
   const r = E.rcFinish(data, P, sc, M, R.presses, { now: Date.now(), lat: R.lat, check: R.check });
   E.logAttempt(data, r.entry);
   touch('task');
   saveData();
-  const nextEx = r.learned ? E.rcCurrent(data) : null, ses = sesOwn(R);
-  const nowStep = E.rcStepNow(data, P.ex);
-  const nextLabel = ses ? 'Continue' : nextEx ? 'Next exercise' : r.to !== r.from || r.up ? 'Next: ' + E.RC_STEPS[nowStep].title : 'Again';
-  S.rcSum = { plan: P, sc, r, M, presses: R.presses, tip: E.rcTip(sc, P, { next: nextEx ? E.rcEx(nextEx).title : r.pass && r.to !== r.from ? E.RC_STEPS[nowStep].title.toLowerCase() : '' }), lat: Math.round(R.lat), latGuess: R.latGuess, nextEx, check: R.check, nextLabel, ses };
-  if (ses) R.sesRun.res = { pass: sc.pass, ex: P.ex };
-  go('rcxdone');
+  R.res = { plan: P, sc, r, M, presses: R.presses.slice(), lat: Math.round(R.lat), latGuess: R.latGuess };
+  R.fb = null;
+  R.st = ses ? 'done' : 'res';
+  if (ses) R.sesRun.res = { pass: sc.pass, ex: R.u, step: P.step };
+  show('rcx');
+}
+// Which one: the app plays one bar of a pair, he taps the picture.
+function rcWhichNew() {
+  const R = S.rc, k = R.which ? R.which.k + 1 : Math.floor(Math.random() * 3);
+  const q = E.rcWhichAsk(R.u, k);
+  R.which = { ...q, pick: null, play: 'ask', wr: E.rcState(data, R.u).wr || 0, done: false };
+  show('rcx');
+  clearTimeout(R.wtm);
+  R.wtm = setTimeout(() => { if (S.rc === R && R.which && R.step === 'which') rcPlayBar(R.which.pair[R.which.ans], null); }, 350);
+}
+function rcPlayBar(pat, slot) {
+  const R = S.rc;
+  let a;
+  try { a = audio(); } catch (_) { return 0; }
+  rcHush();
+  const p = E.RC_PATS[pat], beat = 60 / E.rcState(data, R.u).bpm, t0 = a.currentTime + 0.15;
+  for (let b = 0; b < p.sig; b++) rcClick(t0 + b * beat, b === 0 ? 'one' : 'beat');
+  for (const [t, d, r] of p.bar) if (!r) rcTone(67, t0 + t * beat, d * beat * 0.95);
+  const ms = p.sig * beat * 1000 + 250;
+  if (R.which) {
+    R.which.play = slot; show('rcx');
+    R.wtm = setTimeout(() => { if (S.rc === R && R.which && R.step === 'which') { R.which.play = null; show('rcx'); } }, ms);
+  }
+  return ms;
 }
 function rcAct(a, v) {
   const R = S.rc;
   switch (a) {
-    case 'rc-sel': S.rcSel = v; show('practice'); return true;
-    case 'rc-start': rcStart(v); return true;
-    case 'rc-listen': rcStart(v, { mode: 'listen', then: v }); return true;
-    case 'rc-intro': rcStart(v, { intro: true }); return true;
-    case 'rc-go': // Start on the stage card (or after a demo)
-      if (!R) return true;
-      if (R.listen) { if (R.st !== 'run') rcStart(R.then || R.plan.ex, { ...(R.thenO || {}), sesRun: R.sesRun }); return true; }
-      data.rc.intro = { ...(data.rc.intro || {}), [E.rcEx(R.plan.ex).stage]: Date.now() }; saveData();
-      if (R.st === 'intro' && rcNeedsDemo(R.plan)) { R.st = 'show'; rcPaint(true); return true; }
-      rcBegin(); return true;
-    case 'rc-hear': // the card before a click-only run: hear and see the pattern first, then the run
-      if (R) rcStart(R.plan.ex, { mode: 'listen', step: R.plan.step, then: R.plan.ex, thenO: { step: R.plan.step, mode: R.o.mode, check: R.check }, sesRun: R.sesRun, back: R.back }); return true;
-    case 'rc-demo': { if (!R) return true; const sg = E.rcStage(E.rcEx(R.plan.ex).stage); data.rc.intro = { ...(data.rc.intro || {}), [sg.id]: Date.now() }; rcStart(sg.demo, { mode: 'listen', then: R.plan.ex, thenO: { step: R.plan.step, mode: R.o.mode, check: R.check }, sesRun: R.sesRun }); return true; }
+    case 'rc-unit': case 'rc-start': rcStart(v); return true;
+    case 'rc-step': if (R) rcStep(v); return true;
+    case 'rc-go': case 'rc-again': if (R && R.st !== 'run') { rcPlanNow(); rcBegin(); } return true;
+    case 'rc-listen': if (R && R.st !== 'run') { rcPlanNow(true); rcBegin(); } return true;
+    case 'rc-stop': if (R) { rcHush(); rcPadOff(); R.st = 'idle'; R.fb = ['m', 'Stopped: a run cut short is not stored']; rcPlanNow(); show('rcx'); } return true;
+    case 'rc-cont': if (R && sesOwn(R)) sesDrillDone(''); return true;
+    case 'rc-pick': {
+      const W = R && R.which;
+      if (!W || W.pick != null) return true;
+      W.pick = +v;
+      const x = E.rcWhichPick(data, R.u, W.pick === W.ans, Date.now());
+      W.wr = x.wr; W.done = x.done;
+      saveData();
+      if (x.done) { R.st = sesOwn(R) ? 'done' : 'idle'; if (sesOwn(R)) R.sesRun.res = { pass: true, ex: R.u, step: 'which' }; }
+      show('rcx');
+      return true;
+    }
+    case 'rc-replay': if (R && R.which) rcPlayBar(R.which.pair[R.which.ans], null); return true;
+    case 'rc-both': if (R && R.which) { const W = R.which, ms = rcPlayBar(W.pair[0], 0); clearTimeout(R.wtm); R.wtm = setTimeout(() => { if (S.rc === R && R.which === W) rcPlayBar(W.pair[1], 1); }, ms); } return true;
+    case 'rc-wnext': if (R) rcWhichNew(); return true;
     case 'rc-sound': // inside the tap: resume() is allowed to start the sound; the run starts from its count-in
       if (!R) return true;
       if (actx && actx.state === 'closed') actx = null;
       try { audio(); } catch (_) { toast('No sound output available'); return true; }
       R.st = 'wake'; rcBegin(); return true;
-    case 'rc-again': if (R) rcStart(R.plan.ex, { ...R.o, intro: false, sesRun: R.sesRun }); return true;
-    case 'rc-relisten': if (R) rcStart(R.plan.ex, { mode: 'listen', then: R.then, thenO: R.thenO, sesRun: R.sesRun }); return true;
     case 'rc-sub': if (R) { R.subOn = !R.subOn; cfg.rhythm.sub = R.subOn ? 'on' : 'off'; saveCfg(); const b = $('rcsub'); if (b) { b.classList.toggle('pri', R.subOn); b.setAttribute('aria-pressed', R.subOn); } } return true;
     case 'rc-cal': calStart(); return true;
-    case 'rc-close': rcAbort(); if (R) R.st = R.st === 'done' ? 'done' : 'stopped'; if (R && R.back === 'practice') { S.ptab = 'rhythm'; cfg.rhythm.src = 'course'; } go(R && R.back ? R.back : 'practice'); return true;
-    case 'rc-back': if (S.rcSum && S.rcSum.ses && sesOwn(R)) { sesDrillDone(''); return true; } S.ptab = 'rhythm'; cfg.rhythm.src = 'course'; S.rcSel = S.rcSum ? S.rcSum.plan.ex : S.rcSel; go('practice'); return true;
-    case 'rc-next': {
-      const M = S.rcSum;
-      if (!M) return true;
-      if (M.ses && sesOwn(R)) { sesDrillDone(''); return true; }
-      if (M.nextEx) { S.rcSel = M.nextEx; rcStart(M.nextEx); return true; }
-      rcStart(M.plan.ex, { check: M.check }); return true;
-    }
+    case 'rc-close': case 'rc-back':
+      rcHush(); rcPadOff();
+      if (R && R.st !== 'done') R.st = 'stopped';
+      if (!R || R.back === 'practice') { S.ptab = 'rhythm'; cfg.rhythm.src = 'course'; }
+      go(R && R.back ? R.back : 'practice'); return true;
   }
   return false;
 }
@@ -4018,7 +4090,7 @@ function sesResumeGo() {
   if (ses.wait) { show('home'); S.sheet = 'lesnext'; paintSheet(); return; }
   const r = ses.blocks[ses.block].run, mine = (o) => o && o.sesRun === r && !o.finished;
   const scr = !r ? '' : r.type === 'round' && mine(S.round) ? 'train' : r.type === 'read' && mine(S.read) ? 'read' : r.type === 'feel' && mine(S.feel) ? 'feel' : r.type === 'song' && S.sp && S.sp.sesRun === r ? 'song'
-    : r.type === 'beat' && S.beat && S.beat.sesRun === r && !S.beat.done ? 'beat' : r.type === 'pattern' && S.rr && S.rr.sesRun === r && !S.rr.done ? 'rhy' : r.type === 'rc' && S.rc && S.rc.sesRun === r ? (S.rc.st === 'done' ? 'rcxdone' : 'rcx') : r.type === 'shift' && mine(S.sh) ? 'shift' : r.type === 'readp' && mine(S.rp2) ? 'readp' : r.type === 'sread' && mine(S.sri) ? 'srintro' : r.type === 'sread' && mine(S.sr) ? 'sread'
+    : r.type === 'beat' && S.beat && S.beat.sesRun === r && !S.beat.done ? 'beat' : r.type === 'pattern' && S.rr && S.rr.sesRun === r && !S.rr.done ? 'rhy' : r.type === 'rc' && S.rc && S.rc.sesRun === r ? 'rcx' : r.type === 'shift' && mine(S.sh) ? 'shift' : r.type === 'readp' && mine(S.rp2) ? 'readp' : r.type === 'sread' && mine(S.sri) ? 'srintro' : r.type === 'sread' && mine(S.sr) ? 'sread'
     : r.type === 'moves' && mine(S.mv) ? 'moves' : r.type === 'chfeel' && mine(S.cf) ? 'chfeel' : r.type === 'keys' && mine(S.kc) ? 'keys' : '';
   if (scr) go(scr); else if (r && runOver()) sesRunDone(); else if (r) runStart(r); else sesGo(ses.block);
 }
@@ -5715,7 +5787,7 @@ async function exportStats(win = String(E.HIST_DAYS)) {
   try { sx = E.songExport(hist, findSong, { since, now, tz: (t) => new Date(t).getTimezoneOffset() }); } catch (e) { sx = { error: String(e && e.message) }; }
   const o = E.fullStats(data, { settings: cfg, version: V.APP_VERSION, chordWindowMs: cfg.window, tzMin: (t) => new Date(t).getTimezoneOffset() });
   o.fields = { ...o.fields, kc: 'Keyboard course (0.33.0). kc.it[key] = { lv: help level 1 shown with the key lit, 2 name only, 3 no keys on the screen / another octave, 4 mixed; run: right first tries in a row at this level (2 = up); n answers; ok first tries; t last; oct octave of the last right key }, kc.done[step id] = time the step was first all at level 4. Keys: note:<pc>, pitch:<midi>, kgrp:2 / kgrp:3 (any black key of a group of two / three; not in items). Log entries mode keys: lv = the level the key was asked at, rd = round (start time), sp = # or b for a black key, dep always written (teach at level 1, hint after Show or Listen).', harmony: 'Harmony drills (0.18.0, rules of 0.22.4; Practice › Chords › Steps | Changes and Build a chord). harmony.ch[C|F|G|Am|G7|Dm|Em] = { now: step to do next 1-6 (7 = all done; Practiced from step 5 on), res: last result per step (done | { first, n, med ms } | { on, n, bpm } for step 5), bpm: step 5 tempo }; steps: 1 tones and 2 shape (teaching, keys shown, attempts dep teach), 3 by name between two note tasks (4 of 4 first try; since 0.22.5 only the chord tasks decide: every chord first try), 4 mixed (5 of 6 first try, each under 3 s; since 0.22.4 only with other chords that reached step 3, else between single note tasks; since 0.40.5 never single notes: the other chords by name once each, then chords to build from a root, build:triad@<chord>, basics first, which do not decide; since 0.22.5 the note tasks do not decide: 5 of 6 chords, or all of 3 or 4), 5 to the metronome (land, lift, land; since 0.22.4 it starts at 60 bpm and passes with 7 of 8 on the beat at 60; half or more off the beat = 10 bpm slower, never under 40), 6 a clean Learn run of the left hand of a piece bar range that has the chord. Root position only: by name accepts any octave with the root lowest. harmony.pairs["C-G"] = { bpm, p = time Practiced; since 0.22.4 Practiced is kept once reached }, harmony.chains["C>F>G>C"] = { bpm, p, last }, harmony.dirs["C>G"] = newest 16 changes of that direction [on the beat 1|0, change ms, bpm]; harmony.build = { now 1-6, res; res[i].miss = tasks missed in the last round of step i+1, served first in the next one (0.22.4) }. Changes: the click runs at Start, the first right chord sets the start (nearest click), then a chord is due every 2 or 4 beats; tempo since 0.22.4: a counted round with 7 of 8 on the beat goes straight to 60 bpm, half or more off the beat = 10 bpm slower (it added 5 bpm a round before), a new pair or chain starts at 60 once one pair is Practiced; a round with a chord every 4 beats or with the right hand is a warm-up (nothing counted); the calibrated piano delay is taken off every key (0.22.4), a right chord far before the click is early; on the beat = within max(' + E.H_RULES.beat.tolMs + ' ms, ' + Math.round(E.H_RULES.beat.tolShare * 100) + ' % of a beat); change ms = from the last key of the chord before let go to the whole chord down. log entries kind drill: change:C>G = the window of the last 8 changes of that direction (bpm = slowest in it, n, ok = on the beat, ms median), written after every counted round (since 0.22.4 not for a chain round slower than what the window already holds); change:C>F>G>C = one chain round (n 8); land:major:C = a step 5 round; dep: [hint] = a Hint was shown, not counted; dep: [easy] = a warm-up round (0.22.4), not counted. A pair is Practiced when both directions have 7 of their last 8 on the beat at 60 bpm. Task attempts: mode harmony, hs = kind:chord:step, dep always written ([] = independent); Build a chord items build:third, build:fifth, build:octave, build:third-major, build:third-minor, build:triad (rep = build:<what>@<root midi or chord>).' };
-  o.fields = { ...o.fields, rc: 'Rhythm course (0.32.0, Practice › Rhythm › Course and Today Rhythm blocks): rc.ex[id] = { step (ladder 0-6: 0 repeat after the app, 1 with the moving lane, 2 click only ±150 ms, 3 click only ±100, 4 click drops out in bars 3-4 ±100, 5 ±75, 6 ±50; step 3 = learned, opens the next exercise; real-notes exercises skip 4), bpm (starts 60, +10 after step 6, up to the exercise max), n runs, pass, fail (failed runs in a row; 2 = one step back), best, learned (time), last { pass, hit, total, mad, bias }, seen (0.40.1: time of the first pass with the picture, echo or lane; until then a run never goes past the lane step), seed (Basics pattern it was moved up from) }, rc.intro[stage] = time the stage card was seen, rc.seeded = Basics passes were counted once. Log entries key pat:rc.<id>, mode rcourse: n notes, ok on time (within tol ms, scaled down to 30 % of the shortest gap), miss, extra (incl. wrong keys), short (held notes let go before 75 %), step, md e|v|s|d, tol, mad (mean |ms|), bias (mean signed ms, minus = early), sd (spread of gap errors, ms), dev = ms off per expected note (null = missed), xt = ms of extra presses from beat 1 of bar 1, lat = calibrated delay taken off every press, dep [teach] (echo) / [hint] (moving lane). Key times are put on the Web Audio clock that schedules the clicks. Pass = 85 % on time, at most 1 missed, 1 extra, 1 short.', harmony: 'Harmony drills (0.18.0, rules of 0.22.4; Practice › Chords › Steps | Changes and Build a chord). harmony.ch[C|F|G|Am|G7|Dm|Em] = { now: step to do next 1-6 (7 = all done; Practiced from step 5 on), res: last result per step (done | { first, n, med ms } | { on, n, bpm } for step 5), bpm: step 5 tempo }; steps: 1 tones and 2 shape (teaching, keys shown, attempts dep teach), 3 by name between two note tasks (4 of 4 first try; since 0.22.5 only the chord tasks decide: every chord first try), 4 mixed (5 of 6 first try, each under 3 s; since 0.22.4 only with other chords that reached step 3, else between single note tasks; since 0.40.5 never single notes: the other chords by name once each, then chords to build from a root, build:triad@<chord>, basics first, which do not decide; since 0.22.5 the note tasks do not decide: 5 of 6 chords, or all of 3 or 4), 5 to the metronome (land, lift, land; since 0.22.4 it starts at 60 bpm and passes with 7 of 8 on the beat at 60; half or more off the beat = 10 bpm slower, never under 40), 6 a clean Learn run of the left hand of a piece bar range that has the chord. Root position only: by name accepts any octave with the root lowest. harmony.pairs["C-G"] = { bpm, p = time Practiced; since 0.22.4 Practiced is kept once reached }, harmony.chains["C>F>G>C"] = { bpm, p, last }, harmony.dirs["C>G"] = newest 16 changes of that direction [on the beat 1|0, change ms, bpm]; harmony.build = { now 1-6, res; res[i].miss = tasks missed in the last round of step i+1, served first in the next one (0.22.4) }. Changes: the click runs at Start, the first right chord sets the start (nearest click), then a chord is due every 2 or 4 beats; tempo since 0.22.4: a counted round with 7 of 8 on the beat goes straight to 60 bpm, half or more off the beat = 10 bpm slower (it added 5 bpm a round before), a new pair or chain starts at 60 once one pair is Practiced; a round with a chord every 4 beats or with the right hand is a warm-up (nothing counted); the calibrated piano delay is taken off every key (0.22.4), a right chord far before the click is early; on the beat = within max(' + E.H_RULES.beat.tolMs + ' ms, ' + Math.round(E.H_RULES.beat.tolShare * 100) + ' % of a beat); change ms = from the last key of the chord before let go to the whole chord down. log entries kind drill: change:C>G = the window of the last 8 changes of that direction (bpm = slowest in it, n, ok = on the beat, ms median), written after every counted round (since 0.22.4 not for a chain round slower than what the window already holds); change:C>F>G>C = one chain round (n 8); land:major:C = a step 5 round; dep: [hint] = a Hint was shown, not counted; dep: [easy] = a warm-up round (0.22.4), not counted. A pair is Practiced when both directions have 7 of their last 8 on the beat at 60 bpm. Task attempts: mode harmony, hs = kind:chord:step, dep always written ([] = independent); Build a chord items build:third, build:fifth, build:octave, build:third-major, build:third-minor, build:triad (rep = build:<what>@<root midi or chord>).' };
+  o.fields = { ...o.fields, rc: 'Rhythm course (0.41.0 themes; Practice › Rhythm › Course and Today Rhythm blocks): rc.u[theme] = { at (index of the step to do next in hear, which, echo, read, alone; real-notes themes have no which; at = number of steps: all done), bpm (starts 80, +10 after 2 clean alone runs up to the theme target 100, eighths 90, Shchedryk 84; a learned theme -10 after 2 failed alone runs, floor 70), n judged runs, pass, fail (failed runs in a row; 2 = one step back, never below echo), up / down (alone passes / fails in a row), wr (right picks in a row in which one; 3 = done), done { step: time }, learned (time alone first passed), last { step, pass, hit, total, mad, bias } }; rc.v = 2 after the one-time move from the 0.32.0 ladder (rc.ex kept as it was). Log entries key pat:rc.<theme>, mode rcourse: step echo|read|alone|keep (keep = the click drops out in bars 3-4 of 6), md e|r|a|d, n notes, ok on time (window -tolE ... +tol ms, i.e. -150 ... +90, narrowed to 30 % of the shortest gap), miss, extra (incl. wrong keys), short (notes of 2+ beats let go before 75 %), mad (mean |ms|), bias (mean signed ms, minus = early), sd (spread of gap errors, ms), dev = ms off per expected note (null = missed), xt = ms of extra presses from beat 1 of bar 1, lat = calibrated delay taken off every press, dep [teach] (echo) / [hint] (read, lit count). Key times are put on the Web Audio clock that schedules the clicks. Pass = 85 % on time, at most 1 missed, 1 extra, 1 short. Older entries (0.32.0-0.40.x) have md e|v|s|d, step 0-6 and a symmetric tol.', harmony: 'Harmony drills (0.18.0, rules of 0.22.4; Practice › Chords › Steps | Changes and Build a chord). harmony.ch[C|F|G|Am|G7|Dm|Em] = { now: step to do next 1-6 (7 = all done; Practiced from step 5 on), res: last result per step (done | { first, n, med ms } | { on, n, bpm } for step 5), bpm: step 5 tempo }; steps: 1 tones and 2 shape (teaching, keys shown, attempts dep teach), 3 by name between two note tasks (4 of 4 first try; since 0.22.5 only the chord tasks decide: every chord first try), 4 mixed (5 of 6 first try, each under 3 s; since 0.22.4 only with other chords that reached step 3, else between single note tasks; since 0.40.5 never single notes: the other chords by name once each, then chords to build from a root, build:triad@<chord>, basics first, which do not decide; since 0.22.5 the note tasks do not decide: 5 of 6 chords, or all of 3 or 4), 5 to the metronome (land, lift, land; since 0.22.4 it starts at 60 bpm and passes with 7 of 8 on the beat at 60; half or more off the beat = 10 bpm slower, never under 40), 6 a clean Learn run of the left hand of a piece bar range that has the chord. Root position only: by name accepts any octave with the root lowest. harmony.pairs["C-G"] = { bpm, p = time Practiced; since 0.22.4 Practiced is kept once reached }, harmony.chains["C>F>G>C"] = { bpm, p, last }, harmony.dirs["C>G"] = newest 16 changes of that direction [on the beat 1|0, change ms, bpm]; harmony.build = { now 1-6, res; res[i].miss = tasks missed in the last round of step i+1, served first in the next one (0.22.4) }. Changes: the click runs at Start, the first right chord sets the start (nearest click), then a chord is due every 2 or 4 beats; tempo since 0.22.4: a counted round with 7 of 8 on the beat goes straight to 60 bpm, half or more off the beat = 10 bpm slower (it added 5 bpm a round before), a new pair or chain starts at 60 once one pair is Practiced; a round with a chord every 4 beats or with the right hand is a warm-up (nothing counted); the calibrated piano delay is taken off every key (0.22.4), a right chord far before the click is early; on the beat = within max(' + E.H_RULES.beat.tolMs + ' ms, ' + Math.round(E.H_RULES.beat.tolShare * 100) + ' % of a beat); change ms = from the last key of the chord before let go to the whole chord down. log entries kind drill: change:C>G = the window of the last 8 changes of that direction (bpm = slowest in it, n, ok = on the beat, ms median), written after every counted round (since 0.22.4 not for a chain round slower than what the window already holds); change:C>F>G>C = one chain round (n 8); land:major:C = a step 5 round; dep: [hint] = a Hint was shown, not counted; dep: [easy] = a warm-up round (0.22.4), not counted. A pair is Practiced when both directions have 7 of their last 8 on the beat at 60 bpm. Task attempts: mode harmony, hs = kind:chord:step, dep always written ([] = independent); Build a chord items build:third, build:fifth, build:octave, build:third-major, build:third-minor, build:triad (rep = build:<what>@<root midi or chord>).' };
   // the twelve skills judged apart (0.34.0): rows of the map per area, how many Introduced / Practiced / Retained
   o.areas = E.areaReport(data);
   o.fields = { ...o.fields, areas: 'The twelve skills judged apart (0.34.0, Viktor 2026-12-12): per area the map rows (SKILL_AREAS in skills.js), of = rows, I / P / R = rows Introduced / Practiced / Retained. Each row keeps its own state in skills[id]; hinted answers never count.', lessonParts: 'Today lessons since 0.34.0 (lessons[] course 2): blocks in the order cold (first tries of the day = review), tech with sec notes | read | rhythm | hands (Keys, Staff, Rhythm, Hands together), check (first tries without help on what the lesson trained; none in 10 min), piece (the piece lesson). Lengths 10 (quick), 15, 20, 30, 45, 60; minutes per section by length (generator.js SESSION_PARTS: 30 = 3 / 4 / 5 / 5 / 3 / 1 / 9), staff or rhythm far behind the keys get 1-2 minutes of the keys block. calm on a Rhythm block = the piece has new bars today, so the rhythm course repeats learned exercises. Records of 0.19-0.33 (cold / tech / piece / free) read the same.' };

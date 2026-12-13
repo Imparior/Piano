@@ -1,309 +1,227 @@
-// Screens of the rhythm course (0.32.0): the course list in Practice › Rhythm, the trainer with its moving lane, the
-// result. Pure string builders plus one canvas painter (drawLane); app.js owns the clock and the state (S.rc).
+// Screens of the rhythm course (0.41.0, Viktor 2026-12-13 "Да, как в макете"; mockup
+// https://claude.ai/artifact/MWVS5Cty7nJLA5yYVMTnKF): the course list in Practice › Rhythm, the theme screen with its five
+// steps (real rhythm notes with the count under each note, the lit count, no running line), "which one", the result.
+// Pure string builders; app.js owns the clock and the state (S.rc).
 import * as E from './engine/index.js';
-import { barSvg, segH, LOCK } from './drillviews.js';
+import { segH, LOCK } from './drillviews.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const row = (t, m, right) => `<div class="row"><div class="g"><div class="t">${t}</div>${m ? `<div class="meta">${m}</div>` : ''}</div>${right || ''}</div>`;
-const ms = (x) => (x > 0 ? '+' : x < 0 ? '−' : '±') + Math.abs(Math.round(x)) + ' ms';
-const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
-const MODE_WORD = { echo: 'Repeat after the app', lane: 'With the lane', sound: 'Click only', drop: 'Click drops out', listen: 'Listen' };
-const MODE_HOW = {
-  echo: 'The app plays a bar, you play it back in the next bar. The click goes on all the time.',
-  lane: 'The lane shows this bar and the next; nothing runs along it, so count with the click. A short block = press and let go. A block with a long bar after it = press, then hold for the beats it covers.',
-  sound: 'Nothing moves on screen: listen to the click and play. You see the result after the run.',
-  drop: 'Click only; bars 3 and 4 are silent. Keep counting, the click comes back in bar 5.',
-  listen: 'The app plays the exercise with the click. Just listen and count along.',
-};
+const sgn = (x) => (x > 0 ? '+' : x < 0 ? '−' : '±') + Math.abs(Math.round(x));
+const nm = (m) => E.noteName(m, 'flat').replace(/\d+$/, '');
 
-// The pattern of an exercise as bars for miniSvg (the real-notes ones: their onsets, one hand).
-function exBars(ex, song) {
-  if (!ex.key) return { sig: ex.sig, bars: ex.bars };
-  const ns = E.rcSongNotes(ex, song), out = [];
-  const nb = ex.key.to - ex.key.from;
-  for (let b = 0; b < Math.min(nb, 2); b++) {
-    const on = [...new Set(ns.filter((n) => n.bar === b).map((n) => n.t - b * ex.sig))].sort((x, y) => x - y);
-    out.push(on.map((t) => [t, Math.max(...ns.filter((n) => n.bar === b && Math.abs(n.t - b * ex.sig - t) < 1e-6).map((n) => n.d))]));
-  }
-  return { sig: ex.sig, bars: out };
+/* ================= the notes ================= */
+// One line of rhythm notes: U px a beat, bar lines, time signature, the count under each note ("1 – 2", "1 &", rests
+// "(2)"), a hold track under long notes. o = { bars, sig, roles, lit { bi, b (beat, .5 = &) }, res { ni: kind },
+// fill { ni: { v 0..1, c } }, extra [beats from the first bar shown], ts, lead, hold, hand ('R' | 'L' | ''), names }
+const U = 64, PAD = 22, TS = 34;
+const KCOL = { ok: 'var(--pos)', early: 'var(--warn)', late: 'var(--warn)', miss: 'var(--neg)' };
+export function staffSvg(o) {
+  const sig = o.sig, lead = o.lead !== false, top = o.names ? 18 : 0, LY = 62 + top, CY = 104 + top, H = 122 + top;
+  let x = lead ? TS + 8 : 8;
+  const xs = [];
+  for (let i = 0; i < o.bars.length; i++) { xs.push(x); x += PAD + sig * U + 4; }
+  const W = x + 6, bx = (bi, b) => xs[bi] + PAD + b * U;
+  const out = [`<svg class="rcst" viewBox="0 0 ${W} ${H}" role="img" aria-label="rhythm">`];
+  out.push(`<line x1="2" x2="${W - 4}" y1="${LY}" y2="${LY}" class="sl"/>`);
+  if (lead && o.ts !== false) out.push(`<text x="${TS - 14}" y="${LY - 4}" class="tsg">${sig}</text><text x="${TS - 14}" y="${LY + 18}" class="tsg">4</text>`);
+  if (o.hand) out.push(`<text x="4" y="${LY - 30}" class="hnd ${o.hand === 'L' ? 'l' : 'r'}">${o.hand === 'L' ? 'L' : 'R'}</text>`);
+  o.bars.forEach((bar, bi) => {
+    const x0 = xs[bi], role = o.roles ? o.roles[bi] : 'you', app = role === 'app';
+    if (bi > 0) out.push(`<line x1="${x0 - 2}" x2="${x0 - 2}" y1="${LY - 24}" y2="${LY + 24}" class="sl"/>`);
+    if (o.roles) out.push(`<text x="${x0 + PAD - 4}" y="${14 + top}" class="rl ${app ? 'app' : 'you'}">${app ? 'LISTEN' : 'YOU'}</text>`);
+    if (app) out.push(`<rect x="${x0 + 2}" y="${22 + top}" width="${PAD + sig * U - 6}" height="${CY - 28 - top}" rx="10" class="appbg"/>`);
+    // beams: two eighths that share a beat
+    const eighth = (n) => !n.r && n.d < 0.75;
+    const beamed = new Set();
+    for (const n of bar) { if (!eighth(n) || !Number.isInteger(n.t)) continue; const m = bar.find((y) => Math.abs(y.t - n.t - 0.5) < 1e-6 && eighth(y)); if (m) { beamed.add(n.ni); beamed.add(m.ni); } }
+    for (const n of bar) {
+      const xn = bx(bi, n.t), r = o.res && o.res[n.ni], f = o.fill && o.fill[n.ni];
+      const col = r ? KCOL[r] || 'var(--ink)' : app ? 'var(--lh)' : 'var(--ink)';
+      if (!n.r && n.d >= E.RC.HOLD_MIN && o.hold) { // hold track: fills while it sounds / while the key is down
+        const x1 = bx(bi, n.t + n.d) - 10, w = x1 - (xn + 4);
+        out.push(`<rect x="${xn + 4}" y="${LY + 13}" width="${w}" height="6" rx="3" class="trk"/>`);
+        if (f && f.v > 0) out.push(`<rect x="${xn + 4}" y="${LY + 13}" width="${Math.max(6, w * Math.min(1, f.v))}" height="6" rx="3" fill="${f.c}"/>`);
+      }
+      out.push(glyph(n, xn, col, LY, beamed.has(n.ni) ? (Number.isInteger(n.t) ? 'L' : 'R') : ''));
+      if (o.names && n.name && n.name.length) out.push(`<text x="${xn + 9}" y="${14}" class="nn">${esc(n.name.map(nm).join(' '))}</text>`);
+      if (r === 'early' || r === 'late') out.push(`<text x="${xn + 9}" y="${LY - 46}" class="arr">${r === 'early' ? '←' : '→'}</text>`);
+    }
+    for (const n of bar) if (beamed.has(n.ni) && Number.isInteger(n.t)) { // the beam over a pair
+      const a = bx(bi, n.t) + 16.2, b = bx(bi, n.t + 0.5) + 16.2, r1 = o.res && o.res[n.ni];
+      out.push(`<rect x="${a - 1}" y="${LY - 41}" width="${b - a + 2}" height="5" fill="${r1 ? KCOL[r1] : app ? 'var(--lh)' : 'var(--ink)'}"/>`);
+    }
+    out.push(counts(bar, bi, sig, bx, o.lit && o.lit.bi === bi ? o.lit.b : null, app, CY));
+  });
+  for (const p of o.extra || []) { const bi = Math.max(0, Math.min(o.bars.length - 1, Math.floor(p / sig))), xx = bx(bi, p - bi * sig) + 9; out.push(`<line x1="${xx}" x2="${xx}" y1="${LY - 14}" y2="${LY + 14}" class="xt"/>`); }
+  return out.join('') + '</svg>';
 }
-// Note names of a real-notes exercise, by hand: "R: B♭ A B♭ G · L: G F E♭ D"
-export function noteLine(ex, song) {
-  if (!ex.key) return '';
-  const ns = E.rcSongNotes(ex, song), name = (m) => E.noteName(m).replace(/\d+$/, '').replace('A#', 'B♭').replace('D#', 'E♭').replace('G#', 'A♭').replace('C#', 'D♭').replace('F#', 'F♯');
-  const per = (h) => { const xs = ns.filter((n) => n.h === h && n.bar < 1); return xs.length ? (h === 'R' ? 'Right: ' : 'Left: ') + xs.map((n) => name(n.m)).join(' ') : ''; };
-  return [per('R'), per('L')].filter(Boolean).join(' · ') + (ex.key.to - ex.key.from > 1 ? ' …' : '');
+// A note, a rest; beam 'L' | 'R' = part of a beamed pair (no flag).
+function glyph(n, x, col, LY, beam) {
+  const hx = x + 9;
+  if (n.r) return `<path d="M${hx - 3} ${LY - 20} l7 8 l-6 7 l7 9 q-9 -3 -6 6" fill="none" stroke="${col}" stroke-width="2.4" stroke-linejoin="round"/>`;
+  const d = n.d, whole = d >= 3.5, open = d >= 1.75, dot = (d >= 2.5 && d < 3.5) || (d >= 1.25 && d < 1.75), eighth = d < 0.75;
+  const s = [`<ellipse cx="${hx}" cy="${LY}" rx="8.6" ry="6.2" transform="rotate(-22 ${hx} ${LY})" fill="${open ? 'none' : col}" stroke="${col}" stroke-width="${open ? 2.4 : 0}"/>`];
+  if (!whole) s.push(`<line x1="${hx + 7.2}" y1="${LY - 2}" x2="${hx + 7.2}" y2="${LY - 40}" stroke="${col}" stroke-width="2"/>`);
+  if (dot) s.push(`<circle cx="${hx + 15}" cy="${LY - 4}" r="2.6" fill="${col}"/>`);
+  if (eighth && !beam) s.push(`<path d="M${hx + 7.2} ${LY - 40} q2 9 10 14 q-4 -7 -10 -9" fill="${col}" stroke="${col}" stroke-width="1.5"/>`);
+  return s.join('');
+}
+// Counts under a bar: the onset count bright, counts a long note covers dim with a dash before them, a rest's count grey
+// in brackets, "&" under an eighth off the beat; lit = the count the click is on now (a pill behind it, it jumps).
+function counts(bar, bi, sig, bx, lit, dimRole, CY) {
+  const s = [];
+  const pill = (x, w = 30) => s.push(`<rect x="${x - w / 2}" y="${CY - 19}" width="${w}" height="27" rx="13.5" class="lit"/>`);
+  for (let k = 0; k < sig; k++) {
+    const x = bx(bi, k) + 9, own = bar.find((n) => Math.abs(n.t - k) < 1e-6), cover = bar.find((n) => !n.r && n.t < k - 1e-6 && n.t + n.d > k + 1e-6);
+    const on = lit === k, note = own && !own.r;
+    if (on) pill(x);
+    const cls = on ? 'cn on' : note ? 'cn b' + (dimRole ? ' m' : '') : 'cn';
+    s.push(`<text x="${x}" y="${CY}" class="${cls}">${own && own.r ? '(' + (k + 1) + ')' : k + 1}</text>`);
+    if (cover && !on) s.push(`<text x="${x - U / 2}" y="${CY - 1}" class="cn">–</text>`);
+    const and = bar.find((n) => !n.r && Math.abs(n.t - k - 0.5) < 1e-6);
+    if (and) { const xa = bx(bi, k + 0.5) + 9, al = lit === k + 0.5; if (al) pill(xa, 26); s.push(`<text x="${xa}" y="${CY}" class="${al ? 'cn on' : 'cn b' + (dimRole ? ' m' : '')}">&amp;</text>`); }
+  }
+  return s.join('');
+}
+
+// What the notes of a run look like now: results per note, hold fills, the lit count, extra presses.
+// o = { pos (beats from bar 1, null = still), M, presses, final (the run is over), heldTo }
+export function staffState(P, o = {}) {
+  const res = {}, fill = {}, extra = [];
+  const pos = o.pos, M = o.M, presses = o.presses || [], bm = P.beatMs;
+  if (M) {
+    P.exp.forEach((e, i) => {
+      const x = M.notes[i];
+      if (!x || x.kind === 'wait') return;
+      const shown = o.final || x.p !== null || (pos != null && pos > e.t + 0.5);
+      if (!shown) return;
+      const k = x.p === null ? 'miss' : x.kind;
+      const prev = res[e.ni], rank = { ok: 0, early: 1, late: 1, miss: 2 };
+      if (!prev || rank[k] > rank[prev]) res[e.ni] = k;
+      if (x.p !== null && P.hold && e.d >= E.RC.HOLD_MIN) {
+        const p = presses[x.p], up = p.up != null ? p.up : o.final ? p.t + e.d * bm : pos * bm;
+        const short = p.up != null && x.short;
+        fill[e.ni] = { v: Math.max(0, (up - e.t * bm) / (e.d * bm)), c: short ? 'var(--warn)' : 'var(--pos)' };
+      }
+    });
+    for (const j of [...(M.extra || []), ...(M.wrong || [])]) if (presses[j]) extra.push(presses[j].t / bm);
+  }
+  if (pos != null) for (const n of P.app) if (n.d >= E.RC.HOLD_MIN && pos >= n.t) fill[n.ni] = { v: Math.min(1, (pos - n.t) / n.d), c: 'var(--lh)' };
+  let lit = null;
+  if (P.lit && pos != null && pos >= 0 && pos < P.nBars * P.sig) {
+    const b = Math.floor(pos + 0.02), half = pos - b >= 0.48 && P.sub ? 0.5 : 0;
+    lit = { bi: Math.floor(b / P.sig), b: (b % P.sig) + half };
+  }
+  return { res, fill, extra, lit };
+}
+// Rows of bars: 2 a row under 1100 px, 4 above; both hands = a row per hand. Time signature on the first row only.
+export function staffHtml(P, st = {}, width = 1000) {
+  const per = width < 1100 && !(P.staves.length > 1 && width >= 700) ? 2 : 4, rows = []; // both hands: 4 bars a row from Fold width, else two hands x 4 bars would be a tower
+  for (let r0 = 0; r0 < P.nBars; r0 += per) {
+    for (const sv of P.staves) {
+      rows.push(staffSvg({ bars: sv.bars.slice(r0, r0 + per), sig: P.sig, roles: P.roles ? P.roles.slice(r0, r0 + per) : null, hold: P.hold, hand: sv.h, names: !P.anyKey,
+        lit: st.lit && st.lit.bi >= r0 && st.lit.bi < r0 + per ? { bi: st.lit.bi - r0, b: st.lit.b } : null, res: st.res, fill: st.fill, ts: r0 === 0,
+        extra: (st.extra || []).filter((x) => x >= r0 * P.sig && x < (r0 + per) * P.sig).map((x) => x - r0 * P.sig) }));
+    }
+  }
+  return rows.join('');
 }
 
 /* ================= course list (Practice › Rhythm › Course) ================= */
 export function vRcCourse(S, cfg, X, tabRow) {
-  const { course, sel, lat, song } = X;
-  const all = course.flatMap((s) => s.ex), cur = all.find((x) => x.id === sel) || all.find((x) => x.st === 'now') || all[0];
-  const stages = course.map((sg) => {
-    const done = sg.ex.every((x) => x.st === 'done');
-    const items = sg.ex.map((x) => {
-      const r = x.st === 'lock' ? 'opens after the one before' : x.st === 'done' ? (x.top ? 'all steps · ' + x.bpm + ' bpm' : 'learned · ' + esc(x.stepTitle.toLowerCase())) : esc(x.stepTitle) + (x.last ? ' · last ' + pct(x.last.hit, x.last.total) + ' %' : '');
-      return `<button class="lstep ${x.st === 'done' ? 'done' : x.st === 'now' ? 'now' : x.st === 'lock' ? 'lock' : ''}${cur && x.id === cur.id ? ' sel' : ''}" data-act="rc-sel" data-v="${x.id}"><span class="lnum">${x.st === 'done' ? '✓' : sg.n}</span><span class="g"><span class="t">${esc(x.title)}</span><div class="meta">${r}</div></span>${x.st === 'lock' ? '<span class="r">' + LOCK + '</span>' : ''}</button>`;
-    }).join('');
-    return `<p class="cap" style="padding-top:10px">${sg.n} · ${esc(sg.title)}${done ? ' · done' : ''}</p><div class="lad">${items}</div>`;
+  const { course, lat } = X;
+  const rows = course.map((u) => {
+    const cur = u.st === 'now';
+    const dash = cur ? `<div class="sd">${u.steps.map((s, i) => `<i class="${u.done[s] || i < u.at ? 'ok' : i === u.at ? 'cur' : ''}"></i>`).join('')}</div>` : '';
+    const right = cur ? '<span class="btn pri">Continue</span>' : u.st === 'lock' ? `<span class="meta">${LOCK} locked</span>` : u.st === 'done' ? `<span class="meta">${u.bpm}${u.bpm < u.max ? ' → ' + u.max : ''} bpm</span>` : '';
+    return `<button class="th ${u.st}" data-act="rc-unit" data-v="${u.id}"><span class="num">${u.st === 'done' ? '✓' : u.n}</span><span class="g"><span class="t">${esc(u.title)}</span><span class="meta">${esc(u.meta)}</span>${dash}</span>${right}</button>`;
   }).join('');
   const left = `<div class="blk flush">
-    ${row('Rhythm', 'Course: from zero, step by step', segH('rhythm.src', [['course', 'Course'], ['basics', 'Basics'], ['piece', 'Shchedryk'], ['random', 'Random']], 'course'))}
+    ${row('Rhythm', 'Course: from zero, theme by theme', segH('rhythm.src', [['course', 'Course'], ['basics', 'Basics'], ['piece', 'Shchedryk'], ['random', 'Random']], 'course'))}
     ${row('Delay', lat.guess ? 'Not measured yet: ' + lat.ms + ' ms is a guess. Measure it once per device (and again for Bluetooth)' : 'Measured: ' + lat.ms + ' ms between the click you hear and the key the app gets. It is taken off every press', `<button class="btn" data-act="rc-cal">${lat.guess ? 'Measure' : 'Again'}</button>`)}
-  </div><div class="blk flush">${stages}<p class="meta" style="margin:4px 0 12px">Each exercise: repeat after the app, with the lane, click only, then tighter windows (±150, ±100, ±75, ±50 ms) and a click that drops out. Click only at ±150 opens the next one.</p></div>`;
-  let right = '';
-  if (cur) {
-    const ex = E.rcEx(cur.id), sg = E.rcStage(ex.stage), b = exBars(ex, song), st = E.RC_STEPS[cur.step];
-    const lock = cur.st === 'lock';
-    right = `<div class="blk" style="align-self:start"><p class="cap">Stage ${sg.n} · ${esc(sg.title)}</p><div class="h2">${esc(ex.title)}</div>
-      <div class="pbig rbars" style="grid-template-columns:repeat(${b.bars.length},1fr);margin:10px 0">${b.bars.map((x) => `<div class="rbar">${barSvg(x, b.sig)}</div>`).join('')}</div>
-      ${ex.key ? `<p class="meta" style="margin:0 0 8px">${esc(noteLine(ex, song))}</p>` : '<p class="meta" style="margin:0 0 8px">Any one key, any hand: only the timing counts.</p>'}
-      <p class="meta" style="margin:0 0 6px"><b style="color:var(--ink)">Now: ${esc(st.title)}</b> · ±${E.RC.TOL[st.tol]} ms · ${cur.bpm} bpm · ${ex.sig}/4</p>
-      <p class="meta" style="margin:0 0 12px">${MODE_HOW[st.mode]}</p>
-      ${ex.sub ? row('& click', 'A soft click halfway through each beat', segH('rhythm.sub', [['on', 'On'], ['off', 'Off']], cfg.rhythm.sub === 'off' ? 'off' : 'on')) : ''}
-      ${lock ? `<p class="meta" style="margin:0 0 10px">${LOCK} Opens when the exercise before it is learned. You can still try it.</p>` : ''}
-      <div class="btns eq"><button class="btn" data-act="rc-intro" data-v="${ex.id}">How it works</button><button class="btn" data-act="rc-listen" data-v="${ex.id}">Listen</button><button class="btn pri lg" data-act="rc-start" data-v="${ex.id}">Start</button></div></div>`;
-  }
-  return `<div class="scroll"><div class="grid g21"><div class="grid">${tabRow}${left}</div>${right}</div></div>`;
+  </div>`;
+  const list = `<div class="blk rccourse"><p class="cap">Practice › Rhythm › Course</p>${rows}
+    <p class="meta" style="margin:10px 0 0">Every theme: hear it, pick it by ear, repeat it, play it from the notes with the lit count, then without it. Tempo goes up by itself after clean runs.</p></div>`;
+  return `<div class="scroll"><div class="grid g21"><div class="grid">${tabRow}${left}</div>${list}</div></div>`;
 }
 
-/* ================= trainer ================= */
-// Bars of the still pattern a click-only run shows: the exercise's pattern bars (real notes: the first two).
-export const earShow = (plan) => { const ex = E.rcEx(plan.ex); return ex.key ? Math.min(2, plan.nBars) : ex.bars.length; };
-export function vRc(S) {
-  const R = S.rc, ex = E.rcEx(R.plan.ex), sg = E.rcStage(ex.stage), ear = R.plan.mode === 'sound' || R.plan.mode === 'drop';
-  const sub = ex.sub ? `<button class="btn${R.subOn ? ' pri' : ''}" data-act="rc-sub" id="rcsub" aria-pressed="${R.subOn}">&amp; click</button>` : '';
-  return `<div class="top"><button class="btn sq" data-act="rc-close" aria-label="Close">×</button><div class="bar"><i id="rcprog" style="width:0%"></i></div><span class="meta num" id="rccount"></span><span class="chip acc num bpm">${R.plan.bpm} bpm</span>${sub}</div>
-  <div class="scroll"><div class="rcwrap">
-   <div class="blk rcrun"><div class="rhead"><div class="g"><div class="h2">${esc(ex.title)}</div><div class="meta">Stage ${sg.n} · ${MODE_WORD[R.plan.mode]} · ±${R.plan.tolMs} ms · ${ex.sig}/4${ex.key ? '' : ' · any key'}</div></div><span class="mstate on" id="rcst"></span></div>
-    <div class="rcbig" id="rcbig"><span class="n">·</span><span class="w"></span></div>
-    <div class="rcbeats" id="rcbeats">${Array.from({ length: ex.sig }, (_, k) => `<i class="${k === 0 ? 'one' : ''}"></i>`).join('')}</div>
-    ${ear ? `<p class="rcsay" id="rcsay"><b>Play this:</b> ${esc(E.rcSay(ex) || (ex.key ? 'the notes below, in this rhythm (bars 1–' + earShow(R.plan) + ' shown).' : ''))}</p>` : ''}
-    <div class="rclanew${ear ? ' blind' : ''}"><canvas id="rclane"></canvas><div class="rcblind" id="rcblind"></div></div>
-    ${ear ? '<p class="rcsay" style="margin:6px 0 0;font-size:12px;color:var(--dim)">Nothing moves: count with the click.</p>' : ''}
-    ${ex.key ? `<p class="meta" style="margin:8px 0 0;text-align:center">${esc(noteLine(ex, S.rcSong))}</p>` : ''}
-    <div class="fl m rcfb" id="rcfb">&nbsp;</div>
-    <div class="rlg">${ex.hold ? '<span><i style="background:var(--acc);opacity:.6"></i>press</span><span><i style="background:var(--acc);opacity:.3;width:22px;height:6px"></i>hold</span>' : '<span><i style="background:var(--acc);opacity:.6"></i>press</span>'}<span><i style="background:var(--pos)"></i>on time</span><span><i style="background:var(--warn)"></i>early / late</span><span><i style="background:var(--neg)"></i>missed / extra</span><span><i style="background:var(--ink);width:3px"></i>your press</span></div>
-    <div id="rcover"></div></div>
-   <button class="tapbtn" id="rctap">No piano? Tap here or press Space</button>
-  </div></div>`;
-}
-// The stage intro (before the first exercise of a stage, or "How it works").
-export function introHtml(R) {
-  const ex = E.rcEx(R.plan.ex), sg = E.rcStage(ex.stage);
-  return `<div class="pausebg rcintro"><p class="cap" style="margin:0">Stage ${sg.n}</p><div class="h2">${esc(sg.title)}</div>${sg.lines.map((l) => `<p class="meta" style="margin:0;font-size:14px;color:var(--ink)">${esc(l)}</p>`).join('')}
-    <p class="meta" style="margin:0">${MODE_HOW[R.plan.mode] || ''}</p>
-    <div class="btns"><button class="btn" data-act="rc-demo">${R.demo ? 'Stop' : 'Listen to an example'}</button><button class="btn pri" data-act="rc-go">Start</button></div></div>`;
-}
-// The pattern as a still picture with the lane's shapes (0.40.1): a short block = press; a held note (hold exercises,
-// 2 beats or more) = block + bar to the beat where you let go + "hold N". Counts under it, the pressed ones bright.
-export function patSvg(ex, song) {
-  const b = exBars(ex, song), U = 64, gap = 14, H = 78, y0 = 14, h = 30, sig = b.sig;
-  const W = b.bars.length * sig * U + (b.bars.length - 1) * gap, s = [`<svg class="rcpat" viewBox="0 0 ${W} ${H}">`];
-  b.bars.forEach((bar, bi) => {
-    const x0 = bi * (sig * U + gap);
-    s.push(`<rect class="bg" x="${x0}" y="0" width="${sig * U}" height="${H}" rx="10"/>`);
-    for (let k = 1; k < sig; k++) s.push(`<line class="bt" x1="${x0 + k * U}" x2="${x0 + k * U}" y1="${y0 - 4}" y2="${y0 + h + 4}"/>`);
-    const on = new Set(bar.map(([t]) => t));
-    for (let q = 0; q < sig * 2; q++) { const t = q / 2; if (!Number.isInteger(t) && !on.has(t)) continue; s.push(`<text class="ct${on.has(t) ? ' on' : ''}" x="${x0 + t * U + 14}" y="${H - 8}">${Number.isInteger(t) ? t + 1 : '&'}</text>`); }
-    for (const [t, d] of bar) {
-      const x = x0 + t * U + 4, hx = Math.min(24, d * U * 0.45);
-      if (ex.hold && d >= E.RC.HOLD_MIN) {
-        const x1 = x0 + (t + d) * U - 4;
-        s.push(`<rect class="tail" x="${x + hx - 4}" y="${y0 + h / 2 - 7}" width="${x1 - x - hx + 4}" height="14" rx="5"/><rect class="end" x="${x1 - 3}" y="${y0 + 3}" width="3" height="${h - 6}"/>`);
-        s.push(`<text class="hl" x="${(x + hx + x1) / 2}" y="${y0 + h / 2 + 4}">hold ${d}</text>`);
-      }
-      s.push(`<rect class="head" x="${x}" y="${y0}" width="${hx}" height="${h}" rx="6"/>`);
-    }
-  });
-  return s.join('') + '</svg>';
-}
-function showHtml(R, song) {
-  const ex = E.rcEx(R.plan.ex), say = E.rcSay(ex);
-  return `<div class="pausebg rcintro rcshow"><p class="cap" style="margin:0">Next: ${esc(MODE_WORD[R.plan.mode].toLowerCase())}</p><div class="h2">${esc(ex.title)}</div>
-    ${patSvg(ex, song)}
-    <p class="meta" style="margin:0;font-size:15px;color:var(--ink)">${say ? esc(say) : esc(noteLine(ex, song))}</p>
-    <p class="meta" style="margin:0">${ex.hold ? 'Short block = press and let go. Block with a long bar = press and keep the key down until the line. ' : ''}First listen: the app plays it with the click and shows it on the lane. Then you play it with the click only: the picture stays still, nothing moves.</p>
-    <div class="btns"><button class="btn" data-act="rc-go">Skip, I know it</button><button class="btn pri" data-act="rc-hear">Listen first</button></div></div>`;
-}
-export function overHtml(R, song) {
-  if (R.st === 'intro') return introHtml(R);
-  if (R.st === 'show') return showHtml(R, song);
-  if (R.st === 'heard') return `<div class="pausebg"><div class="h2">That was ${esc(E.rcEx(R.plan.ex).title.toLowerCase())}</div><div class="meta">${R.then && E.rcEx(R.then) && (R.thenO || {}).step >= 2 ? 'Your turn: the same, with the click only. The picture stays still and nothing moves. A count-in comes first.' : 'Your turn: the same with the click. A count-in comes first.'}</div><div class="btns"><button class="btn" data-act="rc-relisten">Listen again</button><button class="btn pri" data-act="rc-go">Start</button></div></div>`;
-  if (R.st === 'nosound') return `<div class="pausebg"><div class="h2">No sound</div><div class="meta">The phone stopped the app's sound, so the click would be silent. Tap to turn it on: the run starts again from the count-in. Still nothing? Turn up the media volume.</div><div class="btns"><button class="btn" data-act="rc-close">Close</button><button class="btn pri" data-act="rc-sound">Turn sound on</button></div></div>`;
-  if (R.st === 'stopped') return `<div class="pausebg"><div class="h2">Stopped</div><div class="meta">${R.fb && R.fb[0] === 'm' ? esc(R.fb[1]) : 'A run that was stopped is not stored.'}</div><div class="btns"><button class="btn" data-act="rc-close">Close</button><button class="btn pri" data-act="rc-again">Start again</button></div></div>`;
-  return '';
-}
-
-function holdWord(plan, pos) {
-  const ns = [...(plan.app || []), ...(plan.exp || [])].sort((x, y) => x.t - y.t);
-  const on = ns.find((n) => pos >= n.t - 0.05 && pos < n.t + Math.min(0.5, n.d));
-  if (on) return n2(on);
-  const held = ns.find((n) => n.d >= 2 && pos > n.t && pos < n.t + n.d);
-  if (held) return pos > n2t(held) - 1 ? 'hold · let go on ' + ((((Math.round(n2t(held)) % plan.sig) + plan.sig) % plan.sig) + 1) : 'hold';
-  return ns.some((n) => n.t <= pos) && !ns.some((n) => n.t < pos + 0.05 && pos < n.t + n.d) ? 'rest' : '';
-  function n2(n) { return n.d >= 2 ? 'press · hold ' + (Number.isInteger(n.d) ? n.d : n.d.toFixed(1)) : 'press'; }
-  function n2t(n) { return n.t + n.d; }
-}
-// Big count: the beat in the bar (1 2 3 4), & on the half beat when the exercise has eighths. pos = beats from bar 1.
-export function bigCount(plan, pos) {
-  if (pos == null) return { n: '·', w: '', cls: '' };
-  const sig = plan.sig, b = Math.floor(pos + 1e-6), k = ((b % sig) + sig) % sig, half = pos - b >= 0.5;
-  const bar = Math.floor(b / sig);
-  const end = plan.nBars * sig;
+/* ================= a theme ================= */
+const STEP_LBL = (s) => E.RC_STEP[s].name;
+// Big count: the beat (1 2 3 4) where the count is lit, "♪" where you count yourself.
+export function bigCount(P, pos, roleWord = true) {
+  if (pos == null) return P.lit ? { n: '', w: '', cls: '' } : { n: '♪', w: 'no lit count', cls: ' ear' };
+  const sig = P.sig, end = P.nBars * sig;
+  if (pos < 0) { const k = ((Math.floor(pos + 0.02) % sig) + sig) % sig; return { n: String(k + 1), w: 'count-in', cls: k === 0 ? ' one' : '' }; }
   if (pos >= end) return { n: '✓', w: 'done', cls: '' };
-  if (pos >= 0 && (plan.mode === 'sound' || plan.mode === 'drop')) return { n: '♪', w: plan.quiet.includes(bar) ? 'no click · keep counting' : 'by ear', cls: ' ear' }; // click only: nothing timed on screen
-  let w = pos < 0 ? 'count-in' : plan.mode === 'echo' ? (bar % 2 ? 'you' : 'listen') : plan.mode === 'listen' ? 'listen' : plan.quiet.includes(bar) ? 'no click · keep counting' : '';
-  // 0.35.2: where holding counts, the word says what the key does now: press · hold 2, hold, let go, rest
-  if (pos >= 0 && plan.hold) { const d = holdWord(plan, pos); if (d) w = w ? w + ' · ' + d : d; }
-  return { n: half && plan.sub ? '&' : String(k + 1), w, cls: (k === 0 && !half ? 'one' : '') + (half && plan.sub ? ' and' : '') + (pos < 0 ? ' cnt' : '') };
+  const b = Math.floor(pos + 0.02), k = b % sig, bar = Math.floor(b / sig);
+  if (P.quiet.includes(bar)) return { n: '♪', w: 'no click · keep counting', cls: ' ear' };
+  if (!P.lit) return { n: '♪', w: 'count yourself', cls: ' ear' };
+  const w = !roleWord ? '' : P.roles ? (P.roles[bar] === 'app' ? 'listen' : 'you') : P.listen ? 'listen' : 'count';
+  return { n: String(k + 1), w, cls: k === 0 ? ' one' : '' };
 }
+const legend = (P) => `<div class="rclegend">${P.app.length || P.listen ? '<span><i style="background:var(--lh)"></i>app plays</span>' : ''}${P.listen ? '' : '<span><i style="background:var(--pos)"></i>on time</span><span><i style="background:var(--warn)"></i>early ← / late →</span><span><i style="background:var(--neg)"></i>missed / extra</span>'}${P.lit ? '<span><i style="background:var(--acc)"></i>count now</span>' : ''}</div>`;
 
-const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-const KIND_COL = { ok: '--pos', early: '--warn', late: '--warn', miss: '--neg' };
-// The lane: notes as blocks moving to the left, the now line at 22 % of the width; two bars ahead are visible.
-// o = { blind (click-only steps: the pattern drawn still, o.show bars, never judged), review (whole run) }
-export function drawLane(cv, R, pos, o = {}) {
-  if (!cv) return;
-  const dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
-  if (!W || !H) return;
-  if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
-  const g = cv.getContext('2d');
-  g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  g.clearRect(0, 0, W, H);
-  // click only (0.40.1, Viktor 2026-12-13 "непонятно ж"): the lane is not empty any more. It shows the pattern once, still,
-  // like a printed bar (press and hold shapes, counts); nothing moves and nothing says where you are: that is by ear.
-  const still = o.blind && !o.review;
-  const P = R.plan, sig = P.sig, end = P.nBars * sig, two = !P.anyKey && P.exp.some((e) => e.h === 'L') && P.exp.some((e) => e.h === 'R');
-  const C = { ink: css('--ink'), mut: css('--mut'), dim: css('--dim'), line: css('--line2'), acc: css('--acc'), blk2: css('--blk2'), pos: css('--pos'), warn: css('--warn'), neg: css('--neg'), lh: css('--lh'), rh: css('--rh') };
-  // the view: review = the whole run; else from (pos - 0.9 bar) to (pos + 2 bars)
-  let a, z, nowX = null;
-  if (o.review) { a = -0.25; z = end + 0.25; }
-  else if (still) { a = -0.12; z = (o.show || 1) * sig + 0.12; }
-  // 0.35.2 (Viktor 2026-12-12, "эта бегущая полоса ... её убрать нужно"): nothing runs. The lane shows this bar and the
-  // next and steps on one bar at each bar line; where you are comes from the count and the click, not from a line.
-  else { const p = pos == null ? -P.count * sig : pos, b0 = Math.floor((p + 1e-6) / sig) * sig; a = b0 - 0.12; z = b0 + 2 * sig + 0.12; }
-  const X = (t) => ((t - a) / (z - a)) * W;
-  const top = 22, laneH = H - top - 18, lanes = two ? [['R', top, laneH / 2 - 3], ['L', top + laneH / 2 + 3, laneH / 2 - 3]] : [['*', top, laneH]];
-  // count-in and quiet / app bars shaded
-  // shaded spans, their word in the middle behind the notes
-  const shade = (b0, b1, col, txt) => { const x0 = Math.max(0, X(b0)), x1 = Math.min(W, X(b1)); if (x1 <= x0) return; g.fillStyle = col; g.fillRect(x0, top - 4, x1 - x0, laneH + 8); if (txt && x1 - x0 > 60) { g.fillStyle = C.dim; g.font = '600 10px Inter Tight, system-ui'; const w = g.measureText(txt).width; g.fillText(txt, (x0 + x1 - w) / 2, top + laneH / 2 + 4); } };
-  if (!still) shade(-P.count * sig, 0, 'rgba(255,255,255,.035)', 'COUNT-IN');
-  if (!still) for (const q of P.quiet || []) shade(q * sig, (q + 1) * sig, 'rgba(236,198,95,.07)', o.review || !o.blind ? '' : 'NO CLICK');
-  if (P.mode === 'echo') for (let b = 0; b < P.nBars; b += 2) shade(b * sig, (b + 1) * sig, 'rgba(134,174,240,.07)', '');
-  // grid: beats, bars, counts
-  g.font = '500 11px Inter Tight, system-ui';
-  for (let b = Math.ceil(a * 2) / 2; b <= z; b += 0.5) {
-    const x = X(b), whole = Number.isInteger(b), bar = whole && ((b % sig) + sig) % sig === 0;
-    if (!whole && !P.sub) continue;
-    g.strokeStyle = bar ? C.line : 'rgba(255,255,255,.06)';
-    g.lineWidth = bar ? 1.5 : 1;
-    g.beginPath(); g.moveTo(x, top - 6); g.lineTo(x, top + laneH + 6); g.stroke();
-    if (b >= (still ? 0 : -P.count * sig) && b < (still ? (o.show || 1) * sig : end)) { g.fillStyle = bar ? C.mut : C.dim; g.fillText(whole ? String((((b % sig) + sig) % sig) + 1) : '&', x + 3, 13); }
+export function vRc(S, data, width) {
+  const R = S.rc, u = E.rcUnit(R.u), steps = E.rcSteps(u), st = E.rcState(data, R.u), P = R.plan, run = R.st === 'run' || R.st === 'wake';
+  const learned = !!st.learned, chips = learned && !u.key ? [...steps, 'keep'] : steps;
+  const chipsHtml = `<div class="rcsteps">${chips.map((s, i) => { const ok = !!st.done[s] || (s !== 'keep' && i < st.at); return `<button data-act="rc-step" data-v="${s}" class="${ok ? 'done' : ''}" aria-current="${R.step === s}"><i>${ok ? '✓' : s === 'keep' ? '+' : i + 1}</i>${STEP_LBL(s)}</button>`; }).join('')}</div>`;
+  const idx = steps.indexOf(R.step);
+  const head = `<div class="rchead"><div class="g"><p class="cap">Theme ${u.n} · ${esc(u.title)} · ${idx >= 0 ? 'step ' + (idx + 1) + ' of ' + steps.length : 'after the theme'}</p><div class="h2">${esc(E.RC_STEP[R.step].title)}</div>
+    <p class="do">${esc(E.rcDo(u, R.step))}</p><p class="meta" style="margin:6px 0 0">${u.sig}/4 · ${P.bpm} bpm${R.step === 'which' ? '' : u.key ? ' · the notes shown' : ' · any key'}${R.step === 'alone' || R.step === 'keep' ? ' · no lit count' : ''}</p></div>
+    ${R.step !== 'which' ? `<div class="rcbig2${(() => { const c = bigCount(P, null); return c.cls; })()}" id="rcbig"><div class="n">${bigCount(P, null).n}</div><div class="w">${bigCount(P, null).w}</div></div>` : ''}</div>`;
+  let body = '';
+  if (R.step === 'which') body = whichHtml(R, u);
+  else {
+    const res = R.res && !R.res.listen ? R.res : null;
+    const ss = res ? staffState(res.plan, { M: res.M, presses: res.presses, final: true }) : {};
+    body = `<div class="rcstaff" id="rcstaff">${staffHtml(res ? res.plan : P, ss, width)}</div>${legend(P)}<div class="rcfb ${R.fb ? R.fb[0] : 'm'}" id="rcfb">${R.fb ? esc(R.fb[1]) : '&nbsp;'}</div>`;
+    if (res) body += resHtml(R, res, data);
+    else if (R.res && R.res.listen) body += `<div class="rcres"><b>That was ${esc(u.key ? u.title.replace(/^Shchedryk on the notes: /, '') : [...new Set(u.hear.map((p) => E.RC_PATS[p].say))].join(', then '))}.</b><div class="meta">${esc(u.tip)} Next: ${u.which ? 'pick it out by ear' : 'repeat it after the app'}.</div></div>`;
+    body += `<div class="btns">${btns(R, u, steps, st)}</div>`;
   }
-  const M = R.M || { notes: [] }, presses = R.presses || [], bm = P.beatMs;
-  if (still) { // the pattern: its notes, never judged
-    for (const n of P.exp) {
-      if (n.bar >= (o.show || 1)) continue;
-      const ln = lanes.find((l) => l[0] === '*' || l[0] === n.h) || lanes[0];
-      const hx = noteShape(g, X, n, ln, hexA(C.acc, 0.6), hexA(C.acc, 0.3), P.hold, C);
-      if (!P.anyKey && hx > 16) { g.fillStyle = C.ink; g.font = '600 11px Inter Tight, system-ui'; const t = E.noteName(n.m).replace(/\d+$/, ''); g.fillText(t, X(n.t) + 2 + (hx - g.measureText(t).width) / 2, ln[1] + ln[2] / 2 + 4); }
+  const mi = S.midi && S.midi.inputId && (S.midi.inputs || []).find((i) => i.id === S.midi.inputId && i.connected);
+  const pad = R.step !== 'hear' && R.step !== 'which' ? `<button class="tapbtn" id="rctap">${mi ? esc(mi.name) + ' connected: play ' + (u.key ? 'the notes' : 'any key') + '.<br>' : ''}No piano? Hold here or press Space</button>` : '';
+  const sub = E.rcPlan(u, { step: 'read', song: S.rcSong }).sub ? `<button class="btn${R.subOn ? ' pri' : ''}" data-act="rc-sub" id="rcsub" aria-pressed="${R.subOn}">&amp; click</button>` : '';
+  return `<div class="top"><button class="btn sq" data-act="rc-close" aria-label="Close">×</button><h1>Rhythm · ${esc(u.title)}</h1>${sub}<span class="chip num">${P.bpm} bpm</span></div>
+  <div class="scroll"><div class="rcwrap">${chipsHtml}<div class="blk rcrun">${head}${body}<div id="rcover">${overHtml(R)}</div></div>${pad}</div></div>`;
+  function btns(R, u, steps, st) {
+    if (run) return '<button class="btn lg" data-act="rc-stop">Stop</button>';
+    const ses = R.sesRun && R.st === 'done', cont = ses ? '<button class="btn pri lg" data-act="rc-cont">Continue</button>' : '';
+    if (R.step === 'hear') return `<button class="btn ${R.res ? '' : 'pri '}lg" data-act="rc-go">${R.res ? 'Listen again' : 'Listen'}</button>${cont || (R.res ? `<button class="btn pri lg" data-act="rc-step" data-v="${steps[1]}">Next: ${STEP_LBL(steps[1])}</button>` : '')}`;
+    const res = R.res && !R.res.listen ? R.res : null;
+    const first = R.step !== 'echo' ? '<button class="btn" data-act="rc-listen">Listen first</button>' : '';
+    const go = `<button class="btn ${res && (res.sc.pass || ses) ? '' : 'pri '}lg" data-act="rc-go">${res ? (res.sc.pass ? 'Again' : 'Try again') : 'Start'}</button>`;
+    let next = '';
+    if (!ses && res && res.sc.pass && R.step !== 'keep') {
+      const i = steps.indexOf(R.step);
+      next = i >= 0 && i < steps.length - 1 ? `<button class="btn pri lg" data-act="rc-step" data-v="${steps[i + 1]}">Next: ${STEP_LBL(steps[i + 1])}</button>` : res.r.learned || R.step === 'alone' ? (E.rcCurrent(data) && E.rcCurrent(data) !== R.u ? `<button class="btn pri lg" data-act="rc-unit" data-v="${E.rcCurrent(data)}">Next theme</button>` : '') : '';
     }
-    return;
+    return first + go + next + cont;
   }
-  // app notes (echo, listen)
-  for (const n of P.app || []) {
-    const ln = lanes.find((l) => l[0] === '*' || l[0] === n.h) || lanes[0];
-    const x0 = X(n.t), x1 = X(n.t + n.d);
-    if (x1 < 0 || x0 > W) continue;
-    noteShape(g, X, n, ln, 'rgba(134,174,240,.5)', 'rgba(134,174,240,.3)', P.hold, C);
-  }
-  // expected notes
-  P.exp.forEach((n, i) => {
-    const ln = lanes.find((l) => l[0] === '*' || l[0] === n.h) || lanes[0];
-    const x0 = X(n.t), x1 = X(n.t + n.d);
-    if (x1 < 0 || x0 > W) return;
-    const res = M.notes[i] || { kind: 'wait' }, judged = res.kind !== 'wait' && (o.review || res.p !== null || (pos != null && pos * bm > n.t * bm + bm / 2));
-    const col = judged ? C[KIND_COL[res.kind]?.slice(2)] || C.mut : C.acc, al = judged ? (res.kind === 'miss' ? 0.2 : 0.5) : 0.42;
-    const hx = noteShape(g, X, n, ln, hexA(col, al), hexA(col, al * 0.55), P.hold, C);
-    if (judged && res.kind === 'miss') { g.strokeStyle = C.neg; g.lineWidth = 1.5; rr(g, x0 + 2, ln[1] + 6, hx, ln[2] - 12, 6); g.stroke(); }
-    if (!P.anyKey && hx > 16) { g.fillStyle = C.ink; g.font = '600 11px Inter Tight, system-ui'; const t = E.noteName(n.m).replace(/\d+$/, ''); g.fillText(t, x0 + 2 + (hx - g.measureText(t).width) / 2, ln[1] + ln[2] / 2 + 4); }
-    // hold fill
-    if (res.p !== null && res.p !== undefined && P.hold && n.d >= E.RC.HOLD_MIN) {
-      const pr = presses[res.p], up = pr.up != null ? pr.up : pos != null ? pos * bm : pr.t;
-      const f0 = X(pr.t / bm), f1 = Math.min(X(up / bm), x1 - 2);
-      if (f1 > f0) { g.fillStyle = hexA(res.short ? C.warn : C.pos, 0.9); rr(g, f0, ln[1] + ln[2] / 2 - 4, f1 - f0, 8, 4); g.fill(); }
-    }
-  });
-  // presses: a tick at the time played, ms off the note above it
-  const extra = new Set([...(M.extra || []), ...(M.wrong || [])]);
-  const own = new Map(); M.notes.forEach((x, i) => { if (x.p !== null && x.p !== undefined) own.set(x.p, x); });
-  const stride = Math.max(1, Math.ceil(30 / Math.max(1, W / Math.max(1, presses.length)))); // review: ms labels at least 30 px apart
-  presses.forEach((p, j) => {
-    const x = X(p.t / bm);
-    if (x < -10 || x > W + 10) return;
-    const mine = own.get(j), ex = extra.has(j);
-    const col = ex ? C.neg : mine ? C[KIND_COL[mine.kind].slice(2)] : C.ink;
-    g.strokeStyle = col; g.lineWidth = 2.5;
-    g.beginPath(); g.moveTo(x, top - 2); g.lineTo(x, top + laneH + 2); g.stroke();
-    if (mine && (!o.review || own.size <= 1 || j % stride === 0)) { g.fillStyle = col; g.font = '600 10px Inter Tight, system-ui'; const t = (mine.dev > 0 ? '+' : '') + mine.dev; g.fillText(t, x - g.measureText(t).width / 2, top + laneH + 14); }
-    if (ex) { g.fillStyle = C.neg; g.font = '700 11px Inter Tight, system-ui'; g.fillText('×', x - 3, top + laneH + 14); }
-  });
 }
-// One note on the lane (0.35.2, Viktor: "как я должен понять когда длинно когда клик просто"): a short block = the press.
-// Held notes (hold exercises, 2 beats or more) add a bar to the beat where you let go, a line there, and "hold N".
-// Press-only exercises show just the press: how long the key stays down does not count there. Returns the block width.
-function noteShape(g, X, n, ln, head, tail, hold, C) {
-  const x0 = X(n.t), x1 = X(n.t + n.d), hx = Math.max(6, Math.min(26, X(n.t + Math.min(n.d, 1) * 0.45) - x0 - 2));
-  const y = ln[1] + 6, h = ln[2] - 12, mid = ln[1] + ln[2] / 2;
-  if (hold && n.d >= E.RC.HOLD_MIN) {
-    const tx = x0 + 2 + hx - 4, tw = x1 - 3 - tx;
-    if (tw > 2) {
-      g.fillStyle = tail; rr(g, tx, mid - 7, tw, 14, 5); g.fill();
-      g.fillStyle = head; g.fillRect(x1 - 4, y + 4, 2.5, h - 8); // let go here
-      if (n.d >= 2 && tw > 54) { g.fillStyle = C.ink; g.font = '600 11px Inter Tight, system-ui'; const t = 'hold ' + (Number.isInteger(n.d) ? n.d : n.d.toFixed(1)); g.fillText(t, tx + (tw - g.measureText(t).width) / 2, y + 12); }
-    }
-  }
-  g.fillStyle = head; rr(g, x0 + 2, y, hx, h, 6); g.fill();
-  return hx;
+function whichHtml(R, u) {
+  const W = R.which;
+  if (!W) return '';
+  const right = W.pick != null && W.pick === W.ans;
+  const say = (p) => E.RC_PATS[p].say;
+  const dots = Array.from({ length: E.RC.WHICH_N }, (_, i) => `<i class="${i < W.wr ? 'ok' : i === W.wr && W.pick != null && !right ? 'bad' : ''}"></i>`).join('');
+  const P1 = (p, i) => staffSvg({ bars: [E.RC_PATS[p].bar.map(([t, d, r], k) => ({ t, d, r: !!r, ni: k }))], sig: E.RC_PATS[p].sig, lead: false, hold: true });
+  return `<div class="rcwhich">${W.pair.map((p, i) => `<button data-act="rc-pick" data-v="${i}" class="${W.play === i ? 'play' : ''} ${W.pick != null && i === W.ans ? 'right' : ''} ${W.pick === i && i !== W.ans ? 'wrong' : ''}">${P1(p, i)}<div class="lb">${esc(say(p))}</div></button>`).join('')}</div>
+    <div class="rcfb ${W.pick == null ? 'm' : right ? 'ok' : 'bad'}">${W.pick == null ? (W.play === 'ask' ? 'Listen…' : 'Listen, then tap one') : right ? 'Right' : 'Not this one: listen to both'}</div>
+    <div class="rcdots">${dots}</div>
+    <div class="btns">${W.pick != null && !right ? '<button class="btn" data-act="rc-both">Play both</button>' : ''}<button class="btn" data-act="rc-replay">Play again</button>${W.done ? (R.sesRun ? '<button class="btn pri lg" data-act="rc-cont">Continue</button>' : '<button class="btn pri lg" data-act="rc-step" data-v="echo">Next: Repeat</button>') : W.pick != null ? '<button class="btn pri lg" data-act="rc-wnext">Next</button>' : ''}</div>`;
 }
-function rr(g, x, y, w, h, r) { r = Math.min(r, w / 2, h / 2); g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
-function hexA(c, al) {
-  const m = /^#([0-9a-f]{6})$/i.exec(c || '');
-  if (!m) return c || 'rgba(255,255,255,' + al + ')';
-  const n = parseInt(m[1], 16);
-  return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${al})`;
+function resHtml(R, res, data) {
+  const { sc, r, plan } = res, u = E.rcUnit(plan.unit);
+  const sub = [plan.hold ? (sc.short ? `${sc.short} long note${sc.short > 1 ? 's' : ''} let go early` : 'Long notes held through') : '', sc.missed ? `${sc.missed} missed` : '', sc.extra ? `${sc.extra} extra` : ''].filter(Boolean).join(' · ');
+  const st = E.rcState(data, plan.unit);
+  const what = r.learned ? `Theme learned.${E.rcCurrent(data) ? ' Next theme opens: ' + esc(E.rcUnit(E.rcCurrent(data)).title) + '.' : ''}` : r.up ? `Tempo goes up: ${st.bpm} bpm.` : r.down ? `Tempo goes down: ${st.bpm} bpm.` : r.back ? `Back to ${STEP_LBL(r.to)}: more help.` : '';
+  return `<div class="rcres ${sc.pass ? '' : 'no'}"><b>${sc.pass ? 'Pass' : 'Not yet'}: ${sc.hit} of ${sc.total} on time</b>${sc.pass ? '' : ' (85 % passes)'}${sub ? `<div class="meta">${sub}</div>` : ''}
+    <div class="meta" style="color:var(--ink);margin-top:6px">${esc(E.rcTip(sc, plan))}</div>${what ? `<div class="meta" style="color:var(--ink);margin-top:4px">${what}</div>` : ''}
+    <details><summary>Details</summary><div class="meta">Average ${sc.played ? sgn(sc.bias) + ' ms' : '—'} from the click, ${sc.played ? sc.mad : '—'} ms off on average${sc.sd != null ? ', gaps even to ±' + sc.sd + ' ms' : ''}. On time = −${plan.win.e} … +${plan.win.l} ms (a natural lead counts as on time). Delay taken off every press: ${res.lat} ms${res.latGuess ? ' (a guess: measure it in Practice › Rhythm)' : ''}.${sc.quiet ? ` Bars 3–4 without the click: ${sc.quiet.hit} of ${sc.quiet.total} on time.` : ''} ${esc(u.title)} · ${plan.bpm} bpm.</div></details></div>`;
 }
-
-/* ================= result ================= */
-export function vRcDone(S, data) {
-  const M = S.rcSum, sc = M.sc, r = M.r, ex = E.rcEx(M.plan.ex), sg = E.rcStage(ex.stage), P = M.plan;
-  const stepT = (i) => E.RC_STEPS[Math.max(0, Math.min(E.RC_STEPS.length - 1, i))].title;
-  let head;
-  if (r.learned) head = `<div class="banner pos" style="margin:0"><div class="g"><b>Learned.</b> ${M.nextEx ? 'Next exercise opens: ' + esc(E.rcEx(M.nextEx).title) + '.' : 'That was the last exercise of the course.'}</div></div>`;
-  else if (r.up) head = `<div class="banner pos" style="margin:0"><div class="g"><b>Every step passed.</b> Tempo goes up: ${E.rcState(data, P.ex).bpm} bpm.</div></div>`;
-  else if (r.pass) head = `<div class="banner pos" style="margin:0"><div class="g"><b>Pass.</b> ${r.to !== r.from ? 'Next step: ' + esc(stepT(r.to)) + '.' : M.check ? 'Check passed.' : ''}</div></div>`;
-  else head = `<div class="banner" style="margin:0"><div class="g"><b>Not yet: ${sc.hit} of ${sc.total} on time</b> (${Math.round(E.RC.PASS * 100)} % passes).${r.to < r.from ? ' Back to: ' + esc(stepT(r.to)) + ', with more help.' : ''}</div></div>`;
-  const side = sc.side === 'early' ? ['warn', 'ahead'] : sc.side === 'late' ? ['warn', 'behind'] : ['pos', 'centred'];
-  const k = (v, l, col) => `<div><div class="kpi num"${col ? ` style="color:var(--${col})"` : ''}>${v}</div><div class="meta">${l}</div></div>`;
-  const q = sc.quiet ? row('Bars 3–4 without the click', sc.quiet.total ? `${sc.quiet.hit} of ${sc.quiet.total} on time${sc.quiet.bias != null ? ' · ' + ms(sc.quiet.bias) + ' on average' : ''}` : '—', '') + row('When the click came back', sc.quiet.back == null ? 'No press there' : Math.abs(sc.quiet.back) <= sc.tolMs ? 'You were on time' : 'You were ' + Math.abs(sc.quiet.back) + ' ms ' + (sc.quiet.back < 0 ? 'early' : 'late'), '') : '';
-  const next = M.nextLabel;
-  return `<div class="top"><button class="btn sq" data-act="rc-back" aria-label="Back">‹</button><h1>Run done</h1></div><div class="scroll"><div class="grid g2"><div class="grid">${head}
-   <div class="blk"><p class="cap">${esc(ex.title)} · ${esc(MODE_WORD[P.mode])} · ${P.bpm} bpm · ±${P.tolMs} ms</p><div class="k3">
-     ${k(pct(sc.hit, sc.total) + ' %', sc.hit + ' of ' + sc.total + ' on time')}
-     ${k(sc.played ? sc.mad + ' ms' : '—', 'average off the click')}
-     ${k(sc.played ? ms(sc.bias) : '—', 'you were ' + side[1], sc.side ? side[0] : '')}</div>
-     <div class="k3" style="margin-top:12px">
-     ${k(sc.sd != null ? '±' + sc.sd + ' ms' : '—', 'evenness of the gaps')}
-     ${k(sc.missed, 'missed', sc.missed > E.RC.MAX_MISS ? 'neg' : '')}
-     ${k(sc.extra, sc.wrong ? 'extra (' + sc.wrong + ' wrong key' + (sc.wrong > 1 ? 's' : '') + ')' : 'extra', sc.extra > E.RC.MAX_EXTRA ? 'neg' : '')}</div>
-     ${P.hold ? `<p class="meta" style="margin:10px 0 0">${sc.short ? sc.short + ' long note' + (sc.short > 1 ? 's' : '') + ' let go too early' : 'Long notes held to their length'}.</p>` : ''}
-     <p class="meta" style="margin:10px 0 0">Delay taken off every press: ${M.lat} ms${M.latGuess ? ' (a guess: measure it in Practice › Rhythm › Course)' : ''}.</p></div>
-   <div class="blk"><p class="cap">The run · every press</p><div class="rclanew review"><canvas id="rcreview"></canvas></div></div>
-  </div><div class="grid">
-   <div class="blk"><p class="cap">Tip</p><p style="margin:0;font-size:15px">${esc(M.tip)}</p></div>
-   ${q ? `<div class="blk flush"><p class="cap" style="padding-top:10px">Drop-out</p>${q}</div>` : ''}
-   <div class="blk"><p class="cap">Stage ${sg.n} · ${esc(sg.title)}</p><p class="meta" style="margin:0">Now: ${esc(stepT(E.rcStepNow(data, P.ex)))} · ${E.rcState(data, P.ex).bpm} bpm</p></div>
-   <div class="btns eq"><button class="btn" data-act="rc-back">Course</button><button class="btn" data-act="rc-listen" data-v="${P.ex}">Listen</button><button class="btn pri" data-act="rc-next">${esc(next)}</button></div>
-  </div></div></div>`;
+export function overHtml(R) {
+  if (R.st === 'nosound') return `<div class="pausebg"><div class="h2">No sound</div><div class="meta">The phone stopped the app's sound, so the click would be silent. Tap to turn it on: the run starts again from the count-in. Still nothing? Turn up the media volume.</div><div class="btns"><button class="btn" data-act="rc-close">Close</button><button class="btn pri" data-act="rc-sound">Turn sound on</button></div></div>`;
+  return '';
 }
