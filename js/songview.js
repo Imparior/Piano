@@ -219,6 +219,18 @@ export function strip(model, o = {}) {
   const bn = sm ? '' : `<div class="sr"><span></span><div class="bn" style="${cols}">${Array.from({ length: n }, (_, b) => `<span>${b % 4 === 0 ? b + 1 : ''}</span>`).join('')}</div></div>`;
   return `<div class="strip${sm ? ' sm' : ''}">${rows}${bn}</div>`;
 }
+// Song screen map (0.36.0, Viktor 2026-12-13 "дох места занимает"): folded by default to one line, where you are and how
+// much is learned, with a thin one-row map of the bars (the both-hands row, or the one hand of a one-hand piece). Tap opens
+// the full strip (rows per hand, pattern letters, tap a bar); "Hide map" folds it again. Remembered: cfg.song.map.
+export function stripBox(model, o = {}, open = false) {
+  const n = model.n, h = model.fin, row = model.rows[h].filter((c) => c.lv >= 0), tot = row.length;
+  const known = row.filter((c) => c.lv >= 1).length, mem = row.filter((c) => c.lv >= 2).length;
+  const where = o.from != null ? barsText(o.from, o.to) + ' of ' + n : n + ' bars';
+  const sum = `<span class="mapw">${where}</span><span class="meta">${known} of ${tot} with notes · ${mem} from memory</span>`;
+  if (open) return `<div class="maph"><b>Map</b>${sum}<span class="sp"></span><button class="btn ghost sm" data-act="sg" data-x="map" aria-expanded="true">Hide map</button></div>${strip(model, o)}`;
+  const mini = `<div class="smap" style="grid-template-columns:repeat(${n},1fr)">${model.rows[h].map((c, b) => `<i class="${c.lv < 0 ? 'rest' : 'l' + c.lv}${o.from != null && b >= o.from && b < o.to ? ' in' : ''}"></i>`).join('')}</div>`;
+  return `<button class="mapfold" data-act="sg" data-x="map" aria-expanded="false"><span class="maph"><b>Map</b>${sum}<span class="sp"></span><span class="chev" aria-hidden="true">▾</span></span>${mini}</button>`;
+}
 const stripLegend = () => `<div class="slg">${E.STRIP_LEVELS.map((l, i) => `<span><i class="l${i}"></i>${l}</span>`).join('')}<span class="meta">Letter = pattern; same letter = same bar, learned once</span></div>`;
 
 // A next step (piece.js nextStep) in words: { cap, title, btn }
@@ -291,7 +303,7 @@ export function vSong(S, cfg, chip, x) {
    <div class="srow">${modeSeg}${rangeCtl}</div>
    ${x.lh ? lhBar(x.lh) : ''}<div class="mline">${(stf && MLINE_STAFF[m]) || MLINE[m]}${x.lh && x.lh.view === 'chords' ? ' <b class="hi">Chord names:</b> the left hand sees only C, G… as in a song book; you build the chord (root position, the lowest key names it).' : ''}</div>
    <div id="ladc">${x.ladder ? ladderCard(x.ladder) : ''}</div>
-   ${x.scored ? `<div class="blk stripw" id="stripw">${strip(x.model, { from: P.from, to: P.to, hands: P.hands })}</div>` : ''}
+   ${x.scored ? `<div class="blk stripw${x.mapOpen ? '' : ' fold'}" id="stripw">${stripBox(x.model, { from: P.from, to: P.to, hands: P.hands }, x.mapOpen)}</div>` : ''}
    <div class="blk tlw"><div class="tlh"><b id="phName"></b><span class="meta" id="phMeta"></span><span class="sp"></span><span class="path" id="path"></span>${stf && m !== 'perf' ? '<button class="btn ghost sm" data-act="sg" data-x="howto" id="howBtn">How to read</button>' : ''}</div><div class="chln" id="chln" hidden></div><div class="tlbox" id="tl"></div></div>
    <div class="meta fleg" id="fleg" hidden>Fingers: 1 thumb · 2 index · 3 middle · 4 ring · 5 little. Same numbers in both hands.</div>
    <div class="ctl" id="ctl">${ctl}</div>
@@ -299,7 +311,8 @@ export function vSong(S, cfg, chip, x) {
    ${m === 'rhythm' ? '<div class="legend tlg"><span><b class="mk ok">✓</b> on time</span><span><b class="mk early">←</b> early</span><span><b class="mk late">→</b> late</span><span><b class="mk miss">✕</b> missed</span><span><b class="mk short">⇤</b> released early</span></div>' : ''}
    <div id="sres"></div>
    <div id="snext"></div>
-   <div class="blk kbblk" id="kbblk"><div class="kb" id="kbw"></div></div>
+   <div class="blk kbblk" id="kbblk"${x.kbOff ? ' hidden' : ''}><div class="kbtop" id="kbTop"${x.kbCan ? '' : ' hidden'}><span class="meta">Screen piano</span><button class="btn ghost sm" data-act="sg" data-x="kb">Hide</button></div><div class="kb" id="kbw"></div></div>
+   <button class="btn ghost sm kbshow" data-act="sg" data-x="kb" id="kbShow"${x.kbOff ? '' : ' hidden'}>Show screen piano</button>
   </div>`;
 }
 
