@@ -4669,7 +4669,10 @@ function rhythmText(P, sum) {
   // 0.28.0: a missed note that got a wrong key instead says which key ("note 1 (C5): you played D5")
   const wkOf = new Map((P.wk ? P.wk.groups : []).map((g) => [g.n, g]));
   const isW = (i) => { const x = P.T.states[i.k]; return !!(x && wkOf.has(x.n)); };
-  const KINDS = [['short', 'let go too early', (n) => (n > 1 ? ' Hold each one until the next.' : ' Hold it until the next one.'), (w) => /short/.test(w)], ['wrong', null, () => '', (w, i) => w === 'miss' && isW(i)], ['miss', 'missed', () => '', (w, i) => w === 'miss' && !isW(i)], ['early', 'came early', () => '', (w) => /^early/.test(w)], ['late', 'came late', () => '', (w) => /^late/.test(w)]];
+  // 0.40.3: the right key, too far off the beat to count, is said as such, never as a wrong key
+  const offOf = new Set((P.wk && P.wk.offTime ? P.wk.offTime : []).map((o) => o.n));
+  const isOff = (i) => { const x = P.T.states[i.k]; return !!(x && offOf.has(x.n)) && !isW(i); };
+  const KINDS = [['short', 'let go too early', (n) => (n > 1 ? ' Hold each one until the next.' : ' Hold it until the next one.'), (w) => /short/.test(w)], ['wrong', null, () => '', (w, i) => w === 'miss' && isW(i)], ['far', 'right key, too far off the beat to count', () => '', (w, i) => w === 'miss' && isOff(i)], ['miss', 'missed', () => '', (w, i) => w === 'miss' && !isW(i) && !isOff(i)], ['early', 'came early', () => '', (w) => /^early/.test(w)], ['late', 'came late', () => '', (w) => /^late/.test(w)]];
   const by = new Map();
   for (const i of sum.issues) by.set(i.bar, (by.get(i.bar) || []).concat(i));
   // one bar to fix: the one with most mistakes (the Loop button takes you there)
