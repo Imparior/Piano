@@ -2082,6 +2082,7 @@ function rcOff() {
 function rcHeard() {
   const a = actx;
   if (!a) return 0;
+  if (a.state !== 'running') return a.currentTime; // a stopped clock: the lane stops too (never moves on in silence)
   try { const ts = a.getOutputTimestamp && a.getOutputTimestamp(); if (ts && ts.contextTime > 0) return ts.contextTime + (performance.now() - ts.performanceTime) / 1000; } catch (_) { /* not there */ }
   return a.currentTime - (a.outputLatency || 0);
 }
@@ -2136,8 +2137,21 @@ function rcBegin() {
   let a;
   try { a = audio(); } catch (_) { toast('No sound output available'); return; }
   rcHush();
+  // 0.35.1 (Viktor 2026-12-12, "Нет метронома звука"): a run never starts on a stopped sound clock. The lane used to run on
+  // in silence. Give resume() a moment (it is async even inside the tap), then ask for one tap that turns the sound on.
+  if (a.state !== 'running') {
+    R.st = 'wake'; R.fb = null;
+    const w = R.wake = {};
+    const go = () => { if (S.rc === R && R.wake === w && R.st === 'wake' && actx === a && a.state === 'running') { R.wake = null; rcBegin(); } };
+    try { const r = a.resume(); if (r && r.then) r.then(go, () => {}); } catch (_) { /* the tap below */ }
+    setTimeout(() => { if (S.rc === R && R.wake === w && R.st === 'wake') { R.st = 'nosound'; rcPaint(true); } }, 600);
+    rcPaint(true);
+    return;
+  }
+  R.wake = null;
   const P = R.plan, beat = P.beatMs / 1000;
   rcOffs.length = 0; rcOff();
+  R.ct = a.currentTime; R.ctAt = performance.now();
   R.t0 = a.currentTime + 0.4 + P.count * P.sig * beat;
   R.h = -P.count * P.sig * 2; // next half beat to schedule
   R.app = 0; R.presses = []; R.M = null; R.fb = null; R.st = 'run'; R.dirty = true; R.paint = {};
@@ -2152,6 +2166,9 @@ function rcBegin() {
 function rcPump() {
   const R = S.rc, a = actx;
   if (!R || R.st !== 'run' || !a) return;
+  // The sound stopped during the run (Android took the audio away), or its clock stands still: stop, ask for a tap.
+  if (a.currentTime !== R.ct) { R.ct = a.currentTime; R.ctAt = performance.now(); }
+  if (a.state !== 'running' || (!document.hidden && performance.now() - R.ctAt > 1000)) { rcHush(); R.st = 'nosound'; R.fb = null; rcPaint(true); return; }
   const P = R.plan, beat = P.beatMs / 1000, end = P.nBars * P.sig, horizon = a.currentTime + RC_LOOK;
   rcOff();
   while (R.t0 + (R.h / 2) * beat < horizon && R.h < end * 2) {
@@ -2256,6 +2273,11 @@ function rcAct(a, v) {
       data.rc.intro = { ...(data.rc.intro || {}), [E.rcEx(R.plan.ex).stage]: Date.now() }; saveData();
       rcBegin(); return true;
     case 'rc-demo': { if (!R) return true; const sg = E.rcStage(E.rcEx(R.plan.ex).stage); data.rc.intro = { ...(data.rc.intro || {}), [sg.id]: Date.now() }; rcStart(sg.demo, { mode: 'listen', then: R.plan.ex, thenO: { step: R.plan.step, mode: R.o.mode, check: R.check }, sesRun: R.sesRun }); return true; }
+    case 'rc-sound': // inside the tap: resume() is allowed to start the sound; the run starts from its count-in
+      if (!R) return true;
+      if (actx && actx.state === 'closed') actx = null;
+      try { audio(); } catch (_) { toast('No sound output available'); return true; }
+      R.st = 'wake'; rcBegin(); return true;
     case 'rc-again': if (R) rcStart(R.plan.ex, { ...R.o, intro: false, sesRun: R.sesRun }); return true;
     case 'rc-relisten': if (R) rcStart(R.plan.ex, { mode: 'listen', then: R.then, thenO: R.thenO, sesRun: R.sesRun }); return true;
     case 'rc-sub': if (R) { R.subOn = !R.subOn; cfg.rhythm.sub = R.subOn ? 'on' : 'off'; saveCfg(); const b = $('rcsub'); if (b) { b.classList.toggle('pri', R.subOn); b.setAttribute('aria-pressed', R.subOn); } } return true;
@@ -5096,10 +5118,19 @@ function songPedal(down, t) {
 /* playback of the selected bars and hands, at the chosen tempo: on the piano (MIDI out) or in the browser */
 let listen = null;
 function audio() {
+  if (actx && actx.state === 'closed') actx = null;
   actx = actx || new (window.AudioContext || window.webkitAudioContext)();
-  if (actx.state === 'suspended') actx.resume();
+  if (actx.state !== 'running') wakeAudio();
   return actx;
 }
+// 0.35.1: Android (and iOS) can stop the app's sound (the page in the background, another app took the audio, a call)
+// and leave it 'suspended' or 'interrupted'; only resume() inside a tap is sure to start it again. Every tap wakes it.
+function wakeAudio() {
+  if (!actx || actx.state === 'running' || actx.state === 'closed') return;
+  try { const r = actx.resume(); if (r && r.catch) r.catch(() => {}); } catch (_) { /* silent until the next tap */ }
+}
+document.addEventListener('pointerdown', wakeAudio, true);
+document.addEventListener('keydown', wakeAudio, true);
 function tone(m, at, dur, vol = 0.18) {
   const a = audio(), o = a.createOscillator(), g = a.createGain();
   o.type = 'triangle';
