@@ -278,9 +278,15 @@ export function attemptFields(log, e, ctx = {}) {
   Object.assign(f, gapInfo(log, { ...e, ...f }));
   const A = readAttempt({ ...e, ...f }, ctx);
   if (A.pace != null) f.pace = A.pace;
-  if (A.events) {
-    f.ev = A.events.filter((x) => x.problem || x.hes || x.echo || x.graze).map((x) => [x.beat, x.wrong, x.retries, x.hes, (x.slip ? 's' : '') + (x.other ? 'o' : '') + (x.ahead ? 'a' : '') + (x.graze ? 'g' : '') + (x.echo ? 'e' : '')]);
-    f.es = { p: A.problem, w: A.wrong, r: A.retries, h: A.hes, a: A.ahead, g: A.graze, e: A.echo };
-  }
+  Object.assign(f, eventFields(A));
   return f;
+}
+// ev and es of a read Learn attempt (empty object when it has no events): ev = problem events only (and hesitations,
+// echo, graze), [[beat, wrong, retries, hesMs, classes]], es = totals. Used for new runs and by the W2-D migration.
+export function eventFields(A) {
+  if (!A || !A.events) return {};
+  return {
+    ev: A.events.filter((x) => x.problem || x.hes || x.echo || x.graze).map((x) => [x.beat, x.wrong, x.retries, x.hes, (x.slip ? 's' : '') + (x.other ? 'o' : '') + (x.ahead ? 'a' : '') + (x.graze ? 'g' : '') + (x.echo ? 'e' : '')]),
+    es: { p: A.problem, w: A.wrong, r: A.retries, h: A.hes, a: A.ahead, g: A.graze, e: A.echo },
+  };
 }

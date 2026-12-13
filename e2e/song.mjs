@@ -54,7 +54,7 @@ await sleep(250);
 // Notes mode is the default: it waits and checks keys only, so the 40 ms taps below are fine
 ok((await page.textContent('#modeSeg [aria-pressed=true]')) === 'Learn', 'song opens in Learn mode');
 ok(!(await page.$('#hb')) && !(await page.$('[data-act=song-rhythm]')), 'no separate hold bar row and no Rhythm on/off button');
-ok((await page.textContent('#path')) === 'New', 'status pill (0.39.0) shows New before any try: ' + (await page.textContent('#path')));
+ok((await page.textContent('#path')) === 'New', 'status pill (0.40.0) shows New before any try: ' + (await page.textContent('#path')));
 let s = await sp();
 ok(s && s.from === 0 && s.to === 4 && s.hands === 'R' && s.n === 16, 'phrase 1 right hand: 16 steps');
 ok((await page.$$eval('#tl .nb', (a) => a.length)) === 16, 'timeline shows 16 note blocks (bars 1-4: right hand alone)');

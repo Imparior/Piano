@@ -62,8 +62,8 @@ ok((await text('#modeSeg [aria-pressed=true]')) === 'Learn', 'mode switch shows 
 ok(!!(await page.$('#stripw .mapfold')) && !(await page.$('#stripw .strip')), 'map folded by default (0.36.0)');
 await page.click('#stripw .mapfold');
 await sleep(200);
-ok((await page.$$('#stripw .mgrid button.mc')).length >= 48, 'bar map on the song screen with tappable bars (0.39.0)');
-ok(/^(New|Exploring|Learning)/.test(await text('#path')), 'status pill (0.39.0): ' + (await text('#path')));
+ok((await page.$$('#stripw .mgrid button.mc')).length >= 48, 'bar map on the song screen with tappable bars (0.40.0)');
+ok(/^(New|Exploring|Learning)/.test(await text('#path')), 'status pill (0.40.0): ' + (await text('#path')));
 await playRun();
 await sleep(1500);
 await playRun();
@@ -79,7 +79,7 @@ s = await sp();
 ok(s.from === before.nx.from && s.to === before.nx.to && s.hands === before.nx.hands, 'Next card button opens that step: ' + JSON.stringify(s));
 
 // ---------- bar sheet ----------
-// 0.39.0: a tap on a bar of the map says why with one button; Details opens the bar sheet
+// 0.40.0: a tap on a bar of the map says why with one button; Details opens the bar sheet
 await page.click('#stripw .mgrid .mc[data-v="6"]');
 await sleep(200);
 ok(/Bar 7 · /.test(await text('#stripw .mline2')), 'map: a tap on bar 7 gives its line: ' + (await text('#stripw .mline2')));

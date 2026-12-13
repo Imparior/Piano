@@ -6,7 +6,7 @@ import * as HV from './harmonyview.js';
 import * as KV from './keysview.js';
 import * as SRV from './sreadview.js';
 
-export const APP_VERSION = '0.39.0';
+export const APP_VERSION = '0.40.0';
 export const KIND_LABEL = { feel: 'Notes by feel', note: 'Notes', interval: 'Intervals', chord: 'Chords', build: 'Build a chord', weak: 'Weak points', mix: 'Mixed drills', again: 'Repeat of missed', read: 'Read notes', staff: 'Play from the staff', keys: 'Keyboard step by step', pat: 'Rhythm pattern', shift: 'Shifts', readp: 'Read notes on the piano', check: 'Notes · 1 min check' };
 const I = {
   home: '<path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>',
@@ -477,15 +477,24 @@ export function vSettings(S, cfg) {
    </div>
    <div class="grid"><div class="blk flush"><p class="cap" style="padding-top:10px">Piano</p>${row('Device', '', chip(S.midi))}${pianoMetroRows(S, cfg)}</div>
    <div class="blk flush"><p class="cap" style="padding-top:10px">App</p>${installRow(S)}${tapRow('data-act="check-update"', 'Check for updates', S.checking ? 'Checking…' : 'Version ' + APP_VERSION, '<span class="meta">' + (S.newVersion ? 'Update ready' : '›') + '</span>')}${S.newVersion ? tapRow('data-act="reload"', 'Update now', 'Reload with the new version', '<span class="meta">›</span>') : ''}</div>
-   <div class="blk flush"><p class="cap" style="padding-top:10px">Data</p>${tapRow('data-act="sheet" data-v="export"', 'Back up progress', 'Copy as JSON', '<span class="meta">›</span>')}${tapRow('data-act="export-stats"', 'Export full stats', 'Every attempt and setting as JSON, for analysis', '<span class="meta">›</span>')}${tapRow('data-act="sheet" data-v="import"', 'Restore', 'Paste JSON, merge with this device', '<span class="meta">›</span>')}</div></div></div></div>`;
+   <div class="blk flush"><p class="cap" style="padding-top:10px">Data</p>${tapRow('data-act="sheet" data-v="export"', 'Back up progress', 'Copy as JSON', '<span class="meta">›</span>')}${tapRow('data-act="export-stats"', 'Export full stats', 'Every attempt and setting as JSON, for analysis', '<span class="meta">›</span>')}${tapRow('data-act="sheet" data-v="import"', 'Restore', 'Paste JSON or open a file, merge with this device', '<span class="meta">›</span>')}${row('Key history', arcLine(S.arcInfo), '')}</div></div></div></div>`;
+}
+
+// Settings › Data (0.39.0): where the song attempts are kept on this device.
+function arcLine(a) {
+  if (!a || a.state === 'opening') return 'Opening…';
+  if (a.state === 'on') return a.n + ' song attempt' + (a.n === 1 ? '' : 's') + ' kept with every key on this device' + (a.persisted === false ? ' · the browser may clear it when space runs low' : '');
+  if (a.state === 'error') return 'The archive failed to open: only the newest ' + E.MAX_RUNS + ' runs are kept';
+  return 'This browser keeps no archive: only the newest ' + E.MAX_RUNS + ' runs are kept';
 }
 
 export function vSheet(S, d) {
   const s = S.sheet;
   if (!s) return '';
   const body = {
-    export: `<div class="h2">Back up progress</div><p class="meta" style="margin:0">Each device keeps its own data. Copy this and restore it on another device: notes, drills, songs and settings.</p><textarea class="code" id="sheetText" readonly>${esc(E.toBackup(d, S.backupExtra ? S.backupExtra() : null))}</textarea><div class="btns eq"><button class="btn" data-act="sheet" data-v="">Close</button><button class="btn pri" data-act="copyjson">Copy JSON</button></div>`,
-    import: `<div class="h2">Restore</div><p class="meta" style="margin:0">Paste a backup or a full stats file. Newer records win per item and per song; nothing on this device is deleted. Settings come from the backup, except the piano connection and delay of this device.</p><textarea class="code" id="sheetText" placeholder="Paste JSON here"></textarea><div class="btns eq"><button class="btn" data-act="sheet" data-v="">Cancel</button><button class="btn pri" data-act="merge">Merge</button></div>`,
+    export: `<div class="h2">Back up progress</div><p class="meta" style="margin:0">Each device keeps its own data. Copy this and restore it on another device: notes, drills, songs and settings.</p><textarea class="code" id="sheetText" readonly>${esc(E.toBackup(d, S.backupExtra ? S.backupExtra() : null))}</textarea><p class="meta" style="margin:0">Save as file also carries the whole key history of every song attempt.</p><div class="btns eq"><button class="btn" data-act="sheet" data-v="">Close</button><button class="btn" data-act="backup-file">Save as file</button><button class="btn pri" data-act="copyjson">Copy JSON</button></div>`,
+    import: `<div class="h2">Restore</div><p class="meta" style="margin:0">Paste a backup or a full stats file. Newer records win per item and per song; nothing on this device is deleted. Settings come from the backup, except the piano connection and delay of this device.</p><textarea class="code" id="sheetText" placeholder="Paste JSON here"></textarea><div class="btns eq"><button class="btn" data-act="sheet" data-v="">Cancel</button><button class="btn" data-act="restore-file">Open file</button><button class="btn pri" data-act="merge">Merge</button></div>`,
+    xstats: `<div class="h2">Export full stats</div><p class="meta" style="margin:0">A JSON file for analysis: every setting, task and song summary, and the song attempts with every key.${S.arcInfo && S.arcInfo.state === 'on' ? ' ' + S.arcInfo.n + ' attempts are kept on this device.' : ''}</p><div class="btns eq"><button class="btn" data-act="sheet" data-v="">Cancel</button><button class="btn" data-act="export-stats" data-v="all">Everything</button><button class="btn pri" data-act="export-stats" data-v="${E.HIST_DAYS}">Last ${E.HIST_DAYS} days</button></div>`,
     done: `<div class="h2">Merged</div><p class="meta" style="margin:0">${S.mergeInfo}</p><div class="btns eq"><button class="btn" data-act="undo-merge">Undo</button><button class="btn pri" data-act="sheet" data-v="">Done</button></div>`,
   }[s];
   return `<div class="sheetbg" data-act="sheet" data-v="" data-bg><div class="sheet">${body}</div></div>`;

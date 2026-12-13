@@ -34,6 +34,8 @@
 //   wrongkeys.js  wrong keys in a song run: the key played per note, how far, Rhythm extra keys paired with missed notes
 //   attempts.js   attempt engine (0.38.0): attempt kind / bucket, Learn events and error classes, schema 3 fields
 //   mastery.js    statuses New..Retained per bar, attention, first 5 / last 5, streaks, retention, trouble spots
+//   archive.js    attempt archive (0.39.0): every song attempt with raw keys in IndexedDB, full history = archive + log
+//   history.js    song history export (0.39.0): attempts window, buckets, mastery, trouble, retention, classes, rules
 //   keycourse.js  keyboard course: black key groups to sharps and flats, each item shown first, help fading per item
 // Tests: `npm test` (node --test).
 
@@ -76,3 +78,5 @@ export * from './keycourse.js';
 export * from './sread.js';
 export * from './attempts.js';
 export * from './mastery.js';
+export * from './archive.js';
+export * from './history.js';

@@ -1,4 +1,4 @@
-// Learn / Perform song screen (0.39.0, plan "Learn vs Perform" stage W2-E, mockup approved by Viktor 2026-12-13 "Да да").
+// Learn / Perform song screen (0.40.0, plan "Learn vs Perform" stage W2-E, mockup approved by Viktor 2026-12-13 "Да да").
 // Pure string builders over the attempt engine (attempts.js, mastery.js, perform.js): no DOM access.
 //   axisSegs(mode, scored)      Learn | Perform and Notes | From memory: the four old modes are the four combinations
 //   mapBox(o)                   the bar map coloured by status (grey, blue, orange, green; dot = confirmed, ring = kept)

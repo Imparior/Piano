@@ -41,7 +41,7 @@
 //   the cold set), pace (real pace / original tempo), ev (problem events [beat, wrong, retries, hesMs, classes]), es (totals).
 // Thresholds are settings, not constants: { solidStreak } (default 3 clean runs in a row).
 
-import { attemptFields } from './attempts.js';
+import { attemptFields, attemptId, attemptKind, attemptShown, gapInfo, readAttempt, eventFields } from './attempts.js';
 
 export const SONG_KEY = 'piano.songs.v1';
 export const DEFAULT_THRESHOLDS = { solidStreak: 3 };
@@ -420,25 +420,34 @@ export function loadProgress(storage, barsOf, now = Date.now()) {
 
 // Drop the raw keys (and per-note offsets) of the oldest runs that still have them until the JSON fits in max characters.
 // Summaries, counters and the run entries themselves stay. Returns how many runs were thinned.
-export function thinLog(prog, max = SONG_BUDGET, len = JSON.stringify(prog).length) {
+// kept(e) (0.39.0, W2-D): true when the run is in the attempt archive (archive.js, IndexedDB) with its raw keys. Those
+// runs are thinned first and marked ak: 1 (the keys are in the archive); runs the archive does not hold are thinned
+// only when that is not enough, as before (thin: 1 without ak = the keys are gone).
+export function thinLog(prog, max = SONG_BUDGET, len = JSON.stringify(prog).length, kept = null) {
   let n = 0;
-  for (const e of prog.log || []) {
-    if (len <= max) break;
-    if (e.thin || !(e.keys && e.keys.length)) continue;
-    const before = JSON.stringify(e).length;
-    e.nk = e.keys.length; e.keys = []; delete e.dev; e.thin = 1;
-    len -= before - JSON.stringify(e).length;
-    n++;
-  }
+  const pass = (ok) => {
+    for (const e of prog.log || []) {
+      if (len <= max) break;
+      if (e.thin || !(e.keys && e.keys.length) || !ok(e)) continue;
+      const before = JSON.stringify(e).length;
+      const ak = !!kept && kept(e);
+      e.nk = e.keys.length; e.keys = []; delete e.dev; e.thin = 1;
+      if (ak) e.ak = 1;
+      len -= before - JSON.stringify(e).length;
+      n++;
+    }
+  };
+  if (kept) pass(kept);
+  pass(() => true);
   return n;
 }
 
-// Save; over SONG_BUDGET the oldest runs are thinned first. On a quota error: thin to half the size and try once more.
-// Returns false when it still did not fit (the caller says so: nothing is lost silently).
-export function saveProgress(storage, prog) {
+// Save; over SONG_BUDGET the oldest runs are thinned first (archived ones first, see thinLog). On a quota error: thin to
+// half the size and try once more. Returns false when it still did not fit (the caller says so: nothing is lost silently).
+export function saveProgress(storage, prog, kept = null) {
   try {
     let str = JSON.stringify(prog);
-    if (str.length > SONG_BUDGET && thinLog(prog, SONG_BUDGET, str.length)) str = JSON.stringify(prog);
+    if (str.length > SONG_BUDGET && thinLog(prog, SONG_BUDGET, str.length, kept)) str = JSON.stringify(prog);
     storage.setItem(SONG_KEY, str);
     return true;
   } catch (_) {
@@ -446,10 +455,59 @@ export function saveProgress(storage, prog) {
       // thin a copy: the raw keys in memory are dropped only when the smaller copy was really stored
       const copy = JSON.parse(JSON.stringify(prog));
       const max = Math.floor(JSON.stringify(copy).length / 2);
-      thinLog(copy, max);
+      thinLog(copy, max, JSON.stringify(copy).length, kept);
       storage.setItem(SONG_KEY, JSON.stringify(copy));
-      thinLog(prog, max);
+      thinLog(prog, max, JSON.stringify(prog).length, kept);
       return true;
     } catch (_) { return false; }
   }
+}
+
+// Schema 3 of the run log (0.39.0, plan "Learn vs Perform" W2-D). The progress object keeps v: 2 (older app versions
+// in another window still read it; every field is only added) and gets sch: 3 once every run carries the attempt fields.
+//   SONG_V2_BAK  the untouched stored text, copied once before the first pass (the app also keeps it in the archive)
+//   migrateAttempts(prog, songOf)  in place, additive, idempotent: every log entry without `kind` gets
+//     id (attemptId: time:range:hands, the key merge and restore always used), kind learn|perform|legacy, shown, end,
+//     gapH / cold (real hours since the previous attempt on these bars and hands), and, when its raw keys are there and
+//     its piece is known (songOf(id) -> song), pace and ev / es (problem events, attempts.js). Thinned runs keep only their
+//     totals (thin: 1). No arr (arrangement hash) on old runs: they are read with the arrangement the app has now, as
+//     W1-A does; the Shchedryk of before 0.29.0 was moved to shchedryk-v1 and is never read as the new piece.
+//     prog.m3 = { t, runs (entries given fields), ev (with events), thin, legacy, nosong }.
+export const SONG_V2_BAK = 'piano.songs.v2.bak';
+export const PROG_SCH = 3;
+// max (optional): give at most that many runs their fields in this call and return without sch while some are left,
+// so a caller can spread the pass over several frames (the app does: about 3 s on a slow phone for 2000 runs).
+export function migrateAttempts(prog, songOf = () => null, now = Date.now(), max = Infinity) {
+  if (!prog || !Array.isArray(prog.log)) return prog;
+  const log = prog.log;
+  const st = prog.m3p || { t: now, runs: 0, ev: 0, thin: 0, legacy: 0, nosong: 0 };
+  let left = max;
+  const songs = new Map();
+  const get = (id) => { if (!songs.has(id)) { let s = null; try { s = songOf(id) || null; } catch (_) { s = null; } songs.set(id, s); } return songs.get(id); };
+  for (const e of log) {
+    if (!e || e.kind) continue;
+    if (left-- <= 0) { prog.m3p = st; return prog; }
+    e.id = e.id || attemptId(e);
+    e.kind = attemptKind(e);
+    e.shown = attemptShown(e);
+    if (!e.end) e.end = e.ab ? 'stopped' : 'done';
+    const g = gapInfo(log, e);
+    if (g.gapH != null) e.gapH = g.gapH;
+    if (g.cold) e.cold = g.cold;
+    st.runs++;
+    if (e.kind === 'legacy') st.legacy++;
+    if (e.thin) { st.thin++; continue; }
+    const song = get(e.song);
+    if (!song) { st.nosong++; continue; }
+    try {
+      const A = readAttempt(e, { song });
+      if (A.pace != null && e.pace == null) e.pace = A.pace;
+      const f = eventFields(A);
+      if (f.ev) { e.ev = f.ev; e.es = f.es; st.ev++; }
+    } catch (_) { /* a run that does not fit the piece any more: it keeps its totals */ }
+  }
+  delete prog.m3p;
+  prog.sch = PROG_SCH;
+  if (st.runs || !prog.m3) prog.m3 = st;
+  return prog;
 }

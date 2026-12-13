@@ -1,4 +1,4 @@
-// Learn / Perform song screen (0.39.0, plan "Learn vs Perform" W2-E, mockup approved 2026-12-13 "Да да"):
+// Learn / Perform song screen (0.40.0, plan "Learn vs Perform" W2-E, mockup approved 2026-12-13 "Да да"):
 // the two switches reach the four old modes, the bar map is coloured by status (dot = confirmed, ring = kept), a tap on a
 // bar says why and offers one button, a Learn try ends with the short result block (this try, first / last, hardest spot,
 // Again), a Perform try with nine separate numbers, the Progress panel folds and opens. Fake Web MIDI piano, a fixture

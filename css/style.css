@@ -942,7 +942,7 @@ b.neg,.neg{color:var(--neg)}
 .fpr .btn:disabled{opacity:.45}
 .fpr span:last-child{flex:1 1 200px}
 @media (max-width:440px){.fpb{width:38px}.fpk{gap:5px}.fpan .btn.fpo{padding:0 10px}}
-/* Learn / Perform song screen (0.39.0, W2-E): status colours of the plan (grey not started, blue learning, orange needs
+/* Learn / Perform song screen (0.40.0, W2-E): status colours of the plan (grey not started, blue learning, orange needs
    attention, green steady; dot = confirmed by Perform, ring = kept after a break) */
 :root{--s-new:#44464d;--s-lrn:#6f9be6;--s-att:#f29a4a;--s-ok:#8ccaa8;--s-okink:#10301c}
 .smap i.new{background:var(--s-new)}.smap i.lrn{background:var(--s-lrn)}.smap i.att{background:var(--s-att)}.smap i.ok{background:var(--s-ok)}

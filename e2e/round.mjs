@@ -225,7 +225,8 @@ ok(Object.keys(stored.items).length === 0, 'undo restores the previous data');
 
 // 10b. full stats export
 await page.click('.bbar [data-go=settings]');
-const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-act=export-stats]')]);
+await page.click('[data-act=export-stats]');
+const [dl] = await Promise.all([page.waitForEvent('download'), page.click('.sheet [data-act=export-stats][data-v="90"]')]);
 const full = JSON.parse(require('fs').readFileSync(await dl.path(), 'utf8'));
 ok(full.v === 2 && full.log && full.items && full.rounds !== undefined && /^piano-stats-\d{4}-\d\d-\d\d\.json$/.test(dl.suggestedFilename()), 'full stats export downloads valid JSON');
 

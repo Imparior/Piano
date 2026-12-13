@@ -274,7 +274,7 @@ export function vSong(S, cfg, chip, x) {
   const tempo = c.tempo[s.base || s.id] || 60;
   const opts = (cur, min) => bs.map((b) => `<option value="${b.i}" ${b.i === cur ? 'selected' : ''} ${b.i < min ? 'disabled' : ''}>${b.i + 1}</option>`).join('');
   const ph = s.phrases.map((p, i) => `<button aria-pressed="${p.from === P.from && p.to === P.to}" data-act="song-ph" data-v="${i}" title="${esc(p.name)}">${i + 1}</button>`).join('');
-  // 0.39.0 (plan "Learn vs Perform", W2-E): Learn | Perform and Notes | From memory replace the row of four modes; the
+  // 0.40.0 (plan "Learn vs Perform", W2-E): Learn | Perform and Notes | From memory replace the row of four modes; the
   // four old modes are the four combinations (Learn + Notes = Learn, + From memory = Recall; Perform + Notes = Rhythm,
   // + From memory = Performance). Warm-ups and drills: Learn | Perform with the notes shown.
   const modeSeg = LP.axisSegs(m, x.scored);

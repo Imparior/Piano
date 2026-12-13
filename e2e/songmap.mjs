@@ -45,7 +45,7 @@ for (const W of process.env.W ? [+process.env.W] : [412, 840, 1280]) {
   ok((await page.$$('#stripw .smap i')).length === 69 && (await page.$$('#stripw .smap i.in')).length === 4, W + ': thin map has 69 bars, 4 marked as open');
   await shot('m1-folded');
   await page.click('#stripw .mapfold'); await sleep(200);
-  ok((await page.$$('#stripw .mgrid button.mc')).length === 69, W + ': tap opens the bar map with a tappable cell per bar (0.39.0)');
+  ok((await page.$$('#stripw .mgrid button.mc')).length === 69, W + ': tap opens the bar map with a tappable cell per bar (0.40.0)');
   await shot('m2-open');
   await open();
   ok(!!(await page.$('#stripw .mgrid')), W + ': open map remembered');

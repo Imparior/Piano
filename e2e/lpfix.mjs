@@ -1,4 +1,4 @@
-// Fixture for the Learn / Perform song screen (0.39.0, W2-E): a Shchedryk history built with the app's own recordRun, so
+// Fixture for the Learn / Perform song screen (0.40.0, W2-E): a Shchedryk history built with the app's own recordRun, so
 // the bar map, the result block and the Progress panel have real attempts to read. Run in the page:
 //   await page.evaluate(lpFixture, { now: Date.now() })
 // Story (both hands): bars 1-4 learned over three days, two Perform passes at 90 %, a cold pass a day later (kept);
