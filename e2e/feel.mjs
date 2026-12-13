@@ -58,7 +58,7 @@ await sleep(500); await shot('04-wait');
 const W4 = [60, 62, 64, 65, 67, 69, 71]; await press(W4[(W4.indexOf(f.m) + 1) % 7]); await sleep(200); // another white key of octave 4
 f = await F();
 ok(f.st === 'bad' && f.total === 21, 'wrong key: miss, note comes back (21 notes)');
-ok((await page.locator('.reveal .kb .tgt').count()) === 1 && (await page.locator('.reveal .kb .bad').count()) === 1, 'mini keyboard: target and wrong key');
+ok((await page.locator('.reveal').count()) === 0 && !/comes back/.test(await page.textContent('.fl')), 'first miss is quiet: no keyboard, one short line');
 ok(/You played .*\d/.test(await page.textContent('.fl')), 'says which key was played');
 await shot('05-wrong');
 // late

@@ -1382,7 +1382,7 @@ function feelMiss(wrong, ms) {
   if (late) D.idle++;
   if (late && idleStop(D)) { D.away = true; feelPaint(); return feelPause(); }
   feelPaint();
-  feelTm = setTimeout(() => { if (S.feel === D && !D.paused) feelNext(); }, feelBeat() * 2);
+  feelTm = setTimeout(() => { if (S.feel === D && !D.paused) feelNext(); }, OK_NEXT);
 }
 function feelRecord(res) {
   const D = S.feel, x = D.cur;
@@ -1544,7 +1544,7 @@ function mvMiss(wrong) {
   if (late) D.idle++;
   if (late && idleStop(D)) { D.away = true; mvPaint(); return mvPause(); }
   mvPaint();
-  mvTm = setTimeout(() => { if (S.mv === D && !D.paused) mvNext(); }, mvBeat() * 2);
+  mvTm = setTimeout(() => { if (S.mv === D && !D.paused) mvNext(); }, OK_NEXT);
 }
 function mvRecord(res) {
   const D = S.mv, x = D.cur;
@@ -1819,7 +1819,7 @@ function cfJudge(win) {
   if (!win) D.idle++;
   if (!win && idleStop(D)) { D.away = true; cfPaint(); return cfPause(); }
   cfPaint();
-  if (!j.ok) { cfStop(); cfTm = setTimeout(() => { if (S.cf === D && !D.paused) cfNext(); }, mv); }
+  if (!j.ok) { cfStop(); cfTm = setTimeout(() => { if (S.cf === D && !D.paused) cfNext(); }, OK_NEXT); }
 }
 function cfPaint(pulse) {
   const D = S.cf, el = $('feel');
@@ -2421,7 +2421,7 @@ function shJudge(win) {
   if (!win) D.idle++;
   if (!win && idleStop(D)) { D.away = true; shPaint(); return shPause(); }
   shPaint();
-  if (!j.ok) { shStop(); shTm = setTimeout(() => { if (S.sh === D && !D.paused) shNext(); }, mv); }
+  if (!j.ok) { shStop(); shTm = setTimeout(() => { if (S.sh === D && !D.paused) shNext(); }, OK_NEXT); }
 }
 function shPaint(pulse) {
   const D = S.sh, el = $('feel');
