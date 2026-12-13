@@ -29,7 +29,7 @@
 //   generator.js  session generator: cold check, technique, piece, play without hints; adaptation inside a block
 //   today.js    Today screen and the generated session: runs per part, plan rows, piece card, skill map, history
 //   accomp.js   accompaniment: left-hand patterns from a chord chart (root position), progress per pattern, chord feedback, balance, pedal
-//   rcourse.js  rhythm course from zero (0.32.0): seven stages, exercise ladder, press matching, run stats and tip
+//   rcourse.js  rhythm course (0.41.0): themes in five steps (hear, which, echo, read, alone), press matching, tempo, tip
 //   sread.js    Staff course: reading the staff from zero on the piano, six help stages per note, reading drills
 //   wrongkeys.js  wrong keys in a song run: the key played per note, how far, Rhythm extra keys paired with missed notes
 //   attempts.js   attempt engine (0.38.0): attempt kind / bucket, Learn events and error classes, schema 3 fields
