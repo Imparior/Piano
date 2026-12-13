@@ -87,7 +87,7 @@ const run = async (W, H) => {
   await sleep(400);
   await page.click('#msrc [data-v=piano]');
   await sleep(900);
-  await page.click('[data-act=song-mode][data-v=perf]');
+  await page.evaluate((m) => window.__piano.songMode(m), 'perf');
   await sleep(300);
   ok((await page.$$('#handSeg button')).length === 3 && (await pressed()) === 'B', W + ': Performance shows Right / Left / Both, Both on');
   const box = await page.evaluate(() => { const r = document.getElementById('handSeg').getBoundingClientRect(); return r.right <= innerWidth + 0.5 && r.height > 20; });
@@ -102,11 +102,11 @@ const run = async (W, H) => {
   ok(/with the right hand: passed/.test(r.res) && /Performance step is both hands/.test(r.res), W + ': result says one hand is practice for the piece');
   const both = await page.evaluate(() => { const P = window.__piano.state().sp; return window.__piano.E.rangeChips(P.song, window.__piano.prog(), 0, 4, 'B').perf.runs; });
   ok(both === 0, W + ': the right-hand run is not a both-hands Performance run (' + both + ')');
-  await page.click('[data-act=song-mode][data-v=notes]');
+  await page.evaluate((m) => window.__piano.songMode(m), 'notes');
   await sleep(300);
   s = await sp();
   ok(s.hands === 'B', W + ': Learn opens with the hands it had: ' + s.hands);
-  await page.click('[data-act=song-mode][data-v=perf]');
+  await page.evaluate((m) => window.__piano.songMode(m), 'perf');
   await sleep(300);
   ok((await sp()).hands === 'R', W + ': back in Performance the right hand stays picked on this visit');
   await page.click('#handSeg [data-v=B]');

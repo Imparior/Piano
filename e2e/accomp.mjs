@@ -133,7 +133,7 @@ await page.click('[data-x=pedal]');
 await sleep(150);
 ok((await page.$$('#tl .ped')).length >= 4, 'Pedal switch: pedal lane on the timeline');
 await page.evaluate(() => { const c = window.__piano.cfg(); c.song.metro = false; c.lat = { ms: 0 }; c.song.tempo.ode = 60; });
-await page.click('[data-act=song-mode][data-v=rhythm]');
+await page.evaluate((m) => window.__piano.songMode(m), 'rhythm');
 await sleep(250);
 await page.click('#runBtn');
 await sleep(200);
@@ -146,7 +146,7 @@ await page.evaluate(() => {
 for (let k = 0; k < 80 && (await sp()).rs !== 'done'; k++) await sleep(250);
 lg = await lastLog();
 ok(lg.song === 'ode~chord1' && lg.mode === 'rhythm' && lg.hands === 'B', 'Rhythm run stored under the pattern');
-ok(/chord changes on time/.test(await text('#sres')) && /3 of 5|1 of 3|2 of 4|3 of 4|1 of 2/.test(await text('#sres .res')), 'result: chord changes on time KPI: ' + (await text('#sres .res')));
+ok(/chord changes on time/i.test(await text('#sres')) && /Chord changes on time\s*(3 of 5|1 of 3|2 of 4|3 of 4|1 of 2)/.test(await text('#sres .nrow')), 'result: chord changes on time KPI: ' + (await text('#sres .nrow')));
 ok(!!(await page.$('#tl .late')), 'late label in the chord lane');
 ok(/Balance/.test(await text('#sres')) && /left hand was louder/.test(await text('#sres')), 'Balance observation: left hand louder');
 ok(/Pedal/.test(await text('#sres')) && /Held through the change/.test(await text('#sres')), 'Pedal observation: held through a change');
@@ -162,7 +162,7 @@ await sleep(200);
 // ---------- Shchedryk (0.29.0): Viktor's arrangement has its own written left hand, no generated patterns ----------
 await page.evaluate(() => window.__piano.openSong('shchedryk~waltz', 0, 'L', { from: 4, to: 8 })); // an old link to a pattern
 await sleep(300);
-await page.click('[data-act=song-mode][data-v=notes]').catch(() => {});
+await page.evaluate((m) => window.__piano.songMode(m), 'notes').catch(() => {});
 await sleep(200);
 s = await sp();
 ok(s.id === 'shchedryk' && s.ids.length === 1 && s.ids[0] === 55, 'Shchedryk: an old pattern id opens the piece itself, bar 5 starts on G3: ' + s.id + ' ' + JSON.stringify(s.ids));

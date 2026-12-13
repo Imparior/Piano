@@ -62,8 +62,8 @@ ok((await text('#modeSeg [aria-pressed=true]')) === 'Learn', 'mode switch shows 
 ok(!!(await page.$('#stripw .mapfold')) && !(await page.$('#stripw .strip')), 'map folded by default (0.36.0)');
 await page.click('#stripw .mapfold');
 await sleep(200);
-ok((await page.$$('#stripw .strip button.c')).length >= 48, 'strip on the song screen with tappable bars');
-ok(/Learn 0\/2/.test(await text('#path')) && /Rhythm 60 % · 0\/2/.test(await text('#path')), 'path chips: ' + (await text('#path')));
+ok((await page.$$('#stripw .mgrid button.mc')).length >= 48, 'bar map on the song screen with tappable bars (0.39.0)');
+ok(/^(New|Exploring|Learning)/.test(await text('#path')), 'status pill (0.39.0): ' + (await text('#path')));
 await playRun();
 await sleep(1500);
 await playRun();
@@ -79,7 +79,11 @@ s = await sp();
 ok(s.from === before.nx.from && s.to === before.nx.to && s.hands === before.nx.hands, 'Next card button opens that step: ' + JSON.stringify(s));
 
 // ---------- bar sheet ----------
-await page.click('#stripw .strip button.c[data-v="6"]');
+// 0.39.0: a tap on a bar of the map says why with one button; Details opens the bar sheet
+await page.click('#stripw .mgrid .mc[data-v="6"]');
+await sleep(200);
+ok(/Bar 7 · /.test(await text('#stripw .mline2')), 'map: a tap on bar 7 gives its line: ' + (await text('#stripw .mline2')));
+await page.click('#stripw .mline2 [data-x=bar]');
 await sleep(200);
 ok(/Bar 7/.test(await text('.sheet .h2')) && /Same as bars/.test(await text('.sheet')), 'bar sheet: bar 7 with its pattern and the bars that share it');
 await shot('03-bar-sheet');
@@ -91,7 +95,7 @@ ok(s.from === 5 && s.to === 7, 'Loop from the bar sheet: bars 6-7: ' + JSON.stri
 // ---------- Recall ----------
 await page.evaluate(() => { window.__piano.cfg().song.tempo.shchedryk = 100; window.__piano.openSong('shchedryk', 0, 'R'); });
 await sleep(250);
-await page.click('[data-act=song-mode][data-v=recall]');
+await page.evaluate((m) => window.__piano.songMode(m), 'recall');
 await sleep(250);
 ok(!!(await page.$('#tl .blank')) && !(await page.$('#tl .nb')), 'Recall: no timeline, a blank panel');
 ok(/From memory/.test(await text('#tl')), 'Recall panel says From memory');
@@ -125,7 +129,7 @@ ok(bc && bc.clean === 1 && bc.runs === 1, 'per-bar Recall stats count only the c
 
 // ---------- Rhythm, start variant C ----------
 await page.evaluate(() => { const c = window.__piano.cfg(); c.song.metro = true; c.lat = { ms: 0 }; c.song.tempo.shchedryk = 60; });
-await page.click('[data-act=song-mode][data-v=rhythm]');
+await page.evaluate((m) => window.__piano.songMode(m), 'rhythm');
 await sleep(250);
 ok(/Press Start: the click runs at once/.test(await text('#sfb')), 'Rhythm idle text: ' + (await text('#sfb')));
 await page.click('#runBtn');
@@ -155,7 +159,7 @@ await shot('07-rhythm-pass');
 // ---------- Performance ----------
 await page.evaluate(() => { window.__piano.cfg().song.tempo.shchedryk = 100; window.__piano.openSong('shchedryk', 0, 'B'); });
 await sleep(250);
-await page.click('[data-act=song-mode][data-v=perf]');
+await page.evaluate((m) => window.__piano.songMode(m), 'perf');
 await sleep(250);
 s = await sp();
 ok(s.from === 0 && s.to === 4 && s.hands === 'B', 'Performance takes the open bars with both hands: ' + JSON.stringify([s.from, s.to, s.hands]));
@@ -185,13 +189,13 @@ lg = await lastLog();
 ok(lg.mode === 'perf' && lg.pass === true && lg.stops === 0 && lg.notes === 1, 'clean Performance passes: ' + JSON.stringify({ pass: lg.pass, stops: lg.stops, notes: lg.notes }));
 ok(/Practice run/.test(await text('#sres .verdict')), 'a later try today is a practice run');
 await shot('10-perf-practice');
-await page.click('[data-act=song-mode][data-v=notes]');
+await page.evaluate((m) => window.__piano.songMode(m), 'notes');
 await sleep(200);
 s = await sp();
 ok(s.from === 0 && s.to === 4 && s.hands === 'B', 'leaving Performance brings back the bars that were open');
 
 // ---------- Delay calibration ----------
-await page.click('[data-act=song-mode][data-v=rhythm]');
+await page.evaluate((m) => window.__piano.songMode(m), 'rhythm');
 await sleep(200);
 await page.click('#calBtn');
 await sleep(200);

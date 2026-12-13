@@ -1,6 +1,7 @@
 // Song screens: static two-hand timeline (SVG string) and the song list / practice / import markup.
 // Pure string builders, no DOM access. The timeline never moves: the whole range is visible, the current step is highlighted.
 import * as E from './engine/index.js';
+import * as LP from './lpview.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const EPS = 1 / 48;
@@ -273,8 +274,10 @@ export function vSong(S, cfg, chip, x) {
   const tempo = c.tempo[s.base || s.id] || 60;
   const opts = (cur, min) => bs.map((b) => `<option value="${b.i}" ${b.i === cur ? 'selected' : ''} ${b.i < min ? 'disabled' : ''}>${b.i + 1}</option>`).join('');
   const ph = s.phrases.map((p, i) => `<button aria-pressed="${p.from === P.from && p.to === P.to}" data-act="song-ph" data-v="${i}" title="${esc(p.name)}">${i + 1}</button>`).join('');
-  const modes = x.scored ? MODES : [['notes', 'Learn'], ['rhythm', 'Rhythm']];
-  const modeSeg = `<div class="seg" id="modeSeg">${modes.map(([v, l]) => `<button aria-pressed="${m === v}" data-act="song-mode" data-v="${v}">${l}</button>`).join('')}</div>`;
+  // 0.39.0 (plan "Learn vs Perform", W2-E): Learn | Perform and Notes | From memory replace the row of four modes; the
+  // four old modes are the four combinations (Learn + Notes = Learn, + From memory = Recall; Perform + Notes = Rhythm,
+  // + From memory = Performance). Warm-ups and drills: Learn | Perform with the notes shown.
+  const modeSeg = LP.axisSegs(m, x.scored);
   // one hand control for every mode; Performance (0.25.4, Viktor 2026-12-11 "Хуль нельзя одну руку выбрать") has it too
   const handSeg = `<div class="seg" id="handSeg">${HANDS.map(([v, l]) => `<button aria-pressed="${P.hands === v}" data-act="song-hands" data-v="${v}" class="h${v}">${l}</button>`).join('')}</div>`;
   const rangeCtl = m === 'perf' ? handSeg : `<div class="seg" id="phSeg">${ph}<button aria-pressed="${P.from === 0 && P.to === bs.length}" data-act="song-all">All</button></div>
@@ -301,9 +304,9 @@ export function vSong(S, cfg, chip, x) {
   return `<div class="top"><button class="btn sq" data-go="songs" aria-label="Close">×</button><h1>${esc(s.title)}</h1>${chip}</div>
   <div class="scroll songsc">
    <div class="srow">${modeSeg}${rangeCtl}</div>
-   ${x.lh ? lhBar(x.lh) : ''}<div class="mline">${(stf && MLINE_STAFF[m]) || MLINE[m]}${x.lh && x.lh.view === 'chords' ? ' <b class="hi">Chord names:</b> the left hand sees only C, G… as in a song book; you build the chord (root position, the lowest key names it).' : ''}</div>
+   ${x.lh ? lhBar(x.lh) : ''}<div class="mline">${x.scored ? LP.MODE_LINE[m] + (m === 'notes' && stf ? ' Tap a finger number or a note to change the finger.' : '') : (stf && MLINE_STAFF[m]) || MLINE[m]}${x.lh && x.lh.view === 'chords' ? ' <b class="hi">Chord names:</b> the left hand sees only C, G… as in a song book; you build the chord (root position, the lowest key names it).' : ''}</div>
    <div id="ladc">${x.ladder ? ladderCard(x.ladder) : ''}</div>
-   ${x.scored ? `<div class="blk stripw${x.mapOpen ? '' : ' fold'}" id="stripw">${stripBox(x.model, { from: P.from, to: P.to, hands: P.hands }, x.mapOpen)}</div>` : ''}
+   ${x.scored ? `<div class="blk stripw${x.mapOpen ? '' : ' fold'}" id="stripw"></div>` : ''}
    <div class="blk tlw"><div class="tlh"><b id="phName"></b><span class="meta" id="phMeta"></span><span class="sp"></span><span class="path" id="path"></span>${stf && m !== 'perf' ? '<button class="btn ghost sm" data-act="sg" data-x="howto" id="howBtn">How to read</button>' : ''}</div><div class="chln" id="chln" hidden></div><div class="tlbox" id="tl"></div><div id="fpan"></div></div>
    <div class="meta fleg" id="fleg" hidden>Fingers: 1 thumb · 2 index · 3 middle · 4 ring · 5 little. Same numbers in both hands.</div>
    <div class="ctl" id="ctl">${ctl}</div>
@@ -311,6 +314,7 @@ export function vSong(S, cfg, chip, x) {
    ${m === 'rhythm' ? '<div class="legend tlg"><span><b class="mk ok">✓</b> on time</span><span><b class="mk early">←</b> early</span><span><b class="mk late">→</b> late</span><span><b class="mk miss">✕</b> missed</span><span><b class="mk short">⇤</b> released early</span></div>' : ''}
    <div id="sres"></div>
    <div id="snext"></div>
+   <div id="ppw"></div>
    <div class="blk kbblk" id="kbblk"${x.kbOff ? ' hidden' : ''}><div class="kbtop" id="kbTop"${x.kbCan ? '' : ' hidden'}><span class="meta">Screen piano</span><button class="btn ghost sm" data-act="sg" data-x="kb">Hide</button></div><div class="kb" id="kbw"></div></div>
    <button class="btn ghost sm kbshow" data-act="sg" data-x="kb" id="kbShow"${x.kbOff ? '' : ' hidden'}>Show screen piano</button>
   </div>`;

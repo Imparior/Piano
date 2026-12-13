@@ -44,11 +44,10 @@ await page.click('[data-act=sg][data-x=go]');
 await page.waitForTimeout(400);
 await page.click('#stripw .mapfold'); // 0.36.0: the map is folded by default
 await page.waitForTimeout(200);
-const big = await songStrips('#stripw .strip');
-ok(big.length === 1, 'song screen: one bar strip');
-const b = big[0] || {};
-ok(b.display === 'grid' && b.rows >= 3 && b.stacked && b.rowsFull, 'song screen: Right / Left / bar-number rows stacked, full width: ' + JSON.stringify(b));
-ok(b.cellW >= 8 && b.labelPad === '0px' && b.bnPad === '0px', 'song screen: cells ≥ 8 px wide, label and bar numbers without chip padding');
+// 0.39.0: the song screen map is a grid of bars coloured by status (the pattern strip stays on the Songs list)
+const big = await page.$eval('#stripw .mgrid', (g) => { const c = [...g.querySelectorAll('.mc')].map((e) => e.getBoundingClientRect()); return { display: getComputedStyle(g).display, n: c.length, minW: Math.min(...c.map((r) => r.width)), rowsOk: c.every((r, i) => !i || r.top >= c[i - 1].top - 1) }; }).catch(() => null);
+ok(!!big && big.display === 'grid' && big.n >= 48 && big.rowsOk, 'song screen: one bar map grid, a cell per bar, in reading order: ' + JSON.stringify(big));
+ok(!!big && big.minW >= 14, 'song screen: map cells at least 14 px wide: ' + (big && Math.round(big.minW)));
 await shot('s2-song-strip', '#stripw');
 await shot('s2-song');
 
