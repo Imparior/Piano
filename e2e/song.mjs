@@ -54,7 +54,7 @@ await sleep(250);
 // Notes mode is the default: it waits and checks keys only, so the 40 ms taps below are fine
 ok((await page.textContent('#modeSeg [aria-pressed=true]')) === 'Learn', 'song opens in Learn mode');
 ok(!(await page.$('#hb')) && !(await page.$('[data-act=song-rhythm]')), 'no separate hold bar row and no Rhythm on/off button');
-ok((await page.textContent('#path')).includes('Learn 0/2'), 'path shows Learn 0/2: ' + (await page.textContent('#path')));
+ok((await page.textContent('#path')) === 'New', 'status pill (0.40.0) shows New before any try: ' + (await page.textContent('#path')));
 let s = await sp();
 ok(s && s.from === 0 && s.to === 4 && s.hands === 'R' && s.n === 16, 'phrase 1 right hand: 16 steps');
 ok((await page.$$eval('#tl .nb', (a) => a.length)) === 16, 'timeline shows 16 note blocks (bars 1-4: right hand alone)');
@@ -87,7 +87,7 @@ await sleep(100);
 for (let i = 0; i < 3; i++) { await playRun(); await sleep(1400); }
 s = await sp();
 ok(s.runs === 4, 'four runs done (' + s.runs + ')');
-ok(/Learn ✓/.test(await page.textContent('#path')), 'path: Learn done after clean runs in a row: ' + (await page.textContent('#path')));
+ok(/Exploring|Learning/.test(await page.textContent('#path')), 'status pill after four Learn runs in one sitting: ' + (await page.textContent('#path')));
 const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('piano.songs.v1')));
 const m = stored.songs.shchedryk.ranges['0-4'].modes.R;
 ok(m.runs === 4 && m.clean === 3 && m.best === 3 && m.n.best === 3 && m.missed['70'] === 1, 'progress saved: 4 runs, 3 clean, missed B♭4 once');
@@ -200,7 +200,7 @@ await sleep(100);
 ok(/^Clean/.test((await sp()).fb), 'Notes mode: short taps on the right keys make a clean run: ' + (await sp()).fb);
 
 // Rhythm mode: starts on the first note (no count-in), moving line, verdict per note, summary by bar, loop the bar, abandoned runs
-await page.click('[data-act=song-mode][data-v=rhythm]');
+await page.evaluate((m) => window.__piano.songMode(m), 'rhythm');
 await sleep(200);
 ok((await page.textContent('#runBtn')) === 'Start' && /Press Start/.test(await page.textContent('#sfb')), 'Rhythm mode waits for Start');
 ok((await page.$$eval('.legend.tlg span', (a) => a.length)) === 5, 'legend explains the five marks');
@@ -276,7 +276,7 @@ ok(ab.length === 1 && ab[0].bar === 5 && ab[0].mode === 'rhythm' && ab[0].loop =
 for (let k = 0; k < 3; k++) { r = await playRhythm([[0, 0, 1350], [1, 0, 1350], [2, 0, 1350], [3, 0, 1350]]); await sleep(r.wait + 6500); }
 r = await rs();
 ok(/^Clean and on time · 3 in a row/.test(r.fb), 'three clean Rhythm runs in a row: ' + r.fb);
-ok(/Rhythm ✓/.test(await page.textContent('#path')), 'left hand: the Rhythm ladder of bars 5-8 is done at 100 %: ' + (await page.textContent('#path')));
+ok(/Verified|Retained/.test(await page.textContent('#path')), 'left hand: Rhythm passes at 100 % confirm bars 5-8 (status pill): ' + (await page.textContent('#path')));
 ok(!(await page.textContent('#sumBtns')).includes('Tempo'), 'no faster tempo is offered at 100 %');
 await shot('12-rhythm-solid');
 const ses = await page.evaluate(() => window.__piano.data().sessions);
@@ -320,7 +320,7 @@ await page.evaluate(() => { window.__piano.state().ses.on = false; window.__pian
 await sleep(200);
 await page.click('[data-act=song-open][data-ph="0"]');
 await sleep(200);
-ok((await page.textContent('#modeSeg [aria-pressed=true]')) === ({ rhythm: 'Rhythm', recall: 'Recall', perf: 'Performance' }[JSON.parse(cfgBefore).mode] || 'Learn') && (await blk()).hands === JSON.parse(cfgBefore).hands, 'after the lesson the song opens with the player\'s own settings');
+ok((await page.evaluate(() => window.__piano.cfg().song.mode)) === (JSON.parse(cfgBefore).mode || 'notes') && (await page.textContent('#modeSeg [aria-pressed=true]')) === (/rhythm|perf/.test(JSON.parse(cfgBefore).mode) ? 'Perform' : 'Learn') && (await blk()).hands === JSON.parse(cfgBefore).hands, 'after the lesson the song opens with the player\'s own settings');
 
 // Schema 1 store from an older version: migrated on load, the raw string kept once as a backup
 {

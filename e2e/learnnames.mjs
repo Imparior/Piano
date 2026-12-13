@@ -19,7 +19,7 @@ await sleep(400);
 // like the session Play block: Performance, both hands, no hints
 await page.evaluate(() => window.__piano.openSong('shchedryk', null, 'B', { from: 12, to: 16, mode: 'perf', hide: true, metro: false }));
 await sleep(300);
-await page.click('[data-act=song-mode][data-v=notes]');
+await page.evaluate((m) => window.__piano.songMode(m), 'notes');
 await sleep(300);
 const n = await names();
 ok(n > 0, 'Learn after a no-hints block shows note names on the timeline: ' + n);
@@ -28,9 +28,9 @@ ok(await page.$eval('[data-act=song-hide]', (e) => e.getAttribute('aria-checked'
 await page.click('[data-act=song-hide]');
 await sleep(200);
 ok((await names()) === 0, 'Names switch off hides them');
-await page.click('[data-act=song-mode][data-v=rhythm]');
+await page.evaluate((m) => window.__piano.songMode(m), 'rhythm');
 await sleep(200);
-await page.click('[data-act=song-mode][data-v=notes]');
+await page.evaluate((m) => window.__piano.songMode(m), 'notes');
 await sleep(300);
 ok((await names()) > 0, 'tapping Learn again shows them');
 ok(!errors.length, 'no page errors: ' + errors.join(' | '));

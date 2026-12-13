@@ -36,19 +36,19 @@ for (const W of process.env.W ? [+process.env.W] : [412, 840, 1280]) {
   const box = (sel) => page.$eval(sel, (e) => { const r = e.getBoundingClientRect(); return { h: Math.round(r.height), top: Math.round(r.top), w: Math.round(r.width) }; });
   await open();
   if (fails === 0 && !(await page.$('#stripw'))) { ok(false, 'song screen with the map did not open'); break; }
-  ok(!!(await page.$('#stripw .mapfold')) && !(await page.$('#stripw .strip')), W + ': map folded by default');
+  ok(!!(await page.$('#stripw .mapfold')) && !(await page.$('#stripw .mgrid')), W + ': map folded by default');
   const f = await box('#stripw');
   ok(f.h <= 64, W + ': folded map is one line + thin map: ' + f.h + ' px');
   const t = await page.textContent('#stripw');
-  ok(/Bars 17–20 of 69/.test(t) && /of \d+ with notes · \d+ from memory/.test(t), W + ': folded map says where and how much: ' + t.replace(/\s+/g, ' ').trim());
+  ok(/Bars 17–20 of 69/.test(t) && /\d+ steady/.test(t), W + ': folded map says where and how much: ' + t.replace(/\s+/g, ' ').trim());
   ok((await box('#stripw .smap')).w >= f.w - 40, W + ': thin map spans the block');
   ok((await page.$$('#stripw .smap i')).length === 69 && (await page.$$('#stripw .smap i.in')).length === 4, W + ': thin map has 69 bars, 4 marked as open');
   await shot('m1-folded');
   await page.click('#stripw .mapfold'); await sleep(200);
-  ok((await page.$$('#stripw .strip button.c')).length >= 69, W + ': tap opens the full strip with tappable bars');
+  ok((await page.$$('#stripw .mgrid button.mc')).length === 69, W + ': tap opens the bar map with a tappable cell per bar (0.40.0)');
   await shot('m2-open');
   await open();
-  ok(!!(await page.$('#stripw .strip')), W + ': open map remembered');
+  ok(!!(await page.$('#stripw .mgrid')), W + ': open map remembered');
   await page.click('#stripw [data-x=map]'); await sleep(200);
   ok(!!(await page.$('#stripw .mapfold')), W + ': Hide map folds it again');
   // screen piano

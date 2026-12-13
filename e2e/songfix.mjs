@@ -69,7 +69,7 @@ s = await sp();
 ok(!s.done && s.idx === 0, 'the run restarts by itself after a moment');
 
 // ---------- 258: Listen during the Recall review makes the next run help ----------
-await page.click('[data-act=song-mode][data-v=recall]');
+await page.evaluate((m) => window.__piano.songMode(m), 'recall');
 await sleep(250);
 await playRun();
 s = await sp();
@@ -137,7 +137,7 @@ const tp = await page.evaluate(() => ({ set: window.__piano.cfg().song.tempo.ode
 ok(tp.set === 70 && tp.label === '70%' && tp.slider === '70', 'two passes at 60 %: tempo, label and slider show 70 %: ' + JSON.stringify(tp));
 // one missed note still passes (Viktor 2026-12-11)
 await rhythmRun(3);
-ok(/Pass/.test(await text('#sres')) && /Missed 1/.test(await text('#sres')), 'a run with one missed note passes: ' + (await text('#sres')).slice(0, 80));
+ok(/Pass/.test(await text('#sres')) && /Missed\s*1(?!\d)/.test(await text('#sres')), 'a run with one missed note passes: ' + (await text('#sres')).slice(0, 80));
 // a loop raises its own ladder; Back restores the tempo the bars were played at
 await page.evaluate(() => window.__piano.setRange(1, 2, { from: 0, to: 2, hands: 'R', tempo: 70 }));
 await page.evaluate(() => { window.__piano.cfg().song.tempo.ode = 90; });

@@ -284,7 +284,7 @@ async function scales() {
   await page.click('[data-act="song-open"][data-id="wu-scale-G"]'); await page.clock.runFor(300);
   const body = await page.textContent('.scroll');
   ok(/G major scale/.test((await page.textContent('body'))), 'G scale opens in the song screen');
-  ok((await page.locator('[data-act="song-mode"][data-v="perf"]').count()) + (await page.locator('[data-v="perf"]').count()) > 0, 'scale has Performance (no keys)');
+  ok((await page.locator('#axPerform').count()) > 0 && (await page.locator('#shMemory').count()) > 0, 'scale has Perform and From memory (0.40.0 switches): ' + (await page.$eval('.srow', (e) => e.innerHTML.slice(0, 400)).catch(() => 'no .srow')));
   await shot(page, 'scale-learn');
   // play the right hand clean in Learn twice
   const notes = await page.evaluate(() => window.__piano.state().sp.song.notes.filter((n) => n.h === 'R').map((n) => n.m));
@@ -295,7 +295,9 @@ async function scales() {
   }
   const fb = await page.evaluate(() => { const P = window.__piano.state().sp; return { fb: P.fb, nx: P.nx, fin: P.song.fin, cleans: P.cleans }; });
   ok(fb.cleans >= 2 && fb.fin === 'R', 'two clean Learn runs of the right hand count, the scale is one hand (' + JSON.stringify(fb).slice(0, 160) + ')');
-  ok(/Rhythm 80 % · 0\/2/.test(await page.textContent('body')), 'a scale\'s Rhythm step is two passes at 80 % (not the 60-100 % ladder)');
+  // 0.40.0: the path chips are a status pill now; the ladder of the scale is read from the engine
+  const lad = await page.evaluate(() => { const P = window.__piano, sp = P.state().sp, s = sp.song; return P.E.rhythmLadder(P.prog(), s.id, sp.from, sp.to, 'R', P.E.ladderRules(s)); });
+  ok(lad && lad.tempo === 80 && lad.passes === 0, 'a scale\'s Rhythm step is two passes at 80 % (not the 60-100 % ladder): ' + JSON.stringify(lad));
   ok(!errors.length, 'scales: no page errors ' + errors.join(' / '));
   await ctx.close();
 }

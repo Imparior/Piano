@@ -149,7 +149,7 @@ for (const W of process.env.W ? [+process.env.W] : [412, 882]) {
   await shot('06-rhythm-marks');
 
   // ---------- Performance unchanged ----------
-  await page.click('[data-act=song-mode][data-v=perf]');
+  await page.evaluate((m) => window.__piano.songMode(m), 'perf');
   await sleep(300);
   ok(!(await count('#tl svg.staff.song')) && !(await page.$('#viewSeg')) && /Performance/.test(await text('#tl')), 'Performance: blank as before, no View switch');
 

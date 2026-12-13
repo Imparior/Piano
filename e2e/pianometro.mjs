@@ -155,7 +155,7 @@ await sleep(300);
 ok(!(await P()).on, 'Stop: piano off');
 
 // 7. Notes mode: the metronome switch drives the piano; leaving the song turns it off
-await page.click('[data-act=song-mode][data-v=notes]');
+await page.evaluate((m) => window.__piano.songMode(m), 'notes');
 await sleep(400);
 ok((await P()).on, 'Notes mode with the metronome on: piano clicks');
 await page.click('[data-act=song-metro]');
