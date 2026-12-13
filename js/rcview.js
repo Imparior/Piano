@@ -10,7 +10,7 @@ const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
 const MODE_WORD = { echo: 'Repeat after the app', lane: 'With the lane', sound: 'Click only', drop: 'Click drops out', listen: 'Listen' };
 const MODE_HOW = {
   echo: 'The app plays a bar, you play it back in the next bar. The click goes on all the time.',
-  lane: 'The lane moves to the left: press when a block reaches the line. Blocks are the notes, their length is how long to hold.',
+  lane: 'The lane shows this bar and the next; nothing runs along it, so count with the click. A short block = press and let go. A block with a long bar after it = press, then hold for the beats it covers.',
   sound: 'Nothing moves on screen: listen to the click and play. You see the result after the run.',
   drop: 'Click only; bars 3 and 4 are silent. Keep counting, the click comes back in bar 5.',
   listen: 'The app plays the exercise with the click. Just listen and count along.',
@@ -79,7 +79,7 @@ export function vRc(S) {
     <div class="rclanew${R.plan.mode === 'sound' || R.plan.mode === 'drop' ? ' blind' : ''}"><canvas id="rclane"></canvas><div class="rcblind" id="rcblind">${R.plan.mode === 'sound' || R.plan.mode === 'drop' ? 'Listen to the click and play' : ''}</div></div>
     ${ex.key ? `<p class="meta" style="margin:8px 0 0;text-align:center">${esc(noteLine(ex, S.rcSong))}</p>` : ''}
     <div class="fl m rcfb" id="rcfb">&nbsp;</div>
-    <div class="rlg"><span><i style="background:var(--pos)"></i>on time</span><span><i style="background:var(--warn)"></i>early / late</span><span><i style="background:var(--neg)"></i>missed / extra</span><span><i style="background:var(--ink);width:3px"></i>your press</span></div>
+    <div class="rlg">${ex.hold ? '<span><i style="background:var(--acc);opacity:.6"></i>press</span><span><i style="background:var(--acc);opacity:.3;width:22px;height:6px"></i>hold</span>' : '<span><i style="background:var(--acc);opacity:.6"></i>press</span>'}<span><i style="background:var(--pos)"></i>on time</span><span><i style="background:var(--warn)"></i>early / late</span><span><i style="background:var(--neg)"></i>missed / extra</span><span><i style="background:var(--ink);width:3px"></i>your press</span></div>
     <div id="rcover"></div></div>
    <button class="tapbtn" id="rctap">No piano? Tap here or press Space</button>
   </div></div>`;
@@ -99,6 +99,16 @@ export function overHtml(R) {
   return '';
 }
 
+function holdWord(plan, pos) {
+  const ns = [...(plan.app || []), ...(plan.exp || [])].sort((x, y) => x.t - y.t);
+  const on = ns.find((n) => pos >= n.t - 0.05 && pos < n.t + Math.min(0.5, n.d));
+  if (on) return n2(on);
+  const held = ns.find((n) => n.d >= 2 && pos > n.t && pos < n.t + n.d);
+  if (held) return pos > n2t(held) - 1 ? 'hold · let go on ' + ((((Math.round(n2t(held)) % plan.sig) + plan.sig) % plan.sig) + 1) : 'hold';
+  return ns.some((n) => n.t <= pos) && !ns.some((n) => n.t < pos + 0.05 && pos < n.t + n.d) ? 'rest' : '';
+  function n2(n) { return n.d >= 2 ? 'press · hold ' + (Number.isInteger(n.d) ? n.d : n.d.toFixed(1)) : 'press'; }
+  function n2t(n) { return n.t + n.d; }
+}
 // Big count: the beat in the bar (1 2 3 4), & on the half beat when the exercise has eighths. pos = beats from bar 1.
 export function bigCount(plan, pos) {
   if (pos == null) return { n: '·', w: '', cls: '' };
@@ -107,7 +117,9 @@ export function bigCount(plan, pos) {
   const end = plan.nBars * sig;
   if (pos >= end) return { n: '✓', w: 'done', cls: '' };
   if (pos >= 0 && (plan.mode === 'sound' || plan.mode === 'drop')) return { n: '♪', w: plan.quiet.includes(bar) ? 'no click · keep counting' : 'by ear', cls: ' ear' }; // click only: nothing timed on screen
-  const w = pos < 0 ? 'count-in' : plan.mode === 'echo' ? (bar % 2 ? 'you' : 'listen') : plan.mode === 'listen' ? 'listen' : plan.quiet.includes(bar) ? 'no click · keep counting' : '';
+  let w = pos < 0 ? 'count-in' : plan.mode === 'echo' ? (bar % 2 ? 'you' : 'listen') : plan.mode === 'listen' ? 'listen' : plan.quiet.includes(bar) ? 'no click · keep counting' : '';
+  // 0.35.2: where holding counts, the word says what the key does now: press · hold 2, hold, let go, rest
+  if (pos >= 0 && plan.hold) { const d = holdWord(plan, pos); if (d) w = w ? w + ' · ' + d : d; }
   return { n: half && plan.sub ? '&' : String(k + 1), w, cls: (k === 0 && !half ? 'one' : '') + (half && plan.sub ? ' and' : '') + (pos < 0 ? ' cnt' : '') };
 }
 
@@ -129,7 +141,9 @@ export function drawLane(cv, R, pos, o = {}) {
   // the view: review = the whole run; else from (pos - 0.9 bar) to (pos + 2 bars)
   let a, z, nowX = null;
   if (o.review) { a = -0.25; z = end + 0.25; }
-  else { const span = Math.max(2 * sig, 6); const p = pos == null ? -P.count * sig : pos; a = p - span * 0.28; z = a + span * 1.28; nowX = W * 0.22; }
+  // 0.35.2 (Viktor 2026-12-12, "эта бегущая полоса ... её убрать нужно"): nothing runs. The lane shows this bar and the
+  // next and steps on one bar at each bar line; where you are comes from the count and the click, not from a line.
+  else { const p = pos == null ? -P.count * sig : pos, b0 = Math.floor((p + 1e-6) / sig) * sig; a = b0 - 0.12; z = b0 + 2 * sig + 0.12; }
   const X = (t) => ((t - a) / (z - a)) * W;
   const top = 22, laneH = H - top - 18, lanes = two ? [['R', top, laneH / 2 - 3], ['L', top + laneH / 2 + 3, laneH / 2 - 3]] : [['*', top, laneH]];
   // count-in and quiet / app bars shaded
@@ -155,8 +169,7 @@ export function drawLane(cv, R, pos, o = {}) {
     const ln = lanes.find((l) => l[0] === '*' || l[0] === n.h) || lanes[0];
     const x0 = X(n.t), x1 = X(n.t + n.d);
     if (x1 < 0 || x0 > W) continue;
-    g.fillStyle = 'rgba(134,174,240,.45)';
-    rr(g, x0 + 2, ln[1] + 6, Math.max(4, x1 - x0 - 4), ln[2] - 12, 6); g.fill();
+    noteShape(g, X, n, ln, 'rgba(134,174,240,.5)', 'rgba(134,174,240,.3)', P.hold, C);
   }
   // expected notes
   P.exp.forEach((n, i) => {
@@ -165,16 +178,15 @@ export function drawLane(cv, R, pos, o = {}) {
     if (x1 < 0 || x0 > W) return;
     const res = M.notes[i] || { kind: 'wait' }, judged = res.kind !== 'wait' && (o.review || res.p !== null || (pos != null && pos * bm > n.t * bm + bm / 2));
     if (blind && !judged) return;
-    const soon = !judged && pos != null && n.t - pos < 1 && n.t - pos > -0.2;
-    g.fillStyle = judged ? hexA(C[KIND_COL[res.kind]?.slice(2)] || C.mut, res.kind === 'miss' ? 0.18 : 0.42) : soon ? hexA(C.acc, 0.55) : hexA(C.acc, 0.22);
-    rr(g, x0 + 2, ln[1] + 6, Math.max(4, x1 - x0 - 4), ln[2] - 12, 6); g.fill();
-    if (judged && res.kind === 'miss') { g.strokeStyle = C.neg; g.lineWidth = 1.5; rr(g, x0 + 2, ln[1] + 6, Math.max(4, x1 - x0 - 4), ln[2] - 12, 6); g.stroke(); }
-    if (!P.anyKey && x1 - x0 > 16) { g.fillStyle = judged ? C.ink : C.acc; g.font = '600 11px Inter Tight, system-ui'; g.fillText(E.noteName(n.m).replace(/\d+$/, ''), x0 + 6, ln[1] + ln[2] / 2 + 4); }
+    const col = judged ? C[KIND_COL[res.kind]?.slice(2)] || C.mut : C.acc, al = judged ? (res.kind === 'miss' ? 0.2 : 0.5) : 0.42;
+    const hx = noteShape(g, X, n, ln, hexA(col, al), hexA(col, al * 0.55), P.hold, C);
+    if (judged && res.kind === 'miss') { g.strokeStyle = C.neg; g.lineWidth = 1.5; rr(g, x0 + 2, ln[1] + 6, hx, ln[2] - 12, 6); g.stroke(); }
+    if (!P.anyKey && hx > 16) { g.fillStyle = C.ink; g.font = '600 11px Inter Tight, system-ui'; const t = E.noteName(n.m).replace(/\d+$/, ''); g.fillText(t, x0 + 2 + (hx - g.measureText(t).width) / 2, ln[1] + ln[2] / 2 + 4); }
     // hold fill
-    if (res.p !== null && res.p !== undefined && P.hold && n.d >= 1) {
+    if (res.p !== null && res.p !== undefined && P.hold && n.d >= E.RC.HOLD_MIN) {
       const pr = presses[res.p], up = pr.up != null ? pr.up : pos != null ? pos * bm : pr.t;
       const f0 = X(pr.t / bm), f1 = Math.min(X(up / bm), x1 - 2);
-      if (f1 > f0) { g.fillStyle = hexA(res.short ? C.warn : C.pos, 0.75); rr(g, f0, ln[1] + ln[2] / 2 - 3, f1 - f0, 6, 3); g.fill(); }
+      if (f1 > f0) { g.fillStyle = hexA(res.short ? C.warn : C.pos, 0.9); rr(g, f0, ln[1] + ln[2] / 2 - 4, f1 - f0, 8, 4); g.fill(); }
     }
   });
   // presses: a tick at the time played, ms off the note above it
@@ -191,8 +203,23 @@ export function drawLane(cv, R, pos, o = {}) {
     if (mine && (!o.review || own.size <= 1 || j % stride === 0)) { g.fillStyle = col; g.font = '600 10px Inter Tight, system-ui'; const t = (mine.dev > 0 ? '+' : '') + mine.dev; g.fillText(t, x - g.measureText(t).width / 2, top + laneH + 14); }
     if (ex) { g.fillStyle = C.neg; g.font = '700 11px Inter Tight, system-ui'; g.fillText('×', x - 3, top + laneH + 14); }
   });
-  // the now line
-  if (nowX != null && !blind) { g.strokeStyle = C.ink; g.lineWidth = 2; g.beginPath(); g.moveTo(nowX, top - 10); g.lineTo(nowX, top + laneH + 8); g.stroke(); }
+}
+// One note on the lane (0.35.2, Viktor: "как я должен понять когда длинно когда клик просто"): a short block = the press.
+// Held notes (hold exercises, 2 beats or more) add a bar to the beat where you let go, a line there, and "hold N".
+// Press-only exercises show just the press: how long the key stays down does not count there. Returns the block width.
+function noteShape(g, X, n, ln, head, tail, hold, C) {
+  const x0 = X(n.t), x1 = X(n.t + n.d), hx = Math.max(6, Math.min(26, X(n.t + Math.min(n.d, 1) * 0.45) - x0 - 2));
+  const y = ln[1] + 6, h = ln[2] - 12, mid = ln[1] + ln[2] / 2;
+  if (hold && n.d >= E.RC.HOLD_MIN) {
+    const tx = x0 + 2 + hx - 4, tw = x1 - 3 - tx;
+    if (tw > 2) {
+      g.fillStyle = tail; rr(g, tx, mid - 7, tw, 14, 5); g.fill();
+      g.fillStyle = head; g.fillRect(x1 - 4, y + 4, 2.5, h - 8); // let go here
+      if (n.d >= 2 && tw > 54) { g.fillStyle = C.ink; g.font = '600 11px Inter Tight, system-ui'; const t = 'hold ' + (Number.isInteger(n.d) ? n.d : n.d.toFixed(1)); g.fillText(t, tx + (tw - g.measureText(t).width) / 2, y + 12); }
+    }
+  }
+  g.fillStyle = head; rr(g, x0 + 2, y, hx, h, 6); g.fill();
+  return hx;
 }
 function rr(g, x, y, w, h, r) { r = Math.min(r, w / 2, h / 2); g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
 function hexA(c, al) {

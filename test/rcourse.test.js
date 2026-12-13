@@ -314,3 +314,11 @@ test('a session always has a Rhythm block, also when the map has other needs', (
     assert.equal(s.parts.reduce((a, p) => a + p.min, 0), min);
   }
 });
+
+test('0.35.2 big count says press / hold / let go where holding counts, nothing extra elsewhere', async () => {
+  const { bigCount } = await import('../js/rcview.js');
+  const P = E.rcPlan(E.rcEx('halfq'), { step: 1, bpm: 60 });
+  assert.deepEqual([0, 0.6, 1.2, 2, 2.6].map((p) => bigCount(P, p).w), ['press · hold 2', 'hold', 'hold · let go on 3', 'press', '']);
+  const Q = E.rcPlan(E.rcEx('pulse'), { step: 1, bpm: 60 });
+  assert.equal(bigCount(Q, 0).w, '');
+});
