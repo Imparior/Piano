@@ -33,8 +33,15 @@
 //     step / steps = how far it got, errs = mistakes so far (Rhythm: judged notes so far + extra keys). With an error it is a
 //     failed attempt (streaks reset, M.ab + 1, per-bar summaries); without an error it changes nothing.
 //   ms from the first key of the run; holdMs = how long the key was held (null if still down at the end);
-//   stepBeat = beat position (quarter = 1) of the step that was expected; result 1 right, 0 wrong, 2 ignored (held over).
+//   stepBeat = beat position (quarter = 1) of the step that was expected; result 1 right, 0 wrong, 2 ignored (held over),
+//   3 echo (0.38.0: the chord just accepted struck again (2+ keys); no error, matcher ECHO_MS).
+// Schema 3 attempt fields (0.38.0, attempts.js attemptFields; added when the caller passes ctx = { song }, older runs have
+//   none and are read the same way): id, kind learn|perform|legacy, shown 1|0, arr (arrangement hash), end done|stopped|
+//   restarted|left, src free|lesson|check|teach, gapH (hours since the last attempt on these bars and hands), cold (1-3 in
+//   the cold set), pace (real pace / original tempo), ev (problem events [beat, wrong, retries, hesMs, classes]), es (totals).
 // Thresholds are settings, not constants: { solidStreak } (default 3 clean runs in a row).
+
+import { attemptFields } from './attempts.js';
 
 export const SONG_KEY = 'piano.songs.v1';
 export const DEFAULT_THRESHOLDS = { solidStreak: 3 };
@@ -97,7 +104,8 @@ const touchRange = (prog, songId, key, now) => { const s = prog.songs[songId]; s
 
 // Store one finished run. res = { hands, errs, ms, tempo, missed: [midi], mode: 'notes'|'rhythm', hide, full, solidStreak, off }.
 // barList = bars(song) (optional): when given, the per-bar summaries are updated too. Returns the updated mode stat.
-export function recordRun(prog, songId, key, res, now = Date.now(), barList = null) {
+// ctx = { song } (0.38.0, optional): the run entry gets the schema 3 attempt fields (attempts.js).
+export function recordRun(prog, songId, key, res, now = Date.now(), barList = null, ctx = null) {
   const m = rangeStat(prog, songId, key, res.hands);
   const need = res.solidStreak || DEFAULT_THRESHOLDS.solidStreak;
   const clean = !res.errs;
@@ -105,6 +113,7 @@ export function recordRun(prog, songId, key, res, now = Date.now(), barList = nu
   // Performance is clean when it passed (res.pass). A run with a Hint or Listen (res.hint) is only logged: it counts nowhere.
   if (res.mode === 'recall' || res.mode === 'perf') {
     const e = { ...runEntry(songId, key, res, now), errs: res.errs, rhythm: res.rhythm || [], ...(res.dev ? { dev: res.dev, extra: res.extra || 0 } : {}) };
+    if (ctx) Object.assign(e, attemptFields(prog.log, e, { ...ctx, barList }));
     if (!res.hint) {
       const ok = res.mode === 'perf' ? !!res.pass : clean;
       const k = res.mode === 'perf' ? 'p' : 'c';
@@ -141,6 +150,7 @@ export function recordRun(prog, songId, key, res, now = Date.now(), barList = nu
   m.last = now;
   touchRange(prog, songId, key, now);
   const e = { ...runEntry(songId, key, res, now), errs: res.errs, rhythm: res.rhythm || [], ...(res.dev ? { dev: res.dev, extra: res.extra || 0 } : {}) };
+  if (ctx) Object.assign(e, attemptFields(prog.log, e, { ...ctx, barList }));
   if (barList) addBars(prog, e, barList);
   if (res.keys) pushLog(prog, e);
   return m;
@@ -166,6 +176,8 @@ const runEntry = (songId, key, res, now) => ({
   ...(res.notes != null ? { notes: res.notes } : {}),
   ...(res.sc ? { sc: res.sc } : {}),
   ...(res.lat ? { lat: res.lat } : {}),
+  ...(res.src ? { src: res.src } : {}),
+  ...(res.end ? { end: res.end } : {}),
   // W1-B: Perform measures (perform.js perfFields: sync, spread, stab, ...) and the pedal (CC64) events [ms from t0, 1|0]
   ...(res.pf ? { pf: res.pf } : {}),
   ...(res.ped && res.ped.length ? { ped: res.ped } : {}),
@@ -174,8 +186,9 @@ const runEntry = (songId, key, res, now) => ({
 // A run that was not finished: restarted, stopped, or the screen was left. res = recordRun's res plus { bar, step, steps, errs }
 // (Rhythm: rhythm = the issues judged so far). Without an error it is only logged. With an error it is a failed attempt:
 // the streaks of its phrase and hand reset (Notes or Rhythm, and the fast streak), M.ab + 1, per-bar summaries updated.
-export function logAbandoned(prog, songId, key, res, now = Date.now(), barList = null) {
+export function logAbandoned(prog, songId, key, res, now = Date.now(), barList = null, ctx = null) {
   const e = { ...runEntry(songId, key, res, now), ab: 1, bar: res.bar ?? null, step: res.step || 0, steps: res.steps || 0, errs: res.errs || 0, ...(res.rhythm && res.rhythm.length ? { rhythm: res.rhythm } : {}) };
+  if (ctx) Object.assign(e, attemptFields(prog.log, e, { ...ctx, barList }));
   if (e.errs > 0 && !e.hint) {
     const m = rangeStat(prog, songId, key, res.hands);
     failAbandoned(m, e.mode);

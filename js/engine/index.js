@@ -32,6 +32,8 @@
 //   rcourse.js  rhythm course from zero (0.32.0): seven stages, exercise ladder, press matching, run stats and tip
 //   sread.js    Staff course: reading the staff from zero on the piano, six help stages per note, reading drills
 //   wrongkeys.js  wrong keys in a song run: the key played per note, how far, Rhythm extra keys paired with missed notes
+//   attempts.js   attempt engine (0.38.0): attempt kind / bucket, Learn events and error classes, schema 3 fields
+//   mastery.js    statuses New..Retained per bar, attention, first 5 / last 5, streaks, retention, trouble spots
 //   keycourse.js  keyboard course: black key groups to sharps and flats, each item shown first, help fading per item
 // Tests: `npm test` (node --test).
 
@@ -72,3 +74,5 @@ export * from './accomp.js';
 export * from './wrongkeys.js';
 export * from './keycourse.js';
 export * from './sread.js';
+export * from './attempts.js';
+export * from './mastery.js';

@@ -4047,7 +4047,7 @@ function openSong(id, ph, hands, o = {}) {
   // (S.sp.o), the player's own Songs settings stay as they are. The tempo per song is shared.
   const ov = o.mode ? { ...cfg.song, hands: hands || cfg.song.hands, mode: o.mode, hide: o.hide != null ? !!o.hide : cfg.song.hide, metro: o.metro != null ? !!o.metro : cfg.song.metro } : null;
   if (!ov && hands) { cfg.song.hands = hands; saveCfg(); }
-  S.sp = { o: ov, rn: 0, song, from: p.from, to: p.to, hands: (ov || cfg.song).hands, steps: [], notes: [], m: E.createMatcher({ windowMs: cfg.window }), idx: 0, errs: 0, missed: [], t0: 0, runs: 0, fb: '', fbc: '', wrongT: null, tm: 0, next: null, playT: null, st: new Map(), rs: 'idle', T: null, loop: o.loop || null, loopRow: 0, rclean: 0, keys: [], down: new Map(), extra: new Set(), live: false, recent: [], nx: null, res: '', bad: new Set(), hint: -1, help: false, rev: false, perfAll: false, pre: null, sec: null };
+  S.sp = { o: ov, rn: 0, song, from: p.from, to: p.to, hands: (ov || cfg.song).hands, steps: [], notes: [], m: E.createMatcher({ windowMs: cfg.window, echoMs: E.ECHO_MS }), idx: 0, errs: 0, missed: [], t0: 0, runs: 0, fb: '', fbc: '', wrongT: null, tm: 0, next: null, playT: null, st: new Map(), rs: 'idle', T: null, loop: o.loop || null, loopRow: 0, rclean: 0, keys: [], down: new Map(), extra: new Set(), live: false, recent: [], nx: null, res: '', bad: new Set(), hint: -1, help: false, rev: false, perfAll: false, pre: null, sec: null };
   if (song.scale) song.fin = S.sp.hands === 'L' ? 'L' : S.sp.hands === 'B' ? 'B' : 'R'; // a scale: one hand at a time (piece.js finalHands)
   // Performance: bars named by the caller (a session block, Today's piece card, Continue) are the bars that open, with
   // its hands (0.23.0: the play-through block promised bars 1-8 and opened bars 1-4); else the step piece.js offers.
@@ -4144,7 +4144,7 @@ function abandon() {
   if (P.T) P.T.tick(now - (P.lat || 0)); // notes the line has passed are missed
   const sum = P.T ? P.T.summary((n) => barAt(n.t)) : null; // Rhythm / Performance: the notes judged so far
   const errs = P.errs + (sum ? sum.issues.length + sum.extra : 0);
-  E.logAbandoned(prog, pidOf(P), E.rangeKey(P.from, P.to), { ...runRes(P), bar: barAt(beat), step, steps: tm ? P.notes.length : P.steps.length, errs, ms: Math.round(Math.max(0, now - P.t0)), ...(sum ? { rhythm: sum.issues } : {}) }, Date.now(), sbars());
+  E.logAbandoned(prog, pidOf(P), E.rangeKey(P.from, P.to), { ...runRes(P), bar: barAt(beat), step, steps: tm ? P.notes.length : P.steps.length, errs, ms: Math.round(Math.max(0, now - P.t0)), ...(sum ? { rhythm: sum.issues } : {}) }, Date.now(), sbars(), { song: P.song });
   if (errs && !(smode() === 'recall' && P.help)) { P.rn++; if (!P.off) P.runs++; P.recent.push({ mode: MODE_CODE[smode()], from: P.from, to: P.to, hands: P.hands, ok: false, tempo: tempoPct(P.song) }); } // a run broken off after a mistake is a failed attempt
   saveProg();
 }
@@ -4156,7 +4156,7 @@ function offBlock(P) {
   const b = ses.blocks[ses.block], r = b && b.run;
   return !!(ses.wait || !r || r.type !== 'song' || (findSong(r.song) || {}).id !== P.song.id || r.from !== P.from || r.to !== P.to || r.hands !== P.hands || r.mode !== smode());
 }
-const runRes = (P) => ({ hands: P.hands, mode: smode(), hide: !!SC().hide, metro: !!SC().metro, loop: !!P.loop, ...(P.off ? { off: 1 } : {}), ...(smode() === 'recall' && P.help ? { hint: 1 } : {}), ...(timed() && P.lat ? { lat: P.lat } : {}), tempo: tempoPct(P.song), bpm: Math.round((P.song.bpm * tempoPct(P.song)) / 10) / 10, solidStreak: cfg.song.solid, keys: P.keys, ...(P.pm ? { pm: { rtt: P.pmRtt, snap: P.snap ?? null } } : {}) });
+const runRes = (P) => ({ hands: P.hands, mode: smode(), src: S.ses.on ? 'lesson' : 'free', hide: !!SC().hide, metro: !!SC().metro, loop: !!P.loop, ...(P.off ? { off: 1 } : {}), ...(smode() === 'recall' && P.help ? { hint: 1 } : {}), ...(timed() && P.lat ? { lat: P.lat } : {}), tempo: tempoPct(P.song), bpm: Math.round((P.song.bpm * tempoPct(P.song)) / 10) / 10, solidStreak: cfg.song.solid, keys: P.keys, ...(P.pm ? { pm: { rtt: P.pmRtt, snap: P.snap ?? null } } : {}) });
 
 // keepPm: the next Rhythm run starts right away (Start, a bar loop), so the piano's metronome may keep going
 function startRun(keepPm, skip) {
@@ -4282,7 +4282,16 @@ function songKey(m, on, t, vel = 64) {
     // raw key log with velocity, for dynamics and timing analysis later
     if (on && P.t0) {
       P.down.set(m, P.keys.length);
-      P.keys.push([Math.round(t - P.t0), m, vel, null, st ? st.t : null, r.type === 'wrong' ? 0 : r.type === 'ghost' ? 2 : 1]);
+      P.keys.push([Math.round(t - P.t0), m, vel, null, st ? st.t : null, r.type === 'wrong' ? 0 : r.type === 'ghost' ? 2 : r.type === 'echo' ? 3 : 1]);
+    }
+    // the chord just accepted was struck again (0.38.0, matcher echo): the first key of it was judged wrong, take that back
+    if (on && r.type === 'echo' && r.undo != null) {
+      for (let i = P.keys.length - 1; i >= 0; i--) if (P.keys[i][1] === r.undo && P.keys[i][5] === 0) { P.keys[i][5] = 3; break; }
+      P.errs = Math.max(0, P.errs - 1);
+      if (st) P.missed.splice(Math.max(0, P.missed.length - st.ids.length));
+      if (P.eIdx === P.idx && --P.eN <= 0) { P.eN = 0; if (st) st.notes.forEach((n) => P.bad.delete(n)); }
+      P.wrongT = null; P.wrongM = null; P.wrongH = null;
+      if (P.fbc === 'bad') { P.fb = ''; P.fbc = ''; }
     }
     if (on && st && (r.type === 'ok' || r.type === 'step' || r.type === 'done')) {
       const n = st.notes.find((x) => x.m === m);
@@ -4398,7 +4407,7 @@ function finishRun(t) {
   P.wrongM = null; P.wrongH = null;
   const wk = wkMake(P), wn = wk.groups.length ? E.wrongCount(wk.groups) : '';
   const key = E.rangeKey(P.from, P.to);
-  const st = E.recordRun(prog, pidOf(P), key, { ...runRes(P), errs: P.errs, ms: Math.round(t - (P.t0 || t)), missed: [...new Set(P.missed)] }, Date.now(), sbars());
+  const st = E.recordRun(prog, pidOf(P), key, { ...runRes(P), errs: P.errs, ms: Math.round(t - (P.t0 || t)), missed: [...new Set(P.missed)] }, Date.now(), sbars(), { song: P.song });
   saveProg();
   touch('run');
   P.rn++;
@@ -4601,7 +4610,7 @@ function rhythmEnd(t) {
   const lhr = lhResult(P); // left hand (0.20.0): chord changes on time, Balance, Pedal
   P.chg = lhr.chg;
   const scs = { on: sc.onBeat, total: sc.total, missed: sc.missed, extra: sc.extra, long: sc.lengths.total, short: sc.lengths.short, tempo: sc.tempo, pace: sc.pace };
-  const ms = E.recordRun(prog, pidOf(P), key, { ...runRes(P), errs: sum.issues.length + sum.extra, extra: sum.extra, rhythm: sum.issues, dev: P.T.states.map((x) => (x.j && x.j !== 'miss' ? x.d : null)), ms: Math.round(t - P.t0), missed: [...new Set(sum.issues.map((i) => i.m))], pass, sc: scs, ...(perf ? { stops: ps.stops.length, notes: ps.notes, pf: ps.fields } : {}), ...(P.ped && P.ped.length ? { ped: P.ped.map((e) => [Math.round(e.t - P.t0), e.down ? 1 : 0]) } : {}) }, Date.now(), sbars());
+  const ms = E.recordRun(prog, pidOf(P), key, { ...runRes(P), errs: sum.issues.length + sum.extra, extra: sum.extra, rhythm: sum.issues, dev: P.T.states.map((x) => (x.j && x.j !== 'miss' ? x.d : null)), ms: Math.round(t - P.t0), missed: [...new Set(sum.issues.map((i) => i.m))], pass, sc: scs, ...(perf ? { stops: ps.stops.length, notes: ps.notes, pf: ps.fields } : {}), ...(P.ped && P.ped.length ? { ped: P.ped.map((e) => [Math.round(e.t - P.t0), e.down ? 1 : 0]) } : {}) }, Date.now(), sbars(), { song: P.song });
   saveProg();
   touch('run');
   if (P.pm && !P.loop) { P.pm = false; pm.stop(); } // a bar loop keeps the piano clicking into the next pass

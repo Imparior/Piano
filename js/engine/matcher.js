@@ -21,8 +21,15 @@
 //    `windowMs` of the latest press (so a quick rolled chord counts even if a finger already lifted).
 //    Completion is checked on every press and release (releasing the wrong key can complete the answer).
 //  - Wrong bass counts one error per attempt (until all keys are up).
+//  - Echo (option echoMs, 0 = off; the song screen uses ECHO_MS): the CHORD just accepted (a step of 2+ keys) struck
+//    again: two or more of its keys within windowMs of each other, before any other key of the new step and within
+//    echoMs of the acceptance. The first of those keys is judged wrong when it comes (nothing tells yet); the second
+//    one returns { type: 'echo', undo: first key }: that error is taken back (errs - 1, the key no longer held bad),
+//    and every later key of the chord in the window is 'echo' too. The player was not sure the chord counted and played
+//    it again; that is not a wrong note (plan W1-A, 2026-12-13). One key of it played again stays wrong: in a melody
+//    that is a real slip (the note before instead of the next one).
 //
-// Results of press/release: { type: 'ok'|'wrong'|'step'|'done'|'ghost'|'neutral'|'release'|'ignored', errs, ... }
+// Results of press/release: { type: 'ok'|'wrong'|'step'|'done'|'ghost'|'neutral'|'release'|'ignored'|'echo', errs, ... }
 //   wrong carries midi and id (what was pressed, for confusion stats) and reason ('note' | 'bass');
 //   step carries index of the finished step (more steps follow); done means the whole task is answered.
 //
@@ -30,7 +37,9 @@
 
 import { pcOf } from './theory.js';
 
-export function createMatcher({ windowMs = 250 } = {}) {
+export const ECHO_MS = 1500;
+
+export function createMatcher({ windowMs = 250, echoMs = 0 } = {}) {
   let steps = [];
   let si = 0;
   let step = null;
@@ -42,6 +51,7 @@ export function createMatcher({ windowMs = 250 } = {}) {
   let bassErr = false;
   let lastGood = null;
   let trace = [];
+  let echo = null; // { ids: Set of the accepted chord's ids, t: acceptance, first, ft: its first key again and when, conf }
   const MAX_TRACE = 64;
   const note = (t, m, v, r) => {
     if (trace.length < MAX_TRACE) trace.push([t, m, v, r.type]);
@@ -82,7 +92,9 @@ export function createMatcher({ windowMs = 250 } = {}) {
     }
     if (si < steps.length - 1) {
       const index = si;
+      const was = new Set(step.ids);
       begin(si + 1, [...ghost, ...held.keys()], lastGood === null ? [] : [lastGood]);
+      echo = echoMs > 0 && was.size > 1 ? { ids: was, t: now, first: null, ft: 0, conf: false } : null;
       // with keep, the next step can already be complete (both notes of an interval are down)
       return (steps[si].keep && check(now)) || { type: 'step', index, errs };
     }
@@ -94,6 +106,20 @@ export function createMatcher({ windowMs = 250 } = {}) {
     if (!step || done) return { type: 'ignored', errs };
     if (ghost.has(m)) return { type: 'ghost', errs };
     const id = idOf(m);
+    if (echo) {
+      const e = echo;
+      if (e.ids.has(id) && !step.ids.includes(id) && !step.neutral.includes(id) && t - e.t <= echoMs) {
+        if (e.conf) return { type: 'echo', midi: m, errs };
+        if (e.first != null && e.first !== m && t - e.ft <= windowMs) {
+          e.conf = true;
+          errs--;
+          held.delete(e.first);
+          return { type: 'echo', midi: m, undo: e.first, errs };
+        }
+        if (e.first == null) { e.first = m; e.ft = t; } // judged wrong below; the window stays open for a second key
+        else echo = null;
+      } else echo = null; // any other key of the new step ends the echo window, whatever it is
+    }
     if (step.neutral.includes(id) && !step.ids.includes(id)) {
       held.set(m, 'neutral');
       return { type: 'neutral', errs };
@@ -126,6 +152,7 @@ export function createMatcher({ windowMs = 250 } = {}) {
       lastGood = null;
       errs = 0;
       trace = [];
+      echo = null;
       done = false;
       begin(0, heldNow);
     },
