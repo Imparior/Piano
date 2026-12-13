@@ -419,14 +419,15 @@ export function movesCard(D, arrows = true) {
     h = `${k}${handTag(s.hand)}<div class="grp4">${cells}</div><div class="bdots">${dots}</div>${fl}${bad ? moveKb(D.step, marks) : ''}`;
   } else {
     const x = D.cur, st = D.st, bad = st === 'bad' || st === 'late', c = st === 'ok' ? 'ok' : bad ? 'bad' : '';
+    const again = bad && (D.res || []).filter((r) => !r.ok && r.m === x.m).length >= 2; // keyboard only for a note missed twice
     const say = x.mv ? E.moveSay(x.mv) + ' from ' + pn(x.from) : 'the first note';
     const fl = st === 'ok' ? `<div class="fl ok">${fmt(D.ms)}${D.ms < E.MOVE.UNDER ? ' · under 1 s' : D.ms > E.MOVE.FAST ? ' · slow' : ''}</div>`
-      : st === 'late' ? `<div class="fl bad">Too late · ${pn(x.m)} is ${say}. ${x.mv ? 'It comes back soon' : 'Keep going'}</div>`
-        : st === 'bad' ? `<div class="fl bad">You played ${pn(D.wrong)} · ${pn(x.m)} is ${say}. ${x.mv ? 'It comes back soon' : 'Keep going'}</div>`
+      : st === 'late' ? `<div class="fl bad">Too late · ${pn(x.m)} is ${say}</div>`
+        : st === 'bad' ? `<div class="fl bad">You played ${pn(D.wrong)} · ${pn(x.m)} is ${say}</div>`
           : '<div class="fl m">Play before the ring closes</div>';
     const marks = { [x.m]: 'tgt' }; if (D.wrong != null) marks[D.wrong] = 'bad';
     const chip = x.mv ? `<div><span class="ichip${bad ? ' dim' : ''}">${E.moveWord(x.mv)}</span> <span class="from">from <b>${pn(x.from)}</b></span></div>` : '<div><span class="ichip dim">start</span> <span class="from">then each note moves from the one before</span></div>';
-    h = `${k}${handTag(s.hand)}<div class="ring" id="ring">${ring(D.frac || 0, c)}<div class="nname ${c}">${pnSub(x.m)}</div></div>${chip}${fl}${bad ? moveKb(D.step, marks) : ''}`;
+    h = `${k}${handTag(s.hand)}<div class="ring" id="ring">${ring(D.frac || 0, c)}<div class="nname ${c}">${pnSub(x.m)}</div></div>${chip}${fl}${again ? moveKb(D.step, marks) : ''}`;
   }
   if (D.paused) h += `<div class="pausebg"><div class="h2">Paused</div><div class="meta">${D.away ? 'No key for 3 notes, so the round waits for you. ' : ''}${D.res.length} of ${D.total} ${D.grp ? 'groups' : 'notes'} played</div><div class="btns"><button class="btn" data-act="mv-end">End round</button><button class="btn pri" data-act="mv-resume">Resume</button></div></div>`;
   return h;
@@ -487,9 +488,9 @@ export function chfCard(D) {
   const s = E.CHF_STEPS[D.step];
   if (D.st === 'count') return `<div class="k">Get ready · eyes on the screen</div><div class="ring beat" id="ring">${ring(0)}<div class="nname cnt">${D.count}</div></div><div class="fl m">${esc(s.t)} · ${D.bpm} bpm · first chord on the next beat</div>`;
   const x = D.cur, nx = D.q[D.i], st = D.st, bad = st === 'bad' || st === 'late', c = st === 'ok' ? 'ok' : bad ? 'bad' : '';
-  const fl = st === 'ok' ? `<div class="fl ok">Landed ${fmt(D.ms)} after it showed</div>` : st === 'late' ? `<div class="fl bad">Too late · ${esc(x.id)} is ${x.keys.map(E.chfPitch).join(' ')}. It comes back soon</div>` : st === 'bad' ? `<div class="fl bad">${esc(D.why)}</div>` : '<div class="fl m">Land all keys together before the ring closes</div>';
+  const fl = st === 'ok' ? `<div class="fl ok">Landed ${fmt(D.ms)} after it showed</div>` : st === 'late' ? `<div class="fl bad">Too late · ${esc(x.id)}</div>` : st === 'bad' ? `<div class="fl bad">${esc(D.why)}</div>` : '<div class="fl m">Land all keys together before the ring closes</div>';
   let kb = '';
-  if (bad) {
+  if (bad && D.res.filter((r) => !r.ok && r.to === x.id + (E.CHF_STEPS[D.step].octs.length > 1 ? x.oct : '')).length >= 2) { // keyboard only for a chord missed twice
     const marks = {};
     for (const k of x.keys) marks[k] = 'tgt';
     for (const k of D.pressed || []) marks[k] = x.keys.includes(k) ? 'ok' : 'bad';

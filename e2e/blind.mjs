@@ -166,8 +166,8 @@ async function moveScreens() {
   await page.evaluate((m) => { const P = window.__piano; P.note(m, true, 'midi', 70, performance.now()); P.note(m, false, 'midi', 0, performance.now() + 50); }, st.m + 4 > 79 ? st.m - 5 : st.m + 4);
   await page.clock.runFor(150);
   const bad = await page.textContent('#feel');
-  ok(/You played [A-G][♭♯]?\d · [A-G]\d is a (step|third) (up|down) from [A-G]\d\. It comes back soon/.test(bad), 'wrong key: one line what was played and what the move is: ' + bad.match(/You played[^.]*\./));
-  ok((await page.locator('.reveal').count()) === 1, 'wrong key: small keyboard for two beats');
+  ok(/You played [A-G][♭♯]?\d · [A-G]\d is a (step|third) (up|down) from [A-G]\d/.test(bad) && !/comes back/.test(bad), 'wrong key: one line what was played and what the move is: ' + bad.match(/You played[^.]*\./));
+  ok((await page.locator('.reveal').count()) === 0, 'wrong key: first miss is quiet, no keyboard');
   await shot(page, 'mv-wrong');
   ok(await fits(page), 'move screen fits');
   // groups
@@ -235,13 +235,13 @@ async function chords() {
   for (let t = 0; t < 30; t++) { await page.clock.runFor(200); if (await page.evaluate(() => window.__piano.state().cf.st === 'wait')) break; }
   const keys = await page.evaluate(() => window.__piano.state().cf.cur.keys);
   await page.evaluate((ks) => { const P = window.__piano; ks.forEach((m) => P.note(m + 12, true, 'midi', 70, performance.now())); ks.forEach((m) => P.note(m + 12, false, 'midi', 0, performance.now())); }, keys);
-  await page.clock.runFor(400);
-  ok(/one octave higher · the root is [A-G]3/.test(await page.textContent('#feel')) && (await page.locator('.reveal').count()) === 1, 'wrong octave: says so, shows the keys');
+  for (let t = 0; t < 40; t++) { await page.clock.runFor(20); if (await page.evaluate(() => window.__piano.state().cf.st !== 'wait')) break; }
+  ok(/one octave higher · the root is [A-G]3/.test(await page.textContent('#feel')) && (await page.locator('.reveal').count()) === 0, 'wrong octave: says so, no keyboard on a first miss');
   await shot(page, 'cf-octave');
   for (let t = 0; t < 30; t++) { await page.clock.runFor(200); if (await page.evaluate(() => window.__piano.state().cf.st === 'wait')) break; }
   const k2 = await page.evaluate(() => window.__piano.state().cf.cur.keys);
   await page.evaluate((ks) => { const P = window.__piano; ks.slice(0, 2).forEach((m) => P.note(m, true, 'midi', 70, performance.now())); ks.slice(0, 2).forEach((m) => P.note(m, false, 'midi', 0, performance.now())); }, k2);
-  await page.clock.runFor(400);
+  for (let t = 0; t < 40; t++) { await page.clock.runFor(20); if (await page.evaluate(() => window.__piano.state().cf.st !== 'wait')) break; }
   ok(/down, [A-G]\d is missing/.test(await page.textContent('#feel')), 'two keys only: names the missing key');
   ok(!errors.length, 'chord screens: no page errors ' + errors.join(' / '));
   await ctx.close();
