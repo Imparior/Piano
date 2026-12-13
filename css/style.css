@@ -813,7 +813,7 @@ ol.ladpre{margin:4px 0 0;padding-left:20px;font-size:13px;color:var(--mut);line-
 .ladone div.done{color:#8ccaa8}
 .ladone .d{display:inline-block;width:18px}
 /* 0.28.0 the wrong key: red pill on the note box with the key played, Wrong keys card after a run */
-.tl .wpill rect{fill:var(--neg)}
+.tl .wpill rect{fill:var(--neg);stroke:#3a1212;stroke-width:1}
 .tl .wpill text{font:700 11px 'Inter Tight',sans-serif;fill:#3a1212;text-anchor:middle}
 .tl .wpill.sel rect{stroke:var(--ink);stroke-width:1.5}
 .tl svg{overflow:visible}

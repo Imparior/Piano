@@ -64,21 +64,26 @@ for (const W of process.env.W ? [+process.env.W] : [412, 882]) {
   let s = await sp();
   const want0 = s.ids[0];
   await press([up1(want0)]);
-  ok(/^You played [A-G][♭♯]?\d \(red\) · (one white key|.* white keys|.*octave) too (high|low)\. Go (down|up) .*: [A-G]/.test(await text('#sfb')), 'live line names the key, how far and where to go: ' + (await text('#sfb')));
+  // 0.40.1 (Viktor 2026-12-13 "не дает дальше играть с ошибкой, убрать"): the wrong key counts and the run moves on
+  ok(/^You played [A-G][♭♯]?\d \(red\) · (one white key|.* white keys|.*octave) too (high|low), it was [A-G][♭♯]?\d\. Next: [A-G]/.test(await text('#sfb')), 'live line names the key, how far, what it was and what comes next: ' + (await text('#sfb')));
+  ok((await sp()).idx === 1, 'the run moved on to the next note');
+  ok((await count('#tl .nb.bad')) === 1, 'the missed note stays red');
   ok((await count('#tl .wpill')) === 1, 'red pill with the key on the current note');
   ok(/\bbad\b/.test(await kbClass(up1(want0))), 'the key played stays red on the keyboard after release: ' + (await kbClass(up1(want0))));
   await shot('01-learn-live');
-  await press([want0]);
+  const nextIds = (await sp()).ids;
+  await press([want0]); // the lost note right after: a fix, neither right nor wrong (here the next note is the same key: it plays it)
+  if (nextIds.includes(want0)) ok((await sp()).idx === 2, 'the same key is the next note: it counts for it');
+  else { ok((await sp()).idx === 1, 'the lost note played right after does not count against the next note'); await press((await sp()).ids); }
   ok(!(await count('#tl .wpill')) && !/\bbad\b/.test(await kbClass(up1(want0))), 'the right key clears the pill and the red key');
-  // finish the run with two more wrong keys (the same one twice on a later note)
-  await playRun({ 3: { keys: [up1((await page.evaluate(() => window.__piano.state().sp.steps[3].ids[0])))] }, 6: { keys: [70, 70] } });
+  // finish the run with two more wrong keys
+  await playRun({ 3: { keys: [up1((await page.evaluate(() => window.__piano.state().sp.steps[3].ids[0])))] }, 6: { keys: [up1((await page.evaluate(() => window.__piano.state().sp.steps[6].ids[0])))] } });
   await sleep(1800); // a run with wrong keys does not restart by itself any more
   s = await sp();
   ok(s.lrev && s.idx >= s.n, 'the run with wrong keys stays on screen: ' + JSON.stringify(s));
-  ok(/^4 wrong keys on 3 notes \(red, list below\) · play the first note to go again/.test(await text('#sfb')), 'after-run line: ' + (await text('#sfb')));
-  ok((await count('#sres .wk .wkr')) === 3 && /Wrong keys · 4 on 3 notes/.test(await text('#sres .wk')), 'Wrong keys card: one row per note');
+  ok(/^3 wrong keys on 3 notes \(red, list below\) · play the first note to go again/.test(await text('#sfb')), 'after-run line: ' + (await text('#sfb')));
+  ok((await count('#sres .wk .wkr')) === 3 && /Wrong keys · 3 on 3 notes/.test(await text('#sres .wk')), 'Wrong keys card: one row per note');
   ok(/Bar 21 · note \d/.test(await text('#sres .wkr')) && /you played/.test(await text('#sres .wkr')), 'row: bar, note number, key played: ' + (await text('#sres .wkr')));
-  ok(/×2/.test(await text('#sres .wk')), 'the same key twice shows ×2');
   ok((await count('#tl .wpill')) === 3 && (await count('#tl .wpill.sel')) === 1 && (await count('#tl .nb.bad')) === 3, 'pills on every note with a wrong key, the first selected');
   ok(/Loop bar \d+/.test(await text('#sres .wk .btn')), 'Loop of the worst bar: ' + (await text('#sres .wk .btn')));
   await shot('02-learn-after-run');
@@ -109,7 +114,7 @@ for (const W of process.env.W ? [+process.env.W] : [412, 882]) {
   s = await sp();
   const wantR = s.ids[0];
   await press([up1(wantR)]);
-  ok(/^You played [A-G][♭♯]?\d \(red\) · not the next note\. Try again, or tap Hint\./.test(await text('#sfb')), 'Recall live: ' + (await text('#sfb')));
+  ok(/^You played [A-G][♭♯]?\d \(red\) · not that note\. Play on; the list after the run shows it\./.test(await text('#sfb')), 'Recall live: ' + (await text('#sfb')));
   ok(/\bbad\b/.test(await kbClass(up1(wantR))) && !(await count('#kbw .rh, #kbw .tgt')), 'Recall: the key played red, the right key not shown');
   await shot('04-recall-live');
   await playRun({});

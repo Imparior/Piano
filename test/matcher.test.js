@@ -183,3 +183,72 @@ test('pair: a wrong key still counts, the two keys may be an octave or more apar
   assert.equal(m.release(60, 100).type !== 'done', true);
   assert.equal(m.press(43, 150).type, 'done'); // G2 + G4: two octaves apart
 });
+
+// 0.40.1, Viktor 2026-12-13: on the song screen a wrong key no longer holds the run
+const ex = (...ids) => ({ ids, exact: true });
+test('moveOn: a wrong key on a one-note step counts and moves on', () => {
+  const m = createMatcher({ moveOn: true });
+  m.startTask({ steps: [ex(62), ex(60), ex(62)] });
+  const r = m.press(63, 0);
+  assert.equal(r.type, 'wrong');
+  assert.equal(r.fill, 62);
+  assert.equal(r.adv.type, 'step');
+  assert.equal(m.stepIndex, 1);
+  assert.equal(m.press(60, 300).type, 'step'); // the held wrong key does not block the next note
+  assert.equal(m.press(62, 600).type, 'done');
+  assert.equal(m.errs, 1);
+});
+test('moveOn: B4 for B♭4 in a chord with D5: counted, the run goes on', () => {
+  const m = createMatcher({ moveOn: true });
+  m.startTask({ steps: [ex(74, 70), ex(70, 67), ex(74)] });
+  assert.equal(m.press(74, 0).type, 'ok');
+  const r = m.press(71, 20);
+  assert.equal(r.type, 'wrong');
+  assert.equal(r.fill, 70);
+  assert.equal(r.adv.type, 'step');
+  assert.equal(m.press(70, 400).type, 'ok');
+  assert.equal(m.press(67, 420).type, 'step');
+  assert.equal(m.errs, 1);
+});
+test('moveOn: the missed key played right after is a fix, not a new error', () => {
+  const m = createMatcher({ moveOn: true });
+  m.startTask({ steps: [ex(70), ex(67), ex(69)] });
+  assert.equal(m.press(71, 0).adv.type, 'step');
+  assert.equal(m.press(70, 300).type, 'fix');
+  assert.equal(m.press(67, 600).type, 'step');
+  assert.equal(m.errs, 1);
+  // only right after: a later key of the lost note is judged as usual
+  const k = createMatcher({ moveOn: true });
+  k.startTask({ steps: [ex(70), ex(67), ex(69)] });
+  k.press(71, 0);
+  assert.equal(k.press(70, 2000).type, 'wrong');
+});
+test('moveOn: a wrong key on the last step ends the run', () => {
+  const m = createMatcher({ moveOn: true });
+  m.startTask({ steps: [ex(60), ex(62)] });
+  m.press(60, 0);
+  const r = m.press(64, 300);
+  assert.equal(r.type, 'wrong');
+  assert.equal(r.adv.type, 'done');
+  assert.equal(m.done, true);
+});
+test('without moveOn a wrong key still holds the step (trainers)', () => {
+  const m = createMatcher();
+  m.startTask({ steps: [ex(60), ex(62)] });
+  const r = m.press(61, 0);
+  assert.equal(r.type, 'wrong');
+  assert.equal(r.adv, undefined);
+  assert.equal(m.stepIndex, 0);
+});
+test('moveOn + echo: a chord struck again is still taken back, it fills nothing', () => {
+  const m = createMatcher({ moveOn: true, echoMs: 1500 });
+  m.startTask({ steps: [ex(60, 64, 67), ex(62)] });
+  m.press(60, 0); m.press(64, 5); assert.equal(m.press(67, 10).type, 'step');
+  m.release(60, 100); m.release(64, 100); m.release(67, 100);
+  const a = m.press(60, 300);
+  assert.equal(a.type, 'wrong');
+  assert.equal(a.adv, undefined);
+  assert.equal(m.press(64, 310).type, 'echo');
+  assert.equal(m.errs, 0);
+  assert.equal(m.press(62, 600).type, 'done');
+});

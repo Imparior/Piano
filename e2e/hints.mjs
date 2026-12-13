@@ -247,10 +247,8 @@ await sleep(300);
 ok((await text('sfb')) === 'Names are off. Turn them on if you get stuck.', 'names off start line: ' + (await text('sfb')));
 await tap(62); // wrong D4, E4 expected
 await sleep(60);
-ok((await text('sfb')) === 'You played D4 (red) · one white key too low.', 'first mistake with hints hidden: ' + (await text('sfb')));
-await tap(62);
-await sleep(60);
-ok((await text('sfb')) === 'You played D4 (red) · one white key too low. Go up one white key: E4.', 'second mistake names the note: ' + (await text('sfb')));
+// 0.40.1: the run moves on after a wrong key; with names off the line says what the note was, never the next one
+ok((await text('sfb')) === 'You played D4 (red) · one white key too low, it was E4.', 'mistake with hints hidden: ' + (await text('sfb')));
 // ladder label
 await page.evaluate(() => { const P = window.__piano; P.cfg().song.hide = false; P.openSong('ode', 0, 'B'); });
 await sleep(300);
