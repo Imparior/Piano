@@ -68,3 +68,20 @@ test('note in bar and the worst bar on Shchedryk', () => {
   const ns = sliceNotes(SHCHEDRYK, 16, 20, 'R');
   assert.ok(steps(ns).length > 8);
 });
+
+test('Rhythm: the right key of a missed note played off its time is not a wrong key (0.40.3)', () => {
+  const notes = [{ m: 70, t: 0, d: 1, h: 'R' }, { m: 67, t: 1, d: 1, h: 'R' }, { m: 69, t: 2, d: 1, h: 'R' }];
+  const T = createTiming({ notes, beatMs: 500, t0: 1000 });
+  const keys = [];
+  const press = (m, t) => { const r = T.press(m, t); keys.push([t - 1000, m, 64, null, r.type === 'note' ? r.s.n.t : null, r.type === 'note' ? 1 : 0]); };
+  press(70, 1000);
+  press(67, 1700); // G4 0.4 beat late: past the judging window, G4 missed and the key extra
+  press(70, 2050); // B♭4 for A4 (wrong pitch near the missed A4)
+  T.tick(5000);
+  const r = pairExtras(T.states, keys, { t0: 1000, beatMs: 500 });
+  assert.equal(keys[1][5], 0, 'the late G4 is an extra key for the timing');
+  assert.deepEqual(r.groups.map((g) => [g.want, g.played]), [[69, [70]]]);
+  assert.equal(r.offTime.length, 1);
+  assert.deepEqual([r.offTime[0].m, r.offTime[0].ms], [67, 200]);
+  assert.equal(r.extras.length, 0);
+});

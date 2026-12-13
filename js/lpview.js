@@ -29,8 +29,8 @@ export function axisSegs(mode, scored) {
 }
 // One line under the switches (mockup wording)
 export const MODE_LINE = {
-  notes: 'Learn: the next note waits for you. Pauses and repeats are free. Nothing here counts as a performance.',
-  recall: 'Learn from memory: the next note waits, the notes are hidden. Hint shows one note; a try with a Hint or Listen does not count.',
+  notes: 'Learn: the next note waits for you; a wrong key is marked red and you play on. Pauses and repeats are free. Nothing here counts as a performance.',
+  recall: 'Learn from memory: the next note waits, the notes are hidden; a wrong key is marked red and you play on. Hint shows one note; a try with a Hint or Listen does not count.',
   rhythm: 'Perform: the line runs at the set tempo and never waits. Mistakes do not stop it.',
   perf: 'Perform from memory: the line runs at the set tempo, the notes are hidden. Nothing waits or stops.',
 };

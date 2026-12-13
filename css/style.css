@@ -251,6 +251,7 @@ textarea.code{height:110px;resize:none;color:var(--ink)}
 .prompt .fb{min-height:22px;font-weight:500;font-size:14px;margin-top:4px}
 .fb.ok{color:var(--pos)}.fb.bad{color:var(--neg)}.fb.warn{color:var(--warn)}.fb.hint{color:var(--acc)}
 .prompt .big.sm{font-size:clamp(24px,5.5vw,46px)}
+.prompt .big .tkind{font-size:.36em;font-weight:500;letter-spacing:0;color:var(--mut);margin-left:.28em}
 .pchips{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin:6px 0 2px}
 .pchips:empty{display:none}
 .pchips span{font-size:14px;font-weight:600;padding:4px 12px;border-radius:10px;background:var(--blk2);color:var(--mut)}
@@ -819,7 +820,7 @@ textarea.code{height:110px;resize:none;color:var(--ink)}
 .ladc .lwarn{font-size:13px;color:var(--warn)}
 .ladc .btns{margin-top:4px}
 @media (max-width:599px){.ladc .lstep{flex:1 1 30%;padding:5px 8px 5px 5px}.ladc .lstep .s{display:none}}
-/* 0.40.1 (Viktor 2026-12-13 "Шапка слишком громадная"): folded lesson card = one line of steps (only the current one
+/* 0.40.4 (Viktor 2026-12-13 "Шапка слишком громадная"): folded lesson card = one line of steps (only the current one
    named), the goal beside it, the why on one line; .open = the full card. In a lesson the mode / bars / hands row folds. */
 .ladc:not(.open){gap:6px;padding:8px 12px}
 .ladc:not(.open) .lrow{align-items:center}
@@ -842,7 +843,7 @@ ol.ladpre{margin:4px 0 0;padding-left:20px;font-size:13px;color:var(--mut);line-
 .ladone div.done{color:#8ccaa8}
 .ladone .d{display:inline-block;width:18px}
 /* 0.28.0 the wrong key: red pill on the note box with the key played, Wrong keys card after a run */
-.tl .wpill rect{fill:var(--neg)}
+.tl .wpill rect{fill:var(--neg);stroke:#3a1212;stroke-width:1}
 .tl .wpill text{font:700 11px 'Inter Tight',sans-serif;fill:#3a1212;text-anchor:middle}
 .tl .wpill.sel rect{stroke:var(--ink);stroke-width:1.5}
 .tl svg{overflow:visible}
@@ -899,6 +900,20 @@ b.neg,.neg{color:var(--neg)}
 .rclanew canvas{position:absolute;inset:0;width:100%;height:100%}
 .rclanew.review{height:110px}
 .rcblind{position:absolute;inset:auto 0 8px 0;text-align:center;font-size:12px;color:var(--dim);pointer-events:none}
+/* 0.40.1: what to play in click-only steps; the pattern card before them */
+.rcsay{margin:0 0 8px;text-align:center;font-size:14px;color:var(--mut)}
+.rcsay b{color:var(--ink);font-weight:600}
+.rcpat{display:block;width:100%;max-width:560px;height:auto}
+.rcpat .bg{fill:var(--blk2)}
+.rcpat .bt{stroke:var(--line2);stroke-dasharray:2 4}
+.rcpat .head{fill:color-mix(in srgb,var(--acc) 60%,transparent)}
+.rcpat .tail{fill:color-mix(in srgb,var(--acc) 30%,transparent)}
+.rcpat .end{fill:var(--acc)}
+.rcpat text{font-family:'Inter Tight',sans-serif;text-anchor:middle}
+.rcpat .hl{font-size:12px;font-weight:600;fill:var(--ink)}
+.rcpat .ct{font-size:12px;fill:var(--dim);font-variant-numeric:tabular-nums}
+.rcpat .ct.on{fill:var(--ink);font-weight:600}
+.rcshow{overflow:auto;justify-content:flex-start;padding-top:18px}
 .rcfb{margin-top:8px}
 .rcintro{padding:20px;text-align:center;gap:10px}
 .rcintro .meta{max-width:460px}

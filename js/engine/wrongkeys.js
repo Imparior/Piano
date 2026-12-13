@@ -65,12 +65,16 @@ export function wrongGroups(keys, steps) {
 // Rhythm / Performance: a wrong pitch is a missed note plus an extra key. Each extra key is paired with a missed note whose
 // onset is within `win` beats of it (nearest in pitch, then in time); those become groups as above. Extra keys with no
 // missed note near stay extras: [{ m, beat }]. states: timing.js states (n, at, j); t0 = time of key ms 0.
+// 0.40.3 (Viktor 2026-12-13, "надо сыграть бб4 я сыграл бб4 и это ошибка"): the RIGHT key of a missed note played too far
+// off its time is not a wrong key: it goes to offTime [{ n, m, ms }] (ms = key time minus the note's time), never a group.
 export function pairExtras(states, keys, { t0 = 0, beatMs = 500, win = 0.5 } = {}) {
-  const map = new Map(), extras = [];
+  const map = new Map(), extras = [], offTime = [];
   const misses = (states || []).filter((s) => s.j === 'miss');
   for (const k of keys || []) {
     if (k[5] !== 0) continue;
     const t = t0 + k[0];
+    const same = (states || []).filter((s) => s.j === 'miss' && s.n.m === k[1] && Math.abs(t - s.at) <= win * beatMs).sort((a, c) => Math.abs(t - a.at) - Math.abs(t - c.at))[0];
+    if (same) { offTime.push({ n: same.n, m: k[1], ms: Math.round(t - same.at) }); continue; }
     let best = null;
     for (const s of misses) {
       if (Math.abs(t - s.at) > win * beatMs) continue;
@@ -82,7 +86,7 @@ export function pairExtras(states, keys, { t0 = 0, beatMs = 500, win = 0.5 } = {
       extras.push({ m: k[1], beat: ref ? ref.n.t + (t - ref.at) / beatMs : null });
     }
   }
-  return { groups: [...map.values()].sort(byTime), extras };
+  return { groups: [...map.values()].sort(byTime), extras, offTime };
 }
 
 // Note number of n inside its bar, counted over the onsets of its hand (the card's "Bar 17 · note 3").

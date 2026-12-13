@@ -92,8 +92,18 @@ ok(await page.evaluate(() => window.__piano.E.rcState(window.__piano.data(), 'pu
 await page.evaluate(() => { const d = window.__piano.data(); d.rc.ex.pulse.step = 2; });
 await page.click('[data-act="rc-back"]'); await sleep(200);
 await page.click('[data-act="rc-start"]'); await sleep(300);
-ok(await page.evaluate(() => window.__piano.state().rc.plan.mode === 'sound') && /Listen to the click/.test(await page.textContent('#rcblind')), 'click only: blind lane');
-await play(() => -20);
+// 0.40.1 (Viktor 2026-12-13): never a blank lane and "play": a card with the pattern and Listen comes first
+ok(await page.evaluate(() => window.__piano.state().rc.st === 'show') && !!(await page.$('#rcover .rcpat')) && /press on 1 2 3 4/.test(await page.textContent('#rcover')), 'click only: the pattern card comes first');
+await shot('rc-05a-show');
+await page.click('[data-act="rc-hear"]'); await sleep(200);
+ok(await page.evaluate(() => window.__piano.state().rc.listen), 'Listen first plays the pattern');
+await waitFor(() => page.evaluate(() => window.__piano.state().rc.st === 'heard'), 20000);
+ok(/click only/.test(await page.textContent('#rcover')), 'after listening: your turn, click only');
+await page.click('[data-act="rc-go"]'); await sleep(200);
+ok(await page.evaluate(() => window.__piano.state().rc.plan.mode === 'sound') && /Nothing moves/.test(await page.textContent('.rcrun')) && /Play this:.*press on 1 2 3 4/.test(await page.textContent('#rcsay')), 'click only: the pattern stays on screen with what to press');
+const lit = await page.evaluate(() => { const c = document.getElementById('rclane'), g = c.getContext('2d'), d = g.getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 0) n++; return n; });
+ok(lit > 500, 'click only: the lane is not blank (' + lit + ' px drawn)');
+await play(() => -20, 0.6, 2);
 ok(/Learned/.test(await page.textContent('.banner')) && /Next exercise/.test(await page.textContent('[data-act="rc-next"]')), 'pass at click only = learned, next exercise');
 await shot('rc-06-learned');
 
@@ -121,6 +131,21 @@ await page.click('[data-act="rc-next"]'); await sleep(500);
 const b = await page.evaluate(() => { const s = window.__piano.state().ses, b = s.blocks[0]; return { n: b.n, ok: b.ok, ri: b.ri, type: b.run && b.run.type, scr: window.__piano.state().screen }; });
 ok(b.n === 1 && b.ok === 1 && b.ri === 1 && b.type === 'rc' && b.scr === 'rcx', 'Continue counts the run and starts the next one ' + JSON.stringify(b));
 await shot('rc-08-ses-next');
+
+// ---- Viktor's case: halves moved up from Basics (seeded) in a Today block: first the lane, never by ear
+await page.evaluate(() => { const d = window.__piano.data(); d.rc.ex.halves = { step: 3, bpm: 120, n: 0, pass: 0, fail: 0, best: 2, learned: 1, t: 0, seed: 'halves' }; });
+await page.evaluate(() => window.__piano.rcStart('halves', {}));
+await sleep(300);
+if (await page.evaluate(() => window.__piano.state().rc.st === 'intro')) await page.click('[data-act="rc-go"]');
+await sleep(200);
+ok(await page.evaluate(() => { const R = window.__piano.state().rc; return R.plan.mode === 'lane' && R.st === 'run'; }), 'seeded halves: first run is with the lane, not by ear');
+await shot('rc-09-halves-lane');
+await play(() => 0, 0.95);
+ok(await page.evaluate(() => { const s = window.__piano.E.rcState(window.__piano.data(), 'halves'); return s.step === 3 && !!s.seen; }), 'passed with the picture: back to its step, now shown');
+await page.evaluate(() => window.__piano.rcStart('halves', {}));
+await sleep(300);
+ok(await page.evaluate(() => { const R = window.__piano.state().rc; return R.plan.mode === 'sound' && R.st === 'show'; }) && /hold 2/.test(await page.textContent('#rcover')) && /press on 1 and hold 2 beats/.test(await page.textContent('#rcover')), 'then click only, after the card with press and hold shapes');
+await shot('rc-10-halves-show');
 
 ok(!errors.length, 'no page errors ' + errors.join(' | '));
 await browser.close();

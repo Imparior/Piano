@@ -84,6 +84,8 @@ await sleep(100);
 ok(/E3 is the lowest key\. Root position: C3 at the bottom/.test(await text('#sfb')), 'not root position: ' + (await text('#sfb')));
 await page.evaluate(() => { [55, 60, 52].forEach((m) => __fake.off(m)); });
 await sleep(50);
+await page.click('[data-act=song-restart]'); // 0.40.3: the wrong chord moved the run on; back to the C chord
+await sleep(200);
 await page.evaluate(() => { __fake.on(60); __fake.on(64); __fake.on(67); });
 await sleep(100);
 ok(/one octave high \(C4 E4 G4\)/.test(await text('#sfb')), 'octave too high: ' + (await text('#sfb')));

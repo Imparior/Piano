@@ -68,15 +68,19 @@ export function vRcCourse(S, cfg, X, tabRow) {
 }
 
 /* ================= trainer ================= */
+// Bars of the still pattern a click-only run shows: the exercise's pattern bars (real notes: the first two).
+export const earShow = (plan) => { const ex = E.rcEx(plan.ex); return ex.key ? Math.min(2, plan.nBars) : ex.bars.length; };
 export function vRc(S) {
-  const R = S.rc, ex = E.rcEx(R.plan.ex), sg = E.rcStage(ex.stage);
+  const R = S.rc, ex = E.rcEx(R.plan.ex), sg = E.rcStage(ex.stage), ear = R.plan.mode === 'sound' || R.plan.mode === 'drop';
   const sub = ex.sub ? `<button class="btn${R.subOn ? ' pri' : ''}" data-act="rc-sub" id="rcsub" aria-pressed="${R.subOn}">&amp; click</button>` : '';
   return `<div class="top"><button class="btn sq" data-act="rc-close" aria-label="Close">×</button><div class="bar"><i id="rcprog" style="width:0%"></i></div><span class="meta num" id="rccount"></span><span class="chip acc num bpm">${R.plan.bpm} bpm</span>${sub}</div>
   <div class="scroll"><div class="rcwrap">
    <div class="blk rcrun"><div class="rhead"><div class="g"><div class="h2">${esc(ex.title)}</div><div class="meta">Stage ${sg.n} · ${MODE_WORD[R.plan.mode]} · ±${R.plan.tolMs} ms · ${ex.sig}/4${ex.key ? '' : ' · any key'}</div></div><span class="mstate on" id="rcst"></span></div>
     <div class="rcbig" id="rcbig"><span class="n">·</span><span class="w"></span></div>
     <div class="rcbeats" id="rcbeats">${Array.from({ length: ex.sig }, (_, k) => `<i class="${k === 0 ? 'one' : ''}"></i>`).join('')}</div>
-    <div class="rclanew${R.plan.mode === 'sound' || R.plan.mode === 'drop' ? ' blind' : ''}"><canvas id="rclane"></canvas><div class="rcblind" id="rcblind">${R.plan.mode === 'sound' || R.plan.mode === 'drop' ? 'Listen to the click and play' : ''}</div></div>
+    ${ear ? `<p class="rcsay" id="rcsay"><b>Play this:</b> ${esc(E.rcSay(ex) || (ex.key ? 'the notes below, in this rhythm (bars 1–' + earShow(R.plan) + ' shown).' : ''))}</p>` : ''}
+    <div class="rclanew${ear ? ' blind' : ''}"><canvas id="rclane"></canvas><div class="rcblind" id="rcblind"></div></div>
+    ${ear ? '<p class="rcsay" style="margin:6px 0 0;font-size:12px;color:var(--dim)">Nothing moves: count with the click.</p>' : ''}
     ${ex.key ? `<p class="meta" style="margin:8px 0 0;text-align:center">${esc(noteLine(ex, S.rcSong))}</p>` : ''}
     <div class="fl m rcfb" id="rcfb">&nbsp;</div>
     <div class="rlg">${ex.hold ? '<span><i style="background:var(--acc);opacity:.6"></i>press</span><span><i style="background:var(--acc);opacity:.3;width:22px;height:6px"></i>hold</span>' : '<span><i style="background:var(--acc);opacity:.6"></i>press</span>'}<span><i style="background:var(--pos)"></i>on time</span><span><i style="background:var(--warn)"></i>early / late</span><span><i style="background:var(--neg)"></i>missed / extra</span><span><i style="background:var(--ink);width:3px"></i>your press</span></div>
@@ -91,9 +95,41 @@ export function introHtml(R) {
     <p class="meta" style="margin:0">${MODE_HOW[R.plan.mode] || ''}</p>
     <div class="btns"><button class="btn" data-act="rc-demo">${R.demo ? 'Stop' : 'Listen to an example'}</button><button class="btn pri" data-act="rc-go">Start</button></div></div>`;
 }
-export function overHtml(R) {
+// The pattern as a still picture with the lane's shapes (0.40.1): a short block = press; a held note (hold exercises,
+// 2 beats or more) = block + bar to the beat where you let go + "hold N". Counts under it, the pressed ones bright.
+export function patSvg(ex, song) {
+  const b = exBars(ex, song), U = 64, gap = 14, H = 78, y0 = 14, h = 30, sig = b.sig;
+  const W = b.bars.length * sig * U + (b.bars.length - 1) * gap, s = [`<svg class="rcpat" viewBox="0 0 ${W} ${H}">`];
+  b.bars.forEach((bar, bi) => {
+    const x0 = bi * (sig * U + gap);
+    s.push(`<rect class="bg" x="${x0}" y="0" width="${sig * U}" height="${H}" rx="10"/>`);
+    for (let k = 1; k < sig; k++) s.push(`<line class="bt" x1="${x0 + k * U}" x2="${x0 + k * U}" y1="${y0 - 4}" y2="${y0 + h + 4}"/>`);
+    const on = new Set(bar.map(([t]) => t));
+    for (let q = 0; q < sig * 2; q++) { const t = q / 2; if (!Number.isInteger(t) && !on.has(t)) continue; s.push(`<text class="ct${on.has(t) ? ' on' : ''}" x="${x0 + t * U + 14}" y="${H - 8}">${Number.isInteger(t) ? t + 1 : '&'}</text>`); }
+    for (const [t, d] of bar) {
+      const x = x0 + t * U + 4, hx = Math.min(24, d * U * 0.45);
+      if (ex.hold && d >= E.RC.HOLD_MIN) {
+        const x1 = x0 + (t + d) * U - 4;
+        s.push(`<rect class="tail" x="${x + hx - 4}" y="${y0 + h / 2 - 7}" width="${x1 - x - hx + 4}" height="14" rx="5"/><rect class="end" x="${x1 - 3}" y="${y0 + 3}" width="3" height="${h - 6}"/>`);
+        s.push(`<text class="hl" x="${(x + hx + x1) / 2}" y="${y0 + h / 2 + 4}">hold ${d}</text>`);
+      }
+      s.push(`<rect class="head" x="${x}" y="${y0}" width="${hx}" height="${h}" rx="6"/>`);
+    }
+  });
+  return s.join('') + '</svg>';
+}
+function showHtml(R, song) {
+  const ex = E.rcEx(R.plan.ex), say = E.rcSay(ex);
+  return `<div class="pausebg rcintro rcshow"><p class="cap" style="margin:0">Next: ${esc(MODE_WORD[R.plan.mode].toLowerCase())}</p><div class="h2">${esc(ex.title)}</div>
+    ${patSvg(ex, song)}
+    <p class="meta" style="margin:0;font-size:15px;color:var(--ink)">${say ? esc(say) : esc(noteLine(ex, song))}</p>
+    <p class="meta" style="margin:0">${ex.hold ? 'Short block = press and let go. Block with a long bar = press and keep the key down until the line. ' : ''}First listen: the app plays it with the click and shows it on the lane. Then you play it with the click only: the picture stays still, nothing moves.</p>
+    <div class="btns"><button class="btn" data-act="rc-go">Skip, I know it</button><button class="btn pri" data-act="rc-hear">Listen first</button></div></div>`;
+}
+export function overHtml(R, song) {
   if (R.st === 'intro') return introHtml(R);
-  if (R.st === 'heard') return `<div class="pausebg"><div class="h2">That was ${esc(E.rcEx(R.plan.ex).title.toLowerCase())}</div><div class="meta">Your turn: the same with the click. A count-in comes first.</div><div class="btns"><button class="btn" data-act="rc-relisten">Listen again</button><button class="btn pri" data-act="rc-go">Start</button></div></div>`;
+  if (R.st === 'show') return showHtml(R, song);
+  if (R.st === 'heard') return `<div class="pausebg"><div class="h2">That was ${esc(E.rcEx(R.plan.ex).title.toLowerCase())}</div><div class="meta">${R.then && E.rcEx(R.then) && (R.thenO || {}).step >= 2 ? 'Your turn: the same, with the click only. The picture stays still and nothing moves. A count-in comes first.' : 'Your turn: the same with the click. A count-in comes first.'}</div><div class="btns"><button class="btn" data-act="rc-relisten">Listen again</button><button class="btn pri" data-act="rc-go">Start</button></div></div>`;
   if (R.st === 'nosound') return `<div class="pausebg"><div class="h2">No sound</div><div class="meta">The phone stopped the app's sound, so the click would be silent. Tap to turn it on: the run starts again from the count-in. Still nothing? Turn up the media volume.</div><div class="btns"><button class="btn" data-act="rc-close">Close</button><button class="btn pri" data-act="rc-sound">Turn sound on</button></div></div>`;
   if (R.st === 'stopped') return `<div class="pausebg"><div class="h2">Stopped</div><div class="meta">${R.fb && R.fb[0] === 'm' ? esc(R.fb[1]) : 'A run that was stopped is not stored.'}</div><div class="btns"><button class="btn" data-act="rc-close">Close</button><button class="btn pri" data-act="rc-again">Start again</button></div></div>`;
   return '';
@@ -126,7 +162,7 @@ export function bigCount(plan, pos) {
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 const KIND_COL = { ok: '--pos', early: '--warn', late: '--warn', miss: '--neg' };
 // The lane: notes as blocks moving to the left, the now line at 22 % of the width; two bars ahead are visible.
-// o = { blind (sound modes: no blocks ahead, no moving line), review (whole run, no now line) }
+// o = { blind (click-only steps: the pattern drawn still, o.show bars, never judged), review (whole run) }
 export function drawLane(cv, R, pos, o = {}) {
   if (!cv) return;
   const dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
@@ -135,12 +171,15 @@ export function drawLane(cv, R, pos, o = {}) {
   const g = cv.getContext('2d');
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   g.clearRect(0, 0, W, H);
-  if (o.blind && !o.review && pos >= 0) { g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H); return; } // click only: the lane stays still and empty
+  // click only (0.40.1, Viktor 2026-12-13 "непонятно ж"): the lane is not empty any more. It shows the pattern once, still,
+  // like a printed bar (press and hold shapes, counts); nothing moves and nothing says where you are: that is by ear.
+  const still = o.blind && !o.review;
   const P = R.plan, sig = P.sig, end = P.nBars * sig, two = !P.anyKey && P.exp.some((e) => e.h === 'L') && P.exp.some((e) => e.h === 'R');
   const C = { ink: css('--ink'), mut: css('--mut'), dim: css('--dim'), line: css('--line2'), acc: css('--acc'), blk2: css('--blk2'), pos: css('--pos'), warn: css('--warn'), neg: css('--neg'), lh: css('--lh'), rh: css('--rh') };
   // the view: review = the whole run; else from (pos - 0.9 bar) to (pos + 2 bars)
   let a, z, nowX = null;
   if (o.review) { a = -0.25; z = end + 0.25; }
+  else if (still) { a = -0.12; z = (o.show || 1) * sig + 0.12; }
   // 0.35.2 (Viktor 2026-12-12, "эта бегущая полоса ... её убрать нужно"): nothing runs. The lane shows this bar and the
   // next and steps on one bar at each bar line; where you are comes from the count and the click, not from a line.
   else { const p = pos == null ? -P.count * sig : pos, b0 = Math.floor((p + 1e-6) / sig) * sig; a = b0 - 0.12; z = b0 + 2 * sig + 0.12; }
@@ -149,8 +188,8 @@ export function drawLane(cv, R, pos, o = {}) {
   // count-in and quiet / app bars shaded
   // shaded spans, their word in the middle behind the notes
   const shade = (b0, b1, col, txt) => { const x0 = Math.max(0, X(b0)), x1 = Math.min(W, X(b1)); if (x1 <= x0) return; g.fillStyle = col; g.fillRect(x0, top - 4, x1 - x0, laneH + 8); if (txt && x1 - x0 > 60) { g.fillStyle = C.dim; g.font = '600 10px Inter Tight, system-ui'; const w = g.measureText(txt).width; g.fillText(txt, (x0 + x1 - w) / 2, top + laneH / 2 + 4); } };
-  shade(-P.count * sig, 0, 'rgba(255,255,255,.035)', 'COUNT-IN');
-  for (const q of P.quiet || []) shade(q * sig, (q + 1) * sig, 'rgba(236,198,95,.07)', o.review || !o.blind ? '' : 'NO CLICK');
+  if (!still) shade(-P.count * sig, 0, 'rgba(255,255,255,.035)', 'COUNT-IN');
+  if (!still) for (const q of P.quiet || []) shade(q * sig, (q + 1) * sig, 'rgba(236,198,95,.07)', o.review || !o.blind ? '' : 'NO CLICK');
   if (P.mode === 'echo') for (let b = 0; b < P.nBars; b += 2) shade(b * sig, (b + 1) * sig, 'rgba(134,174,240,.07)', '');
   // grid: beats, bars, counts
   g.font = '500 11px Inter Tight, system-ui';
@@ -160,10 +199,18 @@ export function drawLane(cv, R, pos, o = {}) {
     g.strokeStyle = bar ? C.line : 'rgba(255,255,255,.06)';
     g.lineWidth = bar ? 1.5 : 1;
     g.beginPath(); g.moveTo(x, top - 6); g.lineTo(x, top + laneH + 6); g.stroke();
-    if (b >= -P.count * sig && b < end) { g.fillStyle = bar ? C.mut : C.dim; g.fillText(whole ? String((((b % sig) + sig) % sig) + 1) : '&', x + 3, 13); }
+    if (b >= (still ? 0 : -P.count * sig) && b < (still ? (o.show || 1) * sig : end)) { g.fillStyle = bar ? C.mut : C.dim; g.fillText(whole ? String((((b % sig) + sig) % sig) + 1) : '&', x + 3, 13); }
   }
   const M = R.M || { notes: [] }, presses = R.presses || [], bm = P.beatMs;
-  const blind = o.blind && !o.review;
+  if (still) { // the pattern: its notes, never judged
+    for (const n of P.exp) {
+      if (n.bar >= (o.show || 1)) continue;
+      const ln = lanes.find((l) => l[0] === '*' || l[0] === n.h) || lanes[0];
+      const hx = noteShape(g, X, n, ln, hexA(C.acc, 0.6), hexA(C.acc, 0.3), P.hold, C);
+      if (!P.anyKey && hx > 16) { g.fillStyle = C.ink; g.font = '600 11px Inter Tight, system-ui'; const t = E.noteName(n.m).replace(/\d+$/, ''); g.fillText(t, X(n.t) + 2 + (hx - g.measureText(t).width) / 2, ln[1] + ln[2] / 2 + 4); }
+    }
+    return;
+  }
   // app notes (echo, listen)
   for (const n of P.app || []) {
     const ln = lanes.find((l) => l[0] === '*' || l[0] === n.h) || lanes[0];
@@ -177,7 +224,6 @@ export function drawLane(cv, R, pos, o = {}) {
     const x0 = X(n.t), x1 = X(n.t + n.d);
     if (x1 < 0 || x0 > W) return;
     const res = M.notes[i] || { kind: 'wait' }, judged = res.kind !== 'wait' && (o.review || res.p !== null || (pos != null && pos * bm > n.t * bm + bm / 2));
-    if (blind && !judged) return;
     const col = judged ? C[KIND_COL[res.kind]?.slice(2)] || C.mut : C.acc, al = judged ? (res.kind === 'miss' ? 0.2 : 0.5) : 0.42;
     const hx = noteShape(g, X, n, ln, hexA(col, al), hexA(col, al * 0.55), P.hold, C);
     if (judged && res.kind === 'miss') { g.strokeStyle = C.neg; g.lineWidth = 1.5; rr(g, x0 + 2, ln[1] + 6, hx, ln[2] - 12, 6); g.stroke(); }

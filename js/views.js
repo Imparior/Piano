@@ -6,7 +6,7 @@ import * as HV from './harmonyview.js';
 import * as KV from './keysview.js';
 import * as SRV from './sreadview.js';
 
-export const APP_VERSION = '0.40.0';
+export const APP_VERSION = '0.40.4';
 export const KIND_LABEL = { feel: 'Notes by feel', note: 'Notes', interval: 'Intervals', chord: 'Chords', build: 'Build a chord', weak: 'Weak points', mix: 'Mixed drills', again: 'Repeat of missed', read: 'Read notes', staff: 'Play from the staff', keys: 'Keyboard step by step', pat: 'Rhythm pattern', shift: 'Shifts', readp: 'Read notes on the piano', check: 'Notes · 1 min check' };
 const I = {
   home: '<path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>',
@@ -46,7 +46,7 @@ const PART_CHIP = E.PART_CHIP;
 // "Shchedryk (Carol of the Bells), bars 7–8" -> "Shchedryk lesson"
 const lessonName = (t) => String(t || '').split(',')[0].split(' (')[0] + ' lesson';
 const HAND_NAME = { R: 'right hand', L: 'left hand', B: 'both hands' };
-// 0.40.1 (Viktor 2026-12-13 "Шапка слишком громадная"): one line by default: "6 of 7 · <block>", clock, Next / Finish,
+// 0.40.4 (Viktor 2026-12-13 "Шапка слишком громадная"): one line by default: "6 of 7 · <block>", clock, Next / Finish,
 // End; tapping "6 of 7" opens the row of all blocks (ses.showPath, this session only). In a piece lesson whose ladder card
 // is on screen (o.ladc) the second line and the time-up note are left to the card (no duplicates).
 export function sesStrip(ses, hands, o = {}) {

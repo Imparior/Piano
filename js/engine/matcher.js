@@ -29,7 +29,14 @@
 //    it again; that is not a wrong note (plan W1-A, 2026-12-13). One key of it played again stays wrong: in a melody
 //    that is a real slip (the note before instead of the next one).
 //
-// Results of press/release: { type: 'ok'|'wrong'|'step'|'done'|'ghost'|'neutral'|'release'|'ignored'|'echo', errs, ... }
+//  - Move on (option moveOn, the song screen's Learn and Learn from memory; Viktor 2026-12-13 "ошибаешься и все оно
+//    зависает и не дает дальше играть с ошибкой, убрать нахер"): a wrong key is still counted and returned as 'wrong',
+//    but it also stands for the nearest note of the step not covered yet (`fill`) and never blocks while held. When every
+//    note of the step is covered, by right or wrong keys, the step is over: the wrong result carries `adv` = the step /
+//    done result. A key of a note just filled by a wrong key, pressed again within FIX_MS before any other key, is the
+//    player fixing it: { type: 'fix' }, neither right nor wrong, and the run goes on from the next step.
+//
+// Results of press/release: { type: 'ok'|'wrong'|'step'|'done'|'ghost'|'neutral'|'release'|'ignored'|'echo'|'fix', errs, ... }
 //   wrong carries midi and id (what was pressed, for confusion stats) and reason ('note' | 'bass');
 //   step carries index of the finished step (more steps follow); done means the whole task is answered.
 //
@@ -38,8 +45,9 @@
 import { pcOf } from './theory.js';
 
 export const ECHO_MS = 1500;
+export const FIX_MS = 1500;
 
-export function createMatcher({ windowMs = 250, echoMs = 0 } = {}) {
+export function createMatcher({ windowMs = 250, echoMs = 0, moveOn = false } = {}) {
   let steps = [];
   let si = 0;
   let step = null;
@@ -51,6 +59,8 @@ export function createMatcher({ windowMs = 250, echoMs = 0 } = {}) {
   let bassErr = false;
   let lastGood = null;
   let trace = [];
+  let filled = new Set(); // moveOn: ids of this step covered by a wrong key
+  let fix = null; // moveOn: { ids, t } the notes the previous step lost to wrong keys
   let echo = null; // { ids: Set of the accepted chord's ids, t: acceptance, first, ft: its first key again and when, conf }
   const MAX_TRACE = 64;
   const note = (t, m, v, r) => {
@@ -70,13 +80,14 @@ export function createMatcher({ windowMs = 250, echoMs = 0 } = {}) {
     if (s.keep && i > 0) for (const m of heldNow) if (step.ids.includes(idOf(m))) { ghost.delete(m); held.set(m, 'good'); }
     recent = [];
     bassErr = false;
+    filled = new Set();
   }
 
   function check(now) {
     if (done) return null;
-    for (const kind of held.values()) if (kind === 'bad') return null;
+    if (!moveOn) for (const kind of held.values()) if (kind === 'bad') return null;
     const live = recent.filter((r) => now - r.t <= windowMs);
-    const cov = new Set(live.map((r) => r.id));
+    const cov = new Set([...live.map((r) => r.id), ...filled]);
     const good = live.map((r) => r.midi);
     for (const [m, kind] of held) if (kind === 'good') { cov.add(idOf(m)); good.push(m); }
     if (!step.ids.every((i) => cov.has(i))) return null;
@@ -93,19 +104,38 @@ export function createMatcher({ windowMs = 250, echoMs = 0 } = {}) {
     if (si < steps.length - 1) {
       const index = si;
       const was = new Set(step.ids);
+      fix = filled.size ? { ids: new Set(filled), t: now } : null;
       begin(si + 1, [...ghost, ...held.keys()], lastGood === null ? [] : [lastGood]);
       echo = echoMs > 0 && was.size > 1 ? { ids: was, t: now, first: null, ft: 0, conf: false } : null;
       // with keep, the next step can already be complete (both notes of an interval are down)
       return (steps[si].keep && check(now)) || { type: 'step', index, errs };
     }
     done = true;
+    fix = null;
     return { type: 'done', errs };
+  }
+
+  // the note of the step a wrong key stands for: the nearest one in pitch not covered yet (moveOn)
+  function nearestOpen(m, now) {
+    const cov = new Set(filled);
+    for (const r of recent) if (now - r.t <= windowMs) cov.add(r.id);
+    for (const [k, kind] of held) if (kind === 'good') cov.add(idOf(k));
+    const d = (i) => (step.exact ? Math.abs(i - m) : Math.min((i - pcOf(m) + 12) % 12, (pcOf(m) - i + 12) % 12));
+    let best = null;
+    for (const i of step.ids) if (!cov.has(i) && (best === null || d(i) < d(best))) best = i;
+    return best;
   }
 
   function pressInner(m, t) {
     if (!step || done) return { type: 'ignored', errs };
     if (ghost.has(m)) return { type: 'ghost', errs };
     const id = idOf(m);
+    if (fix) {
+      const f = fix;
+      fix = null; // any other key ends the window
+      if (f.ids.has(id) && !step.ids.includes(id) && !step.neutral.includes(id) && t - f.t <= FIX_MS) { held.set(m, 'neutral'); return { type: 'fix', midi: m, errs }; }
+    }
+    let cand = false; // the first key of a possible echo: judged wrong, but it fills nothing until it is known
     if (echo) {
       const e = echo;
       if (e.ids.has(id) && !step.ids.includes(id) && !step.neutral.includes(id) && t - e.t <= echoMs) {
@@ -116,7 +146,7 @@ export function createMatcher({ windowMs = 250, echoMs = 0 } = {}) {
           held.delete(e.first);
           return { type: 'echo', midi: m, undo: e.first, errs };
         }
-        if (e.first == null) { e.first = m; e.ft = t; } // judged wrong below; the window stays open for a second key
+        if (e.first == null) { e.first = m; e.ft = t; cand = true; } // judged wrong below; the window stays open for a second key
         else echo = null;
       } else echo = null; // any other key of the new step ends the echo window, whatever it is
     }
@@ -127,7 +157,12 @@ export function createMatcher({ windowMs = 250, echoMs = 0 } = {}) {
     if (!step.ids.includes(id)) {
       held.set(m, 'bad');
       errs++;
-      return { type: 'wrong', reason: 'note', midi: m, id, errs };
+      const r = { type: 'wrong', reason: 'note', midi: m, id, errs };
+      if (moveOn && !cand) {
+        const fill = nearestOpen(m, t);
+        if (fill != null) { filled.add(fill); r.fill = fill; const adv = check(t); if (adv && (adv.type === 'step' || adv.type === 'done')) r.adv = adv; }
+      }
+      return r;
     }
     held.set(m, 'good');
     lastGood = m;
@@ -153,6 +188,7 @@ export function createMatcher({ windowMs = 250, echoMs = 0 } = {}) {
       errs = 0;
       trace = [];
       echo = null;
+      fix = null;
       done = false;
       begin(0, heldNow);
     },

@@ -101,11 +101,13 @@ ok(!!(await page.$('#tl .blank')) && !(await page.$('#tl .nb')), 'Recall: no tim
 ok(/From memory/.test(await text('#tl')), 'Recall panel says From memory');
 s = await sp();
 await press([s.ids[0] + 1]);
-ok(/^You played [A-G][♭♯]?\d \(red\) · not the next note\. Try again, or tap Hint\./.test(await text('#sfb')), 'wrong key in Recall names the key played, not the note (0.28.0): ' + (await text('#sfb')));
+ok(/^You played [A-G][♭♯]?\d \(red\) · not that note\. Play on; the list after the run shows it\./.test(await text('#sfb')), 'wrong key in Recall names the key played, not the note (0.28.0): ' + (await text('#sfb')));
 await page.click('#hintBtn');
 await sleep(100);
-ok(/B♭4/.test(await text('#tl .blank .big.hint')), 'Hint shows the next note big');
-ok(await page.evaluate(() => { const k = document.querySelector('#kbw [data-m="70"]'); return !!k && /rh/.test(k.getAttribute('class') || ''); }), 'Hint lights the key');
+// the wrong key moved the run on (0.40.3): Hint shows the note that comes now
+const hn = await page.evaluate(() => { const P = window.__piano.state().sp; return { m: P.steps[P.idx].ids[0] }; });
+ok(/^[A-G][♭♯]?\d/.test((await text('#tl .blank .big.hint')).trim()), 'Hint shows the next note big: ' + (await text('#tl .blank .big.hint')));
+ok(await page.evaluate((m) => { const k = document.querySelector(`#kbw [data-m="${m}"]`); return !!k && /rh/.test(k.getAttribute('class') || ''); }, hn.m), 'Hint lights the key');
 await shot('04-recall-hint');
 await playRun();
 await sleep(200);
