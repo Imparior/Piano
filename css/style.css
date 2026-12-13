@@ -899,3 +899,21 @@ b.neg,.neg{color:var(--neg)}
 .srnames{text-align:center;color:var(--acc);font-weight:600;font-size:14px}
 .srdir{margin-top:10px}
 @media (max-height:760px){.srs{max-height:170px}.srs.grand{max-height:210px}}
+/* Song map folded to one line + screen piano Hide/Show (0.36.0) */
+.stripw.fold{padding:0;overflow:visible}
+.mapfold{all:unset;box-sizing:border-box;display:flex;flex-direction:column;gap:6px;width:100%;padding:8px 12px;cursor:pointer;border-radius:18px}
+.mapfold:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.maph{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;font-size:13px}
+.maph b{font-weight:600;font-size:13px}
+.maph .mapw{color:var(--ink);font-variant-numeric:tabular-nums}
+.maph .sp{flex:1}
+.maph .chev{color:var(--mut);font-size:12px}
+.stripw:not(.fold) .maph{margin-bottom:8px;align-items:center;position:sticky;left:0}
+.smap{display:grid;gap:1px;height:6px;width:100%}
+.smap i{border-radius:2px;background:var(--blk2)}
+.smap i.rest{background:none}
+.smap i.l1{background:color-mix(in srgb,var(--acc) 40%,var(--blk2))}.smap i.l2{background:var(--accfill)}.smap i.l3{background:var(--pos)}
+.smap i.in{background:var(--ink)}
+.kbtop{display:flex;align-items:center;justify-content:space-between;margin:-2px 2px 6px}
+.kbtop[hidden],.kbshow[hidden]{display:none}
+.kbshow{align-self:flex-start}

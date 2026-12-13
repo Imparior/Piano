@@ -335,7 +335,7 @@ const BODY = {
   progress: () => V.vProgress(S, data, cfg),
   settings: () => V.vSettings(S, cfg),
   songs: () => SV.vSongs(S, realSongs().map((s) => findSong(s.id)), { model: (s) => E.stripModel(s, PV(s)), next: (s) => E.nextStep(s, PV(s), Date.now(), { tzMin: tzNow() }), perf: songPerfLine, lh: songLhLine }),
-  song: () => { S.pianoClick = pianoClick(); const P = S.sp; return SV.vSong(S, { ...cfg, song: SC() }, V.chip(S.midi), { mode: smode(), scored: scored(P.song), model: scored(P.song) ? E.stripModel(P.song, PV(P.song)) : null, lh: lhInfo(P.song), sec: P.sec, perfAll: P.perfAll, view: sview(), lat: latMs(), ladder: ladInfo() }); },
+  song: () => { S.pianoClick = pianoClick(); const P = S.sp; return SV.vSong(S, { ...cfg, song: SC() }, V.chip(S.midi), { mode: smode(), scored: scored(P.song), model: scored(P.song) ? E.stripModel(P.song, PV(P.song)) : null, lh: lhInfo(P.song), sec: P.sec, perfAll: P.perfAll, view: sview(), lat: latMs(), ladder: ladInfo(), mapOpen: !!cfg.song.map, kbCan: V.midiOk(S.midi), kbOff: kbOff() }); },
   hsum: () => HV.vHSum(S.hsum, E.H_BUILD),
   beat: () => HV.vBeat(S.beat, V.chip(S.midi)),
   bsum: () => HV.vBeatSum(S.bsum, E.H_RULES.beat),
@@ -4011,6 +4011,10 @@ const songBpm = (s) => (s.bpm * tempoPct(s)) / 100;
 const beatMsOf = (s) => 60000 / songBpm(s); // ms per beat at the chosen tempo
 const perBarOf = () => Math.round(sbars()[S.sp.from].len);
 const sbars = () => E.bars(S.sp.song);
+// Screen piano on the song screen (0.36.0, Viktor 2026-12-13 "убери или флажок сделай скрыть пианино виртуальное"):
+// Hide / Show remembered in cfg.song.kbOff (the player's own, also in sessions). Only with a piano connected: without one
+// the screen keys are the only way to play, so they stay.
+const kbOff = () => !!cfg.song.kbOff && V.midiOk(S.midi);
 const SC = () => (S.sp && S.sp.o) || cfg.song; // song settings in force: the session's own, or the player's
 const finH = (s) => s.fin || E.finalHands(s); // final hands of a piece; a scale: the hand it is played with (song.fin, as piece.js)
 const scored = (s) => (!s.warm || !!s.scale) && !s.drill; // warm-ups and lesson drills are not scored: Learn and Rhythm only; scales (0.24.0) go the Songs path (Learn, Rhythm, Performance)
@@ -4795,9 +4799,9 @@ function paintSong() {
   { const cl = $('chln'); if (cl.hidden !== !chordLine) cl.hidden = !chordLine; if (cl.textContent !== chordLine) cl.textContent = chordLine; }
   $('phMeta').textContent = SV.barsText(P.from, P.to).toLowerCase() + ' · ' + SV.HAND_LABEL[P.hands] + (tm ? ' · ' + Math.round(songBpm(s)) + ' bpm (' + Math.round(tempoPct(s)) + ' %)' : '');
   // the strip follows the runs (its bars and levels change only when a run is stored or the range changes)
-  const sw = $('stripw'), sk = scored(s) ? [s.id, P.rn, P.from, P.to, P.hands, (prog.log || []).length].join() : '';
+  const sw = $('stripw'), sk = scored(s) ? [s.id, P.rn, P.from, P.to, P.hands, (prog.log || []).length, !!cfg.song.map].join() : '';
   if (sw && sw.dataset.k !== sk) {
-    sw.dataset.k = sk; sw.innerHTML = SV.strip(E.stripModel(s, PV(s)), { from: P.from, to: P.to, hands: P.hands });
+    sw.dataset.k = sk; sw.classList.toggle('fold', !cfg.song.map); sw.innerHTML = SV.stripBox(E.stripModel(s, PV(s)), { from: P.from, to: P.to, hands: P.hands }, !!cfg.song.map);
     // a long piece (Shchedryk: 69 bars) scrolls in its strip: keep the bars being played in view (0.29.0)
     const c = sw.querySelector('.c.in');
     if (c && sw.scrollWidth > sw.clientWidth + 1) { const cr = c.getBoundingClientRect(), wr = sw.getBoundingClientRect(); if (cr.left < wr.left + 56 || cr.right > wr.right - 12) sw.scrollLeft += cr.left - wr.left - 64; }
@@ -4849,8 +4853,9 @@ function paintSong() {
   const nx = $('snext');
   if (nx.dataset.k !== nxh) { nx.dataset.k = nxh; nx.innerHTML = nxh; if (nxh) requestAnimationFrame(() => nx.scrollIntoView({ block: 'nearest', behavior: 'smooth' })); }
   // keyboard: hidden while Performance runs; Learn lights the next keys in hand colours with fingers; Recall only a Hint
-  const kbb = $('kbblk'), hideKb = mode === 'perf' && (running(P) || armed(P));
+  const kbb = $('kbblk'), hideKb = kbOff() || (mode === 'perf' && (running(P) || armed(P)));
   if (kbb.hidden !== hideKb) kbb.hidden = hideKb;
+  { const ks = $('kbShow'), kt = $('kbTop'), off = kbOff(), can = V.midiOk(S.midi); if (ks.hidden !== !off) ks.hidden = !off; if (kt.hidden !== !can) kt.hidden = !can; }
   const o = {}, labels = {}, fingers = {};
   let tgt = [];
   if (P.playT != null) tgt = P.notes.filter((n) => n.t <= P.playT && P.playT < n.t + n.d);
@@ -4963,6 +4968,8 @@ function songAct(x, v, t) {
     case 'snames': case 'guides': { const k = x, on = k === 'snames' ? !SC().snames : SC().guides === false; SC()[k] = on; saveCfg(); t.setAttribute('aria-checked', on); dirty = true; paintSong(); return; }
     case 'howto': S.sheet = 'songhow'; paintSheet(); return;
     case 'scope': { const n = sbars().length; P.perfAll = v === 'all'; const r = P.perfAll ? { from: 0, to: n } : P.sec || { from: P.from, to: P.to }; setRange(r.from, r.to); return; }
+    case 'map': cfg.song.map = !cfg.song.map; saveCfg(); paintSong(); return;
+    case 'kb': { cfg.song.kbOff = !cfg.song.kbOff; saveCfg(); const was = $('kbblk').hidden; paintSong(); if (was && !$('kbblk').hidden) mountSong(true); return; }
     case 'bar': { S.barInfo = E.barInfo(P.song, PV(P.song), +v); S.sheet = 'songbar'; paintSheet(); return; }
     case 'wk': if (P && P.wk) { P.wkSel = +v; paintSong(); } return; // a row of the Wrong keys card: both keys on the keyboard (0.28.0)
     case 'barloop': { S.sheet = null; paintSheet(); abandon(); const loop = { from: P.from, to: P.to, hands: P.hands }; if (smode() === 'perf') { Object.assign(loop, { mode: 'perf', pre: P.pre }); SC().mode = 'recall'; saveCfg(); } setRange(+t.dataset.from, +t.dataset.to, loop); return; }

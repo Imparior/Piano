@@ -42,6 +42,8 @@ await shot('s1-songs');
 
 await page.click('[data-act=sg][data-x=go]');
 await page.waitForTimeout(400);
+await page.click('#stripw .mapfold'); // 0.36.0: the map is folded by default
+await page.waitForTimeout(200);
 const big = await songStrips('#stripw .strip');
 ok(big.length === 1, 'song screen: one bar strip');
 const b = big[0] || {};
