@@ -406,7 +406,7 @@ export function finishSteps(h, id, step, results, now = 0) {
   let pass;
   // Only the chords decide steps 3 and 4: the single notes between them are fillers (2026-12-11: Em played right in
   // three rounds failed "by name" three times on a slipped "find the A"). They still count in first / n.
-  // (0.40.4: the fillers are chords built from a root, build:triad@<chord>; they do not decide either)
+  // (0.40.5: the fillers are chords built from a root, build:triad@<chord>; they do not decide either)
   const isNote = (x) => typeof x.rep === 'string' && (x.rep.startsWith('note:') || x.rep.startsWith('build:'));
   const ch = tasks.filter((x) => !isNote(x)), cfirst = first.filter((x) => !isNote(x));
   const fast = cfirst.filter((x) => x.ms < H_RULES.mixed.each).length; // step 4: first try and under 3 s

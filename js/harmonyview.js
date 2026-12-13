@@ -29,7 +29,7 @@ function stepWhat(c, i) {
     (four ? 'Root, third, fifth, seventh: ' : 'Root, third, fifth: ') + c.tones.join(' ') + '. One key at a time, then together',
     'Left hand ' + (four ? '5 3 2 1' : '5 3 1') + ', right hand ' + (four ? '1 2 3 5' : '1 3 5') + ', each in two octaves. Keys and fingers shown',
     'Keys hidden. ' + c.id + ' twice, between ' + (c.mates.length ? 'other chords' : 'chords you build from a root') + ', any octave',
-    // only chords that were taught are mixed in, each once; the rest are chords built from a root (0.40.4: no single notes)
+    // only chords that were taught are mixed in, each once; the rest are chords built from a root (0.40.5: no single notes)
     c.mates.length >= 2 ? 'With ' + c.mates.join(', ').replace(/, ([^,]*)$/, ' and $1') + ', never the same chord twice in a row'
       : 'With ' + (c.mates.length ? c.mates.join(' and ') + ' and ' : '') + 'chords you build from a root. More chords join when they reach step 3',
     'Land ' + c.id + ' on the click, lift, land again. 8 times' + (c.now === 5 ? ' · now ' + c.bpm + ' bpm' : ''),
