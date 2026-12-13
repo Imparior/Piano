@@ -9,7 +9,8 @@
 // exercise opens. After the last step the tempo goes up 10 bpm (up to the exercise's max) and the ladder resumes at ±100.
 //
 //   data.rc = { seeded, ex: { [id]: { step, bpm, n, pass, fail (fails in a row), best (top step passed), learned (t),
-//               t (last run), last: { pass, hit, total, mad, bias } } }, intro: { [stage]: t seen } }
+//               t (last run), last: { pass, hit, total, mad, bias }, seen (t of the first pass with the picture, 0.40.1),
+//               seed (Basics pattern it was moved up from) } }, intro: { [stage]: t seen } }
 //   log entry per judged run: { t, kind: 'drill', key: 'pat:rc.<id>', mode: 'rcourse', bpm, n, ok, tags, pass, miss,
 //               extra, short, step, md (e echo | v lane | s sound | d drop), tol, mad, bias, sd, dev [ms|null per note],
 //               xt [ms of extra keys], lat, dep (echo: teach, lane: hint) }
@@ -73,6 +74,25 @@ export const RC_EX = [
 ];
 export const rcEx = (id) => RC_EX.find((x) => x.id === id) || null;
 export const rcStage = (id) => RC_STAGES.find((s) => s.id === id) || null;
+// What to play, in words (0.40.1): "press on 1 and hold 2 beats, press on 3 and hold 2 beats"; two pattern bars are
+// named apart. Real-notes exercises: '' (their notes are named on screen).
+export function rcSay(ex) {
+  if (!ex || ex.key) return '';
+  const lab = (t) => (Number.isInteger(t) ? String(t + 1) : '&');
+  const one = (bar) => {
+    const parts = [];
+    let run = [];
+    const flush = () => { if (run.length) parts.push('press on ' + run.join(' ')); run = []; };
+    for (const [t, d] of bar) {
+      if (ex.hold && d >= RC.HOLD_MIN) { flush(); parts.push(`press on ${lab(t)} and hold ${d} beats`); }
+      else run.push(lab(t));
+    }
+    flush();
+    return parts.join(', ');
+  };
+  if (ex.bars.length === 1) return 'Every bar: ' + one(ex.bars[0]) + '.';
+  return ex.bars.map((b, i) => 'Bar ' + (i + 1) + ': ' + one(b)).join('. ') + '. Then again.';
+}
 // The one-key Shchedryk drill other screens may start (piece lessons): its id.
 export const RC_SHCH_ONE_KEY = 'sh-motif';
 // Map rows (skills.js) the course trains, in course order; tags of each row.
@@ -88,7 +108,17 @@ const stepsOf = (ex) => (ex.key ? RC_STEPS.map((s, i) => (s.mode === 'drop' ? nu
 // The step a run of this exercise plays now (a real-notes exercise has no drop-out step).
 export function rcStepNow(data, id) {
   const ex = rcEx(id), st = rcState(data, id), ok = stepsOf(ex);
-  return ok.includes(st.step) ? st.step : ok.find((i) => i > st.step) ?? ok[ok.length - 1];
+  const step = ok.includes(st.step) ? st.step : ok.find((i) => i > st.step) ?? ok[ok.length - 1];
+  return !rcShown(data, id) && step > RC_SHOW_STEP ? RC_SHOW_STEP : step;
+}
+// 0.40.1 (Viktor 2026-12-13, "сначала тупо черное показало а потом типа сыграй, хуль играть"): an exercise is never
+// played by ear (click only) before he passed it once with the picture (repeat after the app or the lane). Exercises
+// moved up by rcSeed from Basics never had that in the course: their first run is the lane step, then the ladder goes on
+// where it was. seen = time of the first pass with the picture.
+export const RC_SHOW_STEP = 1;
+export function rcShown(data, id) {
+  const s = rcState(data, id);
+  return !!s.seen || (!s.seed && (s.best >= 0 || s.step > 0));
 }
 export const rcLearned = (data, id) => rcState(data, id).step >= RC_LEARNED || !!rcState(data, id).learned;
 // The exercise the course teaches next: the first one not learned (all learned = null).
@@ -149,7 +179,7 @@ export function rcResolve(data, r = {}, { last = null } = {}) {
   if (!id) id = rcForSkill(data, tags, { avoid: r.pick === 'review' ? last : null });
   let step = rcStepNow(data, id), mode = null;
   if (r.mode === 'drop' && rcLearned(data, id) && !rcEx(id).key) { step = RC_STEPS.findIndex((x) => x.mode === 'drop'); mode = 'drop'; }
-  else if (r.check && step < 2) step = 2;
+  else if (r.check && step < 2 && rcShown(data, id)) step = 2; // a check never asks for a pattern he has not been shown
   return { id, step, mode };
 }
 
@@ -333,9 +363,10 @@ export function rcFinish(data, plan, sc, M, presses, { now = Date.now(), lat = 0
   const own = plan.step === rcStepNow(data, plan.ex) || plan.step === from;
   if (sc.pass) {
     s.pass++; s.fail = 0; s.best = Math.max(s.best, plan.step);
+    if ((plan.mode === 'echo' || plan.mode === 'lane') && !s.seen) s.seen = now;
     if (own && !check) {
       const nxt = steps.find((i) => i > plan.step);
-      if (nxt !== undefined) to = nxt;
+      if (nxt !== undefined) to = Math.max(nxt, from); // the shown step of a seeded exercise: back to where it was
       else if (s.bpm + RC.UP <= (ex.max || 100)) { s.bpm += RC.UP; up = true; to = 3; }
       else to = plan.step;
     }

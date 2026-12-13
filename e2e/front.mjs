@@ -76,7 +76,7 @@ await shot('f02-listen');
 await page.click('[data-act=lad][data-v=skip]');
 await sleep(1800);
 
-// ---- 0.40.1 (Viktor 2026-12-13 "Оно само должно перекл или я?"): the screen goes to other bars (a Loop, the map) while
+// ---- 0.40.3 (Viktor 2026-12-13 "Оно само должно перекл или я?"): the screen goes to other bars (a Loop, the map) while
 // a step is on: the card says so with Back to step n, and after one run of those bars the lesson goes back by itself
 {
   const st0 = await lad();

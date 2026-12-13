@@ -295,7 +295,7 @@ export function hTask(key) {
     const id = head.slice(7), { midis, names } = hNotes(id), lab = Object.fromEntries(midis.map((m, j) => [m, names[j]]));
     const rule = names.join(' ') + ': root, skip one, skip one.';
     return { key: hChordKey(id), rep: key, kind: 'chord', h: 'chord', teach: false, show: false, hand: null, k: 'Play the chord', title: id, chord: id,
-      sub: 'any octave · keys hidden', tones: names.join(' – '), rule,
+      sub: (midis.length === 4 ? '4' : '3') + ' keys together · ' + names[0] + ' lowest · any octave', tones: names.join(' – '), rule,
       steps: [{ ids: midis.map(pcOf), exact: false, neutral: [], disp: midis, hintLab: lab, lab: nameIn(id), bass: pcOf(midis[0]), hv: 'chord', name: id, hints: H2(rule) }] };
   }
   if (head.startsWith('build:')) {

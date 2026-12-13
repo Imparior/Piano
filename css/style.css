@@ -251,6 +251,7 @@ textarea.code{height:110px;resize:none;color:var(--ink)}
 .prompt .fb{min-height:22px;font-weight:500;font-size:14px;margin-top:4px}
 .fb.ok{color:var(--pos)}.fb.bad{color:var(--neg)}.fb.warn{color:var(--warn)}.fb.hint{color:var(--acc)}
 .prompt .big.sm{font-size:clamp(24px,5.5vw,46px)}
+.prompt .big .tkind{font-size:.36em;font-weight:500;letter-spacing:0;color:var(--mut);margin-left:.28em}
 .pchips{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin:6px 0 2px}
 .pchips:empty{display:none}
 .pchips span{font-size:14px;font-weight:600;padding:4px 12px;border-radius:10px;background:var(--blk2);color:var(--mut)}
@@ -870,6 +871,20 @@ b.neg,.neg{color:var(--neg)}
 .rclanew canvas{position:absolute;inset:0;width:100%;height:100%}
 .rclanew.review{height:110px}
 .rcblind{position:absolute;inset:auto 0 8px 0;text-align:center;font-size:12px;color:var(--dim);pointer-events:none}
+/* 0.40.1: what to play in click-only steps; the pattern card before them */
+.rcsay{margin:0 0 8px;text-align:center;font-size:14px;color:var(--mut)}
+.rcsay b{color:var(--ink);font-weight:600}
+.rcpat{display:block;width:100%;max-width:560px;height:auto}
+.rcpat .bg{fill:var(--blk2)}
+.rcpat .bt{stroke:var(--line2);stroke-dasharray:2 4}
+.rcpat .head{fill:color-mix(in srgb,var(--acc) 60%,transparent)}
+.rcpat .tail{fill:color-mix(in srgb,var(--acc) 30%,transparent)}
+.rcpat .end{fill:var(--acc)}
+.rcpat text{font-family:'Inter Tight',sans-serif;text-anchor:middle}
+.rcpat .hl{font-size:12px;font-weight:600;fill:var(--ink)}
+.rcpat .ct{font-size:12px;fill:var(--dim);font-variant-numeric:tabular-nums}
+.rcpat .ct.on{fill:var(--ink);font-weight:600}
+.rcshow{overflow:auto;justify-content:flex-start;padding-top:18px}
 .rcfb{margin-top:8px}
 .rcintro{padding:20px;text-align:center;gap:10px}
 .rcintro .meta{max-width:460px}

@@ -475,7 +475,7 @@ export function pedalBlock(p) {
 }
 
 // Piece lesson (0.26.0): the ladder card above the bars while a session's lesson runs. l = app.js ladInfo():
-// { rows: [{ t, sub, k: done | cur | todo | skip }], n, title, sub, count, why, warn, listen, off (0.40.1: the bars on
+// { rows: [{ t, sub, k: done | cur | todo | skip }], n, title, sub, count, why, warn, listen, off (0.40.3: the bars on
 // screen are not the step's: a line and Back to step n) }
 export function ladderCard(l) {
   const rows = l.rows.map((r, i) => `<div class="lstep ${r.k}"><span class="d">${r.k === 'done' ? '✓' : r.k === 'skip' ? '–' : i + 1}</span><span class="g"><b>${esc(r.t)}</b><span class="s">${esc(r.sub)}</span></span></div>`).join('');

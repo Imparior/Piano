@@ -104,7 +104,7 @@ await press([s.ids[0] + 1]);
 ok(/^You played [A-G][♭♯]?\d \(red\) · not that note\. Play on; the list after the run shows it\./.test(await text('#sfb')), 'wrong key in Recall names the key played, not the note (0.28.0): ' + (await text('#sfb')));
 await page.click('#hintBtn');
 await sleep(100);
-// the wrong key moved the run on (0.40.1): Hint shows the note that comes now
+// the wrong key moved the run on (0.40.3): Hint shows the note that comes now
 const hn = await page.evaluate(() => { const P = window.__piano.state().sp; return { m: P.steps[P.idx].ids[0] }; });
 ok(/^[A-G][♭♯]?\d/.test((await text('#tl .blank .big.hint')).trim()), 'Hint shows the next note big: ' + (await text('#tl .blank .big.hint')));
 ok(await page.evaluate((m) => { const k = document.querySelector(`#kbw [data-m="${m}"]`); return !!k && /rh/.test(k.getAttribute('class') || ''); }, hn.m), 'Hint lights the key');

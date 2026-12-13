@@ -70,7 +70,7 @@ await shot('02-phrase1-rh');
 // wrong key: feedback, no interruption
 await press([69 - 12]);
 s = await sp();
-// 0.40.1 (Viktor 2026-12-13): the wrong key counts for the note it missed and the run moves on
+// 0.40.3 (Viktor 2026-12-13): the wrong key counts for the note it missed and the run moves on
 ok(s.errs === 1 && s.idx === 1 && /^You played A3 \(red\)/.test(s.fb), 'wrong key: counted, named, the run moves on');
 await shot('03-wrong-key');
 await playRun();

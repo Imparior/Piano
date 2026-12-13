@@ -64,7 +64,7 @@ for (const W of process.env.W ? [+process.env.W] : [412, 882]) {
   let s = await sp();
   const want0 = s.ids[0];
   await press([up1(want0)]);
-  // 0.40.1 (Viktor 2026-12-13 "не дает дальше играть с ошибкой, убрать"): the wrong key counts and the run moves on
+  // 0.40.3 (Viktor 2026-12-13 "не дает дальше играть с ошибкой, убрать"): the wrong key counts and the run moves on
   ok(/^You played [A-G][♭♯]?\d \(red\) · (one white key|.* white keys|.*octave) too (high|low), it was [A-G][♭♯]?\d\. Next: [A-G]/.test(await text('#sfb')), 'live line names the key, how far, what it was and what comes next: ' + (await text('#sfb')));
   ok((await sp()).idx === 1, 'the run moved on to the next note');
   ok((await count('#tl .nb.bad')) === 1, 'the missed note stays red');

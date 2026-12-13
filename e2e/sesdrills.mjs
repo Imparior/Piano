@@ -82,7 +82,7 @@ await sleep(300);
 let s = await ses();
 ok((await screen()) === 'train' && s.h && s.h.kind === 'chord' && s.h.id === 'C' && s.h.step === 3, 'block 1 runs Harmony chord C step 3 ' + JSON.stringify(s.h));
 ok(await strip(), 'session strip on the Harmony round');
-ok(/C · step 3 · By name/.test(await page.textContent('#tk')), 'the Harmony task header: ' + (await page.textContent('#tk')));
+ok(/C · step 3 · By name|^Mixed in · play one note$/.test(await page.textContent('#tk')), 'the Harmony task header (a note task in the chord round says Mixed in, 0.40.2): ' + (await page.textContent('#tk')));
 await shot('s01-harmony-step3');
 await answerRound();
 await waitFor(async () => { const x = await ses(); return x.h && x.h.step === 4; }, 4000);

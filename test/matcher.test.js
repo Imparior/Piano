@@ -184,7 +184,7 @@ test('pair: a wrong key still counts, the two keys may be an octave or more apar
   assert.equal(m.press(43, 150).type, 'done'); // G2 + G4: two octaves apart
 });
 
-// 0.40.1, Viktor 2026-12-13: on the song screen a wrong key no longer holds the run
+// 0.40.3, Viktor 2026-12-13: on the song screen a wrong key no longer holds the run
 const ex = (...ids) => ({ ids, exact: true });
 test('moveOn: a wrong key on a one-note step counts and moves on', () => {
   const m = createMatcher({ moveOn: true });
