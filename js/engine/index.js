@@ -11,6 +11,7 @@
 //   songprogress.js  song practice progress per bar range and hand, what to practice next
 //   rhythm.js   0.2.x hold and rest check for wait mode (kept; Rhythm mode uses timing.js)
 //   timing.js   Rhythm mode: real-time verdict per note (ok, early, late, miss), hold judged at release
+//   perform.js  Perform measures: hands together, chord keys together, tempo stability, pedal-aware lengths, tolerances by tempo
 //   session.js  practice sessions: active time, device, MIDI delay, days in a row
 //   plan.js     learning path (six stages) and the plan of today's session
 //   read.js     Read notes: staff reading with letter buttons, no piano (stages, tasks, answer check)
@@ -46,6 +47,7 @@ export * from './fingering.js';
 export * from './songprogress.js';
 export * from './rhythm.js';
 export * from './timing.js';
+export * from './perform.js';
 export * from './session.js';
 export * from './plan.js';
 export * from './lessons.js';
