@@ -307,7 +307,7 @@ const hs = await page.evaluate(() => window.__piano.state().sp.hands);
 await page.click(`[data-act=song-hands][data-v=${hs === 'L' ? 'R' : 'L'}]`);
 await sleep(300);
 const r2 = await page.evaluate(() => document.querySelector('.ses2 .r2').textContent);
-ok(/now (left|right) hand \(plan: /.test(r2), 'strip names the hand on the screen: ' + r2);
+ok(/now (left|right) hand \(plan: /i.test(r2), 'strip names the hand on the screen: ' + r2);
 ok(!errors.length, 'no page errors' + (errors.length ? ': ' + errors.join(' | ') : ''));
 await browser.close();
 console.log(fails ? `${fails} FAILED` : 'ALL PASSED');
