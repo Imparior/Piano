@@ -133,7 +133,7 @@ await sleep(500);
 let s = await ses();
 ok(s.on && s.parts[0] === 'cold' && s.run === 'round', 'Start: block 1 is the check, a round of first tries');
 ok(/^Session · ≈20 min/i.test(await text('.ses2 .tag2')) && /^\d:\d\d$/.test(await text('#sesT')) && !(await page.$('.bbar')), 'strip: session length, clock, no bottom bar');
-ok(/Review/.test(await text('.ses2 .path .cur')) && /First try of the day|first try of the day/i.test(await text('.ses2 .r2')), 'strip names the block and its why: ' + (await text('.ses2 .r2')));
+ok(/Review|First tries/.test(await text('.ses2 .one')) && /First try of the day|first try of the day/i.test(await text('.ses2 .r2')), 'strip names the block and its why: ' + (await text('.ses2 .r2')));
 await shot('t04-check');
 let t = await st();
 while (t.screen === 'train' && !t.finished) { await answer(); await waitFor(async () => { const x = await st(); return x.finished || x.screen !== 'train' || (x.n > t.n && !x.done); }, 3000); t = await st(); }
@@ -205,14 +205,14 @@ while ((await ses()).parts[(await ses()).block] !== 'piece' && (await ses()).blo
 s = await ses();
 p = await sp();
 ok(s.parts[s.block] === 'piece' && p.screen === 'song' && p.id === 'shchedryk' && p.from === 0 && p.to === 2 && p.mode === 'notes' && await page.evaluate(() => { const S = window.__piano.state().ses; return !!S.blocks[S.block].run.listen; }), 'piece lesson opens with Listen to bars 1–2 (never from memory first)');
-ok(/Shchedryk lesson · Today: bars 1–2 from memory/.test(await text('.ses2 .r2')), 'strip: the lesson and its goal: ' + (await text('.ses2 .r2')));
+ok(/Shchedryk lesson/.test(await text('.ses2 .one')) && /Today: bars 1–2 from memory/.test(await text('#ladc .lgoal')) && !(await page.$('.ses2 .r2')), 'strip names the lesson, its goal is on the lesson card (0.40.1): ' + (await text('.ses2 .one')) + ' / ' + (await text('#ladc .lgoal')));
 await shot('t07-piece-listen');
 await page.click('[data-act=lad][data-v=skip]');
 ok(await waitFor(async () => { const x = await sp(); return x.mode === 'recall' && x.from === 0 && x.to === 2; }, 4000), 'I remember · skip: bars 1–2 from memory');
 // time is up: nothing stops, the clock counts over and Next lights up; the step plays to its end
 await page.evaluate(() => { window.__piano.state().ses.bEnd = performance.now() - 5000; });
 ok(await waitFor(async () => /^\+0:0\d$/.test(await text('#sesT')), 3000) && (await ses()).sheet === null && await page.evaluate(() => document.getElementById('sesNext').classList.contains('ring')), 'time is up: +0:0x on the clock, Next lit, no sheet: ' + (await text('#sesT')));
-ok(/Planned time is up: this step finishes, then From the start/.test(await text('.ses2 .r2')), 'the strip says what finishes: ' + (await text('.ses2 .r2')));
+ok(/Planned time is up: this step finishes, then From the start/.test(await text('#ladc .lwarn')) && !(await page.$('.ses2 .r2')), 'the lesson card says what finishes, once (0.40.1): ' + (await text('#ladc .lwarn')));
 await shot('t07b-over');
 await playSong(40, true);
 await sleep(900);

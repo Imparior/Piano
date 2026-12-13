@@ -302,7 +302,7 @@ export function vSong(S, cfg, chip, x) {
   else if (m === 'rhythm') ctl = `<button class="btn pri" data-act="song-start" id="runBtn">Start</button><button class="btn" data-act="song-listen" id="lsBtn">Listen</button>${tempoCtl}${metroCtl}${stf ? snames + guides : ''}${vseg([['tl', 'Timeline'], ['staff', 'Staff'], ['blank', 'Blank']])}${delay}`;
   else ctl = `<button class="btn pri" data-act="song-start" id="runBtn">Start</button><div class="seg">${[['sec', x.sec ? barsText(x.sec.from, x.sec.to) : 'Section'], ['all', 'Whole piece']].map(([v, l]) => `<button aria-pressed="${(v === 'all') === !!x.perfAll}" data-act="sg" data-x="scope" data-v="${v}">${l}</button>`).join('')}</div>${tempoCtl}${metroCtl}${delay}`;
   return `<div class="top"><button class="btn sq" data-go="songs" aria-label="Close">×</button><h1>${esc(s.title)}</h1>${chip}</div>
-  <div class="scroll songsc">
+  <div class="scroll songsc${x.ladder ? ' inles' + (x.ladder.ctl ? ' ctlon' : '') : ''}">
    <div class="srow">${modeSeg}${rangeCtl}</div>
    ${x.lh ? lhBar(x.lh) : ''}<div class="mline">${x.scored ? LP.MODE_LINE[m] + (m === 'notes' && stf ? ' Tap a finger number or a note to change the finger.' : '') : (stf && MLINE_STAFF[m]) || MLINE[m]}${x.lh && x.lh.view === 'chords' ? ' <b class="hi">Chord names:</b> the left hand sees only C, G… as in a song book; you build the chord (root position, the lowest key names it).' : ''}</div>
    <div id="ladc">${x.ladder ? ladderCard(x.ladder) : ''}</div>
@@ -476,10 +476,15 @@ export function pedalBlock(p) {
 
 // Piece lesson (0.26.0): the ladder card above the bars while a session's lesson runs. l = app.js ladInfo():
 // { rows: [{ t, sub, k: done | cur | todo | skip }], n, title, sub, count, why, warn, listen }
+// 0.40.1 (Viktor 2026-12-13 "Шапка слишком громадная"): folded by default to one line of steps (done ✓ and later steps
+// as numbers, the current step with its name), the lesson goal beside it, the step title + count, the why on one line,
+// the warning. Tapping the steps or the why opens the full card (cfg.song.ladOpen, l.open). "Bars · hands" (l.ctl) shows
+// the mode / bars / hands controls the lesson hides (cfg.song.lesCtl).
 export function ladderCard(l) {
-  const rows = l.rows.map((r, i) => `<div class="lstep ${r.k}"><span class="d">${r.k === 'done' ? '✓' : r.k === 'skip' ? '–' : i + 1}</span><span class="g"><b>${esc(r.t)}</b><span class="s">${esc(r.sub)}</span></span></div>`).join('');
+  const rows = l.rows.map((r, i) => `<span class="lstep ${r.k}" title="${esc(r.t + ' · ' + r.sub)}"><span class="d">${r.k === 'done' ? '✓' : r.k === 'skip' ? '–' : i + 1}</span><span class="g"><b>${esc(r.t)}</b><span class="s">${esc(r.sub)}</span></span></span>`).join('');
   const btns = l.listen ? '<div class="btns"><button class="btn" data-act="lad" data-v="again">Play again</button><button class="btn" data-act="lad" data-v="skip">I remember · skip</button></div>' : '';
-  return `<div class="blk ladc"><div class="lrow">${rows}</div><div class="lnow"><div class="lt"><b>${l.n} · ${esc(l.title)}</b>${l.sub ? `<span class="lsub">↳ ${esc(l.sub)}</span>` : ''}<span class="sp"></span><span class="lcount">${esc(l.count)}</span></div><div class="meta">${esc(l.why)}</div>${l.warn ? `<div class="lwarn">${esc(l.warn)}</div>` : ''}${btns}</div></div>`;
+  const goal = l.goal ? `<span class="lgoal">${esc(l.goal)}</span>` : '';
+  return `<div class="blk ladc${l.open ? ' open' : ''}"><div class="lrow"><button class="lsteps" data-act="sg" data-x="ladopen" aria-expanded="${!!l.open}" aria-label="Lesson steps">${rows}${goal}<span class="car">▾</span></button><button class="btn ghost sm lctl" data-act="sg" data-x="lesctl" aria-pressed="${!!l.ctl}">Bars · hands</button></div><div class="lnow"><div class="lt"><b>${l.n} · ${esc(l.title)}</b>${l.sub ? `<span class="lsub">↳ ${esc(l.sub)}</span>` : ''}<span class="sp"></span><span class="lcount">${esc(l.count)}</span></div><button class="meta lwhy" data-act="sg" data-x="ladopen">${esc(l.why)}</button>${l.warn ? `<div class="lwarn">${esc(l.warn)}</div>` : ''}${btns}</div></div>`;
 }
 
 // Finger picker (0.37.0, mockup "Change a finger"): under the staff, for the notes of the column tapped. One row per key

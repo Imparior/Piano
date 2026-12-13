@@ -435,7 +435,7 @@ function show(name) {
   if (name !== 'warmups') stopPreview();
   S.screen = name;
   document.title = 'Piano';
-  appEl.innerHTML = V.shell(name, BODY[name](), banner(), S.ses.on && SES_SCREENS.includes(name) && inSes(sesObj(name)) ? V.sesStrip(S.ses, name === 'song' && S.sp ? S.sp.hands : null) : '');
+  appEl.innerHTML = V.shell(name, BODY[name](), banner(), S.ses.on && SES_SCREENS.includes(name) && inSes(sesObj(name)) ? V.sesStrip(S.ses, name === 'song' && S.sp ? S.sp.hands : null, { ladc: name === 'song' && !!ladInfo() }) : '');
   paintSesTime();
   const sc2 = appEl.querySelector('.scroll');
   if (sc2 && keep) sc2.scrollTop = keep;
@@ -3293,6 +3293,7 @@ function sesTick() {
   // the start, ladMove).
   ses.over = true;
   paintSesStrip();
+  if (S.screen === 'song' && ladInfo()) paintSong(); // the lesson card carries the time-up note (0.40.1)
 }
 // New results of the running block: kept for the record and judged (adaptBlock). True when a sheet or a new run took over.
 function sesWatch() {
@@ -3874,7 +3875,7 @@ function ladInfo() {
       : S.ses.over && s.id !== 'start' ? 'Planned time is up: this step finishes, then From the start.' : '';
   const r = b.run || {};
   return { rows: E.ladderRows(L, st), n, title: s.title + ': ' + (s.id === 'new' ? E.ladBars(s.from, s.to) + ' with notes' : s.id === 'join' ? E.ladBars(s.from, s.to) + ' in one go, from memory' : s.id === 'remind' && !st.warm && s.warm ? E.ladBars(s.from, s.to) : s.id === 'start' ? E.ladBars(r.from ?? s.from, r.to ?? s.to) : s.sub),
-    sub, count: st.end ? 'Lesson done' : E.ladderCount(L, st), why: s.why, warn, listen: !!r.listen && !st.end, goal: L.goal };
+    sub, count: st.end ? 'Lesson done' : E.ladderCount(L, st), why: s.why, warn, listen: !!r.listen && !st.end, goal: L.goal, open: !!cfg.song.ladOpen, ctl: !!cfg.song.lesCtl };
 }
 // Early close: the minutes left go to the next block.
 function sesEarlyNext() {
@@ -3968,7 +3969,7 @@ function sesEnd(done) {
 function paintSesStrip() {
   const el = appEl.querySelector('.ses2');
   if (!el || !S.ses.on) return;
-  el.outerHTML = V.sesStrip(S.ses, S.screen === 'song' && S.sp ? S.sp.hands : null);
+  el.outerHTML = V.sesStrip(S.ses, S.screen === 'song' && S.sp ? S.sp.hands : null, { ladc: S.screen === 'song' && !!ladInfo() });
   paintSesTime();
 }
 function paintSesTime() {
@@ -4961,7 +4962,16 @@ function paintSong() {
   if (pe.dataset.k !== path) { pe.dataset.k = path; pe.innerHTML = path; }
   // the lesson's ladder card (0.26.0): repainted when its step, count or warning changes
   const lc = $('ladc');
-  if (lc) { const li = ladInfo(), lh = li ? SV.ladderCard(li) : ''; if (lc.dataset.k !== lh) { lc.dataset.k = lh; lc.innerHTML = lh; } }
+  if (lc) {
+    const li = ladInfo(), lh = li ? SV.ladderCard(li) : '';
+    if (lc.dataset.k !== lh) { lc.dataset.k = lh; lc.innerHTML = lh; }
+    // 0.40.1: in a lesson the mode / bars / hands row and its line fold away (Bars · hands opens them); the session strip
+    // leaves the lesson goal and the time-up note to this card
+    const sc = lc.closest('.songsc');
+    if (sc) { sc.classList.toggle('inles', !!li); sc.classList.toggle('ctlon', !!cfg.song.lesCtl); }
+    const se = appEl.querySelector('.ses2');
+    if (se && se.dataset.l !== (li ? '1' : '0')) paintSesStrip();
+  }
   const f = $('sfb');
   let txt = P.fb, cls = P.fbc;
   if (tm && P.rs !== 'done') {
@@ -5160,6 +5170,8 @@ function songAct(x, v, t) {
     case 'howto': S.sheet = 'songhow'; paintSheet(); return;
     case 'scope': { const n = sbars().length; P.perfAll = v === 'all'; const r = P.perfAll ? { from: 0, to: n } : P.sec || { from: P.from, to: P.to }; setRange(r.from, r.to); return; }
     case 'map': cfg.song.map = !cfg.song.map; saveCfg(); paintSong(); return;
+    case 'ladopen': cfg.song.ladOpen = !cfg.song.ladOpen; saveCfg(); paintSong(); return; // lesson card: all steps + the whole why (0.40.1)
+    case 'lesctl': cfg.song.lesCtl = !cfg.song.lesCtl; saveCfg(); paintSong(); return; // lesson: show mode / bars / hands (0.40.1)
     case 'kb': { cfg.song.kbOff = !cfg.song.kbOff; saveCfg(); const was = $('kbblk').hidden; paintSong(); if (was && !$('kbblk').hidden) mountSong(true); return; }
     case 'mbar': if (P) { P.mapSel = P.mapSel === +v ? null : +v; paintSong(); } return; // a bar of the map: one line why, one button (0.40.0)
     case 'mgo': { // practise a spot: mode:from:to[:hands] (map, result block, Progress panel)
@@ -5537,6 +5549,7 @@ document.addEventListener('click', async (e) => {
     case 'ses-finish': sesEnd(true); break;
     case 'ses-cont': sesGo(S.ses.block + 1); break;
     case 'ses-end': sesEnd(false); break;
+    case 'ses-path': S.ses.showPath = !S.ses.showPath; paintSesStrip(); break; // all blocks of the session, folded by default (0.40.1)
     case 'ses-early': sesEarlyNext(); break;
     case 'ses-keep': sesResume(); break;
     case 'ses-pick': { // the button takes the picked option (it kept the first one before)

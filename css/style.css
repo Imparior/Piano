@@ -554,8 +554,15 @@ textarea.code{height:110px;resize:none;color:var(--ink)}
 .ses2 .r2 .wy{display:inline;font-size:13px}
 .ses2 .clock{font-size:15px;font-weight:600;font-variant-numeric:tabular-nums;min-width:44px;text-align:right}
 .ses2 .clock.low{color:var(--warn)}
-.ses2 .one{display:none;font-size:13px;color:var(--mut);white-space:nowrap}
-@media (max-width:599px){.ses2 .path{display:none}.ses2 .one{display:inline}.ses2 .tag2{display:none}}
+.ses2 .one{display:inline-flex;align-items:center;gap:5px;min-width:0;min-height:40px;padding:0 4px;border:0;background:none;color:var(--mut);font:inherit;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+.ses2 .one .n{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
+.ses2 .one .car{font-size:10px;opacity:.7;transition:transform .15s}
+.ses2.popen .one .car{transform:rotate(180deg)}
+.ses2 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.ses2 .r0 .kind{font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--dim);font-weight:500}
+.ses2 .r0{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ses2 .r1 .sp{flex:1 1 0;min-width:0}
+@media (max-width:599px){.ses2 .r1{gap:6px}.ses2 .r1 .btn{padding:0 12px}.ladc:not(.open) .lstep.cur .s{display:none}}
 @media (min-width:900px){.ses2{padding:10px 20px 12px}}
 .opt{display:flex;align-items:center;gap:12px;min-height:50px;width:100%;border:0;background:var(--blk2);border-radius:12px;padding:8px 12px;text-align:left}
 .opt .g{flex:1}
@@ -785,11 +792,15 @@ textarea.code{height:110px;resize:none;color:var(--ink)}
 .hkb svg{width:100%;height:auto;display:block}
 /* piece lesson ladder (0.26.0) */
 .ses2 .clock.over{color:var(--warn)}
-.ses2 .btn.ring{box-shadow:0 0 0 3px color-mix(in srgb,var(--warn) 55%,transparent)}
+.ses2 .btn.ring{width:auto;aspect-ratio:auto;display:inline-flex;box-shadow:0 0 0 3px color-mix(in srgb,var(--warn) 55%,transparent)}
 .ses2 .r2 .swarn{color:var(--warn)}
 .lesgo + .guide{margin-top:8px}
 .ladc{display:flex;flex-direction:column;gap:10px;padding:12px}
-.ladc .lrow{display:flex;flex-wrap:wrap;gap:6px}
+.ladc .lrow{display:flex;align-items:flex-start;gap:8px}
+.ladc .lsteps{display:flex;flex-wrap:wrap;gap:6px;flex:1 1 0;min-width:0;border:0;background:none;padding:0;font:inherit;color:inherit;text-align:left;cursor:pointer}
+.ladc .lgoal{display:none}
+.ladc .lwhy{border:0;background:none;padding:0;font:inherit;font-size:13px;text-align:left;color:var(--mut);cursor:pointer}
+.ladc .lctl{flex:none}
 .ladc .lstep{display:flex;align-items:center;gap:8px;padding:6px 10px 6px 6px;border-radius:12px;flex:1 1 100px;min-width:0;background:var(--blk2);color:var(--mut)}
 .ladc .lstep .d{width:24px;height:24px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;flex:none;background:#4a4c53;color:#d4d6dc}
 .ladc .lstep .g{display:flex;flex-direction:column;min-width:0;line-height:1.2}
@@ -808,6 +819,24 @@ textarea.code{height:110px;resize:none;color:var(--ink)}
 .ladc .lwarn{font-size:13px;color:var(--warn)}
 .ladc .btns{margin-top:4px}
 @media (max-width:599px){.ladc .lstep{flex:1 1 30%;padding:5px 8px 5px 5px}.ladc .lstep .s{display:none}}
+/* 0.40.1 (Viktor 2026-12-13 "Шапка слишком громадная"): folded lesson card = one line of steps (only the current one
+   named), the goal beside it, the why on one line; .open = the full card. In a lesson the mode / bars / hands row folds. */
+.ladc:not(.open){gap:6px;padding:8px 12px}
+.ladc:not(.open) .lrow{align-items:center}
+.ladc:not(.open) .lsteps{flex-wrap:nowrap;align-items:center;gap:4px;min-height:32px}
+.ladc:not(.open) .lstep{flex:none;width:auto;min-height:0;border:0;padding:0;background:none;box-shadow:none}
+.ladc:not(.open) .lstep .g{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.ladc:not(.open) .lstep .d{width:22px;height:22px;font-size:11px}
+.ladc:not(.open) .lstep.cur{padding:2px 10px 2px 2px;background:rgba(227,173,134,.14);box-shadow:inset 0 0 0 1.5px #e3ad86;border-radius:14px;flex:0 1 auto;min-width:0}
+.ladc:not(.open) .lstep.cur .g{position:static;width:auto;height:auto;clip:auto;display:flex;flex-direction:row;gap:6px;align-items:baseline;min-width:0}
+.ladc:not(.open) .lstep.cur .s{display:inline}
+.ladc:not(.open) .lgoal{display:block;flex:1 1 0;min-width:0;margin-left:6px;font-size:12.5px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ladc .lsteps>.car{flex:none;margin-left:auto;padding:0 4px;font-size:10px;color:var(--mut);align-self:center}
+.ladc.open .lsteps>.car{transform:rotate(180deg)}
+.ladc:not(.open) .lt b{font-size:14px}
+.ladc:not(.open) .lwhy{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12.5px}
+.songsc.inles:not(.ctlon)>.srow,.songsc.inles:not(.ctlon)>.mline{display:none}
+@media (max-width:599px){.ladc:not(.open) .lstep.cur .s,.ladc:not(.open) .lgoal{display:none}}
 ol.ladpre{margin:4px 0 0;padding-left:20px;font-size:13px;color:var(--mut);line-height:1.5}
 .ladone div{font-size:13.5px;padding:3px 0;color:var(--mut)}
 .ladone div.done{color:#8ccaa8}
