@@ -76,6 +76,27 @@ await shot('f02-listen');
 await page.click('[data-act=lad][data-v=skip]');
 await sleep(1800);
 
+// ---- 0.40.3 (Viktor 2026-12-13 "Оно само должно перекл или я?"): the screen goes to other bars (a Loop, the map) while
+// a step is on: the card says so with Back to step n, and after one run of those bars the lesson goes back by itself
+{
+  const st0 = await lad();
+  await page.evaluate(() => window.__piano.setRange(18, 20));
+  await sleep(300);
+  ok(/On screen: bars 19–20 with notes, not this step/.test(await ladc()) && !!(await page.$('#ladc [data-act=lad][data-v=back]')), 'off the step: the card says so and offers Back: ' + (await ladc()).slice(-160));
+  await page.click('#ladc [data-act=lad][data-v=back]');
+  await sleep(400);
+  let s = await sp();
+  ok(s.from === st0.run.from && s.to === st0.run.to && !/On screen/.test(await ladc()), 'Back to step: the step\'s bars again: ' + JSON.stringify(s));
+  await page.evaluate(() => window.__piano.setRange(18, 20));
+  await sleep(300);
+  await playRun();
+  await sleep(400);
+  ok(/back to step 2/.test(await page.$eval('#sfb', (e) => e.textContent).catch(() => '')), 'after a run of other bars the line says the lesson goes back');
+  ok(await waitFor(async () => { const x = await sp(); return x.from === st0.run.from && x.to === st0.run.to; }, 5000), 'the lesson went back to its step by itself');
+  const st1 = await lad();
+  ok(st1.i === st0.i, 'the run of other bars did not move the lesson');
+}
+
 // ---- walk the lesson: every song run played clean; the rhythm part on one key played on the clicks
 const seen = [];
 const playPattern = async () => {

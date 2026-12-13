@@ -33,7 +33,7 @@ function onsetW(d) { return 11 + 15 * Math.sqrt(Math.max(0.25, d)); }
 
 // o: { song, bars, label(m) -> 'B♭4', from, to, hands, widthPx, names, fingers, guides, chords (segs), lhChords,
 //      mode 'learn'|'recall'|'rhythm', show: 'all' | Set(note) (Recall: what was played), past: Set(note), curT,
-//      wrong { m, h } (the key played, drawn red on hand h's staff), wrongs [{ t, m, h, k }] (more red heads; k = nth at t), hint: Set(note), bad: Set(note),
+//      wrong { m, h, t } (the key played, drawn red on hand h's staff at onset t, default curT), wrongs [{ t, m, h, k }] (more red heads; k = nth at t), hint: Set(note), bad: Set(note),
 //      marks: Map(note -> 'ok'|'early'|'late'|'miss'|'short'), ph (true = each system carries a hidden playhead line) }
 // Returns { systems: [{ html, first, last, tFrom, tTo, xAt(t) }], bps, scale }; xAt gives the playhead x in the svg.
 export function songStaff(o) {
@@ -312,7 +312,7 @@ function drawSystem(o, grp, ks, H, Wu, sig, bps, si, named) {
     // wrong keys: red heads at the pitch played, right of their note, on this staff. One list { t, m, h } so an
     // after-run list can use the same drawing; live = the key just played at the current step (o.wrong).
     const inGrp = (t) => t != null && grp.some((bi) => t >= bi.B.t - EPS && t < bi.B.t + bi.B.len - EPS);
-    const wl = (o.wrongs || []).concat(o.wrong && o.curT != null ? [{ t: o.curT, m: o.wrong.m, h: o.wrong.h }] : []);
+    const wl = (o.wrongs || []).concat(o.wrong && o.curT != null ? [{ t: o.wrong.t != null ? o.wrong.t : o.curT, m: o.wrong.m, h: o.wrong.h }] : []);
     for (const q of wl) if (q.h === h && inGrp(q.t)) wrongHead(q.m, tX(q.t) + 17 + (parseName(o.label(q.m)).alt ? 9 : 0) + (q.k || 0) * 15, q.sel); // an accidental needs room before the head
     function wrongHead(m, wx, sel) {
       const w = parseName(o.label(m)), wy = yS(w.st), led = [];

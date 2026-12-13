@@ -70,11 +70,9 @@ await shot('02-phrase1-rh');
 // wrong key: feedback, no interruption
 await press([69 - 12]);
 s = await sp();
-ok(s.errs === 1 && s.idx === 0 && /^You played A3 \(red\)/.test(s.fb), 'wrong key: counted, named, position kept');
-await page.evaluate(() => __fake.on(69 - 12));
-await sleep(30);
+// 0.40.3 (Viktor 2026-12-13): the wrong key counts for the note it missed and the run moves on
+ok(s.errs === 1 && s.idx === 1 && /^You played A3 \(red\)/.test(s.fb), 'wrong key: counted, named, the run moves on');
 await shot('03-wrong-key');
-await page.evaluate(() => __fake.off(69 - 12));
 await playRun();
 await sleep(100);
 s = await sp();
@@ -95,8 +93,8 @@ const b0 = stored.songs.shchedryk.bars;
 ok(stored.v === 2 && b0[0].R.n.runs === 4 && b0[0].R.n.clean === 3 && b0[0].R.n.rec === '0111' && b0[1].R.n.rec === '1111' && !b0[4], 'per-bar summaries: bar 1 had the mistake (0111), bar 2 clean (1111): ' + JSON.stringify(b0[0]));
 ok(stored.log.every((r) => r.mode === 'notes' && r.metro === false && r.hide === false && r.loop === false), 'run log has mode, metronome, hints and loop flags');
 const lg = stored.log;
-ok(lg.length === 4 && lg[0].keys.length === 18 && lg[0].keys.every((k) => k[2] === 80), 'run log: every key with velocity 80 (first run 16 right + 2 wrong)');
-ok(lg[0].keys.filter((k) => k[5] === 0).length === 2 && lg[1].keys.every((k) => Number.isFinite(k[3]) && k[3] >= 30), 'run log: wrong key marked, hold times recorded');
+ok(lg.length === 4 && lg[0].keys.length === 16 && lg[0].keys.every((k) => k[2] === 80), 'run log: every key with velocity 80 (first run 15 right + 1 wrong)');
+ok(lg[0].keys.filter((k) => k[5] === 0).length === 1 && lg[1].keys.every((k) => Number.isFinite(k[3]) && k[3] >= 30), 'run log: wrong key marked, hold times recorded');
 ok(JSON.stringify(lg[1].keys.slice(0, 4).map((k) => [k[1], k[4]])) === '[[70,0],[69,1],[70,1.5],[67,2]]', 'run log: keys tied to the beat of the expected step');
 
 // both hands, phrase 2: G3 + B♭4 together, LH sustained while RH continues
