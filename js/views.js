@@ -40,24 +40,28 @@ const topChip = (t, m, left) => top(t, left, chip(m));
 const back = (to = 'home') => `<button class="btn sq" data-go="${to}" aria-label="Back">‹</button>`;
 
 // Session strip, shown above every drill screen while a session runs: the blocks, the block clock, Next block / End,
-// and a second line with what this block is and why. On a phone only "2 of 5 · Technique · Harmony" stays.
+// and a second line with what this block is and why.
 const PART_TAG = E.PART_TAG;
 const PART_CHIP = E.PART_CHIP;
 // "Shchedryk (Carol of the Bells), bars 7–8" -> "Shchedryk lesson"
 const lessonName = (t) => String(t || '').split(',')[0].split(' (')[0] + ' lesson';
 const HAND_NAME = { R: 'right hand', L: 'left hand', B: 'both hands' };
-export function sesStrip(ses, hands) {
+// 0.40.4 (Viktor 2026-12-13 "Шапка слишком громадная"): one line by default: "6 of 7 · <block>", clock, Next / Finish,
+// End; tapping "6 of 7" opens the row of all blocks (ses.showPath, this session only). In a piece lesson whose ladder card
+// is on screen (o.ladc) the second line and the time-up note are left to the card (no duplicates).
+export function sesStrip(ses, hands, o = {}) {
   const last = ses.block === ses.blocks.length - 1, b = ses.blocks[ses.block];
   // the hand switched on the song screen is the one the strip names; the plan's hand stays in brackets
   const r = b.run, swap = hands && r && r.type === 'song' && r.hands !== hands ? ' · now ' + HAND_NAME[hands] + ' (plan: ' + HAND_NAME[r.hands] + ')' : '';
   const total = ses.blocks.reduce((a, x) => a + x.min, 0);
   const path = ses.blocks.map((x, i) => `<span class="${i < ses.block ? 'done' : i === ses.block ? 'cur' : ''}">${esc(x.part === 'tech' ? x.title.split(' (')[0] : x.lad ? lessonName(x.title) : PART_CHIP[x.part])} · ${x.min}</span>`).join('');
-  const tag = b.part === 'tech' ? (b.role || 'Technique') + ' · ' + b.track : b.lad ? 'Piece lesson' : PART_TAG[b.part];
+  const tag = b.part === 'tech' ? (b.role || 'Technique') + ' · ' + b.track : b.lad ? lessonName(b.title) : PART_TAG[b.part];
   // over the planned minutes (0.26.0): one line says what finishes before the next block; nothing is cut off
-  const warn = !ses.over ? '' : b.lad ? 'Planned time is up: this step finishes, then From the start.' : 'Planned ' + b.min + ' min ' + (b.min === 1 ? 'is' : 'are') + ' up: this ' + (b.run && b.run.type === 'song' ? 'run' : 'round') + ' finishes, then ' + (last ? 'the session ends.' : 'the next block.');
-  const r2 = b.lad ? `<b>${esc(lessonName(b.title))}</b> · ${esc(b.lad.L.goal + swap)}` : `<b>${esc(b.title)}</b>${b.isNew ? '<span class="newb">New</span>' : ''} · ${esc((b.adj || b.text) + swap)} · <span class="wy">${esc(b.why2 || b.why)}</span>`;
-  return `<div class="ses2"><div class="r1"><span class="tag2">${ses.gen && ses.gen.kind === 'piece' ? 'Piece lesson' : 'Session'} · ≈${total} min</span><div class="path">${path}</div><span class="one">${ses.block + 1} of ${ses.blocks.length} · ${esc(tag)}</span><span class="sp"></span><span class="clock${ses.over ? ' over' : ''}" id="sesT"></span><button class="btn pri${ses.over ? ' ring' : ''}" data-act="ses-next" id="sesNext">${last ? 'Finish' : 'Next block'}</button><button class="btn" data-act="ses-end">End</button></div>
-   <div class="r2">${r2}${warn ? ` · <span class="swarn">${esc(warn)}</span>` : ''}</div></div>`;
+  const warn = !ses.over || (b.lad && o.ladc) ? '' : b.lad ? 'Planned time is up: this step finishes, then From the start.' : 'Planned ' + b.min + ' min ' + (b.min === 1 ? 'is' : 'are') + ' up: this ' + (b.run && b.run.type === 'song' ? 'run' : 'round') + ' finishes, then ' + (last ? 'the session ends.' : 'the next block.');
+  const r2 = b.lad ? (o.ladc ? (swap ? esc(swap.slice(3, 4).toUpperCase() + swap.slice(4)) : '') : `<b>${esc(lessonName(b.title))}</b> · ${esc(b.lad.L.goal + swap)}`) : `<b>${esc(b.title)}</b>${b.isNew ? '<span class="newb">New</span>' : ''} · ${esc((b.adj || b.text) + swap)} · <span class="wy">${esc(b.why2 || b.why)}</span>`;
+  const kind = (ses.gen && ses.gen.kind === 'piece' ? 'Piece lesson' : 'Session') + ' · ≈' + total + ' min';
+  return `<div class="ses2${ses.showPath ? ' popen' : ''}" data-l="${o.ladc ? 1 : 0}"><div class="r1"><button class="one" data-act="ses-path" aria-expanded="${!!ses.showPath}" title="${esc(kind)}: all blocks"><span class="tag2 vh">${esc(kind)} · </span><span class="n">${ses.block + 1} of ${ses.blocks.length}</span> · ${esc(tag)}<span class="car">▾</span></button><span class="sp"></span><span class="clock${ses.over ? ' over' : ''}" id="sesT"></span><button class="btn pri${ses.over ? ' ring' : ''}" data-act="ses-next" id="sesNext">${last ? 'Finish' : 'Next block'}</button><button class="btn" data-act="ses-end">End</button></div>
+   ${ses.showPath ? `<div class="r0"><span class="kind">${esc(kind)}</span><div class="path">${path}</div></div>` : ''}${r2 || warn ? `<div class="r2">${r2}${warn ? `${r2 ? ' · ' : ''}<span class="swarn">${esc(warn)}</span>` : ''}</div>` : ''}</div>`;
 }
 // Between two blocks: what is done, more time on the same block, what comes next and why.
 const nextLine = (nx) => (nx ? `<p class="meta" style="margin:0">Next: ${esc(nx.title)} · ${nx.min} min<br><span class="wy">${esc(nx.why)}</span></p>` : '');
