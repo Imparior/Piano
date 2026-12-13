@@ -235,3 +235,18 @@ test('old data keeps working: records of 0.19-0.33, a stored 10-minute length, t
   const full = E.fullStats({ ...data, kc: { it: {} }, sread: { v: 1, n: {} }, rc: { ex: {} } }, { now: L.t });
   for (const k of ['skills', 'kc', 'sread', 'rc', 'lessons', 'log', 'items']) assert.ok(full[k] !== undefined, k);
 });
+
+test('a chord by name waits while the next basic chord is not introduced (Viktor 2026-12-13: only C and F again and again)', () => {
+  const data = { log: [], items: {}, rounds: [], skills: {} };
+  for (const s of E.SKILLS) if (s.track !== 'ha' && s.track !== 'co' && s.track !== 're') data.skills[s.id] = { s: 'P', t: T0 - D };
+  for (const s of E.SKILLS) if (s.track === 'co' && !s.needs.some((n) => n.startsWith('ha.'))) data.skills[s.id] = { s: 'P', t: T0 - D };
+  for (const id of ['ha.step', 'ha.skip', 'ha.triad', 'ha.thirds', 'ha.shape.major:C', 'ha.shape.major:F']) data.skills[id] = { s: 'P', t: T0 - D };
+  data.skills['ha.name.major:C'] = { s: 'I', i: T0 - 2 * D, t: T0 - D };
+  const hands = (d) => { const s = E.buildSession({ data: d, prog: { songs: {} }, songs: SONGS, minutes: 30, now: T0, drills: ALL }); return sec(s, 'hands'); };
+  const h1 = hands(data);
+  assert.equal(h1 && h1.skill, 'ha.shape.major:G', 'G tones and shape come before more C by name: ' + JSON.stringify(h1 && h1.skill));
+  data.skills['ha.shape.major:G'] = { s: 'P', t: T0 - D };
+  data.skills['ha.shape.minor:A'] = { s: 'P', t: T0 - D };
+  const h2 = hands(data);
+  assert.ok(h2 && !h2.skill.startsWith('ha.shape.'), 'all four basics introduced: back to the chord by name: ' + (h2 && h2.skill));
+});

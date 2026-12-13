@@ -109,21 +109,16 @@ await answerRound();
 await waitFor(async () => (await screen()) === 'hsum', 6000);
 ok((await H()).ch.C.now === 3, 'C at step 3 after four placements');
 
-// step 3: by name between note tasks; not root position is named
+// step 3: by name between chords to build (0.40.3: never single notes); not root position is named
 await page.click('[data-act=h-cstart][data-v="3"]');
 await sleep(250);
+const l3 = await page.evaluate(() => [...window.__piano.state().round.list]);
+ok(l3.length === 4 && !l3.some((k) => k.startsWith('note:')) && l3.filter((k) => k === 'hchord:C').length === 2 && l3.filter((k) => k.startsWith('build:triad@')).length === 2, 'step 3: C twice between two chords to build, no single notes: ' + l3.join(' '));
 let s = await st();
-ok(s.key.startsWith('note:'), 'step 3 starts with a note task');
-ok((await page.textContent('#tk')) === 'Mixed in · play one note' && /^[A-G]note$/.test(await page.textContent('#tt')) && (await page.textContent('#ts')) === 'one key · any octave' && /^One key, not a chord/.test(await page.textContent('#tf')), 'a note task in a chord round says it is one note, not C: ' + (await page.textContent('#tk')) + ' / ' + (await page.textContent('#tt')));
-await shot('h03-mixed-note');
-await tap([60 + ((s.step.ids[0] + 1) % 12)]);
-await sleep(120);
-ok(/^That is .+ Try again; it also comes back later$/.test(await page.textContent('#tf')), 'a wrong key on the note task says where the note is: ' + (await page.textContent('#tf')));
-ok((await page.$$eval('#kbw .tgt', (a) => a.length)) === 1, 'and the note lights up for a moment');
-ok(!errors.length, 'no error from the wrong key on a note task: ' + errors.join(' | '));
-await tap(answer(s));
-await sleep(1200);
-s = await st();
+for (let i = 0; i < 4 && !s.rep.startsWith('build:'); i++) { await tap(answer(s), 300); await sleep(1300); s = await st(); }
+ok(s.rep.startsWith('build:triad@') && (await page.textContent('#tk')) === 'Mixed in · build a chord from its root' && /^[A-G]m?chord$/.test(await page.textContent('#tt')) && /^Play three keys together: [A-G]3, the (major|minor) third and the fifth above it\. (Major|Minor) third/.test(await page.textContent('#tf')), 'a chord to build in a chord round says so: ' + (await page.textContent('#tk')) + ' / ' + (await page.textContent('#tt')) + ' / ' + (await page.textContent('#tf')));
+await shot('h03-mixed-build');
+for (let i = 0; i < 4 && !(s.key === 'chord:major:C' && !s.done); i++) { await tap(answer(s), 300); await sleep(1300); s = await st(); }
 ok(s.key === 'chord:major:C' && (await page.textContent('#ts')) === '3 keys together · C lowest · any octave' && (await page.textContent('#tt')) === 'Cchord', 'then the chord by name, keys hidden, marked as a chord');
 await tap([64, 67, 72], 300);
 await sleep(80);
@@ -145,11 +140,11 @@ ok(/Step 4 is open/.test(await page.textContent('.banner')), 'clean round: step 
 
 // step 4: mixed. F and G were never shown (step 1): they are not asked for; C comes between single notes
 await go('practice');
-ok(/Between single notes/.test(await page.textContent('#ccard .lstep.now .meta')), 'step 4 says what it mixes with: ' + (await page.textContent('#ccard .lstep.now .meta')));
+ok(/^With chords you build from a root/.test(await page.textContent('#ccard .lstep.now .meta')), 'step 4 says what it mixes with: ' + (await page.textContent('#ccard .lstep.now .meta')));
 await page.click('[data-act=h-cstart][data-v="4"]');
 await sleep(250);
 const mix0 = await page.evaluate(() => [...window.__piano.state().round.list]);
-ok(mix0.length === 6 && mix0.every((k) => k === 'hchord:C' || k.startsWith('note:')) && mix0.filter((k) => k === 'hchord:C').length === 3, 'mixed with nothing else known: C three times between single notes, no F or G: ' + mix0.join(' '));
+ok(mix0.length === 6 && mix0.every((k) => k === 'hchord:C' || k.startsWith('build:triad@')) && mix0.filter((k) => k === 'hchord:C').length === 2 && new Set(mix0).size === 5, 'mixed with nothing else known: C twice between four different chords to build, no F or G by name, no single notes: ' + mix0.join(' '));
 // with F and G at step 3 they join
 await page.evaluate(() => { const h = window.__piano.data().harmony; h.ch.G = { now: 3, res: [] }; h.ch.F = { now: 3, res: [] }; });
 await go('practice');

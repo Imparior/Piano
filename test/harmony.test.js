@@ -40,16 +40,17 @@ test('step tasks: tones (4 steps, teaching), four placements with fingers, by na
   assert.deepEqual(makeTask('hshape:G7@0', {}).fingers, { 55: 5, 59: 3, 62: 2, 65: 1 });
   const s3 = stepTasks(h, 'F', 3, seq([0.1, 0.5, 0.9, 0.3]));
   assert.equal(s3.keys.length, 4);
-  assert.ok(s3.keys[0].startsWith('note:') && s3.keys[2].startsWith('note:'));
-  assert.deepEqual([s3.keys[1], s3.keys[3]], ['hchord:F', 'hchord:F']);
-  assert.notEqual(s3.keys[0], 'note:5'); // never the chord's own root
+  assert.ok(!s3.keys.some((k) => k.startsWith('note:')), 'no single notes in a chord round (Viktor 2026-12-13): ' + s3.keys.join());
+  assert.equal(s3.keys.filter((k) => k === 'hchord:F').length, 2);
+  assert.ok(s3.keys.every((k, j) => !j || k !== s3.keys[j - 1]), s3.keys.join());
+  assert.ok(!s3.keys.includes('build:triad@F'), 'never the chord itself as a build task');
   at(h, 'F', 4); at(h, 'G', 4);
   for (let i = 0; i < 20; i++) {
     const s4 = stepTasks(h, 'C', 4).keys;
     assert.equal(s4.length, 6);
     assert.ok(s4.every((k, j) => !j || k !== s4[j - 1]), s4.join());
     assert.equal(s4.filter((k) => k === 'hchord:C').length, 2);
-    assert.ok(new Set(s4).size >= 3);
+    assert.ok(new Set(s4).size >= 3 && s4.every((k) => k.startsWith('hchord:')), s4.join());
   }
   assert.deepEqual(mixMates(h, 'C'), ['F', 'G']);
   assert.deepEqual(mixMates(fresh(), 'Am'), [], 'nothing at step 3 yet: no chord is mixed in');
@@ -61,17 +62,20 @@ test('mixed (step 4) never asks for a chord that was not taught (2026-12-11: C g
     at(h, 'C', 4);
     const alone = stepTasks(h, 'C', 4).keys; // F, G, Am are still at step 1
     assert.equal(alone.length, 6);
-    assert.equal(alone.filter((k) => k === 'hchord:C').length, 3, alone.join());
-    assert.equal(alone.filter((k) => k.startsWith('note:')).length, 3, alone.join());
+    assert.equal(alone.filter((k) => k === 'hchord:C').length, 2, alone.join());
+    assert.equal(alone.filter((k) => k.startsWith('build:triad@')).length, 4, alone.join());
+    assert.equal(new Set(alone).size, 5, 'four different chords to build: ' + alone.join());
     assert.ok(alone.every((k, j) => !j || k !== alone[j - 1]), 'never the same task twice in a row: ' + alone.join());
-    assert.ok(!alone.includes('note:0'), 'not the root of the chord itself');
+    assert.ok(!alone.some((k) => k.startsWith('note:')) && !alone.includes('build:triad@C'), 'no single notes, not C itself');
+    assert.deepEqual(alone.filter((k) => k.startsWith('build:')).map((k) => k.split('@')[1]).filter((c) => ['F', 'G', 'Am'].includes(c)).length, 3, 'the basics F G Am come first: ' + alone.join());
     at(h, 'F', 2);
-    assert.ok(stepTasks(h, 'C', 4).keys.every((k) => k === 'hchord:C' || k.startsWith('note:')), 'F at step 2 is not known by name yet');
+    assert.ok(stepTasks(h, 'C', 4).keys.every((k) => k === 'hchord:C' || k.startsWith('build:')), 'F at step 2 is not known by name yet');
     at(h, 'F', 3);
     const one = stepTasks(h, 'C', 4).keys;
     assert.deepEqual([...new Set(one.filter((k) => k.startsWith('hchord:')))].sort(), ['hchord:C', 'hchord:F']);
     assert.equal(one.filter((k) => k === 'hchord:C').length, 2);
-    assert.equal(one.filter((k) => k === 'hchord:F').length, 2);
+    assert.equal(one.filter((k) => k === 'hchord:F').length, 1, 'F once: ' + one.join());
+    assert.equal(one.filter((k) => k.startsWith('build:triad@')).length, 3);
     assert.ok(one.every((k, j) => !j || k !== one[j - 1]), one.join());
   }
   // every key a step can serve makes a task, and a wrong key on it gets a text (the single notes threw)

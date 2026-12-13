@@ -46,6 +46,7 @@ export const SESSION_PARTS = {
 export const SECTION_TRACKS = { notes: ['kb'], read: ['rd'], rhythm: ['rh'], hands: ['ha', 'co'] };
 // New keys, chords or hand skills (not started yet) one lesson may open, by length, the piece's new bars counted as one:
 // never new notes, new bars and a new chord all at once; a lesson with new bars repeats learned rhythms (calm) (Viktor 2026-12-12: "Не повышать одновременно темп, количество новых нот и ритмическую сложность").
+const BASIC_SHAPES = ['ha.shape.major:C', 'ha.shape.major:F', 'ha.shape.major:G', 'ha.shape.minor:A'];
 export const NEW_MAX = { 10: 1, 15: 1, 20: 2, 30: 2, 45: 3, 60: 3 };
 // The old names (0.31.0, 0.32.0): the rhythm and reading blocks are sections now.
 export const RH_MIN = 2;
@@ -305,13 +306,20 @@ export function buildSession({ data = {}, prog = null, songs = [], song = null, 
   const nextOf = (t, sk2 = skip) => nextInTrack(data, t, drills, sk2);
   const review = (t) => SKILLS.filter((x) => x.track === t && isPracticed(data, x.id) && !skip.has(x.id) && drillFor(x, drills) && !coldDue(sk[x.id], now, tzMin) && x.check.type !== 'later' && x.needs.every((id) => isPracticed(data, id) || !drillFor(skillOf(id), drills))).sort((x, y) => (sk[x.id].t || 0) - (sk[y.id].t || 0))[0];
   const hands = ['ha', 'co'].sort((x, y) => time[x] - time[y] || frontier(data, x, drills) - frontier(data, y, drills));
+  // a chord by name waits while the next basic chord (C F G Am, in this order) is not even introduced: open its tones
+  // and shape first (Viktor 2026-12-13: lessons ran only C and F by name, again and again, with notes stuck in)
+  const nextShape = (x) => {
+    if (!x || !x.id.startsWith('ha.name.')) return null;
+    return BASIC_SHAPES.map(skillOf).find((s) => s && !skillState(data, s.id) && !skip.has(s.id) && drillFor(s, drills) && s.needs.every((id) => isPracticed(data, id))) || null;
+  };
   const plain = (sec, x, t) => (!x ? '' : x.track !== t ? 'The next ' + trackTitle(t) + ' skill builds on this'
     : skillState(data, x.id) ? 'Started ' + ago(sk[x.id].i || now, now, tzMin) + ', not steady yet'
       : sec === 'hands' && !time[t] ? 'No ' + trackTitle(t) + ' practice this week yet' : 'Next skill: what it builds on is ready');
   for (const sec of ['read', 'notes', 'rhythm', 'hands']) {
     if (picks[sec] || !mins[sec]) continue;
     for (const t of sec === 'hands' ? hands : SECTION_TRACKS[sec]) {
-      const x = nextOf(t);
+      const x = nextOf(t), sh = sec === 'hands' ? nextShape(x) : null;
+      if (sh && take(sec, sh, 'new', 'The next basic chord: ' + sh.title.split(':')[0] + ' joins the chords you mix')) break;
       if (x && take(sec, x, sec === 'hands' && t === hands[0] && x.track === t ? 'balance' : skillState(data, x.id) ? 'open' : 'new', plain(sec, x, t))) break;
     }
     // nothing new to open (or enough new today): a review of something Practiced keeps it fresh
