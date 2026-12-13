@@ -94,6 +94,7 @@ export function introHtml(R) {
 export function overHtml(R) {
   if (R.st === 'intro') return introHtml(R);
   if (R.st === 'heard') return `<div class="pausebg"><div class="h2">That was ${esc(E.rcEx(R.plan.ex).title.toLowerCase())}</div><div class="meta">Your turn: the same with the click. A count-in comes first.</div><div class="btns"><button class="btn" data-act="rc-relisten">Listen again</button><button class="btn pri" data-act="rc-go">Start</button></div></div>`;
+  if (R.st === 'nosound') return `<div class="pausebg"><div class="h2">No sound</div><div class="meta">The phone stopped the app's sound, so the click would be silent. Tap to turn it on: the run starts again from the count-in. Still nothing? Turn up the media volume.</div><div class="btns"><button class="btn" data-act="rc-close">Close</button><button class="btn pri" data-act="rc-sound">Turn sound on</button></div></div>`;
   if (R.st === 'stopped') return `<div class="pausebg"><div class="h2">Stopped</div><div class="meta">${R.fb && R.fb[0] === 'm' ? esc(R.fb[1]) : 'A run that was stopped is not stored.'}</div><div class="btns"><button class="btn" data-act="rc-close">Close</button><button class="btn pri" data-act="rc-again">Start again</button></div></div>`;
   return '';
 }
