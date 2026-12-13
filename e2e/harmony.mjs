@@ -114,6 +114,8 @@ await page.click('[data-act=h-cstart][data-v="3"]');
 await sleep(250);
 let s = await st();
 ok(s.key.startsWith('note:'), 'step 3 starts with a note task');
+ok((await page.textContent('#tk')) === 'Mixed in · play one note' && /^[A-G]note$/.test(await page.textContent('#tt')) && (await page.textContent('#ts')) === 'one key · any octave' && /^One key, not a chord/.test(await page.textContent('#tf')), 'a note task in a chord round says it is one note, not C: ' + (await page.textContent('#tk')) + ' / ' + (await page.textContent('#tt')));
+await shot('h03-mixed-note');
 await tap([60 + ((s.step.ids[0] + 1) % 12)]);
 await sleep(120);
 ok(/^That is .+ Try again; it also comes back later$/.test(await page.textContent('#tf')), 'a wrong key on the note task says where the note is: ' + (await page.textContent('#tf')));
@@ -122,7 +124,7 @@ ok(!errors.length, 'no error from the wrong key on a note task: ' + errors.join(
 await tap(answer(s));
 await sleep(1200);
 s = await st();
-ok(s.key === 'chord:major:C' && (await page.textContent('#ts')) === 'any octave · keys hidden', 'then the chord by name, keys hidden');
+ok(s.key === 'chord:major:C' && (await page.textContent('#ts')) === '3 keys together · C lowest · any octave' && (await page.textContent('#tt')) === 'Cchord', 'then the chord by name, keys hidden, marked as a chord');
 await tap([64, 67, 72], 300);
 await sleep(80);
 ok(/You played E G C: that is C with E at the bottom. For now the root goes at the bottom: C E G/.test(await page.textContent('#tf')), 'not root position named: ' + (await page.textContent('#tf')));

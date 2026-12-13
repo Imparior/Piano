@@ -251,6 +251,7 @@ textarea.code{height:110px;resize:none;color:var(--ink)}
 .prompt .fb{min-height:22px;font-weight:500;font-size:14px;margin-top:4px}
 .fb.ok{color:var(--pos)}.fb.bad{color:var(--neg)}.fb.warn{color:var(--warn)}.fb.hint{color:var(--acc)}
 .prompt .big.sm{font-size:clamp(24px,5.5vw,46px)}
+.prompt .big .tkind{font-size:.36em;font-weight:500;letter-spacing:0;color:var(--mut);margin-left:.28em}
 .pchips{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin:6px 0 2px}
 .pchips:empty{display:none}
 .pchips span{font-size:14px;font-weight:600;padding:4px 12px;border-radius:10px;background:var(--blk2);color:var(--mut)}
