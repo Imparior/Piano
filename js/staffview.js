@@ -270,7 +270,7 @@ function drawSystem(o, grp, ks, H, Wu, sig, bps, si, named) {
       const fresh = vis.filter((q) => !q.tie).map((q) => q.n);
       const addRow = (list, vals) => { if (!fresh.length) return; const same = list.find((q) => Math.abs(q.x - x0) < 0.5); if (same) { same.ns = same.ns.concat(fresh).sort((a, b) => b.m - a.m); same.t = same.ns.map(vals); } else { const ns2 = fresh.slice().sort((a, b) => b.m - a.m); list.push({ x: x0, ns: ns2, t: ns2.map(vals), cls: gcls }); } };
       addRow(rows.name, (n) => o.label(n.m));
-      addRow(rows.fing, (n) => n.f || '');
+      addRow(rows.fing, (n) => E.fOf(n) || ''); // the player's own finger first (0.37.0)
       const mk = vis.map((q) => o.marks && o.marks.get(q.k)).filter(Boolean);
       if (mk.length) { const was = rows.mark.find((q) => Math.abs(q.x - x0) < 0.5), j = mk.find((q) => q !== 'ok') || 'ok'; if (!was) rows.mark.push({ x: x0, j }); else if (j !== 'ok') was.j = j; }
     });
@@ -387,10 +387,31 @@ function drawSystem(o, grp, ks, H, Wu, sig, bps, si, named) {
     if (!t.length) return '';
     return `<text class="${kind} ${q.cls}" x="${q.x}" y="${up ? y0 - (t.length - 1) * 10 : y0}">${t.map((v, i) => `<tspan x="${q.x}" dy="${i ? 10 : 0}">${escS(v)}</tspan>`).join('')}</text>`;
   }).join('');
-  if (fingRy) out.push(rowTxt(R.rows.fing, fingRy, 'fgr', true));
+  // fingers: one tspan per note; the player's own finger is tinted (mine), the column being edited is marked (sel)
+  const fgTxt = (list, y0, up) => list.map((q) => {
+    const ns = q.ns.filter((n) => E.fOf(n));
+    if (!ns.length) return '';
+    return `<text class="fgr ${q.cls}" x="${q.x}" y="${up ? y0 - (ns.length - 1) * 10 : y0}">${ns.map((n, i) => `<tspan x="${q.x}" dy="${i ? 10 : 0}"${n.pf || (o.fsel && o.fsel.has(n)) ? ` class="${[n.pf ? 'mine' : '', o.fsel && o.fsel.has(n) ? 'sel' : ''].filter(Boolean).join(' ')}"` : ''}>${E.fOf(n)}</tspan>`).join('')}</text>`;
+  }).join('');
+  if (fingRy) out.push(fgTxt(R.rows.fing, fingRy, true));
   if (nameRy) out.push(rowTxt(R.rows.name, nameRy, 'nml'));
   if (nameLy) out.push(rowTxt(L.rows.name, nameLy, 'nml'));
-  if (fingLy) out.push(rowTxt(L.rows.fing, fingLy, 'fgr'));
+  if (fingLy) out.push(fgTxt(L.rows.fing, fingLy, false));
+  // tap targets (o.fedit, Learn on the staff): one clear column per onset and hand, over its finger numbers and its
+  // heads; the app opens the finger picker for the notes of that column (taps[h][i])
+  const taps = { R: [], L: [] };
+  if (o.fedit) {
+    const col = (list, h, y0, y1) => list.forEach((q, i) => {
+      if (!q.ns.length) return;
+      const xs = list.map((z) => z.x), prev = i ? xs[i - 1] : -1e9, next = i < xs.length - 1 ? xs[i + 1] : 1e9;
+      const a = Math.max(q.x - 13, (q.x + prev) / 2), z = Math.min(q.x + 13, (q.x + next) / 2);
+      taps[h].push(q.ns);
+      const on = o.fsel && q.ns.some((n) => o.fsel.has(n));
+      out.push(`<rect class="ftap${on ? ' on' : ''}" data-act="sg" data-x="fing" data-v="${si}:${h}:${taps[h].length - 1}" x="${a}" y="${y0}" width="${Math.max(6, z - a)}" height="${y1 - y0}" rx="6"><title>Change the finger</title></rect>`);
+    });
+    if (fingR) col(R.rows.fing, 'R', fingRy - rh(R.rows.fing) + 2, TT + R.maxY);
+    if (fingL) col(L.rows.fing, 'L', BT + L.minY, fingLy + 4);
+  }
   const mkRow = (list, y0) => list.map((q) => `<text class="mk ${q.j}" x="${q.x}" y="${y0}">${MARK[q.j]}</text>`).join('');
   if (markRy) out.push(mkRow(R.rows.mark, markRy));
   if (markLy) out.push(mkRow(L.rows.mark, markLy));
@@ -409,7 +430,7 @@ function drawSystem(o, grp, ks, H, Wu, sig, bps, si, named) {
   if (o.ph) out.push(`<line class="ph" x1="0" x2="0" y1="${TT - 14}" y2="${BT + 54}" visibility="hidden"/>`);
   out.push('</svg>');
   const tFrom = grp[0].B.t, tTo = grp[grp.length - 1].B.t + grp[grp.length - 1].B.len;
-  return { html: out.join(''), first: grp[0].b, last: grp[grp.length - 1].b, tFrom, tTo, xAt: (t) => tX(Math.max(tFrom, Math.min(t, tTo - EPS))) - 8 };
+  return { html: out.join(''), taps, first: grp[0].b, last: grp[grp.length - 1].b, tFrom, tTo, xAt: (t) => tX(Math.max(tFrom, Math.min(t, tTo - EPS))) - 8 };
 }
 
 // "How to read" sheet (staff view only): two staves two hands; where octave 4 is (G4 / F3 / C4 and a keyboard, mounted

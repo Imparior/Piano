@@ -138,12 +138,12 @@ export function timeline(song, o) {
       // 0.27.1: every note shows its finger, eighths too (before, cells under 30 px hid it). One note: the finger in the
       // top right corner, the name below it. A chord key: the finger at the right end of its row; a name that does not
       // fit beside it gets smaller, and is left out below 8 px (the finger wins: the keyboard still names the keys).
-      const fg = o.fingers && n.f;
+      const fg = o.fingers && E.fOf(n);
       let nb = big;
       const lbl = o.names && bw >= 20 ? E.songLabel(song, n.m) : '';
       if (lbl && fg && nn > 1) { const room = bw - tx - 12; while (nb > 8 && lbl.length * nb * 0.62 > room) nb--; }
       if (lbl && (!fg || nn === 1 || lbl.length * nb * 0.62 <= bw - tx - 12)) out.push(two('nn', `x="${bx + tx}" y="${nn === 1 ? ty : by + bh / 2 + nb / 3}" style="font-size:${nb}px">${esc(lbl)}`));
-      if (fg) out.push(two('fg', `x="${bx + bw - (bw < 30 ? 5 : 7)}" y="${by + (nn === 1 ? 15 : bh / 2 + 4)}">${n.f}`));
+      if (fg) out.push(two('fg' + (n.pf ? ' mine' : ''), `x="${bx + bw - (bw < 30 ? 5 : 7)}" y="${by + (nn === 1 ? 15 : bh / 2 + 4)}">${fg}`));
       out.push(`<rect class="edge" x="${bx}" y="${by}" width="${bw}" height="${bh}" rx="7"/>`);
       if (s && (s.j || s.short) && bh >= 20) {
         const kind = s.j === 'ok' && s.short ? 'short' : s.j || 'short';
@@ -203,7 +203,7 @@ export const MLINE = {
 };
 // The same line for the staff view (0.26.0)
 export const MLINE_STAFF = {
-  notes: 'Notes and fingers on the staff: right hand on the top staff, left hand on the bottom one. The next note or chord waits for you; for a chord all its keys count, in any order.',
+  notes: 'Notes and fingers on the staff: right hand on the top staff, left hand on the bottom one. The next note or chord waits for you; for a chord all its keys count, in any order. Tap a finger number or a note to change the finger.',
   recall: 'From memory: the staff shows only the bars, each note appears as you play it. Hint shows the next note or chord; a run with a Hint or Listen does not count.',
 };
 export const barsText = (from, to) => (to - from === 1 ? 'Bar ' + (from + 1) : 'Bars ' + (from + 1) + '–' + to);
@@ -304,7 +304,7 @@ export function vSong(S, cfg, chip, x) {
    ${x.lh ? lhBar(x.lh) : ''}<div class="mline">${(stf && MLINE_STAFF[m]) || MLINE[m]}${x.lh && x.lh.view === 'chords' ? ' <b class="hi">Chord names:</b> the left hand sees only C, G… as in a song book; you build the chord (root position, the lowest key names it).' : ''}</div>
    <div id="ladc">${x.ladder ? ladderCard(x.ladder) : ''}</div>
    ${x.scored ? `<div class="blk stripw${x.mapOpen ? '' : ' fold'}" id="stripw">${stripBox(x.model, { from: P.from, to: P.to, hands: P.hands }, x.mapOpen)}</div>` : ''}
-   <div class="blk tlw"><div class="tlh"><b id="phName"></b><span class="meta" id="phMeta"></span><span class="sp"></span><span class="path" id="path"></span>${stf && m !== 'perf' ? '<button class="btn ghost sm" data-act="sg" data-x="howto" id="howBtn">How to read</button>' : ''}</div><div class="chln" id="chln" hidden></div><div class="tlbox" id="tl"></div></div>
+   <div class="blk tlw"><div class="tlh"><b id="phName"></b><span class="meta" id="phMeta"></span><span class="sp"></span><span class="path" id="path"></span>${stf && m !== 'perf' ? '<button class="btn ghost sm" data-act="sg" data-x="howto" id="howBtn">How to read</button>' : ''}</div><div class="chln" id="chln" hidden></div><div class="tlbox" id="tl"></div><div id="fpan"></div></div>
    <div class="meta fleg" id="fleg" hidden>Fingers: 1 thumb · 2 index · 3 middle · 4 ring · 5 little. Same numbers in both hands.</div>
    <div class="ctl" id="ctl">${ctl}</div>
    <div class="fbline"><span class="fb" id="sfb">&nbsp;</span><span class="sp"></span><span class="meta num" id="sst"></span><span class="btns" id="sumBtns"></span></div>
@@ -476,4 +476,12 @@ export function ladderCard(l) {
   const rows = l.rows.map((r, i) => `<div class="lstep ${r.k}"><span class="d">${r.k === 'done' ? '✓' : r.k === 'skip' ? '–' : i + 1}</span><span class="g"><b>${esc(r.t)}</b><span class="s">${esc(r.sub)}</span></span></div>`).join('');
   const btns = l.listen ? '<div class="btns"><button class="btn" data-act="lad" data-v="again">Play again</button><button class="btn" data-act="lad" data-v="skip">I remember · skip</button></div>' : '';
   return `<div class="blk ladc"><div class="lrow">${rows}</div><div class="lnow"><div class="lt"><b>${l.n} · ${esc(l.title)}</b>${l.sub ? `<span class="lsub">↳ ${esc(l.sub)}</span>` : ''}<span class="sp"></span><span class="lcount">${esc(l.count)}</span></div><div class="meta">${esc(l.why)}</div>${l.warn ? `<div class="lwarn">${esc(l.warn)}</div>` : ''}${btns}</div></div>`;
+}
+
+// Finger picker (0.37.0, mockup "Change a finger"): under the staff, for the notes of the column tapped. One row per key
+// (a chord: each key its own finger), 1-5 and Original; back to the original for the bar or the whole piece.
+// x: { title, rows: [{ lbl, f (in use), orig, mine }], bar (1-based), barMine, allMine }
+export function fingerPanel(x) {
+  const rows = x.rows.map((r, i) => `<div class="fprow">${x.rows.length > 1 ? `<span class="fpn">${esc(r.lbl)}</span>` : ''}<span class="fpk">${[1, 2, 3, 4, 5].map((f) => `<button class="fpb" aria-pressed="${r.f === f}" data-act="sg" data-x="fpk" data-v="${i}:${f}" aria-label="Finger ${f} for ${esc(r.lbl)}">${f}</button>`).join('')}</span><button class="btn fpo" data-act="sg" data-x="fpo" data-v="${i}"${r.mine ? '' : ' aria-pressed="true"'}>${r.orig ? 'Original: ' + r.orig : 'Original: none'}</button></div>`).join('');
+  return `<div class="fpan" role="dialog" aria-label="${esc(x.title)}"><div class="fph"><b>${esc(x.title)}</b><span class="sp"></span><button class="btn ghost sq" data-act="sg" data-x="fpx" aria-label="Close">×</button></div>${rows}<div class="fpr meta"><span>Back to the original:</span><button class="btn ghost sm" data-act="sg" data-x="fpbar"${x.barMine ? '' : ' disabled'}>Bar ${x.bar}${x.barMine ? ' (' + x.barMine + ')' : ''}</button><button class="btn ghost sm" data-act="sg" data-x="fpall"${x.allMine ? '' : ' disabled'}>Whole piece${x.allMine ? ' (' + x.allMine + ')' : ''}</button><span>Your fingers are used in every mode. Progress is not touched.</span></div></div>`;
 }
