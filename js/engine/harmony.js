@@ -220,22 +220,23 @@ function spread(items, rnd, same = (x, y) => x === y) {
 export function stepTasks(h, id, step, rnd = Math.random) {
   if (step === 1) return { keys: ['htone:' + id], teach: true };
   if (step === 2) return { keys: [0, 1, 2, 3].map((i) => 'hshape:' + id + '@' + i), teach: true };
-  if (step === 3) {
-    const pcs = hPcs(id), whites = LETTER_PC.filter((p) => p !== pcs[0]);
-    const notes = shuffle([...whites], rnd).slice(0, 2);
-    return { keys: ['note:' + notes[0], 'hchord:' + id, 'note:' + notes[1], 'hchord:' + id], teach: false };
-  }
+  // Steps 3 and 4 never mix in single notes (Viktor 2026-12-13: "только с и ф на репите и иногда воткнуты просто
+  // ноты"). Between the asked chord come the other chords he plays by name (each once), then three keys built from a
+  // root (build:triad, the basics G Am F C first): every task is a chord, and no chord comes more than twice.
   const mates = mixMates(h, id), list = ['hchord:' + id, 'hchord:' + id];
-  if (mates.length >= 2) for (let i = 0; list.length < H_RULES.mixed.n; i++) list.push('hchord:' + mates[i % mates.length]);
-  else {
-    // fewer than two other chords are known: the rest of the mix is single notes, as in step 3
-    if (mates.length) list.push('hchord:' + mates[0], 'hchord:' + mates[0]); else list.push('hchord:' + id);
-    const whites = shuffle(LETTER_PC.filter((p) => p !== hPcs(id)[0]), rnd);
-    for (let i = 0; list.length < H_RULES.mixed.n; i++) list.push('note:' + whites[i % whites.length]);
-  }
+  // step 4 with two or more other chords: those only, in turn (6 chords by name, 5 of 6 decide)
+  const fill = step === 4 && mates.length >= 2 ? [...mates, ...mates].map((c) => 'hchord:' + c) : [...mates.map((c) => 'hchord:' + c), ...mixBuilds(id, mates, rnd)];
+  const n = step === 3 ? 4 : H_RULES.mixed.n;
+  for (let i = 0; list.length < n && i < fill.length; i++) list.push(fill[i]);
   return { keys: spread(list, rnd), teach: false };
 }
 
+// Fillers of a chord round: white triads to build from their root, not the round's chord nor a mate; the basics first.
+function mixBuilds(id, mates, rnd) {
+  const left = WHITE_TRIADS.filter((c) => c !== id && !mates.includes(c));
+  const basic = left.filter((c) => ['C', 'F', 'G', 'Am'].includes(c)), more = left.filter((c) => !basic.includes(c));
+  return [...shuffle(basic, rnd), ...shuffle(more, rnd)].map((c) => 'build:triad@' + c);
+}
 // Build a chord step 1..5 -> 12 keys build:<what>@<root midi | chord id>; never the same root twice in a row.
 //   first: keys missed in the round before (build.res[step - 1].miss): they open this round, as the summary promises
 //   white: triads on white keys only (C Dm Em F G Am), for a learner who has not passed "Major or minor third" yet
@@ -405,7 +406,8 @@ export function finishSteps(h, id, step, results, now = 0) {
   let pass;
   // Only the chords decide steps 3 and 4: the single notes between them are fillers (2026-12-11: Em played right in
   // three rounds failed "by name" three times on a slipped "find the A"). They still count in first / n.
-  const isNote = (x) => typeof x.rep === 'string' && x.rep.startsWith('note:');
+  // (0.40.3: the fillers are chords built from a root, build:triad@<chord>; they do not decide either)
+  const isNote = (x) => typeof x.rep === 'string' && (x.rep.startsWith('note:') || x.rep.startsWith('build:'));
   const ch = tasks.filter((x) => !isNote(x)), cfirst = first.filter((x) => !isNote(x));
   const fast = cfirst.filter((x) => x.ms < H_RULES.mixed.each).length; // step 4: first try and under 3 s
   const need = step === 3 ? ch.length : Math.ceil((ch.length * H_RULES.mixed.need) / H_RULES.mixed.n); // 5 of 6, all of 3 or 4

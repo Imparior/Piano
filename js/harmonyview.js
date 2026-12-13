@@ -28,11 +28,10 @@ function stepWhat(c, i) {
   return [
     (four ? 'Root, third, fifth, seventh: ' : 'Root, third, fifth: ') + c.tones.join(' ') + '. One key at a time, then together',
     'Left hand ' + (four ? '5 3 2 1' : '5 3 1') + ', right hand ' + (four ? '1 2 3 5' : '1 3 5') + ', each in two octaves. Keys and fingers shown',
-    'Keys hidden. ' + c.id + ' comes back between other tasks, any octave',
-    // only chords that were taught are mixed in; until two of them are there, single notes fill the round
-    c.mates.length >= 2 ? 'With ' + c.mates.join(c.mates.length > 2 ? ', ' : ' and ').replace(/, ([^,]*)$/, ' and $1') + ', never the same chord twice in a row'
-      : c.mates.length ? 'With ' + c.mates[0] + ' and single notes. More chords join when they reach step 3'
-        : 'Between single notes, keys hidden. Other chords join when they reach step 3',
+    'Keys hidden. ' + c.id + ' twice, between ' + (c.mates.length ? 'other chords' : 'chords you build from a root') + ', any octave',
+    // only chords that were taught are mixed in, each once; the rest are chords built from a root (0.40.3: no single notes)
+    c.mates.length >= 2 ? 'With ' + c.mates.join(', ').replace(/, ([^,]*)$/, ' and $1') + ', never the same chord twice in a row'
+      : 'With ' + (c.mates.length ? c.mates.join(' and ') + ' and ' : '') + 'chords you build from a root. More chords join when they reach step 3',
     'Land ' + c.id + ' on the click, lift, land again. 8 times' + (c.now === 5 ? ' · now ' + c.bpm + ' bpm' : ''),
     pieceText(c),
   ][i];
@@ -174,13 +173,13 @@ export function vHSum(M, BUILD) {
   let verdict;
   if (M.teach) verdict = `<div class="banner pos" style="margin:0"><div class="g"><b>${esc(STEP_T[M.step - 1])}: done.</b> ${M.step === 1 ? M.id + ' is Introduced. Next: shape and fingers, still with the keys shown.' : 'Next: ' + M.id + ' by name, keys hidden.'}</div></div>`;
   else if (M.pass && M.kind === 'chord' && M.step === 4) verdict = `<div class="banner pos" style="margin:0"><div class="g"><b>${M.id} is Practiced.</b> ${M.first} of ${M.n} first try, each under 3 s. Step 5 is open; changes with ${M.id} count from now.</div></div>`;
-  else if (M.pass) verdict = `<div class="banner pos" style="margin:0"><div class="g"><b>${M.kind === 'build' && nextStep > BUILD.length ? 'All five steps done.' : 'Step ' + nextStep + ' is open' + (M.kind === 'build' && BUILD[nextStep - 1] ? ': ' + BUILD[nextStep - 1].t : '') + '.'}</b> ${M.first} of ${M.n} first try${M.notes && M.first < M.n ? ': every chord right, a slipped single note does not hold the step back' : ''}.</div></div>`;
+  else if (M.pass) verdict = `<div class="banner pos" style="margin:0"><div class="g"><b>${M.kind === 'build' && nextStep > BUILD.length ? 'All five steps done.' : 'Step ' + nextStep + ' is open' + (M.kind === 'build' && BUILD[nextStep - 1] ? ': ' + BUILD[nextStep - 1].t : '') + '.'}</b> ${M.first} of ${M.n} first try${M.notes && M.first < M.n ? ': every chord by name right, a slipped built chord does not hold the step back' : ''}.</div></div>`;
   // the chords decide steps 3 and 4 (single notes between them are fillers); step 4 also needs each under 3 s
   else if (M.kind === 'chord' && M.cn !== undefined) {
     const ch = M.notes ? ' chords' : '', slow = M.step === 4 && M.fast < M.cfirst ? ', ' + M.fast + ' of them under 3 s' : '';
-    const rule = M.step === 3 ? 'when every chord is right first try' + (M.notes ? '; the single notes between do not count' : '')
-      : M.need < M.cn ? 'at ' + M.need + ' of ' + M.cn + ch + ' first try, each under 3 s' + (M.notes ? '; the single notes do not count' : '')
-        : 'when all ' + M.cn + ch + ' are right first try, each under 3 s' + (M.notes ? '; the single notes do not count' : '');
+    const rule = M.step === 3 ? 'when every chord is right first try' + (M.notes ? '; the chords built from a root do not count' : '')
+      : M.need < M.cn ? 'at ' + M.need + ' of ' + M.cn + ch + ' first try, each under 3 s' + (M.notes ? '; the chords built from a root do not count' : '')
+        : 'when all ' + M.cn + ch + ' are right first try, each under 3 s' + (M.notes ? '; the chords built from a root do not count' : '');
     verdict = `<div class="banner" style="margin:0"><div class="g"><b>Not yet: ${M.cfirst} of ${M.cn}${ch} first try${slow}.</b> Step ${M.step} passes ${rule}.</div></div>`;
   } else verdict = `<div class="banner" style="margin:0"><div class="g"><b>Not yet: ${M.first} of ${M.n} first try.</b> ${M.kind === 'chord' ? 'Step ' + M.step + ' passes at ' + STEP_PASS[M.step - 1] : 'The next step opens at 10 of 12'}.${M.kind === 'build' && M.miss && M.miss.length ? ' The missed ones come first next round.' : ''}</div></div>`;
   const kpis = M.teach ? `<div><div class="kpi num">${M.step === 2 ? '4' : '1'}</div><div class="meta">${M.step === 2 ? 'placements' : 'chord'}</div></div><div><div class="kpi">—</div><div class="meta">not scored</div></div><div><div class="kpi">—</div><div class="meta">with help</div></div>`
