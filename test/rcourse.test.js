@@ -322,3 +322,30 @@ test('0.35.2 big count says press / hold / let go where holding counts, nothing 
   const Q = E.rcPlan(E.rcEx('pulse'), { step: 1, bpm: 60 });
   assert.equal(bigCount(Q, 0).w, '');
 });
+
+// 0.40.1 (Viktor 2026-12-13): never by ear before the pattern was shown and passed with the picture
+test('a seeded exercise is first played with the lane, then goes back to its step', async () => {
+  const { rcShown, rcSay, rcResolve } = await import('../js/engine/rcourse.js');
+  const data = { pat: { halves: { best: 1 } } };
+  rcSeed(data, 5);
+  assert.equal(rcState(data, 'halves').step, 3);
+  assert.equal(rcShown(data, 'halves'), false);
+  assert.equal(rcStepNow(data, 'halves'), 1);
+  assert.equal(rcResolve(data, { ex: 'halves', check: true }).step, 1); // no cold check of an unseen pattern
+  const p = rcPlan(rcEx('halves'), { step: rcStepNow(data, 'halves') });
+  assert.equal(p.mode, 'lane');
+  const presses = p.exp.map((n) => ({ t: n.t * p.beatMs, m: 0, up: (n.t + n.d * 0.95) * p.beatMs }));
+  const M = rcMatch(p.exp, presses, { beatMs: p.beatMs, tolMs: p.tolMs, hold: true });
+  const r = rcFinish(data, p, rcScore(M, p, presses), M, presses, { now: 9 });
+  assert.equal(r.pass, true);
+  assert.equal(r.to, 3); // not down to step 2
+  assert.equal(rcShown(data, 'halves'), true);
+  assert.equal(rcStepNow(data, 'halves'), 3);
+  assert.match(rcSay(rcEx('halves')), /press on 1 and hold 2 beats, press on 3 and hold 2 beats/);
+});
+
+test('an exercise reached on the ladder counts as shown; a fresh one starts at step 0', async () => {
+  const { rcShown } = await import('../js/engine/rcourse.js');
+  assert.equal(rcShown({ rc: { ex: { q44: { step: 2, best: 1 } } } }, 'q44'), true);
+  assert.equal(rcStepNow({}, 'q44'), 0);
+});
