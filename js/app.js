@@ -67,7 +67,47 @@ allSongs().forEach(fpOn);
 const barsOf = (id) => { const s = findSong(id); return s ? E.bars(s) : null; };
 let prog = E.emptyProgress();
 try { prog = E.loadProgress(localStorage, barsOf); } catch (_) { /* storage blocked */ } // schema 1 is migrated to 2 here (backup copy kept)
-const saveProg = () => { if (!E.saveProgress(localStorage, prog)) toast('Storage is full: progress was not saved'); else stale = false; };
+const saveProg = () => { if (!E.saveProgress(localStorage, prog, arcKept)) toast('Storage is full: progress was not saved'); else stale = false; archivePending(); };
+/* ---------- attempt archive (0.39.0, plan "Learn vs Perform" W2-D) ----------
+   Every song attempt, raw keys included, goes to IndexedDB (archive.js); localStorage keeps the summaries and the
+   newest runs, whose keys are thinned past the budget, archived ones first (ak: 1 = the keys are in the archive).
+   Without IndexedDB the app works as before (newest 2000 runs) and Settings says so. */
+let arc = null; // archive handle, null while opening or when this browser has none
+const arcIds = new Set(); // ids of the attempts the archive holds
+const arcInfo = { state: 'opening', n: 0, persisted: null, mig: null };
+function arcKept(e) { return !!arc && arcIds.has(E.attemptId(e)); }
+function archivePending() {
+  if (!arc) return;
+  const list = E.pendingFor(prog.log, arcIds);
+  if (!list.length) return;
+  for (const e of list) if (!e.id) e.id = E.attemptId(e);
+  list.forEach((e) => arcIds.add(e.id)); // put copies them now: a thinning before it finishes cannot drop their keys
+  arc.put(list).then(() => { arcInfo.n = arcIds.size; }).catch(() => { list.forEach((e) => arcIds.delete(e.id)); });
+}
+async function arcBoot() {
+  try { arc = await E.openArchive(); } catch (_) { arc = null; }
+  if (!arc) { arcInfo.state = 'none'; return; }
+  try {
+    (await arc.ids()).forEach((id) => arcIds.add(id));
+    if (prog.sch !== E.PROG_SCH) {
+      // once: the stored text as it was, then every run as it was, then the schema 3 fields (additive)
+      const raw = localStorage.getItem(E.SONG_KEY);
+      if (raw && !(await arc.getKV(E.SONG_V2_BAK))) await arc.setKV(E.SONG_V2_BAK, raw);
+      await arc.put(prog.log);
+      prog.log.forEach((e) => arcIds.add(E.attemptId(e)));
+      const t0 = Date.now();
+      while (prog.sch !== E.PROG_SCH) { E.migrateAttempts(prog, findSong, t0, 60); await new Promise((r) => setTimeout(r, 0)); } // in slices: keys stay live
+      await arc.put(prog.log);
+      arcInfo.mig = prog.m3;
+      saveProg();
+    } else archivePending();
+    arcInfo.n = await arc.count();
+    arcInfo.state = 'on';
+  } catch (_) { arcInfo.state = 'error'; }
+  try { if (navigator.storage && navigator.storage.persist) arcInfo.persisted = await navigator.storage.persist(); } catch (_) { /* not offered */ }
+}
+// The whole history: the archive joined with the log (raw keys the log thinned come back from the archive).
+async function songHistory() { return E.historyOf(arc ? await arc.all() : [], prog.log); }
 const th = () => ({ solidStreak: cfg.song.solid });
 let sessDirty = false; // keys were played since data was last saved
 let stale = false; // another window of the app saved after this one loaded (see the storage listener in the input hub)
@@ -83,7 +123,7 @@ const setPath = (o, path, v) => { const p = path.split('.'); const last = p.pop(
 const getPath = (o, path) => path.split('.').reduce((a, k) => a[k], o);
 
 /* ---------- state ---------- */
-const S = { screen: '', midi: null, round: null, ptab: 'notes', sheet: null, mergeInfo: '', undo: null, log: [], newVersion: false, lesDone: null, pv: null, ses: { on: false, block: 0, blocks: [], res: [], bEnd: 0 } };
+const S = { screen: '', midi: null, round: null, ptab: 'notes', sheet: null, mergeInfo: '', undo: null, log: [], newVersion: false, lesDone: null, pv: null, ses: { on: false, block: 0, blocks: [], res: [], bEnd: 0 }, arcInfo };
 const held = new Map(); // midi -> { t, vel, src } for every key currently down (piano, screen, QWERTY)
 const t0 = performance.now();
 let kb = null, kbInput = null, toastTm = 0;
@@ -5454,10 +5494,12 @@ document.addEventListener('click', async (e) => {
     case 'imp-max': S.imp.title = $('impTitle').value; S.imp.max = +v; paintSheet(); break;
     case 'imp-go': importSong(); break;
     case 'days-all': S.daysAll = !S.daysAll; show('progress'); break;
-    case 'export-stats': exportStats(); break;
-    case 'copyjson': toast((await copyText(E.toBackup(data))) ? 'Copied ' + Object.keys(data.items).length + ' items' : 'Copy failed'); break;
+    case 'export-stats': if (v) { S.sheet = null; paintSheet(); exportStats(v); } else { S.sheet = 'xstats'; paintSheet(); } break;
+    case 'backup-file': backupFile(); break;
+    case 'restore-file': pickRestoreFile(); break;
+    case 'copyjson': { const el = $('sheetText'); toast((await copyText(el ? el.value : E.toBackup(data, S.backupExtra()))) ? 'Copied ' + Object.keys(data.items).length + ' items, songs and settings' : 'Copy failed'); break; } // 0.39.0: the text shown (it copied the task data only)
     case 'merge': merge(); break;
-    case 'undo-merge': if (S.undo) { const u = S.undo; data = u.data; prog = u.prog; lib = u.lib; if (u.fp) { fp = u.fp; saveFp(); fpRev++; allSongs().forEach(fpOn); if (S.sp) fpOn(S.sp.song); } replaceCfg(u.cfg); S.undo = null; saveData(); saveProg(); write(LIB_KEY, lib); saveCfg(); S.sheet = null; toast('Undone: merge'); show(S.screen); } break;
+    case 'undo-merge': if (S.undo) { const u = S.undo; if (arc && u.arcAdded && u.arcAdded.length) { arc.del(u.arcAdded).catch(() => {}); u.arcAdded.forEach((id) => arcIds.delete(id)); } data = u.data; prog = u.prog; lib = u.lib; if (u.fp) { fp = u.fp; saveFp(); fpRev++; allSongs().forEach(fpOn); if (S.sp) fpOn(S.sp.song); } replaceCfg(u.cfg); S.undo = null; saveData(); saveProg(); write(LIB_KEY, lib); saveCfg(); S.sheet = null; toast('Undone: merge'); show(S.screen); } break;
     case 'reload': applyUpdate(); break;
     case 'check-update': checkUpdate(true); break;
     case 'install': installApp(); break;
@@ -5488,7 +5530,15 @@ function tempoChanged() {
   paintSong();
 }
 
-function exportStats() {
+const DAY_MS = 86400000;
+// win: '90' (default: summaries + the last 90 days of raw attempts) | 'all' (every attempt the archive holds)
+async function exportStats(win = String(E.HIST_DAYS)) {
+  toast('Preparing the stats file…');
+  let hist = prog.log;
+  try { hist = await songHistory(); } catch (_) { /* the archive failed: the log alone, as before */ }
+  const now = Date.now(), since = win === 'all' ? 0 : now - (+win || E.HIST_DAYS) * DAY_MS;
+  let sx = null;
+  try { sx = E.songExport(hist, findSong, { since, now, tz: (t) => new Date(t).getTimezoneOffset() }); } catch (e) { sx = { error: String(e && e.message) }; }
   const o = E.fullStats(data, { settings: cfg, version: V.APP_VERSION, chordWindowMs: cfg.window, tzMin: (t) => new Date(t).getTimezoneOffset() });
   o.fields = { ...o.fields, kc: 'Keyboard course (0.33.0). kc.it[key] = { lv: help level 1 shown with the key lit, 2 name only, 3 no keys on the screen / another octave, 4 mixed; run: right first tries in a row at this level (2 = up); n answers; ok first tries; t last; oct octave of the last right key }, kc.done[step id] = time the step was first all at level 4. Keys: note:<pc>, pitch:<midi>, kgrp:2 / kgrp:3 (any black key of a group of two / three; not in items). Log entries mode keys: lv = the level the key was asked at, rd = round (start time), sp = # or b for a black key, dep always written (teach at level 1, hint after Show or Listen).', harmony: 'Harmony drills (0.18.0, rules of 0.22.4; Practice › Chords › Steps | Changes and Build a chord). harmony.ch[C|F|G|Am|G7|Dm|Em] = { now: step to do next 1-6 (7 = all done; Practiced from step 5 on), res: last result per step (done | { first, n, med ms } | { on, n, bpm } for step 5), bpm: step 5 tempo }; steps: 1 tones and 2 shape (teaching, keys shown, attempts dep teach), 3 by name between two note tasks (4 of 4 first try; since 0.22.5 only the chord tasks decide: every chord first try), 4 mixed (5 of 6 first try, each under 3 s; since 0.22.4 only with other chords that reached step 3, else between single note tasks; since 0.22.5 the note tasks do not decide: 5 of 6 chords, or all of 3 or 4), 5 to the metronome (land, lift, land; since 0.22.4 it starts at 60 bpm and passes with 7 of 8 on the beat at 60; half or more off the beat = 10 bpm slower, never under 40), 6 a clean Learn run of the left hand of a piece bar range that has the chord. Root position only: by name accepts any octave with the root lowest. harmony.pairs["C-G"] = { bpm, p = time Practiced; since 0.22.4 Practiced is kept once reached }, harmony.chains["C>F>G>C"] = { bpm, p, last }, harmony.dirs["C>G"] = newest 16 changes of that direction [on the beat 1|0, change ms, bpm]; harmony.build = { now 1-6, res; res[i].miss = tasks missed in the last round of step i+1, served first in the next one (0.22.4) }. Changes: the click runs at Start, the first right chord sets the start (nearest click), then a chord is due every 2 or 4 beats; tempo since 0.22.4: a counted round with 7 of 8 on the beat goes straight to 60 bpm, half or more off the beat = 10 bpm slower (it added 5 bpm a round before), a new pair or chain starts at 60 once one pair is Practiced; a round with a chord every 4 beats or with the right hand is a warm-up (nothing counted); the calibrated piano delay is taken off every key (0.22.4), a right chord far before the click is early; on the beat = within max(' + E.H_RULES.beat.tolMs + ' ms, ' + Math.round(E.H_RULES.beat.tolShare * 100) + ' % of a beat); change ms = from the last key of the chord before let go to the whole chord down. log entries kind drill: change:C>G = the window of the last 8 changes of that direction (bpm = slowest in it, n, ok = on the beat, ms median), written after every counted round (since 0.22.4 not for a chain round slower than what the window already holds); change:C>F>G>C = one chain round (n 8); land:major:C = a step 5 round; dep: [hint] = a Hint was shown, not counted; dep: [easy] = a warm-up round (0.22.4), not counted. A pair is Practiced when both directions have 7 of their last 8 on the beat at 60 bpm. Task attempts: mode harmony, hs = kind:chord:step, dep always written ([] = independent); Build a chord items build:third, build:fifth, build:octave, build:third-major, build:third-minor, build:triad (rep = build:<what>@<root midi or chord>).' };
   o.fields = { ...o.fields, rc: 'Rhythm course (0.32.0, Practice › Rhythm › Course and Today Rhythm blocks): rc.ex[id] = { step (ladder 0-6: 0 repeat after the app, 1 with the moving lane, 2 click only ±150 ms, 3 click only ±100, 4 click drops out in bars 3-4 ±100, 5 ±75, 6 ±50; step 3 = learned, opens the next exercise; real-notes exercises skip 4), bpm (starts 60, +10 after step 6, up to the exercise max), n runs, pass, fail (failed runs in a row; 2 = one step back), best, learned (time), last { pass, hit, total, mad, bias } }, rc.intro[stage] = time the stage card was seen, rc.seeded = Basics passes were counted once. Log entries key pat:rc.<id>, mode rcourse: n notes, ok on time (within tol ms, scaled down to 30 % of the shortest gap), miss, extra (incl. wrong keys), short (held notes let go before 75 %), step, md e|v|s|d, tol, mad (mean |ms|), bias (mean signed ms, minus = early), sd (spread of gap errors, ms), dev = ms off per expected note (null = missed), xt = ms of extra presses from beat 1 of bar 1, lat = calibrated delay taken off every press, dep [teach] (echo) / [hint] (moving lane). Key times are put on the Web Audio clock that schedules the clicks. Pass = 85 % on time, at most 1 missed, 1 extra, 1 short.', harmony: 'Harmony drills (0.18.0, rules of 0.22.4; Practice › Chords › Steps | Changes and Build a chord). harmony.ch[C|F|G|Am|G7|Dm|Em] = { now: step to do next 1-6 (7 = all done; Practiced from step 5 on), res: last result per step (done | { first, n, med ms } | { on, n, bpm } for step 5), bpm: step 5 tempo }; steps: 1 tones and 2 shape (teaching, keys shown, attempts dep teach), 3 by name between two note tasks (4 of 4 first try; since 0.22.5 only the chord tasks decide: every chord first try), 4 mixed (5 of 6 first try, each under 3 s; since 0.22.4 only with other chords that reached step 3, else between single note tasks; since 0.22.5 the note tasks do not decide: 5 of 6 chords, or all of 3 or 4), 5 to the metronome (land, lift, land; since 0.22.4 it starts at 60 bpm and passes with 7 of 8 on the beat at 60; half or more off the beat = 10 bpm slower, never under 40), 6 a clean Learn run of the left hand of a piece bar range that has the chord. Root position only: by name accepts any octave with the root lowest. harmony.pairs["C-G"] = { bpm, p = time Practiced; since 0.22.4 Practiced is kept once reached }, harmony.chains["C>F>G>C"] = { bpm, p, last }, harmony.dirs["C>G"] = newest 16 changes of that direction [on the beat 1|0, change ms, bpm]; harmony.build = { now 1-6, res; res[i].miss = tasks missed in the last round of step i+1, served first in the next one (0.22.4) }. Changes: the click runs at Start, the first right chord sets the start (nearest click), then a chord is due every 2 or 4 beats; tempo since 0.22.4: a counted round with 7 of 8 on the beat goes straight to 60 bpm, half or more off the beat = 10 bpm slower (it added 5 bpm a round before), a new pair or chain starts at 60 once one pair is Practiced; a round with a chord every 4 beats or with the right hand is a warm-up (nothing counted); the calibrated piano delay is taken off every key (0.22.4), a right chord far before the click is early; on the beat = within max(' + E.H_RULES.beat.tolMs + ' ms, ' + Math.round(E.H_RULES.beat.tolShare * 100) + ' % of a beat); change ms = from the last key of the chord before let go to the whole chord down. log entries kind drill: change:C>G = the window of the last 8 changes of that direction (bpm = slowest in it, n, ok = on the beat, ms median), written after every counted round (since 0.22.4 not for a chain round slower than what the window already holds); change:C>F>G>C = one chain round (n 8); land:major:C = a step 5 round; dep: [hint] = a Hint was shown, not counted; dep: [easy] = a warm-up round (0.22.4), not counted. A pair is Practiced when both directions have 7 of their last 8 on the beat at 60 bpm. Task attempts: mode harmony, hs = kind:chord:step, dep always written ([] = independent); Build a chord items build:third, build:fifth, build:octave, build:third-major, build:third-minor, build:triad (rep = build:<what>@<root midi or chord>).' };
@@ -5503,9 +5553,15 @@ function exportStats() {
     fingersAbout: 'Personal fingering (0.37.0, localStorage ' + E.FINGERS_KEY + '): s["<song>|<hand R|L>|<arrangement hash>"]["<hand>:<onset in 1/48 beats>:<midi>"] = finger 1-5 the player set on the staff; the written finger stays in the song data (lib / built-in notes f). Right hand keyed by the piece (shared by all left-hand patterns), left hand by the pattern variant id. Display only: MIDI cannot tell which finger played, so fingering is in no statistic, and a change resets nothing.',
     progress: prog,
     next: Object.fromEntries(realSongs().map((x) => [x.id, E.suggestNext(x, prog, th())])),
+    // 0.39.0 (W2-D): the full history from the archive and what the app computes from it; songs.rules says how
+    archive: { on: arcInfo.state === 'on', state: arcInfo.state, attempts: arcInfo.n, persisted: arcInfo.persisted, migration: prog.m3 || null, schema: prog.sch || 2 },
+    ...(sx || {}),
   };
+  o.songs.about += ' 0.39.0 (W2-D): progress.sch = 3 = every log entry carries the attempt fields (id, kind, shown, end, gapH, cold, pace, ev, es; see songs.rules.fields); progress.v stays 2 (fields are only added). progress.m3 = what the one-time pass did. songs.attempts = every attempt of the window (songs.attemptsAbout), raw keys from the archive (IndexedDB) where progress.log thinned them; songs.buckets / mastery / trouble / retention / classes are computed from the whole history with songs.rules.';
   const text = JSON.stringify(o, null, 1);
-  const name = 'piano-stats-' + new Date().toISOString().slice(0, 10) + '.json';
+  saveFile(text, 'piano-stats-' + new Date().toISOString().slice(0, 10) + (win === 'all' ? '-all' : '') + '.json', 'Full stats copied');
+}
+function saveFile(text, name, copied) {
   try {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
@@ -5514,22 +5570,63 @@ function exportStats() {
     a.click();
     a.remove();
     toast('Saved ' + name);
-  } catch (_) { copyText(text).then((ok) => toast(ok ? 'Full stats copied' : 'Export failed')); }
+  } catch (_) { copyText(text).then((ok) => toast(ok ? copied : 'Export failed')); }
+}
+// Backup as a file (0.39.0): what Copy JSON holds plus every archived attempt (songs.attempts, raw keys included), so a
+// Restore on another device brings the whole key history. Too big for the clipboard once the archive grows.
+async function backupFile() {
+  let attempts = [];
+  try { if (arc) attempts = await arc.all(); } catch (_) { /* the log in songs.progress still goes along */ }
+  const ex = S.backupExtra();
+  saveFile(E.toBackup(data, { ...ex, songs: { ...ex.songs, attempts } }), 'piano-backup-' + new Date().toISOString().slice(0, 10) + '.json', 'Backup copied');
+}
+async function arcMerge(list, undo) {
+  try {
+    const inA = list.map((e) => ({ ...e }));
+    E.migrateAttempts({ log: inA }, findSong);
+    const res = await arc.put(inA);
+    res.addedIds.forEach((id) => arcIds.add(id));
+    undo.arcAdded = [...undo.arcAdded, ...res.addedIds];
+    arcInfo.n = await arc.count();
+    if (S.undo === undo) { S.mergeInfo += ' ' + res.addedIds.length + ' song attempts added to the key history.'; if (S.sheet === 'done') paintSheet(); }
+  } catch (_) { if (S.undo === undo) { S.mergeInfo += ' The key history archive could not take the older attempts.'; if (S.sheet === 'done') paintSheet(); } }
+}
+// Restore from a file (0.39.0): a backup file or a full stats file, read and merged as if pasted.
+function pickRestoreFile() {
+  const inp = document.createElement('input');
+  inp.type = 'file';
+  inp.accept = '.json,application/json';
+  inp.onchange = async () => { const f = inp.files && inp.files[0]; if (!f) return; try { await merge(await f.text()); } catch (_) { toast('That file could not be read'); } };
+  inp.click();
 }
 
 // Restore (0.23.1): task data, then song progress, imported songs and settings when the backup has them. Undo puts all
 // four back.
 S.backupExtra = () => ({ songs: { progress: prog, lib, fingers: fp }, settings: cfg });
 const copyOf = (o) => JSON.parse(JSON.stringify(o));
-function merge() {
-  const text = $('sheetText').value, inc = E.parseBackup(text);
+async function merge(fileText = null) {
+  const text = fileText != null ? fileText : $('sheetText').value, inc = E.parseBackup(text);
   if (!inc) { toast('That is not a Piano backup'); return; }
   const r = E.mergeData(data, inc), ex = E.backupExtras(text) || {};
-  S.undo = { data, prog: copyOf(prog), lib: copyOf(lib), cfg: copyOf(cfg), fp: copyOf(fp) };
+  S.undo = { data, prog: copyOf(prog), lib: copyOf(lib), cfg: copyOf(cfg), fp: copyOf(fp), arcAdded: [] };
   data = r.data;
   const more = [];
-  if (ex.progress && !(ex.progress.up >= 2)) E.retireOldShchedryk(ex.progress); // a backup from before 0.29.0: its Shchedryk runs are of the old arrangement
-  if (ex.progress) { const m = E.mergeSongProgress(prog, ex.progress, E.MAX_RUNS); prog = m.prog; for (const sg of Object.values(prog.songs)) if (sg && !sg.bars) sg.bars = {}; saveProg(); if (m.songs || m.runs) more.push(m.songs + ' songs updated, ' + m.runs + ' song runs added'); }
+  const retire = (o) => { if (o && !(o.up >= 2)) E.retireOldShchedryk(o); }; // a backup from before 0.29.0: its Shchedryk runs are of the old arrangement
+  retire(ex.progress);
+  if (ex.attempts && ex.attempts.length && !(ex.progress && ex.progress.up >= 2)) retire({ songs: {}, log: ex.attempts });
+  if (ex.progress) {
+    const m = E.mergeSongProgress(prog, ex.progress, E.MAX_RUNS); prog = m.prog; for (const sg of Object.values(prog.songs)) if (sg && !sg.bars) sg.bars = {};
+    if (arc) E.migrateAttempts(prog, findSong); // 0.39.0: the attempt fields for merged runs of an older backup (the same one-time pass)
+    S.undo.arcAdded = E.pendingFor(prog.log, arcIds).map((e) => E.attemptId(e)); // saveProg archives them; Undo takes them back
+    saveProg();
+    if (m.songs || m.runs) more.push(m.songs + ' songs updated, ' + m.runs + ' song runs added');
+  }
+  // 0.39.0: the archive takes the runs of songs.attempts (the full key history of a backup file or a stats file) in the
+  // background; Undo takes back what this Restore added to it
+  if (ex.attempts && ex.attempts.length) {
+    if (arc) arcMerge(ex.attempts, S.undo);
+    else more.push('older key history skipped: this browser keeps no archive');
+  }
   if (ex.lib) { const m = E.mergeLib(lib, ex.lib.filter((x) => E.validSong(x)).map(E.fingerSong)); if (m.added) { lib = m.lib; write(LIB_KEY, lib); more.push(m.added + ' imported songs added'); } }
   if (ex.fingers) { const m = E.mergeFingers(fp, ex.fingers); if (m.added) { fp = m.store; saveFp(); fpRev++; allSongs().forEach(fpOn); if (S.sp) fpOn(S.sp.song); more.push(m.added + ' fingers of yours added'); } }
   if (ex.settings) { replaceCfg(E.mergeSettings(cfg, ex.settings)); saveCfg(); more.push('settings restored'); }
@@ -5651,7 +5748,8 @@ window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); inst
 window.addEventListener('appinstalled', () => { installEv = null; toast('Installed'); if (S.screen === 'settings') show('settings'); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && swReg) swReg.update().catch(() => {}); });
 
-window.__piano = { srStart, harmony: { hRound, hStep, beatStart, beatEnd, hAct }, kcStart, kcNextTask, rcStart, rcKey, rcAct, rcPos: () => (S.rc ? rcPos(S.rc) : null), rcOff, mvStart, cfStart, sesTick, sesRunDone, sesEnd, syncSk, todayPlan, feelStart, feelNext, rpStart, rpList, rhyKey, shStart, shNext, rp2Start, ckStart, ckFinish, drillAct, state: () => S, note, held, prog: () => prog, data: () => data, cfg: () => cfg, E, startRound, nextTask, show, go, openSong, readStart, readNext, readAnswer, paintRead, sesStart, sesGo, sesBlockDone, sesMore, ladMove, ladAct, ladInfo, hintTask, repaint, planProg, stepBack, todayPlan2: () => todayPlan(), skip, listenTask, paintTrain, paintSong, fitKb, setRange, rhythmStart, allSongs, kb: () => kb, cal: () => cal, songMode }; // handles for the e2e checks
+window.__piano = { srStart, harmony: { hRound, hStep, beatStart, beatEnd, hAct }, kcStart, kcNextTask, rcStart, rcKey, rcAct, rcPos: () => (S.rc ? rcPos(S.rc) : null), rcOff, mvStart, cfStart, sesTick, sesRunDone, sesEnd, syncSk, todayPlan, feelStart, feelNext, rpStart, rpList, rhyKey, shStart, shNext, rp2Start, ckStart, ckFinish, drillAct, state: () => S, note, held, prog: () => prog, data: () => data, cfg: () => cfg, E, startRound, nextTask, show, go, openSong, readStart, readNext, readAnswer, paintRead, sesStart, sesGo, sesBlockDone, sesMore, ladMove, ladAct, ladInfo, hintTask, repaint, planProg, stepBack, todayPlan2: () => todayPlan(), skip, listenTask, paintTrain, paintSong, fitKb, setRange, rhythmStart, allSongs, kb: () => kb, cal: () => cal, songMode, arc: () => arc, arcIds, songHistory, exportStats, merge, saveProg }; // handles for the e2e checks
 show(location.hash.replace('#/', '') || 'home');
+window.__piano.arcReady = arcBoot().then(() => { if (S.screen === 'settings') repaint(); });
 midi.autoConnect();
 initSW().then(() => checkUpdate(false));
