@@ -63,9 +63,9 @@ for (const W of process.env.W ? [+process.env.W] : [412, 882]) {
   await press([want + (want % 12 === 10 ? 2 : 2)]);
   const wn = await text('#tl .wrg .wl');
   ok((await count('#tl .wrg')) === 1 && /^[A-G]/.test(wn), 'wrong key drawn red at its pitch, named: ' + wn);
-  ok(/step(s)? higher on the staff \(red\)\. Go down/.test(await text('#sfb')), 'wrong-key line: ' + (await text('#sfb')));
+  ok(/step(s)? higher on the staff \(red\) than [A-G][♭♯]?\d\. Next: /.test(await text('#sfb')), 'wrong-key line (0.40.3: the run moved on): ' + (await text('#sfb')));
   await shot('01-learn-wrong');
-  await press([want]);
+  await press((await sp()).ids); // the next note
   ok(!(await count('#tl .wrg')), 'right key clears the red note');
   // Names and Guides
   await page.click('[data-act=sg][data-x=snames]');

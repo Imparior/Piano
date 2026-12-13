@@ -197,14 +197,14 @@ export const MODES = [['notes', 'Learn'], ['recall', 'Recall'], ['rhythm', 'Rhyt
 const MODE_OF = { n: 'notes', c: 'recall', r: 'rhythm', p: 'perf' };
 export const MODE_LABEL = { notes: 'Learn', recall: 'Recall', rhythm: 'Rhythm', perf: 'Performance' };
 export const MLINE = {
-  notes: 'Notes, names and fingers on the timeline. The next note or chord waits for you; for a chord all its keys count, in any order.',
+  notes: 'Notes, names and fingers on the timeline. The next note or chord waits for you; for a chord all its keys count, in any order. A wrong key is marked red and you play on.',
   recall: 'From memory: no timeline, no marker. Hint shows the next note or chord; a run with a Hint or Listen does not count.',
   rhythm: 'The line moves at the tempo and does not wait. Graded: on the beat, chord changes on time, note lengths, steady tempo.',
   perf: 'Play it through. Nothing on screen helps, nothing waits or stops. The first try of the day counts.',
 };
 // The same line for the staff view (0.26.0)
 export const MLINE_STAFF = {
-  notes: 'Notes and fingers on the staff: right hand on the top staff, left hand on the bottom one. The next note or chord waits for you; for a chord all its keys count, in any order. Tap a finger number or a note to change the finger.',
+  notes: 'Notes and fingers on the staff: right hand on the top staff, left hand on the bottom one. The next note or chord waits for you; for a chord all its keys count, in any order. A wrong key is marked red and you play on. Tap a finger number or a note to change the finger.',
   recall: 'From memory: the staff shows only the bars, each note appears as you play it. Hint shows the next note or chord; a run with a Hint or Listen does not count.',
 };
 export const barsText = (from, to) => (to - from === 1 ? 'Bar ' + (from + 1) : 'Bars ' + (from + 1) + '–' + to);
@@ -475,10 +475,11 @@ export function pedalBlock(p) {
 }
 
 // Piece lesson (0.26.0): the ladder card above the bars while a session's lesson runs. l = app.js ladInfo():
-// { rows: [{ t, sub, k: done | cur | todo | skip }], n, title, sub, count, why, warn, listen }
+// { rows: [{ t, sub, k: done | cur | todo | skip }], n, title, sub, count, why, warn, listen, off (0.40.3: the bars on
+// screen are not the step's: a line and Back to step n) }
 export function ladderCard(l) {
   const rows = l.rows.map((r, i) => `<div class="lstep ${r.k}"><span class="d">${r.k === 'done' ? '✓' : r.k === 'skip' ? '–' : i + 1}</span><span class="g"><b>${esc(r.t)}</b><span class="s">${esc(r.sub)}</span></span></div>`).join('');
-  const btns = l.listen ? '<div class="btns"><button class="btn" data-act="lad" data-v="again">Play again</button><button class="btn" data-act="lad" data-v="skip">I remember · skip</button></div>' : '';
+  const btns = l.off ? `<div class="lwarn">${esc(l.off)}</div><div class="btns"><button class="btn pri" data-act="lad" data-v="back">Back to step ${l.n}</button></div>` : l.listen ? '<div class="btns"><button class="btn" data-act="lad" data-v="again">Play again</button><button class="btn" data-act="lad" data-v="skip">I remember · skip</button></div>' : '';
   return `<div class="blk ladc"><div class="lrow">${rows}</div><div class="lnow"><div class="lt"><b>${l.n} · ${esc(l.title)}</b>${l.sub ? `<span class="lsub">↳ ${esc(l.sub)}</span>` : ''}<span class="sp"></span><span class="lcount">${esc(l.count)}</span></div><div class="meta">${esc(l.why)}</div>${l.warn ? `<div class="lwarn">${esc(l.warn)}</div>` : ''}${btns}</div></div>`;
 }
 
