@@ -50,6 +50,7 @@ const FILES = [
   'js/engine/attempts.js',
   'js/engine/mastery.js',
   'js/engine/archive.js',
+  'js/engine/eyelog.js',
   'js/engine/history.js',
   'js/keyboard.js',
   'js/lion.js',

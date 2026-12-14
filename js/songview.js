@@ -7,7 +7,7 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 const EPS = 1 / 48;
 
 // opts: { from, to, hands ('R'|'L'|'B'), curT (onset of the current step in wait mode, or null),
-//         names, fingers (show labels), playT (Listen position, beats), wrongT (onset where a wrong key was played),
+//         names, fingers (show labels), eye (note letters drawn hidden, class `eyl`: shown by CSS while the eye is held, 0.42.0), playT (Listen position, beats), wrongT (onset where a wrong key was played),
 //         st: Map(note -> { press, rel, j, short }) what was played in this run (ms; j = Rhythm verdict),
 //         now (ms), beatMs, phT (Rhythm playhead, beats, or null), blank (bars and beats only, no notes: Rhythm Blank view),
 //         bad: Set(note) notes with a wrong key in the run (Recall review),
@@ -141,9 +141,9 @@ export function timeline(song, o) {
       // fit beside it gets smaller, and is left out below 8 px (the finger wins: the keyboard still names the keys).
       const fg = o.fingers && E.fOf(n);
       let nb = big;
-      const lbl = o.names && bw >= 20 ? E.songLabel(song, n.m) : '';
+      const lbl = (o.names || o.eye) && bw >= 20 ? E.songLabel(song, n.m) : '';
       if (lbl && fg && nn > 1) { const room = bw - tx - 12; while (nb > 8 && lbl.length * nb * 0.62 > room) nb--; }
-      if (lbl && (!fg || nn === 1 || lbl.length * nb * 0.62 <= bw - tx - 12)) out.push(two('nn', `x="${bx + tx}" y="${nn === 1 ? ty : by + bh / 2 + nb / 3}" style="font-size:${nb}px">${esc(lbl)}`));
+      if (lbl && (!fg || nn === 1 || lbl.length * nb * 0.62 <= bw - tx - 12)) out.push(two(o.eye ? 'nn eyl' : 'nn', `x="${bx + tx}" y="${nn === 1 ? ty : by + bh / 2 + nb / 3}" style="font-size:${nb}px">${esc(lbl)}`));
       if (fg) out.push(two('fg' + (n.pf ? ' mine' : ''), `x="${bx + bw - (bw < 30 ? 5 : 7)}" y="${by + (nn === 1 ? 15 : bh / 2 + 4)}">${fg}`));
       out.push(`<rect class="edge" x="${bx}" y="${by}" width="${bw}" height="${bh}" rx="7"/>`);
       if (s && (s.j || s.short) && bh >= 20) {
@@ -197,14 +197,14 @@ export const MODES = [['notes', 'Learn'], ['recall', 'Recall'], ['rhythm', 'Rhyt
 const MODE_OF = { n: 'notes', c: 'recall', r: 'rhythm', p: 'perf' };
 export const MODE_LABEL = { notes: 'Learn', recall: 'Recall', rhythm: 'Rhythm', perf: 'Performance' };
 export const MLINE = {
-  notes: 'Notes, names and fingers on the timeline. The next note or chord waits for you; for a chord all its keys count, in any order. A wrong key is marked red and you play on.',
+  notes: 'Notes and fingers on the timeline; letters only while you hold the eye. The next note or chord waits for you; for a chord all its keys count, in any order. A wrong key is marked red and you play on.',
   recall: 'From memory: no timeline, no marker. Hint shows the next note or chord; a run with a Hint or Listen does not count.',
   rhythm: 'The line moves at the tempo and does not wait. Graded: on the beat, chord changes on time, note lengths, steady tempo.',
   perf: 'Play it through. Nothing on screen helps, nothing waits or stops. The first try of the day counts.',
 };
 // The same line for the staff view (0.26.0)
 export const MLINE_STAFF = {
-  notes: 'Notes and fingers on the staff: right hand on the top staff, left hand on the bottom one. The next note or chord waits for you; for a chord all its keys count, in any order. A wrong key is marked red and you play on. Tap a finger number or a note to change the finger.',
+  notes: 'Notes and fingers on the staff (letters only while you hold the eye): right hand on the top staff, left hand on the bottom one. The next note or chord waits for you; for a chord all its keys count, in any order. A wrong key is marked red and you play on. Tap a finger number or a note to change the finger.',
   recall: 'From memory: the staff shows only the bars, each note appears as you play it. Hint shows the next note or chord; a run with a Hint or Listen does not count.',
 };
 export const barsText = (from, to) => (to - from === 1 ? 'Bar ' + (from + 1) : 'Bars ' + (from + 1) + '–' + to);
@@ -290,16 +290,15 @@ export function vSong(S, cfg, chip, x) {
   const metroCtl = `<span class="metro meta"${S.pianoClick ? ' title="The piano clicks (Settings › Metronome on piano)"' : ''}>Metronome <button class="sw" role="switch" aria-checked="${!!c.metro}" data-act="song-metro" aria-label="Metronome"></button><span class="msrc" id="msrc"></span></span>`;
   const delay = `<button class="btn ghost" data-act="sg" data-x="cal" id="calBtn" title="Delay between the click you hear and the key the app gets">Delay ${x.lat.ms} ms${x.lat.guess ? ' (guess)' : ''}</button>`;
   // Songs on the staff (0.26.0): one View switch per mode (Learn Timeline | Staff, Recall Blank | Staff, Rhythm Timeline |
-  // Staff | Blank); x.view = the view of this mode. On the staff the Names switch is the staff's own (cfg.song.snames,
-  // default off: the staff is read, not the letters); Guides (G4, F3, C4) is cfg.song.guides, default on.
+  // Staff | Blank); x.view = the view of this mode. On the staff there is no Names switch since 0.42.0 (the eye button
+  // shows the letters while it is held); Guides (G4, F3, C4) is cfg.song.guides, default on.
   const vseg = (opts) => `<div class="seg vseg" id="viewSeg">${opts.map(([v, l]) => `<button aria-pressed="${x.view === v}" data-act="sg" data-x="view" data-v="${v}">${l}</button>`).join('')}</div>`;
   const stf = x.view === 'staff';
   const guides = sw('sg', c.guides !== false, 'Guides', ' data-x="guides"');
-  const snames = sw('sg', !!c.snames, 'Names', ' data-x="snames"');
   let ctl;
-  if (m === 'notes') ctl = `<button class="btn" data-act="song-restart" id="runBtn">Restart</button><button class="btn" data-act="song-listen" id="lsBtn">Listen</button>${vseg([['tl', 'Timeline'], ['staff', 'Staff']])}${stf ? snames : sw('song-hide', !c.hide, 'Names')}${sw('sg', c.fingers !== false, 'Fingers', ' data-x="fingers"')}${stf ? guides : ''}${tempoCtl}${metroCtl}`;
+  if (m === 'notes') ctl = `<button class="btn" data-act="song-restart" id="runBtn">Restart</button><button class="btn" data-act="song-listen" id="lsBtn">Listen</button>${vseg([['tl', 'Timeline'], ['staff', 'Staff']])}${sw('sg', c.fingers !== false, 'Fingers', ' data-x="fingers"')}${stf ? guides : ''}${tempoCtl}${metroCtl}`;
   else if (m === 'recall') ctl = `<button class="btn pri" data-act="sg" data-x="hint" id="hintBtn">Hint</button><button class="btn" data-act="song-listen" id="lsBtn">Listen</button><button class="btn" data-act="song-restart" id="runBtn">Restart</button>${vseg([['blank', 'Blank'], ['staff', 'Staff']])}<span class="meta">Both count as help: the run is kept but not counted.</span>`;
-  else if (m === 'rhythm') ctl = `<button class="btn pri" data-act="song-start" id="runBtn">Start</button><button class="btn" data-act="song-listen" id="lsBtn">Listen</button>${tempoCtl}${metroCtl}${stf ? snames + guides : ''}${vseg([['tl', 'Timeline'], ['staff', 'Staff'], ['blank', 'Blank']])}${delay}`;
+  else if (m === 'rhythm') ctl = `<button class="btn pri" data-act="song-start" id="runBtn">Start</button><button class="btn" data-act="song-listen" id="lsBtn">Listen</button>${tempoCtl}${metroCtl}${stf ? guides : ''}${vseg([['tl', 'Timeline'], ['staff', 'Staff'], ['blank', 'Blank']])}${delay}`;
   else ctl = `<button class="btn pri" data-act="song-start" id="runBtn">Start</button><div class="seg">${[['sec', x.sec ? barsText(x.sec.from, x.sec.to) : 'Section'], ['all', 'Whole piece']].map(([v, l]) => `<button aria-pressed="${(v === 'all') === !!x.perfAll}" data-act="sg" data-x="scope" data-v="${v}">${l}</button>`).join('')}</div>${tempoCtl}${metroCtl}${delay}`;
   return `<div class="top"><button class="btn sq" data-go="songs" aria-label="Close">×</button><h1>${esc(s.title)}</h1>${chip}</div>
   <div class="scroll songsc${x.ladder ? ' inles' + (x.ladder.ctl ? ' ctlon' : '') : ''}">
@@ -308,6 +307,7 @@ export function vSong(S, cfg, chip, x) {
    <div id="ladc">${x.ladder ? ladderCard(x.ladder) : ''}</div>
    ${x.scored ? `<div class="blk stripw${x.mapOpen ? '' : ' fold'}" id="stripw"></div>` : ''}
    <div class="blk tlw"><div class="tlh"><b id="phName"></b><span class="meta" id="phMeta"></span><span class="sp"></span><span class="path" id="path"></span>${stf && m !== 'perf' ? '<button class="btn ghost sm" data-act="sg" data-x="howto" id="howBtn">How to read</button>' : ''}</div><div class="chln" id="chln" hidden></div><div class="tlbox" id="tl"></div><div id="fpan"></div></div>
+   <div class="eyebar" id="eyebar"${m === 'perf' || x.view === 'blank' ? ' hidden' : ''}><span class="meta" id="eyeLine">No letters. Hold the eye to see them; let go and they are gone.</span><button class="eyebtn" id="eyeBtn" data-eye aria-label="Hold to see the note letters" title="Hold to see the note letters (on a computer: hold the \` key)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
    <div class="meta fleg" id="fleg" hidden>Fingers: 1 thumb · 2 index · 3 middle · 4 ring · 5 little. Same numbers in both hands.</div>
    <div class="ctl" id="ctl">${ctl}</div>
    <div class="fbline"><span class="fb" id="sfb">&nbsp;</span><span class="sp"></span><span class="meta num" id="sst"></span><span class="btns" id="sumBtns"></span></div>
