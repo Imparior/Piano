@@ -23,6 +23,12 @@ Personal piano trainer: find a note, find an interval, play a chord, learn songs
 - Progress per phrase and hand is kept in `localStorage` (`piano.songs.v1`) and included in Export full stats. Three clean runs in a row (setting) make a mode solid; Continue suggests the next one that is not.
 - Import MIDI: choose which track is the right and the left hand (or split at middle C); phrases are suggested from bars and rests.
 
+## Export (Export full stats, JSON)
+- Settings › Data › Export full stats: **Last 90 days** (summaries + raw attempts of the window) or **Everything** (every attempt in the archive). The file is `piano-stats-<date>[-all].json`; Restore accepts files of every version (new fields only ever added, missing = unknown or inferred).
+- `songs.attempts[]`: one song run each, with its raw `keys` and, since 0.49.0, the derived fields `sit` (sitting id), `stage` (+ `stageInferred`), `names`, `hintN` / `hintMs`, `steps` / `reached` / `depth`, `empty`, `endRead`, `win`, `join`, `drill`, and `ev2` (per step: expected midis, played keys, pause before it, chord spread, retries, wrong, hesitation).
+- `songs.scores[piece]`: the written steps (beat, bar, beat in bar, hand, midis, length), `songs.transitions`, `songs.sessions`, and per bucket `window`, `depth`, `completion`, `snapshots`, `gates` in `songs.buckets`. `songs.rules.fields` says what every field and unit means and how it is computed, so a reader needs no app code; `songs.rules.mastery` has every number.
+- Speed (Chromium at 4x CPU slowdown, 22 000 attempts in the archive): app start about 0.3 s, song screen opens in about 0.2 s (it reads only the newest runs in localStorage), export of everything about 10 s and 38 MB. Check: `node e2e/exportperf.mjs`.
+
 ## Develop
     python3 -m http.server 8123      # any static server; ES modules need http, not file://
     npm test                         # engine unit tests (node --test)
