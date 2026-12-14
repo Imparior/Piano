@@ -2739,17 +2739,38 @@ function courseInfo() {
   syncSk();
   E.srSeed(data, { practiced: (id) => E.isPracticed(data, id) });
   const units = E.srCourse(data, srOpts());
-  return { units, sel: S.srSel && units.some((u) => u.id === S.srSel) ? S.srSel : E.srCurrent(data, srOpts()), seen: E.srState(data).intro };
+  const pp = srPoolNow();
+  return { units, sel: S.srSel && units.some((u) => u.id === S.srSel) ? S.srSel : E.srCurrent(data, srOpts()), seen: E.srState(data).intro, piece: pp ? pp.notes.length : 0 };
 }
 // The keys a unit plays on: three octaves around its staff (four for both clefs).
 const SR_KB = { treble: [48, 83], bass: [36, 71], both: [36, 83] };
-const srKbRange = (u) => (u.kind === 'clefs' || u.kind === 'grand' || u.clefs ? SR_KB.both : SR_KB[u.clef || 'treble']);
+const srKbRange = (u) => (u.kind === 'clefs' || u.kind === 'grand' || u.kind === 'octs' || u.kind === 'two' || u.kind === 'piece' || u.clefs ? SR_KB.both : SR_KB[u.clef || 'treble']);
+// Notes from your piece (0.45.0): the notes the attempt engine flags in a piece (wrong keys, hints, long pauses), read
+// from the logged tries of all hands. Cached by the log length so Today redraws stay cheap.
+let srPoolC = { k: '', v: null };
+function srPoolOf(s) {
+  try {
+    const log = prog.log || [], k = s.id + '|' + log.length + '|' + (log.length ? log[log.length - 1].t : 0);
+    if (srPoolC.k === k) return srPoolC.v;
+    const bs = E.bars(s), c = mst(s), T = { notes: [], hesBeats: [], hintSpots: [] };
+    for (const h of ['R', 'L', 'B']) { const x = E.trouble(c.list, s, { hands: h, status: c.status, barList: bs }); T.notes.push(...x.notes); T.hesBeats.push(...x.hesBeats); T.hintSpots.push(...x.hintSpots); }
+    srPoolC = { k, v: E.srPiecePool(s, T, bs) };
+    return srPoolC.v;
+  } catch (_) { return null; }
+}
+// The piece he played last (a real song with tries in the log).
+function srPoolNow() {
+  const log = prog.log || [], real = realSongs();
+  for (let i = log.length - 1; i >= 0; i--) { const s = real.find((x) => x.id === log[i].song); if (s) return srPoolOf(s); }
+  return null;
+}
 function srMountKb(range) {
   if (!kb || kb.lo !== range[0] || kb.hi !== range[1]) mountKb(range, true);
   if (kb && kb.svg) { const vb = kb.svg.viewBox.baseVal, h = Math.max(110, Math.min(190, window.innerHeight * 0.22)); kb.svg.style.maxWidth = Math.round((h * vb.width) / vb.height) + 'px'; kb.svg.style.margin = '0 auto'; }
 }
 // Start a unit: the explanations it still needs come first (not in a check).
 function srStart(unitId, o = {}) {
+  if (unitId === 'pc' && !o.pool) { const p = srPoolNow(); if (!p || !p.notes.length) { toast('No trouble notes in your piece yet'); return; } o = { ...o, pool: p.notes.slice(0, 12) }; }
   syncSk();
   E.srSeed(data, { practiced: (id) => E.isPracticed(data, id) });
   const u = E.srUnit(unitId) || E.srUnit(E.srCurrent(data, srOpts()));
@@ -2759,7 +2780,7 @@ function srStart(unitId, o = {}) {
 }
 function srBegin(unitId, o = {}) {
   const u = E.srUnit(unitId), drill = E.SR_DRILLS.includes(u.kind);
-  const R = { tasks: [], day: srDay(), check: !!o.check, help: !o.check && drill && E.srDrillHelp(data, E.srDK(u)), helpLeft: 0, streak: 0 };
+  const R = { tasks: [], day: srDay(), check: !!o.check, pool: o.pool || null, help: !o.check && drill && E.srDrillHelp(data, E.srDK(u)), helpLeft: 0, streak: 0 };
   S.srSel = u.id;
   S.sr = { unit: u.id, R, total: drill ? E.SREAD.DRILL_N : o.check ? Math.max(2, o.n || 3) : E.SREAD.ROUND, res: [], t: null, k: 0, errs: 0, wrong: [], wrongNow: null, shown: false, st: 'wait', tm: 0, fb: '', fbc: '', t0: 0, finished: false, sesRun: o.sesRun || sesNow || null, mix: [], ups: [], downs: [] };
   if (S.screen === 'sread') show('sread'); else go('sread');
@@ -2797,6 +2818,15 @@ function srStaffHtml(X) {
     const cols = ms.map((m, i) => { const c = [{ m, name: t.kind === 'acc' ? t.names[i] : undefined, cls: i < X.k || X.st === 'done' ? 'ok' : i === X.k && (bad != null || help) ? 'tgt' : '', label: lab(i, m) }]; if (i === X.k && bad != null && X.st !== 'done') c.push(badCol(bad)); return c; });
     return DSR.srStaff({ clef: t.clef, cols, caret: X.st === 'done' ? null : X.k });
   }
+  if (t.kind === 'octs') {
+    const cols = t.ms.map((m, i) => { const c = [{ m, staff: E.clefOf(m), cls: i < X.k || X.st === 'done' ? 'ok' : i === X.k && (bad != null || help) ? 'tgt' : '', label: lab(i, m) }]; if (i === X.k && bad != null && X.st !== 'done') c.push({ ...badCol(bad), staff: E.clefOf(bad) }); return c; });
+    return DSR.srStaff({ clef: 'grand', cols, caret: X.st === 'done' ? null : X.k, aria: 'The same note in several octaves' });
+  }
+  if (t.kind === 'two') {
+    const col = t.parts.map((p) => ({ m: p.m, staff: p.clef, cls: X.st === 'done' || X.got.has(p.m) ? 'ok' : help || bad != null ? 'tgt' : '', label: help || bad != null || X.st === 'done' ? E.noteName(p.m) : '' }));
+    if (bad != null && X.st !== 'done') col.push({ ...badCol(bad), staff: E.clefOf(bad) });
+    return DSR.srStaff({ clef: 'grand', cols: [col], aria: 'A note in each clef' });
+  }
   if (t.kind === 'chord') {
     const col = t.ms.map((m) => ({ m, cls: X.st === 'done' || X.got.has(m) ? 'ok' : help || bad != null ? 'tgt' : '', label: '' }));
     if (bad != null && X.st !== 'done') col.push(badCol(bad));
@@ -2819,8 +2849,8 @@ function srPaint() {
   const X = S.sr;
   if (S.screen !== 'sread' || !X || !X.t) return;
   const t = X.t, help = t.hl <= 2 || X.shown, nm = t.m != null ? srName(t.m, t) : '';
-  const say = t.check || t.cold ? 'Check · play this note, no help' : t.kind === 'note' ? (t.intro ? 'New note: ' + nm : t.hl === 1 ? 'Play ' + nm + ' · the lit key' : t.hl === 2 ? 'Play ' + nm : 'Play this note')
-    : t.kind === 'grand' ? 'Play this note · grand staff' : t.kind === 'line' ? 'Play the line, left to right' : t.kind === 'chord' ? 'Play the notes together'
+  const say = t.piece && t.kind === 'grand' ? 'From your piece · play this note' : t.piece ? 'From your piece · a new line, left to right' : t.check || t.cold ? 'Check · play this note, no help' : t.kind === 'note' ? (t.intro ? 'New note: ' + nm : t.hl === 1 ? 'Play ' + nm + ' · the lit key' : t.hl === 2 ? 'Play ' + nm : 'Play this note')
+    : t.kind === 'grand' ? 'Play this note · grand staff' : t.kind === 'line' ? 'Play the line, left to right' : t.kind === 'chord' ? 'Play the notes together' : t.kind === 'octs' ? 'The same note name in every octave: play them left to right' : t.kind === 'two' ? 'Play both at once: treble with the right hand, bass with the left'
       : t.kind === 'dir' ? 'The second note: higher, lower or the same?' : t.kind === 'move' ? 'From the lit ' + E.noteName(t.a.m) + ': play the second note'
         : t.kind === 'acc' ? 'Play it · mind the ♯ ♭ ♮' : 'Play it in the key · mind the ' + (t.key === 'G' ? '♯' : t.key === 'Gm' ? '♭♭' : '♭') + ' after the clef';
   $('sk').textContent = say;
@@ -2829,17 +2859,17 @@ function srPaint() {
   $('sst').innerHTML = srStaffHtml(X);
   const sub = t.kind === 'note' && t.hl <= 2 ? 'It sits on ' + E.whereText(t.m, t.clef) : t.kind === 'move' && (help || X.st === 'done') ? MOVE_WORD(t)
     : t.kind === 'dir' && help ? 'Is it further up the staff, further down, or on the same line or space?' : t.kind === 'keysig' && help ? E.SR_KEYS[t.key].help
-      : t.kind === 'line' ? 'No clock: read, then play. A wrong key waits for the right one' : '';
+      : t.kind === 'line' ? 'No clock: read, then play. A wrong key waits for the right one' : t.kind === 'octs' && help ? 'All ' + E.noteName(t.ms[0]).replace(/\d/, '') + ': the same place in the staff, one octave apart' : '';
   $('ss').textContent = sub;
   const f = $('sf'); f.className = 'fb ' + X.fbc; f.textContent = X.fb || ' ';
   $('sdir').hidden = t.kind !== 'dir' || X.st === 'done';
   // keys: the wanted key lit while its help is on or after a wrong key; the wrong key red; played ones green
   const want = E.srKeys(t), marks = {}, labels = {};
   if (t.kind === 'move') { marks[t.a.m] = 'tgt'; labels[t.a.m] = E.noteName(t.a.m).replace(/\d/, ''); }
-  if (t.hl === 1 || X.shown || X.wrongNow != null) for (const [i, m] of want.entries()) if (t.kind === 'chord' || i === X.k) { marks[m] = 'tgt'; labels[m] = srLabel(srName(m, t)).replace(/\d/, ''); }
+  if (t.hl === 1 || X.shown || X.wrongNow != null) for (const [i, m] of want.entries()) if (t.kind === 'chord' || t.kind === 'two' || i === X.k) { marks[m] = 'tgt'; labels[m] = srLabel(srName(m, t)).replace(/\d/, ''); }
   if (X.wrongNow != null) { marks[X.wrongNow] = 'bad'; labels[X.wrongNow] = E.noteName(X.wrongNow).replace(/\d/, ''); }
   want.slice(0, X.st === 'done' ? want.length : X.k).forEach((m) => { marks[m] = 'ok'; });
-  if (t.kind === 'chord') X.got.forEach((_, m) => { if (want.includes(m)) marks[m] = 'ok'; });
+  if (t.kind === 'chord' || t.kind === 'two') X.got.forEach((_, m) => { if (want.includes(m)) marks[m] = 'ok'; });
   if (kb) kb.paint(marks, labels);
   $('sshow').disabled = X.st === 'done' || X.shown || t.hl <= 1 || t.kind === 'dir';
   $('snext').hidden = X.st !== 'done';
@@ -2856,7 +2886,7 @@ function srKey(m, on, t) {
   if (!on || !X || X.finished || !X.t || X.st === 'done' || S.screen !== 'sread') return;
   const task = X.t, want = E.srKeys(task);
   if (task.kind === 'dir') return; // answered with the buttons
-  if (task.kind === 'chord') {
+  if (task.kind === 'chord' || task.kind === 'two') {
     X.got.set(m, t);
     if (!want.includes(m)) return srWrong(m, want[0]);
     for (const [k, at] of X.got) if (t - at > 1500) X.got.delete(k); // keys struck within 1.5 s count as together
@@ -3296,7 +3326,7 @@ function planProg() {
 }
 // "Another 10 min" is a one-off (for that day): the length picked on Today stays as it was.
 const sesLen = () => (S.lenOnce && S.lenDay === E.dayOf(Date.now(), tzNow()) ? S.lenOnce : cfg.lesLen);
-const genSession = (min, cold, song, only) => E.buildSession({ data, prog: planProg(), songs: allSongs(), minutes: min, now: Date.now(), tzMin: tzNow(), drills: SES_DRILLS, ahead: cfg.song.lhAhead || null, ...(cold ? { cold } : {}), ...(song ? { song } : {}), ...(only ? { only } : {}) });
+const genSession = (min, cold, song, only) => E.buildSession({ data, prog: planProg(), songs: allSongs(), minutes: min, now: Date.now(), tzMin: tzNow(), drills: SES_DRILLS, ahead: cfg.song.lhAhead || null, poolOf: srPoolOf, ...(cold ? { cold } : {}), ...(song ? { song } : {}), ...(only ? { only } : {}) });
 let planCache = null; // the plan on Today stays the same until the data, the length, the left-hand patterns or the day changes
 function todayPlan() {
   const key = sesLen() + ':' + skSig + ':' + (data.lessons || []).length + ':' + JSON.stringify(cfg.song.lh || {}) + ':' + (prog.log || []).length + ':' + E.dayOf(Date.now(), tzNow()); // a song run or a new day plans again
