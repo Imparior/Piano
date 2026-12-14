@@ -254,7 +254,7 @@ function parseRange(k) {
 export function rangeRuns(prog, songId, from, to, mode, hands, exact = false) {
   const out = [];
   for (const e of (prog && prog.log) || []) {
-    if (e.song !== songId || LOG_MODE[e.mode] !== mode || e.hands !== hands || e.hint) continue;
+    if (e.song !== songId || LOG_MODE[e.mode] !== mode || e.hands !== hands || e.hint || e.win) continue; // a beat window (0.42.0) is no run of bars
     const r = parseRange(e.range);
     if (!r || r[0] > from || r[1] < to || (exact && (r[0] !== from || r[1] !== to))) continue;
     if (e.ab && !e.errs) continue;
@@ -401,7 +401,7 @@ function drillHands(prog, song, F, b, mode, from, to) {
 function memRunsSince(prog, song, F, b, since, hand = null) {
   let n = 0;
   for (const e of (prog && prog.log) || []) {
-    if (e.song !== song.id || LOG_MODE[e.mode] !== 'c' || e.hint || (e.t || 0) <= since) continue;
+    if (e.song !== song.id || LOG_MODE[e.mode] !== 'c' || e.hint || e.win || (e.t || 0) <= since) continue;
     if (hand ? e.hands !== hand : e.hands !== F.fin && e.hands !== handsOf(F, b)) continue;
     const r = parseRange(e.range);
     if (!r || r[0] > b || r[1] <= b) continue;

@@ -22,7 +22,7 @@
 //
 // Nothing here rewrites a run: every number is recomputed from the raw keys whenever it is read.
 
-import { bars, sliceNotes, steps as songSteps } from './song.js';
+import { bars, sliceNotes, steps as songSteps, winNotes } from './song.js';
 import { runBars } from './songprogress.js';
 
 // All rules in one place: printed in the export (W2-D) and tuned after the first week of real data. Not verified on
@@ -121,7 +121,7 @@ function stepMap(e, ctx) {
   if (!c || c.bs !== bs) smCache.set(ctx.song, (c = { bs, m: new Map() }));
   const k = e.range + '|' + (e.hands || 'B') + '|' + (Array.isArray(e.win) ? e.win.join('-') : '');
   if (!c.m.has(k)) {
-    const st = songSteps(sliceNotes(ctx.song, r[0], r[1], e.hands || 'B', bs));
+    const st = songSteps(winNotes(sliceNotes(ctx.song, r[0], r[1], e.hands || 'B', bs), e.win));
     const list = st.map((s) => ({ beat: rb48(s.t), ids: s.ids, bar: barIdx(bs, rb48(s.t)) }));
     const beats = [...new Set(list.map((x) => x.beat))].sort((a, b) => a - b);
     c.m.set(k, { bs, list, beats, idx: new Map(beats.map((b, i) => [b, i])) });
@@ -298,6 +298,11 @@ export function readAttempt(e, ctx = {}) {
     A.clean = A.done && A.pass === true;
   }
   progressFields(A, e, ctx);
+  // a beat window (0.42.0): only bars it covers whole speak for a bar
+  if (e.win) {
+    A.win = e.win;
+    if (bs) for (const b of Object.keys(A.bars)) { const B = bs[b]; if (!B || B.t < e.win[0] - EPS || B.t + B.len > e.win[1] + EPS) delete A.bars[b]; }
+  }
   return A;
 }
 

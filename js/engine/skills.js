@@ -324,7 +324,7 @@ export function evidenceIndex(data = {}, prog = null, songs = []) {
   close();
   const runs = [];
   for (const r of (prog && prog.log) || []) {
-    if (!r || typeof r.range !== 'string' || (r.ab && !r.errs)) continue; // abandoned without an error: not an attempt
+    if (!r || typeof r.range !== 'string' || (r.ab && !r.errs) || r.win) continue; // a beat window (0.42.0) is no run of bars; // abandoned without an error: not an attempt
     const [from, to] = r.range.split('-').map(Number);
     const mode = MODE[r.mode || 'notes'] || 'n';
     runs.push({ t: r.t, song: r.song, from, to, hands: r.hands, mode, ab: !!r.ab, clean: !r.ab && !r.errs, errs: r.errs || 0, hint: !!r.hint,
