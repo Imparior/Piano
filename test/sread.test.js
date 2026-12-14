@@ -10,7 +10,7 @@ const day = (t) => E.dayOf(t, 0);
 // A learner who answers each task right with probability p (1 = always): plays rounds of a unit like the app does.
 function playRound(data, unit, { p = 1, now = T0, rnd = seeded(7), n = null, check = false } = {}) {
   const u = E.srUnit(unit), drill = E.SR_DRILLS.includes(u.kind);
-  const R = { tasks: [], day: day(now), check, help: !check && drill && E.srDrillHelp(data, u.kind), helpLeft: 0, streak: 0 };
+  const R = { tasks: [], day: day(now), check, help: !check && drill && E.srDrillHelp(data, E.srDK(u)), helpLeft: 0, streak: 0 };
   const total = n || (drill ? E.SREAD.DRILL_N : check ? 3 : E.SREAD.ROUND), res = [];
   let t = now;
   const own = () => res.filter((r) => !(r.dep && r.dep.length)).length;
@@ -260,4 +260,93 @@ test('wrong key words: steps on the staff, octave, black keys', () => {
   assert.equal(E.srWrongText(64, 60), '2 steps too low: you played C4, the note is E4');
   assert.equal(E.srWrongText(60, 72), 'An octave too high: you played C5, the note is C4');
   assert.match(E.srWrongText(65, 66), /You played F♯4\. The note is F4/);
+});
+
+// ---------- 0.41.3: the range of Shchedryk ----------
+test('Shchedryk range: G5 A5 in the treble clef, D4 E4 F4 and F2 E2 in the bass clef, each its own unit and map row', () => {
+  const by = (id) => E.srUnit(id);
+  assert.deepEqual(by('t6').notes, [79, 81]); assert.equal(by('t6').clef, 'treble');
+  assert.deepEqual(by('b4').notes, [62, 64, 65]); assert.equal(by('b4').clef, 'bass');
+  assert.deepEqual(by('b5').notes, [41, 40]); assert.equal(by('b5').clef, 'bass');
+  const order = E.SR_UNITS.map((u) => u.id);
+  assert.ok(order.indexOf('t6') > order.indexOf('t5') && order.indexOf('b4') > order.indexOf('b3') && order.indexOf('b5') > order.indexOf('b4') && order.indexOf('km') > order.indexOf('ks'));
+  // a new note is taught first, with its name and its key, like every note before it
+  const data = E.emptyData(), R = { tasks: [], day: 1 };
+  const t = E.srNext(data, 'b4', R, seeded(2));
+  assert.deepEqual([t.nk, t.hl, !!t.teach, t.clef], ['b62', 1, true, 'bass']);
+  // the five notes of the treble clef above F5 and the bass-clef notes are known to the course
+  for (const m of [79, 81]) assert.equal(E.srKnown({ n: { ['t' + m]: { lv: 3 } } }, 'treble', 3).length, 1);
+  for (const m of [62, 64, 65, 41, 40]) assert.equal(E.srKnown({ n: { ['b' + m]: { lv: 3 } } }, 'bass', 3).length, 1);
+});
+
+test('bass-clef notes above middle C have their own attempt key, so the treble clef cannot pass the bass row', () => {
+  assert.equal(E.staffKey('bass', 62), 'bstaff:62'); assert.equal(E.staffKey('treble', 62), 'staff:62');
+  assert.equal(E.staffKey('bass', 60), 'staff:60', 'middle C keeps the shared key (b1 and the landmarks)');
+  assert.equal(E.staffKey('bass', 41), 'staff:41');
+  assert.deepEqual(E.skillOf('rd.bs.up').check.keys, ['bstaff:62', 'bstaff:64', 'bstaff:65']);
+  const t = E.srNext(E.emptyData(), 'b4', { tasks: [], day: 1 }, seeded(2));
+  assert.equal(E.srKey(t), 'bstaff:62');
+  // treble answers on D4 never reach the bass row
+  const data = E.emptyData(); let now = T0;
+  for (let i = 0; i < 12; i++) for (const m of [62, 64, 65]) E.logAttempt(data, { t: (now += 4000), kind: 'note', key: 'staff:' + m, mode: 'sread', hl: 3, first: 1, ms: 900, errs: 0, exp: [[m]], keys: [] });
+  sync(data, now);
+  assert.notEqual(E.skillState(data, 'rd.bs.up'), 'P');
+  // a seeded learner reaches Practiced by playing the unit
+  const d2 = E.emptyData(); now = T0;
+  for (let r = 0; r < 14; r++) { now = playRound(d2, 'b4', { now: now + DAY * (r % 2), rnd: seeded(r + 1) }).t; }
+  sync(d2, now);
+  const st = E.srState(d2);
+  assert.ok([62, 64, 65].every((m) => (st.n['b' + m] || {}).lv >= 3), 'all three notes stand on their own');
+});
+
+test('Staff course: a learner plays every new unit through; each gives tasks inside the staff and the keyboard', () => {
+  for (const id of ['t6', 'b4', 'b5', 'iv', 'iw', 'km']) {
+    const data = E.emptyData(); let now = T0;
+    for (const x of E.SR_UNITS) for (const m of x.notes || []) E.srState(data).n[E.nkOf(x.clef, m)] = { lv: 6, row: 0, bad: [] };
+    for (let r = 0; r < 3; r++) now = playRound(data, id, { now, rnd: seeded(r + 4) }).t;
+    sync(data, now);
+    assert.ok(E.skillState(data, E.srUnit(id).skill) !== '', id + ' introduced at least');
+  }
+});
+
+test('intervals by number: 2nd to 5th, then 6th to octave, up and down, both clefs, never outside the keyboard', () => {
+  const data = E.emptyData(); for (const x of E.SR_UNITS) for (const m of x.notes || []) E.srState(data).n[E.nkOf(x.clef, m)] = { lv: 6, row: 0, bad: [] };
+  const R = { tasks: [], day: 1 }, rnd = seeded(11), seen = { 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 7: 0, 8: 0 }, dirs = new Set(), clefs = new Set();
+  for (const [unit, lo, hi] of [['iv', 2, 5], ['iw', 6, 8]]) {
+    R.tasks = [];
+    for (let i = 0; i < 80; i++) {
+      const t = E.srNext(data, unit, R, rnd);
+      assert.equal(t.kind, 'move'); assert.equal(t.what, 'interval');
+      assert.ok(t.n >= lo && t.n <= hi, unit + ' ' + t.n);
+      assert.equal(Math.abs(t.b.m - t.a.m) > 0, true);
+      assert.equal(Math.abs(E.srSteps(t.a.m, t.b.m)), t.n - 1, 'white keys apart = number - 1');
+      assert.ok(t.b.m >= 36 && t.b.m <= 83 && t.a.m >= 36 && t.a.m <= 83);
+      seen[t.n]++; dirs.add(t.up); clefs.add(t.clef); R.tasks.push(t);
+    }
+  }
+  for (const n of [2, 3, 4, 5, 6, 7, 8]) assert.ok(seen[n] > 0, 'interval ' + n + ' comes');
+  assert.deepEqual([...dirs].sort(), [false, true]); assert.deepEqual([...clefs].sort(), ['bass', 'treble']);
+  // their rounds count for their own rows, not for Step, skip or repeat
+  const d2 = E.emptyData(); const f = playRound(d2, 'iv', { rnd: seeded(5) }).f;
+  assert.equal(f.entry.key, 'sread:ivl'); assert.equal(E.srDrillHelp(d2, 'move'), true);
+  assert.deepEqual(E.skillOf('rd.ivl').check.keys, ['sread:ivl']); assert.deepEqual(E.skillOf('rd.ivl.w').check.keys, ['sread:ivlw']);
+});
+
+test('minor key signatures: G minor (B♭, E♭) and D minor (B♭), the written note and the key played', () => {
+  const data = E.emptyData(), R = { tasks: [], day: 1 }, rnd = seeded(8), keys = new Set(), names = new Set();
+  for (let i = 0; i < 80; i++) {
+    const t = E.srNext(data, 'km', R, rnd); R.tasks.push(t);
+    assert.equal(t.kind, 'keysig'); keys.add(t.key);
+    const K = E.SR_KEYS[t.key];
+    if (t.shown !== t.m) { assert.ok(K.alt.includes(t.shown)); assert.equal(t.m, t.shown - 1); names.add(t.name.replace(/\d/, '')); } else assert.ok(!K.alt.includes(t.shown));
+    assert.ok(E.srKey(t).startsWith('skey:' + t.key));
+  }
+  assert.deepEqual([...keys].sort(), ['Dm', 'Gm']);
+  assert.deepEqual([...names].sort(), ['B♭', 'E♭']);
+  assert.equal(E.SR_KEYS.Dm.alt.length, 1);
+  // the major keys of the old unit are unchanged
+  const R2 = { tasks: [], day: 1 }, k2 = new Set();
+  for (let i = 0; i < 40; i++) { const t = E.srNext(data, 'ks', R2, rnd); R2.tasks.push(t); k2.add(t.key); }
+  assert.deepEqual([...k2].sort(), ['F', 'G']);
+  const f = playRound(E.emptyData(), 'km', { rnd: seeded(2) }).f; assert.equal(f.entry.key, 'sread:keymin');
 });

@@ -24,13 +24,13 @@ const ledgers = (clef, s) => {
 
 // One staff (treble or bass) or the grand staff with notes in columns.
 // o = { clef: 'treble' | 'bass' | 'grand', cols: [[{ m, name, cls, staff ('treble' | 'bass', for the grand staff), label }]],
-//       key: 'G' | 'F' (key signature), names: true (labels under the columns), caret: column with the caret,
+//       key: 'G' | 'F' | 'Gm' | 'Dm' (key signature), names: true (labels under the columns), caret: column with the caret,
 //       hiLine: step of a line drawn in the accent colour, nums: [line numbers 1-5 shown], taps: 'lines' (lines and
 //       spaces answer taps, data-v L1..L5 / S1..S4) | 'notes' (each column answers, data-v = column), width: columns
 //       to leave room for, aria }
 export function srStaff(o) {
   const grand = o.clef === 'grand', staves = grand ? [['treble', 0], ['bass', 80]] : [[o.clef, 0]];
-  const keyW = o.key ? 14 : 0, x0 = (grand ? 18 : 6), xc = x0 + 6, xn = x0 + 52 + keyW;
+  const keyW = o.key === 'Gm' ? 24 : o.key ? 14 : 0, x0 = (grand ? 18 : 6), xc = x0 + 6, xn = x0 + 52 + keyW;
   // at least MIN_COLS wide so one note is drawn at the size of a line of notes; fewer columns sit in the middle
   const n = (o.cols || []).length, ncols = Math.max(o.width === undefined ? MIN_COLS : o.width, n, 1), w = xn + ncols * COL - 6, pad = ((ncols - n) * COL) / 2;
   const top = grand ? -10 : -12, h = grand ? 190 : 116;
@@ -44,7 +44,8 @@ export function srStaff(o) {
     out.push(`<line class="sl" x1="${x0}" x2="${x0}" y1="${off + 30}" y2="${off + 70}"/><line class="sl" x1="${w}" x2="${w}" y1="${off + 30}" y2="${off + 70}"/>`);
     out.push(clef === 'bass' ? glyph('fClef', xc, off + 40) : glyph('gClef', xc, off + 60));
     if (o.key === 'G') out.push(glyph('accidentalSharp', x0 + 40, yOf(clef, clef === 'bass' ? -4 : 10, off)));
-    if (o.key === 'F') out.push(glyph('accidentalFlat', x0 + 41, yOf(clef, clef === 'bass' ? -8 : 6, off)));
+    if (o.key === 'F' || o.key === 'Dm' || o.key === 'Gm') out.push(glyph('accidentalFlat', x0 + 41, yOf(clef, clef === 'bass' ? -8 : 6, off)));
+    if (o.key === 'Gm') out.push(glyph('accidentalFlat', x0 + 51, yOf(clef, clef === 'bass' ? -5 : 9, off)));
   }
   if (grand) out.push(`<line class="sl" x1="${x0}" x2="${x0}" y1="30" y2="150"/><path class="brace" d="M${x0 - 4} 30 C${x0 - 14} 40 ${x0 - 4} 80 ${x0 - 13} 90 C${x0 - 4} 100 ${x0 - 14} 140 ${x0 - 4} 150"/>`);
   if (o.taps === 'lines') {
@@ -124,10 +125,10 @@ export function vSreadDone(S) {
 // Practice › Read notes › Course: units with their state, the explanations, Start.
 export function sreadSetup(C, tabRow, modeRow) {
   const sel = C.units.find((u) => u.id === C.sel) || C.units[0];
-  const lad = `<div class="lad">${C.units.map((u, i) => `<button class="lstep ${u.state === 'done' ? 'done' : u.state === 'lock' ? 'lock' : 'now'}${u.id === sel.id ? ' sel' : ''}" data-act="sr-unit" data-v="${u.id}"><span class="lnum">${u.state === 'done' ? '✓' : i + 1}</span><span class="g"><span class="t">${esc(u.t)}</span><div class="meta">${esc(E.SR_TEXT[u.kind] || '')}</div></span><span class="r">${u.state === 'done' ? 'Practiced' : u.state === 'lock' ? 'Later' : u.of ? u.got + ' of ' + u.of : ''}</span></button>`).join('')}</div>`;
+  const lad = `<div class="lad">${C.units.map((u, i) => `<button class="lstep ${u.state === 'done' ? 'done' : u.state === 'lock' ? 'lock' : 'now'}${u.id === sel.id ? ' sel' : ''}" data-act="sr-unit" data-v="${u.id}"><span class="lnum">${u.state === 'done' ? '✓' : i + 1}</span><span class="g"><span class="t">${esc(u.t)}</span><div class="meta">${esc(E.srText(u))}</div></span><span class="r">${u.state === 'done' ? 'Practiced' : u.state === 'lock' ? 'Later' : u.of ? u.got + ' of ' + u.of : ''}</span></button>`).join('')}</div>`;
   const intros = E.SR_INTROS.map((x) => `<button class="chip${C.seen[x.id] ? '' : ' acc'}" data-act="sr-intro" data-v="${x.id}">${esc(x.t)}</button>`).join('');
   const left = `<div class="blk flush">${modeRow}</div><div class="blk flush"><p class="cap" style="padding-top:10px">Staff course</p>${lad}</div>`;
-  const right = `<div class="blk" style="align-self:start"><p class="cap">${sel.state === 'done' ? 'Practiced · play it again any time' : sel.state === 'lock' ? 'Comes later · you can try it now' : 'Next'}</p><div class="h2">${esc(sel.t)}</div><div class="meta" style="margin:2px 0 12px">${esc(E.SR_TEXT[sel.kind] || '')}</div>
+  const right = `<div class="blk" style="align-self:start"><p class="cap">${sel.state === 'done' ? 'Practiced · play it again any time' : sel.state === 'lock' ? 'Comes later · you can try it now' : 'Next'}</p><div class="h2">${esc(sel.t)}</div><div class="meta" style="margin:2px 0 12px">${esc(E.srText(sel))}</div>
     ${sel.notes.length ? `<div style="margin:0 0 12px">${notesList(sel.notes)}</div>` : ''}
     <p class="meta" style="margin:0 0 14px">Play on the piano. A new note shows its name and key first; the help goes away as you get it right and comes back after a miss. No clock.</p>
     <button class="btn pri lg" style="width:100%" data-act="sr-start" data-v="${sel.id}">Start</button>

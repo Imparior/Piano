@@ -2742,7 +2742,7 @@ function courseInfo() {
 }
 // The keys a unit plays on: three octaves around its staff (four for both clefs).
 const SR_KB = { treble: [48, 83], bass: [36, 71], both: [36, 83] };
-const srKbRange = (u) => (u.kind === 'clefs' || u.kind === 'grand' ? SR_KB.both : SR_KB[u.clef || 'treble']);
+const srKbRange = (u) => (u.kind === 'clefs' || u.kind === 'grand' || u.clefs ? SR_KB.both : SR_KB[u.clef || 'treble']);
 function srMountKb(range) {
   if (!kb || kb.lo !== range[0] || kb.hi !== range[1]) mountKb(range, true);
   if (kb && kb.svg) { const vb = kb.svg.viewBox.baseVal, h = Math.max(110, Math.min(190, window.innerHeight * 0.22)); kb.svg.style.maxWidth = Math.round((h * vb.width) / vb.height) + 'px'; kb.svg.style.margin = '0 auto'; }
@@ -2758,7 +2758,7 @@ function srStart(unitId, o = {}) {
 }
 function srBegin(unitId, o = {}) {
   const u = E.srUnit(unitId), drill = E.SR_DRILLS.includes(u.kind);
-  const R = { tasks: [], day: srDay(), check: !!o.check, help: !o.check && drill && E.srDrillHelp(data, u.kind), helpLeft: 0, streak: 0 };
+  const R = { tasks: [], day: srDay(), check: !!o.check, help: !o.check && drill && E.srDrillHelp(data, E.srDK(u)), helpLeft: 0, streak: 0 };
   S.srSel = u.id;
   S.sr = { unit: u.id, R, total: drill ? E.SREAD.DRILL_N : o.check ? Math.max(2, o.n || 3) : E.SREAD.ROUND, res: [], t: null, k: 0, errs: 0, wrong: [], wrongNow: null, shown: false, st: 'wait', tm: 0, fb: '', fbc: '', t0: 0, finished: false, sesRun: o.sesRun || sesNow || null, mix: [], ups: [], downs: [] };
   if (S.screen === 'sread') show('sread'); else go('sread');
@@ -2812,7 +2812,8 @@ function srStaffHtml(X) {
   if (bad != null && X.st !== 'done') b.push(badCol(bad));
   return DSR.srStaff({ clef: t.clef, cols: [[a], b] });
 }
-const MOVE_WORD = (t) => (t.what === 'repeat' ? 'The same key again' : (t.what === 'step' ? 'A step ' : 'A skip ') + (t.up ? 'up' : 'down') + (t.what === 'step' ? ': the next white key' : ': over one white key'));
+const ORD = { 2: '2nd', 3: '3rd', 4: '4th', 5: '5th', 6: '6th', 7: '7th', 8: 'octave' };
+const MOVE_WORD = (t) => (t.what === 'interval' ? (t.n === 8 ? 'An octave ' : 'A ' + ORD[t.n] + ' ') + (t.up ? 'up' : 'down') + ': count the first note as 1, then ' + (t.n - 1) + ' ' + (t.up ? 'white keys to the right' : 'white keys to the left') : t.what === 'repeat' ? 'The same key again' : (t.what === 'step' ? 'A step ' : 'A skip ') + (t.up ? 'up' : 'down') + (t.what === 'step' ? ': the next white key' : ': over one white key'));
 function srPaint() {
   const X = S.sr;
   if (S.screen !== 'sread' || !X || !X.t) return;
@@ -2820,13 +2821,13 @@ function srPaint() {
   const say = t.check || t.cold ? 'Check · play this note, no help' : t.kind === 'note' ? (t.intro ? 'New note: ' + nm : t.hl === 1 ? 'Play ' + nm + ' · the lit key' : t.hl === 2 ? 'Play ' + nm : 'Play this note')
     : t.kind === 'grand' ? 'Play this note · grand staff' : t.kind === 'line' ? 'Play the line, left to right' : t.kind === 'chord' ? 'Play the notes together'
       : t.kind === 'dir' ? 'The second note: higher, lower or the same?' : t.kind === 'move' ? 'From the lit ' + E.noteName(t.a.m) + ': play the second note'
-        : t.kind === 'acc' ? 'Play it · mind the ♯ ♭ ♮' : 'Play it in the key · mind the ' + (t.key === 'G' ? '♯' : '♭') + ' after the clef';
+        : t.kind === 'acc' ? 'Play it · mind the ♯ ♭ ♮' : 'Play it in the key · mind the ' + (t.key === 'G' ? '♯' : t.key === 'Gm' ? '♭♭' : '♭') + ' after the clef';
   $('sk').textContent = say;
   const rec = t.nk && E.srNote(E.srState(data), t.nk);
   $('slv').innerHTML = (t.kind === 'note' || t.kind === 'grand') && rec ? DSR.levelDots(rec.lv || 1) + `<span class="meta">${esc2(E.SR_LEVELS[rec.lv || 1])}</span>` : '';
   $('sst').innerHTML = srStaffHtml(X);
   const sub = t.kind === 'note' && t.hl <= 2 ? 'It sits on ' + E.whereText(t.m, t.clef) : t.kind === 'move' && (help || X.st === 'done') ? MOVE_WORD(t)
-    : t.kind === 'dir' && help ? 'Is it further up the staff, further down, or on the same line or space?' : t.kind === 'keysig' && help ? (t.key === 'G' ? 'Key of G: every F is F♯' : 'Key of F: every B is B♭')
+    : t.kind === 'dir' && help ? 'Is it further up the staff, further down, or on the same line or space?' : t.kind === 'keysig' && help ? E.SR_KEYS[t.key].help
       : t.kind === 'line' ? 'No clock: read, then play. A wrong key waits for the right one' : '';
   $('ss').textContent = sub;
   const f = $('sf'); f.className = 'fb ' + X.fbc; f.textContent = X.fb || ' ';
@@ -2900,7 +2901,7 @@ function srRight(tEnd, dirAnswered = false) {
   const dep = att.dep || [];
   // single staff notes also feed the Read notes stats (weak spots, Progress)
   const notes = t.kind === 'note' || t.kind === 'grand' ? [t.m] : t.kind === 'line' ? t.notes.map((x) => x.m) : [];
-  for (const m of notes) if (E.isReadKey('staff:' + m)) E.recordAnswer(data.items, 'staff:' + m, { ms: notes.length > 1 ? ms / notes.length : ms, errs: X.mix.some(([w]) => w === m) ? 1 : 0, hints: shownT.hl <= 2 ? 1 : 0, skipped: false, wrong: [], dep: dep.length ? dep : null });
+  for (const m of notes) if (!(t.clef === 'bass' && m > 60) && E.isReadKey('staff:' + m)) E.recordAnswer(data.items, 'staff:' + m, { ms: notes.length > 1 ? ms / notes.length : ms, errs: X.mix.some(([w]) => w === m) ? 1 : 0, hints: shownT.hl <= 2 ? 1 : 0, skipped: false, wrong: [], dep: dep.length ? dep : null });
   const ch = E.srAnswer(data, shownT, { ok, day: srDay(), now: Date.now(), R: X.R }); // ok = no wrong key; the stage rule knows which help it had
   X.res.push({ key: att.key, ok: ok && shownT.hl >= 3, dep, ms, kind: t.kind });
   if (ch && ch.up) X.ups.push({ nk: ch.nk, lv: ch.lv }); if (ch && ch.down) X.downs.push({ nk: ch.nk, lv: ch.lv });
@@ -2998,6 +2999,14 @@ function introSteps(id) {
     case 'keysig': return [
       { say: 'A ♯ right after the clef, on the F line, is the key signature: every F is F♯. Play this F', clef: 'treble', key: 'G', cols: [[n(65, { name: 'F4' })]], keys: [66], lit: true },
       { say: 'One ♭ on the B line: every B is B♭. Play this B', clef: 'treble', key: 'F', cols: [[n(71, { name: 'B4' })]], keys: [70] },
+    ];
+    case 'ivl': return [
+      { say: 'An interval is counted by the notes you cover, the first one included. Line to the next line is a 3rd. Play C4, then the 3rd above it', clef: 'treble', cols: [[n(60, { label: 'C4' })], [n(64)]], keys: [60, 64], lit: true },
+      { say: 'A 5th covers five notes: line, space, line, space, line. Play G4, then the 5th below it', clef: 'treble', cols: [[n(67, { label: 'G4' })], [n(60)]], keys: [67, 60] },
+    ];
+    case 'keymin': return [
+      { say: 'Two ♭ after the clef, B♭ and E♭, is G minor: every B is B♭ and every E is E♭. Play this E', clef: 'treble', key: 'Gm', cols: [[n(64, { name: 'E4' })]], keys: [63], lit: true },
+      { say: 'One ♭ on the B line is F major, or D minor. Play this B', clef: 'treble', key: 'Dm', cols: [[n(71, { name: 'B4' })]], keys: [70] },
     ];
   }
   return [];
