@@ -86,12 +86,13 @@ const run = async (W, H, opt) => {
   if (opt.refuse) {
     ok(!s.piano && s.on === 'app', tag + ': SysEx refused: the option stays off, App click: ' + JSON.stringify(s));
   } else if (opt.silent) {
-    ok(s.piano && s.on === 'piano' && /No Roland piano answered: the app clicks/.test(s.html), tag + ': no answer: says the app clicks: ' + JSON.stringify(s));
+    ok(s.piano && s.on === 'piano' && /did not answer: it is sent the metronome anyway, the phone does not click/.test(s.html), tag + ': no answer: says the phone does not click: ' + JSON.stringify(s));
     await page.evaluate(() => { window.__fake.P.oscs = 0; });
     await page.click('[data-act=song-metro]');
     await sleep(1500);
-    const o = await page.evaluate(() => window.__fake.P.oscs);
-    ok(o >= 2, tag + ': Metronome on: the app clicks (' + o + ' clicks)');
+    // 0.49.3 (Viktor 2026-12-14): Piano click never gives the click back to the phone; the piano is sent the metronome anyway
+    const o = await page.evaluate(() => ({ oscs: window.__fake.P.oscs, on: window.__fake.P.on }));
+    ok(o.oscs === 0 && o.on, tag + ': Metronome on: the piano clicks, the phone does not ' + JSON.stringify(o));
     await shot('ms3-noanswer');
     await page.click('[data-act=song-metro]');
   } else {

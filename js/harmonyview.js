@@ -210,7 +210,7 @@ export function beatPanel(D, names) {
   const L = D.last, started = D.started, n = D.seq.length;
   const big = started ? (D.i < n ? D.seq[D.i] : D.seq[n - 1]) : D.seq[0];
   let fl = '';
-  if (!started) fl = L && L.k === 'wrong0' ? `<div class="fl bad">${esc(L.text)}</div>` : L && L.k === 'paused' ? `<div class="fl warn">The app was in the background: this round starts over. Play ${D.seq[0]} on any click</div>` : `<div class="fl m">The click is running. Play ${D.seq[0]} on any click to start</div>`;
+  if (!started) fl = L && L.k === 'wrong0' ? `<div class="fl bad">${esc(L.text)}</div>` : L && L.k === 'paused' ? `<div class="fl warn">The app was in the background: this round starts over. Play ${D.seq[0]} on any click</div>` : D.pmNote ? `<div class="fl warn">${esc(D.pmNote)}. Play ${D.seq[0]} on any click to start</div>` : `<div class="fl m">The click is running. Play ${D.seq[0]} on any click to start</div>`;
   else if (L) {
     const nx = D.i < n ? D.seq[D.i] : null, tr = D.type === 'step5' ? L.c : L.from + ' → ' + L.c;
     if (L.k === 'start') fl = `<div class="fl m">Started on this click. ${nx} on beat 1 of the next ${D.every === 2 ? 'half bar' : 'bar'}</div>`;

@@ -155,7 +155,29 @@ function pmLink(m) {
   pmKey = key;
   if (key) pm.hello(); else pm.reset();
 }
-const pianoClick = () => cfg.pianoMetro && pm.state().ready;
+// 0.49.3 (Viktor 2026-12-14, "И в ритме метроном все ещё в телефоне"): Piano click means the piano clicks and the phone never
+// does, in every timed screen (song, rhythm course, Rhythm patterns, Changes on the beat). Until 0.49.1 a piano that had not
+// answered who it is (lost answer over Bluetooth, asked before the link was up) silently gave the click back to the phone,
+// the rhythm course fell back to the phone after 2.5 s, and Rhythm patterns and Changes never used the piano at all.
+// Piano click is on when it is chosen and a piano is connected with piano control (SysEx) and an output; the app clicks
+// only without a piano.
+const pianoClick = () => !!(cfg.pianoMetro && S.midi && S.midi.sysex && S.midi.outputId && V.midiOk(S.midi));
+let pmBy = null; // the screen object whose beat the piano gives now (a rhythm run, a demo bar, a round of changes)
+// Starts the piano's metronome for `by`: asks the piano again when it gave no answer, and sends the messages anyway.
+function pmGo(bpm, perBar, by = null) {
+  if (!pianoClick()) return false;
+  const st = pm.state();
+  if (st.phase === 'none' && !st.mine) { pmKey = ''; pmLink(midi.state()); }
+  const ok = pm.start(bpm, perBar, true);
+  pmBy = ok ? by : pmBy;
+  return ok;
+}
+// Stops it if `by` (or anyone, without `by`) started it.
+function pmFree(by) { if (!pmBy || (by && pmBy !== by)) return; pmBy = null; pm.stop(); }
+// The piano's estimated beat, or null; t on performance.now(), bm ms per beat.
+const pmGrid = (bm) => { const g = pm.grid(); return g && Math.abs(g.bm - bm) < 0.5 ? g : null; };
+const PM_UNSURE = 'The piano did not confirm its metronome. No click? Check Settings › Piano';
+const PM_NONE = 'The piano did not start its metronome: count yourself, or check Settings › Piano';
 S.pm = () => pm.state();
 const midi = createMidi({
   onNote: (n) => { note(n.midi, n.on, 'midi', n.vel, n.t); if (n.on) E.sessionLag(data.sessions[data.sessions.length - 1], n.lag); },
@@ -432,7 +454,7 @@ function show(name) {
   if ((name === 'keys' && (!S.kc || S.kc.finished)) || (name === 'keysdone' && !S.kcSum)) name = 'practice';
   if ((name === 'train' && (!S.round || S.round.finished)) || (name === 'summary' && !(S.round && S.round.finished))) name = 'home';
   if ((name === 'hsum' && !S.hsum) || (name === 'bsum' && !S.bsum) || (name === 'beat' && (!S.beat || S.beat.done))) name = 'practice';
-  if (S.screen === 'beat' && name !== 'beat' && S.beat) S.beat.done = true; // leaving a round of changes ends it, nothing is counted
+  if (S.screen === 'beat' && name !== 'beat' && S.beat) { S.beat.done = true; pmFree(S.beat); } // leaving a round of changes ends it, nothing is counted
   const sc = appEl.querySelector('.scroll');
   const keep = sc && S.screen === name ? sc.scrollTop : 0;
   eyeOff(true); // the eye never stays on across a screen
@@ -1030,7 +1052,7 @@ function hAct(a, v, t) {
     case 'h-bagain': { const M = S.bsum; if (M) beatStart(M.type, M.type === 'pair' ? M.key.split('-') : M.type === 'chain' ? M.key.split('>') : M.key); break; }
     case 'h-bend': { const D = S.beat; if (D && D.marks.length > 1 && !D.done) beatEnd(); else { beatStop(); go('practice'); } break; }
     case 'h-bhint': { const D = S.beat; if (D && !D.done) { D.hint = true; beatKbShow(); beatPaint(); } break; }
-    case 'h-close': beatStop(); if (S.beat) S.beat.done = true; go('practice'); break;
+    case 'h-close': beatStop(); if (S.beat) { S.beat.done = true; pmFree(S.beat); } go('practice'); break;
     case 'h-back': go('practice'); break;
   }
 }
@@ -1050,10 +1072,27 @@ function beatStart(type, arg, o = {}) {
   try { audio(); latGuess(); } catch (_) { /* no sound: the dots still show the beat */ }
   const bm = 60000 / P.bpm;
   // lat: the delay between the click that is heard and the key the app gets (tap calibration, as Songs Rhythm): every key time is moved back by it
+  if (S.beat) pmFree(S.beat);
   S.beat = { ...P, beatMs: bm, tol: E.beatTol(bm), lat: latMs().ms, marks: [], i: 0, started: false, t0: performance.now() + 400, b0: 0, beatN: -1, sched: -1, last: null, done: false, hint: false, fresh: new Map(), prev: [], rel: new Map(), landT: 0, frame: 0 };
+  beatPm(S.beat);
   if (S.screen === 'beat') show('beat'); else go('beat');
 }
 const beatDue = (D, i) => D.t0 + (D.b0 + i * D.every) * D.beatMs;
+// Piano click (0.49.3): the piano's metronome gives the beat of the changes (a bar = one chord's beats); the phone does not click.
+const beatPer = (D) => (D.every >= 2 && D.every <= 6 ? D.every : 4);
+function beatPm(D) {
+  D.pm = Number.isInteger(D.bpm) && pmGo(D.bpm, beatPer(D), D) ? { since: performance.now(), on: 0 } : null;
+  if (D.pm) D.lat = 0; // the piano's clicks and keys share its delay
+  D.pmNote = D.pm && !pm.state().ready ? PM_UNSURE : '';
+}
+function beatPmWait(D, now) {
+  const M = D.pm;
+  if (!M || M.on || D.started) return;
+  const g = pmGrid(D.beatMs);
+  if (g) { M.on = 1; D.t0 = g.t + Math.max(0, Math.ceil((now + 400 - g.t) / D.beatMs)) * D.beatMs; D.sched = Math.floor((now - D.t0) / D.beatMs); }
+  else if (now - M.since > 2500) { M.on = 2; D.pmNote = PM_NONE; beatPaint(); }
+  else D.t0 = Math.max(D.t0, now + 400);
+}
 const BEAT_GAP = 1200; // ms without a frame = the app was in the background (frames stop there)
 function beatLoop() {
   const D = S.beat;
@@ -1065,12 +1104,14 @@ function beatLoop() {
     if (D.frame && now - D.frame > BEAT_GAP) {
       const was = D.started;
       Object.assign(D, { marks: [], i: 0, started: false, t0: now + 400, b0: 0, beatN: -1, sched: -1, last: was ? { k: 'paused' } : D.last, fresh: new Map(), prev: [], rel: new Map(), landT: 0 });
+      if (D.pm) beatPm(D); // the piano's metronome was stopped while away
       beatPaint();
     }
     D.frame = now;
+    beatPmWait(D, now);
     const b = Math.floor((now - D.t0) / D.beatMs);
     // schedule the next click a little ahead so the audio clock places it exactly (never a click that is already a beat old)
-    while (D.sched < b + 1) { D.sched++; const at = D.t0 + D.sched * D.beatMs; if (D.sched >= 0 && at > now - D.beatMs) clickAt(at, D.started && (((D.sched - D.b0) % D.every) + D.every) % D.every === 0); }
+    while (D.sched < b + 1) { D.sched++; const at = D.t0 + D.sched * D.beatMs; if (D.sched >= 0 && at > now - D.beatMs && !D.pm) clickAt(at, D.started && (((D.sched - D.b0) % D.every) + D.every) % D.every === 0); }
     if (b !== D.beatN) { D.beatN = b; const el = $('bdots'); if (el) el.innerHTML = HV.beatDots(D, b); }
     if (D.kbOpen && D.type !== 'step5' && now >= (D.kbUntil || 0)) beatPaintKb(); // the two beats with keys are over
     if (D.started && D.i < D.seq.length && now - (D.lat || 0) > beatDue(D, D.i) + E.lateLimit(D.beatMs, D.every)) {
@@ -1174,7 +1215,7 @@ function beatPaint() {
 function beatEnd() {
   const D = S.beat;
   if (!D || D.done) return;
-  D.done = true; beatStop();
+  D.done = true; beatStop(); pmFree(D);
   const M = E.finishBeat(E.hState(data), D, D.marks, { hint: D.hint, now: Date.now() });
   for (const e of M.entries) E.logAttempt(data, e);
   if (M.entries.length) touch('task');
@@ -1981,14 +2022,28 @@ function rpListen(p, bpm) {
   if (was) { rpListenBtn(); return; }
   let a;
   try { a = audio(); } catch (_) { toast('No sound output available'); return; }
-  const beat = 60 / bpm, t = a.currentTime + 0.15, bars = E.patRunBars(p, Math.max(2, p.bars.length));
-  bars.forEach((b, bi) => {
-    for (let k = 0; k < p.sig; k++) beepAt(t + (bi * p.sig + k) * beat, k === 0);
-    for (const [st, ln] of b) tone(72, t + (bi * p.sig + st) * beat, ln * beat * 0.9, 0.16);
-  });
+  const beat = 60 / bpm, bars = E.patRunBars(p, Math.max(2, p.bars.length));
   const mine = (listen = { tms: [], raf: 0, rp: 1 });
-  mine.tms.push(setTimeout(() => { if (listen === mine) { listen = null; rpListenBtn(); } }, (bars.length * p.sig * beat + 0.4) * 1000));
+  const play = (t, clicks) => {
+    bars.forEach((b, bi) => {
+      if (clicks) for (let k = 0; k < p.sig; k++) beepAt(t + (bi * p.sig + k) * beat, k === 0);
+      for (const [st, ln] of b) tone(72, t + (bi * p.sig + st) * beat, ln * beat * 0.9, 0.16);
+    });
+    mine.tms.push(setTimeout(() => { if (listen === mine) { if (mine.pm) pmFree(mine); listen = null; rpListenBtn(); } }, ((t - a.currentTime) + bars.length * p.sig * beat + 0.4) * 1000));
+  };
   rpListenBtn();
+  // Piano click (0.49.3): the piano clicks one bar in, the app plays the pattern from the piano's next bar
+  if (!(Number.isInteger(bpm) && pmGo(bpm, p.sig, mine))) return play(a.currentTime + 0.15, true);
+  mine.pm = true;
+  const since = performance.now(), bm = beat * 1000;
+  const wait = () => {
+    if (listen !== mine) return;
+    const g = pmGrid(bm);
+    if (!g) { if (performance.now() - since > 2500) play(a.currentTime + 0.15, false); else mine.tms.push(setTimeout(wait, 40)); return; }
+    const bar = p.sig * bm, k = Math.max(0, Math.ceil((performance.now() + 150 - g.t) / bar));
+    play(a.currentTime + (g.t + k * bar - performance.now()) / 1000, false);
+  };
+  wait();
 }
 // o.drop (a session's choice) overrides the Metronome setting; Again keeps a session run in its session.
 // lat: the calibrated delay between the click you hear and the key the app gets (Settings, as in Songs › Rhythm): key
@@ -1998,9 +2053,14 @@ function rpStart(p, o = {}) {
   stopListen();
   try { audio(); latGuess(); } catch (_) { toast('No sound output available'); }
   rhyStop();
+  if (S.rr) pmFree(S.rr);
   const keep = S.rr && S.rr.sesRun && S.rr.p.id === p.id && S.ses.on ? S.rr.sesRun : null;
   const bpm = rpBpm(p), drop = o.drop !== undefined ? !!o.drop : keep ? S.rr.drop : cfg.rhythm.drop !== 'steady';
   S.rr = { sesRun: keep, p, bpm, beat: 60000 / bpm, drop, quiet: E.quietBars(drop), lat: latMs().ms || 0, clickT0: performance.now() + 700, next: 0, t0: null, J: null, presses: [], extraAt: [], down: new Map(), fb: null, started: false, paused: false, done: false, now: 0 };
+  // 0.49.3: Piano click: the piano's metronome clicks (never the phone); the click grid is its estimated beat, its delay is the notes' delay
+  const D = S.rr;
+  D.pm = Number.isInteger(bpm) && pmGo(bpm, p.sig, D) ? { since: performance.now(), on: 0, off: 0 } : null;
+  if (D.pm) D.lat = 0;
   if (S.screen === 'rhy') show('rhy'); else go('rhy');
 }
 function rhyStop() { cancelAnimationFrame(rhyRaf); rhyRaf = 0; }
@@ -2022,8 +2082,9 @@ function rhyLoop() {
     if (!D || D.done || D.paused || S.screen !== 'rhy') return;
     const now = performance.now(), sig = D.p.sig, total = E.PAT.RUN_BARS * sig;
     D.now = now;
+    if (D.pm) rhyPiano(D, now);
     // clicks, scheduled ahead on the audio clock: accent on beat 1; none in the quiet bars; none after the last bar
-    if (actx) while (D.clickT0 + D.next * D.beat < now + 150) {
+    if (actx && !D.pm) while (D.clickT0 + D.next * D.beat < now + 150) {
       const tc = D.clickT0 + D.next * D.beat, k = D.next++;
       let one = k % sig === 0, quiet = false, after = false;
       if (D.t0 != null) { const b = Math.round((tc - D.t0) / D.beat), bi = Math.floor(b / sig); one = ((b % sig) + sig) % sig === 0; quiet = D.quiet.includes(bi); after = b >= total; }
@@ -2035,6 +2096,24 @@ function rhyLoop() {
     rhyRaf = requestAnimationFrame(f);
   };
   rhyRaf = requestAnimationFrame(f);
+}
+// Piano click in Rhythm patterns: the clicks wait on the piano's first estimated beat; its metronome goes off for the quiet
+// bars and on again (toggle one round trip early) for the bars after them, and off after the last bar.
+function rhyPiano(D, now) {
+  const M = D.pm, sig = D.p.sig, bar = sig * D.beat, total = E.PAT.RUN_BARS * sig;
+  if (!M.on) {
+    const g = pmGrid(D.beat);
+    if (g) { if (D.t0 == null) D.clickT0 = g.t; M.on = 1; }
+    else if (now - M.since > 2500) { M.on = 2; if (D.t0 == null) D.clickT0 = now + 300; D.fb = ['m', PM_NONE]; }
+    else if (D.t0 == null) D.clickT0 = Math.max(D.clickT0, now + 300);
+  }
+  if (D.t0 == null) return;
+  if (D.quiet.length) {
+    const q0 = D.t0 + Math.min(...D.quiet) * bar, q1 = D.t0 + (Math.max(...D.quiet) + 1) * bar;
+    if (!M.off && now >= q0 - 30) { M.off = 1; pmFree(D); }
+    if (M.off === 1 && q1 < D.t0 + total * D.beat && now >= q1 - pm.state().est - 20) { M.off = 2; pmGo(D.bpm, sig, D); }
+  }
+  if (now >= D.t0 + total * D.beat - 30) pmFree(D);
 }
 const lenWords = (d) => (d === 0.5 ? 'half a beat' : d === 1 ? '1 beat' : String(d).replace('.', ',') + ' beats');
 function rhyKey(m, on, t) {
@@ -2071,7 +2150,8 @@ function rhyPaint() {
   bt.className = 'rbeats' + (quietNow ? ' quiet' : '');
   [...bt.children].forEach((x, k) => { const on = !quietNow && bpos >= 0 && ((beatIdx % sig) + sig) % sig === k && inBeat < 0.35; x.className = (on ? 'on' : '') + (k === 0 ? ' one' : ''); });
   const fl = $('rfl');
-  if (D.t0 == null) { fl.className = 'fl m'; fl.textContent = bpos < 0 ? 'Get ready: the click starts now' : 'Listen to the click. Come in on beat 1 of any bar'; }
+  if (D.t0 == null && D.pm && D.pm.on === 2) { fl.className = 'fl warn'; fl.textContent = PM_NONE; }
+  else if (D.t0 == null) { fl.className = 'fl m'; fl.textContent = bpos < 0 ? 'Get ready: the click starts now' : D.pm && !pm.state().ready ? PM_UNSURE : 'Listen to the click. Come in on beat 1 of any bar'; }
   else if (quietNow) { fl.className = 'fl warn'; fl.textContent = 'No click: count in your head, keep going'; }
   else if (D.fb) { fl.className = 'fl ' + D.fb[0]; fl.textContent = D.fb[1]; }
   const st = D.J ? D.J.states.filter((s) => s.j) : [], on = st.filter((s) => s.j === 'ok').length, held = st.filter((s) => s.j !== 'miss' && s.rel !== null && !s.short).length;
@@ -2089,6 +2169,7 @@ function rhyPause() {
   const D = S.rr;
   if (!D || D.done || !D.started) return;
   rhyStop();
+  pmFree(D);
   D.paused = true;
   if (sessDirty) saveData();
   rhyPaint();
@@ -2096,6 +2177,7 @@ function rhyPause() {
 function rhyFinish() {
   const D = S.rr;
   rhyStop();
+  pmFree(D);
   D.done = true;
   D.J.tick(performance.now() + 1e7);
   const sc = E.scoreRun(D.p, D.J, { bpm: D.bpm, quiet: D.quiet, presses: D.presses });
@@ -2188,7 +2270,7 @@ function rcTimers() { cancelAnimationFrame(rcRaf); clearTimeout(rcTm); rcRaf = 0
 function rcHush() {
   rcTimers();
   const R = S.rc;
-  if (R) { clearTimeout(R.wtm); clearTimeout(R.pmTm); if (R.pm) { R.pm = null; pm.stop(); } if (R.nodes) { for (const o of R.nodes) { try { o.stop(); o.disconnect(); } catch (_) { /* over */ } } R.nodes = []; } }
+  if (R) { clearTimeout(R.wtm); clearTimeout(R.pmTm); clearTimeout(R.pmTm2); R.pm = null; R.demo = false; pmFree(R); if (R.nodes) { for (const o of R.nodes) { try { o.stop(); o.disconnect(); } catch (_) { /* over */ } } R.nodes = []; } }
 }
 // The plan of the step on screen (listen = the app plays the reading bars: "Listen first").
 function rcPlanNow(listen = false) {
@@ -2256,15 +2338,17 @@ function rcBegin() {
   const bpmI = Math.round(60000 / P.beatMs);
   R.pm = null; R.lat = R.latApp;
   let ci = P.count * P.sig;
-  if (pianoClick() && Math.abs(60000 / P.beatMs - bpmI) < 0.01 && pm.start(bpmI, P.sig)) {
+  // 0.49.3: with Piano click the phone never clicks (beats, & clicks): a piano that did not confirm is still used (note on screen).
+  if (Math.abs(60000 / P.beatMs - bpmI) < 0.01 && pmGo(bpmI, P.sig, R)) {
     ci = Math.max(P.count, 1) * P.sig;
-    R.pm = { since: performance.now(), ci, q0: P.quiet.length ? Math.min(...P.quiet) * P.sig : Infinity }; // beats up to q0 are the piano's
+    R.pm = { since: performance.now(), ci, bpm: bpmI, q0: P.quiet.length ? Math.min(...P.quiet) * P.sig : Infinity, q1: P.quiet.length ? (Math.max(...P.quiet) + 1) * P.sig : Infinity }; // quiet beats q0..q1: the piano is off
     R.lat = 0; // the piano's clicks and notes share its delay
     R.t0 = null;
   } else R.t0 = a.currentTime + 0.4 + ci * beat;
   R.h = -ci * 2; // next half beat to schedule
   R.app = 0; R.presses = []; R.M = null; R.res = R.res && R.res.listen && P.step === 'hear' ? R.res : null; R.st = 'run'; R.dirty = true; R.paint = {};
   R.fb = ['m', 'Count-in: ' + (P.sig === 3 ? '1 2 3' : '1 2 3 4') + (P.listen ? ', then listen' : ', come in on 1')];
+  if (R.pm && !pm.state().ready) R.fb = ['m', PM_UNSURE];
   show('rcx');
   rcPump();
   const tick = () => { rcPump(); if (S.rc === R && R.st === 'run') rcTm = setTimeout(tick, 40); };
@@ -2282,23 +2366,28 @@ function rcPump() {
   const P = R.plan, beat = P.beatMs / 1000, end = P.nBars * P.sig, horizon = a.currentTime + RC_LOOK;
   rcOff();
   if (R.pm && R.t0 == null) { // waiting for the piano's first click
-    const g = pm.grid();
-    if (g && Math.abs(g.bm - P.beatMs) < 0.5) {
+    const g = pmGrid(P.beatMs);
+    if (g) {
       let t0 = (g.t + R.pm.ci * P.beatMs - rcOff()) / 1000;
       while (t0 < a.currentTime + 0.1) t0 += P.sig * beat; // late: the count-in gets a bar longer
       R.t0 = t0;
-      if (R.pm.q0 < Infinity) R.pmTm = setTimeout(() => { if (S.rc === R && R.pm) { pm.stop(); } }, Math.max(0, (R.t0 + R.pm.q0 * beat) * 1000 + rcOff() - performance.now() - 30)); // the click drops out here; the app's click comes back after the quiet bars
-    } else if (performance.now() - R.pm.since > 2500) { // the piano did not start: the app clicks
-      pm.stop(); R.pm = null; R.lat = R.latApp;
+      if (R.pm.q0 < Infinity) {
+        // the click drops out for the quiet bars (the piano's metronome off), and the piano starts again for the bars after
+        // them, its toggle sent one round trip early so that its first click lands on the beat (estimated, like the start)
+        const at = (b) => (R.t0 + b * beat) * 1000 + rcOff() - performance.now();
+        R.pmTm = setTimeout(() => { if (S.rc === R && R.pm) pmFree(R); }, Math.max(0, at(R.pm.q0) - 30));
+        if (R.pm.q1 < end) R.pmTm2 = setTimeout(() => { if (S.rc === R && R.pm && R.st === 'run') pmGo(R.pm.bpm, P.sig, R); }, Math.max(0, at(R.pm.q1) - pm.state().est - 20));
+      }
+    } else if (performance.now() - R.pm.since > 2500) { // no estimated beat (the piano says its metronome is off): no click at all, never the phone's
       R.t0 = a.currentTime + 0.4 + P.count * P.sig * beat; R.h = -P.count * P.sig * 2;
-      R.fb = ['m', 'The piano did not start its metronome: the app clicks'];
+      R.fb = ['m', PM_NONE];
     } else return;
   }
   while (R.t0 + (R.h / 2) * beat < horizon && R.h < end * 2) {
     const h = R.h++, at = R.t0 + (h / 2) * beat, b = Math.floor(h / 2), bar = Math.floor(b / P.sig), whole = h % 2 === 0;
     if (at < a.currentTime - 0.01) continue; // never a click that is already late (after a stall)
     if (b >= 0 && P.quiet.includes(bar)) continue;
-    if (R.pm && whole && b < R.pm.q0) continue; // the piano clicks these beats
+    if (R.pm) continue; // Piano click: the piano clicks the beats; the phone makes no & clicks either
     if (whole) rcClick(at, (((b % P.sig) + P.sig) % P.sig) === 0 ? 'one' : 'beat');
     else if (P.sub && R.subOn) rcClick(at, 'and');
   }
@@ -2370,7 +2459,7 @@ function rcEnd() {
   const R = S.rc;
   rcTimers();
   if (!R || R.st !== 'run') return;
-  clearTimeout(R.pmTm); if (R.pm) { R.pm = null; pm.stop(); }
+  clearTimeout(R.pmTm); clearTimeout(R.pmTm2); R.pm = null; pmFree(R);
   const P = R.plan, ses = sesOwn(R);
   rcPadOff();
   if (P.listen) {
@@ -2406,20 +2495,34 @@ function rcWhichNew() {
   clearTimeout(R.wtm);
   R.wtm = setTimeout(() => { if (S.rc === R && R.which && R.step === 'which') rcPlayBar(R.which.pair[R.which.ans], null); }, 350);
 }
-function rcPlayBar(pat, slot) {
+// One bar with its click; then(): the next bar (Play both). With Piano click (0.49.3) the piano clicks: it counts one bar in,
+// the app plays the rhythm on the piano's next bar, and its metronome stops after the last bar.
+function rcPlayBar(pat, slot, then = null, chain = false) {
   const R = S.rc;
   let a;
-  try { a = audio(); } catch (_) { return 0; }
-  rcHush();
-  const p = E.RC_PATS[pat], beat = 60 / E.rcState(data, R.u).bpm, t0 = a.currentTime + 0.15;
-  for (let b = 0; b < p.sig; b++) rcClick(t0 + b * beat, b === 0 ? 'one' : 'beat');
-  for (const [t, d, r] of p.bar) if (!r) rcTone(67, t0 + t * beat, d * beat * 0.95);
-  const ms = p.sig * beat * 1000 + 250;
-  if (R.which) {
-    R.which.play = slot; show('rcx');
-    R.wtm = setTimeout(() => { if (S.rc === R && R.which && R.step === 'which') { R.which.play = null; show('rcx'); } }, ms);
-  }
-  return ms;
+  try { a = audio(); } catch (_) { return; }
+  const p = E.RC_PATS[pat], bpm = E.rcState(data, R.u).bpm, beat = 60 / bpm, bm = beat * 1000;
+  const keep = chain && R.demo && pmBy === R;
+  if (!keep) rcHush();
+  const fin = () => { if (R.demo) { R.demo = false; pmFree(R); } if (S.rc === R && R.which && R.step === 'which') { R.which.play = null; show('rcx'); } };
+  const play = (t0, clicks) => {
+    if (clicks) for (let b = 0; b < p.sig; b++) rcClick(t0 + b * beat, b === 0 ? 'one' : 'beat');
+    for (const [t, d, r] of p.bar) if (!r) rcTone(67, t0 + t * beat, d * beat * 0.95);
+    clearTimeout(R.wtm);
+    R.wtm = setTimeout(() => { if (then && S.rc === R && R.which) then(); else fin(); }, Math.max(0, (t0 - a.currentTime) * 1000) + p.sig * bm + 250);
+  };
+  if (R.which) { R.which.play = slot; show('rcx'); }
+  if (!keep && !(Number.isInteger(bpm) && pmGo(bpm, p.sig, R))) return play(a.currentTime + 0.15, true);
+  R.demo = true;
+  const since = performance.now();
+  const wait = () => {
+    if (!R.demo) return;
+    const g = pmGrid(bm);
+    if (!g) { if (performance.now() - since > 2500) play(a.currentTime + 0.15, false); else R.wtm = setTimeout(wait, 40); return; }
+    const bar = p.sig * bm, k = Math.max(0, Math.ceil((performance.now() + 150 - g.t) / bar)); // the piano's first bar 0.15 s away or later
+    play((g.t + k * bar - rcOff()) / 1000, false);
+  };
+  wait();
 }
 function rcAct(a, v) {
   const R = S.rc;
@@ -2442,7 +2545,7 @@ function rcAct(a, v) {
       return true;
     }
     case 'rc-replay': if (R && R.which) rcPlayBar(R.which.pair[R.which.ans], null); return true;
-    case 'rc-both': if (R && R.which) { const W = R.which, ms = rcPlayBar(W.pair[0], 0); clearTimeout(R.wtm); R.wtm = setTimeout(() => { if (S.rc === R && R.which === W) rcPlayBar(W.pair[1], 1); }, ms); } return true;
+    case 'rc-both': if (R && R.which) { const W = R.which; rcPlayBar(W.pair[0], 0, () => { if (S.rc === R && R.which === W) rcPlayBar(W.pair[1], 1, null, true); }); } return true;
     case 'rc-wnext': if (R) rcWhichNew(); return true;
     case 'rc-sound': // inside the tap: resume() is allowed to start the sound; the run starts from its count-in
       if (!R) return true;
@@ -3772,7 +3875,7 @@ function stopActivity() {
   if (S.round) clearTimeout(S.round.tm);
   if (S.read) clearTimeout(S.read.tm);
   if (S.screen === 'feel' && S.feel && !S.feel.finished) feelPause();
-  if (S.screen === 'beat' && S.beat && !S.beat.done) { beatStop(); S.beat.done = true; }
+  if (S.screen === 'beat' && S.beat && !S.beat.done) { beatStop(); S.beat.done = true; pmFree(S.beat); }
   if (S.screen === 'rhy' && S.rr && !S.rr.done) { rhyStop(); S.rr.done = true; } // a run cut short is not stored
   if (S.screen === 'rcx' && S.rc && S.rc.st !== 'done') { rcHush(); S.rc.st = 'stopped'; }
   if (S.screen === 'shift' && S.sh && !S.sh.finished) { shStop(); S.sh.finished = true; }
@@ -4815,7 +4918,7 @@ function rhythmStart() {
   P.first = smode() === 'perf' && !P.win ? E.firstTry(PV(P.song), P.song.id, P.from, P.to, P.hands, Date.now(), tzNow()) : null;
   // Metronome on piano: the piano clicks from Start, while the line waits; the first note then puts the line on the piano's beat
   const bpm = Math.round(songBpm(P.song));
-  P.pm = pianoClick() && (SC().metro || bpm < 60) ? pm.start(bpm, perBarOf()) : false;
+  P.pm = SC().metro || bpm < 60 ? pmGo(bpm, perBarOf()) : false;
   if (was && !P.pm) pm.stop();
   P.snap = null;
   P.lat = P.pm ? 0 : latMs().ms;
@@ -5931,6 +6034,7 @@ function startListen(onEnd) {
 }
 function stopListen() {
   if (!listen) return;
+  if (listen.pm) pmFree(listen);
   listen.tms.forEach(clearTimeout);
   cancelAnimationFrame(listen.raf);
   listen = null;
@@ -5957,7 +6061,7 @@ async function pmSet(on) {
 function metroSrcInfo() {
   const m = S.midi, p = pm.state(), ok = V.midiOk(m);
   let note = '';
-  if (cfg.pianoMetro && !p.ready) note = !m.access || !ok ? 'Connect the piano first.' : !m.sysex ? 'Waiting for piano control permission.' : !m.outputId ? 'Choose the piano as output in Settings › Piano.' : p.phase === 'ask' ? 'Asking the piano…' : p.phase === 'none' ? 'No Roland piano answered: the app clicks.' : 'Waiting for the piano.';
+  if (cfg.pianoMetro && !p.ready) note = !m.access || !ok ? 'Connect the piano first.' : !m.sysex ? 'Waiting for piano control permission.' : !m.outputId ? 'Choose the piano as output in Settings › Piano.' : p.phase === 'ask' ? 'Asking the piano…' : p.phase === 'none' ? 'The piano did not answer: it is sent the metronome anyway, the phone does not click.' : 'Waiting for the piano.';
   return { show: ok || !!cfg.pianoMetro, piano: !!cfg.pianoMetro, note };
 }
 async function metroSource(piano) {
@@ -5981,7 +6085,7 @@ function metro(on) {
   clearInterval(metroTm);
   metroTm = 0;
   if (!on || !S.sp) { if (metroPiano) pm.stop(); metroPiano = false; return; }
-  if (pianoClick() && pm.start(songBpm(S.sp.song), perBarOf())) { metroPiano = true; return; }
+  if (pmGo(songBpm(S.sp.song), perBarOf())) { metroPiano = true; return; }
   if (metroPiano) { metroPiano = false; pm.stop(); }
   let a;
   try { a = audio(); } catch (_) { toast('No sound output available'); return; }
@@ -6116,7 +6220,7 @@ document.addEventListener('click', async (e) => {
     case 'next': nextTask(); break;
     case 'midi-connect': midi.connect(); break;
     case 'pm-tog': await pmSet(!cfg.pianoMetro); show('settings'); break;
-    case 'pm-test': if (pm.start(80, 4)) { toast('The piano clicks 8 beats at 80 bpm'); setTimeout(() => { if (!metroOn() && !(S.sp && S.sp.pm)) pm.stop(); }, 6000); } break;
+    case 'pm-test': if (pmGo(80, 4)) { toast('The piano clicks 8 beats at 80 bpm'); setTimeout(() => { if (!metroOn() && !(S.sp && S.sp.pm)) pm.stop(); }, 6000); } break;
     case 'midi-scan': midi.refresh(); toast('Scanned'); break;
     case 'midi-test': if (!midi.sendNote(60)) toast('No MIDI output selected'); break;
     case 'clear': held.clear(); qDown.clear(); addLog('Cleared held notes'); paintPlay(); break;
