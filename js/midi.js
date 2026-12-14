@@ -129,6 +129,13 @@ export function createMidi({ onNote, onChange, onLog, onSysex, onPedal, store })
       if (!out) return false;
       try { out.send(bytes); return true; } catch (_) { return false; }
     },
+    // Note off now (a held note of the app's hand cut short, Join hands). Returns false when there is no output.
+    sendOff(m) {
+      const out = acc && state.outputId && acc.outputs.get(state.outputId);
+      if (!out) return false;
+      out.send([0x80, m, 0]);
+      return true;
+    },
     // Short note out (test sound, Listen). Returns false when there is no output.
     sendNote(m, ms = 500, vel = 90) {
       const out = acc && state.outputId && acc.outputs.get(state.outputId);

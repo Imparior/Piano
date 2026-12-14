@@ -83,3 +83,4 @@ export * from './archive.js';
 export * from './eyelog.js';
 export * from './history.js';
 export * from './drill.js';
+export * from './joinhands.js';

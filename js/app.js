@@ -396,6 +396,7 @@ function unmount() {
   if (S.screen === 'song') abandon('left');
   cancelAnimationFrame(songRaf);
   stopListen();
+  appStop(S.sp);
   metro(false);
   if (S.sp) { clearTimeout(S.sp.tm); if (S.screen === 'song' && S.sp.pm) { S.sp.pm = false; pm.stop(); } }
   if (S.screen === 'feel') feelPause();
@@ -3779,7 +3780,7 @@ function stopActivity() {
   if (S.screen === 'readp' && S.rp2 && !S.rp2.finished) { clearTimeout(S.rp2.tm); S.rp2.finished = true; }
   if (S.screen === 'sread' && S.sr && !S.sr.finished) { clearTimeout(S.sr.tm); S.sr.finished = true; }
   if (S.screen === 'srintro' && S.sri && !S.sri.finished) S.sri.finished = true;
-  if (S.screen === 'song' && S.sp) { abandon('left'); clearTimeout(S.sp.tm); stopListen(); metro(false); S.sp.rs = 'idle'; S.sp.T = null; if (S.sp.pm) { S.sp.pm = false; pm.stop(); } }
+  if (S.screen === 'song' && S.sp) { abandon('left'); clearTimeout(S.sp.tm); stopListen(); appStop(S.sp); metro(false); S.sp.rs = 'idle'; S.sp.T = null; if (S.sp.pm) { S.sp.pm = false; pm.stop(); } }
 }
 function sesGo(i) {
   const ses = S.ses;
@@ -4275,6 +4276,7 @@ function perfRange(P) {
 }
 
 // win (0.42.0): a beat window [from, to) in song beats inside these bars (E.clipWin), else whole bars.
+let jnGo = false; // Join hands moving to its next piece (setRange keeps the step)
 function setRange(from, to, loop = null, win = null) {
   if (S.sp) S.sp.fsel = null; // the finger picker belongs to the bars on screen
   const n = sbars().length;
@@ -4282,6 +4284,7 @@ function setRange(from, to, loop = null, win = null) {
   to = Math.max(from + 1, Math.min(n, to));
   abandon('switched');
   if (!(loop && loop.drill)) S.sp.drill = null; // 0.45.0: the trouble spot drill lives only with its own way back
+  if (!jnGo) { S.sp.jn = null; S.sp.join = null; } // other bars or hands end a Join hands step (its own moves keep it)
   S.sp.win = E.clipWin(win, from, to, sbars());
   // in a lesson runs / cleans / evens are the block's counts (only runs that match the block): other bars do not reset them
   Object.assign(S.sp, S.ses.on ? {} : { runs: 0, cleans: 0, evens: 0 }, { from, to, rn: 0, evenRow: 0, next: null, loop, loopRow: 0, loopFail: 0, rclean: 0, fb: '', fbc: '', nx: null, res: '', lres: '', mapSel: null, triSel: null, heard: false, resKeep: 0 });
@@ -4428,7 +4431,7 @@ document.addEventListener('keyup', (e) => { if (e.code === 'Backquote' && eye.sr
 window.addEventListener('blur', () => eyeOff());
 document.addEventListener('visibilitychange', () => { if (document.hidden) eyeOff(); });
 
-const runRes = (P) => ({ ...(P.win ? { win: P.win } : {}), ...(S.ses.on || !scored(P.song) ? {} : { stage: stageNow(P) }), hands: P.hands, mode: smode(), src: S.ses.on ? 'lesson' : 'free', hide: !!SC().hide, metro: !!SC().metro, loop: !!P.loop, ...(P.drill ? { drill: { bar: P.drill.spot.bar, lv: P.drill.lv, spot: P.drill.spot.kind } } : {}), ...(P.off ? { off: 1 } : {}), ...(smode() === 'recall' && P.help ? { hint: 1 } : {}), ...(timed() && P.lat ? { lat: P.lat } : {}), tempo: tempoPct(P.song), bpm: Math.round((P.song.bpm * tempoPct(P.song)) / 10) / 10, solidStreak: cfg.song.solid, keys: P.keys, ...eyeSeal(P), ...(P.pm ? { pm: { rtt: P.pmRtt, snap: P.snap ?? null } } : {}) });
+const runRes = (P) => ({ ...(P.win ? { win: P.win } : {}), ...(P.join ? { join: P.join } : {}), ...(S.ses.on || !scored(P.song) ? {} : { stage: stageNow(P) }), hands: P.hands, mode: smode(), src: S.ses.on ? 'lesson' : 'free', hide: !!SC().hide, metro: !!SC().metro, loop: !!P.loop, ...(P.drill ? { drill: { bar: P.drill.spot.bar, lv: P.drill.lv, spot: P.drill.spot.kind } } : {}), ...(P.off ? { off: 1 } : {}), ...(smode() === 'recall' && P.help ? { hint: 1 } : {}), ...(timed() && P.lat ? { lat: P.lat } : {}), tempo: tempoPct(P.song), bpm: Math.round((P.song.bpm * tempoPct(P.song)) / 10) / 10, solidStreak: cfg.song.solid, keys: P.keys, ...eyeSeal(P), ...(P.pm ? { pm: { rtt: P.pmRtt, snap: P.snap ?? null } } : {}) });
 
 // keepPm: the next Rhythm run starts right away (Start, a bar loop), so the piano's metronome may keep going
 // Called when a run is stored: the open hold is closed and the letters go (a run's end releases the eye), the rows of the
@@ -4446,6 +4449,7 @@ function startRun(keepPm, skip) {
   P.win = E.clipWin(P.win, P.from, P.to, sbars()); // Performance may have moved the bars (perfRange): a window that no longer fits goes
   P.notes = E.winNotes(E.sliceNotes(P.song, P.from, P.to, P.hands), P.win);
   P.steps = E.steps(P.notes);
+  joinReset(P);
   P.m.startTask({ steps: P.steps.length ? P.steps.map((x) => ({ ids: x.ids, exact: true })) : [{ ids: [], exact: true }] }, [...held.keys()].filter((k) => k !== skip));
   P.off = offBlock(P);
   clearTimeout(P.cnt);
@@ -4604,7 +4608,7 @@ function songKey(m, on, t, vel = 64) {
       P.wrongM = m; P.wrongH = near ? near.h : 'R'; // the key played stays red until the next right key; the staff draws it at its pitch (0.28.0)
       P.eN = P.eIdx === P.idx ? P.eN + 1 : 1; P.eIdx = P.idx;
       const adv = r.adv;
-      if (adv && adv.type === 'step') { P.idx = adv.index + 1; if (P.hint >= 0 && P.hint < P.idx) P.hint = -1; }
+      if (adv && adv.type === 'step') { P.idx = adv.index + 1; if (P.hint >= 0 && P.hint < P.idx) P.hint = -1; appStep(P, adv.index); } // the run goes on: the app's hand moves on too
       const nx = adv ? (adv.type === 'step' ? P.steps[P.idx] : null) : undefined;
       P.fb = smode() === 'recall' ? 'You played ' + nm(m) + ' (red) · not ' + (adv ? 'that' : 'the next') + ' note. ' + (adv ? 'Play on; the list after the run shows it.' : 'Play on, or tap Hint.') : wrongLearnText(P, st, m, nx);
       P.fbc = 'bad';
@@ -4612,13 +4616,14 @@ function songKey(m, on, t, vel = 64) {
       // a left-hand chord (0.20.0): say what is wrong with it (not root position, an octave off, another chord)
       const cf = P.song.base && smode() === 'notes' ? E.chordFeedback(st.notes, [...held.keys()], E.segAt(E.harmSegs(P.song), st.t), P.song.flats, E.spellOf(P.song)) : null;
       if (cf && cf.kind !== 'partial') P.fb = cf.text;
-      if (adv && adv.type === 'done') finishRun(t);
+      if (adv && adv.type === 'done') { appStep(P, P.steps.length - 1); finishRun(t); }
     } else if (r.type === 'step') {
       P.idx = r.index + 1;
+      appStep(P, r.index);
       P.wrongT = null; P.wrongM = null; P.wrongH = null; P.wrongN = null;
       if (P.hint >= 0 && P.hint < P.idx) P.hint = -1; // a Hint shows until its note is played
       if (P.fbc && !(smode() === 'recall' && P.help && P.fbc === 'warn') && !(t < (P.resKeep || 0))) { P.fb = ''; P.fbc = ''; }
-    } else if (r.type === 'done') { P.wrongM = null; P.wrongN = null; finishRun(t); }
+    } else if (r.type === 'done') { P.wrongM = null; P.wrongN = null; appStep(P, P.steps.length - 1); finishRun(t); }
     else if (on && r.type === 'ok' && P.song.base && smode() === 'notes' && st && st.notes.filter((n) => n.h === 'L').length > 1) {
       // keys of a chord come one by one: while a wrong key is still down, the message follows what is held now
       const cf = P.fbc === 'bad' ? E.chordFeedback(st.notes, [...held.keys()], E.segAt(E.harmSegs(P.song), st.t), P.song.flats, E.spellOf(P.song)) : null;
@@ -4640,6 +4645,7 @@ function songKey(m, on, t, vel = 64) {
 // player is in for Rhythm and Performance. Shown when it is something else than what is open, or when the rules changed it.
 function afterRun(P, ok) {
   const mode = smode(), code = MODE_CODE[mode];
+  if (P.jn) { joinAfter(P, ok); P.recent.push({ mode: code, from: P.from, to: P.to, hands: P.hands, ok, tempo: tempoPct(P.song) }); P.nx = null; return; } // Join hands steps its own pieces: no Next card
   P.recent.push({ mode: code, from: P.from, to: P.to, hands: P.hands, ok, tempo: tempoPct(P.song) });
   if (P.recent.length > 40) P.recent.splice(0, P.recent.length - 40);
   P.nx = null;
@@ -4846,6 +4852,7 @@ function rhythmGo(t) {
   P.gr = null;
   P.rs = 'run';
   P.live = true;
+  appTimed(P, b0);
 }
 function clickAt(tPerf, accent) {
   if (!actx) return null;
@@ -5308,6 +5315,8 @@ function paintSong() {
       if (db.dataset.k !== h) { db.dataset.k = h; db.innerHTML = h; }
     } }
   // the lesson's ladder card (0.26.0): repainted when its step, count or warning changes
+  const jw = $('joinw');
+  if (jw) { const jh = SV.joinBlock(joinInfo()); if (jw.dataset.k !== jh) { jw.dataset.k = jh; jw.innerHTML = jh; } }
   const lc = $('ladc');
   if (lc) {
     const li = ladInfo(), lh = li ? SV.ladderCard(li) : '';
@@ -5735,6 +5744,133 @@ function songPedal(down, t) {
 }
 
 /* playback of the selected bars and hands, at the chosen tempo: on the piano (MIDI out) or in the browser */
+
+// ---- join hands (0.47.0, practice upgrade thread F, plan 2026-12-14) ----
+// One hand is the user's, the other is the app's: P.join = 'appL' | 'appR' (the hand the app sounds, run field `join`),
+// P.hands = the user's hand, so the matcher, steps and scoring see only the user's keys. The app's notes never go through
+// the MIDI input path (songKey) and never into P.keys: they are sounded like Listen (the piano's output or the speaker).
+// Free tempo (Learn, Recall): the app follows the user's accepted steps (engine/joinhands.js appFollow). In time (Rhythm,
+// Performance): both parts on one clock, the app's notes from P.t0 (appTimed). P.jn = the piece-by-piece steps (beat, bar,
+// two bars, whole): { id, base, seq, i, clean }, each piece after JOIN_CLEAN clean tries. Written notes are never changed.
+function appVoice(n, lenMs, delayMs = 0) {
+  const viaMidi = !!(S.midi.outputId && S.midi.outputs.find((x) => x.id === S.midi.outputId && x.connected));
+  const v = { n, at: performance.now() + delayMs, tm: 0, on: false, o: null, g: null, a: null };
+  v.stop = () => {
+    clearTimeout(v.tm);
+    try {
+      if (v.g) { v.g.gain.cancelScheduledValues(v.a.currentTime); v.g.gain.setTargetAtTime(0.0001, v.a.currentTime, 0.03); v.o.stop(v.a.currentTime + 0.2); }
+      else if (v.on) midi.sendOff(n.m);
+    } catch (_) { /* already ended */ }
+  };
+  if (viaMidi) { v.tm = setTimeout(() => { v.on = true; midi.sendNote(n.m, lenMs, 70); }, delayMs); return v; }
+  try {
+    const a = audio(), at = a.currentTime + Math.max(0, delayMs) / 1000 + 0.01, o = a.createOscillator(), g = a.createGain(), dur = Math.max(0.15, lenMs / 1000);
+    o.type = 'triangle';
+    o.frequency.value = 440 * Math.pow(2, (n.m - 69) / 12);
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.exponentialRampToValueAtTime(0.16, at + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+    o.connect(g).connect(a.destination);
+    o.start(at);
+    o.stop(at + dur + 0.05);
+    Object.assign(v, { o, g, a });
+  } catch (_) { /* no sound output: the run still goes on */ }
+  return v;
+}
+function appStop(P) {
+  const A = P && P.ap;
+  if (!A) return;
+  for (const v of A.voices.values()) v.stop();
+  A.voices.clear();
+}
+// A new run: the app's hand of these bars and window, and the check that the step still fits (the user's hand, the piece).
+function joinReset(P) {
+  appStop(P);
+  if (P.join && E.joinUser(P.join) !== P.hands) P.join = null;
+  if (P.jn && P.jn.pend) { P.jn.pend = false; P.jn.i--; P.jn.clean = 0; } // the move was not made before this run (a key came first): the piece it was started on stays
+  if (P.jn) {
+    const q = P.jn.seq[P.jn.i], same = (a, b) => (a || []).join() === (b || []).join();
+    if (!q || q.from !== P.from || q.to !== P.to || !same(q.win, P.win) || P.jn.hands !== P.hands) P.jn = null;
+  }
+  P.ap = P.join ? { notes: E.winNotes(E.sliceNotes(P.song, P.from, P.to, E.joinApp(P.join)), P.win).sort((a, b) => a.t - b.t), sounded: new Set(), voices: new Map(), prev: null, pace: 0 } : null;
+}
+// Free tempo: the user's step i was accepted (right key, or a wrong key that lets the run go on).
+function appStep(P, i) {
+  const A = P.ap, st = P.steps[i];
+  if (!A || !st || timed()) return;
+  const now = performance.now(), ti = st.t;
+  for (const [n, v] of A.voices) { if (v.at > now) { v.stop(); A.voices.delete(n); } else if (E.appCut(n, ti)) { v.stop(); A.voices.delete(n); } } // not yet sounded: dropped; held past its written end: cut
+  A.pace = E.userPace(A.prev, { t: ti, at: now }, beatMsOf(P.song), A.pace);
+  A.prev = { t: ti, at: now };
+  const nx = P.steps[i + 1], r = E.appFollow(A.notes, A.sounded, ti, nx ? nx.t : Infinity, A.pace);
+  r.skip.forEach((n) => A.sounded.add(n)); // left out when the user was faster than the app's spacing, or before the first step
+  for (const n of r.now) { A.sounded.add(n); A.voices.set(n, appVoice(n, E.appLen(n, A.pace))); }
+  for (const x of r.later) { A.sounded.add(x.n); A.voices.set(x.n, appVoice(x.n, E.appLen(x.n, A.pace), x.ms)); }
+}
+// In time: the line has started on the user's first note; the app's notes sound on the same clock.
+function appTimed(P, b0) {
+  const A = P.ap;
+  if (!A) return;
+  A.pace = P.bm;
+  const now = performance.now();
+  for (const n of A.notes) {
+    if (n.t < P.wt - 1e-6) continue; // before the user's first note: the line waits for that note, so does the app
+    A.voices.set(n, appVoice(n, E.appLen(n, P.bm), Math.max(0, P.t0 + (n.t - b0.t) * P.bm - now)));
+  }
+}
+const joinOk = (P) => !S.ses.on && !P.song.warm && !P.song.scale && E.sliceNotes(P.song, P.from, P.to, 'L').length > 0 && E.sliceNotes(P.song, P.from, P.to, 'R').length > 0;
+function joinPick(id) {
+  const P = S.sp, step = E.JOIN_STEPS.find((x) => x.id === id);
+  if (!P || !step) return;
+  stopListen();
+  const base = P.jn ? P.jn.base : { from: P.from, to: P.to };
+  const seq = E.joinSeq(P.song, base.from, base.to, step.unit || 'whole', sbars());
+  if (!seq.length) { P.fb = 'No notes in these bars'; P.fbc = 'warn'; return; }
+  SC().hands = P.hands = step.hands;
+  saveCfg();
+  P.join = step.join;
+  P.jopen = false;
+  P.jn = { id, base, seq, i: 0, clean: 0, hands: step.hands };
+  const q = seq[0];
+  jnGo = true;
+  try { setRange(q.from, q.to, null, q.win); } finally { jnGo = false; }
+}
+// A run of a join step ended (ok = clean): two clean tries move to the next piece, the last one marks the step done.
+// The move is pending (J.pend) until it is made: at once after a Learn / Recall run (its result stays on screen), on the
+// next Start in Rhythm / Performance (its graded result stays until then). joinMove also runs when Start / Restart is tapped.
+function joinAfter(P, ok) {
+  const J = P.jn;
+  if (!J) return;
+  J.clean = ok ? J.clean + 1 : 0;
+  if (J.clean < E.JOIN_CLEAN) return;
+  J.clean = 0;
+  if (J.i + 1 >= J.seq.length) { (P.jdone || (P.jdone = new Set())).add(J.id); return; }
+  J.i++;
+  J.pend = true;
+  if (!timed()) { clearTimeout(P.jtm); P.jtm = setTimeout(() => { if (S.sp === P && P.jn === J && J.pend && S.screen === 'song' && !P.live) { joinMove(P, true); paintSong(); } }, 0); }
+}
+function joinMove(P, keep) {
+  const J = P && P.jn;
+  if (!J || !J.pend) return;
+  J.pend = false;
+  clearTimeout(P.jtm);
+  const q = J.seq[J.i], k = keep ? { lres: P.lres, lresK: P.lresK, res: P.res, fb: P.fb, fbc: P.fbc } : null;
+  jnGo = true;
+  try { setRange(q.from, q.to, null, q.win); } finally { jnGo = false; }
+  if (k) Object.assign(P, k);
+}
+function joinInfo() {
+  const P = S.sp;
+  if (!P || !joinOk(P)) return null;
+  const J = P.jn, done = P.jdone || new Set(), sug = E.joinSuggest(done);
+  const cur = J ? E.JOIN_STEPS.find((x) => x.id === J.id) : null;
+  const base = J ? J.base : { from: P.from, to: P.to };
+  const fin = !!(J && done.has(J.id) && J.i === J.seq.length - 1);
+  const piece = J && J.seq.length > 1 ? 'piece ' + (J.i + 1) + ' of ' + J.seq.length + ' · ' : '';
+  const status = !J ? '' : cur.label + ' · ' + (fin ? 'done: pick the next step' : J.pend ? 'clean twice · next piece (' + (J.i + 1) + ' of ' + J.seq.length + ') on Start' : piece + 'clean ' + J.clean + ' of ' + E.JOIN_CLEAN) + (P.join ? ' · app sounds the ' + (E.joinApp(P.join) === 'L' ? 'left' : 'right') + ' hand' : '');
+  return { open: !!P.jopen, where: SV.barsText(base.from, base.to), status, line: (cur || E.JOIN_STEPS[0]).line, steps: E.JOIN_STEPS.map((x) => ({ id: x.id, label: x.label, sub: x.sub, on: !!J && J.id === x.id, sug: x.id === sug && !(J && J.id === x.id) })) };
+}
+
 let listen = null;
 function audio() {
   if (actx && actx.state === 'closed') actx = null;
@@ -5764,7 +5900,7 @@ function tone(m, at, dur, vol = 0.18) {
 function startListen(onEnd) {
   stopListen();
   const P = S.sp, s = P.song;
-  const notes = E.winNotes(E.sliceNotes(s, P.from, P.to, P.hands), P.win);
+  const notes = E.winNotes(E.sliceNotes(s, P.from, P.to, P.join ? 'B' : P.hands), P.win); // Join hands: Listen plays both hands
   if (!notes.length) return;
   const spb = 60 / ((s.bpm * tempoPct(s)) / 100); // seconds per beat
   const t0 = winA(P);
@@ -5989,7 +6125,7 @@ document.addEventListener('click', async (e) => {
     case 'song-mode': songMode(v); break;
     case 'song-stage': setStage(v); break;
     case 'sg': songAct(t.dataset.x, v, t); break;
-    case 'song-start': if (running(S.sp) || armed(S.sp)) { S.sp.fb = ''; S.sp.fbc = ''; startRun(); } else rhythmStart(); paintSong(); break;
+    case 'song-start': joinMove(S.sp); if (running(S.sp) || armed(S.sp)) { S.sp.fb = ''; S.sp.fbc = ''; startRun(); } else rhythmStart(); paintSong(); break;
     case 'song-loop': setRange(+v, +v + 1, S.sp.loop || { from: S.sp.from, to: S.sp.to, win: S.sp.win || null, tempo: tempoPct(S.sp.song) }); rhythmStart(); paintSong(); break;
     case 'song-unloop': unloop(); break;
     case 'song-nowin': setRange(S.sp.from, S.sp.to, S.sp.loop); break;
@@ -6000,7 +6136,9 @@ document.addEventListener('click', async (e) => {
       if (smode() === 'perf' && !S.sp.song.scale) { S.sp.perfH = v === finH(S.sp.song) ? null : v; S.sp.hands = v; setRange(S.sp.from, S.sp.to); break; }
       SC().hands = S.sp.hands = v; if (S.sp.song.scale) S.sp.song.fin = v; saveCfg(); setRange(S.sp.from, S.sp.to); break;
     case 'song-listen': if (listen) stopListen(); else { if (running(S.sp) || armed(S.sp)) startRun(); listenHelp(); startListen(); } paintSong(); break;
-    case 'song-restart': S.sp.fb = ''; S.sp.fbc = ''; startRun(); paintSong(); break;
+    case 'jn-open': S.sp.jopen = !S.sp.jopen; paintSong(); break;
+    case 'jn-pick': joinPick(v); break;
+    case 'song-restart': joinMove(S.sp); S.sp.fb = ''; S.sp.fbc = ''; startRun(); paintSong(); break;
     case 'song-metro': SC().metro = !SC().metro; saveCfg(); t.setAttribute('aria-checked', SC().metro); if (!timed()) metro(SC().metro); else if (armed(S.sp)) { rhythmStart(); paintSong(); } break;
     case 'song-next': { const n = S.sp.next, p = S.sp.song.phrases[n.phrase]; SC().hands = S.sp.hands = n.hands; saveCfg(); setRange(p.from, p.to); break; }
     case 'song-import': pickMidiFile(); break;
@@ -6262,7 +6400,7 @@ window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); inst
 window.addEventListener('appinstalled', () => { installEv = null; toast('Installed'); if (S.screen === 'settings') show('settings'); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && swReg) swReg.update().catch(() => {}); });
 
-window.__piano = { eyeHold: () => eyeOn('test'), eyeRelease: () => eyeOff(), srStart, harmony: { hRound, hStep, beatStart, beatEnd, hAct }, kcStart, kcNextTask, rcStart, rcKey, rcAct, rcPos: () => (S.rc ? rcPos(S.rc) : null), rcOff, mvStart, cfStart, sesTick, sesRunDone, sesEnd, syncSk, todayPlan, feelStart, feelNext, rpStart, rpList, rhyKey, shStart, shNext, rp2Start, ckStart, ckFinish, drillAct, state: () => S, goStep, unloop, note, held, prog: () => prog, data: () => data, cfg: () => cfg, E, startRound, nextTask, show, go, openSong, readStart, readNext, readAnswer, paintRead, sesStart, sesGo, sesBlockDone, sesMore, ladMove, ladAct, ladInfo, hintTask, repaint, planProg, stepBack, todayPlan2: () => todayPlan(), skip, listenTask, paintTrain, paintSong, fitKb, setRange, rhythmStart, allSongs, kb: () => kb, cal: () => cal, songMode, arc: () => arc, arcIds, songHistory, exportStats, merge, saveProg }; // handles for the e2e checks
+window.__piano = { joinInfo, joinPick, eyeHold: () => eyeOn('test'), eyeRelease: () => eyeOff(), srStart, harmony: { hRound, hStep, beatStart, beatEnd, hAct }, kcStart, kcNextTask, rcStart, rcKey, rcAct, rcPos: () => (S.rc ? rcPos(S.rc) : null), rcOff, mvStart, cfStart, sesTick, sesRunDone, sesEnd, syncSk, todayPlan, feelStart, feelNext, rpStart, rpList, rhyKey, shStart, shNext, rp2Start, ckStart, ckFinish, drillAct, state: () => S, goStep, unloop, note, held, prog: () => prog, data: () => data, cfg: () => cfg, E, startRound, nextTask, show, go, openSong, readStart, readNext, readAnswer, paintRead, sesStart, sesGo, sesBlockDone, sesMore, ladMove, ladAct, ladInfo, hintTask, repaint, planProg, stepBack, todayPlan2: () => todayPlan(), skip, listenTask, paintTrain, paintSong, fitKb, setRange, rhythmStart, allSongs, kb: () => kb, cal: () => cal, songMode, arc: () => arc, arcIds, songHistory, exportStats, merge, saveProg }; // handles for the e2e checks
 show(location.hash.replace('#/', '') || 'home');
 window.__piano.arcReady = arcBoot().then(() => { if (S.screen === 'settings') repaint(); });
 midi.autoConnect();
