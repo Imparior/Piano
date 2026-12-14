@@ -1095,3 +1095,8 @@ svg.rcst .cn.on{font-size:17px;font-weight:600;fill:var(--accink)}
 .eyebtn::before{content:"";position:absolute;inset:-4px}
 .eyebtn.on{background:var(--accfill);color:var(--accink)}
 .eyebtn:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+
+.drillc .dt{font-size:15px;font-weight:600}
+.drillc .dchips{display:flex;gap:6px;flex-wrap:wrap;font-size:12px}
+.drillc .dchip{padding:4px 9px;border-radius:999px;background:var(--blk2);color:var(--mut)}
+.drillc .dchip.on{background:var(--acc);color:var(--accink);font-weight:600}
