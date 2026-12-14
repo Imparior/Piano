@@ -34,6 +34,8 @@ if (cfg.song.hints !== undefined) { cfg.song.hide = cfg.song.hints === 2; delete
 delete cfg.song.rhythm; // 0.2.x toggle of the hold check in wait mode; 0.5.0 has the modes Notes and Rhythm instead
 // 0.26.0 Songs on the staff (Viktor 2026-12-11, "Строить, по умолчанию Staff"): Rhythm's stored Timeline becomes Staff once; Blank stays
 if (!cfg.song.sv) { if (cfg.song.view !== 'blank') cfg.song.view = 'staff'; cfg.song.sv = 1; }
+// 0.49.1 (Viktor 2026-12-14, "Я просил чтобы ноты по дефолту были а не таймлайн"): the 0.26.0 migration forgot Learn: a stored Timeline in Learn (lview) becomes Staff once; his own toggle sticks after that
+if (!cfg.song.sv2) { if (cfg.song.lview === 'tl') cfg.song.lview = 'staff'; cfg.song.sv2 = 1; }
 // 0.29.0 Shchedryk = Viktor's MIDI arrangement (quarter 84, not 120): the tempo and left-hand pattern set for the old
 // arrangement move with its runs to `shchedryk-v1` (songprogress retireOldShchedryk), once
 if (!cfg.song.shch2) { for (const o of [cfg.song.tempo, cfg.song.lh]) if (o) for (const k of Object.keys(o)) if (k === 'shchedryk' || k.startsWith('shchedryk~')) { o[E.RETIRED_SHCH + k.slice(9)] = o[k]; delete o[k]; } cfg.song.shch2 = 1; }
