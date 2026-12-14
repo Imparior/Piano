@@ -48,7 +48,25 @@ export const MASTERY = {
   timing: { ms: 80, beat: 0.15 }, // perform: early / late beyond max(80 ms, 15 % of a beat) (timing.js judges it)
   coord: { ms: 60, beat: 0.1 }, // perform: notes written together, hands more than max(60 ms, 10 % of a beat) apart
   spreadOk: 50, // chord spread up to 50 ms is normal, never an error
+  // 0.43.0 progression (plan "Song practice upgrade" thread A): every gate and limit of the new bucket numbers
+  prog: {
+    window: 10, // the attempt strip and the depth series: the last 10 comparable attempts
+    depthNeed: 4, // depth trend from 4 attempts (empty runs left out)
+    timeNeed: 3, // time comparison from 3 finished attempts
+    levelNeed: 5, // the current level from 5 finished attempts (explore left out)
+    depthMove: 0.1, // the depth trend moves when the fitted line rises or falls by 10 % of the steps (at least 1 step)
+    emptySteps: 1, emptyMs: 3000, // a stop at 0-1 steps, no wrong key, under 3 s: an empty start, neither a try nor a fail
+    stopErrLast: 2, // a wrong key within the last 2 presses before a stop
+    levelTol: 0.1, // back to a level: as few problem events and at most 10 % slower
+    first: 3, sessionStart: 3, current: 5, // snapshot sizes
+    noteOf: 5, noteNeed: 2, // a note with wrong keys in 2 of the last 5 attempts that reached it
+    chordSpread: 120, // a chord pressed over more than 120 ms first to last key
+    transNeed: 2, transMinMs: 2000, // a transition line needs 2 attempts and a pause of 2 s or more at one end
+  },
 };
+// Stages of a run (plan "Song practice upgrade"): explore (first look: history and trouble spots only, never level,
+// status or streak), practice (Learn after that), perform (in time). Runs without a stored stage are inferred by readSong.
+export const RUN_STAGES = ['explore', 'practice', 'perform'];
 
 const EPS = 1e-6;
 const rb48 = (b) => Math.round(b * 48) / 48;
@@ -83,19 +101,39 @@ export const BAND_PCT = { lo: 0, mid: MASTERY.bands.mid, full: MASTERY.bands.ful
 export const counted = (e) => !!e && !e.hint && e.src !== 'teach' && attemptKind(e) !== 'legacy';
 export const completed = (e) => !!e && !e.ab;
 
+// win (thread R: a beat window inside the bars) and join (thread F: the app sounded one hand) are appended only when set,
+// so every key of a run without them stays as it was.
 export function bucketKey(e, arr = e && e.arr) {
   const k = attemptKind(e);
-  return [e.song, arr || '-', e.range, e.hands, k, attemptShown(e), k === 'perform' ? tempoBand(e.tempo || 0) : '-'].join('|') + (e.win ? '|' + e.win[0] + '-' + e.win[1] : '');
+  return [e.song, arr || '-', e.range, e.hands, k, attemptShown(e), k === 'perform' ? tempoBand(e.tempo || 0) : '-'].join('|')
+    + (Array.isArray(e.win) && e.win.length === 2 ? '|' + rb48(e.win[0]) + '-' + rb48(e.win[1]) : '') + (e.join ? '|' + e.join : '');
 }
 
-// Steps of the attempt's bars and hands, by beat. ctx = { song, barList? }.
+// Steps of the attempt's bars and hands, by beat. ctx = { song, barList? }. Cached per song (reading 20 000 attempts
+// slices each range once).
+const smCache = new WeakMap();
 function stepMap(e, ctx) {
   const r = parseRange(e.range);
   if (!ctx || !ctx.song || !r) return null;
   const bs = ctx.barList || bars(ctx.song);
   if (r[1] > bs.length) return null;
-  const st = songSteps(winNotes(sliceNotes(ctx.song, r[0], r[1], e.hands || 'B', bs), e.win)); // a beat window: its steps only
-  return { bs, list: st.map((s) => ({ beat: rb48(s.t), ids: s.ids })) };
+  let c = smCache.get(ctx.song);
+  if (!c || c.bs !== bs) smCache.set(ctx.song, (c = { bs, m: new Map() }));
+  const k = e.range + '|' + (e.hands || 'B') + '|' + (Array.isArray(e.win) ? e.win.join('-') : '');
+  if (!c.m.has(k)) {
+    const st = songSteps(winNotes(sliceNotes(ctx.song, r[0], r[1], e.hands || 'B', bs), e.win));
+    const list = st.map((s) => ({ beat: rb48(s.t), ids: s.ids, bar: barIdx(bs, rb48(s.t)) }));
+    const beats = [...new Set(list.map((x) => x.beat))].sort((a, b) => a - b);
+    c.m.set(k, { bs, list, beats, idx: new Map(beats.map((b, i) => [b, i])) });
+  }
+  return c.m.get(k);
+}
+
+// Key rows in time order, held-over rows (result 2) left out; step = only rows with a step beat. Sorts only when needed.
+function sortedRows(keys, step) {
+  const rows = (keys || []).filter((k) => Array.isArray(k) && k[5] !== 2 && (!step || k[4] != null));
+  for (let i = 1; i < rows.length; i++) if (rows[i][0] < rows[i - 1][0]) return rows.sort((a, b) => a[0] - b[0]);
+  return rows;
 }
 
 // The events of one Learn attempt. Returns { events: [E], pace, gapMed } or null (no keys: thinned, or not Learn).
@@ -106,17 +144,18 @@ export function learnEvents(e, ctx = {}) {
   const sm = stepMap(e, ctx);
   const bs = sm ? sm.bs : ctx.barList || (ctx.song ? bars(ctx.song) : null);
   const ev = new Map(); // beat -> E
+  const prs = new Map(); // beat -> presses of that step (kept off E: deleting a field later slows every read)
   const order = [];
-  const mk = (beat, ids) => {
-    if (!ev.has(beat)) { ev.set(beat, { beat, bar: bs ? barIdx(bs, beat) : null, ids: ids || [], first: null, acc: null, right: 0, wrong: 0, slip: 0, other: 0, ahead: 0, graze: 0, echo: 0, retries: 0, hes: 0, problem: false, presses: [] }); order.push(beat); }
+  const mk = (beat, ids, bar) => {
+    if (!ev.has(beat)) { ev.set(beat, { beat, bar: bar != null ? bar : bs ? barIdx(bs, beat) : null, ids: ids || [], first: null, acc: null, right: 0, wrong: 0, slip: 0, other: 0, ahead: 0, graze: 0, echo: 0, retries: 0, hes: 0, prep: null, db: null, spread: null, miss: [], problem: false }); prs.set(beat, []); order.push(beat); }
     return ev.get(beat);
   };
-  if (sm) for (const s of sm.list) mk(s.beat, s.ids);
-  const rows = e.keys.filter((k) => Array.isArray(k) && k[4] != null && k[5] !== 2).slice().sort((a, b) => a[0] - b[0]);
+  if (sm) for (const s of sm.list) mk(s.beat, s.ids, s.bar);
+  const rows = sortedRows(e.keys, true);
   // ids from the log when the song is not known: the keys that were right at that beat
   if (!sm) for (const k of rows) { const x = mk(rb48(k[4])); if (k[5] === 1 && !x.ids.includes(k[1])) x.ids.push(k[1]); }
-  const beats = [...ev.keys()].sort((a, b) => a - b);
-  const idxOf = new Map(beats.map((b, i) => [b, i]));
+  const beats = sm ? sm.beats : [...ev.keys()].sort((a, b) => a - b);
+  const idxOf = sm ? sm.idx : new Map(beats.map((b, i) => [b, i]));
   const G = MASTERY.graze;
   for (const k of rows) {
     const [ms, m, vel, hold, b0, res] = k;
@@ -127,7 +166,7 @@ export function learnEvents(e, ctx = {}) {
     const p = { ms, m, vel, up: hold == null ? Infinity : ms + hold, cls: 'right' };
     if (res === 3) p.cls = 'echo';
     else if (res === 0) {
-      const touched = x.presses.some((q) => q.cls !== 'echo' && q.cls !== 'graze');
+      const touched = prs.get(x.beat).some((q) => q.cls !== 'echo' && q.cls !== 'graze');
       const cand = (q) => prev && prev.ids.length > 1 && prev.ids.includes(q[1]) && !x.ids.includes(q[1]) && prev.acc != null && q[0] - prev.acc <= MASTERY.echoMs;
       if (!touched && cand(k) && rows.some((q) => q !== k && q[1] !== m && (q[5] === 0 || q[5] === 3) && rb48(q[4]) === beat && Math.abs(q[0] - ms) <= MASTERY.echoPairMs && cand(q))) p.cls = 'echo';
       else if (((hold != null && hold < G.holdMs) || (vel || 64) < G.vel) && rows.some((q) => q[5] === 1 && rb48(q[4]) === beat && Math.abs(q[0] - ms) <= G.nearMs && Math.abs(q[1] - m) <= G.semis)) p.cls = 'graze';
@@ -135,31 +174,40 @@ export function learnEvents(e, ctx = {}) {
       else if (x.ids.length && Math.min(...x.ids.map((id) => Math.abs(id - m))) <= MASTERY.slip) p.cls = 'slip';
       else p.cls = 'other';
     }
-    x.presses.push(p);
+    prs.get(x.beat).push(p);
     x[p.cls === 'right' ? 'right' : p.cls]++;
+    // the written note a wrong key was meant for: the nearest key of the step (a chord: the closest one)
+    if ((p.cls === 'slip' || p.cls === 'other') && x.ids.length) {
+      const near = x.ids.reduce((a, id) => (Math.abs(id - m) < Math.abs(a - m) ? id : a), x.ids[0]);
+      if (!x.miss.includes(near)) x.miss.push(near);
+    }
     if (p.cls === 'right') x.acc = ms;
     if (p.cls !== 'echo' && p.cls !== 'graze' && x.first == null) x.first = ms;
   }
   // retries: each new try after a wrong key (slip, other, ahead), or after every key of the event was up
   for (const x of ev.values()) {
-    let tries = 0, bad = false, upAt = -Infinity;
-    for (const p of x.presses) {
+    let tries = 0, bad = false, upAt = -Infinity, rights = [];
+    for (const p of prs.get(x.beat)) {
       if (p.cls === 'echo' || p.cls === 'graze') continue;
       if (p.cls !== 'right') { if (!tries) tries = 1; bad = true; upAt = Math.max(upAt, p.up); continue; }
       if (!tries) tries = 1;
-      else if (bad || upAt < p.ms) tries++;
+      else if (bad || upAt < p.ms) { tries++; rights = []; }
       bad = false;
       upAt = Math.max(upAt, p.up);
+      rights.push(p.ms);
     }
     x.retries = Math.max(0, tries - 1);
+    // spread: first to last right key of the try that was accepted, only for a step of 2+ keys (never part of prep)
+    if (x.ids.length > 1 && rights.length > 1) x.spread = Math.max(...rights) - Math.min(...rights);
     x.wrong = x.slip + x.other;
-    delete x.presses;
   }
   // hesitations: the gap from the previous event's acceptance to this event's first press, per written beat
   const done = beats.map((b) => ev.get(b)).filter((x) => x.first != null && x.acc != null);
   const gaps = [];
   for (let i = 1; i < done.length; i++) {
     const db = done[i].beat - done[i - 1].beat, dt = done[i].first - done[i - 1].acc;
+    // prep: from the previous step's acceptance to the first press of this one (ms), with the written beats between them
+    if (db > EPS && done[i].beat === beats[idxOf.get(done[i - 1].beat) + 1]) { done[i].prep = Math.max(0, dt); done[i].db = Math.round(db * 1000) / 1000; }
     if (db > EPS && dt >= 0) gaps.push({ x: done[i], db, dt, r: dt / db });
   }
   const pr = median(gaps.map((g) => g.r));
@@ -180,7 +228,17 @@ export function learnEvents(e, ctx = {}) {
 // One attempt, read. ctx = { song (the piece or pattern variant the run was played on), barList? }.
 // Returns A = { t, id, song, range, from, to, hands, mode, kind, shown, band, tempo, bucket, counted, done, clean, approx,
 //   ms, pace, gapMed, problem, wrong, retries, hes, hesMs, ahead, echo, graze, missed, extra, timing, short, stops, coord,
-//   sync, spread, pass, events, bars: { [bar]: { p problems, h hesitation ms or 0, ok } } }
+//   sync, spread, pass, events, bars: { [bar]: { p problems, h hesitation ms or 0, ok } },
+//   0.43.0 progression (thread A of the practice upgrade):
+//   stage explore|practice|perform, stageInferred (no stored stage: readSong decides explore vs practice), lvl (counts
+//   for level, status and streak: counted and not explore), end done|stopped|restarted|left|switched,
+//   steps (of the range and hands), reached (steps accepted; a finished run = steps), depth reached / steps,
+//   firstErr (steps before the first problem event; Learn with keys), empty (a stop at 0-1 steps, no wrong key, under 3 s),
+//   stopErr (a wrong key within the last 2 presses before the stop), names hold|unknown (letters only while the eye was
+//   held | not recorded), hints (stored rows or null), hintN, hintMs, hintSteps (steps accepted while the eye was open),
+//   hintAfter [{ dt ms from release to the next press, right }], free (no eye hold: a clean one counts for Consistent+),
+//   noHintShare (steps accepted without letters / reached; null when names unknown), prepMed (median prep of steps
+//   played without the eye) }
 export function readAttempt(e, ctx = {}) {
   const r = parseRange(e.range) || [0, 0];
   const kind = attemptKind(e), shown = attemptShown(e);
@@ -192,6 +250,10 @@ export function readAttempt(e, ctx = {}) {
     problem: 0, wrong: 0, retries: 0, hes: 0, hesMs: 0, ahead: 0, echo: 0, graze: 0, missed: 0, extra: 0, timing: 0, short: 0,
     stops: e.stops || 0, coord: 0, sync: (e.pf && e.pf.sync) ?? e.sync ?? null, spread: (e.pf && e.pf.spread) ?? e.spread ?? null, pass: typeof e.pass === 'boolean' ? e.pass : null, events: null, bars: {},
     gapH: e.gapH ?? null, src: e.src || null, lg: !!e.lg,
+    stage: RUN_STAGES.includes(e.stage) ? e.stage : kind === 'perform' ? 'perform' : 'practice', stageInferred: !RUN_STAGES.includes(e.stage), lvl: false,
+    end: e.end || (e.ab ? 'stopped' : 'done'), steps: null, reached: null, depth: null, firstErr: null, empty: false, stopErr: false,
+    names: e.names || 'unknown', hints: Array.isArray(e.hints) ? e.hints : null, hintN: 0, hintMs: 0, hintSteps: 0, hintAfter: [], free: true,
+    noHintShare: null, prepMed: null, win: Array.isArray(e.win) ? e.win : null, join: e.join || null,
   };
   const bs = ctx.barList || (ctx.song ? bars(ctx.song) : null);
   if (LEARN_MODES.includes(A.mode)) {
@@ -235,12 +297,55 @@ export function readAttempt(e, ctx = {}) {
     if (bs) { const rbx = runBars(e, bs); if (rbx) for (const b of rbx.bars) A.bars[b] = { p: rbx.errs[b] || 0, h: 0, ok: !rbx.errs[b] }; }
     A.clean = A.done && A.pass === true;
   }
+  progressFields(A, e, ctx);
   // a beat window (0.42.0): only bars it covers whole speak for a bar
   if (e.win) {
     A.win = e.win;
     if (bs) for (const b of Object.keys(A.bars)) { const B = bs[b]; if (!B || B.t < e.win[0] - EPS || B.t + B.len > e.win[1] + EPS) delete A.bars[b]; }
   }
   return A;
+}
+
+// Depth, stops and eye holds of a read attempt (A filled by readAttempt). Pure arithmetic over stored fields and keys.
+function progressFields(A, e, ctx) {
+  const P = MASTERY.prog;
+  const sm = A.kind === 'learn' ? stepMap(e, ctx) : null;
+  A.steps = e.steps || (sm ? sm.list.length : A.events ? A.events.length : null) || null;
+  if (A.done) A.reached = A.steps;
+  else if (e.step != null) A.reached = e.step;
+  else if (A.events) A.reached = A.events.filter((x) => x.acc != null).length;
+  if (A.steps && A.reached != null) A.depth = Math.round((Math.min(A.reached, A.steps) / A.steps) * 1000) / 1000;
+  else if (A.done) A.depth = 1;
+  if (A.events) {
+    const lim = A.reached != null ? A.reached : A.events.length;
+    const i = A.events.findIndex((x, j) => j < lim && x.problem);
+    A.firstErr = i < 0 ? lim : i;
+  }
+  // presses in time order (held-over rows left out)
+  const rows = sortedRows(e.keys, false);
+  if (!A.done) {
+    const wrongs = A.kind === 'learn' && A.events ? A.wrong + A.ahead : e.errs || 0;
+    A.empty = (A.reached || 0) <= P.emptySteps && !wrongs && (e.ms || 0) < P.emptyMs;
+    A.stopErr = rows.slice(-P.stopErrLast).some((k) => k[5] === 0);
+  }
+  // eye holds: [msFromStart, durMs, bar, beatInBar, stepIndex, [midis], hands]; same zero as the key rows
+  const H = A.hints || [];
+  const open = H.filter((h) => Array.isArray(h) && h[1] > 0).map((h) => [h[0], h[0] + h[1]]);
+  A.hintN = open.length;
+  A.hintMs = open.reduce((s, [a, b]) => s + (b - a), 0);
+  A.free = !A.hintN;
+  const inHold = (t) => open.some(([a, b]) => t >= a && t <= b);
+  if (A.events) {
+    A.hintSteps = A.events.filter((x) => x.acc != null && inHold(x.acc)).length;
+    const preps = A.events.filter((x) => x.prep != null && !open.some(([a, b]) => a <= x.first && b >= x.first - x.prep)).map((x) => x.prep);
+    A.prepMed = median(preps);
+  }
+  for (const [, b] of open) {
+    const k = rows.find((r) => r[0] >= b);
+    if (k) A.hintAfter.push({ dt: k[0] - b, right: k[5] === 1 || k[5] === 3, m: k[1] });
+  }
+  if (A.names !== 'unknown' && A.reached) A.noHintShare = Math.round(((A.reached - Math.min(A.reached, A.hintSteps)) / A.reached) * 1000) / 1000;
+  A.lvl = A.counted && A.stage !== 'explore';
 }
 
 // Ids: new attempts get time + random suffix; older runs are keyed by time + range + hands (merge by that, as today).

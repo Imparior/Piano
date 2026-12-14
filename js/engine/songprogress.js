@@ -37,7 +37,7 @@
 //   3 echo (0.38.0: the chord just accepted struck again (2+ keys); no error, matcher ECHO_MS).
 // Schema 3 attempt fields (0.38.0, attempts.js attemptFields; added when the caller passes ctx = { song }, older runs have
 //   none and are read the same way): id, kind learn|perform|legacy, shown 1|0, arr (arrangement hash), end done|stopped|
-//   restarted|left, src free|lesson|check|teach, gapH (hours since the last attempt on these bars and hands), cold (1-3 in
+//   restarted|left|switched (0.43.0: why a run was broken off, from the app; older stops read 'stopped'), src free|lesson|check|teach, gapH (hours since the last attempt on these bars and hands), cold (1-3 in
 //   the cold set), pace (real pace / original tempo), ev (problem events [beat, wrong, retries, hesMs, classes]), es (totals).
 // Thresholds are settings, not constants: { solidStreak } (default 3 clean runs in a row).
 

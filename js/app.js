@@ -292,7 +292,7 @@ window.addEventListener('storage', (e) => {
   if (document.hidden) staleReload(); // in the background: at once; in view: with his next tap, or when it comes back
 });
 document.addEventListener('pointerdown', (e) => { if (stale && !busyNow()) { e.preventDefault(); e.stopPropagation(); staleReload(); } }, true);
-window.addEventListener('pagehide', () => { if (S.screen === 'song') abandon(); pm.stop(); flushSession(); });
+window.addEventListener('pagehide', () => { if (S.screen === 'song') abandon('left'); pm.stop(); flushSession(); });
 let flushSession = () => { if (sessDirty) saveData(); };
 
 /* ---------- audio (Listen) ---------- */
@@ -393,7 +393,7 @@ function unmount() {
   releaseVirtual();
   if (S.round) clearTimeout(S.round.tm);
   if (S.read) clearTimeout(S.read.tm);
-  if (S.screen === 'song') abandon();
+  if (S.screen === 'song') abandon('left');
   cancelAnimationFrame(songRaf);
   stopListen();
   metro(false);
@@ -3748,7 +3748,7 @@ function stopActivity() {
   if (S.screen === 'readp' && S.rp2 && !S.rp2.finished) { clearTimeout(S.rp2.tm); S.rp2.finished = true; }
   if (S.screen === 'sread' && S.sr && !S.sr.finished) { clearTimeout(S.sr.tm); S.sr.finished = true; }
   if (S.screen === 'srintro' && S.sri && !S.sri.finished) S.sri.finished = true;
-  if (S.screen === 'song' && S.sp) { abandon(); clearTimeout(S.sp.tm); stopListen(); metro(false); S.sp.rs = 'idle'; S.sp.T = null; if (S.sp.pm) { S.sp.pm = false; pm.stop(); } }
+  if (S.screen === 'song' && S.sp) { abandon('left'); clearTimeout(S.sp.tm); stopListen(); metro(false); S.sp.rs = 'idle'; S.sp.T = null; if (S.sp.pm) { S.sp.pm = false; pm.stop(); } }
 }
 function sesGo(i) {
   const ses = S.ses;
@@ -4212,7 +4212,7 @@ function openSong(id, ph, hands, o = {}) {
   const song = findSong(id);
   if (!song) return;
   const p = o.from != null ? o : song.phrases[ph || 0] || { from: 0, to: E.bars(song).length };
-  if (S.screen === 'song') abandon(); // before the settings change: the abandoned run keeps its own mode
+  if (S.screen === 'song') abandon('switched'); // before the settings change: the abandoned run keeps its own mode
   // A lesson block or a warm-up preset brings its own hands / mode / hints / metronome: they live in this song screen only
   // (S.sp.o), the player's own Songs settings stay as they are. The tempo per song is shared.
   const ov = o.mode ? { ...cfg.song, hands: hands || cfg.song.hands, mode: o.mode, hide: o.hide != null ? !!o.hide : cfg.song.hide, metro: o.metro != null ? !!o.metro : cfg.song.metro } : null;
@@ -4249,7 +4249,7 @@ function setRange(from, to, loop = null, win = null) {
   const n = sbars().length;
   from = Math.max(0, Math.min(n - 1, from));
   to = Math.max(from + 1, Math.min(n, to));
-  abandon();
+  abandon('switched');
   S.sp.win = E.clipWin(win, from, to, sbars());
   // in a lesson runs / cleans / evens are the block's counts (only runs that match the block): other bars do not reset them
   Object.assign(S.sp, S.ses.on ? {} : { runs: 0, cleans: 0, evens: 0 }, { from, to, rn: 0, evenRow: 0, next: null, loop, loopRow: 0, loopFail: 0, rclean: 0, fb: '', fbc: '', nx: null, res: '', lres: '', mapSel: null, heard: false, resKeep: 0 });
@@ -4258,7 +4258,7 @@ function setRange(from, to, loop = null, win = null) {
 // Move to a step (Next card, Continue on the list, a loop): mode, bars, hands; a loop remembers where to go back.
 function goStep(st, loop) {
   const P = S.sp, c = SC(), mode = { n: 'notes', c: 'recall', r: 'rhythm', p: 'perf' }[st.mode] || st.mode;
-  abandon();
+  abandon('switched');
   const was = smode();
   // where a loop goes back to: the bars and hands that were open, and the mode when the loop is played in another one
   // (0.23.0: a stop in Performance is looped from memory and then goes back to Performance, not to Recall of the section)
@@ -4307,7 +4307,9 @@ function mountSong(resizeOnly) {
 }
 
 // A run that was started and not finished is logged (where it stopped), without touching streaks.
-function abandon() {
+// why = the stored end (0.43.0): restarted (a new run of the same screen began), switched (other bars, hands, mode or
+// piece), left (the song screen closed, the session moved on, the page went away); stopped when not known.
+function abandon(why = 'stopped') {
   const P = S.sp;
   if (!P || !P.live) return;
   P.live = false;
@@ -4317,7 +4319,7 @@ function abandon() {
   if (P.T) P.T.tick(now - (P.lat || 0)); // notes the line has passed are missed
   const sum = P.T ? P.T.summary((n) => barAt(n.t)) : null; // Rhythm / Performance: the notes judged so far
   const errs = P.errs + (sum ? sum.issues.length + sum.extra : 0);
-  E.logAbandoned(prog, pidOf(P), E.rangeKey(P.from, P.to), { ...runRes(P), bar: barAt(beat), step, steps: tm ? P.notes.length : P.steps.length, errs, ms: Math.round(Math.max(0, now - P.t0)), ...(sum ? { rhythm: sum.issues } : {}) }, Date.now(), sbars(), { song: P.song });
+  E.logAbandoned(prog, pidOf(P), E.rangeKey(P.from, P.to), { ...runRes(P), end: why, bar: barAt(beat), step, steps: tm ? P.notes.length : P.steps.length, errs, ms: Math.round(Math.max(0, now - P.t0)), ...(sum ? { rhythm: sum.issues } : {}) }, Date.now(), sbars(), { song: P.song });
   if (errs && !(smode() === 'recall' && P.help)) { P.rn++; if (!P.off) { P.runs++; (P.rlog || (P.rlog = [])).push({ help: false, ab: 1 }); } P.recent.push({ mode: MODE_CODE[smode()], from: P.from, to: P.to, hands: P.hands, ok: false, tempo: tempoPct(P.song) }); } // a run broken off after a mistake is a failed attempt
   saveProg();
 }
@@ -4343,7 +4345,7 @@ const runRes = (P) => ({ ...(P.win ? { win: P.win } : {}), hands: P.hands, mode:
 // keepPm: the next Rhythm run starts right away (Start, a bar loop), so the piano's metronome may keep going
 function startRun(keepPm, skip) {
   const P = S.sp;
-  abandon();
+  abandon('restarted');
   clearTimeout(P.tm);
   if (P.pm && !keepPm) { P.pm = false; pm.stop(); }
   P.win = E.clipWin(P.win, P.from, P.to, sbars()); // Performance may have moved the bars (perfRange): a window that no longer fits goes
@@ -5369,7 +5371,7 @@ function songAct(x, v, t) {
     case 'pp': cfg.song.pp = !cfg.song.pp; saveCfg(); paintSong(); return; // the Progress panel, folded by default
     case 'bar': { S.barInfo = E.barInfo(P.song, PV(P.song), +v); S.sheet = 'songbar'; paintSheet(); return; }
     case 'wk': if (P && P.wk) { P.wkSel = +v; paintSong(); } return; // a row of the Wrong keys card: both keys on the keyboard (0.28.0)
-    case 'barloop': { S.sheet = null; paintSheet(); abandon(); const loop = { from: P.from, to: P.to, hands: P.hands }; if (smode() === 'perf') { Object.assign(loop, { mode: 'perf', pre: P.pre }); SC().mode = 'recall'; saveCfg(); } setRange(+t.dataset.from, +t.dataset.to, loop); return; }
+    case 'barloop': { S.sheet = null; paintSheet(); abandon('switched'); const loop = { from: P.from, to: P.to, hands: P.hands }; if (smode() === 'perf') { Object.assign(loop, { mode: 'perf', pre: P.pre }); SC().mode = 'recall'; saveCfg(); } setRange(+t.dataset.from, +t.dataset.to, loop); return; }
     case 'cal': calStart(); return;
     case 'calstop': calStop(); S.sheet = null; paintSheet(); return;
     // left hand (0.20.0)
@@ -5391,7 +5393,7 @@ function songAct(x, v, t) {
 function songMode(v) {
   const P = S.sp;
   if (!P || smode() === v) return;
-  abandon();
+  abandon('switched');
   const was = smode();
   SC().mode = v;
   if (v === 'notes') SC().hide = false; // Learn shows the notes: names come back even when a block or Rhythm had them off (0.22.2)
@@ -5453,7 +5455,7 @@ function songLhLine(s) {
 function usePattern(baseId, pid, o = {}) {
   const base = allSongs().find((x) => x.id === baseId);
   if (!base || !E.hasPatterns(base)) return;
-  if (S.screen === 'song') abandon(); // before the settings change: the run that was going is logged in its own mode
+  if (S.screen === 'song') abandon('switched'); // before the settings change: the run that was going is logged in its own mode
   (cfg.song.lh = cfg.song.lh || {})[baseId] = pid;
   const st = patStates(patVariant(base, pid)).find((x) => x.id === pid);
   if (st && st.st === 'ahead') { (cfg.song.lhAhead = cfg.song.lhAhead || {})[baseId] = { pat: pid, need: st.need, t: Date.now() }; } else if (cfg.song.lhAhead) delete cfg.song.lhAhead[baseId];
