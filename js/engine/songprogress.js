@@ -181,6 +181,9 @@ const runEntry = (songId, key, res, now) => ({
   ...(res.src ? { src: res.src } : {}),
   ...(res.end ? { end: res.end } : {}),
   // W1-B: Perform measures (perform.js perfFields: sync, spread, stab, ...) and the pedal (CC64) events [ms from t0, 1|0]
+  // 0.44.0: the eye button. names 'hold' = letters only while it is held; hints = one row per hold (eyelog.js), [] = none
+  ...(res.names ? { names: res.names } : {}),
+  ...(res.hints ? { hints: res.hints } : {}),
   ...(res.pf ? { pf: res.pf } : {}),
   ...(res.ped && res.ped.length ? { ped: res.ped } : {}),
 });

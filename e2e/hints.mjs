@@ -232,11 +232,14 @@ await off([63, 67, 70]);
 // ---------- Songs
 await page.evaluate(() => { const P = window.__piano; P.openSong('shchedryk', 0, 'R'); });
 await sleep(500);
-ok((await text('sfb')) === 'B♭4 is the black key just left of B. Play B♭4 to start.', 'first key is black: ' + (await text('sfb')));
+ok((await text('sfb')) === 'Play the first note to start. No rush: the next note waits for you. It is a black key.', 'first key is black, the line does not name it (0.44.0): ' + (await text('sfb')));
+await page.evaluate(() => window.__piano.eyeHold()); // fingers on the keys and the legend come with the eye
+await sleep(80);
 ok((await page.evaluate(() => !document.getElementById('fleg').hidden)) && /^Fingers: 1 thumb/.test(await text('fleg')), 'finger legend while hints are on');
 const fin = await page.evaluate(() => [...window.__piano.kb().svg.querySelectorAll('text.fn')].filter((t) => t.getAttribute('visibility') === 'visible').map((t) => t.textContent));
 ok(fin.length >= 1, 'a finger number sits on the lit key, the letter stays: ' + fin.join(',') + ' / ' + (await labels()).join(' '));
 await shot('song-fingers');
+await page.evaluate(() => window.__piano.eyeRelease());
 ok((await text('phName')).startsWith('Phrase 1'), 'phrase title');
 await page.evaluate(() => { const P = window.__piano; P.setRange(2, 3); });
 await sleep(200);
@@ -244,11 +247,11 @@ ok((await text('phName')) === 'Bar 3', 'one bar is "Bar 3", not "Bars 3–3": ' 
 // hidden hints: the note is named after the second miss
 await page.evaluate(() => { const P = window.__piano; P.cfg().song.hide = true; P.openSong('ode', 0, 'R'); P.cfg().song.hide = true; P.paintSong(); });
 await sleep(300);
-ok((await text('sfb')) === 'Names are off. Turn them on if you get stuck.', 'names off start line: ' + (await text('sfb')));
+ok((await text('sfb')) === 'Play the first note to start. No rush: the next note waits for you.', 'start line without a name: ' + (await text('sfb')));
 await tap(62); // wrong D4, E4 expected
 await sleep(60);
-// 0.40.3: the run moves on after a wrong key; with names off the line says what the note was, never the next one
-ok((await text('sfb')) === 'You played D4 (red) · one white key too low, it was E4.', 'mistake with hints hidden: ' + (await text('sfb')));
+// 0.40.3: the run moves on after a wrong key; 0.44.0: the line says how far the key was, never which note it was or comes next
+ok((await text('sfb')) === 'You played D4 (red) · one white key too low. Play on.', 'mistake: how far, never the wanted note (0.44.0): ' + (await text('sfb')));
 // ladder label
 await page.evaluate(() => { const P = window.__piano; P.cfg().song.hide = false; P.openSong('ode', 0, 'B'); });
 await sleep(300);

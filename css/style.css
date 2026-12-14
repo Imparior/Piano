@@ -1082,3 +1082,16 @@ svg.rcst .cn.on{font-size:17px;font-weight:600;fill:var(--accink)}
 .pspot{display:flex;flex-wrap:wrap;align-items:center;gap:8px;border-top:1px solid var(--line);padding-top:6px;margin-top:6px}
 .pspot .ptx{flex:1 1 240px;min-width:0}
 @media (max-width:599px){.mc{height:22px;font-size:9px;border-radius:4px}.mgrid{gap:2px}}
+/* the eye button (0.44.0): letters on the song screen only while it is held. The letters are drawn all the time but hidden
+   (visibility, never display), so showing them cannot move the staff or the timeline; the box takes the class `eye` */
+.staff.song .eyt{font:700 10.5px 'Inter Tight',sans-serif;fill:var(--ink);paint-order:stroke;stroke:var(--bg);stroke-width:3.4px;stroke-linejoin:round}
+.staff.song .eyl,.tl .eyl{visibility:hidden}
+.tlbox.eye .eyl{visibility:visible}
+.eyebar{display:flex;align-items:center;gap:12px;margin:-2px 2px 0}
+.eyebar[hidden]{display:none}
+.eyebar .meta{flex:1;min-width:0}
+.eyebtn{flex:none;width:56px;height:56px;border-radius:50%;border:0;padding:0;display:grid;place-items:center;background:var(--blk2);color:var(--ink);touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;position:relative}
+.eyebtn svg{width:28px;height:28px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+.eyebtn::before{content:"";position:absolute;inset:-4px}
+.eyebtn.on{background:var(--accfill);color:var(--accink)}
+.eyebtn:focus-visible{outline:2px solid var(--acc);outline-offset:2px}

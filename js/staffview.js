@@ -34,7 +34,8 @@ function onsetW(d) { return 11 + 15 * Math.sqrt(Math.max(0.25, d)); }
 // o: { song, bars, label(m) -> 'B♭4', from, to, hands, widthPx, names, fingers, guides, chords (segs), lhChords,
 //      mode 'learn'|'recall'|'rhythm', show: 'all' | Set(note) (Recall: what was played), past: Set(note), curT,
 //      wrong { m, h, t } (the key played, drawn red on hand h's staff at onset t, default curT), wrongs [{ t, m, h, k }] (more red heads; k = nth at t), hint: Set(note), bad: Set(note),
-//      marks: Map(note -> 'ok'|'early'|'late'|'miss'|'short'), ph (true = each system carries a hidden playhead line) }
+//      marks: Map(note -> 'ok'|'early'|'late'|'miss'|'short'), ph (true = each system carries a hidden playhead line),
+//      eye (true = every shown note also gets its letter + octave as a hidden overlay `.eyl`, shown by CSS while the eye button is held) }
 // Returns { systems: [{ html, first, last, tFrom, tTo, xAt(t) }], bps, scale }; xAt gives the playhead x in the svg.
 export function songStaff(o) {
   const song = o.song, bs = o.bars, ks = keyAlts(song.keyName);
@@ -211,6 +212,7 @@ function drawSystem(o, grp, ks, H, Wu, sig, bps, si, named) {
     const rows = { name: [], fing: [], mark: [] };
     const stems = [];
     const headAt = new Map(); // piece -> its head { x, y }: ties are drawn after every head is placed
+    const eyeT = []; // o.eye (0.44.0): the note letters of the eye button, drawn hidden over the staff, shown while the eye is held
     groups.forEach((G, i) => {
       let vis = G.ns.filter(shown);
       const x0 = tX(G.t);
@@ -237,6 +239,8 @@ function drawSystem(o, grp, ks, H, Wu, sig, bps, si, named) {
       for (const hd of heads) {
         const { xn } = hd;
         headAt.set(xn, { x: hd.x, y: hd.y, dir });
+        // beside its head, on the side the stem is not; never part of the layout (no row, no height): the staff does not move
+        if (o.eye && !xn.tie && !(o.lhChords && h === 'L')) eyeT.push(`<text class="eyt ${h === 'R' ? 'r' : 'l'}" x="${hd.x + 10 + (hd.x - xc > 1 ? 11 : 0) + ([3, 1.5, 0.75].some((v) => Math.abs(G.d - v) < EPS) ? 8 : 0)}" y="${hd.y + 3.5}">${escS(o.label(xn.n.m))}</text>`);
         // ledger lines
         const led = [];
         if (h === 'R') { if (xn.st <= 0) for (let l = 0; l >= xn.st; l -= 2) led.push(l); if (xn.st >= 12) for (let l = 12; l <= xn.st; l += 2) led.push(l); }
@@ -323,7 +327,7 @@ function drawSystem(o, grp, ks, H, Wu, sig, bps, si, named) {
       over.push(`<g class="wrg${sel ? ' sel' : ''}">${led.map((l) => `<line class="sl led" x1="${wx - 10}" x2="${wx + 10}" y1="${yS(l)}" y2="${yS(l)}"/>`).join('')}${w.alt ? `<text class="acc na" x="${wx - 14}" y="${wy + 4}">${ACC_CH[w.alt]}</text>` : ''}<ellipse class="nh" cx="${wx}" cy="${wy}" rx="6.4" ry="4.7" transform="rotate(-20 ${wx} ${wy})"/><text class="wl" x="${wx + 10}" y="${wy - 7}">${escS(o.label(m))}</text></g>`);
       ext(wy - 16); ext(wy + 8);
     }
-    blocks[h] = { g, over, minY, maxY, rows };
+    blocks[h] = { g, over, minY, maxY, rows, eye: eyeT };
   }
   // ---------- vertical placement ----------
   const R = blocks.R, L = blocks.L;
@@ -384,6 +388,7 @@ function drawSystem(o, grp, ks, H, Wu, sig, bps, si, named) {
     }
   }
   out.push(`<g transform="translate(0 ${TT})">${R.g.join('')}${R.over.join('')}</g><g transform="translate(0 ${BT})">${L.g.join('')}${L.over.join('')}</g>`);
+  if (o.eye) out.push(`<g class="eyl" pointer-events="none"><g transform="translate(0 ${TT})">${R.eye.join('')}</g><g transform="translate(0 ${BT})">${L.eye.join('')}</g></g>`);
   const rowTxt = (list, y0, kind, up) => list.map((q) => {
     const t = q.t.filter((v) => v !== '' && v != null);
     if (!t.length) return '';
