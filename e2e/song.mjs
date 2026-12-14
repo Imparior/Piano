@@ -52,7 +52,9 @@ await shot('01-songs');
 await page.click('[data-act=song-open][data-ph="0"]');
 await sleep(250);
 // Notes mode is the default: it waits and checks keys only, so the 40 ms taps below are fine
-ok((await page.textContent('#modeSeg [aria-pressed=true]')) === 'Learn', 'song opens in Learn mode');
+ok((await page.textContent('#modeSeg [aria-pressed=true]')) === 'Explore', 'a new range opens in Explore (0.45.0), Learn with notes');
+await page.click('#axLearn'); await sleep(200); // Practice: the runs below count for the level
+ok((await page.textContent('#modeSeg [aria-pressed=true]')) === 'Practice', 'Practice on his pick');
 ok(!(await page.$('#hb')) && !(await page.$('[data-act=song-rhythm]')), 'no separate hold bar row and no Rhythm on/off button');
 ok((await page.textContent('#path')) === 'New', 'status pill (0.40.0) shows New before any try: ' + (await page.textContent('#path')));
 let s = await sp();
@@ -298,7 +300,7 @@ await page.evaluate(() => {
 });
 await sleep(300);
 const blk = () => page.evaluate(() => { const P = window.__piano.state().sp; return { runs: P.runs, cleans: P.cleans || 0, rn: P.rn, off: !!P.off, hands: P.hands }; });
-ok((await page.textContent('#modeSeg [aria-pressed=true]')) === 'Learn' && (await blk()).off === false, 'block opens the song in its mode; runs count');
+ok((await page.textContent('#modeSeg [aria-pressed=true]')) === 'Practice' && (await blk()).off === false, 'block opens the song in its mode; runs count');
 await playRun(); await sleep(1400);
 let bk = await blk();
 ok(bk.runs === 1 && bk.cleans === 1, 'block run counted: ' + JSON.stringify(bk));

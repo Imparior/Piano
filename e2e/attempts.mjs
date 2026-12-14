@@ -42,7 +42,7 @@ const bar = await page.evaluate(() => {
   for (let b = 0; b + 2 <= bs.length; b++) { const st = E.steps(E.sliceNotes(song, b, b + 2, 'B')); if (st.some((x, i) => i > 0 && x.ids.length > 1 && st[i + 1] && !st[i + 1].ids.some((k) => x.ids.includes(k)))) return b; }
   return -1;
 });
-await page.evaluate((b) => { const c = window.__piano.cfg(); c.song.mode = 'notes'; c.song.lview = 'tl'; window.__piano.openSong('shchedryk', null, 'B', { from: b, to: b + 2 }); }, bar);
+await page.evaluate((b) => { const c = window.__piano.cfg(); c.song.mode = 'notes'; c.song.lview = 'tl'; window.__piano.openSong('shchedryk', null, 'B', { from: b, to: b + 2 }); window.__piano.state().sp.stagePick = 'practice'; }, bar); // Practice: these runs count for the level (a new range opens in Explore since 0.45.0)
 await sleep(400);
 let s = await sp();
 const ci = s.steps.findIndex((ids, i) => i > 0 && ids.length > 1 && s.steps[i + 1] && !s.steps[i + 1].some((k) => ids.includes(k)));

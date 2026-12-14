@@ -44,10 +44,10 @@ for (const W of process.env.W ? [+process.env.W] : [412, 840, 1280]) {
   await sleep(700);
 
   // ---------- the switches ----------
-  ok((await text('#modeSeg [aria-pressed=true]')) === 'Learn' && (await text('#showSeg [aria-pressed=true]')) === 'Notes', W + ': opens in Learn + Notes');
-  ok(!(await page.$('#modeSeg [data-v=perf]')) && (await page.$$('#modeSeg button')).length === 2, W + ': the row of four modes is gone: two switches');
+  ok((await text('#modeSeg [aria-pressed=true]')) === 'Practice' && (await text('#showSeg [aria-pressed=true]')) === 'Notes', W + ': opens in Practice + Notes (this range has finished tries)');
+  ok(!(await page.$('#modeSeg [data-v=perf]')) && (await page.$$('#modeSeg button')).length === 3, W + ': stage switch Explore | Practice | Perform (0.45.0)');
   ok(/Learn: the next note waits for you/.test(await text('.mline')), W + ': mode line: ' + (await text('.mline')).slice(0, 60));
-  const combos = [['#shMemory', 'recall', 'Learn', 'From memory'], ['#axPerform', 'perf', 'Perform', 'From memory'], ['#shNotes', 'rhythm', 'Perform', 'Notes'], ['#axLearn', 'notes', 'Learn', 'Notes']];
+  const combos = [['#shMemory', 'recall', 'Practice', 'From memory'], ['#axPerform', 'perf', 'Perform', 'From memory'], ['#shNotes', 'rhythm', 'Perform', 'Notes'], ['#axLearn', 'notes', 'Practice', 'Notes']];
   for (const [sel, mode, a, b] of combos) {
     await page.click(sel); await sleep(300);
     const s = await sp();

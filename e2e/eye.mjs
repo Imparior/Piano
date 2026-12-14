@@ -215,6 +215,7 @@ for (const W of process.env.W ? [+process.env.W] : [412, 882]) {
   // a broken-off run keeps its holds too
   await page.evaluate(() => window.__piano.songMode && 0);
   await open(0, 4, 'R');
+  c = await center(); // Practice (a range with finished tries) has the Notes | From memory switch: the eye sits lower
   await press((await sp()).ids);
   await page.mouse.move(c.x, c.y); await page.mouse.down(); await sleep(150); await page.mouse.up(); await sleep(50);
   await page.evaluate(() => document.querySelector('[data-act=song-restart]').click());
