@@ -127,6 +127,35 @@ if (blk.i >= 0) {
   ok(b.n > 0, 'the block counts the course answers: ' + JSON.stringify(b));
   await shot('sr-session-after');
 }
+// ---- 5. The range of Shchedryk (0.41.3): one pass per new unit, the staff draws G5 A5, D4 E4 F4, F2 E2, minor keys
+for (const unit of ['t6', 'b4', 'b5', 'iv', 'iw', 'km']) {
+  await page.evaluate((unit) => {
+    const P = window.__piano, d = P.data(), E = P.E, st = E.srState(d);
+    for (const x of E.SR_UNITS) { for (const m of x.notes || []) st.n[E.nkOf(x.clef, m)] = { lv: 6, row: 0, bad: [] }; for (const i of x.intro || []) st.intro[i] = 1; }
+    for (const i of E.SR_INTROS) st.intro[i.id] = 1;
+    P.srStart(unit);
+  }, unit);
+  await sleep(400);
+  let n = 0, kinds = new Set(), svg = true;
+  for (let i = 0; i < 40; i++) {
+    s = await st();
+    if (s.scr !== 'sread') break;
+    const t = s.sr.t;
+    kinds.add(t.kind + (t.key ? ':' + t.key : '') + (t.what ? ':' + t.what : ''));
+    svg = svg && !!(await page.$('#sst svg'));
+    if (n === 0) await shot('sr-new-' + unit);
+    for (const m of keysOf(t)) { await tap(m); await sleep(40); }
+    n++;
+    await sleep(1400);
+  }
+  s = await st();
+  ok(n >= 5 && s.scr === 'sreaddone', unit + ': a round runs to its result (' + n + ' tasks, ' + [...kinds].join(' ') + ') ' + s.scr);
+  ok(svg && await fits(), unit + ': every task draws its staff and fits the width');
+}
+const newKeys = await page.evaluate(() => [...new Set(window.__piano.data().log.filter((e) => e.mode === 'sread').map((e) => e.key.replace(/\d+.*/, '')))]);
+ok(['bstaff:', 'staff:', 'skey:', 'smove:'].every((p) => newKeys.some((k) => k.startsWith(p))), 'attempt keys of the new units: ' + newKeys.join(' '));
+const drillKeys = await page.evaluate(() => window.__piano.data().log.filter((e) => e.kind === 'drill' && e.mode === 'sread').map((e) => e.key));
+ok(['sread:ivl', 'sread:ivlw', 'sread:keymin'].every((k) => drillKeys.includes(k)), 'drill rounds are kept per unit: ' + drillKeys.join(' '));
 ok(errors.length === 0, 'no page errors ' + errors.join(' | '));
 await browser.close();
 console.log(fails ? `${fails} FAILED` : 'ALL PASS');

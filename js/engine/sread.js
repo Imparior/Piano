@@ -23,10 +23,15 @@ import { noteName, pcOf, LETTER_PC } from './theory.js';
 
 export const SREAD = { ROUND: 12, DRILL_N: 10, DRILL_MAX: 16, CHECKS: 2, NEED: { 1: 1, 2: 2, 3: 2, 4: 3, 5: 2 }, SEED_N: 4, SEED_SHARE: 0.8 };
 
-const TREBLE = [60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77];
-const BASS = [60, 59, 57, 55, 53, 52, 50, 48, 47, 45, 43];
+// 0.41.3: the range of Shchedryk: treble up to A5 (G5 in the space above the staff, A5 on the first ledger line), bass up
+// to F4 (D4 E4 F4 above the ledger line of C4) and down to E2 (F2 under the staff, E2 on the first ledger line).
+const TREBLE = [60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81];
+const BASS = [65, 64, 62, 60, 59, 57, 55, 53, 52, 50, 48, 47, 45, 43, 41, 40];
 export const nkOf = (clef, m) => (clef === 'bass' ? 'b' : 't') + m;
 export const nkMidi = (nk) => +nk.slice(1);
+// The attempt key of a note on a staff: the Read notes key staff:<midi>, except bass-clef notes above C4, which would
+// share it with the same pitch in the treble clef (a different place on the staff): bstaff:<midi>.
+export const staffKey = (clef, m) => (clef === 'bass' && m > 60 ? 'bstaff:' : 'staff:') + m;
 export const nkClef = (nk) => (nk[0] === 'b' ? 'bass' : 'treble');
 
 // Explanations, in the order a beginner meets them. `before` = the unit that shows it first.
@@ -41,6 +46,8 @@ export const SR_INTROS = [
   { id: 'grand', t: 'Grand staff', text: 'Treble on top, bass below, C4 between them' },
   { id: 'acc', t: 'Sharps and flats', text: '♯ the next key up, ♭ the next key down, ♮ back to white' },
   { id: 'keysig', t: 'Key signature', text: 'Sharps or flats after the clef hold for every bar' },
+  { id: 'ivl', t: 'Intervals by number', text: 'Count the first note as 1: a 3rd is two steps up, a 5th is four' },
+  { id: 'keymin', t: 'Minor keys', text: 'B♭ and E♭ after the clef: G minor. B♭ alone: D minor' },
 ];
 
 // Units in teaching order; `skill` = the map row the unit trains (skills.js, track Reading). kind:
@@ -57,15 +64,21 @@ export const SR_UNITS = [
   { id: 't4', skill: 'rd.tr.c5', kind: 'notes', clef: 'treble', notes: [69, 71, 72], t: 'Treble clef: A4, B4, C5' },
   { id: 'r2', skill: 'rd.move', kind: 'move', clef: 'treble', t: 'Step, skip or repeat' },
   { id: 't5', skill: 'rd.steps', kind: 'notes', clef: 'treble', notes: [74, 76, 77], t: 'Treble clef up to F5' },
+  { id: 't6', skill: 'rd.tr.hi', kind: 'notes', clef: 'treble', notes: [79, 81], t: 'Treble clef: G5 and A5' },
   { id: 'ln', skill: 'rd.phrases', kind: 'line', clef: 'treble', t: 'Short lines of notes' },
   { id: 'b1', skill: 'rd.bs.f3', kind: 'notes', clef: 'bass', notes: [60, 59, 57, 55, 53], intro: ['bass'], t: 'Bass clef: C4 down to F3' },
   { id: 'b2', skill: 'rd.bs.c3', kind: 'notes', clef: 'bass', notes: [52, 50, 48], t: 'Bass clef down to C3' },
   { id: 'cl', skill: 'rd.landmarks', kind: 'clefs', t: 'Treble and bass in turns' },
   { id: 'b3', skill: 'rd.bass', kind: 'notes', clef: 'bass', notes: [47, 45, 43], t: 'Bass clef down to G2' },
+  { id: 'b4', skill: 'rd.bs.up', kind: 'notes', clef: 'bass', notes: [62, 64, 65], t: 'Bass clef up to F4' },
+  { id: 'b5', skill: 'rd.bs.lo', kind: 'notes', clef: 'bass', notes: [41, 40], t: 'Bass clef down to E2' },
+  { id: 'iv', skill: 'rd.ivl', kind: 'move', dk: 'ivl', clef: 'treble', clefs: ['treble', 'bass'], span: [2, 5], intro: ['ivl'], t: 'Intervals: 2nd to 5th' },
+  { id: 'iw', skill: 'rd.ivl.w', kind: 'move', dk: 'ivlw', clef: 'treble', clefs: ['treble', 'bass'], span: [6, 8], t: 'Intervals: 6th to octave' },
   { id: 'gs', skill: 'rd.grand', kind: 'grand', intro: ['grand'], t: 'The grand staff' },
   { id: 'ch', skill: 'rd.chords', kind: 'chord', clef: 'treble', t: 'Two and three notes at once' },
   { id: 'ac', skill: 'rd.acc', kind: 'acc', clef: 'treble', intro: ['acc'], t: 'Sharps, flats and naturals' },
   { id: 'ks', skill: 'rd.keysig', kind: 'keysig', clef: 'treble', intro: ['keysig'], t: 'Key signatures: G and F major' },
+  { id: 'km', skill: 'rd.keymin', kind: 'keysig', dk: 'keymin', clef: 'treble', keys: ['Gm', 'Dm'], intro: ['keymin'], t: 'Key signatures: G minor and D minor' },
 ];
 export const SR_TEXT = {
   notes: 'New notes on the staff, played on the piano; the help fades as you get them',
@@ -79,6 +92,18 @@ export const SR_TEXT = {
   acc: 'Sharps, flats and naturals',
   keysig: 'Notes in G major (F♯) and F major (B♭)',
 };
+// Text of a unit when the kind's text does not fit (the minor keys, the intervals by number).
+export const srText = (u) => SR_UNIT_TEXT[u.id] || SR_TEXT[u.kind] || '';
+export const SR_UNIT_TEXT = { km: 'Notes in G minor (B♭, E♭) and D minor (B♭)', iv: 'A 2nd, 3rd, 4th or 5th from a lit key, up or down, both clefs', iw: 'A 6th, 7th or an octave from a lit key, up or down, both clefs' };
+// Key signatures: the accidental every listed note gets (d), the notes written as they are (plain), a line of help.
+export const SR_KEYS = {
+  G: { alt: [65, 77], d: 1, plain: [60, 62, 64, 67, 69, 72], help: 'Key of G: every F is F♯' },
+  F: { alt: [71], d: -1, plain: [60, 62, 64, 67, 69, 72], help: 'Key of F: every B is B♭' },
+  Gm: { alt: [71, 64, 76], d: -1, plain: [60, 62, 65, 67, 69, 72, 74], help: 'Key of G minor: every B is B♭ and every E is E♭' },
+  Dm: { alt: [71], d: -1, plain: [60, 62, 64, 65, 67, 69, 72, 74], help: 'Key of D minor: every B is B♭' },
+};
+export const srDK = (u) => u.dk || u.kind; // the history / skill key of a drill unit
+export const srClefOf = (u, i = 0) => (u.clefs ? u.clefs[i % u.clefs.length] : u.clef || 'treble');
 export const srUnit = (id) => SR_UNITS.find((u) => u.id === id) || null;
 export const srUnitOf = (skill) => SR_UNITS.find((u) => u.skill === skill) || null;
 export const SR_DRILLS = ['dir', 'move', 'grand', 'chord', 'acc', 'keysig'];
@@ -112,7 +137,7 @@ export const srKnown = (st, clef, lv = 3) => pool(clef).filter((nk) => srLevel(s
 export function srSeed(data, { practiced = () => false } = {}) {
   const st = srState(data), by = new Map();
   for (const e of data.log || []) {
-    if (!e || typeof e.key !== 'string' || !e.key.startsWith('staff:') || e.mode === 'read' || e.kind === 'drill') continue;
+    if (!e || typeof e.key !== 'string' || !(e.key.startsWith('staff:') || e.key.startsWith('bstaff:')) || e.mode === 'read' || e.kind === 'drill') continue;
     if (e.dep && e.dep.length) continue;
     if (!e.dep && (e.hints || e.again)) continue;
     const a = by.get(e.key) || []; a.push(e.first === 1); by.set(e.key, a);
@@ -124,7 +149,7 @@ export function srSeed(data, { practiced = () => false } = {}) {
     for (const m of u.notes) {
       const nk = nkOf(u.clef, m);
       if (st.n[nk]) continue;
-      const a = (by.get('staff:' + m) || []).slice(-6);
+      const a = (by.get(staffKey(u.clef, m)) || []).slice(-6);
       const good = a.length >= SREAD.SEED_N && a.filter(Boolean).length / a.length >= SREAD.SEED_SHARE - 1e-9;
       if (done) { st.n[nk] = { lv: 6, row: 0, bad: [], seed: 1 }; out.push(nk); } else if (good) { st.n[nk] = { lv: 4, row: 0, bad: [], seed: 1 }; out.push(nk); }
     }
@@ -247,22 +272,24 @@ function lineTask(st, clef, focus, known, rnd, last) {
 const CHORDS = [[60, 64], [60, 67], [62, 65], [64, 67], [65, 69], [67, 71], [60, 64, 67], [62, 65, 69], [64, 67, 71], [65, 69, 72], [67, 71, 74], [69, 72, 76]];
 const ACC = [[66, 'F♯4'], [61, 'C♯4'], [70, 'B♭4'], [63, 'E♭4'], [68, 'G♯4'], [70, 'A♯4'], [61, 'D♭4']];
 function drillTask(st, u, R, rnd, last) {
-  const hl = R.help ? 2 : 3, clef = u.clef || 'treble';
+  const hl = R.help ? 2 : 3, clef = srClefOf(u, R.tasks.length);
   const known = srKnown(st, clef, 3).map(nkMidi);
-  const ks = known.length >= 3 ? known : [60, 62, 64, 65, 67];
+  const ks = known.length >= 3 ? known : clef === 'bass' ? [53, 55, 57, 59, 60] : [60, 62, 64, 65, 67];
+  const lo = Math.min(55, ...ks), hi = Math.max(79, ...ks);
   if (u.kind === 'dir' || u.kind === 'move') {
     for (let tries = 0; tries < 40; tries++) {
       const a = pick(ks, rnd);
       let d;
-      if (u.kind === 'dir') d = pick([-4, -3, -2, -1, 0, 1, 2, 3, 4, 1, -1, 2, -2], rnd);
+      if (u.span) d = (rnd() < 0.5 ? -1 : 1) * (u.span[0] - 1 + Math.floor(rnd() * (u.span[1] - u.span[0] + 1)));
+      else if (u.kind === 'dir') d = pick([-4, -3, -2, -1, 0, 1, 2, 3, 4, 1, -1, 2, -2], rnd);
       else d = pick([0, 1, -1, 2, -2, 1, -1, 2, -2], rnd);
       const b = fromStep(step(a) + d);
-      if (b < 55 || b > 79) continue;
+      if (b < lo || b > hi) continue;
       if (u.kind === 'move' && !ks.includes(b) && Math.abs(step(b)) > 11) continue;
       if (last && last.a && last.a.m === a && last.b.m === b) continue;
       const t = { kind: u.kind, clef, a: { m: a }, b: { m: b }, hl };
       if (u.kind === 'dir') t.ans = d > 0 ? 'up' : d < 0 ? 'down' : 'same';
-      else { t.what = d === 0 ? 'repeat' : Math.abs(d) === 1 ? 'step' : 'skip'; t.up = d > 0; }
+      else if (u.span) { t.what = 'interval'; t.n = Math.abs(d) + 1; t.up = d > 0; } else { t.what = d === 0 ? 'repeat' : Math.abs(d) === 1 ? 'step' : 'skip'; t.up = d > 0; }
       return t;
     }
   }
@@ -285,11 +312,11 @@ function drillTask(st, u, R, rnd, last) {
     if (last && last.names && last.names[0] === name) [m, name] = pick(ACC, rnd);
     return { kind: 'acc', ms: [m], names: [name], clef, hl };
   }
-  // key signature: G major (F♯) or F major (B♭); half of the tasks are the note the signature changes
-  const key = rnd() < 0.5 ? 'G' : 'F', alt = key === 'G' ? [65, 77] : [71];
-  const plain = [60, 62, 64, 67, 69, 72].filter((m) => !alt.includes(m));
-  const shown = rnd() < 0.5 ? pick(alt, rnd) : pick(plain, rnd), m = alt.includes(shown) ? shown + (key === 'G' ? 1 : -1) : shown;
-  return { kind: 'keysig', key, shown, m, name: noteName(m, key === 'F' ? 'flat' : 'sharp'), clef, hl };
+  // key signature: G major (F♯), F major (B♭), G minor (B♭ E♭) or D minor (B♭); half of the tasks are a note the
+  // signature changes
+  const key = pick(u.keys || ['G', 'F'], rnd), K = SR_KEYS[key], alt = K.alt, plain = K.plain.filter((m) => !alt.includes(m));
+  const shown = rnd() < 0.5 ? pick(alt, rnd) : pick(plain, rnd), m = alt.includes(shown) ? shown + K.d : shown;
+  return { kind: 'keysig', key, shown, m, name: noteName(m, K.d < 0 ? 'flat' : 'sharp'), clef, hl };
 }
 
 // A check run of a session (first tries, no help): notes of the unit that stand on their own, else its drill.
@@ -318,7 +345,7 @@ export function srDep(t, again = false) {
 }
 // The attempt key: single staff notes share the Read notes keys (staff:<midi>), a line is a phrase.
 export function srKey(t) {
-  if (t.kind === 'note' || t.kind === 'grand') return 'staff:' + t.m;
+  if (t.kind === 'note' || t.kind === 'grand') return staffKey(t.clef, t.m);
   if (t.kind === 'line') return 'phrase:' + t.notes.map((x) => x.m).join('-');
   if (t.kind === 'chord') return 'schord:' + t.ms.join('-');
   if (t.kind === 'acc') return 'sacc:' + t.ms.join('-');
@@ -381,9 +408,9 @@ export function srAnswer(data, t, { ok, day = 0, now = 0, R = null } = {}) {
 export function srFinish(data, unitId, res, now = 0) {
   const st = srState(data), u = srUnit(unitId), own = res.filter((r) => !(r.dep && r.dep.length));
   const ok = own.filter((r) => r.ok).length, share = own.length ? ok / own.length : 0;
-  const k = st.k[u.kind] || { n: 0, best: 0, hist: [] };
-  st.k[u.kind] = { n: k.n + 1, best: Math.max(k.best || 0, Math.round(share * 100) / 100), hist: [...(k.hist || []), Math.round(share * 100) / 100].slice(-8) };
-  const entry = SR_DRILLS.includes(u.kind) ? { t: now, kind: 'drill', key: 'sread:' + u.kind, n: own.length, ok, bpm: 0, mode: 'sread' } : null;
+  const dk = srDK(u), k = st.k[dk] || { n: 0, best: 0, hist: [] };
+  st.k[dk] = { n: k.n + 1, best: Math.max(k.best || 0, Math.round(share * 100) / 100), hist: [...(k.hist || []), Math.round(share * 100) / 100].slice(-8) };
+  const entry = SR_DRILLS.includes(u.kind) ? { t: now, kind: 'drill', key: 'sread:' + dk, n: own.length, ok, bpm: 0, mode: 'sread' } : null;
   return { n: own.length, ok, share, entry };
 }
 // Help at the start of a drill round: on until a round of this kind went at least 80 % without help.
