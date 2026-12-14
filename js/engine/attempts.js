@@ -48,7 +48,7 @@ export const MASTERY = {
   timing: { ms: 80, beat: 0.15 }, // perform: early / late beyond max(80 ms, 15 % of a beat) (timing.js judges it)
   coord: { ms: 60, beat: 0.1 }, // perform: notes written together, hands more than max(60 ms, 10 % of a beat) apart
   spreadOk: 50, // chord spread up to 50 ms is normal, never an error
-  // 0.42.0 progression (plan "Song practice upgrade" thread A): every gate and limit of the new bucket numbers
+  // 0.43.0 progression (plan "Song practice upgrade" thread A): every gate and limit of the new bucket numbers
   prog: {
     window: 10, // the attempt strip and the depth series: the last 10 comparable attempts
     depthNeed: 4, // depth trend from 4 attempts (empty runs left out)
@@ -229,7 +229,7 @@ export function learnEvents(e, ctx = {}) {
 // Returns A = { t, id, song, range, from, to, hands, mode, kind, shown, band, tempo, bucket, counted, done, clean, approx,
 //   ms, pace, gapMed, problem, wrong, retries, hes, hesMs, ahead, echo, graze, missed, extra, timing, short, stops, coord,
 //   sync, spread, pass, events, bars: { [bar]: { p problems, h hesitation ms or 0, ok } },
-//   0.42.0 progression (thread A of the practice upgrade):
+//   0.43.0 progression (thread A of the practice upgrade):
 //   stage explore|practice|perform, stageInferred (no stored stage: readSong decides explore vs practice), lvl (counts
 //   for level, status and streak: counted and not explore), end done|stopped|restarted|left|switched,
 //   steps (of the range and hands), reached (steps accepted; a finished run = steps), depth reached / steps,

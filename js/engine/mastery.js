@@ -7,7 +7,7 @@
 //   songStatus(list, song, opts)   every bar and hands; fragment(from, to, hands) = the lowest bar
 //   retention(list, opts)          cold set against the sitting before: four lines, each only with data
 //   trouble(list, song, opts)      trouble bars, beats and seams; apart fine / together not; was hard, now steady;
-//                                  0.42.0: notes, hesitation beats, chords, eye-hold spots, restart spots
+//                                  0.43.0: notes, hesitation beats, chords, eye-hold spots, restart spots
 //   transitions(list, song, opts)  the pause before each step over the attempts: first vs latest
 //   insights(stats, trans, trouble) up to 3 short lines of fact, each only past its sample gate
 // Explore runs (stage, plan "Song practice upgrade") feed history and trouble spots only: never a level, status or streak.
@@ -18,7 +18,7 @@
 //   learning    3 or more
 //   improving   6 or more, and problem events in the last 3 at most 60 % of the first 3 (or of the 3 before them)
 //   consistent  4 of the last 5 finished Learn attempts clean, the clean ones from at least 2 sittings; clean here means
-//               also without an eye hold (0.42.0; runs before the eye button have names unknown and count as before)
+//               also without an eye hold (0.43.0; runs before the eye button have names unknown and count as before)
 //   ready       consistent, and the real pace of the last 3 clean ones at least 70 % of the original tempo
 //   verified    2 Perform passes of the bar in separate attempts at 90 % tempo or more (at 70-89 %: verified, at: 70);
 //               independent of the Learn stage. "From memory" is a mark (mem), not a condition (Viktor 2026-12-13).
@@ -86,7 +86,7 @@ const sideOf = (xs) => (xs.length ? { n: xs.length, problem: avg(xs, (a) => a.pr
 //   streak, bestStreak   clean finished attempts in a row (an abandoned attempt with a mistake breaks it)
 //   trend    per finished attempt: problem events, duration ms, median gap between events (Learn)
 //   tempo    highest set tempo % of a passed Perform attempt (perform buckets), confirmed when passed twice
-// 0.42.0 (thread A of the practice upgrade), every gate in MASTERY.prog:
+// 0.43.0 (thread A of the practice upgrade), every gate in MASTERY.prog:
 //   window   the last 10 attempts, oldest first: { id, t, done, stage, depth, reached, steps, problem, ms, hints, end, empty, stopErr, firstErr, clean }
 //   gates    { depth, time, level }: { need, have, ok } (depth: attempts without empty ones; time and level: finished)
 //   depth    { steps, series (reached, last 10 non-empty), dir up|flat|down|null, slope (steps per attempt), max,
@@ -275,7 +275,7 @@ export function barStatus(list, bar, hands) {
   }
   const C = MASTERY.consistent;
   const last5 = L.slice(-C.of);
-  const cleanLast = last5.filter((x) => x.ok && x.free); // 0.42.0: a clean run with an eye hold is not clean for Consistent+
+  const cleanLast = last5.filter((x) => x.ok && x.free); // 0.43.0: a clean run with an eye hold is not clean for Consistent+
   const sitOf = new Map();
   { const all = list.filter((a) => a.counted && a.stage !== 'explore'); const s = sittings(all); all.forEach((a, i) => sitOf.set(a, s[i])); }
   if (last5.length >= C.of && cleanLast.length >= C.clean && new Set(cleanLast.map((x) => sitOf.get(x.a))).size >= C.sittings) {
@@ -395,7 +395,7 @@ export function retention(list) {
 // Returns { bars: [{ bar, problems, of, hes }] most trouble first, beats: [{ bar, beat (in the bar, 1-based), n }],
 //   seams: [{ bar (entered), stops, of }], together: [bar] (each hand alone consistent+, both hands two stages lower),
 //   solved: [bar] (the first 5 Learn results averaged one problem or more, now consistent or better),
-//   0.42.0 (beat = place in the bar, 1-based, may be fractional; at = absolute beat):
+//   0.43.0 (beat = place in the bar, 1-based, may be fractional; at = absolute beat):
 //   notes: [{ bar, beat, at, midi, n, of }] a written note with wrong keys in 2+ of the last 5 attempts that reached it,
 //   hesBeats: [{ bar, beat, at, n, ms }] steps with a hesitation in 2+ of the last 10 attempts (ms = median),
 //   chords: [{ bar, beat, at, n, spread, retries }] steps of 2+ keys pressed over 120 ms apart or retried, 2+ times,
@@ -430,7 +430,7 @@ export function trouble(list, song, opts = {}) {
 }
 const inBar = (bs, at) => { let i = bs.findIndex((b) => at < b.t + b.len - 1e-6); if (i < 0) i = bs.length - 1; return { bar: i, beat: Math.round((at - bs[i].t + 1) * 100) / 100 }; };
 const byN = (x, y) => y.n - x.n || x.at - y.at;
-// The 0.42.0 trouble lists of one hands value (see trouble).
+// The 0.43.0 trouble lists of one hands value (see trouble).
 function spots(list, bs, hands, lastN, P) {
   const mine = list.filter((a) => a.counted && a.hands === hands && a.kind === 'learn');
   const recent = mine.slice(-lastN);

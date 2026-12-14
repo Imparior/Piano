@@ -75,7 +75,7 @@ e = await last();
 ok(e && e.errs === 1 && e.es && e.es.w === 1 && e.es.p === 1 && !e.es.e && e.gapH < 0.1, 'one problem event, one wrong key, gap to the run before in hours: ' + JSON.stringify(e && { es: e.es, gapH: e.gapH }));
 const A = await page.evaluate(() => { const P = window.__piano, E = P.E, song = P.allSongs().find((x) => x.id === 'shchedryk'); const list = E.readSong(P.prog().log, song); const st = E.songStatus(list, song); return { n: list.length, b0: st.bars[window.__piano.state().sp.from].B.status, frag: st.fragment(0, 69, 'B').status }; });
 ok(A.n >= 2 && A.b0 === 'exploring', 'the engine reads the run in the app: ' + JSON.stringify(A));
-// 0.42.0: a broken-off run keeps why it ended (Restart = restarted, other bars = switched) and reads with its depth
+// 0.43.0: a broken-off run keeps why it ended (Restart = restarted, other bars = switched) and reads with its depth
 await sleep(1500);
 s = await sp();
 for (let i = 0; i < 3; i++) await press(s.steps[i]);

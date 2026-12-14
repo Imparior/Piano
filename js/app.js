@@ -4304,7 +4304,7 @@ function mountSong(resizeOnly) {
 }
 
 // A run that was started and not finished is logged (where it stopped), without touching streaks.
-// why = the stored end (0.42.0): restarted (a new run of the same screen began), switched (other bars, hands, mode or
+// why = the stored end (0.43.0): restarted (a new run of the same screen began), switched (other bars, hands, mode or
 // piece), left (the song screen closed, the session moved on, the page went away); stopped when not known.
 function abandon(why = 'stopped') {
   const P = S.sp;
