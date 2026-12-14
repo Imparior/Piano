@@ -101,7 +101,7 @@ export function timeline(song, o) {
   for (const g of groups.values()) {
     g.sort((a, b) => b.m - a.m);
     const h = g[0].h;
-    const off = o.hands !== 'B' && o.hands !== h;
+    const off = (o.hands !== 'B' && o.hands !== h) || (!!o.win && (g[0].t < o.win[0] - 1e-6 || g[0].t >= o.win[1] - 1e-6)); // 0.42.0: outside the beat window = dimmed
     if (h === 'L' && o.lhChords && o.chords) { // song-book view: one block per hit with the chord's name, no keys
       const n = g[0], c = o.chords.find((q) => q.t <= n.t + EPS && n.t < q.t + q.d - EPS);
       const bx = x(n.t) + 2, bw = Math.max(8, Math.min(Math.max(...g.map((q) => q.d)), tEnd - n.t) * PX - 4), by = trackY.L + 4, bh = TRK - 8;
