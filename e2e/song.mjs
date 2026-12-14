@@ -60,7 +60,7 @@ ok(s && s.from === 0 && s.to === 4 && s.hands === 'R' && s.n === 16, 'phrase 1 r
 ok((await page.$$eval('#tl .nb', (a) => a.length)) === 16, 'timeline shows 16 note blocks (bars 1-4: right hand alone)');
 ok((await page.$$eval('#tl .barl', (a) => a.length)) === 4, 'timeline has 4 bar lines');
 const litNow = () => page.evaluate(() => [...document.querySelectorAll('#kbw rect')].filter((r) => /\b(rh|lh)\b/.test(r.getAttribute('class') || '')).length);
-ok((await litNow()) === 0, 'the next key is not lit without the eye (0.42.0)');
+ok((await litNow()) === 0, 'the next key is not lit without the eye (0.44.0)');
 await page.evaluate(() => __piano.eyeHold()); // the eye button, held (e2e/eye.mjs drives the real button)
 await sleep(60);
 const tgt = await page.evaluate(() => { const r = document.querySelector('#kbw rect[data-m="70"]'); return r.getAttribute('class'); });
@@ -120,7 +120,7 @@ await sleep(20);
 await shot('04-phrase2-both');
 await page.evaluate(() => { __fake.off(55); __fake.off(53); });
 
-// No letters on the timeline by default (0.42.0): they are drawn hidden and show only while the eye is held
+// No letters on the timeline by default (0.44.0): they are drawn hidden and show only while the eye is held
 ok((await page.$$eval('#tl .nn.eyl', (a) => a.length)) > 0 && (await page.$eval('#tl .nn.eyl', (e) => getComputedStyle(e).visibility)) === 'hidden', 'no note names on the timeline without the eye');
 ok(!(await page.$('[data-act=song-hide]')), 'no Names switch any more');
 await page.evaluate(() => __piano.eyeHold());

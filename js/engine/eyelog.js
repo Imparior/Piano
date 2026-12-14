@@ -1,4 +1,4 @@
-// The eye button's hint log (0.42.0, plan "Practice upgrade" thread B). Pure: no DOM, no clock.
+// The eye button's hint log (0.44.0, plan "Practice upgrade" thread B). Pure: no DOM, no clock.
 // A hold of the eye (letters shown while a button is held) is one row of the run:
 //   [ms, heldMs, bar, beat, step, [expected midis], hands]
 //   ms     start of the hold on the run's zero: the same zero as the key rows (first key of a Learn run, first beat of a
@@ -6,7 +6,7 @@
 //   bar    0-based bar of the expected step;  beat  1-based beat in that bar (1 = bar start, may be fractional)
 //   step   index in the run's steps (E.steps of the range) of the step expected when the hold began
 // A hold is information, not a mistake: it is never an error and never sets a run's `hint`.
-// Runs from before 0.42.0 carry no `names` and no `hints`: unknown. Runs since carry names 'hold' and hints [] (none) or rows.
+// Runs from before 0.44.0 carry no `names` and no `hints`: unknown. Runs since carry names 'hold' and hints [] (none) or rows.
 
 // The step expected at beat `beat` of a timed run: the first step not more than a quarter beat behind it.
 export function stepAtBeat(steps, beat) {

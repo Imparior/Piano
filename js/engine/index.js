@@ -36,7 +36,7 @@
 //   mastery.js    statuses New..Retained per bar, attention, first 5 / last 5, streaks, retention, trouble spots
 //   archive.js    attempt archive (0.39.0): every song attempt with raw keys in IndexedDB, full history = archive + log
 //   history.js    song history export (0.39.0): attempts window, buckets, mastery, trouble, retention, classes, rules
-//   eyelog.js     the eye button's hint log (0.42.0): rows of holds per run, pure
+//   eyelog.js     the eye button's hint log (0.44.0): rows of holds per run, pure
 //   keycourse.js  keyboard course: black key groups to sharps and flats, each item shown first, help fading per item
 // Tests: `npm test` (node --test).
 

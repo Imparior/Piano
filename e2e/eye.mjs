@@ -1,4 +1,4 @@
-// The eye button (0.42.0, plan "Practice upgrade" thread B): note letters on the song screen only while the eye is held.
+// The eye button (0.44.0, plan "Practice upgrade" thread B): note letters on the song screen only while the eye is held.
 // Mouse, touch, pointercancel, window blur, tab hidden, the ` key, no layout shift, the screen piano lights the next key
 // only while held, the hint rows in the run record. Fake Web MIDI piano.
 // Run: python3 -m http.server 8123 & node e2e/eye.mjs   (W=412 phone, W=882 Fold open; SHOTS=dir)

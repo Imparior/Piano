@@ -232,7 +232,7 @@ await off([63, 67, 70]);
 // ---------- Songs
 await page.evaluate(() => { const P = window.__piano; P.openSong('shchedryk', 0, 'R'); });
 await sleep(500);
-ok((await text('sfb')) === 'Play the first note to start. No rush: the next note waits for you. It is a black key.', 'first key is black, the line does not name it (0.42.0): ' + (await text('sfb')));
+ok((await text('sfb')) === 'Play the first note to start. No rush: the next note waits for you. It is a black key.', 'first key is black, the line does not name it (0.44.0): ' + (await text('sfb')));
 await page.evaluate(() => window.__piano.eyeHold()); // fingers on the keys and the legend come with the eye
 await sleep(80);
 ok((await page.evaluate(() => !document.getElementById('fleg').hidden)) && /^Fingers: 1 thumb/.test(await text('fleg')), 'finger legend while hints are on');
@@ -250,8 +250,8 @@ await sleep(300);
 ok((await text('sfb')) === 'Play the first note to start. No rush: the next note waits for you.', 'start line without a name: ' + (await text('sfb')));
 await tap(62); // wrong D4, E4 expected
 await sleep(60);
-// 0.40.3: the run moves on after a wrong key; 0.42.0: the line says how far the key was, never which note it was or comes next
-ok((await text('sfb')) === 'You played D4 (red) · one white key too low. Play on.', 'mistake: how far, never the wanted note (0.42.0): ' + (await text('sfb')));
+// 0.40.3: the run moves on after a wrong key; 0.44.0: the line says how far the key was, never which note it was or comes next
+ok((await text('sfb')) === 'You played D4 (red) · one white key too low. Play on.', 'mistake: how far, never the wanted note (0.44.0): ' + (await text('sfb')));
 // ladder label
 await page.evaluate(() => { const P = window.__piano; P.cfg().song.hide = false; P.openSong('ode', 0, 'B'); });
 await sleep(300);

@@ -50,9 +50,9 @@ for (const W of process.env.W ? [+process.env.W] : [412, 882]) {
   ok((await text('#viewSeg [aria-pressed=true]')) === 'Staff', 'View switch: Staff pressed');
   ok(!!(await page.$('#howBtn')), 'How to read button in the header');
   ok((await count('#tl svg.staff.song')) === (W < 600 ? 2 : 1), 'bars 1-4 on ' + (W < 600 ? '2 lines (2 bars a line)' : '1 line (4 bars)') + ': ' + (await count('#tl svg.staff.song')));
-  ok(/middle line of the top staff, a black key\. Play it to start/.test(await text('#sfb')) && !/[A-G][♭♯]?\d/.test(await text('#sfb')), 'first line says the place on the staff, not the letter (0.42.0): ' + (await text('#sfb')));
+  ok(/middle line of the top staff, a black key\. Play it to start/.test(await text('#sfb')) && !/[A-G][♭♯]?\d/.test(await text('#sfb')), 'first line says the place on the staff, not the letter (0.44.0): ' + (await text('#sfb')));
   ok((await count('#tl .gdl')) > 0 && /G4/.test(await text('#tl svg.staff.song')), 'Guides on by default (G4 / F3 lines, C4)');
-  ok(!(await count('#tl .nml')) && !(await page.$('[data-x=snames]')), 'no letter row and no Names switch on the staff (0.42.0: the eye shows letters)');
+  ok(!(await count('#tl .nml')) && !(await page.$('[data-x=snames]')), 'no letter row and no Names switch on the staff (0.44.0: the eye shows letters)');
   ok((await count('#tl .col')) === 1, 'current step = one column');
   ok((await count('#tl .nt.r')) > 0 && !(await count('#tl .nt.l')) && (await count('#tl .rest')) > 0, 'right hand in its colour; bars 1-4 have no left hand: rests on the bass staff');
   // four notes right, then a wrong key a step above
@@ -63,7 +63,7 @@ for (const W of process.env.W ? [+process.env.W] : [412, 882]) {
   await press([want + (want % 12 === 10 ? 2 : 2)]);
   const wn = await text('#tl .wrg .wl');
   ok((await count('#tl .wrg')) === 1 && /^[A-G]/.test(wn), 'wrong key drawn red at its pitch, named: ' + wn);
-  ok(/step(s)? higher on the staff \(red\) than the written note\. Play on\./.test(await text('#sfb')), 'wrong-key line (0.40.3: the run moved on; 0.42.0 no wanted note named): ' + (await text('#sfb')));
+  ok(/step(s)? higher on the staff \(red\) than the written note\. Play on\./.test(await text('#sfb')), 'wrong-key line (0.40.3: the run moved on; 0.44.0 no wanted note named): ' + (await text('#sfb')));
   await shot('01-learn-wrong');
   await press((await sp()).ids); // the next note
   ok(!(await count('#tl .wrg')), 'right key clears the red note');
@@ -76,7 +76,7 @@ for (const W of process.env.W ? [+process.env.W] : [412, 882]) {
   // Timeline one tap away
   await page.click('#viewSeg [data-v=tl]');
   await sleep(250);
-  ok((await count('#tl svg.tl')) === 1 && !(await count('#tl svg.staff.song')) && !(await page.$('[data-act=song-hide]')), 'Timeline: the old timeline (no Names switch since 0.42.0)');
+  ok((await count('#tl svg.tl')) === 1 && !(await count('#tl svg.staff.song')) && !(await page.$('[data-act=song-hide]')), 'Timeline: the old timeline (no Names switch since 0.44.0)');
   ok(!(await page.$('#howBtn')), 'no How to read on the timeline');
   await page.click('#viewSeg [data-v=staff]');
   await sleep(250);

@@ -211,7 +211,7 @@ function drawSystem(o, grp, ks, H, Wu, sig, bps, si, named) {
     const rows = { name: [], fing: [], mark: [] };
     const stems = [];
     const headAt = new Map(); // piece -> its head { x, y }: ties are drawn after every head is placed
-    const eyeT = []; // o.eye (0.42.0): the note letters of the eye button, drawn hidden over the staff, shown while the eye is held
+    const eyeT = []; // o.eye (0.44.0): the note letters of the eye button, drawn hidden over the staff, shown while the eye is held
     groups.forEach((G, i) => {
       let vis = G.ns.filter(shown);
       const x0 = tX(G.t);

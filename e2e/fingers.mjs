@@ -52,7 +52,7 @@ for (const W of process.env.W ? [+process.env.W] : [412, 840, 1280]) {
   ok(mine.length === 1 && +mine[0] === pick, W + ': staff shows your finger tinted (' + mine.join(',') + ')');
   ok(await page.evaluate(() => !(localStorage.getItem('piano.songs.lib') || '').includes('pf')) && await page.evaluate(() => !!JSON.parse(localStorage.getItem('piano.fingers.v1')).s), W + ': stored in piano.fingers.v1 only');
   // the screen piano shows it at the first step
-  await page.evaluate(() => window.__piano.eyeHold()); // the screen piano shows the next key only while the eye is held (0.42.0)
+  await page.evaluate(() => window.__piano.eyeHold()); // the screen piano shows the next key only while the eye is held (0.44.0)
   await sleep(80);
   const kbF = await page.evaluate(() => [...document.querySelectorAll('#kbw text, #kbw .fn, #kbw [class*="fing"]')].map((e) => e.textContent).join(','));
   await page.evaluate(() => window.__piano.eyeRelease());

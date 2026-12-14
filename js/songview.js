@@ -7,7 +7,7 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 const EPS = 1 / 48;
 
 // opts: { from, to, hands ('R'|'L'|'B'), curT (onset of the current step in wait mode, or null),
-//         names, fingers (show labels), eye (note letters drawn hidden, class `eyl`: shown by CSS while the eye is held, 0.42.0), playT (Listen position, beats), wrongT (onset where a wrong key was played),
+//         names, fingers (show labels), eye (note letters drawn hidden, class `eyl`: shown by CSS while the eye is held, 0.44.0), playT (Listen position, beats), wrongT (onset where a wrong key was played),
 //         st: Map(note -> { press, rel, j, short }) what was played in this run (ms; j = Rhythm verdict),
 //         now (ms), beatMs, phT (Rhythm playhead, beats, or null), blank (bars and beats only, no notes: Rhythm Blank view),
 //         bad: Set(note) notes with a wrong key in the run (Recall review),
@@ -290,7 +290,7 @@ export function vSong(S, cfg, chip, x) {
   const metroCtl = `<span class="metro meta"${S.pianoClick ? ' title="The piano clicks (Settings › Metronome on piano)"' : ''}>Metronome <button class="sw" role="switch" aria-checked="${!!c.metro}" data-act="song-metro" aria-label="Metronome"></button><span class="msrc" id="msrc"></span></span>`;
   const delay = `<button class="btn ghost" data-act="sg" data-x="cal" id="calBtn" title="Delay between the click you hear and the key the app gets">Delay ${x.lat.ms} ms${x.lat.guess ? ' (guess)' : ''}</button>`;
   // Songs on the staff (0.26.0): one View switch per mode (Learn Timeline | Staff, Recall Blank | Staff, Rhythm Timeline |
-  // Staff | Blank); x.view = the view of this mode. On the staff there is no Names switch since 0.42.0 (the eye button
+  // Staff | Blank); x.view = the view of this mode. On the staff there is no Names switch since 0.44.0 (the eye button
   // shows the letters while it is held); Guides (G4, F3, C4) is cfg.song.guides, default on.
   const vseg = (opts) => `<div class="seg vseg" id="viewSeg">${opts.map(([v, l]) => `<button aria-pressed="${x.view === v}" data-act="sg" data-x="view" data-v="${v}">${l}</button>`).join('')}</div>`;
   const stf = x.view === 'staff';

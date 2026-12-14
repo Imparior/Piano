@@ -1,4 +1,4 @@
-// Note letters on the song screen (0.42.0): hidden after any block or mode switch, shown only by the eye. (0.22.2 had Learn
+// Note letters on the song screen (0.44.0): hidden after any block or mode switch, shown only by the eye. (0.22.2 had Learn
 // bring the names back after a no-hints block; that switch is gone.) Run: python3 -m http.server 8123 & node e2e/learnnames.mjs
 import { createRequire } from 'module';
 const require = createRequire(import.meta.url);
@@ -13,7 +13,7 @@ const page = await ctx.newPage();
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 const sleep = (ms) => page.waitForTimeout(ms);
-// letters: drawn hidden; shown by the eye only (0.42.0). Before 0.42.0 this file checked that Learn brought the names back.
+// letters: drawn hidden; shown by the eye only (0.44.0). Before 0.44.0 this file checked that Learn brought the names back.
 const shown = () => page.$$eval('#tl .nn.eyl', (a) => a.filter((e) => getComputedStyle(e).visibility === 'visible').length).catch(() => -1);
 const drawn = () => page.$$eval('#tl .nn.eyl', (a) => a.length).catch(() => 0);
 await page.goto(URL + '#/songs');

@@ -4327,11 +4327,11 @@ function offBlock(P) {
   const b = ses.blocks[ses.block], r = b && b.run;
   return !!(ses.wait || !r || r.type !== 'song' || (findSong(r.song) || {}).id !== P.song.id || r.from !== P.from || r.to !== P.to || r.hands !== P.hands || r.mode !== smode());
 }
-// ---- the eye (0.42.0, plan "Practice upgrade" thread B, Viktor 2026-12-14) ----
+// ---- the eye (0.44.0, plan "Practice upgrade" thread B, Viktor 2026-12-14) ----
 // Note letters (C4, F♯4) show on the song screen only while the eye button, or the ` key, is held; never saved, never
 // automatic, off again at pointerup / pointercancel / lost capture / blur / tab hidden / another screen / run end. Each hold is
 // a row of the run: [ms from the run's zero (the key rows' zero), ms held, bar (0-based), beat in the bar (1-based), step,
-// [expected midis], hands]. A hold is information, not a mistake: it never sets `hint`. Runs before 0.42.0 have no `names`.
+// [expected midis], hands]. A hold is information, not a mistake: it never sets `hint`. Runs before 0.44.0 have no `names`.
 const eye = { on: false, src: null, pid: null, open: null };
 const eyeAlive = () => S.screen === 'song' && !!S.sp && !!kb && sview() !== 'perf' && sview() !== 'blank' && !cal; // nothing to name on a blank panel or in Performance
 const eyeLogging = (P) => !!P.steps.length && !P.rev && (timed() ? P.rs !== 'done' : !P.m.done);
@@ -4436,7 +4436,7 @@ function wkCardHtml(P) {
   const extra = !X.length ? '' : X.length <= 3 ? 'Extra: ' + X.map((x) => nm(x.m) + (x.beat != null ? ' in bar ' + (barAt(x.beat) + 1) : '')).join(', ') : X.length + ' extra keys (no note was due there)';
   return SV.wkCard({ rows, keys: G.reduce((a, g) => a + g.count, 0), notes: G.length, sel: P.wkSel, both: P.hands === 'B', loop: G.length && P.to - P.from > 1 && smode() !== 'rhythm' ? E.worstBar(G, barAt) : null, extra }); // Rhythm has its own Loop bar button
 }
-// The live line after a wrong key in Learn (Timeline): the key played and how far it was. Since 0.42.0 it never names the
+// The live line after a wrong key in Learn (Timeline): the key played and how far it was. Since 0.44.0 it never names the
 // note that was wanted (Viktor 2026-12-14: letters only by the eye); warm-ups keep their lines (the key names are their task).
 // nx (0.40.3): the run has moved on: the step that comes now (null = the run is over).
 function farWords(m, want) {
@@ -4469,12 +4469,12 @@ function chordText(P, ci) {
   const hi = 'right hand plays ' + rm.map(nm).join(' and ') + ' in turn' + (s.level === 2 ? '' : ', ' + R.length + ' times');
   return s.chords[ci] + ' = ' + r + ' · ' + t + ' · ' + f + ' — ' + (P.hands === 'L' ? low : P.hands === 'R' ? hi : low + ', ' + hi);
 }
-// First line of a phrase that has not been played yet. It never names the note (letters only by the eye, 0.42.0).
+// First line of a phrase that has not been played yet. It never names the note (letters only by the eye, 0.44.0).
 function startLine(cur) {
   const n = cur.notes.length === 1 ? cur.notes[0] : null;
   return (n ? 'Play the first note to start.' : 'Play the first notes together to start.') + ' No rush: the next note waits for you.' + (n && !E.isWhite(n.m) ? ' It is a black key.' : '');
 }
-// Staff view (0.26.0, as in the mockup): the first line says where the first note sits on the staff, not its name (0.42.0)
+// Staff view (0.26.0, as in the mockup): the first line says where the first note sits on the staff, not its name (0.44.0)
 function startLineStaff(cur) {
   const n = cur.notes.length === 1 ? cur.notes[0] : null;
   if (!n) return 'Play the first notes together to start. The next notes wait for you.';
@@ -5076,7 +5076,7 @@ function paintSong() {
   const blank = (k, big, sub, extra = '', cls = '') => `<div class="blank"><span class="k">${k}</span><span class="big${cls}">${big}</span><span class="s">${sub}</span>${extra}</div>`;
   let html, ovl = '', stf = null;
   const sv = sview();
-  // the eye (0.42.0): shown where notes are on screen; the box takes `eye` while it is held (CSS shows the hidden letters)
+  // the eye (0.44.0): shown where notes are on screen; the box takes `eye` while it is held (CSS shows the hidden letters)
   { const eb = $('eyebar'), can = sv !== 'perf' && sv !== 'blank';
     if (eb) {
       if (!can && eye.on) eyeOff(true);
@@ -5259,7 +5259,7 @@ function paintSong() {
   let tgt = [];
   if (P.playT != null) tgt = P.notes.filter((n) => n.t <= P.playT && P.playT < n.t + n.d);
   else if (mode === 'recall') tgt = P.hint >= 0 && P.steps[P.hint] ? P.steps[P.hint].notes : [];
-  else if (mode === 'notes') tgt = cur && eye.on ? cur.notes : []; // the next key lights only while the eye is held (0.42.0, Viktor 2026-12-14)
+  else if (mode === 'notes') tgt = cur && eye.on ? cur.notes : []; // the next key lights only while the eye is held (0.44.0, Viktor 2026-12-14)
   else if (mode === 'rhythm' && eye.on && c.view !== 'blank') tgt = phT != null && P.rs === 'run' ? P.notes.filter((n) => n.t <= phT + 0.05 && phT < n.t + n.d) : P.rs === 'done' || !P.steps.length ? [] : P.steps[0].notes;
   const lbl = eye.on || mode === 'recall'; // letters on the screen piano: a Hint in Recall, or while the eye is held
   if (s.base && cfg.song.lhv === 'chords' && (mode === 'notes' || mode === 'rhythm')) tgt = tgt.filter((n) => n.h === 'R'); // song-book view: you build the chord
