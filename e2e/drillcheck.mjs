@@ -232,7 +232,8 @@ async function open({ W = 412, H = 915, seed = null, settings = {} } = {}) {
   for (let n = 0, g = 0; n < 2 && g < 400; g++) { const f = await st('({ st: S.feel.st, m: S.feel.cur && S.feel.cur.m })'); if (f.st !== 'wait') { await run(40); continue; } await run(300); await tap(f.m); await run(30); n++; }
   await run(60000);
   const f1 = await st('({ paused: S.feel.paused, away: S.feel.away, n: S.feel.res.length, late: S.feel.res.filter((x) => x.late).length, screen: S.screen })');
-  ok(f1.screen === 'feel' && f1.paused && f1.away && f1.late === 3 && f1.n === 5, 'By feel: after 3 notes without a key the round waits (it ran to its end and stored 20 misses): ' + JSON.stringify(f1));
+  ok(f1.screen === 'feel' && f1.paused && f1.away && f1.late >= 3 && f1.n === f1.late + 2, // 3 idle notes AND 8 s without a key (IDLE_N, IDLE_MS): fast rounds take a 4th
+   'By feel: after 3 notes without a key the round waits (it ran to its end and stored 20 misses): ' + JSON.stringify(f1));
   ok(/No key for 3 notes/.test(await text('.pausebg')), 'the pause sheet says why: ' + (await text('.pausebg')));
   await page.click('[data-act="feel-resume"]'); await run(100);
   ok(!(await st('S.feel.paused')) && !(await st('S.feel.away')), 'Resume goes on');

@@ -4836,6 +4836,10 @@ function finishRun(t) {
   P.wrongM = null; P.wrongH = null; P.wrongN = null;
   const wk = wkMake(P), wn = wk.groups.length ? E.wrongCount(wk.groups) : '';
   const key = E.rangeKey(P.from, P.to);
+  // The first full pass of a range that opened in Explore ends the automatic Explore: this pass and later ones are Practice (audit F1).
+  // His own tap on Explore wins.
+  const exEnd = mode === 'notes' && scored(s) && !S.ses.on && !P.drill && !P.join && stageNow(P) === 'explore' && !stagePickOf(P);
+  if (exEnd) { P.stageAuto = 'practice'; for (const [id, on] of [['axExplore', 'false'], ['axLearn', 'true']]) { const b = $(id); if (b) b.setAttribute('aria-pressed', on); } }
   const st = E.recordRun(prog, pidOf(P), key, { ...runRes(P), errs: P.errs, ms: Math.round(t - (P.t0 || t)), missed: [...new Set(P.missed)] }, Date.now(), sbars(), { song: P.song });
   saveProg();
   P.lres = learnRes(P, prog.log[prog.log.length - 1]); P.lresK = P.keys; // shown until the first key of the next try
@@ -4857,6 +4861,7 @@ function finishRun(t) {
     return;
   }
   P.fb = P.errs ? `${wn || P.errs + ' wrong ' + (P.errs === 1 ? 'key' : 'keys')} (red, list below) · play the first note to go again` : `Clean · ${st.n.streak} in a row`;
+  if (exEnd) P.fb += ' · Full pass done: now in Practice';
   P.fbc = P.errs ? 'bad' : 'ok';
   P.resKeep = t + 2500;
   if (!P.errs && !P.off) P.cleans = (P.cleans || 0) + 1;
@@ -5198,7 +5203,7 @@ function drillGo(i) {
   goStep({ mode, from: L.from, to: L.to, hands: P.hands, win: L.win }, back);
   S.sp.drill = d;
   S.sp.fb = `Trouble spot: ${spot.title.toLowerCase()}. ${spot.why}`; S.sp.fbc = '';
-  dirty = true; paintSong();
+  show('song'); // the stage switch reads P.drill (Practice), set after goStep painted
 }
 // After a try inside the drill: 3 clean in a row grow the window one level; the last level is the fragment it came from.
 function drillTurn(P, ok) {
@@ -5678,7 +5683,7 @@ function songMode(v) {
   if (!P || smode() === v) return;
   abandon('switched');
   const was = smode();
-  if (v === 'recall') P.stagePick = 'practice'; // Explore shows the notes
+  if (v === 'recall') stagePickSet(P, 'practice'); // Explore shows the notes
   SC().mode = v;
   if (v === 'notes') SC().hide = false; // Learn shows the notes: names come back even when a block or Rhythm had them off (0.22.2)
   saveCfg();
@@ -5691,14 +5696,20 @@ function songMode(v) {
 // Explore = Learn with notes whose tries never count for the level, Practice = Learn. A range with no finished try opens in
 // Explore (decided once per range and hands, so the first full pass does not flip it under the player); his own pick
 // (P.stagePick) wins for the visit. A lesson never auto-explores and writes no stage (the engine infers it as before).
+// His pick belongs to the bars + hands it was made on (audit F5); moving to other bars or hands goes back to the automatic stage.
+const stagePickKey = (P) => P.from + '-' + P.to + '-' + P.hands;
+const stagePickOf = (P) => (P.stagePick && P.stagePickK === stagePickKey(P) ? P.stagePick : null);
+const stagePickSet = (P, v) => { P.stagePick = v; P.stagePickK = stagePickKey(P); };
 function stageNow(P) {
   if (!P || !scored(P.song)) return null;
   const m = smode();
   if (m === 'rhythm' || m === 'perf') return 'perform';
   if (m === 'recall' || S.ses.on) return 'practice';
-  if (P.stagePick) return P.stagePick === 'explore' ? 'explore' : 'practice';
+  if (P.drill || P.join) return 'practice'; // a trouble drill and Join steps are practice, whatever their own bars have (audit F2)
+  const pick = stagePickOf(P);
+  if (pick) return pick === 'explore' ? 'explore' : 'practice';
   const k = P.from + '-' + P.to + '-' + P.hands + '-' + (P.win ? P.win.join() : '');
-  if (P.stageK !== k) { P.stageK = k; P.stageAuto = mst(P.song).list.some((a) => a.from === P.from && a.to === P.to && a.hands === P.hands && a.kind === 'learn' && a.done && !a.win) ? 'practice' : 'explore'; }
+  if (P.stageK !== k) { P.stageK = k; P.stageAuto = P.song.scale ? 'practice' : mst(P.song).list.some((a) => a.from === P.from && a.to === P.to && a.hands === P.hands && a.kind === 'learn' && a.done && !a.win) ? 'practice' : 'explore'; }
   return P.stageAuto;
 }
 function setStage(v) {
@@ -5706,10 +5717,10 @@ function setStage(v) {
   if (!P || !scored(P.song) || !['explore', 'practice', 'perform'].includes(v)) return;
   const shown = curShown(), was = stageNow(P);
   const to = v === 'perform' ? (shown ? 'rhythm' : 'perf') : v === 'explore' ? 'notes' : shown ? 'notes' : 'recall';
-  if (v !== 'perform') P.stagePick = v;
+  if (to !== smode() || was !== v) abandon('switched'); // the broken-off try is stored under the stage it was played in (audit F6)
+  if (v !== 'perform') stagePickSet(P, v);
   if (to !== smode()) { songMode(to); return; }
   if (was === v) return;
-  abandon('switched');
   Object.assign(P, { fb: '', fbc: '', nx: null, res: '', lres: '', loop: null, heard: false, resKeep: 0, triSel: null });
   show('song');
 }
