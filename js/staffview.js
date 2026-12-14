@@ -116,6 +116,7 @@ export function songStaff(o) {
 }
 
 function drawSystem(o, grp, ks, H, Wu, sig, bps, si, named) {
+  const outWin = (t) => !!o.win && (t < o.win[0] - 1e-6 || t >= o.win[1] - 1e-6); // 0.42.0: outside the beat window
   const natSum = grp.reduce((a, x) => a + x.nat, 0);
   const slotSum = grp.reduce((a, x) => a + x.slots.reduce((q, s) => q + s.w, 0), 0);
   let f = 1 + Math.max(0, Wu - H - natSum) / slotSum;
@@ -221,7 +222,8 @@ function drawSystem(o, grp, ks, H, Wu, sig, bps, si, named) {
       if (o.lhChords && h === 'L') vis = [Object.assign({}, vis[0], { st: -6, acc: '' })];
       const beam = beamOf.get(i), dir = G.v2 ? 'd' : G.v1 ? 'u' : beam ? dirOf(beam) : dirOf([i]);
       const hollow = G.d >= 2 - EPS, whole = G.d >= 4 - EPS;
-      const cls = (xn) => ['nt', h === 'R' ? 'r' : 'l', off ? 'off' : '', o.past && o.past.has(xn.k) ? 'past' : '', o.hint && o.hint.has(xn.k) && !(o.past && o.past.has(xn.k)) ? 'hint' : '', o.bad && o.bad.has(xn.k) ? 'bad' : '', o.marks && o.marks.get(xn.k) ? 'j-' + o.marks.get(xn.k) : ''].filter(Boolean).join(' ');
+      const goff = off || outWin(G.t); // 0.42.0: notes outside the beat window are drawn dimmed, like the other hand
+      const cls = (xn) => ['nt', h === 'R' ? 'r' : 'l', goff ? 'off' : '', o.past && o.past.has(xn.k) ? 'past' : '', o.hint && o.hint.has(xn.k) && !(o.past && o.past.has(xn.k)) ? 'hint' : '', o.bad && o.bad.has(xn.k) ? 'bad' : '', o.marks && o.marks.get(xn.k) ? 'j-' + o.marks.get(xn.k) : ''].filter(Boolean).join(' ');
       const gcls = cls(vis[0]);
       const parts = [];
       // heads with seconds offset
@@ -303,7 +305,7 @@ function drawSystem(o, grp, ks, H, Wu, sig, bps, si, named) {
     // rests
     if (o.show === 'all' || o.restsAlways) for (const bi of grp) for (const r of bi.rests.filter((q) => q.h === h)) {
       const rx = r.whole ? (tX(bi.B.t) + (bi === grp[grp.length - 1] ? endX : barX[grp.indexOf(bi) + 1]) ) / 2 - 6 : tX(r.t);
-      const oc = off ? ' off' : '';
+      const oc = off || outWin(r.t) ? ' off' : '';
       if (r.whole || r.d >= 4 - EPS) g.push(`<rect class="rest${oc}" x="${rx - 6}" y="10" width="13" height="5"/>`);
       else if (r.d >= 2 - EPS) g.push(`<rect class="rest${oc}" x="${rx - 6}" y="15" width="13" height="5"/>`);
       else if (r.d >= 1 - EPS) g.push(`<path class="rest q${oc}" d="M${rx - 2} 6 l6 7 l-5 6 l6 8 c-5,-2 -8,1 -4,6 c-7,-3 -6,-9 0,-8 l-7,-7 l5,-5 z"/>`);

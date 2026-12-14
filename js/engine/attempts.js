@@ -22,7 +22,7 @@
 //
 // Nothing here rewrites a run: every number is recomputed from the raw keys whenever it is read.
 
-import { bars, sliceNotes, steps as songSteps } from './song.js';
+import { bars, sliceNotes, steps as songSteps, winNotes } from './song.js';
 import { runBars } from './songprogress.js';
 
 // All rules in one place: printed in the export (W2-D) and tuned after the first week of real data. Not verified on
@@ -85,7 +85,7 @@ export const completed = (e) => !!e && !e.ab;
 
 export function bucketKey(e, arr = e && e.arr) {
   const k = attemptKind(e);
-  return [e.song, arr || '-', e.range, e.hands, k, attemptShown(e), k === 'perform' ? tempoBand(e.tempo || 0) : '-'].join('|');
+  return [e.song, arr || '-', e.range, e.hands, k, attemptShown(e), k === 'perform' ? tempoBand(e.tempo || 0) : '-'].join('|') + (e.win ? '|' + e.win[0] + '-' + e.win[1] : '');
 }
 
 // Steps of the attempt's bars and hands, by beat. ctx = { song, barList? }.
@@ -94,7 +94,7 @@ function stepMap(e, ctx) {
   if (!ctx || !ctx.song || !r) return null;
   const bs = ctx.barList || bars(ctx.song);
   if (r[1] > bs.length) return null;
-  const st = songSteps(sliceNotes(ctx.song, r[0], r[1], e.hands || 'B', bs));
+  const st = songSteps(winNotes(sliceNotes(ctx.song, r[0], r[1], e.hands || 'B', bs), e.win)); // a beat window: its steps only
   return { bs, list: st.map((s) => ({ beat: rb48(s.t), ids: s.ids })) };
 }
 
@@ -234,6 +234,11 @@ export function readAttempt(e, ctx = {}) {
     if (e.sc && e.sc.pace && A.tempo) A.pace = Math.round(e.sc.pace * A.tempo * 10) / 1000;
     if (bs) { const rbx = runBars(e, bs); if (rbx) for (const b of rbx.bars) A.bars[b] = { p: rbx.errs[b] || 0, h: 0, ok: !rbx.errs[b] }; }
     A.clean = A.done && A.pass === true;
+  }
+  // a beat window (0.42.0): only bars it covers whole speak for a bar
+  if (e.win) {
+    A.win = e.win;
+    if (bs) for (const b of Object.keys(A.bars)) { const B = bs[b]; if (!B || B.t < e.win[0] - EPS || B.t + B.len > e.win[1] + EPS) delete A.bars[b]; }
   }
   return A;
 }
