@@ -69,7 +69,7 @@ ok(/\+10 bpm/.test(await page.textContent('.scroll')), 'tempo rule shown');
 await shot('05-shift-setup');
 await page.click('[data-act="sh-start"]'); await sleep(200);
 ok(page.url().endsWith('#/shift'), 'Start opens Shifts');
-const SH = () => page.evaluate(() => { const D = window.__piano.state().sh; return D && { st: D.st, keys: D.cur && D.cur.keys, n: D.res.length, total: D.q.length, finished: D.finished }; });
+const SH = () => page.evaluate(() => { const D = window.__piano.state().sh; return D && { st: D.st, keys: D.cur && D.cur.keys, n: D.res.length, total: D.q.length, finished: D.finished, last: D.res[D.res.length - 1] }; });
 const waitSh = async (want, ms = 6000) => { const t = Date.now(); let f; while (Date.now() - t < ms) { f = await SH(); if (!f || f.finished || want.includes(f.st)) return f; await sleep(20); } return f; };
 let f = await waitSh(['wait']);
 ok(f && f.st === 'wait' && f.keys.length === 2, 'first move: two keys (thumb and pinky)');
@@ -77,8 +77,8 @@ ok(/Next:/.test(await page.textContent('#feel')), 'shows what comes next');
 // one key too narrow
 await page.evaluate(([k]) => { const P = window.__piano, t = performance.now(); P.note(k[0], true, 'midi', 70, t); P.note(k[1] - 1, true, 'midi', 70, t + 10); P.note(k[0], false, 'midi', 0, t + 400); P.note(k[1] - 1, false, 'midi', 0, t + 400); }, [f.keys]);
 await sleep(450);
-f = await SH();
-ok(f.st === 'bad' && /narrow/.test(await page.textContent('#feel')), 'partial landing is a miss: one key too narrow');
+f = await SH(); // the bad card is short since 0.29.2 (the next move follows): read the stored result
+ok(f.last && !f.last.ok && f.last.why === 'narrow', 'partial landing is a miss: one key too narrow');
 await shot('06-shift-bad');
 for (let n = 0; n < 20; n++) {
   f = await waitSh(['wait'], 4000);
