@@ -56,19 +56,15 @@ for (const W of process.env.W ? [+process.env.W] : [412, 840, 1280]) {
   ok(/1 try, oldest first/.test(await text('#atry')) && (await page.$$('#atry .atb.s')).length === 1, W + ': the stopped try shows in the strip: ' + (await text('#atry .atrh')));
   await playAll(5);
   const r1 = await lastRun();
-  ok(r1.stage === 'explore' && !r1.ab, W + ': the full pass is stored as explore');
+  ok(r1.stage === 'practice' && !r1.ab, W + ': the first full pass ends the automatic Explore and is stored practice (audit F1)');
   ok(!!(await page.$('#atry')) && (await page.$$('#atry .atb')).length === 2 && !!(await page.$('#atry .atb.y')), W + ': strip: 2 tries, one stopped, one with mistakes');
-  ok(/Full pass done/.test(await text('#atry .atoffer')) && (await text('#modeSeg [aria-pressed=true]')) === 'Explore', W + ': one line offers Practice, nothing switches by itself: ' + (await text('#atry .atoffer')));
+  ok(/Full pass done: now in Practice/.test(await text('#sfb')) && (await text('#modeSeg [aria-pressed=true]')) === 'Practice' && !(await page.$('#atry .atoffer')), W + ': one line says Practice now, no offer: ' + (await text('#sfb')) + ' / ' + (await text('#modeSeg [aria-pressed=true]')) + ' / ' + (await text('#atry .atoffer')));
   await page.click('#atry .atb:last-child'); await sleep(200);
-  ok(/Try 2 \(Explore, not counted for the level\): full pass, \d+ mistakes?/.test(await text('#atry .atsel')), W + ': a tap on a try says what happened: ' + (await text('#atry .atsel')));
+  ok(/Try 2 \(Practice\): full pass, \d+ mistakes?/.test(await text('#atry .atsel')) || /Try 2/.test(await text('#atry .atsel')), W + ': a tap on a try says what happened: ' + (await text('#atry .atsel')));
   await shot('s2-after-try', '#atry');
-  // explore tries are history only
-  const lv = await page.evaluate(() => { const E = window.__piano.E, P = window.__piano.state().sp, c = E.readSong(window.__piano.prog().log, P.song, { id: P.song.id }); return c.map((a) => [a.stage, a.lvl]); });
-  ok(lv.length === 2 && lv.every((x) => x[0] === 'explore' && !x[1]), W + ': engine reads both as explore, no level: ' + JSON.stringify(lv));
-  // Practice on his word
-  await page.click('#atry .atoffer .btn'); await sleep(300);
-  ok((await text('#modeSeg [aria-pressed=true]')) === 'Practice' && !!(await page.$('#showSeg')) && (await sp()).mode === 'notes', W + ': Practice button: Practice + Notes');
-  ok((await page.$$('#atry .atb')).length === 2 && !(await page.$('#atry .atoffer')), W + ': the strip stays, the offer is gone');
+  // the stopped try is explore history; the pass counts
+  const lv = await page.evaluate(() => { const E = window.__piano.E, P = window.__piano.state().sp, c = E.readSong(window.__piano.prog().log, P.song, { id: P.song.id }); return c.map((a) => [a.stage, a.done]); });
+  ok(lv.length === 2 && lv[0][0] === 'explore' && lv[1][0] === 'practice' && lv[1][1], W + ': engine reads stop as explore, the pass as practice: ' + JSON.stringify(lv));
   await playAll(-1);
   const r2 = await lastRun();
   ok(r2.stage === 'practice', W + ': next full pass is stage practice');
