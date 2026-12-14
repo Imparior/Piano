@@ -5694,7 +5694,7 @@ function songPedal(down, t) {
 
 /* playback of the selected bars and hands, at the chosen tempo: on the piano (MIDI out) or in the browser */
 
-// ---- join hands (0.45.0, practice upgrade thread F, plan 2026-12-14) ----
+// ---- join hands (0.47.0, practice upgrade thread F, plan 2026-12-14) ----
 // One hand is the user's, the other is the app's: P.join = 'appL' | 'appR' (the hand the app sounds, run field `join`),
 // P.hands = the user's hand, so the matcher, steps and scoring see only the user's keys. The app's notes never go through
 // the MIDI input path (songKey) and never into P.keys: they are sounded like Listen (the piano's output or the speaker).

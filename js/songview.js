@@ -504,7 +504,9 @@ export function drillPanel(x) {
   return `<div class="blk drillc"><p class="cap" style="margin:0">Trouble spot</p><div class="dt">${esc(x.title)}</div><div class="meta">${esc(x.why)}</div><div class="dchips">${chips}</div>
    <div class="meta">${x.last ? 'This is the fragment you started from.' : 'Grows one size after ' + x.need + ' clean tries in a row. Now: ' + x.row + ' of ' + x.need + '.'}</div>${x.grew ? `<div class="meta">${esc(x.grew)}</div>` : ''}
    <div class="btns"><button class="btn" data-act="song-unloop">Back to ${esc(x.back.toLowerCase())}</button></div></div>`;
-// Join hands (0.45.0): the button and, when open, the six steps. j = { open, where, status, line, steps: [{ id, label, sub, on, sug }] }
+}
+
+// Join hands (0.47.0): the button and, when open, the six steps. j = { open, where, status, line, steps: [{ id, label, sub, on, sug }] }
 export function joinBlock(j) {
   if (!j) return '';
   const head = `<div class="jnbar"><button class="btn${j.status ? '' : ' ghost'}" data-act="jn-open" aria-expanded="${j.open}">Join hands</button><span class="meta" id="jnst">${esc(j.status)}</span></div>`;

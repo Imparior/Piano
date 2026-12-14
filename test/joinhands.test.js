@@ -1,4 +1,4 @@
-// Join hands (0.45.0, thread F): steps, pieces, how the app follows the user's steps.
+// Join hands (0.47.0, thread F): steps, pieces, how the app follows the user's steps.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { makeSong, bars, sliceNotes, winNotes } from '../js/engine/song.js';

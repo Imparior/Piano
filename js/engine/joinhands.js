@@ -1,4 +1,4 @@
-// Join hands (0.45.0, practice upgrade thread F): the user plays one hand, the app sounds the other; then both hands in
+// Join hands (0.47.0, practice upgrade thread F): the user plays one hand, the app sounds the other; then both hands in
 // smaller and smaller pieces. Pure logic; the sound and the run flow live in app.js (section "join hands").
 // Written notes are never changed: the app part is the other hand's notes of the same bars and window.
 import { bars as songBars, sliceNotes, winNotes, clipWin, beatLen } from './song.js';

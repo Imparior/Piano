@@ -1,4 +1,4 @@
-// Join hands (0.45.0, practice upgrade thread F): the app sounds one hand while the user plays the other (free tempo and in
+// Join hands (0.47.0, practice upgrade thread F): the app sounds one hand while the user plays the other (free tempo and in
 // time), the six steps of the panel, pieces by beat / bar / two bars with 2 clean tries each, run field `join`, the app's
 // notes never in the keys log. Fake Roland: the output records every note the app sends.
 // Run: python3 -m http.server 8123 & node e2e/joinhands.mjs   (SHOTS=dir screenshots, W=width)
