@@ -129,24 +129,17 @@ test('in a step: two misses from memory = one run with the notes, then from memo
   assert.equal(ladderCount(L, st), 'From memory 0 of 1');
 });
 
-test('three misses with the notes: the worst bar or one hand until two clean, then the step again', () => {
+test('three misses with the notes: the step stays on its bars and hands (Viktor 2026-12-14: no automatic narrowing)', () => {
   const prog = emptyProgress();
   teach(prog, SHCHEDRYK, 3);
   const L = pieceLesson(SHCHEDRYK, prog), X = pieceFacts(SHCHEDRYK, prog);
   const i = L.steps.findIndex((s) => s.id === 'new');
   let st = { ...ladderStart(), i };
-  for (let k = 0; k < 2; k++) st = ladderAfter(L, st, { ok: false }, X).st;
-  const o = ladderAfter(L, st, { ok: false }, X);
-  st = o.st;
-  assert.ok(o.sub === 'hard' || o.sub === 'notes');
+  const r0 = ladderRun(L, st);
+  for (let k = 0; k < 5; k++) { const o = ladderAfter(L, st, { ok: false }, X); st = o.st; assert.notEqual(o.sub, 'hard'); }
   const r = ladderRun(L, st);
-  assert.ok(r.from >= 6 && r.to <= 8 && (r.hands !== 'B' || r.to - r.from < 2) || r.sub === 'notes', JSON.stringify(r));
-  if (o.sub === 'hard') {
-    st = ladderAfter(L, st, { ok: true }, X).st;
-    st = ladderAfter(L, st, { ok: true }, X).st;
-    const b = ladderRun(L, st);
-    assert.deepEqual([b.mode, b.from, b.to, b.hands, b.sub], ['n', 6, 8, 'B', undefined]);
-  }
+  assert.deepEqual([r.from, r.to, r.hands, r.sub], [r0.from, r0.to, r0.hands, r0.sub]);
+  assert.equal(st.i, i);
 });
 
 test('a run with a Hint counts neither way; 8 runs of a step without passing go to From the start', () => {
