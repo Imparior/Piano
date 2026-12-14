@@ -214,13 +214,15 @@ export function freePart(piece, prog, step, { drills = DRILLS_NOW, min = 1, now 
 // `minutes` long, with a 2-minute drill first when a skill its bars need is not met yet (src 'piece'); kind 'piece'.
 // The piece part carries `ladder` (ladder.js pieceLesson: listen, remind, new bars, from memory, join, from the start)
 // once the app has Recall; its From the start step is the play-through, so no separate free part is planned then.
-export function buildSession({ data = {}, prog = null, songs = [], song = null, nextStep = null, minutes = 20, now = Date.now(), tzMin = 0, drills = DRILLS_NOW, history = null, cold = null, ahead = null, only = null, ladder: lad = true } = {}) {
+export function buildSession({ data = {}, prog = null, songs = [], song = null, nextStep = null, minutes = 20, now = Date.now(), tzMin = 0, drills = DRILLS_NOW, history = null, cold = null, ahead = null, only = null, ladder: lad = true, poolOf = null } = {}) {
   if (only === 'piece') return pieceOnly({ data, prog, songs, song, nextStep, minutes, now, tzMin, drills });
   const min = SESSION_PARTS[minutes] ? minutes : 20;
   const plan = SESSION_PARTS[min];
   const hist = history || data.lessons || [];
   const sk = data.skills || {};
   const piece = pickSong({ data, prog, songs, song });
+  // 0.45.0: the notes of this piece that stopped the player (app: srPiecePool); the Reading block ends with them when there are some
+  const pool = poolOf && piece ? poolOf(piece) : null;
   // a fragment of this piece that failed its cold check comes back first, from memory
   const lost = piece && allSkills(data, songs).filter((s) => s.track === 're' && s.check.song === piece.id && sk[s.id] && sk[s.id].fail && drillFor(s, drills)).sort((a, b) => sk[a.id].fail - sk[b.id].fail)[0];
   const step = !piece ? null : lost ? { mode: SONG_MODE[lost.check.type], from: lost.check.from || 0, to: lost.check.to || bars(piece).length, hands: lost.check.hands, why: 'Missed in the check ' + ago(sk[lost.id].fail, now, tzMin) }
@@ -330,7 +332,7 @@ export function buildSession({ data = {}, prog = null, songs = [], song = null, 
   // always in this order (keys, staff, rhythm, hands together), whatever prepares the piece: the notes block warms up
   const order = ['notes', 'read', 'rhythm', 'hands'].filter((k) => picks[k]);
   const calmRh = newBars && picks.rhythm && picks.rhythm.src !== 'piece';
-  const tech = order.map((k) => { const p = picks[k]; return { part: 'tech', sec: k, min: mins[k], track: p.s.track, skill: p.s.id, title: p.s.title, drill: drillFor(p.s, drills), src: p.src, why: p.why, ...(k === 'rhythm' && calmRh ? { calm: true } : {}) }; });
+  const tech = order.map((k) => { const p = picks[k]; return { part: 'tech', sec: k, min: mins[k], track: p.s.track, skill: p.s.id, title: p.s.title, drill: drillFor(p.s, drills), src: p.src, why: p.why, ...(k === 'rhythm' && calmRh ? { calm: true } : {}), ...(k === 'read' && pool && pool.notes.length ? { pool: pool.notes.slice(0, 12) } : {}) }; });
   // warm-up minutes without first tries to check: the keyboard block starts the lesson with them (orientation)
   let spare = 0;
   if (!coldPart) { const kb = tech.find((x) => x.sec === 'notes') || tech[0]; if (kb) kb.min += mins.warm; else spare += mins.warm; }

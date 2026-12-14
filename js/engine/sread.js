@@ -75,12 +75,20 @@ export const SR_UNITS = [
   { id: 'iv', skill: 'rd.ivl', kind: 'move', dk: 'ivl', clef: 'treble', clefs: ['treble', 'bass'], span: [2, 5], intro: ['ivl'], t: 'Intervals: 2nd to 5th' },
   { id: 'iw', skill: 'rd.ivl.w', kind: 'move', dk: 'ivlw', clef: 'treble', clefs: ['treble', 'bass'], span: [6, 8], t: 'Intervals: 6th to octave' },
   { id: 'gs', skill: 'rd.grand', kind: 'grand', intro: ['grand'], t: 'The grand staff' },
+  { id: 'oc', skill: 'rd.oct', kind: 'octs', dk: 'oct', t: 'The same note in other octaves' },
+  { id: 'tw', skill: 'rd.two', kind: 'two', dk: 'two', t: 'One note in each clef, at once' },
   { id: 'ch', skill: 'rd.chords', kind: 'chord', clef: 'treble', t: 'Two and three notes at once' },
   { id: 'ac', skill: 'rd.acc', kind: 'acc', clef: 'treble', intro: ['acc'], t: 'Sharps, flats and naturals' },
   { id: 'ks', skill: 'rd.keysig', kind: 'keysig', clef: 'treble', intro: ['keysig'], t: 'Key signatures: G and F major' },
   { id: 'km', skill: 'rd.keymin', kind: 'keysig', dk: 'keymin', clef: 'treble', keys: ['Gm', 'Dm'], intro: ['keymin'], t: 'Key signatures: G minor and D minor' },
 ];
+// 0.45.0 (practice upgrade C2): "Notes from your piece" is no step of the course and no skill: it takes the notes of the
+// piece in work that were missed, hinted or slow (srPiecePool) and gives them one by one and in new short lines.
+export const SR_PIECE = { id: 'pc', skill: null, kind: 'piece', dk: 'piece', t: 'Notes from your piece' };
 export const SR_TEXT = {
+  octs: 'One note name in two or three octaves, on both staves',
+  two: 'A treble note and a bass note together, one for each hand',
+  piece: 'The notes of your piece that stopped you, one by one and in new short lines',
   notes: 'New notes on the staff, played on the piano; the help fades as you get them',
   mix: 'The notes you know, mixed, and short lines',
   dir: 'Is the next note higher, lower or the same?',
@@ -104,9 +112,9 @@ export const SR_KEYS = {
 };
 export const srDK = (u) => u.dk || u.kind; // the history / skill key of a drill unit
 export const srClefOf = (u, i = 0) => (u.clefs ? u.clefs[i % u.clefs.length] : u.clef || 'treble');
-export const srUnit = (id) => SR_UNITS.find((u) => u.id === id) || null;
+export const srUnit = (id) => SR_UNITS.find((u) => u.id === id) || (id === SR_PIECE.id ? SR_PIECE : null);
 export const srUnitOf = (skill) => SR_UNITS.find((u) => u.skill === skill) || null;
-export const SR_DRILLS = ['dir', 'move', 'grand', 'chord', 'acc', 'keysig'];
+export const SR_DRILLS = ['dir', 'move', 'grand', 'chord', 'acc', 'keysig', 'octs', 'two', 'piece'];
 // Explanations a unit needs before it starts: its own and those of the units before it (a later unit picked first
 // still starts with the staff explained).
 export function srIntrosFor(unitId) {
@@ -200,6 +208,7 @@ export function srNext(data, unitId, R, rnd = Math.random) {
   const st = srState(data), u = srUnit(unitId), day = R.day || 0;
   const last = R.tasks[R.tasks.length - 1], prev = R.tasks[R.tasks.length - 2];
   const id = (t) => (t ? t.nk || (t.notes || []).map((x) => x.m).join('-') || [t.a && t.a.m, t.b && t.b.m, t.m, ...(t.ms || [])].join(',') : '');
+  if (u.kind === 'piece') return pieceTask(R, rnd, last);
   if (R.check) return checkTask(st, u, R, rnd);
   if (SR_DRILLS.includes(u.kind)) return drillTask(st, u, R, rnd, last);
   const { focus, review } = unitPools(st, u);
@@ -270,6 +279,7 @@ function lineTask(st, clef, focus, known, rnd, last) {
 // Reading drills. Help (hl 2) shows the srAnswer's words; it fades after three right in a row and comes back for two
 // tasks after a miss (R.help, kept by srAnswer()).
 const CHORDS = [[60, 64], [60, 67], [62, 65], [64, 67], [65, 69], [67, 71], [60, 64, 67], [62, 65, 69], [64, 67, 71], [65, 69, 72], [67, 71, 74], [69, 72, 76]];
+const OCT_ALL = [...new Set([...TREBLE, ...BASS])].sort((a, b) => a - b); // the white keys a staff can show here
 const ACC = [[66, 'F♯4'], [61, 'C♯4'], [70, 'B♭4'], [63, 'E♭4'], [68, 'G♯4'], [70, 'A♯4'], [61, 'D♭4']];
 function drillTask(st, u, R, rnd, last) {
   const hl = R.help ? 2 : 3, clef = srClefOf(u, R.tasks.length);
@@ -292,6 +302,32 @@ function drillTask(st, u, R, rnd, last) {
       else if (u.span) { t.what = 'interval'; t.n = Math.abs(d) + 1; t.up = d > 0; } else { t.what = d === 0 ? 'repeat' : Math.abs(d) === 1 ? 'step' : 'skip'; t.up = d > 0; }
       return t;
     }
+  }
+  if (u.kind === 'octs') {
+    // one note name in 2 octaves (3 once the first tasks went right), left to right, up or down; the notes he knows first
+    const all = [...srKnown(st, 'treble', 3), ...srKnown(st, 'bass', 3)].map(nkMidi);
+    const base = all.length >= 4 ? all : [60, 62, 64, 65, 67, 53, 55, 57, 59];
+    const wide = R.tasks.length >= 3 && !R.help;
+    for (let tries = 0; tries < 40; tries++) {
+      const pc = pcOf(pick(base, rnd)), have = OCT_ALL.filter((m) => pcOf(m) === pc);
+      if (have.length < 2) continue;
+      const n = wide && have.length >= 3 && rnd() < 0.5 ? 3 : 2, at = Math.floor(rnd() * (have.length - n + 1)), ms = have.slice(at, at + n);
+      if (rnd() < 0.5) ms.reverse();
+      if (last && last.ms && last.ms.join() === ms.join()) continue;
+      return { kind: 'octs', ms, hl };
+    }
+    return { kind: 'octs', ms: [60, 72], hl };
+  }
+  if (u.kind === 'two') {
+    // a treble note and a bass note struck together (never the same key twice)
+    const tr = srKnown(st, 'treble', 3).map(nkMidi), bs = srKnown(st, 'bass', 3).map(nkMidi);
+    const T = tr.length >= 3 ? tr : [60, 62, 64, 65, 67, 69], B = bs.length >= 3 ? bs : [48, 50, 52, 53, 55, 57, 59];
+    for (let tries = 0; tries < 40; tries++) {
+      const a = pick(T, rnd), b = pick(B, rnd);
+      if (a === b || (last && last.ms && last.ms.join() === [b, a].sort((x, y) => x - y).join())) continue;
+      return { kind: 'two', ms: [a, b].sort((x, y) => x - y), parts: [{ m: b, clef: 'bass' }, { m: a, clef: 'treble' }], hl };
+    }
+    return { kind: 'two', ms: [48, 64], parts: [{ m: 48, clef: 'bass' }, { m: 64, clef: 'treble' }], hl };
   }
   if (u.kind === 'chord') {
     const can = CHORDS.filter((c) => c.every((m) => ks.includes(m) || m <= 72));
@@ -319,6 +355,58 @@ function drillTask(st, u, R, rnd, last) {
   return { kind: 'keysig', key, shown, m, name: noteName(m, K.d < 0 ? 'flat' : 'sharp'), clef, hl };
 }
 
+// ---- Notes from your piece (0.45.0) ----
+// The notes of a piece that the attempt engine flags: wrong keys in 2+ of the last attempts (trouble().notes), a hint
+// asked (hintSpots), a long pause before them (hesBeats). T = trouble() merged over the hands, bs = bars(song).
+// Only white keys that sit on the staff of their hand (RH treble, LH bass; C4 either) can be read, the rest is left out.
+// Returns { song, notes: [{ m, clef, w }] } with w = how many times the spots named the note, most first.
+export function srPiecePool(song, T, bs) {
+  const w = new Map(), eps = 1e-3;
+  const add = (m, h, n) => {
+    const clef = h === 'L' ? 'bass' : h === 'R' ? 'treble' : m >= 60 ? 'treble' : 'bass';
+    if (!(clef === 'bass' ? BASS : TREBLE).includes(m)) return;
+    const k = clef[0] + m;
+    w.set(k, (w.get(k) || 0) + (n || 1));
+  };
+  const at = (t, n) => { for (const x of song.notes) if (Math.abs(x.t - t) < eps) add(x.m, x.h, n); };
+  for (const x of (T && T.notes) || []) { const hit = song.notes.find((y) => y.m === x.midi && Math.abs(y.t - x.at) < eps); add(x.midi, hit && hit.h, x.n); }
+  for (const x of (T && T.hesBeats) || []) at(x.at, x.n);
+  for (const x of (T && T.hintSpots) || []) {
+    const b = bs[x.bar];
+    if (!b) continue;
+    for (const y of song.notes) if (y.t >= b.t - eps && y.t < b.t + b.len - eps && Math.floor(y.t - b.t + eps) + 1 === x.beat) add(y.m, y.h, x.n);
+  }
+  const notes = [...w].map(([k, n]) => ({ m: +k.slice(1), clef: k[0] === 'b' ? 'bass' : 'treble', w: n })).sort((a, b) => b.w - a.w || a.m - b.m);
+  return { song: song.id, notes };
+}
+// Tasks of the piece unit: single notes on the grand staff, every fourth task a new short line of 3 or 4 notes that is
+// never in the piece's order (no run up or down the staff, shuffled). R.pool = [{ m, clef, w }]. A line takes notes of one
+// staff; with fewer than 3 flagged notes there the neighbours on the staff fill it up.
+function pieceTask(R, rnd, last) {
+  const pool = (R.pool && R.pool.length ? R.pool : [{ m: 60, clef: 'treble', w: 1 }]), hl = R.help ? 2 : 3, i = R.tasks.length;
+  const draw = (list) => { let x = rnd() * list.reduce((a, o) => a + o.w, 0); for (const o of list) { x -= o.w; if (x <= 0) return o; } return list[0]; };
+  if (i % 4 === 3) {
+    const clefs = ['treble', 'bass'].filter((c) => pool.some((o) => o.clef === c)).sort((a, b) => pool.filter((o) => o.clef === b).length - pool.filter((o) => o.clef === a).length), clef = clefs[0];
+    const own = [...new Set(pool.filter((o) => o.clef === clef).map((o) => o.m))], range = clef === 'bass' ? BASS : TREBLE;
+    const near = [];
+    for (const m of own) for (const d of [-1, 1, -2, 2]) { const x = fromStep(step(m) + d); if (range.includes(x) && !own.includes(x) && !near.includes(x)) near.push(x); }
+    const ms = [...own, ...near.slice(0, Math.max(0, 4 - own.length))];
+    if (ms.length >= 3) {
+      const n = ms.length >= 4 && rnd() < 0.5 ? 4 : 3;
+      for (let tries = 0; tries < 40; tries++) {
+        const pickd = [...ms].sort(() => rnd() - 0.5).slice(0, n);
+        const up = pickd.every((m, j) => !j || m > pickd[j - 1]), down = pickd.every((m, j) => !j || m < pickd[j - 1]);
+        if (up || down) continue;
+        if (last && last.kind === 'line' && last.notes.map((x) => x.m).join() === pickd.join()) continue;
+        return { kind: 'line', clef, notes: pickd.map((m) => ({ m, nk: nkOf(clef, m) })), focus: null, hl: 3, piece: true };
+      }
+    }
+  }
+  const list = pool.filter((o) => pool.length < 2 || !last || last.m !== o.m || last.clef !== o.clef);
+  const o = draw(list.length ? list : pool);
+  return { kind: 'grand', nk: nkOf(o.clef, o.m), m: o.m, clef: o.clef, hl, piece: true };
+}
+
 // A check run of a session (first tries, no help): notes of the unit that stand on their own, else its drill.
 function checkTask(st, u, R, rnd) {
   if (SR_DRILLS.includes(u.kind)) return drillTask(st, u, { ...R, help: false }, rnd, R.tasks[R.tasks.length - 1]);
@@ -331,7 +419,7 @@ function checkTask(st, u, R, rnd) {
 // The keys a task wants, in order (a line: one after the other; a chord: together; dir: none, buttons srAnswer).
 export function srKeys(t) {
   if (t.kind === 'line') return t.notes.map((x) => x.m);
-  if (t.kind === 'chord') return [...t.ms];
+  if (t.kind === 'chord' || t.kind === 'two' || t.kind === 'octs') return [...t.ms];
   if (t.kind === 'acc') return [...t.ms];
   if (t.kind === 'move' || t.kind === 'dir') return [t.b.m];
   return [t.m];
@@ -348,6 +436,8 @@ export function srKey(t) {
   if (t.kind === 'note' || t.kind === 'grand') return staffKey(t.clef, t.m);
   if (t.kind === 'line') return 'phrase:' + t.notes.map((x) => x.m).join('-');
   if (t.kind === 'chord') return 'schord:' + t.ms.join('-');
+  if (t.kind === 'two') return 'stwo:' + t.ms.join('-');
+  if (t.kind === 'octs') return 'soct:' + t.ms.join('-');
   if (t.kind === 'acc') return 'sacc:' + t.ms.join('-');
   if (t.kind === 'keysig') return 'skey:' + t.key + t.m;
   return 's' + t.kind + ':' + t.a.m + '-' + t.b.m;
@@ -419,7 +509,7 @@ export const srDrillHelp = (data, kind) => !((srState(data).k[kind] || {}).best 
 // The attempt for data.log.
 export function srAttempt({ t, now, ms = 0, errs = 0, wrong = [], again = false, skipped = false }) {
   const dep = srDep(t, again), keys = srKeys(t);
-  return { t: now, kind: t.kind === 'line' ? 'phrase' : t.kind === 'chord' ? 'chord' : 'note', key: srKey(t), mode: 'sread', hl: t.check || t.cold ? 6 : t.kind === 'line' ? 5 : t.hl, exp: t.kind === 'chord' ? [keys] : keys.map((m) => [m]), exact: 1,
+  return { t: now, kind: t.kind === 'line' || t.kind === 'octs' ? 'phrase' : t.kind === 'chord' || t.kind === 'two' ? 'chord' : 'note', key: srKey(t), mode: 'sread', hl: t.check || t.cold ? 6 : t.kind === 'line' ? 5 : t.hl, exp: t.kind === 'chord' || t.kind === 'two' ? [keys] : keys.map((m) => [m]), exact: 1,
     ms: Math.round(ms), errs, hints: t.hl <= 2 ? 1 : 0, listens: 0, again: again ? 1 : 0, ...(dep.length ? { dep } : {}), skip: skipped ? 1 : 0, first: !errs && !skipped && t.hl >= 3 ? 1 : 0, wrong, keys: [] };
 }
 

@@ -316,7 +316,9 @@ export function partRuns(part, { data = {}, songs = [], rnd = Math.random, prog 
   if (part.part === 'tech') {
     const s = skillOf(part.skill), rs = s ? drillRuns(s, part.drill, { data, songs, rnd, prog }) : [];
     // the piece brings new bars today (0.34.0): the rhythm course repeats learned exercises, no new one on top
-    return part.calm ? rs.map((r) => (r.type === 'rc' && r.pick === 'skill' ? { ...r, pick: 'review' } : r)) : rs;
+    const out = part.calm ? rs.map((r) => (r.type === 'rc' && r.pick === 'skill' ? { ...r, pick: 'review' } : r)) : rs;
+    // the Reading block ends with the notes of the piece that stopped him (0.45.0), in new lines and one by one
+    return part.sec === 'read' && part.pool && part.pool.length ? [...out, { type: 'sread', unit: 'pc', pool: part.pool }] : out;
   }
   // a piece lesson (0.26.0): the app runs its ladder step by step (app.js ladGo); this is its first run
   if (part.part === 'piece' && part.ladder) {
