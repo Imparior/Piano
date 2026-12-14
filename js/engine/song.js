@@ -126,6 +126,47 @@ export function sliceNotes(song, from, to, hands = 'B', bs = bars(song)) {
   return song.notes.filter((n) => n.t >= a - EPS && n.t < b - EPS && (hands === 'B' || n.h === hands));
 }
 
+// ---------- beat windows (0.42.0, practice upgrade thread R) ----------
+// A run may cover only some beats of its bars: win = [from, to) in absolute song beats (quarter = 1), by note onset.
+// The range stays the enclosing whole bars; the window rides beside it (run field `win`). A note that starts before the
+// window and is still held inside it is not asked for (it was struck before the window opened); a note that starts
+// inside keeps its whole written length, also past the window's end.
+const r48 = (b) => Math.round(b * 48) / 48;
+export const barsEnd = (bs) => bs[bs.length - 1].t + bs[bs.length - 1].len;
+export const inWin = (t, win) => !win || (t >= win[0] - 1e-6 && t < win[1] - 1e-6);
+export const winNotes = (notes, win) => (win ? notes.filter((n) => inWin(n.t, win)) : notes);
+// One beat of a bar in quarters: 4 / den, a compound metre (6/8, 9/8, 12/8) counts dotted quarters.
+export const beatLen = (b) => (b.den === 8 && b.num % 3 === 0 && b.num > 3 ? 1.5 : 4 / (b.den || 4));
+// The window clipped to bars [from, to): null when it is missing, empty, or covers the whole bars (then it is no window).
+export function clipWin(win, from, to, bs) {
+  if (!Array.isArray(win) || win.length !== 2 || !bs || !bs.length || from < 0 || to > bs.length || to <= from) return null;
+  const a0 = bs[from].t, z0 = to >= bs.length ? barsEnd(bs) : bs[to].t;
+  const a = r48(Math.max(a0, +win[0])), z = r48(Math.min(z0, +win[1]));
+  if (!isFinite(a) || !isFinite(z) || z - a < 1e-6) return null;
+  if (Math.abs(a - a0) < 1e-6 && Math.abs(z - z0) < 1e-6) return null;
+  return [a, z];
+}
+// Whole bars that enclose a window: { from, to } (bar indexes, `to` exclusive).
+export function winBars(win, bs) {
+  const at = (t) => { const i = bs.findIndex((b) => t < b.t + b.len - 1e-6); return i < 0 ? bs.length - 1 : i; };
+  return { from: at(win[0]), to: Math.min(bs.length, at(win[1] - 1 / 96) + 1) }; // the last note starts at least 1/48 before the end
+}
+// The practice window around the seam INTO bar `bar` (the bar a stop led into, as trouble() / runStops name it).
+// level 0 = the last beat of bar-1 and the first beat of bar; 1 = one whole bar each side; 2 = two bars each side;
+// 3+ = none (the caller goes back to its own range). Clipped to the piece. Returns { from, to, win } (win null = whole bars).
+export function seamWindow(song, bar, level = 0, bs = bars(song)) {
+  const n = bs.length;
+  bar = Math.max(0, Math.min(n - 1, bar | 0));
+  if (level <= 0) {
+    const B = bs[bar], A = bar > 0 ? bs[bar - 1] : null;
+    const a = A ? B.t - Math.min(beatLen(A), A.len) : B.t, z = B.t + Math.min(beatLen(B), B.len);
+    const from = A ? bar - 1 : bar, to = bar + 1;
+    return { from, to, win: clipWin([a, z], from, to, bs) };
+  }
+  const k = Math.min(level, 2), from = Math.max(0, bar - k), to = Math.min(n, bar + k);
+  return { from, to: Math.max(to, from + 1), win: null };
+}
+
 // ---------- phrases ----------
 // Up to `max` bars each. Prefer to end a phrase after a bar that is followed by a rest or a long held note
 // (no new onset for at least a beat), as late as possible. A single leftover bar joins the previous phrase.

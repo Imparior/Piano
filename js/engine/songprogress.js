@@ -106,6 +106,7 @@ const touchRange = (prog, songId, key, now) => { const s = prog.songs[songId]; s
 // barList = bars(song) (optional): when given, the per-bar summaries are updated too. Returns the updated mode stat.
 // ctx = { song } (0.38.0, optional): the run entry gets the schema 3 attempt fields (attempts.js).
 export function recordRun(prog, songId, key, res, now = Date.now(), barList = null, ctx = null) {
+  if (res.win) return winRun(prog, songId, key, res, now, barList, ctx, false);
   const m = rangeStat(prog, songId, key, res.hands);
   const need = res.solidStreak || DEFAULT_THRESHOLDS.solidStreak;
   const clean = !res.errs;
@@ -168,6 +169,7 @@ const runEntry = (songId, key, res, now) => ({
   tempo: res.tempo || 0, bpm: res.bpm || 0, ms: res.ms || 0, keys: res.keys || [],
   ...(res.pm ? { pm: res.pm } : {}), // Metronome on piano: { rtt, snap }
   ...(res.off ? { off: 1 } : {}),
+  ...(res.win ? { win: [res.win[0], res.win[1]] } : {}), // 0.42.0: a beat window inside the bars of `range`
   // 0.16.0: Recall with a Hint or Listen (not counted), graded Rhythm / Performance pass, Performance stops and share of
   // right notes (0..1), the graded score { on, total, missed, extra, long, short, tempo, pace }, the tap-calibrated delay
   ...(res.hint ? { hint: 1 } : {}),
@@ -187,6 +189,7 @@ const runEntry = (songId, key, res, now) => ({
 // (Rhythm: rhythm = the issues judged so far). Without an error it is only logged. With an error it is a failed attempt:
 // the streaks of its phrase and hand reset (Notes or Rhythm, and the fast streak), M.ab + 1, per-bar summaries updated.
 export function logAbandoned(prog, songId, key, res, now = Date.now(), barList = null, ctx = null) {
+  if (res.win) { winRun(prog, songId, key, res, now, barList, ctx, true); return; }
   const e = { ...runEntry(songId, key, res, now), ab: 1, bar: res.bar ?? null, step: res.step || 0, steps: res.steps || 0, errs: res.errs || 0, ...(res.rhythm && res.rhythm.length ? { rhythm: res.rhythm } : {}) };
   if (ctx) Object.assign(e, attemptFields(prog.log, e, { ...ctx, barList }));
   if (e.errs > 0 && !e.hint) {
@@ -198,6 +201,29 @@ export function logAbandoned(prog, songId, key, res, now = Date.now(), barList =
     if (barList) addBars(prog, e, barList);
   }
   pushLog(prog, e);
+}
+// A run on a beat window (res.win, 0.42.0): logged only, read by the attempt engine (its own bucket). It never touches the
+// range counters, the old ladder or the per-bar summaries: a window of two beats says nothing about whole bars.
+// Returns a stat-like { n, c, r, p } whose streak counts the clean runs in a row of this window, mode and hands (newest
+// last in the log), so the song screen can say "Clean · 3 in a row" as for bars.
+function winRun(prog, songId, key, res, now, barList, ctx, ab) {
+  const e = { ...runEntry(songId, key, res, now), errs: res.errs || 0, ...(ab ? { ab: 1, bar: res.bar ?? null, step: res.step || 0, steps: res.steps || 0 } : {}), ...(res.rhythm && res.rhythm.length ? { rhythm: res.rhythm } : !ab ? { rhythm: res.rhythm || [] } : {}), ...(!ab && res.dev ? { dev: res.dev, extra: res.extra || 0 } : {}) };
+  if (ctx) Object.assign(e, attemptFields(prog.log, e, { ...ctx, barList }));
+  pushLog(prog, e);
+  return winStreak(prog, songId, key, res.win, res.hands, res.mode || 'notes');
+}
+export const sameWin = (a, b) => !!a && !!b && Math.abs(a[0] - b[0]) < 1e-6 && Math.abs(a[1] - b[1]) < 1e-6;
+export function winStreak(prog, songId, key, win, hands, mode) {
+  let streak = 0;
+  for (let i = (prog.log || []).length - 1; i >= 0; i--) {
+    const e = prog.log[i];
+    if (!e || e.song !== songId || e.range !== key || e.hands !== hands || (e.mode || 'notes') !== mode || !sameWin(e.win, win) || e.hint) continue;
+    if (e.ab && !(e.errs > 0)) continue; // a restart without a mistake is no attempt
+    if (e.ab || (typeof e.pass === 'boolean' ? !e.pass : e.errs > 0)) break;
+    streak++;
+  }
+  const x = { streak, best: streak, runs: streak, clean: streak };
+  return { win: 1, n: x, c: x, r: x, p: x };
 }
 const failAbandoned = (m, mode) => {
   m.ab = (m.ab || 0) + 1;
@@ -240,7 +266,7 @@ export function runBars(e, barList) {
 
 // Add one logged run to prog.songs[song].bars. An abandoned run without a mistake adds nothing.
 export function addBars(prog, e, barList) {
-  if ((e.ab && !(e.errs > 0)) || e.hint) return; // a Recall run with a Hint or Listen counts nowhere
+  if ((e.ab && !(e.errs > 0)) || e.hint || e.win) return; // a Recall run with a Hint or Listen counts nowhere; a beat window (0.42.0) never counts for whole bars
   const rb = runBars(e, barList);
   if (!rb) return;
   const s = songRec(prog, e.song), mk = BAR_MODE[e.mode] || 'n';
@@ -313,7 +339,7 @@ export function migrateProgress(prog, barsOf = () => null, now = Date.now()) {
     for (const r of Object.values(s.ranges || {})) for (const m of Object.values(r.modes || {})) { m.lg = 1; m.ab = 0; }
   }
   for (const e of runs) {
-    if (!e || !e.song) continue;
+    if (!e || !e.song || e.win) continue;
     if (e.ab && e.errs > 0) { const m = modeStat(prog, e.song, e.range, e.hands); if (m) m.ab = (m.ab || 0) + 1; }
     const bl = barsOf(e.song);
     if (!bl) { skipped++; continue; }
@@ -342,7 +368,7 @@ export function upgradeProgress(prog, barsOf = () => null) {
   const bl = new Map();
   const barsFor = (id) => { if (!bl.has(id)) bl.set(id, barsOf(id) || null); return bl.get(id); };
   for (const e of prog.log || []) {
-    if (!e || !e.song) continue;
+    if (!e || !e.song || e.win) continue;
     const mk = BAR_MODE[e.mode] || 'n';
     const old = mk === 'n' && (e.t || 0) < cut;
     if (old) e.lg = 1;
