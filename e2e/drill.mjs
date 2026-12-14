@@ -1,4 +1,4 @@
-// Trouble spot drill (0.45.0, practice upgrade thread E): Shchedryk bars 17-24, right hand. A spot from the Progress panel opens the
+// Trouble spot drill (0.46.0, practice upgrade thread E): Shchedryk bars 17-24, right hand. A spot from the Progress panel opens the
 // smallest window, 3 clean tries grow it, a miss resets the row, the last level is bars 17-24, Back restores range, hands, tempo.
 // Run: python3 -m http.server 8123 & node e2e/drill.mjs   (SHOTS=dir screenshots, W=width)
 import { createRequire } from 'module';

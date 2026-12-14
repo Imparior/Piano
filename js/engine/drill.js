@@ -1,4 +1,4 @@
-// Trouble spot drill (0.45.0, practice upgrade plan, thread E). Pure: no DOM, no clock.
+// Trouble spot drill (0.46.0, practice upgrade plan, thread E). Pure: no DOM, no clock.
 // A spot (from trouble() / transitions()) is practised in a small beat window that grows one level after 3 clean tries in a
 // row; the last level is the source fragment. The text states the fact, never a cause.
 import { bars, beatLen, clipWin, winBars, seamWindow } from './song.js';
