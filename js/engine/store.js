@@ -28,6 +28,17 @@ const BAD = new Set(['__proto__', 'constructor', 'prototype']);
 export const MAX_SESSIONS = 1500; // about 300 KB; the practice-time total is the sum of these, so it covers about a year
 export const MAX_LESSONS = 400; // lesson records (number, blocks, results)
 const MAX_ROUNDS = 300;
+// 0.49.0: a stats file carries derived fields next to the stored ones (history.js songExport); they are recomputed on
+// every read, so a restore leaves them out (an inferred stage in particular must stay inferred).
+const DERIVED = ['sit', 'depth', 'reached', 'empty', 'endRead', 'hintN', 'hintMs', 'ev2'];
+function stripDerived(e) {
+  const x = { ...e };
+  for (const k of DERIVED) delete x[k];
+  if (x.stageInferred) delete x.stage;
+  delete x.stageInferred;
+  if (x.names === 'unknown') delete x.names;
+  return x;
+}
 export const MAX_LOG = 3000; // about 1 MB of JSON at most; oldest attempts drop first
 
 export function emptyData() {
@@ -256,7 +267,7 @@ export function backupExtras(text) {
     const lib = Array.isArray(sg.lib) ? safe(sg.lib).filter((x) => isObj(x) && typeof x.id === 'string') : null;
     const fingers = isObj(sg.fingers) && sg.fingers.v === 1 && isObj(sg.fingers.s) ? safe(sg.fingers) : null; // personal fingering (0.37.0)
     // 0.39.0: the archived attempts of a backup file or a stats file (song runs with raw keys, archive.js)
-    const attempts = Array.isArray(sg.attempts) ? safe(sg.attempts).filter((e) => isObj(e) && Number.isFinite(e.t) && typeof e.song === 'string' && typeof e.range === 'string') : null;
+    const attempts = Array.isArray(sg.attempts) ? safe(sg.attempts).filter((e) => isObj(e) && Number.isFinite(e.t) && typeof e.song === 'string' && typeof e.range === 'string').map(stripDerived) : null;
     return { progress, lib, fingers, attempts, settings: isObj(o.settings) ? safe(o.settings) : null };
   } catch {
     return null;

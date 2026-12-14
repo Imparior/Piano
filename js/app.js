@@ -6210,7 +6210,15 @@ async function exportStats(win = String(E.HIST_DAYS)) {
     ...(sx || {}),
   };
   o.songs.about += ' 0.39.0 (W2-D): progress.sch = 3 = every log entry carries the attempt fields (id, kind, shown, end, gapH, cold, pace, ev, es; see songs.rules.fields); progress.v stays 2 (fields are only added). progress.m3 = what the one-time pass did. songs.attempts = every attempt of the window (songs.attemptsAbout), raw keys from the archive (IndexedDB) where progress.log thinned them; songs.buckets / mastery / trouble / retention / classes are computed from the whole history with songs.rules.';
-  const text = JSON.stringify(o, null, 1);
+  // 0.49.0: the attempts go in one compact line each (indent 1 would put every key number on a line of its own: a six-month file of 20 000 attempts grew several times over)
+  let text;
+  const att = o.songs && Array.isArray(o.songs.attempts) ? o.songs.attempts : null;
+  if (att) {
+    const lines = att.map((a) => JSON.stringify(a));
+    o.songs.attempts = lines.map((_, i) => '@@A' + i + '@@');
+    text = JSON.stringify(o, null, 1).replace(/"@@A(\d+)@@"/g, (_, i) => lines[+i]);
+    o.songs.attempts = att;
+  } else text = JSON.stringify(o, null, 1);
   saveFile(text, 'piano-stats-' + new Date().toISOString().slice(0, 10) + (win === 'all' ? '-all' : '') + '.json', 'Full stats copied');
 }
 function saveFile(text, name, copied) {
