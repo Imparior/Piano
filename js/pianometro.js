@@ -13,7 +13,7 @@ const TOGGLE_MSG = E.metroToggle();
 export function createPianoMetro({ send, onChange, log = () => {} }) {
   // phase: off (option off or no SysEx), ask (asked who the piano is), ready (a Roland piano answered), none (no Roland answer)
   const st = { phase: 'off', name: '', on: null, bpm: null, beat: null, tOn: null, gridBpm: null, rtt: [], read: null };
-  let q = [], qTm = 0, last = -1e9, idTm = 0, tries = 0, asked = 0, quiet = 0, vTm = 0, want = null, fixes = 0, lastToggle = 0;
+  let q = [], qTm = 0, last = -1e9, idTm = 0, tries = 0, asked = 0, quiet = 0, vTm = 0, want = null, fixes = 0, lastToggle = 0, blind = false;
   const now = () => performance.now();
   const emit = () => onChange && onChange(state());
 
@@ -33,7 +33,7 @@ export function createPianoMetro({ send, onChange, log = () => {} }) {
 
   function reset() {
     clearTimeout(idTm); clearTimeout(vTm); clearTimeout(qTm);
-    q = []; qTm = 0; asked = 0; want = null; fixes = 0;
+    q = []; qTm = 0; asked = 0; want = null; fixes = 0; blind = false;
     Object.assign(st, { phase: 'off', name: '', on: null, bpm: null, beat: null, tOn: null, gridBpm: null, read: null });
   }
   function hello() {
@@ -81,6 +81,11 @@ export function createPianoMetro({ send, onChange, log = () => {} }) {
     }
     const f = E.metroFields(p);
     if (f.on === undefined) return;
+    if (st.phase === 'ask' || st.phase === 'none') { // 0.49.3: its identity answer was lost, but it answers as a Roland piano
+      clearTimeout(idTm);
+      st.phase = 'ready'; st.name = st.name || 'Roland piano';
+      log('Piano metronome: a Roland piano answered a metronome message');
+    }
     const fromRead = asked && p.addr === E.RADDR.STATUS;
     if (fromRead) {
       st.rtt.push(t - asked);
@@ -99,8 +104,11 @@ export function createPianoMetro({ send, onChange, log = () => {} }) {
   }
 
   // Metronome on at this tempo and beats per bar. Already on at the same tempo from our own start: keeps going, so its beat stays known.
-  function start(bpm, perBar) {
-    if (st.phase !== 'ready') return false;
+  // force (0.49.3): also while the piano has not answered who it is (still asking, or no answer): Piano click was chosen and a
+  // piano is the MIDI output, so the messages go out anyway (a piano over Bluetooth may take them and lose its answers).
+  function start(bpm, perBar, force = false) {
+    if (st.phase !== 'ready' && !(force && (st.phase === 'ask' || st.phase === 'none'))) return false;
+    if (st.phase !== 'ready' && !blind) { blind = true; E.rolandHello().forEach((m) => push(m)); }
     bpm = Math.max(10, Math.min(500, Math.round(bpm)));
     const beat = E.beatData(perBar)[0];
     const same = want === true && st.on === true && st.gridBpm === bpm;
@@ -128,7 +136,7 @@ export function createPianoMetro({ send, onChange, log = () => {} }) {
     if (!(want === true && st.on && st.tOn != null && st.gridBpm)) return null;
     return { t: st.tOn + rtt(), bm: 60000 / st.gridBpm };
   }
-  function state() { return { phase: st.phase, ready: st.phase === 'ready', name: st.name, on: st.on, read: st.read, mine: want === true, rtt: st.rtt.length ? rtt() : null }; }
+  function state() { return { phase: st.phase, ready: st.phase === 'ready', name: st.name, on: st.on, read: st.read, mine: want === true, rtt: st.rtt.length ? rtt() : null, est: rtt() }; }
 
   return { hello, reset, handle, start, stop, grid, state };
 }
