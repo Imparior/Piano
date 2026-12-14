@@ -152,6 +152,37 @@ for (const unit of ['t6', 'b4', 'b5', 'iv', 'iw', 'km']) {
   ok(n >= 5 && s.scr === 'sreaddone', unit + ': a round runs to its result (' + n + ' tasks, ' + [...kinds].join(' ') + ') ' + s.scr);
   ok(svg && await fits(), unit + ': every task draws its staff and fits the width');
 }
+// ---- 6. Reading from the piece (0.45.0): Octaves, Two staves, Notes from your piece; the staff draws both staves
+const keysAll = (t) => (t.kind === 'line' ? t.notes.map((x) => x.m) : t.kind === 'octs' || t.kind === 'two' ? t.ms : [t.m]);
+for (const [unit, pool] of [['oc'], ['tw'], ['pc', [{ m: 65, clef: 'treble', w: 3 }, { m: 67, clef: 'treble', w: 2 }, { m: 69, clef: 'treble', w: 1 }, { m: 48, clef: 'bass', w: 2 }]]]) {
+  await page.evaluate(([unit, pool]) => {
+    const P = window.__piano, d = P.data(), E = P.E, st = E.srState(d);
+    for (const x of E.SR_UNITS) { for (const m of x.notes || []) st.n[E.nkOf(x.clef, m)] = { lv: 6, row: 0, bad: [] }; for (const i of x.intro || []) st.intro[i] = 1; }
+    for (const i of E.SR_INTROS) st.intro[i.id] = 1;
+    P.srStart(unit, pool ? { pool } : {});
+  }, [unit, pool || null]);
+  await sleep(400);
+  let n = 0, kinds = new Set(), svg = true, wrongShown = false;
+  for (let i = 0; i < 40; i++) {
+    s = await st();
+    if (s.scr !== 'sread') break;
+    const t = s.sr.t;
+    kinds.add(t.kind + (t.piece ? ':piece' : ''));
+    svg = svg && !!(await page.$('#sst svg'));
+    if (n === 0) await shot('sr-c2-' + unit);
+    if (n === 1) { const want = keysAll(t)[0]; await tap(want + 2); await sleep(120); wrongShown = /played/i.test(await page.textContent('#sf')) && !!(await page.$('#sst .bad, #sst [class*=bad]')); }
+    for (const m of keysAll(t)) { await tap(m); await sleep(40); }
+    n++;
+    await sleep(1400);
+  }
+  s = await st();
+  ok(n >= 5 && s.scr === 'sreaddone', unit + ': a round runs to its result (' + n + ' tasks, ' + [...kinds].join(' ') + ') ' + s.scr);
+  ok(svg && await fits(), unit + ': every task draws its staff and fits the width');
+  ok(wrongShown, unit + ': a wrong key shows on the staff');
+  if (unit === 'pc') ok(kinds.has('line:piece') && kinds.has('grand:piece'), 'the piece round has single notes and new lines');
+}
+const c2 = await page.evaluate(() => window.__piano.data().log.filter((e) => e.mode === 'sread' && e.kind === 'drill').map((e) => e.key));
+ok(['sread:oct', 'sread:two', 'sread:piece'].every((k) => c2.includes(k)), 'drill rounds kept: ' + c2.join(' '));
 const newKeys = await page.evaluate(() => [...new Set(window.__piano.data().log.filter((e) => e.mode === 'sread').map((e) => e.key.replace(/\d+.*/, '')))]);
 ok(['bstaff:', 'staff:', 'skey:', 'smove:'].every((p) => newKeys.some((k) => k.startsWith(p))), 'attempt keys of the new units: ' + newKeys.join(' '));
 const drillKeys = await page.evaluate(() => window.__piano.data().log.filter((e) => e.kind === 'drill' && e.mode === 'sread').map((e) => e.key));
