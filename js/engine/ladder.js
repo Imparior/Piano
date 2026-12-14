@@ -377,7 +377,7 @@ export function ladderAfter(lesson, st0, { ok = false, help = false } = {}, fact
     // one run with the notes, then from memory again; misses with the notes add up to the hard sub-step
     st.sub = null;
     st.nmiss = ok ? 0 : st.nmiss + 1;
-    if (st.nmiss >= LESSON.missToHard) return hardStep(lesson, s, st, facts);
+    if (st.nmiss >= LESSON.missToHard) st.nmiss = 0; // 0.41.1: three misses never narrow the step (Viktor 2026-12-14)
     return { st: tooMany(lesson, st), sub: 'back', toast: ok ? 'Clean with the notes · now from memory again' : 'Now from memory again' };
   }
   if (run.sub === 'hard') {
@@ -399,7 +399,7 @@ export function ladderAfter(lesson, st0, { ok = false, help = false } = {}, fact
     return { st: tooMany(lesson, st) };
   }
   st.nmiss += 1;
-  if (st.nmiss >= LESSON.missToHard) return hardStep(lesson, s, st, facts);
+  if (st.nmiss >= LESSON.missToHard) st.nmiss = 0; // stays on its bars and hands
   return { st: tooMany(lesson, st) };
 }
 
@@ -414,20 +414,6 @@ function tooMany(lesson, st) {
   }
   if (!s || s.id === 'start' || st.runs < LESSON.maxRuns) return st;
   return { ...ladderToStart(lesson, st), many: true };
-}
-
-// Three misses with the notes: the worst bar entered from the bar before, or one hand (piece.js changeStep), until two
-// clean in a row; then the step's bars again. Never other bars.
-function hardStep(lesson, s, st, facts) {
-  let h = null;
-  if (facts) {
-    const c = facts.changeStep({ mode: 'n', from: s.from, to: s.to, hands: st.sub === null && s.seq ? s.seq[Math.min(st.hi, s.seq.length - 1)] : s.hands });
-    if (c && (c.from !== s.from || c.to !== s.to || c.hands !== s.hands)) h = { mode: 'n', from: c.from, to: c.to, hands: c.hands };
-  }
-  if (!h) { const many = tooMany(lesson, { ...st, sub: 'notes', nmiss: 0 }); return { st: many, sub: 'notes', toast: 'Three misses · once more with the notes' }; }
-  const n = { ...st, sub: 'hard', hard: h, srow: 0, nmiss: 0, cmiss: 0 };
-  const what = h.hands !== s.hands && h.from === s.from && h.to === s.to ? cap(HAND[h.hands]) + ' alone' : cap(ladBars(h.from, h.to)) + (h.hands !== s.hands ? ', ' + HAND[h.hands] : '');
-  return { st: tooMany(lesson, n), sub: 'hard', toast: 'Three misses · ' + what + ' with the notes, two clean, then ' + ladBars(s.from, s.to) + ' again' };
 }
 
 // Time is up (after the step under way), or too many runs: the lesson goes to From the start.

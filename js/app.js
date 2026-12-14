@@ -3393,7 +3393,7 @@ function sesWatch() {
   else if (r.type === 'readp' && S.rp2 && S.rp2.sesRun === r) { fresh = S.rp2.res.slice(r.seen).map((x) => ({ ok: !!x.first, fast: x.ms < 4000 * x.notes.length, dep: x.again ? ['again'] : [], id: x.id })); r.seen = S.rp2.res.length; }
   else if (r.type === 'song' && S.sp && S.sp.sesRun === r) {
     const runs = (S.sp.runs || 0) - r.r0;
-    for (let k = r.seen; k < runs; k++) fresh.push({ ok: (S.sp.cleans || 0) - r.c0 > (r.okSeen || 0), id: r.song + ':' + S.sp.from + '-' + S.sp.to, help: !!((S.sp.rlog || [])[r.r0 + k] || {}).help });
+    for (let k = r.seen; k < runs; k++) if (!((S.sp.rlog || [])[r.r0 + k] || {}).ab) fresh.push({ ok: (S.sp.cleans || 0) - r.c0 > (r.okSeen || 0), id: r.song + ':' + S.sp.from + '-' + S.sp.to, help: !!((S.sp.rlog || [])[r.r0 + k] || {}).help });
     if (fresh.length) { r.okSeen = (S.sp.cleans || 0) - r.c0; r.seen = runs; }
     if (r.max && !r.ending && runs >= r.max && !S.sp.live) { if (!r.doneAt) r.doneAt = performance.now() + 1500; else if (performance.now() > r.doneAt) { r.ending = true; sesRunDone(); return true; } }
   }
@@ -4280,7 +4280,7 @@ function abandon() {
   const sum = P.T ? P.T.summary((n) => barAt(n.t)) : null; // Rhythm / Performance: the notes judged so far
   const errs = P.errs + (sum ? sum.issues.length + sum.extra : 0);
   E.logAbandoned(prog, pidOf(P), E.rangeKey(P.from, P.to), { ...runRes(P), bar: barAt(beat), step, steps: tm ? P.notes.length : P.steps.length, errs, ms: Math.round(Math.max(0, now - P.t0)), ...(sum ? { rhythm: sum.issues } : {}) }, Date.now(), sbars(), { song: P.song });
-  if (errs && !(smode() === 'recall' && P.help)) { P.rn++; if (!P.off) P.runs++; P.recent.push({ mode: MODE_CODE[smode()], from: P.from, to: P.to, hands: P.hands, ok: false, tempo: tempoPct(P.song) }); } // a run broken off after a mistake is a failed attempt
+  if (errs && !(smode() === 'recall' && P.help)) { P.rn++; if (!P.off) { P.runs++; (P.rlog || (P.rlog = [])).push({ help: false, ab: 1 }); } P.recent.push({ mode: MODE_CODE[smode()], from: P.from, to: P.to, hands: P.hands, ok: false, tempo: tempoPct(P.song) }); } // a run broken off after a mistake is a failed attempt
   saveProg();
 }
 // Off the lesson block: a lesson is on and this run is not the block's song, bars, hands and mode (or the block is over).
