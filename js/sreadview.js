@@ -132,6 +132,7 @@ export function sreadSetup(C, tabRow, modeRow) {
     ${sel.notes.length ? `<div style="margin:0 0 12px">${notesList(sel.notes)}</div>` : ''}
     <p class="meta" style="margin:0 0 14px">Play on the piano. A new note shows its name and key first; the help goes away as you get it right and comes back after a miss. No clock.</p>
     <button class="btn pri lg" style="width:100%" data-act="sr-start" data-v="${sel.id}">Start</button>
+    ${C.piece ? `<p class="cap" style="margin-top:16px">From your piece</p><button class="btn" style="width:100%" data-act="sr-start" data-v="pc">Notes from your piece · ${C.piece} ${C.piece === 1 ? 'note' : 'notes'}</button><p class="meta" style="margin:6px 0 0">${esc(E.srText(E.SR_PIECE))}</p>` : ''}
     <p class="cap" style="margin-top:16px">How the staff works</p><div class="chips">${intros}</div></div>`;
   return `<div class="scroll"><div class="grid g21"><div class="grid">${tabRow}${left}</div>${right}</div></div>`;
 }

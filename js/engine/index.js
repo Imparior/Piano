@@ -82,3 +82,4 @@ export * from './mastery.js';
 export * from './archive.js';
 export * from './eyelog.js';
 export * from './history.js';
+export * from './drill.js';

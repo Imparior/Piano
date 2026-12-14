@@ -100,7 +100,7 @@ export function mapBox(o) {
   let line = '';
   if (o.sel != null && o.sel < o.n) {
     const f = barOffer(o.sel, o.st[o.sel], o.n, o.cur);
-    line = `<div class="mline2"><div class="mtx"><div class="t">${esc(f.title)}</div><div class="meta">${esc(f.why)}</div></div><div class="btns">${f.btn ? `<button class="btn pri" data-act="sg" data-x="mgo" data-v="${f.go.mode}:${f.go.from}:${f.go.to}">${esc(f.btn)}</button>` : ''}<button class="btn" data-act="sg" data-x="bar" data-v="${o.sel}">Details</button></div></div>`;
+    line = `<div class="mline2"><div class="mtx"><div class="t">${esc(f.title)}</div><div class="meta">${esc(f.why)}</div></div><div class="btns">${f.btn ? `<button class="btn pri" data-act="sg" data-x="mgo" data-v="${f.go.mode}:${f.go.from}:${f.go.to}">${esc(f.btn)}</button>` : ''}${o.dr != null ? `<button class="btn" data-act="sg" data-x="dgo" data-v="${o.dr}">Practice this spot</button>` : ''}<button class="btn" data-act="sg" data-x="bar" data-v="${o.sel}">Details</button></div></div>`;
   }
   return `<div class="maph"><b>Map</b>${sum}<span class="sp"></span><button class="btn ghost sm" data-act="sg" data-x="map" aria-expanded="true">Hide map</button></div>
    <div class="mgrid" style="grid-template-columns:repeat(${o.cols},minmax(0,1fr))">${cells}</div>
@@ -126,7 +126,7 @@ export function learnResult(r) {
   if (r.hard) rows.push(`<div>Hardest: bar ${r.hard.bar + 1}, beat ${r.hard.beat}</div>`);
   if (A.hes) rows.push(`<div class="mut">Long pauses: ${A.hes} (longest ${(Math.max(...A.events.filter((x) => x.hes).map((x) => x.hes)) / 1000).toFixed(1)} s). Pauses are free in Learn.</div>`);
   rows.push(`<div class="mut">Clean in a row: ${bs.streak} · best ${bs.bestStreak}</div>`);
-  const btns = `<button class="btn pri" data-act="song-restart">Again</button>${r.practice ? `<button class="btn" data-act="sg" data-x="mgo" data-v="${r.mode}:${r.practice.from}:${r.practice.to}">${esc(barsText(r.practice.from, r.practice.to))} only</button>` : ''}`;
+  const btns = `<button class="btn pri" data-act="song-restart">Again</button>${r.spot != null ? `<button class="btn" data-act="sg" data-x="dgo" data-v="${r.spot}">Practice this spot</button>` : ''}${r.practice ? `<button class="btn" data-act="sg" data-x="mgo" data-v="${r.mode}:${r.practice.from}:${r.practice.to}">${esc(barsText(r.practice.from, r.practice.to))} only</button>` : ''}`;
   return `<div class="blk lres" id="lres"><div class="lrt"><div class="t">${esc(head)}</div>${rows.join('')}</div><div class="btns">${btns}</div></div>`;
 }
 
@@ -190,7 +190,7 @@ export function progressPanel(r) {
     if (r.ret.cls === 'cold') rows.push(['Back to the last sitting’s level', r.ret.recovery ? 'after ' + r.ret.recovery + (r.ret.recovery === 1 ? ' try' : ' tries') : 'not yet']);
     keep = `<div>${cap('After a break')}<div class="nrow">${rows.map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}</div></div>`;
   }
-  const sp = r.spots.length ? `<div>${cap('Where it goes wrong')}${r.spots.map((s) => `<div class="pspot"><div class="ptx"><b>${esc(s.t)}</b> <span class="mut">${esc(s.d)}</span></div>${s.go ? `<button class="btn" data-act="sg" data-x="mgo" data-v="${s.go.mode}:${s.go.from}:${s.go.to}">${esc(s.a)}</button>` : ''}</div>`).join('')}</div>` : '';
+  const sp = r.spots.length ? `<div>${cap('Where it goes wrong')}${r.spots.map((s) => `<div class="pspot"><div class="ptx"><b>${esc(s.t)}</b> <span class="mut">${esc(s.d)}</span></div>${s.dr != null ? `<button class="btn" data-act="sg" data-x="dgo" data-v="${s.dr}">Practice this spot</button>` : s.go ? `<button class="btn" data-act="sg" data-x="mgo" data-v="${s.go.mode}:${s.go.from}:${s.go.to}">${esc(s.a)}</button>` : ''}</div>`).join('')}</div>` : '';
   const k = r.kinds;
   const kinds = k && r.kind === 'learn' ? `<div class="meta">By kind, last 5 tries: wrong notes ${k.wrong} · trouble spots ${k.problem} · second tries ${k.retries} · long pauses ${k.hes} · other hand too early ${k.coord}.${k.graze || k.echo ? ` Not counted: ${[k.graze ? k.graze + ' brushed ' + (k.graze === 1 ? 'key' : 'keys') : '', k.echo ? k.echo + ' chord struck twice' : ''].filter(Boolean).join(', ')}.` : ''}</div>`
     : k ? `<div class="meta">By kind, last 5 tries: missed ${k.missed} · extra ${k.extra} · off the beat ${k.timing} · hands apart ${k.coord} · let go early ${k.short} · stops ${k.stops}.</div>` : '';

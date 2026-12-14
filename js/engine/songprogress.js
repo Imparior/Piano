@@ -185,6 +185,7 @@ const runEntry = (songId, key, res, now) => ({
   // 0.45.0: the stage the player was in (explore | practice | perform); a lesson writes none (the engine infers it)
   ...(res.stage ? { stage: res.stage } : {}),
   ...(res.names ? { names: res.names } : {}),
+  ...(res.drill ? { drill: { bar: res.drill.bar, lv: res.drill.lv, spot: res.drill.spot } } : {}), // 0.45.0: a trouble spot drill try
   ...(res.hints ? { hints: res.hints } : {}),
   ...(res.pf ? { pf: res.pf } : {}),
   ...(res.ped && res.ped.length ? { ped: res.ped } : {}),

@@ -350,3 +350,71 @@ test('minor key signatures: G minor (B♭, E♭) and D minor (B♭), the written
   assert.deepEqual([...k2].sort(), ['F', 'G']);
   const f = playRound(E.emptyData(), 'km', { rnd: seeded(2) }).f; assert.equal(f.entry.key, 'sread:keymin');
 });
+
+test('Octaves and Two staves: the same note name in 2-3 octaves, a treble and a bass note at once; own rows and series', () => {
+  const data = E.emptyData(), rnd = seeded(11), R = { tasks: [], day: 1 }, counts = new Set(), clefs = new Set();
+  for (let i = 0; i < 60; i++) {
+    const t = E.srNext(data, 'oc', R, rnd); R.tasks.push(t);
+    assert.equal(t.kind, 'octs'); assert.ok(t.ms.length >= 2 && t.ms.length <= 3);
+    assert.ok(t.ms.every((m) => (m - t.ms[0]) % 12 === 0 && m >= 40 && m <= 81), 'one note name, white keys in range ' + t.ms);
+    assert.equal(new Set(t.ms).size, t.ms.length); counts.add(t.ms.length);
+    assert.deepEqual(E.srKeys(t), t.ms); assert.match(E.srKey(t), /^soct:/);
+  }
+  assert.deepEqual([...counts].sort(), [2, 3]);
+  const R2 = { tasks: [], day: 1 };
+  for (let i = 0; i < 40; i++) {
+    const t = E.srNext(data, 'tw', R2, rnd); R2.tasks.push(t);
+    assert.equal(t.kind, 'two'); assert.equal(t.parts.length, 2);
+    const tr = t.parts.find((p) => p.clef === 'treble'), bs = t.parts.find((p) => p.clef === 'bass');
+    assert.ok(tr && bs && tr.m !== bs.m); assert.ok(E.srKeys(t).length === 2 && E.srKey(t).startsWith('stwo:')); clefs.add(tr.m > bs.m);
+    const a = E.srAttempt({ t, now: 1, ms: 900 }); assert.equal(a.kind, 'chord'); assert.deepEqual(a.exp, [t.ms]);
+  }
+  assert.deepEqual([...clefs], [true]);
+  assert.equal(playRound(E.emptyData(), 'oc').f.entry.key, 'sread:oct'); assert.equal(playRound(E.emptyData(), 'tw').f.entry.key, 'sread:two');
+  assert.deepEqual(E.skillOf('rd.oct').check.keys, ['sread:oct']); assert.deepEqual(E.skillOf('rd.two').check.keys, ['sread:two']);
+  assert.deepEqual(E.skillOf('rd.oct').needs, ['rd.grand']);
+});
+
+// A small piece: RH E4 F4 G4 A4 on beats 1-4 of bar 1; LH C3 G2 in bar 2.
+const mini = () => ({ id: 'mini', title: 'Mini', bpm: 90, sigs: [{ t: 0, num: 4, den: 4 }], phrases: [], notes: [64, 65, 67, 69].map((m, i) => ({ m, t: i, d: 1, h: 'R', f: 0 })).concat([{ m: 48, t: 4, d: 2, h: 'L', f: 0 }, { m: 43, t: 6, d: 2, h: 'L', f: 0 }, { m: 61, t: 7, d: 1, h: 'R', f: 0 }]) });
+
+test('Notes from your piece: the pool takes missed, hinted and slow notes of the right staff, never black keys', () => {
+  const s = mini(), bs = E.bars(s);
+  const T = { notes: [{ at: 1, midi: 65, n: 3, of: 5 }, { at: 4, midi: 48, n: 2, of: 5 }], hesBeats: [{ at: 2, bar: 0, beat: 3, n: 2 }, { at: 7, bar: 1, beat: 4, n: 4 }], hintSpots: [{ bar: 0, beat: 4, n: 1 }, { bar: 1, beat: 3, n: 5 }] };
+  const p = E.srPiecePool(s, T, bs);
+  const by = Object.fromEntries(p.notes.map((o) => [o.clef[0] + o.m, o.w]));
+  assert.deepEqual(by, { t65: 3, b48: 2, t67: 2, t69: 1, b43: 5 }); // C#4 (61) is a black key: left out
+  assert.equal(p.notes[0].m, 43); assert.equal(p.song, 'mini');
+  assert.deepEqual(E.srPiecePool(s, null, bs).notes, []);
+});
+
+test('Notes from your piece: single notes and new short lines, never in the piece\'s order, results are drill answers', () => {
+  const data = E.emptyData(), pool = [{ m: 65, clef: 'treble', w: 3 }, { m: 67, clef: 'treble', w: 2 }, { m: 69, clef: 'treble', w: 1 }, { m: 48, clef: 'bass', w: 1 }];
+  const u = E.srUnit('pc'); assert.equal(u.kind, 'piece'); assert.ok(!E.SR_UNITS.includes(u));
+  const R = { tasks: [], day: 1, pool }, rnd = seeded(5), lines = [], singles = [];
+  for (let i = 0; i < 40; i++) {
+    const t = E.srNext(data, 'pc', R, rnd); R.tasks.push(t);
+    assert.ok(E.srKeys(t).length && E.srKey(t));
+    if (t.kind === 'line') { assert.equal(i % 4, 3); lines.push(t); } else { assert.equal(t.kind, 'grand'); singles.push(t); assert.ok(pool.some((o) => o.m === t.m && o.clef === t.clef)); }
+  }
+  assert.ok(lines.length >= 8 && singles.length > lines.length);
+  for (const l of lines) {
+    const ms = l.notes.map((x) => x.m);
+    assert.ok(ms.length >= 3 && ms.length <= 4 && new Set(ms).size === ms.length && l.clef === 'treble');
+    assert.ok(!ms.every((m, j) => !j || m > ms[j - 1]) && !ms.every((m, j) => !j || m < ms[j - 1]), 'not a run up or down: ' + ms);
+  }
+  assert.ok(new Set(lines.map((l) => l.notes.map((x) => x.m).join())).size > 3, 'lines vary');
+  // a round logs a drill entry of its own and moves no note stage
+  const f = playRound(data, 'pc', { rnd: seeded(2), n: 6 });
+  assert.equal(f.f.entry.key, 'sread:piece');
+});
+
+test('Today: the Reading block ends with the notes of the piece, only when it has some', () => {
+  const song = mini(), mk = (poolOf) => E.buildSession({ data: E.emptyData(), songs: [song], song, minutes: 20, now: T0, tzMin: 0, drills: E.DRILLS_ALL, ...(poolOf ? { poolOf } : {}) });
+  const none = mk(null).parts.find((p) => p.sec === 'read'), has = mk(() => ({ song: 'mini', notes: [{ m: 65, clef: 'treble', w: 2 }] })).parts.find((p) => p.sec === 'read');
+  assert.ok(none && has && !none.pool && has.pool.length === 1);
+  const runs = E.partRuns(has, { data: E.emptyData(), songs: [song] }), last = runs[runs.length - 1];
+  assert.deepEqual([last.type, last.unit, last.pool.length], ['sread', 'pc', 1]);
+  assert.ok(runs.length > 1 && runs[0].unit !== 'pc');
+  assert.ok(!E.partRuns(none, { data: E.emptyData(), songs: [song] }).some((r) => r.unit === 'pc'));
+});

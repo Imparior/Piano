@@ -1109,3 +1109,7 @@ svg.rcst .cn.on{font-size:17px;font-weight:600;fill:var(--accink)}
 .atsel{font-size:13px;background:var(--card2,#34363c);border-radius:10px;padding:8px 10px}
 .ati{font-size:14px}
 .atoffer{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--card2,#34363c);border-radius:12px;padding:10px 12px;font-size:13.5px}.atoffer span{flex:1;min-width:180px}
+.drillc .dt{font-size:15px;font-weight:600}
+.drillc .dchips{display:flex;gap:6px;flex-wrap:wrap;font-size:12px}
+.drillc .dchip{padding:4px 9px;border-radius:999px;background:var(--blk2);color:var(--mut)}
+.drillc .dchip.on{background:var(--acc);color:var(--accink);font-weight:600}

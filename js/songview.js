@@ -305,6 +305,7 @@ export function vSong(S, cfg, chip, x) {
    <div class="srow">${modeSeg}${rangeCtl}</div>
    ${x.lh ? lhBar(x.lh) : ''}<div class="mline">${x.scored ? (x.stage === 'explore' ? LP.STAGE_LINE.explore : LP.MODE_LINE[m]) + (m === 'notes' && stf ? ' Tap a finger number or a note to change the finger.' : '') : (stf && MLINE_STAFF[m]) || MLINE[m]}${x.lh && x.lh.view === 'chords' ? ' <b class="hi">Chord names:</b> the left hand sees only C, G… as in a song book; you build the chord (root position, the lowest key names it).' : ''}</div>
    <div id="ladc">${x.ladder ? ladderCard(x.ladder) : ''}</div>
+   <div id="drillbox"></div>
    ${x.scored ? `<div class="blk stripw${x.mapOpen ? '' : ' fold'}" id="stripw"></div>` : ''}
    <div class="blk tlw"><div class="tlh"><b id="phName"></b><span class="meta" id="phMeta"></span><span class="sp"></span><span class="path" id="path"></span>${stf && m !== 'perf' ? '<button class="btn ghost sm" data-act="sg" data-x="howto" id="howBtn">How to read</button>' : ''}</div><div class="chln" id="chln" hidden></div><div class="tlbox" id="tl"></div><div id="fpan"></div></div>
    <div class="eyebar" id="eyebar"${m === 'perf' || x.view === 'blank' ? ' hidden' : ''}><span class="meta" id="eyeLine">No letters. Hold the eye to see them; let go and they are gone.</span><button class="eyebtn" id="eyeBtn" data-eye aria-label="Hold to see the note letters" title="Hold to see the note letters (on a computer: hold the \` key)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
@@ -495,4 +496,12 @@ export function ladderCard(l) {
 export function fingerPanel(x) {
   const rows = x.rows.map((r, i) => `<div class="fprow">${x.rows.length > 1 ? `<span class="fpn">${esc(r.lbl)}</span>` : ''}<span class="fpk">${[1, 2, 3, 4, 5].map((f) => `<button class="fpb" aria-pressed="${r.f === f}" data-act="sg" data-x="fpk" data-v="${i}:${f}" aria-label="Finger ${f} for ${esc(r.lbl)}">${f}</button>`).join('')}</span><button class="btn fpo" data-act="sg" data-x="fpo" data-v="${i}"${r.mine ? '' : ' aria-pressed="true"'}>${r.orig ? 'Original: ' + r.orig : 'Original: none'}</button></div>`).join('');
   return `<div class="fpan" role="dialog" aria-label="${esc(x.title)}"><div class="fph"><b>${esc(x.title)}</b><span class="sp"></span><button class="btn ghost sq" data-act="sg" data-x="fpx" aria-label="Close">×</button></div>${rows}<div class="fpr meta"><span>Back to the original:</span><button class="btn ghost sm" data-act="sg" data-x="fpbar"${x.barMine ? '' : ' disabled'}>Bar ${x.bar}${x.barMine ? ' (' + x.barMine + ')' : ''}</button><button class="btn ghost sm" data-act="sg" data-x="fpall"${x.allMine ? '' : ' disabled'}>Whole piece${x.allMine ? ' (' + x.allMine + ')' : ''}</button><span>Your fingers are used in every mode. Progress is not touched.</span></div></div>`;
+}
+
+// Trouble spot drill panel (0.45.0): x = { title, why, chips: [{ label, on }], row, need, grew, last, back }
+export function drillPanel(x) {
+  const chips = x.chips.map((c) => `<span class="dchip${c.on ? ' on' : ''}">${esc(c.label)}</span>`).join('');
+  return `<div class="blk drillc"><p class="cap" style="margin:0">Trouble spot</p><div class="dt">${esc(x.title)}</div><div class="meta">${esc(x.why)}</div><div class="dchips">${chips}</div>
+   <div class="meta">${x.last ? 'This is the fragment you started from.' : 'Grows one size after ' + x.need + ' clean tries in a row. Now: ' + x.row + ' of ' + x.need + '.'}</div>${x.grew ? `<div class="meta">${esc(x.grew)}</div>` : ''}
+   <div class="btns"><button class="btn" data-act="song-unloop">Back to ${esc(x.back.toLowerCase())}</button></div></div>`;
 }

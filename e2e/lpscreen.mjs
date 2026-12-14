@@ -103,7 +103,7 @@ for (const W of process.env.W ? [+process.env.W] : [412, 840, 1280]) {
   await page.click('#ppan .pph'); await sleep(300);
   const pp = await text('#ppan');
   ok(/Status/.test(pp) && /Next:/.test(pp) && /Tries/.test(pp) && /Best 3 in a row/.test(pp) && /Confirmed tempo/.test(pp), W + ': panel: status, next rule, numbers');
-  ok(/Where it goes wrong/.test(pp) && !!(await page.$('#ppan .pspot [data-x=mgo]')), W + ': trouble list with a practice button');
+  ok(/Where it goes wrong/.test(pp) && !!(await page.$('#ppan .pspot [data-x=dgo]')), W + ': trouble list with a practice button');
   ok(/After a break/.test(pp) && /first 3 \(after/.test(pp), W + ': after a break lines: ' + (pp.match(/After a break.{0,160}/) || [''])[0]);
   ok((await page.$$('#ppan .ptrend i')).length >= 6 && (await page.$$('#ppan .ptrend i.cold')).length >= 1, W + ': trend bars, a cold one lighter');
   ok(/By kind, last 5 tries: wrong notes/.test(pp), W + ': counts by kind');

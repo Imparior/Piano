@@ -2739,17 +2739,38 @@ function courseInfo() {
   syncSk();
   E.srSeed(data, { practiced: (id) => E.isPracticed(data, id) });
   const units = E.srCourse(data, srOpts());
-  return { units, sel: S.srSel && units.some((u) => u.id === S.srSel) ? S.srSel : E.srCurrent(data, srOpts()), seen: E.srState(data).intro };
+  const pp = srPoolNow();
+  return { units, sel: S.srSel && units.some((u) => u.id === S.srSel) ? S.srSel : E.srCurrent(data, srOpts()), seen: E.srState(data).intro, piece: pp ? pp.notes.length : 0 };
 }
 // The keys a unit plays on: three octaves around its staff (four for both clefs).
 const SR_KB = { treble: [48, 83], bass: [36, 71], both: [36, 83] };
-const srKbRange = (u) => (u.kind === 'clefs' || u.kind === 'grand' || u.clefs ? SR_KB.both : SR_KB[u.clef || 'treble']);
+const srKbRange = (u) => (u.kind === 'clefs' || u.kind === 'grand' || u.kind === 'octs' || u.kind === 'two' || u.kind === 'piece' || u.clefs ? SR_KB.both : SR_KB[u.clef || 'treble']);
+// Notes from your piece (0.45.0): the notes the attempt engine flags in a piece (wrong keys, hints, long pauses), read
+// from the logged tries of all hands. Cached by the log length so Today redraws stay cheap.
+let srPoolC = { k: '', v: null };
+function srPoolOf(s) {
+  try {
+    const log = prog.log || [], k = s.id + '|' + log.length + '|' + (log.length ? log[log.length - 1].t : 0);
+    if (srPoolC.k === k) return srPoolC.v;
+    const bs = E.bars(s), c = mst(s), T = { notes: [], hesBeats: [], hintSpots: [] };
+    for (const h of ['R', 'L', 'B']) { const x = E.trouble(c.list, s, { hands: h, status: c.status, barList: bs }); T.notes.push(...x.notes); T.hesBeats.push(...x.hesBeats); T.hintSpots.push(...x.hintSpots); }
+    srPoolC = { k, v: E.srPiecePool(s, T, bs) };
+    return srPoolC.v;
+  } catch (_) { return null; }
+}
+// The piece he played last (a real song with tries in the log).
+function srPoolNow() {
+  const log = prog.log || [], real = realSongs();
+  for (let i = log.length - 1; i >= 0; i--) { const s = real.find((x) => x.id === log[i].song); if (s) return srPoolOf(s); }
+  return null;
+}
 function srMountKb(range) {
   if (!kb || kb.lo !== range[0] || kb.hi !== range[1]) mountKb(range, true);
   if (kb && kb.svg) { const vb = kb.svg.viewBox.baseVal, h = Math.max(110, Math.min(190, window.innerHeight * 0.22)); kb.svg.style.maxWidth = Math.round((h * vb.width) / vb.height) + 'px'; kb.svg.style.margin = '0 auto'; }
 }
 // Start a unit: the explanations it still needs come first (not in a check).
 function srStart(unitId, o = {}) {
+  if (unitId === 'pc' && !o.pool) { const p = srPoolNow(); if (!p || !p.notes.length) { toast('No trouble notes in your piece yet'); return; } o = { ...o, pool: p.notes.slice(0, 12) }; }
   syncSk();
   E.srSeed(data, { practiced: (id) => E.isPracticed(data, id) });
   const u = E.srUnit(unitId) || E.srUnit(E.srCurrent(data, srOpts()));
@@ -2759,7 +2780,7 @@ function srStart(unitId, o = {}) {
 }
 function srBegin(unitId, o = {}) {
   const u = E.srUnit(unitId), drill = E.SR_DRILLS.includes(u.kind);
-  const R = { tasks: [], day: srDay(), check: !!o.check, help: !o.check && drill && E.srDrillHelp(data, E.srDK(u)), helpLeft: 0, streak: 0 };
+  const R = { tasks: [], day: srDay(), check: !!o.check, pool: o.pool || null, help: !o.check && drill && E.srDrillHelp(data, E.srDK(u)), helpLeft: 0, streak: 0 };
   S.srSel = u.id;
   S.sr = { unit: u.id, R, total: drill ? E.SREAD.DRILL_N : o.check ? Math.max(2, o.n || 3) : E.SREAD.ROUND, res: [], t: null, k: 0, errs: 0, wrong: [], wrongNow: null, shown: false, st: 'wait', tm: 0, fb: '', fbc: '', t0: 0, finished: false, sesRun: o.sesRun || sesNow || null, mix: [], ups: [], downs: [] };
   if (S.screen === 'sread') show('sread'); else go('sread');
@@ -2797,6 +2818,15 @@ function srStaffHtml(X) {
     const cols = ms.map((m, i) => { const c = [{ m, name: t.kind === 'acc' ? t.names[i] : undefined, cls: i < X.k || X.st === 'done' ? 'ok' : i === X.k && (bad != null || help) ? 'tgt' : '', label: lab(i, m) }]; if (i === X.k && bad != null && X.st !== 'done') c.push(badCol(bad)); return c; });
     return DSR.srStaff({ clef: t.clef, cols, caret: X.st === 'done' ? null : X.k });
   }
+  if (t.kind === 'octs') {
+    const cols = t.ms.map((m, i) => { const c = [{ m, staff: E.clefOf(m), cls: i < X.k || X.st === 'done' ? 'ok' : i === X.k && (bad != null || help) ? 'tgt' : '', label: lab(i, m) }]; if (i === X.k && bad != null && X.st !== 'done') c.push({ ...badCol(bad), staff: E.clefOf(bad) }); return c; });
+    return DSR.srStaff({ clef: 'grand', cols, caret: X.st === 'done' ? null : X.k, aria: 'The same note in several octaves' });
+  }
+  if (t.kind === 'two') {
+    const col = t.parts.map((p) => ({ m: p.m, staff: p.clef, cls: X.st === 'done' || X.got.has(p.m) ? 'ok' : help || bad != null ? 'tgt' : '', label: help || bad != null || X.st === 'done' ? E.noteName(p.m) : '' }));
+    if (bad != null && X.st !== 'done') col.push({ ...badCol(bad), staff: E.clefOf(bad) });
+    return DSR.srStaff({ clef: 'grand', cols: [col], aria: 'A note in each clef' });
+  }
   if (t.kind === 'chord') {
     const col = t.ms.map((m) => ({ m, cls: X.st === 'done' || X.got.has(m) ? 'ok' : help || bad != null ? 'tgt' : '', label: '' }));
     if (bad != null && X.st !== 'done') col.push(badCol(bad));
@@ -2819,8 +2849,8 @@ function srPaint() {
   const X = S.sr;
   if (S.screen !== 'sread' || !X || !X.t) return;
   const t = X.t, help = t.hl <= 2 || X.shown, nm = t.m != null ? srName(t.m, t) : '';
-  const say = t.check || t.cold ? 'Check · play this note, no help' : t.kind === 'note' ? (t.intro ? 'New note: ' + nm : t.hl === 1 ? 'Play ' + nm + ' · the lit key' : t.hl === 2 ? 'Play ' + nm : 'Play this note')
-    : t.kind === 'grand' ? 'Play this note · grand staff' : t.kind === 'line' ? 'Play the line, left to right' : t.kind === 'chord' ? 'Play the notes together'
+  const say = t.piece && t.kind === 'grand' ? 'From your piece · play this note' : t.piece ? 'From your piece · a new line, left to right' : t.check || t.cold ? 'Check · play this note, no help' : t.kind === 'note' ? (t.intro ? 'New note: ' + nm : t.hl === 1 ? 'Play ' + nm + ' · the lit key' : t.hl === 2 ? 'Play ' + nm : 'Play this note')
+    : t.kind === 'grand' ? 'Play this note · grand staff' : t.kind === 'line' ? 'Play the line, left to right' : t.kind === 'chord' ? 'Play the notes together' : t.kind === 'octs' ? 'The same note name in every octave: play them left to right' : t.kind === 'two' ? 'Play both at once: treble with the right hand, bass with the left'
       : t.kind === 'dir' ? 'The second note: higher, lower or the same?' : t.kind === 'move' ? 'From the lit ' + E.noteName(t.a.m) + ': play the second note'
         : t.kind === 'acc' ? 'Play it · mind the ♯ ♭ ♮' : 'Play it in the key · mind the ' + (t.key === 'G' ? '♯' : t.key === 'Gm' ? '♭♭' : '♭') + ' after the clef';
   $('sk').textContent = say;
@@ -2829,17 +2859,17 @@ function srPaint() {
   $('sst').innerHTML = srStaffHtml(X);
   const sub = t.kind === 'note' && t.hl <= 2 ? 'It sits on ' + E.whereText(t.m, t.clef) : t.kind === 'move' && (help || X.st === 'done') ? MOVE_WORD(t)
     : t.kind === 'dir' && help ? 'Is it further up the staff, further down, or on the same line or space?' : t.kind === 'keysig' && help ? E.SR_KEYS[t.key].help
-      : t.kind === 'line' ? 'No clock: read, then play. A wrong key waits for the right one' : '';
+      : t.kind === 'line' ? 'No clock: read, then play. A wrong key waits for the right one' : t.kind === 'octs' && help ? 'All ' + E.noteName(t.ms[0]).replace(/\d/, '') + ': the same place in the staff, one octave apart' : '';
   $('ss').textContent = sub;
   const f = $('sf'); f.className = 'fb ' + X.fbc; f.textContent = X.fb || ' ';
   $('sdir').hidden = t.kind !== 'dir' || X.st === 'done';
   // keys: the wanted key lit while its help is on or after a wrong key; the wrong key red; played ones green
   const want = E.srKeys(t), marks = {}, labels = {};
   if (t.kind === 'move') { marks[t.a.m] = 'tgt'; labels[t.a.m] = E.noteName(t.a.m).replace(/\d/, ''); }
-  if (t.hl === 1 || X.shown || X.wrongNow != null) for (const [i, m] of want.entries()) if (t.kind === 'chord' || i === X.k) { marks[m] = 'tgt'; labels[m] = srLabel(srName(m, t)).replace(/\d/, ''); }
+  if (t.hl === 1 || X.shown || X.wrongNow != null) for (const [i, m] of want.entries()) if (t.kind === 'chord' || t.kind === 'two' || i === X.k) { marks[m] = 'tgt'; labels[m] = srLabel(srName(m, t)).replace(/\d/, ''); }
   if (X.wrongNow != null) { marks[X.wrongNow] = 'bad'; labels[X.wrongNow] = E.noteName(X.wrongNow).replace(/\d/, ''); }
   want.slice(0, X.st === 'done' ? want.length : X.k).forEach((m) => { marks[m] = 'ok'; });
-  if (t.kind === 'chord') X.got.forEach((_, m) => { if (want.includes(m)) marks[m] = 'ok'; });
+  if (t.kind === 'chord' || t.kind === 'two') X.got.forEach((_, m) => { if (want.includes(m)) marks[m] = 'ok'; });
   if (kb) kb.paint(marks, labels);
   $('sshow').disabled = X.st === 'done' || X.shown || t.hl <= 1 || t.kind === 'dir';
   $('snext').hidden = X.st !== 'done';
@@ -2856,7 +2886,7 @@ function srKey(m, on, t) {
   if (!on || !X || X.finished || !X.t || X.st === 'done' || S.screen !== 'sread') return;
   const task = X.t, want = E.srKeys(task);
   if (task.kind === 'dir') return; // answered with the buttons
-  if (task.kind === 'chord') {
+  if (task.kind === 'chord' || task.kind === 'two') {
     X.got.set(m, t);
     if (!want.includes(m)) return srWrong(m, want[0]);
     for (const [k, at] of X.got) if (t - at > 1500) X.got.delete(k); // keys struck within 1.5 s count as together
@@ -3296,7 +3326,7 @@ function planProg() {
 }
 // "Another 10 min" is a one-off (for that day): the length picked on Today stays as it was.
 const sesLen = () => (S.lenOnce && S.lenDay === E.dayOf(Date.now(), tzNow()) ? S.lenOnce : cfg.lesLen);
-const genSession = (min, cold, song, only) => E.buildSession({ data, prog: planProg(), songs: allSongs(), minutes: min, now: Date.now(), tzMin: tzNow(), drills: SES_DRILLS, ahead: cfg.song.lhAhead || null, ...(cold ? { cold } : {}), ...(song ? { song } : {}), ...(only ? { only } : {}) });
+const genSession = (min, cold, song, only) => E.buildSession({ data, prog: planProg(), songs: allSongs(), minutes: min, now: Date.now(), tzMin: tzNow(), drills: SES_DRILLS, ahead: cfg.song.lhAhead || null, poolOf: srPoolOf, ...(cold ? { cold } : {}), ...(song ? { song } : {}), ...(only ? { only } : {}) });
 let planCache = null; // the plan on Today stays the same until the data, the length, the left-hand patterns or the day changes
 function todayPlan() {
   const key = sesLen() + ':' + skSig + ':' + (data.lessons || []).length + ':' + JSON.stringify(cfg.song.lh || {}) + ':' + (prog.log || []).length + ':' + E.dayOf(Date.now(), tzNow()); // a song run or a new day plans again
@@ -4251,6 +4281,7 @@ function setRange(from, to, loop = null, win = null) {
   from = Math.max(0, Math.min(n - 1, from));
   to = Math.max(from + 1, Math.min(n, to));
   abandon('switched');
+  if (!(loop && loop.drill)) S.sp.drill = null; // 0.45.0: the trouble spot drill lives only with its own way back
   S.sp.win = E.clipWin(win, from, to, sbars());
   // in a lesson runs / cleans / evens are the block's counts (only runs that match the block): other bars do not reset them
   Object.assign(S.sp, S.ses.on ? {} : { runs: 0, cleans: 0, evens: 0 }, { from, to, rn: 0, evenRow: 0, next: null, loop, loopRow: 0, loopFail: 0, rclean: 0, fb: '', fbc: '', nx: null, res: '', lres: '', mapSel: null, triSel: null, heard: false, resKeep: 0 });
@@ -4285,6 +4316,7 @@ function goStep(st, loop) {
 function unloop() {
   const P = S.sp, l = P && P.loop;
   if (!l || l.from == null) return;
+  P.drill = null;
   if (l.mode && l.mode !== smode()) {
     goStep({ mode: l.mode, from: l.from, to: l.to, hands: l.hands || P.hands, win: l.win || null });
     if (l.mode === 'perf' && l.pre) P.pre = l.pre; // the bars that were open before Performance
@@ -4322,6 +4354,7 @@ function abandon(why = 'stopped') {
   const errs = P.errs + (sum ? sum.issues.length + sum.extra : 0);
   E.logAbandoned(prog, pidOf(P), E.rangeKey(P.from, P.to), { ...runRes(P), end: why, bar: barAt(beat), step, steps: tm ? P.notes.length : P.steps.length, errs, ms: Math.round(Math.max(0, now - P.t0)), ...(sum ? { rhythm: sum.issues } : {}) }, Date.now(), sbars(), { song: P.song });
   if (errs && !(smode() === 'recall' && P.help)) { P.rn++; if (!P.off) { P.runs++; (P.rlog || (P.rlog = [])).push({ help: false, ab: 1 }); } P.recent.push({ mode: MODE_CODE[smode()], from: P.from, to: P.to, hands: P.hands, ok: false, tempo: tempoPct(P.song) }); } // a run broken off after a mistake is a failed attempt
+  if (errs && P.drill) P.drill = { ...P.drill, row: 0 }; // a try broken off after a mistake is not clean: the row starts again
   saveProg();
 }
 // Off the lesson block: a lesson is on and this run is not the block's song, bars, hands and mode (or the block is over).
@@ -4395,7 +4428,7 @@ document.addEventListener('keyup', (e) => { if (e.code === 'Backquote' && eye.sr
 window.addEventListener('blur', () => eyeOff());
 document.addEventListener('visibilitychange', () => { if (document.hidden) eyeOff(); });
 
-const runRes = (P) => ({ ...(P.win ? { win: P.win } : {}), ...(S.ses.on || !scored(P.song) ? {} : { stage: stageNow(P) }), hands: P.hands, mode: smode(), src: S.ses.on ? 'lesson' : 'free', hide: !!SC().hide, metro: !!SC().metro, loop: !!P.loop, ...(P.off ? { off: 1 } : {}), ...(smode() === 'recall' && P.help ? { hint: 1 } : {}), ...(timed() && P.lat ? { lat: P.lat } : {}), tempo: tempoPct(P.song), bpm: Math.round((P.song.bpm * tempoPct(P.song)) / 10) / 10, solidStreak: cfg.song.solid, keys: P.keys, ...eyeSeal(P), ...(P.pm ? { pm: { rtt: P.pmRtt, snap: P.snap ?? null } } : {}) });
+const runRes = (P) => ({ ...(P.win ? { win: P.win } : {}), ...(S.ses.on || !scored(P.song) ? {} : { stage: stageNow(P) }), hands: P.hands, mode: smode(), src: S.ses.on ? 'lesson' : 'free', hide: !!SC().hide, metro: !!SC().metro, loop: !!P.loop, ...(P.drill ? { drill: { bar: P.drill.spot.bar, lv: P.drill.lv, spot: P.drill.spot.kind } } : {}), ...(P.off ? { off: 1 } : {}), ...(smode() === 'recall' && P.help ? { hint: 1 } : {}), ...(timed() && P.lat ? { lat: P.lat } : {}), tempo: tempoPct(P.song), bpm: Math.round((P.song.bpm * tempoPct(P.song)) / 10) / 10, solidStreak: cfg.song.solid, keys: P.keys, ...eyeSeal(P), ...(P.pm ? { pm: { rtt: P.pmRtt, snap: P.snap ?? null } } : {}) });
 
 // keepPm: the next Rhythm run starts right away (Start, a bar loop), so the piano's metronome may keep going
 // Called when a run is stored: the open hold is closed and the letters go (a run's end releases the eye), the rows of the
@@ -4610,6 +4643,7 @@ function afterRun(P, ok) {
   P.recent.push({ mode: code, from: P.from, to: P.to, hands: P.hands, ok, tempo: tempoPct(P.song) });
   if (P.recent.length > 40) P.recent.splice(0, P.recent.length - 40);
   P.nx = null;
+  if (P.drill && P.loop && P.loop.drill) { drillTurn(P, ok); return; } // 0.45.0: the drill decides the next window itself
   if (!scored(P.song) || S.ses.on) return;
   // a loop ends after two clean runs in a row: back to where it was entered from
   if (P.loop && P.loop.from != null) {
@@ -5023,10 +5057,58 @@ function lowBar(c, from, to, h) {
   for (let b = from; b < to; b++) { const x = barStOf(c, b, h); if (x && (!low || E.STATUSES.indexOf(x.status) < E.STATUSES.indexOf(low.status))) low = x; }
   return low;
 }
+// Trouble spot drill (0.45.0): spots of the open bars from trouble() + transitions(); S.dsp holds the ones a button names
+function dreg(spot) {
+  const L = S.dsp || (S.dsp = []);
+  let i = L.findIndex((x) => x.key === spot.key);
+  if (i < 0) { if (L.length > 80) L.length = 0; i = L.push(spot) - 1; }
+  return i;
+}
+function dspotsOf(P) {
+  const c = mst(P.song), sb = sbars(), k = c.list.length + ':' + P.from + ':' + P.to + ':' + P.hands + ':' + (P.win || '');
+  if (S.dc && S.dc.c === c && S.dc.k === k) return S.dc.v;
+  const T = E.trouble(c.list, P.song, { hands: P.hands, status: c.status, barList: sb });
+  const tr = E.transitions(c.list, P.song, { hands: P.hands, barList: sb });
+  const v = E.drillSpots(T, tr, { from: P.from, to: P.to, win: P.win || null }, P.song, { barList: sb, max: 8 }).map((x) => ({ ...x, i: dreg(x) }));
+  S.dc = { c, k, v };
+  return v;
+}
+// Start the drill on a spot: Learn (or from memory, if that is open) in the smallest window; grows after 3 clean tries.
+function drillGo(i) {
+  const P = S.sp, spot = (S.dsp || [])[i];
+  if (!P || !spot) return;
+  const was = smode(), mode = was === 'recall' ? 'recall' : 'notes';
+  const frag = { from: P.from, to: P.to, win: P.win || null, label: P.win ? winText(P.win).replace(/^b/, 'B') : SV.barsText(P.from, P.to).toLowerCase() };
+  const d = E.drillStart(P.song, spot, frag, sbars());
+  const L = d.levels[0];
+  // the way back keeps the range, hands, beat window, tempo and the mode (and the Performance bars) it was started from
+  const back = { from: P.from, to: P.to, hands: P.hands, win: P.win || null, tempo: tempoPct(P.song), drill: 1, ...(was !== mode ? { mode: was, ...(was === 'perf' ? { pre: P.pre } : {}) } : {}) };
+  goStep({ mode, from: L.from, to: L.to, hands: P.hands, win: L.win }, back);
+  S.sp.drill = d;
+  S.sp.fb = `Trouble spot: ${spot.title.toLowerCase()}. ${spot.why}`; S.sp.fbc = '';
+  dirty = true; paintSong();
+}
+// After a try inside the drill: 3 clean in a row grow the window one level; the last level is the fragment it came from.
+function drillTurn(P, ok) {
+  const r = E.drillAfter(P.drill, ok);
+  P.drill = r.d;
+  P.fb = (P.fb ? P.fb + ' · ' : '') + r.line;
+  if (!r.grew) return;
+  const L = P.drill.levels[P.drill.lv], b = P.loop;
+  Object.assign(P, { from: L.from, to: L.to, win: L.win || null, rclean: 0, loopRow: 0 });
+  if (!r.done) return;
+  if (b.mode && b.mode !== smode()) { // came from Rhythm / Performance: the card takes it back
+    P.nx = { mode: b.mode, from: b.from, to: b.to, hands: b.hands || P.hands, win: b.win || null, kind: 'back', why: 'Whole fragment, 3 clean tries in a row: back to ' + SV.barsText(b.from, b.to).toLowerCase() + '.' };
+    return;
+  }
+  P.loop = null; P.drill = null;
+  P.fb += ' · the drill is over, this is the fragment you started from';
+}
 function mapHtml(P, open) {
   const s = P.song, c = mst(s), n = sbars().length, sw = $('stripw');
   const wd = (sw && sw.clientWidth) || 360;
-  return LP.mapBox({ n, st: Array.from({ length: n }, (_, b) => barStOf(c, b, P.hands)), from: P.from, to: P.to, hands: P.hands, open, sel: P.mapSel ?? null, cur: { shown: curShown() }, cols: n <= 16 ? n : wd < 560 ? 16 : 23 });
+  const dsp = open && P.mapSel != null ? dspotsOf(P).find((x) => x.bar === P.mapSel) : null;
+  return LP.mapBox({ dr: dsp ? dsp.i : null, n, st: Array.from({ length: n }, (_, b) => barStOf(c, b, P.hands)), from: P.from, to: P.to, hands: P.hands, open, sel: P.mapSel ?? null, cur: { shown: curShown() }, cols: n <= 16 ? n : wd < 560 ? 16 : 23 });
 }
 // After a Learn try: this try against its bucket (same bars, hands, Learn, notes shown or not)
 function learnRes(P, e) {
@@ -5038,7 +5120,8 @@ function learnRes(P, e) {
   let hard = null;
   for (const x of A.events || []) if (x.problem && x.bar != null && (!hard || x.wrong + x.retries > hard.w)) hard = { bar: x.bar, beat: Math.floor(x.beat - sb[x.bar].t + 1e-6) + 1, w: x.wrong + x.retries };
   const pr = hard && P.to - P.from > 2 ? E.practiceRange(hard.bar, sb.length) : null;
-  return LP.learnResult({ from: P.from, to: P.to, hands: P.hands, A, bs, hard, practice: pr, mode: smode() });
+  const sp = hard ? { key: 'try:' + hard.bar + ':' + hard.beat, kind: 'note', bar: hard.bar, beat: hard.beat, at: sb[hard.bar].t + hard.beat - 1, title: `Bar ${hard.bar + 1}, beat ${hard.beat}`, why: 'The hardest place of the last try.' } : null;
+  return LP.learnResult({ from: P.from, to: P.to, hands: P.hands, A, bs, hard, practice: pr, mode: smode(), spot: sp && !P.win ? dreg(sp) : null });
 }
 // Passes still needed for Confirmed, after a Perform try (the lowest bar of the range)
 function confText(P) {
@@ -5066,16 +5149,14 @@ function panelHtml(P) {
   if (cfg.song.pp) {
     const T = E.trouble(c.list, s, { hands: P.hands, status: c.status, barList: sb });
     const inR = (b) => b >= P.from && b < P.to;
-    const go = (b) => { const r = E.practiceRange(b, n); return { mode: lm, ...r }; };
-    for (const x of T.beats.filter((x) => inR(x.bar)).slice(0, 2)) { const g = go(x.bar); const of = (T.bars.find((y) => y.bar === x.bar) || {}).of || x.n; spots.push({ t: `Bar ${x.bar + 1}, beat ${x.beat}.`, d: `${x.n} trouble ${x.n === 1 ? 'spot' : 'spots'} on this beat over the last ${of} ${of === 1 ? 'try' : 'tries'}.`, go: g, a: LP.barsText(g.from, g.to) }); }
-    for (const x of T.seams.filter((x) => inR(x.bar) && x.bar > P.from).slice(0, 1)) { const g = go(x.bar); spots.push({ t: `Into bar ${x.bar + 1}.`, d: `A long stop before it in ${x.stops} of the last ${x.of} tries.`, go: g, a: LP.barsText(g.from, g.to) }); }
+    for (const x of dspotsOf(P).slice(0, 3)) spots.push({ t: x.title + '.', d: x.why, dr: x.i });
     for (const b of T.together.filter(inR).slice(0, 1)) spots.push({ t: `Bar ${b + 1}, both hands.`, d: 'Each hand alone is steady; together it is not.', go: { mode: lm, from: b, to: b + 1, hands: 'R' }, a: `Bar ${b + 1}, hands apart` });
     for (const b of T.solved.filter(inR).slice(0, 1)) spots.push({ t: `Bar ${b + 1}.`, d: 'Was hard in the first 5 tries, steady now.' });
   }
   return LP.progressPanel({
     open: !!cfg.song.pp, from: P.from, to: P.to, hands: P.hands, kind, bs, frag: c.status.fragment(P.from, P.to, P.hands), low: lowBar(c, P.from, P.to, P.hands), conf,
     trend: fin.slice(-30).map((a) => ({ p: a.problem, cold: a.gapH != null && a.gapH >= E.MASTERY.gap.coldH })),
-    facts: kind === 'learn' ? LP.factsHtml(LP.bucketFacts(bs)) : '', ret: E.retention(bk), spots: spots.slice(0, 4), kinds: fin.length ? E.classCounts(fin.slice(-5)) : null,
+    facts: kind === 'learn' ? LP.factsHtml(LP.bucketFacts(bs)) : '', ret: E.retention(bk), spots: spots.slice(0, 5), kinds: fin.length ? E.classCounts(fin.slice(-5)) : null,
   });
 }
 
@@ -5219,6 +5300,13 @@ function paintSong() {
   const path = scored(s) ? LP.statusPill(mst(s).status.fragment(P.from, P.to, P.hands)) : '';
   const pe = $('path');
   if (pe.dataset.k !== path) { pe.dataset.k = path; pe.innerHTML = path; }
+  // the trouble spot drill panel (0.45.0)
+  { const db = $('drillbox');
+    if (db) {
+      const d = P.drill, l = P.loop;
+      const h = d && l ? SV.drillPanel({ title: d.spot.title, why: d.spot.why, chips: d.levels.map((x, i) => ({ label: x.label || 'whole fragment', on: i === d.lv })), row: d.row, need: d.need, grew: d.grew, last: d.lv === d.levels.length - 1, back: l.win ? winText(l.win).replace(/^b/, 'B') : SV.barsText(l.from, l.to) }) : '';
+      if (db.dataset.k !== h) { db.dataset.k = h; db.innerHTML = h; }
+    } }
   // the lesson's ladder card (0.26.0): repainted when its step, count or warning changes
   const lc = $('ladc');
   if (lc) {
@@ -5442,6 +5530,7 @@ function songAct(x, v, t) {
     case 'kb': { cfg.song.kbOff = !cfg.song.kbOff; saveCfg(); const was = $('kbblk').hidden; paintSong(); if (was && !$('kbblk').hidden) mountSong(true); return; }
     case 'tri': if (P) { P.triSel = P.triSel === +v ? null : +v; paintSong(); } return; // a try of the strip: what happened in it (0.45.0)
     case 'mbar': if (P) { P.mapSel = P.mapSel === +v ? null : +v; paintSong(); } return; // a bar of the map: one line why, one button (0.40.0)
+    case 'dgo': drillGo(+v); return; // trouble spot drill (0.45.0)
     case 'mgo': { // practise a spot: mode:from:to[:hands] (map, result block, Progress panel)
       if (!P) return;
       const [m, f, to, h] = String(v).split(':');
