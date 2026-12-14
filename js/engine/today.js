@@ -11,7 +11,7 @@ import { barsText, unitText, blockPlayed } from './generator.js';
 import { H_BUILD, H_CHORDS } from './harmony.js';
 import { MOVE_STEPS } from './moves.js';
 import { rangeChips } from './songmodes.js';
-import { srUnit, SR_TEXT } from './sread.js';
+import { srUnit, srText } from './sread.js';
 import { BASICS, patPassed, randomPattern, piecePatterns } from './patterns.js';
 import { SHIFT_STEPS } from './shifts.js';
 import { ladderRun, ladderStart, ladderLine } from './ladder.js';
@@ -366,7 +366,7 @@ function drillText(p, songs) {
   if (d.kind === 'rcourse' && (d.tags || []).includes('fade')) return 'Rhythm course: the click drops out for two bars';
   if (d.kind === 'patterns' && (d.tags || []).includes('fade')) return 'On one key; the click drops out for two bars';
   if (d.kind === 'readplay' && (d.notes || d.stage)) return DRILL_TEXT.readnote;
-  if (d.kind === 'sread') { const u = srUnit(d.unit); return (u && SR_TEXT[u.kind]) || DRILL_TEXT.sread; }
+  if (d.kind === 'sread') { const u = srUnit(d.unit); return (u && srText(u)) || DRILL_TEXT.sread; }
   if (d.kind === 'song') { const s = songs.find((x) => x.id === d.song); return (s ? short(s.title) : 'Play') + (p.track === 'rh' ? ', in rhythm with the click' : p.track === 'co' ? ', hands together' : ''); }
   return DRILL_TEXT[d.kind] || 'Practice';
 }
