@@ -58,7 +58,7 @@ await page.click('[data-act=sg][data-x=go]');
 await sleep(300);
 let s = await sp();
 ok(s.mode === 'notes' && s.from === 0 && s.to === 1, 'Continue opens Learn on bar 1: ' + JSON.stringify(s));
-ok((await text('#modeSeg [aria-pressed=true]')) === 'Learn', 'mode switch shows Learn');
+ok((await text('#modeSeg [aria-pressed=true]')) === 'Explore', 'mode switch shows Explore on a new bar (0.45.0)');
 ok(!!(await page.$('#stripw .mapfold')) && !(await page.$('#stripw .strip')), 'map folded by default (0.36.0)');
 await page.click('#stripw .mapfold');
 await sleep(200);

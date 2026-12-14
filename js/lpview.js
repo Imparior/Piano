@@ -20,13 +20,23 @@ const msTxt = (ms) => (ms >= 60000 ? Math.round(ms / 60000) + ' min' : Math.max(
 // mode <-> the two switches
 export const AXIS = { notes: ['learn', 1], recall: ['learn', 0], rhythm: ['perform', 1], perf: ['perform', 0] };
 export const modeOf = (axis, shown) => (axis === 'learn' ? (shown ? 'notes' : 'recall') : shown ? 'rhythm' : 'perf');
-export function axisSegs(mode, scored) {
+// Practice upgrade (thread D, 0.45.0): scored songs get Explore | Practice | Perform. Explore = Learn with notes, its tries
+// are saved but never count for a level; Practice = Learn (notes or from memory); Perform = the two timed modes. The
+// buttons keep the ids axExplore / axLearn (Practice) / axPerform. Warm-ups and drills keep Learn | Perform.
+export const stageOf = (mode, pick) => (AXIS[mode] || AXIS.notes)[0] === 'perform' ? 'perform' : pick === 'explore' && mode === 'notes' ? 'explore' : 'practice';
+export function axisSegs(mode, scored, stage) {
   const [ax, sh] = AXIS[mode] || AXIS.notes;
-  const b = (v, on, l, id) => `<button aria-pressed="${on}" data-act="song-mode" data-v="${v}"${id ? ` id="${id}"` : ''}>${l}</button>`;
-  const a = `<div class="seg" id="modeSeg">${b(modeOf('learn', scored ? sh : 1), ax === 'learn', 'Learn', 'axLearn')}${b(modeOf('perform', scored ? sh : 1), ax === 'perform', 'Perform', 'axPerform')}</div>`;
-  if (!scored) return a; // warm-ups and drills: notes shown only
+  const b = (v, on, l, id, act = 'song-mode') => `<button aria-pressed="${on}" data-act="${act}" data-v="${v}"${id ? ` id="${id}"` : ''}>${l}</button>`;
+  if (!scored) return `<div class="seg" id="modeSeg">${b(modeOf('learn', 1), ax === 'learn', 'Learn', 'axLearn')}${b(modeOf('perform', 1), ax === 'perform', 'Perform', 'axPerform')}</div>`;
+  const st = stage || stageOf(mode);
+  const a = `<div class="seg" id="modeSeg">${b('explore', st === 'explore', 'Explore', 'axExplore', 'song-stage')}${b('practice', st === 'practice', 'Practice', 'axLearn', 'song-stage')}${b('perform', st === 'perform', 'Perform', 'axPerform', 'song-stage')}</div>`;
+  if (st === 'explore') return a; // Explore shows the notes: no From memory
   return a + `<div class="seg" id="showSeg">${b(modeOf(ax, 1), sh === 1, 'Notes', 'shNotes')}${b(modeOf(ax, 0), sh === 0, 'From memory', 'shMemory')}</div>`;
 }
+export const STAGE_LINE = {
+  explore: 'Explore: find the notes and hand positions, no time limit. Mistakes here are saved, but do not lower your level.',
+  practice: 'Practice: your own tempo, every note checked, pauses and repeats measured.',
+};
 // One line under the switches (mockup wording)
 export const MODE_LINE = {
   notes: 'Learn: the next note waits for you; a wrong key is marked red and you play on. Pauses and repeats are free. Nothing here counts as a performance.',
@@ -184,5 +194,53 @@ export function progressPanel(r) {
   const k = r.kinds;
   const kinds = k && r.kind === 'learn' ? `<div class="meta">By kind, last 5 tries: wrong notes ${k.wrong} · trouble spots ${k.problem} · second tries ${k.retries} · long pauses ${k.hes} · other hand too early ${k.coord}.${k.graze || k.echo ? ` Not counted: ${[k.graze ? k.graze + ' brushed ' + (k.graze === 1 ? 'key' : 'keys') : '', k.echo ? k.echo + ' chord struck twice' : ''].filter(Boolean).join(', ')}.` : ''}</div>`
     : k ? `<div class="meta">By kind, last 5 tries: missed ${k.missed} · extra ${k.extra} · off the beat ${k.timing} · hands apart ${k.coord} · let go early ${k.short} · stops ${k.stops}.</div>` : '';
-  return `<div class="blk ppan open" id="ppan">${head}<div class="ppb">${status}${kpis}${trend}${keep}${sp}${kinds}</div></div>`;
+  return `<div class="blk ppan open" id="ppan">${head}<div class="ppb">${status}${kpis}${r.facts || ''}${trend}${keep}${sp}${kinds}</div></div>`;
 }
+
+/* ---------- attempt strip, insights, next stage (practice upgrade, thread D, 0.45.0) ---------- */
+// What one try of the strip says: "Full pass, 2 mistakes, 14.3 s." / "Stopped at step 6 of 19, after a wrong key. Restarted."
+const END_WORD = { restarted: 'Restarted', switched: 'Switched to something else', left: 'Left the screen' };
+export function tryText(a, i) {
+  const pre = 'Try ' + (i + 1) + (a.stage === 'explore' ? ' (Explore, not counted for the level)' : '') + ': ';
+  if (a.empty) return pre + 'empty start, hardly a key played. Not counted as a failed try.';
+  const hint = a.hints ? ' ' + a.hints + (a.hints === 1 ? ' eye hold.' : ' eye holds.') : '';
+  if (a.done) return pre + 'full pass, ' + (a.problem ? spots(a.problem).replace('trouble spot', 'mistake') : 'clean') + (a.ms ? ', ' + (a.ms / 1000).toFixed(1) + ' s' : '') + '.' + hint;
+  return pre + 'stopped at step ' + ((a.reached || 0) + 1) + (a.steps ? ' of ' + a.steps : '') + (a.stopErr ? ', right after a wrong key' : '') + '. ' + (END_WORD[a.end] || 'Stopped') + '.' + hint;
+}
+// o: { win (bucketStats().window), sel (index or null), insights [{ text }], offer { text, btn, stage } | null, hands }
+export function attemptsBlock(o) {
+  const w = o.win || [];
+  if (!w.length) return '';
+  const bars = w.map((a, i) => {
+    const h = a.empty ? 4 : Math.max(6, Math.round((a.done ? 1 : Math.min(1, (a.reached || 0) / (a.steps || 1))) * 56));
+    const c = a.empty ? 'e' : !a.done ? 's' : a.problem ? 'y' : 'g';
+    return `<button class="atb ${c}${a.stage === 'explore' ? ' ex' : ''}${o.sel === i ? ' sel' : ''}" data-act="sg" data-x="tri" data-v="${i}" aria-label="${esc(tryText(a, i))}"${o.sel === i ? ' aria-pressed="true"' : ''}><span style="height:${h}px"></span></button>`;
+  }).join('');
+  const lg = '<span><i class="g"></i>clean</span><span><i class="y"></i>with mistakes</span><span><i class="s"></i>stopped</span><span>height = how far you got · tap a bar</span>';
+  const ins = (o.insights || []).map((x) => `<div class="ati">${esc(x.text)}.</div>`).join('');
+  const off = o.offer ? `<div class="atoffer"><span>${esc(o.offer.text)}</span><button class="btn" data-act="song-stage" data-v="${o.offer.stage}">${esc(o.offer.btn)}</button></div>` : '';
+  return `<div class="blk atry" id="atry"><div class="atrh"><span class="cap">After this try · ${esc((HANDS[o.hands] || '').toLowerCase())}</span><span class="meta">last ${w.length} ${w.length === 1 ? 'try' : 'tries'}, oldest first</span></div>
+   <div class="atbars">${bars}</div><div class="atleg meta">${lg}</div>
+   ${o.sel != null && w[o.sel] ? `<div class="atsel">${esc(tryText(w[o.sel], o.sel))}</div>` : ''}${ins}${off}</div>`;
+}
+
+// Facts of the Progress panel from the bucket numbers: [[label, text]]; under a gate the row says how many tries are missing.
+export function bucketFacts(bs) {
+  const g = bs.gates || {}, short = (k) => 'Not enough tries yet (' + g[k].have + ' of ' + g[k].need + ')';
+  const sn = bs.snapshots || {}, rows = [];
+  const spotTxt = (x) => (x.problem == null ? '' : x.problem === 1 ? '1 mistake' : fmt(x.problem) + ' mistakes');
+  const line = (x) => (!x ? '—' : x.done ? x.done + ' of ' + x.n + ' finished' + (x.problem != null ? ', ' + spotTxt(x) + ' a try' : '') + (x.ms ? ', ' + (x.ms / 1000).toFixed(1) + ' s' : '') : x.n + (x.n === 1 ? ' try, none finished' : ' tries, none finished'));
+  if (sn.first) rows.push(['First tries', line(sn.first)]);
+  if (sn.sessionStart) rows.push(['Start of this sitting', line(sn.sessionStart)]);
+  if (bs.depth && bs.depth.steps) rows.push(['Deepest', g.depth && !g.depth.ok ? short('depth') : 'step ' + bs.depth.max + ' of ' + bs.depth.steps + (bs.depth.prevMax != null && bs.depth.newMax ? ' (before: ' + bs.depth.prevMax + ')' : '')]);
+  if (bs.completion && bs.completion.tries) rows.push(['Finished', bs.completion.done + ' of ' + bs.completion.tries + (bs.completion.empty ? ' (' + bs.completion.empty + ' empty ' + (bs.completion.empty === 1 ? 'start' : 'starts') + ' left out)' : '')]);
+  if (sn.bestStable) rows.push(['Best 3 in a row', spotTxt(sn.bestStable) + ', ' + (sn.bestStable.ms / 1000).toFixed(1) + ' s']);
+  if (sn.current) rows.push(['Now (last 5)', g.level && !g.level.ok ? short('level') : line(sn.current)]);
+  if (sn.betweenSessions && sn.betweenSessions.after) rows.push(['After a break', 'first try ' + Math.round(sn.betweenSessions.gapH) + ' h later: ' + line(sn.betweenSessions.after)]);
+  const as = bs.afterSwitch;
+  if (as) rows.push(['After switching hands', as.n != null ? 'back to level in ' + as.n + (as.n === 1 ? ' try' : ' tries') : 'not back yet']);
+  const h = bs.hints, need = E.MASTERY.prog.timeNeed;
+  if (h) rows.push(['Without letters', h.known < need ? 'Not enough tries yet (' + h.known + ' of ' + need + ')' : Math.round(h.share * 100) + ' % of steps · ' + h.perTry + ' eye holds a try']);
+  return rows;
+}
+export const factsHtml = (rows) => (rows.length ? `<div><p class="cap">This fragment, in numbers</p><div class="nrow">${rows.map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(String(v))}</b></div>`).join('')}</div></div>` : '');
