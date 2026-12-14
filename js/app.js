@@ -2184,7 +2184,7 @@ function rcTimers() { cancelAnimationFrame(rcRaf); clearTimeout(rcTm); rcRaf = 0
 function rcHush() {
   rcTimers();
   const R = S.rc;
-  if (R) { clearTimeout(R.wtm); if (R.nodes) { for (const o of R.nodes) { try { o.stop(); o.disconnect(); } catch (_) { /* over */ } } R.nodes = []; } }
+  if (R) { clearTimeout(R.wtm); clearTimeout(R.pmTm); if (R.pm) { R.pm = null; pm.stop(); } if (R.nodes) { for (const o of R.nodes) { try { o.stop(); o.disconnect(); } catch (_) { /* over */ } } R.nodes = []; } }
 }
 // The plan of the step on screen (listen = the app plays the reading bars: "Listen first").
 function rcPlanNow(listen = false) {
@@ -2246,8 +2246,19 @@ function rcBegin() {
   const P = R.plan, beat = P.beatMs / 1000;
   rcOffs.length = 0; rcOff();
   R.ct = a.currentTime; R.ctAt = performance.now();
-  R.t0 = a.currentTime + 0.4 + P.count * P.sig * beat;
-  R.h = -P.count * P.sig * 2; // next half beat to schedule
+  // 0.41.2: with Piano click (Settings › Piano) the piano's own metronome gives the beat, like song Rhythm: its clicks are not
+  // heard from the app. Its first click is only estimated (toggle send time + round trip), so the count-in ends on that grid.
+  if (R.latApp == null) R.latApp = R.lat;
+  const bpmI = Math.round(60000 / P.beatMs);
+  R.pm = null; R.lat = R.latApp;
+  let ci = P.count * P.sig;
+  if (pianoClick() && Math.abs(60000 / P.beatMs - bpmI) < 0.01 && pm.start(bpmI, P.sig)) {
+    ci = Math.max(P.count, 1) * P.sig;
+    R.pm = { since: performance.now(), ci, q0: P.quiet.length ? Math.min(...P.quiet) * P.sig : Infinity }; // beats up to q0 are the piano's
+    R.lat = 0; // the piano's clicks and notes share its delay
+    R.t0 = null;
+  } else R.t0 = a.currentTime + 0.4 + ci * beat;
+  R.h = -ci * 2; // next half beat to schedule
   R.app = 0; R.presses = []; R.M = null; R.res = R.res && R.res.listen && P.step === 'hear' ? R.res : null; R.st = 'run'; R.dirty = true; R.paint = {};
   R.fb = ['m', 'Count-in: ' + (P.sig === 3 ? '1 2 3' : '1 2 3 4') + (P.listen ? ', then listen' : ', come in on 1')];
   show('rcx');
@@ -2266,10 +2277,24 @@ function rcPump() {
   if (a.state !== 'running' || (!document.hidden && performance.now() - R.ctAt > 1000)) { rcHush(); R.st = 'nosound'; R.fb = null; show('rcx'); return; }
   const P = R.plan, beat = P.beatMs / 1000, end = P.nBars * P.sig, horizon = a.currentTime + RC_LOOK;
   rcOff();
+  if (R.pm && R.t0 == null) { // waiting for the piano's first click
+    const g = pm.grid();
+    if (g && Math.abs(g.bm - P.beatMs) < 0.5) {
+      let t0 = (g.t + R.pm.ci * P.beatMs - rcOff()) / 1000;
+      while (t0 < a.currentTime + 0.1) t0 += P.sig * beat; // late: the count-in gets a bar longer
+      R.t0 = t0;
+      if (R.pm.q0 < Infinity) R.pmTm = setTimeout(() => { if (S.rc === R && R.pm) { pm.stop(); } }, Math.max(0, (R.t0 + R.pm.q0 * beat) * 1000 + rcOff() - performance.now() - 30)); // the click drops out here; the app's click comes back after the quiet bars
+    } else if (performance.now() - R.pm.since > 2500) { // the piano did not start: the app clicks
+      pm.stop(); R.pm = null; R.lat = R.latApp;
+      R.t0 = a.currentTime + 0.4 + P.count * P.sig * beat; R.h = -P.count * P.sig * 2;
+      R.fb = ['m', 'The piano did not start its metronome: the app clicks'];
+    } else return;
+  }
   while (R.t0 + (R.h / 2) * beat < horizon && R.h < end * 2) {
     const h = R.h++, at = R.t0 + (h / 2) * beat, b = Math.floor(h / 2), bar = Math.floor(b / P.sig), whole = h % 2 === 0;
     if (at < a.currentTime - 0.01) continue; // never a click that is already late (after a stall)
     if (b >= 0 && P.quiet.includes(bar)) continue;
+    if (R.pm && whole && b < R.pm.q0) continue; // the piano clicks these beats
     if (whole) rcClick(at, (((b % P.sig) + P.sig) % P.sig) === 0 ? 'one' : 'beat');
     else if (P.sub && R.subOn) rcClick(at, 'and');
   }
@@ -2341,6 +2366,7 @@ function rcEnd() {
   const R = S.rc;
   rcTimers();
   if (!R || R.st !== 'run') return;
+  clearTimeout(R.pmTm); if (R.pm) { R.pm = null; pm.stop(); }
   const P = R.plan, ses = sesOwn(R);
   rcPadOff();
   if (P.listen) {
