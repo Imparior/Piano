@@ -36,9 +36,10 @@ for (const W of process.env.W ? [+process.env.W] : [412, 882]) {
   const sp = () => page.evaluate(() => { const P = window.__piano.state().sp; return P && { idx: P.idx, n: P.steps.length, ids: P.steps[P.idx] && P.steps[P.idx].ids, rs: P.rs, rev: P.rev }; });
   const press = async (ids, hold = 40) => { await page.evaluate((a) => a.forEach((m) => __fake.on(m)), ids); await sleep(hold); await page.evaluate((a) => a.forEach((m) => __fake.off(m)), ids); await sleep(20); };
   const count = (sel) => page.$$eval(sel, (a) => a.length).catch(() => 0);
-  const open = async (from, to, hands, mode = 'notes', view = 'staff') => {
+  const open = async (from, to, hands, mode = 'notes', view = 'staff', opts = {}) => {
     await page.evaluate(([f, t, h, m, v]) => { const c = window.__piano.cfg().song; c.mode = m; c.lview = v; c.cview = v === 'blank' ? 'blank' : 'staff'; c.view = 'staff'; window.__piano.openSong('shchedryk', null, h, { from: f, to: t }); }, [from, to, hands, mode, view]);
     await sleep(350);
+    if (!opts.explore && mode === 'notes') { await page.evaluate(() => { const b = document.getElementById('axLearn'); if (b) b.click(); }); await sleep(200); } // Explore always shows letters (0.50.1); the eye lives in Practice
   };
   const eyeOn = () => page.evaluate(() => document.getElementById('tl').classList.contains('eye'));
   // are the letters on screen? (visibility of the first one)
@@ -55,6 +56,11 @@ for (const W of process.env.W ? [+process.env.W] : [412, 882]) {
   await page.goto(URL + '#/songs');
   await sleep(400);
   console.log(`--- width ${W}`);
+
+  // ---------- Explore: letters always shown (0.50.1) ----------
+  await open(0, 4, 'R', 'notes', 'staff', { explore: true });
+  ok(await eyeOn(), 'Explore: letters shown without holding the eye');
+  ok((await letters('.staff.song .eyt')) === 'visible', 'Explore: staff letters visible');
 
   // ---------- Learn on the staff ----------
   await open(0, 4, 'R');
@@ -141,6 +147,7 @@ for (const W of process.env.W ? [+process.env.W] : [412, 882]) {
   await sleep(250);
   await page.evaluate(() => window.__piano.state().sp && window.__piano.openSong('shchedryk', null, 'R', { from: 0, to: 4 }));
   await sleep(300);
+  await page.evaluate(() => { const b = document.getElementById('axLearn'); if (b) b.click(); }); await sleep(200);
   ok(!(await eyeOn()), 'another screen: the eye is off when you come back');
   ok(JSON.stringify(await page.evaluate(() => window.__piano.cfg().song)).indexOf('eye') < 0, 'nothing about the eye is saved in the settings');
 
