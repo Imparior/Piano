@@ -1,0 +1,24 @@
+// Nuvole Bianche (0.50.0): built in for Songs only, never in lessons.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { NUVOLE } from '../js/songs/nuvole.js';
+import { validSong, bars } from '../js/engine/song.js';
+import { readFileSync } from 'node:fs';
+
+test('Nuvole Bianche is a valid song with fingers and phrases', () => {
+  assert.ok(validSong(NUVOLE));
+  assert.equal(NUVOLE.id, 'nuvole-bianche');
+  assert.ok(NUVOLE.notes.length > 1500);
+  assert.ok(NUVOLE.notes.every((n) => n.f >= 1 && n.f <= 5 && n.d > 0));
+  assert.ok(NUVOLE.phrases.length > 20);
+  assert.ok(bars(NUVOLE).length > 150);
+  assert.ok(NUVOLE.notes.filter((n) => n.h === 'R').every((n) => n.m >= 60));
+  assert.ok(NUVOLE.notes.filter((n) => n.h === 'L').every((n) => n.m < 60));
+});
+
+test('Nuvole Bianche stays out of lessons: flagged songOnly and filtered in app.js', () => {
+  const app = readFileSync(new URL('../js/app.js', import.meta.url), 'utf8');
+  assert.match(app, /NUVOLE\.songOnly = true/);
+  assert.match(app, /planSongs = \(\) => allSongs\(\)\.filter\(\(s\) => !s\.songOnly\)/);
+  assert.ok(!/songs: allSongs\(\)/.test(app), 'engine calls must use planSongs()');
+});
