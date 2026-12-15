@@ -66,6 +66,7 @@ export * from './patterns.js';
 export * from './roland.js';
 export * from './piece.js';
 export * from './ladder.js';
+export * from './settled.js';
 export * from './transitions.js';
 export * from './harmony.js';
 export * from './songmodes.js';
