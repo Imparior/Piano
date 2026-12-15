@@ -1123,3 +1123,6 @@ svg.rcst .cn.on{font-size:17px;font-weight:600;fill:var(--accink)}
 .jnb .l{font-size:13.5px;font-weight:600}.jnb .s{font-size:11.5px;opacity:.85}
 .jnb .tag{font-style:normal;font-size:11px;font-weight:600;color:var(--acc);margin-left:4px}
 .jnb[aria-pressed="true"]{background:var(--sel);color:var(--selink)}
+/* 2026-12-15: Wrong keys card folded after a try; the song screen never jumps when a result appears */
+.wkfold{display:flex;justify-content:space-between;align-items:baseline;gap:10px;width:100%;background:none;border:0;padding:6px 2px;text-align:left;color:inherit;font:inherit;cursor:pointer}
+.songsc{overflow-anchor:none}

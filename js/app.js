@@ -4587,7 +4587,7 @@ const FINGER = ['', 'thumb', 'index finger', 'middle finger', 'ring finger', 'li
 const wkPill = (g) => { const two = g.played.slice(0, 2); return '✗ ' + two.map(nm).join(' ') + (g.count > two.length ? ' ×' + g.count : ''); };
 function wkMake(P) {
   P.wk = timed() ? E.pairExtras(P.T.states, P.keys, { t0: P.t0, beatMs: P.bm }) : { groups: E.wrongGroups(P.keys, P.steps), extras: [] };
-  P.wkSel = 0;
+  P.wkSel = 0; P.wkOpen = false; // folded after every try: the screen does not jump (2026-12-15)
   return P.wk;
 }
 const wkOn = (P) => !!(P.wk && (P.wk.groups.length || P.wk.extras.length) && (timed() ? P.rs === 'done' : !P.live));
@@ -4596,7 +4596,7 @@ function wkCardHtml(P) {
   const G = P.wk.groups, X = P.wk.extras, bs = sbars();
   const rows = G.map((g) => ({ bar: barAt(g.t), no: E.noteInBar(P.song.notes, bs, g.n), h: g.h, want: nm(g.want), played: g.played.map(nm), count: g.count, far: g.played.length === 1 ? E.howFar(g.played[0], g.want, nm).short : 'different keys' }));
   const extra = !X.length ? '' : X.length <= 3 ? 'Extra: ' + X.map((x) => nm(x.m) + (x.beat != null ? ' in bar ' + (barAt(x.beat) + 1) : '')).join(', ') : X.length + ' extra keys (no note was due there)';
-  return SV.wkCard({ rows, keys: G.reduce((a, g) => a + g.count, 0), notes: G.length, sel: P.wkSel, both: P.hands === 'B', loop: G.length && P.to - P.from > 1 && smode() !== 'rhythm' ? E.worstBar(G, barAt) : null, extra }); // Rhythm has its own Loop bar button
+  return SV.wkCard({ rows, keys: G.reduce((a, g) => a + g.count, 0), notes: G.length, sel: P.wkSel, open: !!P.wkOpen, both: P.hands === 'B', loop: G.length && P.to - P.from > 1 && smode() !== 'rhythm' ? E.worstBar(G, barAt) : null, extra }); // Rhythm has its own Loop bar button
 }
 // The live line after a wrong key in Learn (Timeline): the key played and how far it was. Since 0.44.0 it never names the
 // note that was wanted (Viktor 2026-12-14: letters only by the eye); warm-ups keep their lines (the key names are their task).
@@ -5381,7 +5381,7 @@ function paintSong() {
       // and the screen itself: a line below the fold (short screens) is brought into view
       const r = svgs[si].getBoundingClientRect(), sc = box.closest('.scroll'), cr = sc ? sc.getBoundingClientRect() : { top: 0, bottom: innerHeight };
       const vb = Math.min(cr.bottom, sb.getBoundingClientRect().bottom + 2);
-      if (sc && (r.bottom > vb || r.top < cr.top)) sc.scrollTop += r.bottom > vb ? Math.min(r.bottom - vb + 8, r.top - cr.top - 8) : r.top - cr.top - 8;
+      if (sc && P && (running(P) || (P.live && P.keys.length)) && (r.bottom > vb || r.top < cr.top)) sc.scrollTop += r.bottom > vb ? Math.min(r.bottom - vb + 8, r.top - cr.top - 8) : r.top - cr.top - 8;
     }
     if (si >= 0) { stfC.si = si; box.dataset.si = String(si); }
   } else {
@@ -5492,7 +5492,7 @@ function paintSong() {
   } else if (pw && !scored(s) && pw.innerHTML) { pw.dataset.k = ''; pw.innerHTML = ''; }
   const nxh = P.nx && P.nx.kind === 'lhnext' ? `<div class="nextc"><p class="cap" style="margin:0">Next</p><div class="h2">Next left hand · ${hesc(E.patName(s, P.nx.pat))}</div><div class="why">${hesc(P.nx.why)}</div><div class="btns"><button class="btn pri" data-act="sg" data-x="lhgo" data-id="${hesc(s.base)}" data-v="${P.nx.pat}">Try ${hesc(E.patName(s, P.nx.pat))}</button><button class="btn" data-act="song-restart">Stay with ${hesc(E.patName(s, s.pat))}</button></div></div>` : P.nx ? (P.nx.kind === 'back' ? `<div class="nextc"><p class="cap" style="margin:0">Next</p><div class="h2">Back to ${hesc(SV.barsText(P.nx.from, P.nx.to).toLowerCase())}</div><div class="why">${hesc(P.nx.why)}</div><div class="btns"><button class="btn pri" data-act="song-unloop">Back to ${hesc(SV.barsText(P.nx.from, P.nx.to).toLowerCase())}</button><button class="btn" data-act="song-restart">Loop again</button></div></div>` : SV.nextCard(P.nx, 'Again ' + SV.barsText(P.from, P.to).toLowerCase())) : '';
   const nx = $('snext');
-  if (nx.dataset.k !== nxh) { nx.dataset.k = nxh; nx.innerHTML = nxh; if (nxh) requestAnimationFrame(() => nx.scrollIntoView({ block: 'nearest', behavior: 'smooth' })); }
+  if (nx.dataset.k !== nxh) { nx.dataset.k = nxh; nx.innerHTML = nxh; /* no auto-scroll to the Next card (Viktor 2026-12-15) */ }
   // keyboard: hidden while Performance runs; Learn lights the next keys in hand colours with fingers; Recall only a Hint
   const kbb = $('kbblk'), hideKb = kbOff() || (mode === 'perf' && (running(P) || armed(P)));
   if (kbb.hidden !== hideKb) kbb.hidden = hideKb;
@@ -5666,6 +5666,7 @@ function songAct(x, v, t) {
     }
     case 'pp': cfg.song.pp = !cfg.song.pp; saveCfg(); paintSong(); return; // the Progress panel, folded by default
     case 'bar': { S.barInfo = E.barInfo(P.song, PV(P.song), +v); S.sheet = 'songbar'; paintSheet(); return; }
+    case 'wkopen': if (P && P.wk) { P.wkOpen = v === '1'; if (!P.wkOpen) P.wkSel = 0; paintSong(); } return;
     case 'wk': if (P && P.wk) { P.wkSel = +v; paintSong(); } return; // a row of the Wrong keys card: both keys on the keyboard (0.28.0)
     case 'barloop': { S.sheet = null; paintSheet(); abandon('switched'); const loop = { from: P.from, to: P.to, hands: P.hands }; if (smode() === 'perf') { Object.assign(loop, { mode: 'perf', pre: P.pre }); SC().mode = 'recall'; saveCfg(); } setRange(+t.dataset.from, +t.dataset.to, loop); return; }
     case 'cal': calStart(); return;

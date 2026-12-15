@@ -77,11 +77,15 @@ for (const W of process.env.W ? [+process.env.W] : [412, 882]) {
   else { ok((await sp()).idx === 1, 'the lost note played right after does not count against the next note'); await press((await sp()).ids); }
   ok(!(await count('#tl .wpill')) && !/\bbad\b/.test(await kbClass(up1(want0))), 'the right key clears the pill and the red key');
   // finish the run with two more wrong keys
+  const scr0 = await page.evaluate(() => { const e = document.querySelector('.songsc'); if (e) e.scrollTop = 60; return e ? e.scrollTop : -1; });
   await playRun({ 3: { keys: [up1((await page.evaluate(() => window.__piano.state().sp.steps[3].ids[0])))] }, 6: { keys: [up1((await page.evaluate(() => window.__piano.state().sp.steps[6].ids[0])))] } });
   await sleep(1800); // a run with wrong keys does not restart by itself any more
+  ok((await page.evaluate(() => { const e = document.querySelector('.songsc'); return e ? e.scrollTop : -1; })) === scr0, 'the screen does not scroll when the try ends (was ' + scr0 + ', now ' + await page.evaluate(() => document.querySelector('.songsc').scrollTop) + ')');
   s = await sp();
   ok(s.lrev && s.idx >= s.n, 'the run with wrong keys stays on screen: ' + JSON.stringify(s));
   ok(/^3 wrong keys on 3 notes \(red, list below\) · play the first note to go again/.test(await text('#sfb')), 'after-run line: ' + (await text('#sfb')));
+  ok(!(await count('#sres .wk .wkr')) && /Wrong keys · 3 on 3 notes/.test(await text('#sres .wk')), 'Wrong keys card is folded after a try (one line)');
+  await page.click('#sres [data-x=wkopen][data-v="1"]').catch(() => {}); await sleep(100);
   ok((await count('#sres .wk .wkr')) === 3 && /Wrong keys · 3 on 3 notes/.test(await text('#sres .wk')), 'Wrong keys card: one row per note');
   ok(/Bar 21 · note \d/.test(await text('#sres .wkr')) && /you played/.test(await text('#sres .wkr')), 'row: bar, note number, key played: ' + (await text('#sres .wkr')));
   ok((await count('#tl .wpill')) === 3 && (await count('#tl .wpill.sel')) === 1 && (await count('#tl .nb.bad')) === 3, 'pills on every note with a wrong key, the first selected');
@@ -104,6 +108,7 @@ for (const W of process.env.W ? [+process.env.W] : [412, 882]) {
   await playRun({ 2: { keys: [up1((await page.evaluate(() => window.__piano.state().sp.steps[2].ids[0])))] } });
   await sleep(300);
   ok((await count('#tl .wrg')) === 1 && (await count('#tl .wrg.sel')) === 1 && (await count('#tl g.nt.bad')) === 1, 'staff after the run: red head of the key played, the missed note ringed: ' + [await count('#tl .wrg'), await count('#tl .wrg.sel'), await count('#tl g.nt.bad')]);
+  await page.click('#sres [data-x=wkopen][data-v="1"]').catch(() => {}); await sleep(100);
   ok((await count('#sres .wk .wkr')) === 1, 'staff: the same card');
   await shot('03-learn-staff-after-run');
 
@@ -120,6 +125,7 @@ for (const W of process.env.W ? [+process.env.W] : [412, 882]) {
   await playRun({});
   await sleep(200);
   ok(/^Run done · 1 wrong key on 1 note \(red, list below\) · not clean, play it again/.test(await text('#sfb')), 'Recall review line: ' + (await text('#sfb')));
+  await page.click('#sres [data-x=wkopen][data-v="1"]').catch(() => {}); await sleep(100);
   ok((await count('#sres .wk .wkr')) === 1 && (await count('#tl .wpill')) === 1, 'Recall review: card and pill');
   await shot('05-recall-review');
 
@@ -137,6 +143,7 @@ for (const W of process.env.W ? [+process.env.W] : [412, 882]) {
   for (let k = 0; k < 80 && (await sp()).rs !== 'done'; k++) await sleep(250);
   ok((await sp()).rs === 'done', 'Rhythm run done');
   ok(/you played/.test(await text('#sfb')) && /you played .* for /.test(await text('#sres')), 'Rhythm names the key: ' + (await text('#sfb')) + ' | ' + (await text('#sres .wk')));
+  await page.click('#sres [data-x=wkopen][data-v="1"]').catch(() => {}); await sleep(100);
   ok((await count('#sres .wk .wkr')) === 1 && (await count('#tl .wpill')) === 1, 'Rhythm: card and pill on the missed note');
   await shot('06-rhythm-result');
 
@@ -151,6 +158,7 @@ for (const W of process.env.W ? [+process.env.W] : [412, 882]) {
   });
   for (let k = 0; k < 80 && (await sp()).rs !== 'done'; k++) await sleep(250);
   ok(/: 2 wrong keys on 2 notes \(list below\)\./.test(await text('#sfb')), 'Performance line: ' + (await text('#sfb')));
+  await page.click('#sres [data-x=wkopen][data-v="1"]').catch(() => {}); await sleep(100);
   ok((await count('#sres .wk .wkr')) === 2 && !(await count('#tl .wpill')), 'Performance: the card, no pills in the box');
   ok(!!(await page.$('#sres .wk [data-x=barloop]')), 'Performance card has Loop (the bar sheet Loop)');
   await shot('07-perf-result');
