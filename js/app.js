@@ -14,6 +14,7 @@ import * as STF from './staffview.js';
 import * as KV from './keysview.js';
 import * as DSR from './sreadview.js';
 import { SHCHEDRYK } from './songs/shchedryk.js';
+import { NUVOLE } from './songs/nuvole.js';
 import { LESSON_SONGS, WARMUPS, DRILLS, CIRCLE } from './songs/lessonsongs.js';
 
 const $ = (id) => document.getElementById(id);
@@ -46,9 +47,11 @@ if (!cfg.read.c30) { cfg.read.input = 'Course'; cfg.read.c30 = 1; }
 if (cfg.intervals.max === 3) cfg.intervals.max = 4; else if (cfg.intervals.max === 5) cfg.intervals.max = 7; // the choice is by interval name now
 /* songs: built-in + imported (own key), practice progress (own key) */
 const LIB_KEY = 'piano.songs.lib';
-[SHCHEDRYK, ...LESSON_SONGS, ...WARMUPS, ...DRILLS, ...CIRCLE].forEach((s) => { s.builtin = true; });
+[SHCHEDRYK, NUVOLE, ...LESSON_SONGS, ...WARMUPS, ...DRILLS, ...CIRCLE].forEach((s) => { s.builtin = true; });
+NUVOLE.songOnly = true; // 2026-12-15: only in Songs for learning on his own; never in Today, sessions, the skill map, the generator or the path
 let lib = read(LIB_KEY, []).filter((x) => E.validSong(x)).map(E.fingerSong); // songs imported before 0.27.1 have no fingers
-const realSongs = () => [SHCHEDRYK, ...LESSON_SONGS.filter((s) => !s.alias), ...lib]; // what the Songs screen lists
+const realSongs = () => [SHCHEDRYK, NUVOLE, ...LESSON_SONGS.filter((s) => !s.alias), ...lib]; // what the Songs screen lists
+const planSongs = () => allSongs().filter((s) => !s.songOnly); // what lessons, sessions, the skill map and the path may use
 const allSongs = () => [...realSongs(), ...LESSON_SONGS.filter((s) => s.alias), ...WARMUPS, ...CIRCLE, ...DRILLS]; // plus the old "· chords" songs, warm-ups and lesson drills, which open in the same player
 // A song by id, with its left-hand pattern (0.20.0, accomp.js): 'ode~chord1' = Ode with Chord on beat 1; a piece with
 // patterns opens with the pattern picked for it (cfg.song.lh); the old 'ode2' / 'jingle2' open their piece with that pattern.
@@ -121,7 +124,7 @@ const mergeStored = () => { try { Object.assign(data, E.mergeData(data, E.loadDa
 const saveData = () => { sessDirty = false; if (stale) mergeStored(); try { const r = E.saveData(localStorage, data); if (r === false) toast('Storage is full: progress was not saved'); else { stale = false; if (r === 'cut') toast('Storage is full: the oldest answers of the log were dropped, your stats are kept'); } } catch (_) { /* ignore */ } };
 try { if (!data.est) { E.backfillSessions(data, prog.log || []); saveData(); } } catch (_) { /* never block the app */ } // once: time before 0.5.0 from saved answers
 // once: the skill map is placed from the history (Practiced at most; cold checks count from now on)
-try { if (!data.skills || !Object.keys(data.skills).length) { E.seedSkills(data, { prog: E.skillProg(prog, allSongs()), songs: allSongs(), now: Date.now(), tzMin: new Date().getTimezoneOffset() }); saveData(); } } catch (_) { /* never block the app */ }
+try { if (!data.skills || !Object.keys(data.skills).length) { E.seedSkills(data, { prog: E.skillProg(prog, planSongs()), songs: planSongs(), now: Date.now(), tzMin: new Date().getTimezoneOffset() }); saveData(); } } catch (_) { /* never block the app */ }
 const setPath = (o, path, v) => { const p = path.split('.'); const last = p.pop(); p.forEach((k) => (o = o[k])); o[last] = v; };
 const getPath = (o, path) => path.split('.').reduce((a, k) => a[k], o);
 
@@ -371,7 +374,7 @@ const BODY = {
   sesdone: () => V.vSesDone(S, S.sesDone, E.recordRows(S.sesDone.rec, allSongs())),
   skills: () => V.vSkills(S, mapInfo()),
   history: () => V.vHistory(S, histInfo()),
-  path: () => V.vPath(S, E.pathState({ items: data.items, prog, songs: realSongs(), th: th() })),
+  path: () => V.vPath(S, E.pathState({ items: data.items, prog, songs: realSongs().filter((s) => !s.songOnly), th: th() })),
   lessons: () => V.vLessons(S, todayInfo()),
   warmups: () => V.vWarmups(S, E.warmupGroups([...WARMUPS.slice(0, 4), E.circleNext(CIRCLE, prog, th()), ...WARMUPS.slice(4)])),
   lesdone: () => V.vLessonDone(S, S.lesDone),
@@ -909,7 +912,7 @@ cfg.harmony = { cmode: 'steps', bmode: 'build', hand: 'l', every: 2, ...(cfg.har
 // What the Practice screen lists (Chords › Steps / Changes, Build a chord). A cold-check line only once the skill map runs.
 // Step 6 "In a piece": a piece with left-hand patterns is taken with whole chords ("Chord on beat 1"), whatever pattern
 // is picked for it in Songs; its left-hand runs are stored under that variant's id, which is what pieceDone reads.
-const hSongs = () => realSongs().map((s) => (E.hasPatterns(s) && s.lhp.pats.includes('chord1') ? E.withPattern(s, 'chord1') : s));
+const hSongs = () => realSongs().filter((s) => !s.songOnly).map((s) => (E.hasPatterns(s) && s.lhp.pats.includes('chord1') ? E.withPattern(s, 'chord1') : s));
 S.hmodel = () => {
   const H = E.hModel(data, { songs: hSongs(), prog });
   let closed = false;
@@ -2866,7 +2869,7 @@ function srPoolOf(s) {
 }
 // The piece he played last (a real song with tries in the log).
 function srPoolNow() {
-  const log = prog.log || [], real = realSongs();
+  const log = prog.log || [], real = realSongs().filter((s) => !s.songOnly);
   for (let i = log.length - 1; i >= 0; i--) { const s = real.find((x) => x.id === log[i].song); if (s) return srPoolOf(s); }
   return null;
 }
@@ -3410,7 +3413,7 @@ function syncSk(force) {
   const sig = lg.length + ':' + ((lg[lg.length - 1] || {}).t || 0) + ':' + pl.length + ':' + ((pl[pl.length - 1] || {}).t || 0) + ':' + E.dayOf(Date.now(), tzNow());
   if (!force && sig === skSig) return [];
   skSig = sig;
-  try { const ch = E.syncSkills(data, { prog: E.skillProg(prog, allSongs()), songs: allSongs(), now: Date.now(), tzMin: tzNow() }); E.kcPlace(data, { now: Date.now(), tzMin: tzNow() }); return ch; } catch (err) { addLog('skills: ' + err.message); return []; } // the keyboard course skips what the map shows he knows
+  try { const ch = E.syncSkills(data, { prog: E.skillProg(prog, planSongs()), songs: planSongs(), now: Date.now(), tzMin: tzNow() }); E.kcPlace(data, { now: Date.now(), tzMin: tzNow() }); return ch; } catch (err) { addLog('skills: ' + err.message); return []; } // the keyboard course skips what the map shows he knows
 }
 // The progress the plan, the piece block and the piece card read. As E.skillProg, and a piece whose picked left-hand
 // pattern is stored under its own id (`shchedryk~fifth`, `ode~chord1`) shows the runs of that pattern under the
@@ -3418,7 +3421,7 @@ function syncSk(force) {
 // (PV). Without it the plan asked for bar 1 forever while he played another left hand. The skill checks keep
 // E.skillProg (syncSk): the map rows name their arrangement.
 function planProg() {
-  const base = E.skillProg(prog, allSongs());
+  const base = E.skillProg(prog, planSongs());
   let out = base;
   for (const s of realSongs()) {
     if (!E.hasPatterns(s)) continue;
@@ -3434,7 +3437,7 @@ function planProg() {
 }
 // "Another 10 min" is a one-off (for that day): the length picked on Today stays as it was.
 const sesLen = () => (S.lenOnce && S.lenDay === E.dayOf(Date.now(), tzNow()) ? S.lenOnce : cfg.lesLen);
-const genSession = (min, cold, song, only) => E.buildSession({ data, prog: planProg(), songs: allSongs(), minutes: min, now: Date.now(), tzMin: tzNow(), drills: SES_DRILLS, ahead: cfg.song.lhAhead || null, poolOf: srPoolOf, ...(cold ? { cold } : {}), ...(song ? { song } : {}), ...(only ? { only } : {}) });
+const genSession = (min, cold, song, only) => E.buildSession({ data, prog: planProg(), songs: planSongs(), minutes: min, now: Date.now(), tzMin: tzNow(), drills: SES_DRILLS, ahead: cfg.song.lhAhead || null, poolOf: srPoolOf, ...(cold ? { cold } : {}), ...(song ? { song } : {}), ...(only ? { only } : {}) });
 let planCache = null; // the plan on Today stays the same until the data, the length, the left-hand patterns or the day changes
 function todayPlan() {
   const key = sesLen() + ':' + skSig + ':' + (data.lessons || []).length + ':' + JSON.stringify(cfg.song.lh || {}) + ':' + (prog.log || []).length + ':' + E.dayOf(Date.now(), tzNow()); // a song run or a new day plans again
@@ -3444,7 +3447,7 @@ function todayPlan() {
 const skillsIn = (ses) => ses.parts.flatMap((p) => (p.skill ? [p.skill] : (p.items || []).map((x) => x.skill)));
 function todayInfo() {
   syncSk();
-  const now = Date.now(), tz = tzNow(), songs = allSongs(), on = S.ses.on;
+  const now = Date.now(), tz = tzNow(), songs = planSongs(), on = S.ses.on;
   const ses = on ? { ...S.ses.gen, parts: S.ses.blocks.map((b) => b.p) } : todayPlan();
   // the record of the running session is written block by block (sesStore): it is not "done today" or "last session" yet
   const hist = on ? (data.lessons || []).filter((x) => !(x && x.course === 2 && x.t === S.ses.t0)) : data.lessons || [];
@@ -3462,7 +3465,7 @@ function todayInfo() {
 }
 function mapInfo() {
   syncSk();
-  const now = Date.now(), tz = tzNow(), songs = allSongs();
+  const now = Date.now(), tz = tzNow(), songs = planSongs();
   const ses = S.ses.on ? { parts: S.ses.blocks.map((b) => b.p) } : todayPlan();
   return { all: !!S.mapAll, tracks: E.skillMap(data, { songs, now, tzMin: tz, inSession: skillsIn(ses), all: !!S.mapAll }) };
 }
@@ -3787,7 +3790,7 @@ function stepBack(id) {
     const own = ownKeys(b, r), few = id === 'teach' ? own.slice(0, 3) : own.slice(0, 2);
     nr = { type: r.type, ...(r.type === 'readp' ? { step: 0 } : {}), keys: E.spread(id === 'teach' ? [...few, ...few] : [...few, ...few, ...few]), teach: true, ...(id === 'teach' ? { show: true } : {}) };
     b.adj = id === 'teach' ? 'With help again' : 'Fewer at once';
-    b.runs.splice(b.ri + 1, 0, nr, ...E.partRuns(b.p, { data, songs: allSongs(), prog }).map((x, i) => (i ? x : { ...x, adj: '' })));
+    b.runs.splice(b.ri + 1, 0, nr, ...E.partRuns(b.p, { data, songs: planSongs(), prog }).map((x, i) => (i ? x : { ...x, adj: '' })));
   } else {
     nr = { ...r };
     if (id === 'slower') {
@@ -3815,7 +3818,7 @@ function prereqFor(b) {
   const r = b.run;
   if (b.p.part === 'tech') {
     const s = E.skillOf(b.p.skill), pre = s && E.prereqOf(data, s);
-    const runs = pre ? E.drillRuns(pre, E.drillFor(pre, SES_DRILLS), { data, songs: allSongs(), prog }) : [];
+    const runs = pre ? E.drillRuns(pre, E.drillFor(pre, SES_DRILLS), { data, songs: planSongs(), prog }) : [];
     return runs.length ? { title: pre.title, text: 'Two minutes on it, then this block goes on, or the next session starts with it', runs: runs.map((x) => (x.type === 'song' ? { ...x, max: 2 } : x)) } : null;
   }
   if (b.p.part === 'piece' && r.type === 'song' && (r.mode !== 'notes' || r.hide || r.hands === 'B')) {
@@ -3951,7 +3954,7 @@ function sesRunDone() {
   if (ses.over && !b.lad) { sesBlockDone(false, 'time'); return; } // over its minutes: the run that ended is the natural end
   if (b.ri + 1 < b.runs.length) { b.ri++; b.run = b.runs[b.ri]; if (b.run.adj !== undefined) b.adj = b.run.adj; runStart(b.run); return; }
   if (b.p.part === 'tech' && ses.bEnd - performance.now() > 45000) { // time left: another series of the same skill
-    const more = E.partRuns(b.p, { data, songs: allSongs(), prog });
+    const more = E.partRuns(b.p, { data, songs: planSongs(), prog });
     if (more.length) { b.runs.push(...more); b.ri++; b.run = b.runs[b.ri]; runStart(b.run); return; }
   }
   sesBlockDone(false, 'tasks');
@@ -4006,7 +4009,7 @@ function sesMore() {
   }
   const r = b.run;
   const finished = !r || runOver() || (r.type === 'song' && r.max);
-  if (finished) { const more = b.p.part === 'tech' || b.p.part === 'cold' || b.p.part === 'check' ? E.partRuns(b.p, { data, songs: allSongs(), prog }).map((x) => ({ ...x, max: undefined })) : [{ ...r, max: undefined }]; b.runs.push(...more); b.ri++; b.run = b.runs[b.ri]; runStart(b.run); return; }
+  if (finished) { const more = b.p.part === 'tech' || b.p.part === 'cold' || b.p.part === 'check' ? E.partRuns(b.p, { data, songs: planSongs(), prog }).map((x) => ({ ...x, max: undefined })) : [{ ...r, max: undefined }]; b.runs.push(...more); b.ri++; b.run = b.runs[b.ri]; runStart(b.run); return; }
   // the run goes on where it stopped (collectRun adds only what is new)
   if (r.type === 'song' && !(S.sp && S.sp.sesRun === r)) runStart(r); // the song screen went to another piece meanwhile
   else show(r.type === 'song' ? 'song' : S.screen);
@@ -4224,7 +4227,7 @@ function sesEnd(done) {
   const { rec, gen, results } = st;
   let next = null;
   try { next = genSession(sesLen()); } catch (_) { /* summary without "next time" */ }
-  rec.sum = E.sessionSummary(gen, results, { changes, next, songs: allSongs() });
+  rec.sum = E.sessionSummary(gen, results, { changes, next, songs: planSongs() });
   rec.moved = E.movedLines(changes).map(({ id, text }) => ({ id, text }));
   cfg.sesDone = rec.t;
   saveCfg();
@@ -4270,14 +4273,14 @@ function sesResumeGo() {
 }
 // Outside a session: the piece's next step, or a skill's drill from the map.
 function pieceGo() {
-  const c = E.pieceCard(todayPlan(), { songs: allSongs(), prog: planProg() });
+  const c = E.pieceCard(todayPlan(), { songs: planSongs(), prog: planProg() });
   if (!c) { go('songs'); return; }
   const p = c.part;
   openSong(p.song, null, p.hands, { from: p.from, to: p.to, mode: E.SONG_MODE[p.mode] || 'notes', hide: !!p.hide, metro: p.mode === 'r' });
 }
 function skillGo(id) {
   const s = E.skillOf(id), d = s && E.drillFor(s, SES_DRILLS);
-  const runs = d ? E.drillRuns(s, d, { data, songs: allSongs(), prog }) : [];
+  const runs = d ? E.drillRuns(s, d, { data, songs: planSongs(), prog }) : [];
   S.sheet = null; paintSheet();
   if (!runs.length) { toast('Nothing in the app trains this yet'); return; }
   runStart(runs[0]);
@@ -6409,7 +6412,7 @@ async function merge(fileText = null) {
   if (ex.lib) { const m = E.mergeLib(lib, ex.lib.filter((x) => E.validSong(x)).map(E.fingerSong)); if (m.added) { lib = m.lib; write(LIB_KEY, lib); more.push(m.added + ' imported songs added'); } }
   if (ex.fingers) { const m = E.mergeFingers(fp, ex.fingers); if (m.added) { fp = m.store; saveFp(); fpRev++; allSongs().forEach(fpOn); if (S.sp) fpOn(S.sp.song); more.push(m.added + ' fingers of yours added'); } }
   if (ex.settings) { replaceCfg(E.mergeSettings(cfg, ex.settings)); saveCfg(); more.push('settings restored'); }
-  try { E.seedSkills(data, { prog: E.skillProg(prog, allSongs()), songs: allSongs(), now: Date.now(), tzMin: new Date().getTimezoneOffset() }); skSig = ''; } catch (_) { /* the map catches up at the next sync */ }
+  try { E.seedSkills(data, { prog: E.skillProg(prog, planSongs()), songs: planSongs(), now: Date.now(), tzMin: new Date().getTimezoneOffset() }); skSig = ''; } catch (_) { /* the map catches up at the next sync */ }
   saveData();
   S.mergeInfo = r.added + r.updated + ' items added or updated, ' + r.kept + ' kept as newer on this device.' + (more.length ? ' ' + more.join(', ') + '.' : '');
   S.sheet = 'done';
