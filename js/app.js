@@ -3428,6 +3428,8 @@ function planProg() {
     out.songs[s.id] = E.patProg(prog, v).songs[v.id] || { last: 0, ranges: {}, bars: {} };
     out.log = out.log.map((e) => (e && e.song === v.id ? { ...e, song: s.id } : e));
   }
+  // 0.49.4: a bar the song screen calls Ready (or better) is settled for the plan too: no more bars 1-8 over and over
+  for (const s of realSongs()) { try { out = E.settleProg(s, out); } catch (err) { addLog('settle: ' + err.message); } }
   return out;
 }
 // "Another 10 min" is a one-off (for that day): the length picked on Today stays as it was.
