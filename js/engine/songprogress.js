@@ -175,6 +175,8 @@ const runEntry = (songId, key, res, now) => ({
   // 0.16.0: Recall with a Hint or Listen (not counted), graded Rhythm / Performance pass, Performance stops and share of
   // right notes (0..1), the graded score { on, total, missed, extra, long, short, tempo, pace }, the tap-calibrated delay
   ...(res.hint ? { hint: 1 } : {}),
+  // Keep Going (W1 B): { lost: [{ bar, beats (null = not back) }], back (every loss came back on the first entry point), inTime, bars }
+  ...(res.kg ? { kg: res.kg } : {}),
   ...(typeof res.pass === 'boolean' ? { pass: res.pass } : {}),
   ...(res.stops != null ? { stops: res.stops } : {}),
   ...(res.notes != null ? { notes: res.notes } : {}),
