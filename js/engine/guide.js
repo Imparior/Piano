@@ -71,7 +71,7 @@ export function fragments(song, bs = bars(song)) {
 export function guideContext(song, log, o = {}) {
   const bs = bars(song), fin = finalHands(song), now = o.now || 0, tz = o.tz || 0;
   const list = readSong(log || [], song, { barList: bs });
-  const F = barFacets(list, song, { barList: bs, log, tz });
+  const F = barFacets(list, song, { barList: bs, log, tz, lhm: o.lhm }); // o.lhm = data.lhm.s[song].log (left hand memory exercises, thread C)
   const two = song.notes.some((n) => n.h === 'R') && song.notes.some((n) => n.h === 'L');
   const frags = fragments(song, bs).map((p, i) => ({
     ...p, i, f: F.fragment(p.from, p.to, fin),

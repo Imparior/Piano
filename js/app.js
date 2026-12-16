@@ -482,7 +482,7 @@ const BODY = {
   progress: () => V.vProgress(S, data, cfg),
   settings: () => V.vSettings(S, cfg),
   songs: () => SV.vSongs(S, realSongs().map((s) => findSong(s.id)), { main: (s) => !!mainPiece() && mainPiece().id === (s.base || s.id), model: (s) => E.stripModel(s, PV(s)), next: (s) => E.nextStep(s, PV(s), Date.now(), { tzMin: tzNow() }), perf: songPerfLine, lh: songLhLine, gl: (s) => scored(s) && !s.warm }),
-  song: () => { S.pianoClick = pianoClick(); const P = S.sp; return SV.vSong(S, { ...cfg, song: SC() }, V.chip(S.midi), { mode: smode(), stage: stageNow(P), scored: scored(P.song), model: scored(P.song) ? E.stripModel(P.song, PV(P.song)) : null, lh: lhInfo(P.song), sec: P.sec, perfAll: P.perfAll, view: sview(), lat: latMs(), ladder: ladInfo(), guide: gdInfo(), guideHtml: gdInfo() ? GV.guideCard(gdInfo()) : '', gl: scored(P.song) && !P.song.warm && !S.ses.on && !gdOn(), mapOpen: !!cfg.song.map, kbCan: V.midiOk(S.midi), kbOff: kbOff() }); },
+  song: () => { S.pianoClick = pianoClick(); const P = S.sp; return SV.vSong(S, { ...cfg, song: SC() }, V.chip(S.midi), { mode: smode(), stage: stageNow(P), scored: scored(P.song), model: scored(P.song) ? E.stripModel(P.song, PV(P.song)) : null, lh: lhInfo(P.song), sec: P.sec, perfAll: P.perfAll, view: sview(), lat: latMs(), ladder: ladInfo(), guide: gdInfo(), guideHtml: gdInfo() ? GV.guideCard(gdInfo()) : '', gl: scored(P.song) && !P.song.warm && !S.ses.on && !gdOn(), mapOpen: !!cfg.song.map, kbCan: V.midiOk(S.midi), kbOff: kbOff(), mem: memInfo(P), nxp: nxSlot(P) }); },
   hsum: () => HV.vHSum(S.hsum, E.H_BUILD),
   beat: () => HV.vBeat(S.beat, V.chip(S.midi)),
   bsum: () => HV.vBeatSum(S.bsum, E.H_RULES.beat),
@@ -4665,8 +4665,18 @@ const scored = (s) => (!s.warm || !!s.scale) && !s.drill; // warm-ups and lesson
 const smode = () => { const m = SC().mode, P = S.sp; if (P && !scored(P.song) && (m === 'recall' || m === 'perf')) return 'notes'; return m === 'recall' || m === 'rhythm' || m === 'perf' ? m : 'notes'; };
 const timed = () => smode() === 'rhythm' || smode() === 'perf'; // the line moves (timing.js); else the next note waits (matcher)
 // The box of the song screen per mode (0.26.0): Learn staff | tl, Recall staff | blank, Rhythm staff | tl | blank; Performance 'perf' (blank, unchanged)
-const sview = () => { const c = SC(), m = smode(); if (m === 'notes') return c.lview === 'tl' ? 'tl' : 'staff'; if (m === 'recall') return c.cview === 'blank' ? 'blank' : 'staff'; if (m === 'rhythm') return c.view === 'blank' || c.view === 'tl' ? c.view : 'staff'; return 'perf'; };
+const sview = () => { const c = SC(), m = smode(); if (m === 'notes') return c.lview === 'tl' ? 'tl' : 'staff'; if (m === 'recall') return fadeId() !== 'off' ? 'staff' : c.cview === 'blank' ? 'blank' : 'staff'; if (m === 'rhythm') return c.view === 'blank' || c.view === 'tl' ? c.view : 'staff'; return 'perf'; };
 const MODE_CODE = { notes: 'n', recall: 'c', rhythm: 'r', perf: 'p' };
+// Memory modes of Recall (0.57.0, thread F, plan "Guided learning", approved 2026-12-16). Help on the staff: Notes | Heads |
+// First notes | None (cfg.song.fade; absent = None = Recall as before). A try with notes on the screen is practice: it is kept
+// with hint 1 and never counts as from memory. cfg.song.fadeAuto: a clean try moves one level toward None, a failed one back.
+// cfg.song.rstart: 'start' (the first bar) | 'random' (a bar of the range, a window run: logged only) | 'lead' (the same,
+// the app plays the bar before first). The next left-hand position (previewAt) shows in the last beat before a seam.
+const fadeId = () => { const f = SC().fade; return smode() === 'recall' && E.FADE_IDS.includes(f) ? f : 'off'; };
+const memInfo = (P) => smode() !== 'recall' || !scored(P.song) || P.o || S.ses.on ? null : { fade: fadeId(), auto: !!SC().fadeAuto, start: ['random', 'lead'].includes(SC().rstart) ? SC().rstart : 'start', canStart: !S.ses.on && !P.o && !P.loop && !P.drill && !P.join && (!P.win || !!P.mst) && E.startBars(P.song, E.bars(P.song), P.from, P.to, P.hands).length > 0, line: memLine() };
+// the slot above the staff for the next left-hand position: only where it can show (Learn and Rhythm on the staff, a left hand to move)
+const nxSlot = (P) => (smode() === 'notes' || smode() === 'rhythm') && sview() === 'staff' && P.hands !== 'R' && scored(P.song) && P.song.notes.some((n) => n.h === 'L');
+const memLine = () => E.fadeOf(fadeId()).line + (SC().fadeAuto ? ' · fades by itself' : '');
 const barAt = (beat) => { const bs = sbars(); const i = bs.findIndex((b) => beat < b.t + b.len - 1e-6); return i < 0 ? bs.length - 1 : i; };
 const running = (P) => P.rs === 'run';
 const armed = (P) => P.rs === 'wait' || P.rs === 'click'; // 'wait' = the line waits for the first note; 'click' = the click runs, come in on any click
@@ -4693,7 +4703,7 @@ const gdOn = () => !!(G && !G.over);
 const gdCfg = () => cfg.guide || (cfg.guide = { len: 30, type: 'normal' });
 function gdCtx(id, guide) {
   const song = findSong(id);
-  return E.guideContext(song, prog.log || [], { now: Date.now(), tz: tzNow(), guide: guide || ((data.guide || {})[id]) || {} });
+  return E.guideContext(song, prog.log || [], { now: Date.now(), tz: tzNow(), guide: guide || ((data.guide || {})[id]) || {}, lhm: ((((data.lhm || {}).s || {})[id]) || {}).log }); // lhm: the left hand memory asks feed the memory measure (thread F)
 }
 // The planner has a block for this piece now (a session's piece block runs a sitting only then).
 function gdCan(id, minutes) {
@@ -4948,7 +4958,7 @@ function gdDoneInfo() {
   try {
     const log = prog.log || [], start = g.t0 || Date.now();
     const ranges = g.done.filter((d) => d.kind !== 'break').map((d) => [d.from, d.to]);
-    const before = E.guideContext(s, log.filter((e) => e && e.t < start), { now: Date.now(), tz: tzNow(), guide: g.guide0 || {} });
+    const before = E.guideContext(s, log.filter((e) => e && e.t < start), { now: Date.now(), tz: tzNow(), guide: g.guide0 || {}, lhm: (((((data.lhm || {}).s || {})[g.song]) || {}).log || []).filter((e) => e && e.t < start) });
     const after = gdCtx(g.song);
     changes = E.sittingChanges(before, after, { ranges });
     bars = after.bs.map((_, b) => ({ shown: (after.F.bars[b] && after.F.bars[b][after.fin] && after.F.bars[b][after.fin].shown) || 'not-started', seam: false }));
@@ -4965,7 +4975,7 @@ function openSong(id, ph, hands, o = {}) {
   if (S.screen === 'song') abandon('switched'); // before the settings change: the abandoned run keeps its own mode
   // A lesson block or a warm-up preset brings its own hands / mode / hints / metronome: they live in this song screen only
   // (S.sp.o), the player's own Songs settings stay as they are. The tempo per song is shared.
-  const ov = o.mode ? { ...cfg.song, hands: hands || cfg.song.hands, mode: o.mode, hide: o.hide != null ? !!o.hide : cfg.song.hide, metro: o.metro != null ? !!o.metro : cfg.song.metro, kg: o.kg != null ? !!o.kg : !!cfg.song.kg } : null;
+  const ov = o.mode ? { ...cfg.song, hands: hands || cfg.song.hands, mode: o.mode, hide: o.hide != null ? !!o.hide : cfg.song.hide, metro: o.metro != null ? !!o.metro : cfg.song.metro, kg: o.kg != null ? !!o.kg : !!cfg.song.kg, fade: o.fade || 'off', fadeAuto: !!o.fadeAuto, rstart: 'start' } : null; // a block brings its own memory help (thread F): the player's own Help / Start choices stay out of it
   if (!ov && hands) { cfg.song.hands = hands; saveCfg(); }
   S.sp = { o: ov, rn: 0, song, from: p.from, to: p.to, hands: (ov || cfg.song).hands, steps: [], notes: [], m: E.createMatcher({ windowMs: cfg.window, echoMs: E.ECHO_MS, moveOn: !o.wait }), idx: 0, errs: 0, missed: [], t0: 0, runs: 0, fb: '', fbc: '', wrongT: null, tm: 0, next: null, playT: null, st: new Map(), rs: 'idle', T: null, loop: o.loop || null, loopRow: 0, rclean: 0, keys: [], down: new Map(), extra: new Set(), live: false, recent: [], nx: null, res: '', bad: new Set(), hint: -1, help: false, rev: false, perfAll: false, pre: null, sec: null };
   S.sp.win = E.clipWin(o.win, S.sp.from, S.sp.to, E.bars(song)); // 0.42.0: a beat window inside the bars (E / F threads pass it)
@@ -5003,6 +5013,7 @@ function setRange(from, to, loop = null, win = null) {
   abandon('switched');
   if (!(loop && loop.drill)) S.sp.drill = null; // 0.45.0: the trouble spot drill lives only with its own way back
   if (!jnGo) { S.sp.jn = null; S.sp.join = null; } // other bars or hands end a Join hands step (its own moves keep it)
+  S.sp.mst = null; S.sp.leadRun = null; // other bars end a start in the middle
   S.sp.win = E.clipWin(win, from, to, sbars());
   // in a lesson runs / cleans / evens are the block's counts (only runs that match the block): other bars do not reset them
   Object.assign(S.sp, S.ses.on ? {} : { runs: 0, cleans: 0, evens: 0 }, { from, to, rn: 0, evenRow: 0, next: null, loop, loopRow: 0, loopFail: 0, rclean: 0, fb: '', fbc: '', nx: null, res: '', lres: '', mapSel: null, triSel: null, heard: false, resKeep: 0 });
@@ -5149,7 +5160,7 @@ document.addEventListener('keyup', (e) => { if (e.code === 'Backquote' && eye.sr
 window.addEventListener('blur', () => eyeOff());
 document.addEventListener('visibilitychange', () => { if (document.hidden) eyeOff(); });
 
-const runRes = (P) => ({ ...(P.win ? { win: P.win } : {}), ...(P.join ? { join: P.join } : {}), ...(S.ses.on || !scored(P.song) ? {} : { stage: stageNow(P) }), hands: P.hands, mode: smode(), src: S.ses.on ? 'lesson' : P.gd ? 'guide' : 'free', ...(P.gd ? { g: P.gd } : {}), hide: !!SC().hide, metro: !!SC().metro, loop: !!P.loop, ...(P.drill ? { drill: { bar: P.drill.spot.bar, lv: P.drill.lv, spot: P.drill.spot.kind } } : {}), ...(P.off ? { off: 1 } : {}), ...(smode() === 'recall' && P.help ? { hint: 1 } : {}), ...(timed() && P.lat ? { lat: P.lat } : {}), tempo: tempoPct(P.song), bpm: Math.round((P.song.bpm * tempoPct(P.song)) / 10) / 10, solidStreak: cfg.song.solid, keys: P.keys, ...eyeSeal(P), ...(P.pm ? { pm: { rtt: P.pmRtt, snap: P.snap ?? null } } : {}) });
+const runRes = (P) => ({ ...(P.win ? { win: P.win } : {}), ...(P.join ? { join: P.join } : {}), ...(S.ses.on || !scored(P.song) ? {} : { stage: stageNow(P) }), hands: P.hands, mode: smode(), src: S.ses.on ? 'lesson' : P.gd ? 'guide' : 'free', ...(P.gd ? { g: P.gd } : {}), hide: !!SC().hide, metro: !!SC().metro, loop: !!P.loop, ...(P.drill ? { drill: { bar: P.drill.spot.bar, lv: P.drill.lv, spot: P.drill.spot.kind } } : {}), ...(P.off ? { off: 1 } : {}), ...(smode() === 'recall' && P.help ? { hint: 1 } : {}), ...(smode() === 'recall' && (fadeId() !== 'off' || P.mst) ? { mem: { fade: fadeId(), ...(P.mst ? { start: P.mst.k, bar: P.mst.bar } : {}) } } : {}), ...(timed() && P.lat ? { lat: P.lat } : {}), tempo: tempoPct(P.song), bpm: Math.round((P.song.bpm * tempoPct(P.song)) / 10) / 10, solidStreak: cfg.song.solid, keys: P.keys, ...eyeSeal(P), ...(P.pm ? { pm: { rtt: P.pmRtt, snap: P.snap ?? null } } : {}) });
 
 // keepPm: the next Rhythm run starts right away (Start, a bar loop), so the piano's metronome may keep going
 // Called when a run is stored: the open hold is closed and the letters go (a run's end releases the eye), the rows of the
@@ -5161,9 +5172,12 @@ function eyeSeal(P) {
 }
 function startRun(keepPm, skip) {
   const P = S.sp;
+  if (P.leadRun) stopListen(); // Restart in the middle of a lead-in: the old window comes back before the new start is picked
   abandon('restarted');
   clearTimeout(P.tm);
   if (P.pm && !keepPm) { P.pm = false; pm.stop(); }
+  if (P.mst) { P.win = P.mst.base; P.mst = null; } // a start in the middle ends with its run
+  memStart(P);
   P.win = E.clipWin(P.win, P.from, P.to, sbars()); // Performance may have moved the bars (perfRange): a window that no longer fits goes
   P.notes = E.winNotes(E.sliceNotes(P.song, P.from, P.to, P.hands), P.win);
   P.steps = E.steps(P.notes);
@@ -5175,7 +5189,49 @@ function startRun(keepPm, skip) {
   if (!timed()) P.res = '';
   // Recall: Listen played while the review of the last run was up, so this run is help as well (0.23.0)
   if (P.heard && smode() === 'recall' && P.steps.length) { P.help = true; P.fb = 'Listen counts as help: this run is kept but does not count.'; P.fbc = 'warn'; }
+  if (P.heard && smode() === 'recall') P.hinted = true;
   P.heard = false;
+  // Recall with notes on the screen is practice, not memory (thread F): kept with hint 1
+  P.fh = smode() === 'recall' && E.fadeShowsNotes(fadeId()) && P.steps.length > 0;
+  if (P.fh) P.help = true;
+  dirty = true;
+  if (P.mst) memIntro(P);
+}
+
+// A start in the middle (thread F): Recall from a bar of the range to its end. Only in free practice: a lesson block, a loop,
+// a drill, Join hands and a beat window of a caller keep their own bars. The run is a window run (logged only).
+function memStart(P) {
+  P.hinted = false;
+  const rs = SC().rstart;
+  if (smode() !== 'recall' || (rs !== 'random' && rs !== 'lead') || S.ses.on || P.loop || P.drill || P.join || P.win || P.o) return; // P.o: a lesson or Guided Learning block brings its own bars
+  const bar = E.pickStart(P.song, sbars(), P.from, P.to, P.hands, Math.random, P.mstPrev);
+  if (bar == null) return;
+  P.mstPrev = bar;
+  P.mst = { k: rs, bar, base: null };
+  P.win = E.startWin(sbars(), P.from, P.to, bar);
+}
+function memIntro(P) {
+  const b = P.mst.bar;
+  P.fb = P.mst.k === 'lead' && E.leadWin(sbars(), P.from, b) ? `The app plays bar ${b} first. Then you go on from bar ${b + 1}, from memory.` : `Start from bar ${b + 1}: play on to the end of ${SV.barsText(P.from, P.to).toLowerCase()}, from memory.`;
+  P.fbc = '';
+  if (P.mst.k === 'lead' && !listen) leadIn(P);
+}
+// The lead-in: the app plays the bar before the start (the window moves back to it for the playhead), then the run waits for his first key.
+function leadIn(P) {
+  const w = E.leadWin(sbars(), P.from, P.mst.bar);
+  if (!w) return;
+  const run = P.win;
+  P.leadRun = run;
+  P.win = w;
+  startListen(() => dirty = true);
+  if (!listen) { P.win = run; P.leadRun = null; } // nothing to play, or no sound
+}
+// What the Help / Start controls say now, without drawing the screen again (a try just moved the level)
+function memSync() {
+  const f = fadeId();
+  document.querySelectorAll('#fadeSeg button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === f));
+  const ln = $('memln'); if (ln) ln.textContent = memLine();
+  const vs = $('viewSeg'); if (vs) vs.hidden = f !== 'off' && smode() === 'recall';
   dirty = true;
 }
 
@@ -5464,12 +5520,15 @@ function finishRun(t) {
   if (!P.off) { P.runs++; (P.rlog || (P.rlog = [])).push({ help: mode === 'recall' && !!P.help }); } // per counted run: a Hint run (ladder: counts neither way)
   if (mode === 'recall') {
     // every run says at once whether it counted, and why not
-    if (P.help) { P.fb = 'Run done with a Hint or Listen · not counted. Play it once more without help'; P.fbc = 'warn'; }
+    if (P.fh && !P.hinted) { const fl = E.fadeOf(fadeId()).label.toLowerCase(); P.fb = P.errs ? `Run done with ${fl} on the staff · ${wn || P.errs + ' wrong ' + (P.errs === 1 ? 'key' : 'keys')} (red, list below) · not clean` : `Clean with ${fl} on the staff · practice, not counted as from memory`; P.fbc = P.errs ? 'warn' : 'ok'; }
+    else if (P.help) { P.fb = 'Run done with a Hint or Listen · not counted. Play it once more without help'; P.fbc = 'warn'; }
     else if (P.errs) { P.fb = `Run done · ${wn || P.errs + ' wrong ' + (P.errs === 1 ? 'key' : 'keys')} (red, list below) · not clean, play it again`; P.fbc = 'warn'; }
     else if (P.off) { P.fb = 'Clean from memory, but not the bars or hands of this session block · not counted here'; P.fbc = 'warn'; }
     else { P.fb = `Clean from memory · ${Math.min(2, (st.c && st.c.streak) || 0)} of 2`; P.fbc = 'ok'; }
     if (!P.errs && !P.help && !P.off) P.cleans = (P.cleans || 0) + 1;
     if (!P.help) afterRun(P, !P.errs);
+    // the help fades by itself: one clean try one level down, a failed one a level up (a try with a Hint or Listen changes nothing)
+    if (SC().fadeAuto && !P.hinted && !P.off && P.steps.length) { const to = E.fadeAfter(fadeId(), !P.errs); if (to !== fadeId()) { SC().fade = to; saveCfg(); memSync(); P.fb += ' · help: ' + E.fadeOf(to).label.toLowerCase(); } }
     if (!P.help && !P.errs && !P.off && P.nx && P.nx.kind !== 'lhnext') P.fb = 'Clean from memory · next: ' + SV.barsText(P.nx.from, P.nx.to).toLowerCase(); // the step's own rule moved on (one clean run for two bars)
     P.rev = true;
     if (ladBackSoon(P)) return;
@@ -5850,7 +5909,10 @@ function dspotsOf(P) {
   if (S.dc && S.dc.c === c && S.dc.k === k) return S.dc.v;
   const T = E.trouble(c.list, P.song, { hands: P.hands, status: c.status, barList: sb });
   const tr = E.transitions(c.list, P.song, { hands: P.hands, barList: sb });
-  const v = E.drillSpots(T, tr, { from: P.from, to: P.to, win: P.win || null }, P.song, { barList: sb, max: 8 }).map((x) => ({ ...x, i: dreg(x) }));
+  const sp = E.drillSpots(T, tr, { from: P.from, to: P.to, win: P.win || null }, P.song, { barList: sb, max: 8 });
+  // thread F: bars that are not joined yet are spots too (a seam that was never crossed in a longer run has no stop to find)
+  if (!P.win) { const sf = seamFn(P); for (const x of E.seamSpots(P.song, sb, P.from, P.to, P.hands, sf)) if (!sp.some((y) => y.key === x.key)) sp.push(x); else { const y = sp.find((q) => q.key === x.key); if (x.lhFirst) y.lhFirst = true; } }
+  const v = sp.map((x) => ({ ...x, i: dreg(x) }));
   S.dc = { c, k, v };
   return v;
 }
@@ -5864,9 +5926,10 @@ function drillGo(i) {
   const L = d.levels[0];
   // the way back keeps the range, hands, beat window, tempo and the mode (and the Performance bars) it was started from
   const back = { from: P.from, to: P.to, hands: P.hands, win: P.win || null, tempo: tempoPct(P.song), drill: 1, ...(was !== mode ? { mode: was, ...(was === 'perf' ? { pre: P.pre } : {}) } : {}) };
-  goStep({ mode, from: L.from, to: L.to, hands: P.hands, win: L.win }, back);
+  const lh = spot.lhFirst && P.hands === 'B'; // a seam where the left hand stops: the ladder starts with the left hand alone, the way back is both hands
+  goStep({ mode, from: L.from, to: L.to, hands: lh ? 'L' : P.hands, win: L.win }, back);
   S.sp.drill = d;
-  S.sp.fb = `Trouble spot: ${spot.title.toLowerCase()}. ${spot.why}`; S.sp.fbc = '';
+  S.sp.fb = `${spot.kind === 'seam' ? 'Join' : 'Trouble spot'}: ${spot.title.toLowerCase()}. ${spot.why}`; S.sp.fbc = '';
   show('song'); // the stage switch reads P.drill (Practice), set after goStep painted
 }
 // After a try inside the drill: 3 clean in a row grow the window one level; the last level is the fragment it came from.
@@ -5882,6 +5945,7 @@ function drillTurn(P, ok) {
     P.nx = { mode: b.mode, from: b.from, to: b.to, hands: b.hands || P.hands, win: b.win || null, kind: 'back', why: 'Whole fragment, 3 clean tries in a row: back to ' + SV.barsText(b.from, b.to).toLowerCase() + '.' };
     return;
   }
+  if (b.hands && b.hands !== P.hands) { SC().hands = P.hands = b.hands; saveCfg(); } // a left-hand-first ladder: both hands again
   P.loop = null; P.drill = null;
   P.fb += ' · the drill is over, this is the fragment you started from';
 }
@@ -5941,6 +6005,15 @@ function panelHtml(P) {
   });
 }
 
+// The seam records of the piece for the preview (thread F): read from the run log, again only when it grew.
+function seamFn(P) { // (bar, hands = the screen's hands) -> the seam record
+  const k = P.song.id + ':' + P.hands + ':' + prog.log.length;
+  if (!P.smK || P.smK !== k) {
+    P.smK = k; P.smM = null;
+    try { P.smM = E.seamRecords(E.readSong(prog.log, P.song, { barList: sbars() }), P.song, { barList: sbars(), log: prog.log }); } catch (err) { addLog('seams: ' + err.message); }
+  }
+  return (bar, h = P.hands) => E.seamOf(P.smM, bar, h);
+}
 function paintSong() {
   const P = S.sp;
   if (S.screen !== 'song' || !P || !kb) return;
@@ -5991,11 +6064,26 @@ function paintSong() {
     // after a run (0.28.0): red heads for the keys played (two per note at most), the missed note keeps its colour with a red ring
     const wkG = wkOn(P) && mode !== 'perf' ? P.wk.groups : null;
     const wrongs = wkG ? wkG.flatMap((g, i) => g.played.slice(0, 2).map((m, k) => ({ t: g.t, m, h: g.h, k, sel: i === P.wkSel }))) : null;
-    const o = { song: s, bars: bs, label: (m) => E.songLabel(s, m), from: P.from, to: P.to, hands: P.hands, win: P.win, widthPx: box.clientWidth || 360, names: false, eye: true, fingers: mode === 'notes' && fing, guides: c.guides !== false, chords: s.base && scored(s) ? E.harmSegs(s) : null, lhChords: lhC, mode: mode === 'recall' ? 'recall' : mode === 'rhythm' ? 'rhythm' : 'learn', ph: true, fedit: mode === 'notes' && fing && !lhC, fsel: P.fsel ? new Set(P.fsel.ns) : null, curT, wrong, show: live ? played : 'all', past: mode === 'rhythm' || (mode === 'recall' && !live) ? new Set() : played, hint, bad: wkG && !tm ? new Set(wkG.map((g) => g.n)) : (mode === 'recall' && P.rev) || (mode === 'notes' && P.live) ? P.bad : null, marks: mode === 'rhythm' ? marks : null, wrongs };
-    const key = [s.id, P.from, P.to, P.hands, P.win ? P.win.join('-') : '', o.widthPx, mode, o.names, o.fingers, o.guides, lhC, fpRev, P.fsel ? P.fsel.k : '', curT, wrong ? wrong.m + wrong.h + wrong.t : '', live, P.rev, [...played].map((n) => s.notes.indexOf(n)).join('.'), [...hint].length && P.hint, P.rev || (mode === 'notes' && P.live) ? P.bad.size : 0, [...marks.values()].join(''), wrongs ? wrongs.map((q) => q.t + ':' + q.m + (q.sel ? '*' : '')).join(',') : ''].join('|');
+    const fd = mode === 'recall' ? fadeId() : 'off', fo = E.fadeOf(fd); // Recall help level (thread F): what the staff shows while the try is on
+    const fshow = fd === 'off' || !live ? null : fo.notes === 'all' ? 'all' : new Set([...E.firstOnsets(s, bs, P.from, P.to, P.hands, P.win), ...played]);
+    const o = { song: s, bars: bs, label: (m) => E.songLabel(s, m), from: P.from, to: P.to, hands: P.hands, win: P.win, widthPx: box.clientWidth || 360, names: false, eye: true, fingers: (mode === 'notes' && fing) || (fd !== 'off' && fo.fingers && fing), guides: c.guides !== false, chords: s.base && scored(s) ? E.harmSegs(s) : null, lhChords: lhC, mode: mode === 'recall' ? 'recall' : mode === 'rhythm' ? 'rhythm' : 'learn', ph: true, fedit: mode === 'notes' && fing && !lhC, fsel: P.fsel ? new Set(P.fsel.ns) : null, curT, wrong, show: fshow || (live ? played : 'all'), past: mode === 'rhythm' || (mode === 'recall' && !live) ? new Set() : played, hint, bad: wkG && !tm ? new Set(wkG.map((g) => g.n)) : (mode === 'recall' && P.rev) || (mode === 'notes' && P.live) ? P.bad : null, marks: mode === 'rhythm' ? marks : null, wrongs };
+    const key = [s.id, P.from, P.to, P.hands, P.win ? P.win.join('-') : '', o.widthPx, mode, fd, o.names, o.fingers, o.guides, lhC, fpRev, P.fsel ? P.fsel.k : '', curT, wrong ? wrong.m + wrong.h + wrong.t : '', live, P.rev, [...played].map((n) => s.notes.indexOf(n)).join('.'), [...hint].length && P.hint, P.rev || (mode === 'notes' && P.live) ? P.bad.size : 0, [...marks.values()].join(''), wrongs ? wrongs.map((q) => q.t + ':' + q.m + (q.sel ? '*' : '')).join(',') : ''].join('|');
     if (!stfC || stfC.k !== key) stfC = { k: key, r: STF.songStaff(o), si: -1 };
     html = `<div class="stbox${stfC.r.systems.length > 2 ? ' many' : ''}">${stfC.r.systems.map((q) => q.html).join('')}</div>`;
     stf = { t: phT != null ? phT : P.playT, cur: curT };
+    // the next left-hand position (thread F): small, above the staff, in the last beat before a seam that is not joined yet
+    { const sl2 = $('nxslot');
+      if (sl2) {
+        let np = null;
+        if (P.playT == null && !P.rev) {
+          let beat = mode === 'rhythm' ? phT : cur ? cur.t : null;
+          const nxt = mode === 'notes' && cur ? P.steps[P.idx + 1] : null;
+          if (nxt && barAt(nxt.t) > barAt(cur.t)) beat = bs[barAt(cur.t)].t + bs[barAt(cur.t)].len - 0.01; // the last step of a bar: the next one is across the seam
+          np = beat == null ? null : E.previewAt({ song: s, bs, map: P.lhm || (P.lhm = E.lhBars(s, bs)), beat, from: P.from, to: P.to, hands: P.hands, seam: seamFn(P) });
+        }
+        const h = np ? SV.nextPosHtml(np.keys, np.keys.map(nm).join(' + '), np.bar) : '';
+        if (sl2.dataset.k !== h) { sl2.dataset.k = h; sl2.innerHTML = h; }
+      } }
     if (P.rs === 'click' && P.gr) {
       const g = P.gr, per = g.per, k = Math.floor((now - g.t) / g.bm), on = k >= 0 ? ((k % per) + per) % per : -1;
       ovl = `<div class="ovl"><div class="bts">${Array.from({ length: per }, (_, i) => `<span class="${on === i ? 'on' + (i === 0 ? ' a1' : '') : ''}">${i + 1}</span>`).join('')}</div><div class="s"><b>The click is running.</b><br>Come in on any click when ready. Your first note is placed on the nearest click.</div></div>`;
@@ -6088,7 +6176,12 @@ function paintSong() {
   { const db = $('drillbox');
     if (db) {
       const d = P.drill, l = P.loop;
-      const h = d && l ? SV.drillPanel({ title: d.spot.title, why: d.spot.why, chips: d.levels.map((x, i) => ({ label: x.label || 'whole fragment', on: i === d.lv })), row: d.row, need: d.need, grew: d.grew, last: d.lv === d.levels.length - 1, back: l.win ? winText(l.win).replace(/^b/, 'B') : SV.barsText(l.from, l.to) }) : '';
+      let h = d && l ? SV.drillPanel({ title: d.spot.title, why: d.spot.why, chips: d.levels.map((x, i) => ({ label: x.label || 'whole fragment', on: i === d.lv })), row: d.row, need: d.need, grew: d.grew, last: d.lv === d.levels.length - 1, back: l.win ? winText(l.win).replace(/^b/, 'B') : SV.barsText(l.from, l.to) }) : '';
+      // bars that are not joined yet: one button each, the drill's own ladder (1 beat each side, 1 bar, 2 bars, the fragment)
+      if (!h && !d && scored(P.song) && !S.ses.on && !P.o && !P.win && !P.join && (mode === 'notes' || mode === 'recall') && P.to - P.from >= 2) {
+        const sps = dspotsOf(P).filter((x) => x.kind === 'seam' && x.u != null);
+        if (sps.length) h = SV.seamRow(sps);
+      }
       if (db.dataset.k !== h) { db.dataset.k = h; db.innerHTML = h; }
     } }
   // the lesson's ladder card (0.26.0): repainted when its step, count or warning changes
@@ -6302,7 +6395,7 @@ function songAct(x, v, t) {
     case 'alt': if (P && P.nx && P.nx.alt) goStep(P.nx.alt); return;
     case 'hint':
       if (!P || P.rev || !P.steps.length) return;
-      P.hint = Math.min(P.idx, P.steps.length - 1); P.help = true; P.wrongT = null; P.wrongM = null;
+      P.hint = Math.min(P.idx, P.steps.length - 1); P.help = true; P.hinted = true; P.wrongT = null; P.wrongM = null;
       P.fb = 'Hint used: this run is kept but does not count.'; P.fbc = 'warn';
       paintSong(); return;
     case 'fingers': { const c = SC(); c.fingers = c.fingers === false; saveCfg(); t.setAttribute('aria-checked', c.fingers !== false); paintSong(); return; }
@@ -6318,6 +6411,9 @@ function songAct(x, v, t) {
       return;
     }
     case 'kg': { const on = !SC().kg; SC().kg = on; saveCfg(); t.setAttribute('aria-checked', on); dirty = true; paintSong(); return; } // Keep Going (W1 B)
+    case 'fade': if (!E.FADE_IDS.includes(v)) return; SC().fade = v; saveCfg(); show('song'); return; // Recall help (thread F)
+    case 'fadeauto': { const on = !SC().fadeAuto; SC().fadeAuto = on; saveCfg(); t.setAttribute('aria-checked', on); memSync(); return; }
+    case 'rstart': SC().rstart = v; saveCfg(); show('song'); return;
     case 'guides': { const k = x, on = SC().guides === false; SC()[k] = on; saveCfg(); t.setAttribute('aria-checked', on); dirty = true; paintSong(); return; }
     case 'howto': S.sheet = 'songhow'; paintSheet(); return;
     case 'scope': { const n = sbars().length; P.perfAll = v === 'all'; const r = P.perfAll ? { from: 0, to: n } : P.sec || { from: P.from, to: P.to }; setRange(r.from, r.to); return; }
@@ -6731,6 +6827,7 @@ function stopListen() {
   listen = null;
   if (actx && actx.state === 'running') { actx.close(); actx = null; } // cuts notes still scheduled
   if (S.sp) S.sp.playT = null;
+  if (S.sp && S.sp.leadRun) { S.sp.win = S.sp.leadRun; S.sp.leadRun = null; dirty = true; } // the lead-in is over: the window is the run's again
   const btn = $('lsBtn');
   if (btn) btn.textContent = 'Listen';
 }

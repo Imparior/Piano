@@ -65,10 +65,24 @@ const lostIn = (r, bar) => !!(r.e && r.e.kg && Array.isArray(r.e.kg.lost) && r.e
 const runLen = (a) => a.to - a.from;
 
 // One bar and hands. st = mastery barStatus result, sIn / sOut = seam records (null at the ends of the piece).
-function facet(R, bar, hands, st, sIn, sOut, ends, tz, touched) {
+// Left hand memory exercises (thread C, data.lhm.s[song].log: { t, ex, bar, ok, hint, errs, ms }) as results of one bar for the
+// memory measure of the left hand (thread F). Asked with a hint is not memory. They count as from memory (shown 0), a gap of
+// 12 h or more to the bar's previous ask is cold. They never lift the notes status (the flag below leaves them out).
+export function lhmResults(entries, bar) {
+  const mine = (Array.isArray(entries) ? entries : []).filter((e) => e && e.bar === bar && !e.hint).sort((a, b) => a.t - b.t);
+  let prev = null;
+  return mine.map((e) => {
+    const cold = prev != null && (e.t - prev) / 3600000 >= MASTERY.gap.coldH;
+    prev = e.t;
+    return { a: { shown: 0, done: true, t: e.t, free: true, hands: 'L' }, x: { ok: !!e.ok }, cold, helper: true, p: true, e: { lhm: true } };
+  });
+}
+
+function facet(R, bar, hands, st, sIn, sOut, ends, tz, touched, lhmR = []) {
   const learnShown = R.filter((r) => r.a.kind === 'learn' && r.a.shown === 1 && r.a.done && !r.helper);
   const known = R.filter((r) => r.a.names !== 'unknown');
-  const mem = R.filter((r) => r.a.shown === 0 && r.a.done && (!r.helper || (r.e && r.e.lhm && hands === 'L')));
+  const mem0 = R.filter((r) => r.a.shown === 0 && r.a.done && (!r.helper || (r.e && r.e.lhm && hands === 'L')));
+  const mem = hands === 'L' && lhmR.length ? [...mem0, ...lhmR].sort((x, y) => x.a.t - y.a.t) : mem0;
   const memOk = (r) => r.x.ok && r.a.free !== false;
   const perf = R.filter((r) => r.a.kind === 'perform' && !r.helper && runLen(r.a) >= SEAM.long);
   const perfOk = (r) => r.x.ok && steadyRun(r) && !lostIn(r, bar);
@@ -90,8 +104,11 @@ function facet(R, bar, hands, st, sIn, sOut, ends, tz, touched) {
   v.tempo = tps.length >= FACETS.rhyPass ? tps[FACETS.rhyPass - 1] : null;
   // flags
   const memClean = mem.filter(memOk);
-  const memory = memClean.length >= FACETS.memClean && memClean.some((r) => r.cold) && (v.memory == null || v.memory >= 0.5);
-  const notes = rank(st.status) >= rank('consistent') || memory;
+  const memFlag = (cl, vm) => cl.length >= FACETS.memClean && cl.some((r) => r.cold) && (vm == null || vm >= 0.5);
+  const memory = memFlag(memClean, v.memory);
+  // the notes status is never lifted by the left hand memory exercises: the memory they would give counts without them
+  const memReal = lhmR.length ? memFlag(mem0.filter(memOk), share(mem0.slice(-FACETS.memOf), memOk, FACETS.memNeed)) : memory;
+  const notes = rank(st.status) >= rank('consistent') || memReal;
   const seamOk = (s, end) => end || (!!s && s.state === 'settled');
   const connected = memory && seamOk(sIn, ends.first) && seamOk(sOut, ends.last);
   const lastPerf = perf.slice(-3);
@@ -126,7 +143,8 @@ function nextShown(shown, { memClean, sIn, sOut, ends, passes, readyDays }) {
 }
 
 // Every bar and hands. list = readSong(log, song); opts = { log (raw run log: helper fields, Keep Going, pf),
-// barList, hands, tz, status (a songStatus already computed), seams (seamRecords already computed) }.
+// barList, hands, tz, status (a songStatus already computed), seams (seamRecords already computed), lhm (the left hand memory
+// log of the song, data.lhm.s[id].log: its asks feed the memory measure of the left hand, never the notes status) }.
 export function barFacets(list, song, opts = {}) {
   const bs = opts.barList || bars(song);
   const has = (h) => song.notes.some((n) => n.h === h);
@@ -147,7 +165,7 @@ export function barFacets(list, song, opts = {}) {
       const sIn = prevBar == null ? null : seamOf(seams, b, h);
       const sOut = nextBar == null ? null : seamOf(seams, nextBar, h);
       const touched = list.some((a) => a.hands === h && a.bars[b]); // explore tries too: history, never a level
-      o[h] = facet(results(list, b, h, raw), b, h, st, sIn, sOut, ends, opts.tz || 0, touched);
+      o[h] = facet(results(list, b, h, raw), b, h, st, sIn, sOut, ends, opts.tz || 0, touched, h === 'L' && opts.lhm ? lhmResults(opts.lhm, b) : []);
     }
     if (o.B && o.R && o.L) o.B.together = o.B.notes;
     return o;

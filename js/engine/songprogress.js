@@ -177,6 +177,8 @@ const runEntry = (songId, key, res, now) => ({
   ...(res.hint ? { hint: 1 } : {}),
   // Keep Going (W1 B): { lost: [{ bar, beats (null = not back) }], back (every loss came back on the first entry point), inTime, bars }
   ...(res.kg ? { kg: res.kg } : {}),
+  // thread F: the memory mode of a Recall try { fade: Notes|Heads|First notes|None level id, start: 'random' | 'lead' (a start in the middle, bar = 0-based) }
+  ...(res.mem ? { mem: res.mem } : {}),
   ...(typeof res.pass === 'boolean' ? { pass: res.pass } : {}),
   ...(res.stops != null ? { stops: res.stops } : {}),
   ...(res.notes != null ? { notes: res.notes } : {}),
