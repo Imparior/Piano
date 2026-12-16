@@ -296,12 +296,12 @@ export function vSong(S, cfg, chip, x) {
   const vseg = (opts) => `<div class="seg vseg" id="viewSeg">${opts.map(([v, l]) => `<button aria-pressed="${x.view === v}" data-act="sg" data-x="view" data-v="${v}">${l}</button>`).join('')}</div>`;
   const stf = x.view === 'staff';
   const guides = sw('sg', c.guides !== false, 'Guides', ' data-x="guides"');
+  // Keep Going (W1 B): the click never stops, one slip is one event; off by default in free Rhythm / Perform
+  const kgCtl = sw('sg', c.kg, 'Keep going', ' data-x="kg" title="The click never stops: after a slip, join again at the next bar"');
   let ctl;
   if (m === 'notes') ctl = `<button class="btn" data-act="song-restart" id="runBtn">Restart</button><button class="btn" data-act="song-listen" id="lsBtn">Listen</button>${vseg([['tl', 'Timeline'], ['staff', 'Staff']])}${sw('sg', c.fingers !== false, 'Fingers', ' data-x="fingers"')}${stf ? guides : ''}${tempoCtl}${metroCtl}`;
   else if (m === 'recall') ctl = `<button class="btn pri" data-act="sg" data-x="hint" id="hintBtn">Hint</button><button class="btn" data-act="song-listen" id="lsBtn">Listen</button><button class="btn" data-act="song-restart" id="runBtn">Restart</button>${vseg([['blank', 'Blank'], ['staff', 'Staff']])}<span class="meta">Both count as help: the run is kept but not counted.</span>`;
-  // Keep Going (W1 B): the click never stops, one slip is one event; off by default in free Rhythm / Perform
-  const kgCtl = sw('sg', c.kg, 'Keep going', ' data-x="kg" title="The click never stops: after a slip, join again at the next bar"');
-  if (m === 'rhythm') ctl = `<button class="btn pri" data-act="song-start" id="runBtn">Start</button><button class="btn" data-act="song-listen" id="lsBtn">Listen</button>${tempoCtl}${metroCtl}${kgCtl}${stf ? guides : ''}${vseg([['tl', 'Timeline'], ['staff', 'Staff'], ['blank', 'Blank']])}${delay}`;
+  else if (m === 'rhythm') ctl = `<button class="btn pri" data-act="song-start" id="runBtn">Start</button><button class="btn" data-act="song-listen" id="lsBtn">Listen</button>${tempoCtl}${metroCtl}${kgCtl}${stf ? guides : ''}${vseg([['tl', 'Timeline'], ['staff', 'Staff'], ['blank', 'Blank']])}${delay}`;
   else ctl = `<button class="btn pri" data-act="song-start" id="runBtn">Start</button><div class="seg">${[['sec', x.sec ? barsText(x.sec.from, x.sec.to) : 'Section'], ['all', 'Whole piece']].map(([v, l]) => `<button aria-pressed="${(v === 'all') === !!x.perfAll}" data-act="sg" data-x="scope" data-v="${v}">${l}</button>`).join('')}</div>${tempoCtl}${metroCtl}${kgCtl}${delay}`;
   return `<div class="top"><button class="btn sq" data-go="songs" aria-label="Close">×</button><h1>${esc(s.title)}</h1>${chip}</div>
   <div class="scroll songsc${x.ladder ? ' inles' + (x.ladder.ctl ? ' ctlon' : '') : ''}">

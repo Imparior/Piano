@@ -134,6 +134,14 @@ ok(r.mode === 'perf' && r.kg && r.kg.lost.length === 1 && r.kg.back === true && 
 await page.evaluate(() => document.getElementById('sres').scrollIntoView());
 await shot('kg-06-perf-result');
 
+// 7. Learn and Recall keep their own controls (no Keep going switch there)
+for (const m of ['notes', 'recall']) {
+  await page.evaluate((x) => window.__piano.songMode(x), m);
+  await sleep(250);
+  const c = await page.evaluate(() => ({ kg: !!document.querySelector('[data-x=kg]'), listen: !!document.querySelector('[data-act=song-listen]'), restart: !!document.querySelector('[data-act=song-restart]'), kgw: !!document.getElementById('kgw') }));
+  ok(!c.kg && !c.kgw && c.listen && c.restart, m + ': own controls, no Keep going: ' + JSON.stringify(c));
+}
+
 ok(!errors.length, 'no page errors: ' + errors.join(' | '));
 await browser.close();
 console.log(fails ? fails + ' FAILED' : 'all passed');
