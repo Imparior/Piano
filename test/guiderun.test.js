@@ -22,6 +22,11 @@ test('first sitting on an empty history: new material, listen + understand first
   const mem = st.find((s) => s.id === 'memory');
   assert.equal(mem.mode, 'recall'); assert.equal(mem.wait, true); assert.equal(mem.need, 2);
   for (const s of st) { assert.ok(s.from >= 0 && s.to <= BS.length && s.to > s.from, s.id); }
+  // bars 1-4: the left hand rests, so no hands-apart steps; the step is the right hand, stored as both hands
+  assert.ok(!ids.includes('R') && !ids.includes('L'), ids.join());
+  const b1 = st.find((s) => s.id === 'B');
+  assert.equal(b1.hands, 'B'); assert.equal(b1.alone, 'R'); assert.equal(b1.title, 'Right hand');
+  assert.ok(!easierOffers(b1).includes('hands'));
 });
 
 test('Light on an empty history plans nothing new', () => {

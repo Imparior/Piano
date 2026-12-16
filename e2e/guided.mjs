@@ -95,7 +95,8 @@ if (/^understand/.test(g.steps[g.si])) {
   await sleep(1500);
   g = await gd();
 }
-ok(/^R:notes:R:0-4/.test(g.steps[g.si]), 'right hand, bars 1-4, with notes: ' + g.steps[g.si]);
+ok(/^B:notes:B:0-4/.test(g.steps[g.si]) && !g.steps.some((x) => /^[RL]:/.test(x)), 'bars 1-4 (left hand rests): one step with the notes, stored as both hands: ' + g.steps[g.si]);
+ok(/Right hand/.test(await text('#gdc .gsay') || ''), 'the step is named Right hand');
 let s = await sp();
 ok(s.gd === 'new' && s.gstage === 'explore', 'run in Explore, guided kind new: ' + JSON.stringify([s.gd, s.gstage]));
 // a wrong key waits on a new fragment's first passes
@@ -114,7 +115,7 @@ if (process.env.DBG) console.log(await dbg());
 await playRun({ wrongAt: 2 });
 if (process.env.DBG) console.log(await dbg());
 g = await gd();
-ok(g.offer && g.offer.includes('smaller'), 'three failed runs: one offer line: ' + JSON.stringify(g.offer) + ' tries ' + g.tries);
+ok(g.offer && g.offer.includes('smaller') && !g.offer.includes('hands'), 'three failed runs: one offer line: ' + JSON.stringify(g.offer) + ' tries ' + g.tries);
 ok(await page.$('#gdc .goffer [data-v=smaller]') !== null, 'offer chips on the card');
 if (shots) await page.screenshot({ path: shots + '/guide-offer-' + W + '.png' });
 await click('#gdc .goffer [data-v=smaller]');
@@ -131,11 +132,11 @@ ok(s.from === 2 && s.to === 4, 'then bars 3-4: ' + JSON.stringify([s.from, s.to,
 await playRun(); await playRun();
 await sleep(1600);
 s = await sp();
-ok(s.from === 0 && s.to === 4 && s.hands === 'R', 'then the whole step again: ' + JSON.stringify([s.from, s.to, s.hands]));
+ok(s.from === 0 && s.to === 4 && s.hands === 'B', 'then the whole step again: ' + JSON.stringify([s.from, s.to, s.hands]));
 for (let k = 0; k < 3; k++) await playRun();
 await sleep(1600);
 g = await gd(); s = await sp();
-ok(/^memory:recall:B:0-4/.test(g.steps[g.si]) && !g.steps.some((x) => /^L:/.test(x)), 'three clean runs: next step; the left hand rests in bars 1-4, so no left-hand step: ' + g.steps[g.si]);
+ok(/^memory:recall:B:0-4/.test(g.steps[g.si]), 'three clean runs: next step, from memory: ' + g.steps[g.si]);
 if (shots) await page.screenshot({ path: shots + '/guide-step-' + W + '.png' });
 
 // 3. More: +5 min, I don't understand, Finish now
@@ -164,7 +165,8 @@ const d = await page.evaluate(() => { const D = window.__piano.data(), g = (D.gu
 ok(d && d.length === 1 && /^new:choice:/.test(d[0]), 'data.guide holds the block, end choice: ' + JSON.stringify(d));
 const L = await page.evaluate(() => window.__piano.prog().log.map((e) => ({ g: e.g, src: e.src, hands: e.hands, range: e.range, end: e.end || null, ab: e.ab || 0, stage: e.stage })));
 ok(L.length >= 9 && L.every((e) => e.g === 'new' && e.src === 'guide'), 'runs carry g = new, src = guide: ' + L.length + ' ' + JSON.stringify(L.filter((e) => e.g !== 'new' || e.src !== 'guide')));
-ok(L.filter((e) => e.hands === 'R' && e.range === '0-4').every((e) => e.stage === 'explore'), 'first passes stored as Explore');
+ok(L.filter((e) => e.hands === 'B' && e.range === '0-4' && e.mode === 'notes').every((e) => e.stage === 'explore'), 'first passes stored as Explore');
+ok(L.filter((e) => e.hands === 'B' && e.range === '0-4' && e.mode === 'notes' && !e.ab).length >= 4, 'runs of bars 1-4 stored under both hands, the piece\'s own');
 const last = L[L.length - 1];
 ok(last.end === 'choice' && last.ab === 1, 'the try broken off by Finish now is stored as end choice: ' + JSON.stringify(last));
 

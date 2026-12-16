@@ -78,15 +78,16 @@ export function blockSteps(block, song, bs = barList(song)) {
   const fresh = k === 'new';
   const st = block.steps && block.steps.length ? block.steps : [{ id: fin }, { id: 'memory' }];
   const out = [];
-  // a hand that rests in these bars has no step (Shchedryk bars 1-4: the left hand rests); both hands where one rests
-  // is the other hand again
+  // one hand rests in these bars (Shchedryk bars 1-4: the left hand): no hands-apart steps, the both-hands step is that
+  // hand alone and is stored under the piece's own hands, so the bars move on the map
   const has = { R: sliceNotes(song, from, to, 'R', bs).length > 0, L: sliceNotes(song, from, to, 'L', bs).length > 0 };
-  for (const s of st) {
-    if ((s.id === 'R' || s.id === 'L') && !has[s.id]) continue;
-    if (s.id === 'B' && !(has.R && has.L) && out.some((x) => x.id === 'R' || x.id === 'L')) continue;
+  const one = fin === 'B' && has.R !== has.L ? (has.R ? 'R' : 'L') : null;
+  const list = one ? st.filter((s) => s.id !== 'R' && s.id !== 'L').map((s) => (s.id === 'B' ? { ...s, alone: one } : s)) : st;
+  if (one && !list.some((s) => s.id === 'B') && st.some((s) => s.id === 'R' || s.id === 'L')) list.splice(list.findIndex((s) => !['listen', 'understand'].includes(s.id)) < 0 ? list.length : list.findIndex((s) => !['listen', 'understand'].includes(s.id)), 0, { id: 'B', alone: one });
+  for (const s of list) {
     if (s.id === 'listen') out.push({ id: 'listen', title: STEP_TITLE.listen, sub: barsLabel(from, to) + ', both hands, as written', from, to, hands: fin, mode: 'listen', need: 0 });
     else if (s.id === 'understand') { if (block.understand && block.understand.length) out.push({ id: 'understand', title: STEP_TITLE.understand, sub: 'What stays, what changes', from, to, hands: fin, mode: 'understand', need: 0, lines: block.understand }); }
-    else if (s.id === 'R' || s.id === 'L' || s.id === 'B') out.push(play(block, { id: s.id, title: STEP_TITLE[s.id], sub: barsLabel(from, to) + (s.confirm ? ': one confirming pass, you play it clean elsewhere' : ', with the notes'), from, to, hands: s.id, mode: 'notes', need: s.confirm ? 1 : 3, stage: fresh ? 'explore' : 'practice', wait: fresh }));
+    else if (s.id === 'R' || s.id === 'L' || s.id === 'B') out.push(play(block, { id: s.id, ...(s.alone ? { alone: s.alone } : {}), title: STEP_TITLE[s.alone || s.id], sub: barsLabel(from, to) + (s.confirm ? ': one confirming pass, you play it clean elsewhere' : ', with the notes'), from, to, hands: s.id, mode: 'notes', need: s.confirm ? 1 : 3, stage: fresh ? 'explore' : 'practice', wait: fresh }));
     else if (s.id === 'memory') out.push(play(block, { id: 'memory', title: STEP_TITLE.memory, sub: barsLabel(from, to) + ' from memory', from, to, hands: fin, mode: 'recall', need: 2, wait: true }));
     else if (s.id === 'rhythm') out.push(play(block, { id: 'rhythm', title: STEP_TITLE.rhythm, sub: barsLabel(from, to) + ' in time, slowly', from, to, hands: fin, mode: 'rhythm', need: 2 }));
     else if (s.id === 'connect') out.push(play(block, { id: 'connect', title: STEP_TITLE.connect, sub: `Bar ${s.bar} into ${s.bar + 1}: ` + low(barsLabel(s.from, s.to)), from: s.from, to: s.to, hands: fin, mode: 'notes', need: 2 }));
@@ -123,7 +124,7 @@ export function easierOffers(step) {
   const out = [];
   if (step.to - step.from >= 2 && !step.win) out.push('smaller');
   if (step.mode !== 'notes') out.push('letters');
-  if (step.hands === 'B') out.push('hands');
+  if (step.hands === 'B' && !step.alone) out.push('hands'); // not where one hand rests: its step would have no notes
   return out;
 }
 

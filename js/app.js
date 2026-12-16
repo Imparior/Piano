@@ -3552,6 +3552,7 @@ function runOpen(r) {
     r.ex0 = x.id;
     rcStart(x.id, { step: x.step, mode: x.mode, check: !!r.check, sesRun: r });
   }
+  else if (r.type === 'guide' && gdOn() && G.sesRun === r) gdAct('resume'); // Resume of the session: the same sitting goes on
   else if (r.type === 'guide') { if (!gdStart(r.song, { minutes: r.min, type: 'song', sesRun: r })) { r.void = true; setTimeout(() => { if (S.ses.on && S.ses.blocks[S.ses.block] && S.ses.blocks[S.ses.block].run === r) sesBlockDone(false, 'tasks'); }, 0); } }
   else if (r.type === 'shift') { shStart(r.step, true); S.sh.sesRun = r; }
   else if (r.type === 'moves') { mvStart(r.step, true); S.mv.sesRun = r; }
