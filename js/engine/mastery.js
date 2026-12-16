@@ -279,7 +279,10 @@ export function barStatus(list, bar, hands) {
   const cleanLast = last5.filter((x) => x.ok && x.free); // 0.43.0: a clean run with an eye hold is not clean for Consistent+
   const sitOf = new Map();
   { const all = list.filter((a) => a.counted && a.stage !== 'explore'); const s = sittings(all); all.forEach((a, i) => sitOf.set(a, s[i])); }
-  if (last5.length >= C.of && cleanLast.length >= C.clean && new Set(cleanLast.map((x) => sitOf.get(x.a))).size >= C.sittings) {
+  // 0.50.3: the two sittings are looked for among ALL clean tries of the bar, not only the last five (10 clean tries today
+  // and 10 more tomorrow are two sittings; 20 clean tries in one sitting are still one).
+  const cleanAll = L.filter((x) => x.ok && x.free);
+  if (last5.length >= C.of && cleanLast.length >= C.clean && new Set(cleanAll.map((x) => sitOf.get(x.a))).size >= C.sittings) {
     st = 'consistent';
     const lc = L.filter((x) => x.ok && x.free).slice(-MASTERY.ready.last);
     if (lc.length >= MASTERY.ready.last && lc.every((x) => x.a.pace != null && x.a.pace >= MASTERY.ready.pace)) st = 'ready';
@@ -305,17 +308,23 @@ export function barStatus(list, bar, hands) {
       if (verified && (fails >= MASTERY.attention.dropFails || cold)) { verified = 0; retained = 0; pass = { full: 0, low: 0 }; slipped = true; fails = 0; }
     }
   }
+  // 0.50.3: Improving (last 3 against the first 3) and Worse (last 5 against the 5 before) cannot both be shown: when the
+  // latest tries are worse, the bar is Learning and carries the one "worse" message.
+  const A = MASTERY.attention;
+  let worse = false;
+  if (L.length >= 10) {
+    const a = mean(L.slice(-5).map((x) => x.p)), b = mean(L.slice(-10, -5).map((x) => x.p));
+    worse = a >= A.worseMin && a >= A.worse * Math.max(b, 0.5);
+  }
+  if (worse && st === 'improving') st = 'learning';
   let status = st;
   if (verified) status = retained ? 'retained' : 'verified';
   else if (slipped && rank(status) < rank('consistent')) status = 'consistent';
   // attention
-  const A = MASTERY.attention;
   if (slipped) reasons.push('slipped');
-  if (L.length >= 10) {
-    const a = mean(L.slice(-5).map((x) => x.p)), b = mean(L.slice(-10, -5).map((x) => x.p));
-    if (a >= A.worseMin && a >= A.worse * Math.max(b, 0.5)) reasons.push('worse');
-  }
-  if (L.length >= A.stuck && rank(st) < rank('improving')) reasons.push('stuck');
+  if (worse) reasons.push('worse');
+  // 0.50.3: clean tries are never "stuck": 4 of the last 5 clean means the bar is only waiting for its second sitting.
+  if (L.length >= A.stuck && rank(st) < rank('improving') && cleanLast.length < C.clean) reasons.push('stuck');
   const crossed = R.filter((x) => x.kind === 'learn' && x.cross).slice(-A.seamOf);
   if (crossed.filter((x) => x.h > 0).length >= A.seamNeed) reasons.push('seam');
   if (lastCold === false) reasons.push('cold');
