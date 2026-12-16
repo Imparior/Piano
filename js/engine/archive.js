@@ -9,7 +9,8 @@
 //   memoryArchive()          the same interface over a Map (tests, and the fallback nothing depends on)
 //   archive.put(entries)     -> { added, updated, addedIds }  (by id; raw keys are never lost to a thinned copy; the
 //                            entries are copied when put is called, so changing them afterwards changes nothing)
-//   archive.all({ since, song }) -> entries, oldest first
+//   archive.all({ since, until, song }) -> entries, oldest first (until exclusive)
+//   archive.getMany(ids)     -> entries of those ids that it holds (backup sync: the days of new tries)
 //   archive.ids()            -> Set of ids;  archive.count();  archive.del(ids);  archive.getKV(k) / setKV(k, v)
 //   historyOf(archived, log) the full history: archive and log joined by id, the log's fields win, raw keys restored
 //
@@ -70,7 +71,8 @@ export function memoryArchive() {
       }
       return { added, updated, addedIds };
     },
-    async all({ since = 0, song = null } = {}) { return [...m.values()].filter((e) => (e.t || 0) >= since && (!song || e.song === song)).sort((a, b) => (a.t || 0) - (b.t || 0)).map(plain); },
+    async all({ since = 0, until = Infinity, song = null } = {}) { return [...m.values()].filter((e) => (e.t || 0) >= since && (e.t || 0) < until && (!song || e.song === song)).sort((a, b) => (a.t || 0) - (b.t || 0)).map(plain); },
+    async getMany(ids) { return [...(ids || [])].filter((id) => m.has(id)).map((id) => plain(m.get(id))); },
     async ids() { return new Set(m.keys()); },
     async count() { return m.size; },
     async del(ids) { let n = 0; for (const id of ids || []) if (m.delete(id)) n++; return n; },
@@ -122,10 +124,18 @@ function idbArchive(db, KR) {
       await done(tx);
       return { added, updated, addedIds };
     },
-    async all({ since = 0, song = null } = {}) {
+    async all({ since = 0, until = Infinity, song = null } = {}) {
       const { s } = st('readonly');
-      const out = await req(since && KR ? s.index('t').getAll(KR.lowerBound(since)) : s.getAll());
-      return out.filter((e) => (e.t || 0) >= since && (!song || e.song === song)).sort((a, b) => (a.t || 0) - (b.t || 0));
+      const range = !KR ? null : since && until < Infinity ? KR.bound(since, until, false, true) : since ? KR.lowerBound(since) : until < Infinity ? KR.upperBound(until, true) : null;
+      const out = await req(range ? s.index('t').getAll(range) : s.getAll());
+      return out.filter((e) => (e.t || 0) >= since && (e.t || 0) < until && (!song || e.song === song)).sort((a, b) => (a.t || 0) - (b.t || 0));
+    },
+    async getMany(ids) {
+      const { tx, s } = st('readonly');
+      const out = [];
+      for (const id of ids || []) { const g = s.get(id); g.onsuccess = () => { if (g.result) out.push(g.result); }; }
+      await done(tx);
+      return out;
     },
     async ids() { const { s } = st('readonly'); return new Set(await req(s.getAllKeys())); },
     async count() { const { s } = st('readonly'); return req(s.count()); },
