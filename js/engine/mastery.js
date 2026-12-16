@@ -113,6 +113,7 @@ export function bucketStats(list, opts = {}) {
   const cmp = n >= MASTERY.cmpBigNeed ? MASTERY.cmpBig : n >= MASTERY.enough ? MASTERY.cmpSmall : 0;
   let streak = 0, best = 0;
   for (const a of all) {
+    if (a.empty) continue; // an empty start or a sitting ended by choice breaks no streak
     if (a.done && a.clean) { streak++; best = Math.max(best, streak); } else if (a.done || a.problem) streak = 0;
   }
   let best3 = null;
