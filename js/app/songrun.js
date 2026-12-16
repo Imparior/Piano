@@ -315,7 +315,7 @@ function finishRun(t) {
   P.lres = learnRes(P, ST.prog.log[ST.prog.log.length - 1]); P.lresK = P.keys; // shown until the first key of the next try
   touch('run');
   P.rn++;
-  if (!P.off) { P.runs++; (P.rlog || (P.rlog = [])).push({ help: mode === 'recall' && !!P.help }); } // per counted run: a Hint run (ladder: counts neither way)
+  if (!P.off) { P.runs++; (P.rlog || (P.rlog = [])).push({ help: mode === 'recall' && !!P.help, e: ST.prog.log[ST.prog.log.length - 1] }); } // per counted run: a Hint run (ladder: counts neither way); e = the stored run (Guided reads its seam)
   if (mode === 'recall') {
     // every run says at once whether it counted, and why not
     if (P.fh && !P.hinted) { const fl = E.fadeOf(fadeId()).label.toLowerCase(); P.fb = P.errs ? `Run done with ${fl} on the staff · ${wn || P.errs + ' wrong ' + (P.errs === 1 ? 'key' : 'keys')} (red, list below) · not clean` : `Clean with ${fl} on the staff · practice, not counted as from memory`; P.fbc = P.errs ? 'warn' : 'ok'; }

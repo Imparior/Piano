@@ -241,7 +241,7 @@ export function rhythmEnd(t) {
   touch('run');
   if (P.pm && !P.loop) { P.pm = false; pm.stop(); } // a bar loop keeps the piano clicking into the next pass
   P.rn++;
-  if (!P.off) { P.runs++; (P.rlog || (P.rlog = [])).push({ help: false }); }
+  if (!P.off) { P.runs++; (P.rlog || (P.rlog = [])).push({ help: false, e: ST.prog.log[ST.prog.log.length - 1] }); }
   P.sumBar = null;
   P.lastStops = perf ? ps.stops : null;
   afterRun(P, pass);

@@ -16,7 +16,7 @@
 import { blockStep, GUIDE } from './guide.js';
 import { seamWindow, bars as barList, sliceNotes } from './song.js';
 
-export const KIND_TITLE = { cold: 'Cold check', recheck: 'Recheck', seam: 'Transitions', lh: 'Left hand order', join: 'Join hands', learn: 'Go on', new: 'New material', keep: 'Keep going', control: 'Control', break: 'Break' };
+export const KIND_TITLE = { cold: 'Cold check', recheck: 'Recheck', seam: 'Transitions', lh: 'Left hand order', join: 'Join hands', learn: 'Go on', new: 'New material', keep: 'Keep going', tempo: 'Tempo', control: 'Control', break: 'Break' };
 export const STEP_TITLE = { listen: 'Listen', understand: 'Understand', R: 'Right hand', L: 'Left hand', B: 'Both hands', memory: 'Memory', rhythm: 'Rhythm', connect: 'Connect', mem: 'From memory', play: 'Play', jump: 'Jump' };
 export const TYPES = [['normal', 'Normal', 'Balanced: repairs first, then new material.'], ['light', 'Light', 'Tired: play what you know, nothing new.'], ['song', 'Song only', 'Only this piece, no general drills.']];
 export const OFFER_TITLE = { smaller: 'Smaller piece', letters: 'With notes', hands: 'Hands apart' };
@@ -38,11 +38,15 @@ export function gBlockLine(b) {
     learn: `${bars}, the next steps`,
     new: `${bars}: listen, understand, then play`,
     keep: `${bars} without stopping`,
+    tempo: b.tempo ? `${bars} in time at ${b.tempo} %` : `${bars} in time, slowly`,
     break: 'Stand up, stretch, then go on',
   }[b.kind] || bars;
   return { title: KIND_TITLE[b.kind] || b.kind, sub, why: b.why || '' };
 }
 
+// A step with a seam (seam: the bar entered, 0-based) counts a run as clean only when it crossed that seam without a stop,
+// a wrong first step or the eye held there (seams.js runCrossing; audit P1-1: "Clean" while he stopped at the seam).
+//
 // A playing step with the block's wrong-key rule: 'wait' holds on a wrong key (first passes of a new fragment, memory),
 // else the run moves on (0.40.3).
 function play(block, o) {
@@ -58,6 +62,7 @@ export function blockSteps(block, song, bs = barList(song)) {
   if (k === 'cold' || k === 'recheck' || k === 'control') return [play(block, { id: 'mem', title: STEP_TITLE.mem, sub: barsLabel(from, to) + ', one try', from, to, hands: fin, mode: 'recall', need: 1, once: true, wait: true })];
   if (k === 'lh') return [play(block, { id: 'L', title: 'Left hand from memory', sub: barsLabel(from, to) + ': positions in order', from, to, hands: 'L', mode: 'recall', need: 3, wait: true })];
   if (k === 'join') return [play(block, { id: 'B', title: STEP_TITLE.B, sub: barsLabel(from, to) + ', slowly, with the notes', from, to, hands: 'B', mode: 'notes', need: 3 })];
+  if (k === 'tempo') return [play(block, { id: 'rhythm', title: 'In time', sub: barsLabel(from, to) + (block.tempo ? ` in time at ${block.tempo} %` : ' in time, slowly'), from, to, hands: fin, mode: 'rhythm', need: GUIDE.tempo.per, tempo: block.tempo || null })];
   if (k === 'keep') return [play(block, { id: 'keep', title: 'Play through', sub: barsLabel(from, to) + ' without stopping', from, to, hands: fin, mode: 'perf', need: 2 })];
   if (k === 'seam') {
     const bar = block.bar != null ? block.bar : from + 1;
@@ -66,9 +71,9 @@ export function blockSteps(block, song, bs = barList(song)) {
     const lvl = (x, hands, i) => {
       if (x.win) {
         const w = seamWindow(song, bar, 0, bs);
-        return play(block, { id: 'jump', title: 'Jump', sub: `Last beat of bar ${bar} into the first of bar ${bar + 1}`, from: w.from, to: w.to, win: w.win, hands, mode: 'notes', need: 2, level: i });
+        return play(block, { id: 'jump', title: 'Jump', sub: `Last beat of bar ${bar} into the first of bar ${bar + 1}`, from: w.from, to: w.to, win: w.win, hands, mode: 'notes', need: 2, level: i, seam: bar });
       }
-      return play(block, { id: 'lv' + i, title: barsLabel(x.from, x.to).replace(/^Bars? /, ''), sub: barsLabel(x.from, x.to) + ', ' + HAND_WORD[hands], from: Math.max(0, x.from), to: Math.min(n, x.to), hands, mode: 'notes', need: 2, level: i });
+      return play(block, { id: 'lv' + i, title: barsLabel(x.from, x.to).replace(/^Bars? /, ''), sub: barsLabel(x.from, x.to) + ', ' + HAND_WORD[hands], from: Math.max(0, x.from), to: Math.min(n, x.to), hands, mode: 'notes', need: 2, level: i, seam: bar });
     };
     if (block.lhFirst && fin === 'B' && lad[1]) out.push({ ...lvl(lad[1], 'L', 1), id: 'lvL', title: 'Left hand', sub: barsLabel(lad[1].from, lad[1].to) + ', left hand first' });
     lad.forEach((x, i) => out.push(lvl(x, fin, i)));
@@ -90,7 +95,7 @@ export function blockSteps(block, song, bs = barList(song)) {
     else if (s.id === 'R' || s.id === 'L' || s.id === 'B') out.push(play(block, { id: s.id, ...(s.alone ? { alone: s.alone } : {}), title: STEP_TITLE[s.alone || s.id], sub: barsLabel(from, to) + (s.confirm ? ': one confirming pass, you play it clean elsewhere' : ', with the notes'), from, to, hands: s.id, mode: 'notes', need: s.confirm ? 1 : 3, stage: fresh ? 'explore' : 'practice', wait: fresh }));
     else if (s.id === 'memory') out.push(play(block, { id: 'memory', title: STEP_TITLE.memory, sub: barsLabel(from, to) + ' from memory', from, to, hands: fin, mode: 'recall', need: 2, wait: true }));
     else if (s.id === 'rhythm') out.push(play(block, { id: 'rhythm', title: STEP_TITLE.rhythm, sub: barsLabel(from, to) + ' in time, slowly', from, to, hands: fin, mode: 'rhythm', need: 2 }));
-    else if (s.id === 'connect') out.push(play(block, { id: 'connect', title: STEP_TITLE.connect, sub: `Bar ${s.bar} into ${s.bar + 1}: ` + low(barsLabel(s.from, s.to)), from: s.from, to: s.to, hands: fin, mode: 'notes', need: 2 }));
+    else if (s.id === 'connect') out.push(play(block, { id: 'connect', title: STEP_TITLE.connect, sub: `Bar ${s.bar} into ${s.bar + 1}: ` + low(barsLabel(s.from, s.to)), from: s.from, to: s.to, hands: fin, mode: 'notes', need: 2, seam: s.bar }));
   }
   return out.length ? out : [play(block, { id: fin, title: STEP_TITLE[fin] || 'Play', sub: barsLabel(from, to), from, to, hands: fin, mode: 'notes', need: 3 })];
 }

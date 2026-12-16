@@ -120,6 +120,12 @@ test('Rhythm stable and Performance ready need steady passes in long runs, no lo
   const log = learned18();
   log.push(perf(day(3, 0), 0, 8), perf(day(3, 0, 5), 0, 8));
   let F = barFacets(readSong(log, SONG), SONG, { log, tz: TZ });
+  // two passes of one sitting are not Rhythm stable: a second day is needed (Viktor 2026-12-16, audit P1-2)
+  assert.equal(F.bars[1].B.shown, 'connected');
+  assert.match(F.bars[1].B.next, /one more day/);
+  // at a slow tempo the second day gives Rhythm stable, not Performance ready
+  const slow = [...learned18(), perf(day(3, 0), 0, 8, { tempo: 60 }), perf(day(3, 0, 5), 0, 8, { tempo: 60 }), perf(day(4, 0), 0, 8, { tempo: 70 })];
+  F = barFacets(readSong(slow, SONG), SONG, { log: slow, tz: TZ });
   assert.equal(F.bars[1].B.shown, 'rhythm');
   log.push(perf(day(4, 0), 0, 8));
   F = barFacets(readSong(log, SONG), SONG, { log, tz: TZ });
