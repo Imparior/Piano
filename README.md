@@ -23,6 +23,10 @@ Personal piano trainer: find a note, find an interval, play a chord, learn songs
 - Progress per phrase and hand is kept in `localStorage` (`piano.songs.v1`) and included in Export full stats. Three clean runs in a row (setting) make a mode solid; Continue suggests the next one that is not.
 - Import MIDI: choose which track is the right and the left hand (or split at middle C); phrases are suggested from bars and rests.
 
+## Backup to GitHub (Settings › Backup)
+- A copy of all practice goes to the private repository `Imparior/Piano-Data`. Make a fine-grained key on GitHub (Settings › Backup › Make a key on GitHub: Only select repositories › Piano-Data, Contents: Read and write) and paste it once on each device. The key stays in that browser's IndexedDB only: never in the app, a backup file or an export. No server.
+- The device saves at once as before; a sync (at start, every 5 minutes on screens where nothing runs, after a sitting, when the connection returns) takes in what other devices wrote and writes this device's own files in one commit. An empty browser that connects gets everything back (drills, songs, key history, imported songs, fingering, settings). Layout: `js/engine/sync.js`.
+
 ## Export (Export full stats, JSON)
 - Settings › Data › Export full stats: **Last 90 days** (summaries + raw attempts of the window) or **Everything** (every attempt in the archive). The file is `piano-stats-<date>[-all].json`; Restore accepts files of every version (new fields only ever added, missing = unknown or inferred).
 - `songs.attempts[]`: one song run each, with its raw `keys` and, since 0.49.0, the derived fields `sit` (sitting id), `stage` (+ `stageInferred`), `names`, `hintN` / `hintMs`, `steps` / `reached` / `depth`, `empty`, `endRead`, `win`, `join`, `drill`, and `ev2` (per step: expected midis, played keys, pause before it, chord spread, retries, wrong, hesitation).
