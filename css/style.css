@@ -1254,3 +1254,4 @@ button.chip{height:44px}.lhx{min-height:44px}
 .strip.sm .sr{grid-template-columns:44px minmax(0,1fr)}.strip.sm .cells{gap:1px}
 /* 0.61.0 audit P2-10 d: on a phone the song title is not cut by Start Learning: the piano chip keeps only its dot there */
 @media (max-width:599px){.top:has(.gltop) .chip[data-chip]>span:last-child{display:none}.top:has(.gltop) .chip[data-chip]{width:44px;justify-content:center;padding:0}}
+.seg button{min-width:44px}
