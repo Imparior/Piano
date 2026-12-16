@@ -3578,7 +3578,8 @@ function setBlocks(parts, from) {
   for (const b of made) if (b.p.part === 'piece' && b.p.ladder) {
     // 0.52.0: the piece block is a Guided Learning sitting of its minutes (one planner for Songs and Today); the ladder
     // stays for a piece the planner has nothing for now
-    if (gdCan(b.p.song, b.min || b.p.min || 10)) { b.runs = [{ type: 'guide', song: b.p.song, min: b.min || b.p.min || 10 }]; b.gdr = true; continue; }
+    // the old piece-only lesson (no button since 0.54.0, kept for its tests) keeps its ladder
+    if (!(S.ses.gen && S.ses.gen.kind === 'piece') && gdCan(b.p.song, b.min || b.p.min || 10)) { b.runs = [{ type: 'guide', song: b.p.song, min: b.min || b.p.min || 10 }]; b.gdr = true; continue; }
     b.lad = { L: b.p.ladder, st: E.ladderStart(), pend: false }; const r = ladRunObj(b); b.runs = r ? [r] : [];
   }
   S.ses.blocks.splice(from, S.ses.blocks.length - from, ...made);
