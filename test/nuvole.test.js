@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { NUVOLE } from '../js/songs/nuvole.js';
 import { validSong, bars } from '../js/engine/song.js';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 
 test('Nuvole Bianche is a valid song with fingers and phrases', () => {
   assert.ok(validSong(NUVOLE));
@@ -17,7 +17,8 @@ test('Nuvole Bianche is a valid song with fingers and phrases', () => {
 });
 
 test('Nuvole Bianche stays out of lessons: flagged songOnly and filtered in app.js', () => {
-  const app = readFileSync(new URL('../js/app.js', import.meta.url), 'utf8');
+  // 0.60.1: app.js was split into js/app/*.js; the source is every file of the app
+  const app = ['app.js', ...readdirSync(new URL('../js/app/', import.meta.url)).map((f) => 'app/' + f)].map((f) => readFileSync(new URL('../js/' + f, import.meta.url), 'utf8')).join('\n');
   assert.match(app, /NUVOLE\.songOnly = true/);
   // 0.55.0: except the one he made his main piece himself (plan "Lessons from the main piece": Songs only pieces can be chosen)
   assert.match(app, /planSongs = \(\) => allSongs\(\)\.filter\(\(s\) => !s\.songOnly \|\| s\.id === cfg\.mainSong\)/);
