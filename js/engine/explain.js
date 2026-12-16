@@ -107,6 +107,11 @@ export const ENTRIES = {
   readp: E(['Читать на фортепиано', 'Нота показана на стане, нажми клавишу на фортепиано. Идёт отрезок из нескольких нот подряд.', 'Чтобы чтение нот стало игрой, а не угадыванием.'], ['Read on the piano', 'The note is on the staff; press its key on the piano. A short run of notes comes in a row.', 'So reading becomes playing, not guessing.'], ['clef']),
   sread: E(['Курс нотоносца', 'Нота на стане — найди её клавишу. Подсказки уходят по мере того, как нота выучена.', 'Чтобы читать ноты с нуля.'], ['Staff course', 'A note on the staff: find its key. The help fades as the note is learned.', 'To learn reading notes from zero.'], ['clef']),
   check: E(['Проверка за минуту', 'Одна минута: как можно больше заданий без подсказок. Это проверка, а не урок: ошибки не страшны.', 'Чтобы увидеть, что уже получается само.'], ['One minute check', 'One minute: as many tasks as you can, without hints. This is a check, not a lesson: mistakes do not matter.', 'To see what already comes by itself.']),
+  // the song screen (0.55.0, thread G): one entry per mode; the "?" in its top bar opens the one of the mode on screen
+  songn: E(['Учить: ноты на экране', 'Ноты и пальцы показаны на линейке. Играй по одной ноте, как они идут: следующая нота ждёт тебя. Ошибка не останавливает, просто нажми верную клавишу.', 'Чтобы сначала увидеть и привыкнуть к нотам, а потом играть их по памяти.'], ['Learn: notes on screen', 'The notes and fingers are on the line. Play them one after another: the next note waits for you. A wrong key does not stop you, just press the right one.', 'So you first see the notes and get used to them, then play them from memory.'], ['bar']),
+  songc: E(['Учить: по памяти', 'Тех же нот на экране нет. Играй такты по памяти. «Подсказка» показывает одну ноту, но такой заход не считается.', 'Чтобы проверить, что ноты уже в руках, а не только на экране.'], ['Learn: from memory', 'The notes are not on screen. Play the bars from memory. "Hint" shows one note, but a run with a hint does not count.', 'So you check the notes are in your hands, not only on the screen.'], ['bar']),
+  songr: E(['Играть: ритм', 'Строка движется, играй каждую ноту в её долю. Оценивается время: вовремя, рано, поздно, длина ноты, темп.', 'Чтобы ноты стали музыкой, а не последовательностью нажатий.'], ['Perform: rhythm', 'The line moves; play each note on its beat. Timing is graded: on time, early, late, note length, tempo.', 'So the notes become music, not a row of key presses.'], ['beat', 'bar']),
+  songp: E(['Играть: по памяти', 'Без нот на экране и без остановок: сыграй отрывок или всю пьесу в темпе. Это проверка, ошибки не страшны.', 'Чтобы увидеть, можешь ли ты сыграть пьесу сам.'], ['Perform: from memory', 'No notes on screen and no stops: play a section or the whole piece in tempo. It is a check, mistakes do not matter.', 'To see whether you can play the piece on your own.'], ['beat']),
   keys: E(['Курс клавиатуры', 'Найди клавишу: сначала с подсказкой, потом без. Подсказки уходят, когда клавиша выучена.', 'Чтобы с нуля выучить клавиатуру.'], ['Keyboard course', 'Find the key: first with a hint, later without. The hints fade as the key is learned.', 'To learn the keyboard from zero.']),
 };
 
@@ -130,9 +135,11 @@ export function typeOf(task) {
   if (k.startsWith('chord:')) return 'chord';
   return null;
 }
-const SCREEN = { train: null, read: 'read', feel: 'feel', beat: 'beat', rhy: 'rhy', rcx: 'rcx', shift: 'shift', moves: 'moves', chfeel: 'chfeel', readp: 'readp', sread: 'sread', srintro: 'sread', check: 'check', keys: 'keys' };
+const SCREEN = { song: 'songn', train: null, read: 'read', feel: 'feel', beat: 'beat', rhy: 'rhy', rcx: 'rcx', shift: 'shift', moves: 'moves', chfeel: 'chfeel', readp: 'readp', sread: 'sread', srintro: 'sread', check: 'check', keys: 'keys' };
 export const EXPLAIN_SCREENS = Object.keys(SCREEN);
-export const screenType = (screen, task) => (screen === 'train' ? typeOf(task) : SCREEN[screen] || null);
+// song: the mode on screen decides (n Learn, c from memory, r Rhythm, p Performance); `task` is the mode word there
+const SONG_TYPE = { notes: 'songn', recall: 'songc', rhythm: 'songr', perf: 'songp' };
+export const screenType = (screen, task) => (screen === 'train' ? typeOf(task) : screen === 'song' ? SONG_TYPE[task] || 'songn' : SCREEN[screen] || null);
 export const entryOf = (id) => ENTRIES[id] || null;
 export const pickLang = (pair, lang) => pair[lang === 'en' ? 'en' : 'ru'];
 

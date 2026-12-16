@@ -253,7 +253,10 @@ export function vSongs(S, songs, x) {
     const pc = ['R', 'L'].filter((h) => md.count[h].bars).map((h) => { const c = md.count[h]; return `${h === 'R' ? 'Right' : 'Left'} hand: ${c.patterns} ${c.patterns === 1 ? 'pattern' : 'patterns'} in ${c.bars} bars, ${c.known} known${c.memory ? ', ' + c.memory + ' from memory' : ''}`; }).join(' · ');
     const w = nx && stepWords(nx), lh = x.lh ? x.lh(s) : null;
     const card = nx ? `<div class="cardnx"><span class="meta">${esc(w.cap)}</span><span class="t">${esc(w.title)}</span><span class="meta">${esc(nx.why)}</span></div>` : '<div class="cardnx"><span class="meta">Next</span><span class="t">Nothing due</span><span class="meta">The whole piece is learned. Play it in Performance whenever you like.</span></div>';
-    return `<div class="blk"><div class="h2">${esc(s.title)}</div><div class="meta" style="margin:2px 0 12px">${esc(meta)}</div>
+    // 0.55.0 (thread G): the main piece is chosen here and on Today; lessons follow it
+    const isMain = x.main && x.main(s);
+    const mainBtn = `<button class="btn${isMain ? '' : ' ghost'} sm mainbtn" data-act="sg" data-x="main" data-id="${esc(s.base || s.id)}" aria-pressed="${!!isMain}" title="${isMain ? 'Lessons follow this piece. Tap to go back to the piece played last.' : 'Lessons follow this piece'}">${isMain ? '★ Main piece' : '☆ Make main'}</button>`;
+    return `<div class="blk"><div class="h2" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">${esc(s.title)}${mainBtn}</div><div class="meta" style="margin:2px 0 12px">${esc(meta)}</div>
       ${strip(md, { sm: 1 })}
       <div class="meta" style="margin-top:8px">${esc(pc)}</div>
       ${lh ? `<div class="meta" style="margin-top:4px">${lh.line}</div>` : ''}
@@ -303,7 +306,7 @@ export function vSong(S, cfg, chip, x) {
   else if (m === 'recall') ctl = `<button class="btn pri" data-act="sg" data-x="hint" id="hintBtn">Hint</button><button class="btn" data-act="song-listen" id="lsBtn">Listen</button><button class="btn" data-act="song-restart" id="runBtn">Restart</button>${vseg([['blank', 'Blank'], ['staff', 'Staff']])}<span class="meta">Both count as help: the run is kept but not counted.</span>`;
   else if (m === 'rhythm') ctl = `<button class="btn pri" data-act="song-start" id="runBtn">Start</button><button class="btn" data-act="song-listen" id="lsBtn">Listen</button>${tempoCtl}${metroCtl}${kgCtl}${stf ? guides : ''}${vseg([['tl', 'Timeline'], ['staff', 'Staff'], ['blank', 'Blank']])}${delay}`;
   else ctl = `<button class="btn pri" data-act="song-start" id="runBtn">Start</button><div class="seg">${[['sec', x.sec ? barsText(x.sec.from, x.sec.to) : 'Section'], ['all', 'Whole piece']].map(([v, l]) => `<button aria-pressed="${(v === 'all') === !!x.perfAll}" data-act="sg" data-x="scope" data-v="${v}">${l}</button>`).join('')}</div>${tempoCtl}${metroCtl}${kgCtl}${delay}`;
-  return `<div class="top"><button class="btn sq" data-go="songs" aria-label="Close">×</button><h1>${esc(s.title)}</h1>${chip}</div>
+  return `<div class="top"><button class="btn sq" data-go="songs" aria-label="Close">×</button><h1>${esc(s.title)}</h1><button class="btn sq" data-act="why" aria-label="I don't understand" title="I don't understand">?</button>${chip}</div>
   <div class="scroll songsc${x.ladder ? ' inles' + (x.ladder.ctl ? ' ctlon' : '') : ''}">
    <div class="srow">${modeSeg}${rangeCtl}</div>
    ${x.lh ? lhBar(x.lh) : ''}<div class="mline">${x.scored ? (x.stage === 'explore' ? LP.STAGE_LINE.explore : LP.MODE_LINE[m]) + (m === 'notes' && stf ? ' Tap a finger number or a note to change the finger.' : '') : (stf && MLINE_STAFF[m]) || MLINE[m]}${x.lh && x.lh.view === 'chords' ? ' <b class="hi">Chord names:</b> the left hand sees only C, G… as in a song book; you build the chord (root position, the lowest key names it).' : ''}</div>

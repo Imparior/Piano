@@ -1160,3 +1160,6 @@ svg.rcst .cn.on{font-size:17px;font-weight:600;fill:var(--accink)}
 .wnav .btn.pri{min-width:140px}
 .wplay{display:flex;gap:6px}
 .sh-top .seg{margin-left:auto}
+/* 0.55.0: main piece button (Songs list, Today piece card) */
+.mainbtn{text-transform:none;letter-spacing:0;vertical-align:middle;white-space:nowrap}
+.cap .mainbtn{margin-left:8px}
