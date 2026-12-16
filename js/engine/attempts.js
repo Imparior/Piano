@@ -233,7 +233,8 @@ export function learnEvents(e, ctx = {}) {
 //   stage explore|practice|perform, stageInferred (no stored stage: readSong decides explore vs practice), lvl (counts
 //   for level, status and streak: counted and not explore), end done|stopped|restarted|left|switched,
 //   steps (of the range and hands), reached (steps accepted; a finished run = steps), depth reached / steps,
-//   firstErr (steps before the first problem event; Learn with keys), empty (a stop at 0-1 steps, no wrong key, under 3 s),
+//   firstErr (steps before the first problem event; Learn with keys), empty (a stop at 0-1 steps, no wrong key, under 3 s,
+//   or end 'choice': the sitting ended by his choice, 0.51.0),
 //   stopErr (a wrong key within the last 2 presses before the stop), names hold|unknown (letters only while the eye was
 //   held | not recorded), hints (stored rows or null), hintN, hintMs, hintSteps (steps accepted while the eye was open),
 //   hintAfter [{ dt ms from release to the next press, right }], free (no eye hold: a clean one counts for Consistent+),
@@ -325,7 +326,8 @@ function progressFields(A, e, ctx) {
   const rows = sortedRows(e.keys, false);
   if (!A.done) {
     const wrongs = A.kind === 'learn' && A.events ? A.wrong + A.ahead : e.errs || 0;
-    A.empty = (A.reached || 0) <= P.emptySteps && !wrongs && (e.ms || 0) < P.emptyMs;
+    // 0.51.0 (plan "Guided learning"): a sitting ended by his choice (Finish now) is neither a try nor a fail
+    A.empty = e.end === 'choice' || ((A.reached || 0) <= P.emptySteps && !wrongs && (e.ms || 0) < P.emptyMs);
     A.stopErr = rows.slice(-P.stopErrLast).some((k) => k[5] === 0);
   }
   // eye holds: [msFromStart, durMs, bar, beatInBar, stepIndex, [midis], hands]; same zero as the key rows
