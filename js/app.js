@@ -5125,12 +5125,15 @@ function kgIssues(P) {
   return out;
 }
 // Keep Going line on the song screen: before a run what it is, during a run where he is (bar row, lit entry point).
+// Keep Going: the note states as the screen shows them; notes inside a loss carry no mark (one event, not a row of ✕)
+const kgView = (P) => (P.kg && P.T && P.T.states.some((x) => x.kgx !== undefined) ? new Map([...P.st].map(([n, x]) => [n, x.kgx !== undefined ? { ...x, j: null, press: null, rel: null, short: false } : x])) : P.st);
 // The onset to join on while he is lost (lit like the next note in Learn), else null.
 const kgEntry = (P) => { if (!P.kg || !P.T || !running(P)) return null; const k = P.T.kgNow(); return k.lost ? k.entry : null; };
 function kgHtml(P) {
   if (!kgOn(P) || (P.rs === 'done' && P.kg)) return '';
   const run = running(P) && P.kg && P.T;
-  if (!run) return SV.kgLive({ say: 'Keep going is on: the click does not stop.', sub: 'If you slip, do not stop. Wait for the lit notes at the next bar and join.' });
+  const lit = smode() === 'rhythm' && sview() !== 'blank'; // notes on screen: the entry point is lit there
+  if (!run) return SV.kgLive({ say: 'Keep going is on: the click does not stop.', sub: lit ? 'If you slip, do not stop. Wait for the lit notes at the next bar and join.' : 'If you slip, do not stop. Wait for the next bar and join on its first beat.' });
   const k = P.T.kgNow(), now = performance.now() - (P.lat || 0), cb = Math.max(P.from, Math.min(P.to - 1, barAt(P.T.beatAt(now))));
   const lostBars = new Set();
   for (const x of P.T.states) if (x.kgx !== undefined && x.at <= now) lostBars.add(barAt(x.n.t));
@@ -5140,7 +5143,7 @@ function kgHtml(P) {
   for (let b = a; b < a + w; b++) cells.push({ b, k: b === eb ? 'entry' : lostBars.has(b) && b <= cb ? 'lost' : b < cb ? 'past' : b === cb ? 'play' : '' });
   const bs = sbars(), mid = eb != null && bs[eb] && Math.abs(bs[eb].t - k.entry) > 1e-6;
   let say, sub;
-  if (k.lost && eb != null) { say = 'Lost the place. Come back in at bar ' + (eb + 1) + '.'; sub = (mid ? 'Join on the lit note in bar ' + (eb + 1) : 'Bar ' + (eb + 1) + ' starts on the lit notes') + '. Nothing is counted until you are back.'; }
+  if (k.lost && eb != null) { say = 'Lost the place. Come back in at bar ' + (eb + 1) + '.'; sub = (!lit ? 'Join on ' + (mid ? 'the long note in bar ' + (eb + 1) : 'the first beat of bar ' + (eb + 1)) : mid ? 'Join on the lit note in bar ' + (eb + 1) : 'Bar ' + (eb + 1) + ' starts on the lit notes') + '. Nothing is counted until you are back.'; }
   else if (k.lost) { say = 'Lost the place. Play on to the end.'; sub = 'No bar is left to join; the click goes on.'; }
   else if (k.back != null) { const nb = Math.max(1, barAt(k.back) - barAt(k.from)); say = 'Back in after ' + nb + (nb === 1 ? ' bar' : ' bars') + '. Keep going.'; sub = 'One slip is one event, not a row of mistakes.'; }
   else { say = 'Play on. The click does not stop.'; sub = 'If you slip, do not stop: wait for the next bar and join.'; }
@@ -5425,7 +5428,7 @@ function paintSong() {
     // Songs on the staff (0.26.0): grand staff, built only when something on it changed (stfC); the playhead moves below
     const lhC = !!(s.base && scored(s) && cfg.song.lhv === 'chords' && (mode === 'notes' || mode === 'rhythm'));
     const live = mode === 'recall' && !P.rev && P.playT == null, played = new Set(), marks = new Map();
-    for (const [n, x] of P.st) { if (x.press != null) played.add(n); if (x.j || x.short) marks.set(n, x.j === 'ok' && x.short ? 'short' : x.j || 'short'); }
+    for (const [n, x] of P.st) { if (x.kgx !== undefined) continue; if (x.press != null) played.add(n); if (x.j || x.short) marks.set(n, x.j === 'ok' && x.short ? 'short' : x.j || 'short'); } // Keep Going: notes inside a loss get no mark
     const hint = new Set(mode === 'recall' && P.hint >= 0 && P.steps[P.hint] ? P.steps[P.hint].notes : []);
     const curT = (mode === 'notes' || live) && P.playT == null && cur ? cur.t : kgEntry(P);
     const wrong = curT != null && P.wrongM != null ? { m: P.wrongM, h: P.wrongH || 'R', t: P.wrongT } : null;
@@ -5449,7 +5452,7 @@ function paintSong() {
     const wkG = wkOn(P) && mode !== 'perf' ? P.wk.groups : null, pills = new Map();
     if (wkG) wkG.forEach((g, i) => pills.set(g.n, { text: wkPill(g), sel: i === P.wkSel }));
     else if (mode === 'notes' && P.wrongM != null && (P.wrongN || cur)) pills.set(P.wrongN || E.nearestNote(cur.notes, P.wrongM), { text: '✗ ' + nm(P.wrongM) });
-    html = SV.timeline(s, { ...lhv, from: P.from, to: P.to, hands: P.hands, win: P.win, curT: mode === 'notes' && P.playT == null && cur ? cur.t : kgEntry(P), names: false, eye: true, fingers: mode === 'notes' && fing, playT: P.playT, wrongT: mode === 'notes' ? P.wrongT : null, bad: wkG && !tm ? new Set(wkG.map((g) => g.n)) : mode === 'recall' || (mode === 'notes' && P.live) ? P.bad : null, pills, width: box.clientWidth, st: P.st, now: nowT, beatMs: P.T ? P.bm : beatMsOf(s), phT, blank: !showNotes });
+    html = SV.timeline(s, { ...lhv, from: P.from, to: P.to, hands: P.hands, win: P.win, curT: mode === 'notes' && P.playT == null && cur ? cur.t : kgEntry(P), names: false, eye: true, fingers: mode === 'notes' && fing, playT: P.playT, wrongT: mode === 'notes' ? P.wrongT : null, bad: wkG && !tm ? new Set(wkG.map((g) => g.n)) : mode === 'recall' || (mode === 'notes' && P.live) ? P.bad : null, pills, width: box.clientWidth, st: kgView(P), now: nowT, beatMs: P.T ? P.bm : beatMsOf(s), phT, blank: !showNotes });
     if (P.rs === 'click' && P.gr) {
       const g = P.gr, per = g.per, k = Math.floor((now - g.t) / g.bm), on = k >= 0 ? ((k % per) + per) % per : -1;
       ovl = `<div class="ovl"><div class="bts">${Array.from({ length: per }, (_, i) => `<span class="${on === i ? 'on' + (i === 0 ? ' a1' : '') : ''}">${i + 1}</span>`).join('')}</div><div class="s"><b>The click is running.</b><br>Come in on any click when ready. Your first note is placed on the nearest click.</div></div>`;
