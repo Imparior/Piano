@@ -22,7 +22,7 @@ const fakeMidi = () => {
 };
 const browser = await chromium.launch();
 const errors = [];
-const ctx = await browser.newContext({ viewport: { width: W, height: H }, hasTouch: true, colorScheme: 'dark', serviceWorkers: 'block' });
+const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: +(process.env.DSF || 1), hasTouch: true, colorScheme: 'dark', serviceWorkers: 'block' });
 await ctx.addInitScript(fakeMidi);
 await ctx.addInitScript(() => { if (!localStorage.getItem('piano.data.v1')) localStorage.setItem('piano.data.v1', JSON.stringify({ v: 2, items: {}, rounds: [], log: [], sessions: [], lessons: [] })); });
 const page = await ctx.newPage();
@@ -96,7 +96,8 @@ if (/^understand/.test(g.steps[g.si])) {
   g = await gd();
 }
 ok(/^B:notes:B:0-4/.test(g.steps[g.si]) && !g.steps.some((x) => /^[RL]:/.test(x)), 'bars 1-4 (left hand rests): one step with the notes, stored as both hands: ' + g.steps[g.si]);
-ok(/Right hand/.test(await text('#gdc .gsay') || ''), 'the step is named Right hand');
+ok(/Right hand/.test(await text('#gdc .gsteps .chip.now') || ''), 'the step is named Right hand');
+ok(await page.$('.top .gltop') === null, 'still no Start Learning button in the top bar');
 let s = await sp();
 ok(s.gd === 'new' && s.gstage === 'explore', 'run in Explore, guided kind new: ' + JSON.stringify([s.gd, s.gstage]));
 // a wrong key waits on a new fragment's first passes
@@ -117,7 +118,7 @@ if (process.env.DBG) console.log(await dbg());
 g = await gd();
 ok(g.offer && g.offer.includes('smaller') && !g.offer.includes('hands'), 'three failed runs: one offer line: ' + JSON.stringify(g.offer) + ' tries ' + g.tries);
 ok(await page.$('#gdc .goffer [data-v=smaller]') !== null, 'offer chips on the card');
-if (shots) await page.screenshot({ path: shots + '/guide-offer-' + W + '.png' });
+if (shots) { await page.evaluate(() => document.querySelectorAll('.scroll').forEach((e) => e.scrollTo(0, 0))); await page.screenshot({ path: shots + '/guide-offer-' + W + '.png' }); }
 await click('#gdc .goffer [data-v=smaller]');
 await sleep(500);
 g = await gd();
@@ -137,7 +138,7 @@ for (let k = 0; k < 3; k++) await playRun();
 await sleep(1600);
 g = await gd(); s = await sp();
 ok(/^memory:recall:B:0-4/.test(g.steps[g.si]), 'three clean runs: next step, from memory: ' + g.steps[g.si]);
-if (shots) await page.screenshot({ path: shots + '/guide-step-' + W + '.png' });
+if (shots) { await page.evaluate(() => document.querySelectorAll('.scroll').forEach((e) => e.scrollTo(0, 0))); await page.screenshot({ path: shots + '/guide-step-' + W + '.png' }); }
 
 // 3. More: +5 min, I don't understand, Finish now
 await click('#gdMore');
@@ -149,8 +150,9 @@ ok(g.minutes === 15, '+5 min: 15 now');
 await click('#gdMore');
 await click('.sheet [data-x=why]');
 const why = await text('.sheet');
-ok(/Memory · Bars 1-4/.test(why || '') && /hand/.test(why || ''), "I don't understand: what these bars are: " + (why || '').slice(0, 120));
-await click('.sheet [data-act=sheet]');
+ok(why && why.length > 40 && await page.evaluate(() => !!window.__piano.state().why), "I don't understand: the explain sheet of this step (thread D): " + (why || '').slice(0, 80));
+await click('.sheet button[data-act=why-close]');
+await sleep(300);
 // start a run, then Finish now in the middle of it
 s = await sp();
 await press(s.ids); await sleep(150);

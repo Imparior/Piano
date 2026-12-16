@@ -62,7 +62,7 @@ export function guideCard(g) {
   }
   return `<div class="blk gdc" id="gdc"><div class="grow1"><div class="g"><div class="gtt"><b>${esc(g.title)}</b> · ${esc(g.bars)}</div><div class="meta"><span id="gdclock">${esc(g.clock)}</span> · block ${g.n}${g.of ? ' of ≈' + g.of : ''}</div></div><button class="btn" data-act="gd" data-x="more" id="gdMore">⋯ More</button></div>
     ${g.steps.length > 1 ? `<div class="chips gsteps">${chips}</div>` : ''}
-    <div class="gsay">${esc(s.title || '')}${s.title && s.sub ? '' : ''}</div><div class="gsub">${esc(s.sub || '')}</div>
+    ${g.steps.length > 1 ? `<div class="gsub gnow">${esc(s.sub || '')}</div>` : `<div class="gsay">${esc(s.title || '')}</div><div class="gsub">${esc(s.sub || '')}</div>`}
     ${body}
     ${g.why && s.mode !== 'break' ? `<div class="meta gwhy">${esc(g.why)}</div>` : ''}</div>`;
 }
