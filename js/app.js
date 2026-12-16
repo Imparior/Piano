@@ -16,6 +16,8 @@ import * as DSR from './sreadview.js';
 import * as LV from './lhview.js';
 import * as XV from './explainview.js';
 import * as BK from './backup.js';
+import * as GV from './guideview.js';
+import { createBreakWatch } from './engine/breakwatch.js';
 import { SHCHEDRYK } from './songs/shchedryk.js';
 import { NUVOLE } from './songs/nuvole.js';
 import { LESSON_SONGS, WARMUPS, DRILLS, CIRCLE } from './songs/lessonsongs.js';
@@ -35,7 +37,7 @@ const write = (k, v) => {
     return false;
   }
 };
-const DEFAULTS = { theme: 'graphite', lesLen: 20, autoNext: true, round: 20, window: 250, blackNames: 'both', lastKind: 'note', read: { clef: 'Auto', len: 20, input: 'Course', plen: 10 }, notes: { keys: 'White', octave: 'Any', span: 'wide', prompt: 'Letter', hands: 'One', mode: 'classic', zone: 'all', len: '20' }, feel: { keys: 'White', kind: 'notes' }, rhythm: { src: 'course', drop: 'drop', sub: 'on' }, intervals: { max: 7, dir: 'Up', prompt: 'Name' }, chords: { major: true, minor: true, dom7: true, mode: 'Single' }, sesDone: 0, midiIn: null, midiOut: null, pianoMetro: false, mainSong: '', song: { hands: 'R', hide: false, metro: false, mode: 'notes', tempo: {}, solid: 3, lview: 'staff', cview: 'staff', view: 'staff', guides: true } };
+const DEFAULTS = { guide: { len: 30, type: 'normal' }, theme: 'graphite', lesLen: 20, autoNext: true, breakOffer: true, round: 20, window: 250, blackNames: 'both', lastKind: 'note', read: { clef: 'Auto', len: 20, input: 'Course', plen: 10 }, notes: { keys: 'White', octave: 'Any', span: 'wide', prompt: 'Letter', hands: 'One', mode: 'classic', zone: 'all', len: '20' }, feel: { keys: 'White', kind: 'notes' }, rhythm: { src: 'course', drop: 'drop', sub: 'on' }, intervals: { max: 7, dir: 'Up', prompt: 'Name' }, chords: { major: true, minor: true, dom7: true, mode: 'Single' }, sesDone: 0, midiIn: null, midiOut: null, pianoMetro: false, mainSong: '', song: { hands: 'R', hide: false, metro: false, mode: 'notes', tempo: {}, solid: 3, lview: 'staff', cview: 'staff', view: 'staff', guides: true } };
 const mergeDeep = (a, b) => { const o = { ...a }; for (const k in b) o[k] = a[k] && typeof a[k] === 'object' && b[k] && typeof b[k] === 'object' ? mergeDeep(a[k], b[k]) : b[k]; return o; };
 // 0.50.3: the stored texts as they were when the page opened (before any migration of this version), for the automatic copy
 const LIB_KEY = 'piano.songs.lib';
@@ -401,6 +403,19 @@ function tones(midis, gap = 0) {
 }
 
 /* ---------- helpers ---------- */
+// Soft break offer (W3 K): a small card that never blocks; Settings › Training switches it off.
+const bw = createBreakWatch();
+function breakFeed(r) {
+  if (!cfg.breakOffer) return;
+  if (bw.feed(r, Date.now())) {
+    let el = $('breakOffer');
+    if (!el) { el = document.createElement('div'); el.id = 'breakOffer'; document.body.appendChild(el); }
+    el.innerHTML = '<span>Your playing got a bit worse. A short break may help.</span><button type="button" data-bo="1">OK</button>';
+    el.hidden = false;
+    el.querySelector('button').onclick = () => { el.hidden = true; };
+    setTimeout(() => { el.hidden = true; }, 20000);
+  }
+}
 function toast(text) {
   const el = $('toast');
   el.textContent = text;
@@ -433,6 +448,8 @@ const BODY = {
   lessons: () => V.vLessons(S, todayInfo()),
   warmups: () => V.vWarmups(S, E.warmupGroups([...WARMUPS.slice(0, 4), E.circleNext(CIRCLE, prog, th()), ...WARMUPS.slice(4)])),
   lesdone: () => V.vLessonDone(S, S.lesDone),
+  guide: () => { const x = gdStartInfo(); return x ? GV.vGuideStart(x) : ''; },
+  guidedone: () => { const x = gdDoneInfo(); return x ? GV.vGuideDone(x) : ''; },
   connect: () => V.vConnect(S),
   train: () => V.vTrain(S, cfg),
   read: () => V.vRead(S, cfg),
@@ -464,8 +481,8 @@ const BODY = {
   play: () => V.vPlay(S),
   progress: () => V.vProgress(S, data, cfg),
   settings: () => V.vSettings(S, cfg),
-  songs: () => SV.vSongs(S, realSongs().map((s) => findSong(s.id)), { main: (s) => !!mainPiece() && mainPiece().id === (s.base || s.id), model: (s) => E.stripModel(s, PV(s)), next: (s) => E.nextStep(s, PV(s), Date.now(), { tzMin: tzNow() }), perf: songPerfLine, lh: songLhLine }),
-  song: () => { S.pianoClick = pianoClick(); const P = S.sp; return SV.vSong(S, { ...cfg, song: SC() }, V.chip(S.midi), { mode: smode(), stage: stageNow(P), scored: scored(P.song), model: scored(P.song) ? E.stripModel(P.song, PV(P.song)) : null, lh: lhInfo(P.song), sec: P.sec, perfAll: P.perfAll, view: sview(), lat: latMs(), ladder: ladInfo(), mapOpen: !!cfg.song.map, kbCan: V.midiOk(S.midi), kbOff: kbOff(), mem: memInfo(P), nxp: nxSlot(P) }); },
+  songs: () => SV.vSongs(S, realSongs().map((s) => findSong(s.id)), { main: (s) => !!mainPiece() && mainPiece().id === (s.base || s.id), model: (s) => E.stripModel(s, PV(s)), next: (s) => E.nextStep(s, PV(s), Date.now(), { tzMin: tzNow() }), perf: songPerfLine, lh: songLhLine, gl: (s) => scored(s) && !s.warm }),
+  song: () => { S.pianoClick = pianoClick(); const P = S.sp; return SV.vSong(S, { ...cfg, song: SC() }, V.chip(S.midi), { mode: smode(), stage: stageNow(P), scored: scored(P.song), model: scored(P.song) ? E.stripModel(P.song, PV(P.song)) : null, lh: lhInfo(P.song), sec: P.sec, perfAll: P.perfAll, view: sview(), lat: latMs(), ladder: ladInfo(), guide: gdInfo(), guideHtml: gdInfo() ? GV.guideCard(gdInfo()) : '', gl: scored(P.song) && !P.song.warm && !S.ses.on && !gdOn(), mapOpen: !!cfg.song.map, kbCan: V.midiOk(S.midi), kbOff: kbOff(), mem: memInfo(P), nxp: nxSlot(P) }); },
   hsum: () => HV.vHSum(S.hsum, E.H_BUILD),
   beat: () => HV.vBeat(S.beat, V.chip(S.midi)),
   bsum: () => HV.vBeatSum(S.bsum, E.H_RULES.beat),
@@ -566,6 +583,8 @@ function paintSheet() {
   const bg = (h) => `<div class="sheetbg" data-act="sheet" data-v="" data-bg><div class="sheet">${h}</div></div>`;
   if (S.sheet === 'why' && S.why) { whyPaint(); return; }
   if (S.sheet === 'songbar' && S.sp && S.barInfo) { $('sheet').innerHTML = bg(SV.barSheet(S.sp.song, S.barInfo)); return; }
+  if (S.sheet === 'gdmore' && gdOn()) { $('sheet').innerHTML = bg(GV.moreSheet({ clock: GV.sitClock(G), paused: G.paused })); return; }
+  if (S.sheet === 'gdwhy' && gdOn()) { $('sheet').innerHTML = bg(GV.whySheet(gdWhyInfo())); return; }
   if (S.sheet === 'songcal' && cal) { $('sheet').innerHTML = bg(calSheetHtml()); return; }
   if (S.sheet === 'songhow') { $('sheet').innerHTML = bg(STF.howToHtml()); const K = STF.HOWTO_KEYS, h = $('hkb'); if (h) buildKeyboard(h, K.lo, K.hi, 110).paint(K.states, K.labels, {}); return; }
   if (S.sheet === 'songpat' && S.sp && S.sp.song.base) { $('sheet').innerHTML = bg(SV.patSheet(lhBase(S.sp.song), patStates(S.sp.song), S.sp.song.pat, S.patSel || S.sp.song.pat)); return; }
@@ -835,6 +854,7 @@ function record(res) {
   R.dep = E.depReasons({ again: R.again, same: R.same, hint: res.hints > 0 && (!R.errs || R.hintBeforeErr), teach: R.teach, explain: !!R.u });
   res.dep = R.dep;
   E.recordAnswer(data.items, R.task.key, res);
+  breakFeed({ ok: !!res.first, ms: res.ms });
   const ent = E.attemptEntry({ task: R.task, res, trace: R.m.trace, shownAt: R.t0, now: Date.now(), mode: R.h ? 'harmony' : inSes(R) ? 'session' : ['weak', 'mix', 'again'].includes(R.kind) ? R.kind : 'practice' });
   if (R.h) { ent.dep = [...(R.dep || [])]; ent.hs = R.h.kind + ':' + (R.h.id ? R.h.id + ':' : '') + R.h.step; }
   if (R.u) ent.u = 1; // "? I don't understand" was opened: not a wrong answer, a task that was not understood
@@ -3785,6 +3805,8 @@ function runOpen(r) {
     r.ex0 = x.id;
     rcStart(x.id, { step: x.step, mode: x.mode, check: !!r.check, sesRun: r });
   }
+  else if (r.type === 'guide' && gdOn() && G.sesRun === r) gdAct('resume'); // Resume of the session: the same sitting goes on
+  else if (r.type === 'guide') { if (!gdStart(r.song, { minutes: r.min, type: 'song', sesRun: r })) { r.void = true; setTimeout(() => { if (S.ses.on && S.ses.blocks[S.ses.block] && S.ses.blocks[S.ses.block].run === r) sesBlockDone(false, 'tasks'); }, 0); } }
   else if (r.type === 'shift') { shStart(r.step, true); S.sh.sesRun = r; }
   else if (r.type === 'moves') { mvStart(r.step, true); S.mv.sesRun = r; }
   else if (r.type === 'keys') { kcStart(r.step, { force: true, keys: r.keys, check: !!r.check, n: r.n }); S.kc.sesRun = r; }
@@ -3806,7 +3828,13 @@ function setBlocks(parts, from) {
   const songs = allSongs(), rows = E.planRows({ parts }, { songs, data });
   const made = parts.slice(from).map((p, i) => ({ ...rows[from + i], p, runs: E.partRuns(p, { data, songs, prog }).map((r) => (p.part === 'cold' && r.type === 'song' ? { ...r, own: true } : r)), ri: -1, run: null, ms: 0, n: 0, ok: 0, res: [], adj: '', bonus: 0, closed: '', steps: [] }));
   // a piece lesson (0.26.0): the ladder decides the runs of the block, one step after another (ladMove)
-  for (const b of made) if (b.p.part === 'piece' && b.p.ladder) { b.lad = { L: b.p.ladder, st: E.ladderStart(), pend: false }; const r = ladRunObj(b); b.runs = r ? [r] : []; }
+  for (const b of made) if (b.p.part === 'piece' && b.p.ladder) {
+    // 0.52.0: the piece block is a Guided Learning sitting of its minutes (one planner for Songs and Today); the ladder
+    // stays for a piece the planner has nothing for now
+    // the old piece-only lesson (no button since 0.54.0, kept for its tests) keeps its ladder
+    if (!(S.ses.gen && S.ses.gen.kind === 'piece') && gdCan(b.p.song, b.min || b.p.min || 10)) { b.runs = [{ type: 'guide', song: b.p.song, min: b.min || b.p.min || 10 }]; b.gdr = true; continue; }
+    b.lad = { L: b.p.ladder, st: E.ladderStart(), pend: false }; const r = ladRunObj(b); b.runs = r ? [r] : [];
+  }
   S.ses.blocks.splice(from, S.ses.blocks.length - from, ...made);
 }
 // The drill on a screen belongs to the running session (it was started by one of its blocks). A session left open
@@ -3853,6 +3881,7 @@ function sesTick() {
 function sesWatch() {
   const ses = S.ses, b = ses.blocks[ses.block], r = b && b.run;
   if (!r || r.void) return false;
+  if (r.type === 'guide') { if (G && G.sesRun === r && G.over && !r.ending) { r.ending = true; sesRunDone(); return true; } return false; } // the piece block's sitting ended (0.52.0)
   let fresh = [];
   if (r.type === 'round' && S.round && S.round.sesRun === r) { fresh = S.round.results.slice(r.seen).map((x) => ({ ok: !!x.first, fast: x.ms < 3000, dep: x.dep || (x.again ? ['again'] : []), id: E.baseKey(x.key) })); r.seen = S.round.results.length; }
   else if (r.type === 'read' && S.read && S.read.sesRun === r) { fresh = S.read.results.slice(r.seen).map((x) => ({ ok: !!x.first, fast: x.ms < 4000, dep: x.dep || (x.again ? ['again'] : []), id: x.key })); r.seen = S.read.results.length; }
@@ -4137,6 +4166,7 @@ function runTally(r) {
   if (r.type === 'round' && S.round && S.round.sesRun === r) { const o = own(S.round.results); return { n: o.length, ok: o.filter((x) => x.first).length, u: 'first' }; }
   if (r.type === 'read' && S.read && S.read.sesRun === r) { const o = own(S.read.results); return { n: o.length, ok: o.filter((x) => x.first).length, u: 'first' }; }
   if (r.type === 'song' && S.sp && S.sp.sesRun === r) return { n: (S.sp.runs || 0) - r.r0, ok: (S.sp.cleans || 0) - r.c0, u: 'clean' };
+  if (r.type === 'guide') return r.tally || null;
   return drillTally(r);
 }
 // Adds to the block what the running run gave since it was read last (r.cn / r.cok = what is in the block already):
@@ -4265,6 +4295,7 @@ function sesBlockDone(manual = false, why = '') {
   if (!manual && !why && !sesActive()) return; // a drill of his own asked, not the session's
   if (!manual && !why && !ses.over && runOver()) { sesRunDone(); return; } // a round ended inside a block that goes on
   const b = ses.blocks[ses.block];
+  if (G && !G.over && G.sesRun && b.runs.includes(G.sesRun)) { G.sesRun.ending = true; gdStop('choice', true); } // Next / Finish on the strip ends the piece block's sitting
   ses.why = why || (ses.over ? 'time' : manual ? 'next' : 'tasks');
   ses.wait = true;
   clearTimeout(ses.moveTm);
@@ -4500,6 +4531,7 @@ function sesStore(done) {
 function sesEnd(done) {
   const ses = S.ses;
   if (!ses.on) return;
+  if (G && !G.over && G.sesRun) { G.sesRun.ending = true; gdStop('choice', true); } // its piece block's sitting ends with it (0.52.0)
   const b = ses.blocks[ses.block];
   if (b) collectRun(b);
   stopActivity();
@@ -4641,7 +4673,7 @@ const MODE_CODE = { notes: 'n', recall: 'c', rhythm: 'r', perf: 'p' };
 // cfg.song.rstart: 'start' (the first bar) | 'random' (a bar of the range, a window run: logged only) | 'lead' (the same,
 // the app plays the bar before first). The next left-hand position (previewAt) shows in the last beat before a seam.
 const fadeId = () => { const f = SC().fade; return smode() === 'recall' && E.FADE_IDS.includes(f) ? f : 'off'; };
-const memInfo = (P) => smode() !== 'recall' || !scored(P.song) ? null : { fade: fadeId(), auto: !!SC().fadeAuto, start: ['random', 'lead'].includes(SC().rstart) ? SC().rstart : 'start', canStart: !S.ses.on && !P.o && !P.loop && !P.drill && !P.join && (!P.win || !!P.mst) && E.startBars(P.song, E.bars(P.song), P.from, P.to, P.hands).length > 0, line: memLine() };
+const memInfo = (P) => smode() !== 'recall' || !scored(P.song) || P.o || S.ses.on ? null : { fade: fadeId(), auto: !!SC().fadeAuto, start: ['random', 'lead'].includes(SC().rstart) ? SC().rstart : 'start', canStart: !S.ses.on && !P.o && !P.loop && !P.drill && !P.join && (!P.win || !!P.mst) && E.startBars(P.song, E.bars(P.song), P.from, P.to, P.hands).length > 0, line: memLine() };
 // the slot above the staff for the next left-hand position: only where it can show (Learn and Rhythm on the staff, a left hand to move)
 const nxSlot = (P) => (smode() === 'notes' || smode() === 'rhythm') && sview() === 'staff' && P.hands !== 'R' && scored(P.song) && P.song.notes.some((n) => n.h === 'L');
 const memLine = () => E.fadeOf(fadeId()).line + (SC().fadeAuto ? ' · fades by itself' : '');
@@ -4654,6 +4686,288 @@ const latMs = () => (cfg.lat && cfg.lat.ms != null ? { ms: cfg.lat.ms, guess: fa
 const latGuess = () => { if (actx && !S.latGuess) S.latGuess = Math.round(((actx.outputLatency || 0) + (actx.baseLatency || 0)) * 1000); };
 const hesc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
+/* ---------- Guided Learning (0.52.0, plan "Guided learning", thread E) ----------
+   Viktor 2026-12-16 "Как советуешь. Запускай все": Start Learning replaces the Lesson button; three sitting types
+   (Normal / Light / Song only); a wrong key waits only on the first passes of a new fragment and in Memory.
+   One sitting = blocks planned one at a time by guide.js (guideNext), each played on the song screen as steps
+   (guiderun.js blockSteps). A counted run of the step (a Hint run and a Restart count neither way, as in lessons) goes
+   to stepAfter: pass = next step, end = next block, offer = one line with one tap. The clock counts only while the song
+   screen of the sitting is open, the app is in front and nothing is paused. Every finished block goes to
+   data.guide[songId] (guideRecord), so the next sitting of the day reads it. Today's piece block runs the same sitting
+   (run type 'guide', the session's block minutes, type Song only). */
+let G = null;
+let gdTm = 0;
+const GD_HOLD = 1300;
+const gdSong = () => (G ? findSong(G.song) : null);
+const gdOn = () => !!(G && !G.over);
+const gdCfg = () => cfg.guide || (cfg.guide = { len: 30, type: 'normal' });
+function gdCtx(id, guide) {
+  const song = findSong(id);
+  return E.guideContext(song, prog.log || [], { now: Date.now(), tz: tzNow(), guide: guide || ((data.guide || {})[id]) || {}, lhm: ((((data.lhm || {}).s || {})[id]) || {}).log }); // lhm: the left hand memory asks feed the memory measure (thread F)
+}
+// The planner has a block for this piece now (a session's piece block runs a sitting only then).
+function gdCan(id, minutes) {
+  try { return !!E.guideNext(gdCtx(id), { minutes, type: 'song', now: Date.now(), start: Date.now(), done: [] }); } catch (err) { addLog('guide: ' + err.message); return false; }
+}
+const gdSit = () => ({ minutes: G.minutes, type: G.type, start: Date.now() - G.ms, now: Date.now(), done: G.done });
+// The start screen of a piece (song screen "Start Learning", Songs list, Today's piece card).
+function gdOpen(id) {
+  const s = findSong(id || (S.sp && S.sp.song.id));
+  if (!s) return;
+  S.gdId = s.id;
+  S.gdBar = null;
+  go('guide');
+}
+// The bar the piece map shows detail for: his tap, else the weakest started one.
+function gdSel(ctx) {
+  const b = S.gdBar;
+  return b != null && b >= 0 && b < ctx.bs.length && ctx.F.bars[b] && ctx.F.bars[b][ctx.fin] ? b : E.defaultBar(ctx);
+}
+function gdStartInfo() {
+  const s = findSong(S.gdId) || (S.sp && S.sp.song);
+  if (!s) return null;
+  const c = gdCfg(), ctx = gdCtx(s.id);
+  const live = gdOn() && G.song === s.id && !G.sesRun ? G : null;
+  let rows = [], total = 0, forecast = false, empty = '';
+  if (!live) {
+    const p = E.guidePlan(ctx, { minutes: c.len, type: c.type, now: Date.now() });
+    rows = E.guideRows(p); total = p.total; forecast = p.forecast;
+    if (!rows.length) empty = c.type === 'light' ? 'Light plays only what you know, and nothing is known yet here. Pick Normal.' : 'Nothing is due right now: play freely, or come back later.';
+  }
+  const fin = ctx.fin, open = new Set();
+  for (const [, r] of ctx.F.seams) if (r.hands === fin && r.state === 'open' && r.bar > 0) open.add(r.bar - 1);
+  const bars = ctx.bs.map((_, b) => ({ shown: (ctx.F.bars[b] && ctx.F.bars[b][fin] && ctx.F.bars[b][fin].shown) || 'not-started', seam: open.has(b) }));
+  const day = ((((data.guide || {})[s.id] || {}).days) || {})[ctx.today];
+  const dayBlocks = (day && day.blocks) || [];
+  let prev = null;
+  if (dayBlocks.length && !live) {
+    const min = Math.round(dayBlocks.reduce((a, b) => a + (b.minutes || 0), 0));
+    const clean = dayBlocks.filter((b) => b.ok && b.kind !== 'break').map((b) => E.gBlockLine(b).title.toLowerCase() + ' ' + E.barsLabel(b.from, b.to).toLowerCase());
+    prev = { title: 'Another sitting today', text: `Earlier today: ${dayBlocks.length} ${dayBlocks.length === 1 ? 'block' : 'blocks'}, ${min} min${clean.length ? '; clean: ' + clean.slice(0, 3).join(', ') : ''}. What went clean within the hour is not asked again.` };
+  }
+  const sel = gdSel(ctx);
+  const detail = E.barDetail(ctx, sel);
+  return { title: s.title, bars, sel, detail, len: c.len, type: c.type, rows, total, forecast, prev, empty, live: live ? { clock: GV.sitClock(G), now: G.blk ? E.gBlockLine(G.blk).title + ' · ' + E.barsLabel(G.blk.from, G.blk.to) : '' } : null };
+}
+// Start a sitting. o = { minutes, type, sesRun } (a session's piece block passes its own).
+function gdStart(id, o = {}) {
+  const s = findSong(id);
+  if (!s) return false;
+  if (gdOn()) gdStop('choice', true);
+  const guide0 = JSON.parse(JSON.stringify(((data.guide || {})[id]) || {}));
+  S.gdBar = null;
+  G = { id: Date.now(), t0: Date.now(), song: id, minutes: o.minutes === undefined ? 30 : o.minutes, type: o.type || 'normal', ms: 0, last: performance.now(), done: [], guide0, sesRun: o.sesRun || null, n: 0, of: 0, over: false, paused: false };
+  if (G.sesRun) G.sesRun.tally = { n: 0, ok: 0, u: 'clean' };
+  try { G.of = E.guidePlan(gdCtx(id, guide0), { minutes: G.minutes, type: G.type, now: Date.now() }).blocks.length; } catch (err) { addLog('guide: ' + err.message); }
+  clearInterval(gdTm);
+  gdTm = setInterval(gdTick, 500);
+  const b = gdNextBlock();
+  if (!b) { G.over = true; clearInterval(gdTm); toast('Nothing to plan right now · play freely'); if (!G.sesRun) openSong(id, 0); return false; }
+  gdBlock(b);
+  return true;
+}
+function gdNextBlock() {
+  try { return E.guideNext(gdCtx(G.song, G.guide0), gdSit()); } catch (err) { addLog('guide: ' + err.message); return null; }
+}
+function gdBlock(b) {
+  const song = gdSong();
+  G.blk = b; G.n++; G.steps = E.blockSteps(b, song); G.si = 0; G.tries = []; G.btries = []; G.bms = 0; G.more = false; G.offer = null; G.timeUp = false; G.paused = false;
+  if (G.n > G.of) G.of = G.n;
+  gdStepOpen();
+}
+const gdStep = () => (G && G.steps ? G.steps[G.si] : null);
+// Opens the song screen for the current step (a break or Understand keeps the bars of the block on screen).
+function gdStepOpen() {
+  const s = gdStep(), song = gdSong();
+  if (!s || !song) return;
+  G.pend = false; G.tries = []; G.offer = null; G.timeUp = false;
+  const mode = ['notes', 'recall', 'rhythm', 'perf'].includes(s.mode) ? s.mode : 'notes';
+  if (mode === 'rhythm' || mode === 'perf') { const t = 60; if (tempoPct(song) > t && s.mode === 'rhythm') { setTempo(song, t); saveCfg(); } } // "in time, slowly" (plan: slow click)
+  openSong(song.id, null, s.hands, { from: s.from, to: s.to, mode, hide: false, metro: mode === 'rhythm', win: s.win || null, wait: !!s.wait, ...(mode === 'rhythm' || mode === 'perf' ? { kg: s.id === 'keep' } : {}) }); // Keep going: the clock never stops (W1 B)
+  const P = S.sp;
+  if (!P) return;
+  P.gdId = G.id; P.gd = G.blk.kind; P.gstage = mode === 'notes' ? s.stage || 'practice' : null;
+  if (G.sesRun) P.sesRun = G.sesRun;
+  G.r0 = P.runs || 0; G.c0 = P.cleans || 0; G.seen = 0; G.okSeen = 0;
+  if (s.mode === 'listen') setTimeout(() => gdListen(), 200);
+  if (S.screen === 'song') paintSong();
+}
+function gdListen(tries = 0) {
+  const s = gdStep();
+  if (!gdOn() || !s || s.mode !== 'listen') return;
+  if (S.screen !== 'song' || !S.sp || S.sp.gdId !== G.id || !kb) { if (tries < 30) setTimeout(() => gdListen(tries + 1), 120); return; }
+  startListen(() => { const x = gdStep(); if (gdOn() && x === s && !G.paused) gdPass(); });
+  paintSong();
+}
+// Every half second: the clock, and new runs of the step.
+function gdTick() {
+  if (!G || G.over) { clearInterval(gdTm); return; }
+  const now = performance.now(), dt = now - G.last;
+  G.last = now;
+  const s = gdStep();
+  const here = !document.hidden && dt < 3000 && S.screen === 'song' && S.sp && S.sp.gdId === G.id;
+  if (here && !G.paused && !S.sheet && s && s.mode !== 'break') { G.ms += dt; G.bms += dt; }
+  if (G.paused && s && s.mode === 'break' && G.breakAt) { const c = $('gdbreak'); if (c) c.textContent = gdBreakClock(); }
+  const c = $('gdclock');
+  if (c) c.textContent = GV.sitClock(G);
+  if (here) gdWatch();
+}
+const gdBreakClock = () => { const ms = Math.max(0, 3 * 60000 - (Date.now() - G.breakAt)), s = Math.ceil(ms / 1000); return ms ? Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') + ' left' : 'time to go on'; };
+// New counted runs of the step's song screen (as sesWatch reads a lesson run: Restart and Hint runs count neither way).
+function gdWatch() {
+  const P = S.sp, s = gdStep();
+  if (!P || !s || G.pend || G.paused || ['listen', 'understand', 'break'].includes(s.mode)) { if (P && s) { G.seen = (P.runs || 0) - G.r0; G.okSeen = (P.cleans || 0) - G.c0; } return; }
+  const runs = (P.runs || 0) - G.r0;
+  const fresh = [];
+  for (let k = G.seen; k < runs; k++) {
+    const e = (P.rlog || [])[G.r0 + k] || {};
+    if (e.ab || e.help) continue;
+    fresh.push({ ok: (P.cleans || 0) - G.c0 > G.okSeen });
+  }
+  G.seen = runs; G.okSeen = (P.cleans || 0) - G.c0;
+  for (const f of fresh) { if (G.pend || G.over) break; gdTry(f.ok); }
+}
+function gdTry(ok) {
+  const s = gdStep();
+  G.tries.push({ ok }); G.btries.push({ ok });
+  if (G.sesRun) { G.sesRun.tally.n++; if (ok) G.sesRun.tally.ok++; }
+  const r = E.stepAfter(G.blk, s, G.tries, { elapsedMin: G.bms / 60000, more: G.more });
+  if (r.act === 'pass') { gdPass(); return; }
+  if (r.act === 'end') { gdBlockEnd('done', r.ok); return; }
+  if (r.act === 'offer') G.offer = r.offers;
+  G.timeUp = !!r.timeUp;
+  gdPaint();
+}
+// The step is done: the next one opens after the run's result was on screen a moment.
+function gdPass(manual = false) {
+  G.si++;
+  G.offer = null;
+  if (G.si >= G.steps.length) { gdBlockEnd('done', true); return; }
+  const n = gdStep();
+  toast('Step done · next: ' + n.title);
+  gdMove(() => gdStepOpen(), manual ? 0 : GD_HOLD);
+}
+function gdMove(fn, ms) {
+  G.pend = true;
+  gdPaint();
+  clearTimeout(G.moveTm);
+  const id = G.id;
+  G.moveTm = setTimeout(() => { if (G && G.id === id && !G.over) fn(); }, ms);
+}
+// A block ends: stored for the day (guideRecord), then the planner picks the next one.
+function gdBlockEnd(end, ok) {
+  const song = gdSong(), b = G.blk;
+  if (!b || !song) return;
+  const minutes = Math.round((G.bms / 60000) * 10) / 10;
+  G.done.push({ ...b, end, ok, tries: G.btries.length, ms: G.bms, t: Date.now(), atMin: Math.round(G.ms / 60000) });
+  data.guide = data.guide || {};
+  data.guide[song.id] = E.guideRecord(data.guide[song.id], b, { end, ok, tries: G.btries.length, minutes }, Date.now(), tzNow());
+  saveData();
+  G.blk = null;
+  if (end === 'choice') { gdFinish(true); return; }
+  const nb = gdNextBlock();
+  if (!nb) { gdMove(() => gdFinish(false), end === 'done' ? GD_HOLD : 0); return; }
+  toast((end === 'skip' ? 'Skipped' : ok === false ? 'Block done' : 'Block done') + ' · next: ' + E.gBlockLine(nb).title);
+  gdMove(() => gdBlock(nb), end === 'done' ? GD_HOLD : 0);
+}
+function gdFinish(byChoice) {
+  if (!G) return;
+  G.over = true; G.ended = !!byChoice; G.endT = Date.now();
+  clearInterval(gdTm); clearTimeout(G.moveTm);
+  if (S.sp && S.sp.gdId === G.id) { S.sp.gdId = null; S.sp.gd = null; S.sp.gstage = null; }
+  if (S.sheet === 'gdmore' || S.sheet === 'gdwhy') S.sheet = null;
+  if (G.sesRun || G.quiet) { paintSheet(); return; } // the session moves on (sesWatch sees the sitting over)
+  S.gdDone = G;
+  stopListen();
+  go('guidedone');
+}
+// Finish now (More, the start screen): the live try is stored as ended by choice, never as a failed try.
+function gdStop(end = 'choice', quiet = false) {
+  if (!gdOn()) return;
+  if (quiet) G.quiet = true;
+  if (S.sp && S.sp.gdId === G.id && S.sp.live) abandon('choice');
+  if (G.blk) gdBlockEnd(end, null);
+  else gdFinish(true);
+}
+function gdOffer(kind) {
+  const r = E.withOffer(G.steps, G.si, kind);
+  if (r.steps === G.steps) { toast('This is already the easiest step'); return; }
+  G.steps = r.steps; G.si = r.si;
+  toast(E.OFFER_TITLE[kind] + ': ' + gdStep().sub);
+  gdStepOpen();
+}
+// What the song screen's sitting card shows, or null outside a sitting.
+function gdInfo() {
+  if (!gdOn() || !S.sp || S.sp.gdId !== G.id || !G.blk) return null;
+  const s = gdStep(), L = E.gBlockLine(G.blk);
+  return { title: L.title, bars: G.blk.kind === 'seam' ? L.sub : E.barsLabel(G.blk.from, G.blk.to), why: G.blk.why, steps: G.steps, si: G.si, step: s, row: E.cleanRow(G.tries), offer: G.offer, timeUp: G.timeUp, paused: G.paused, n: G.n, of: G.of, breakClock: G.breakAt ? gdBreakClock() : '' };
+}
+function gdPaint() {
+  if (S.screen === 'song') paintSong();
+  if (S.sheet === 'gdmore') paintSheet();
+}
+function gdAct(x, v) {
+  const s = gdStep();
+  switch (x) {
+    case 'open': gdOpen(v); return;
+    case 'mapbar': S.gdBar = +v; repaint(); return;
+    case 'back': go(S.screen === 'guidedone' ? 'songs' : S.sp ? 'song' : 'songs'); return;
+    case 'home': go(G && G.sesRun ? 'home' : 'songs'); return;
+    case 'free': if (gdOn() && !G.sesRun) gdStop('choice', true); openSong(S.gdId, 0); return;
+    case 'len': gdCfg().len = v === '' ? null : +v; saveCfg(); show('guide'); return;
+    case 'type': gdCfg().type = v; saveCfg(); show('guide'); return;
+    case 'start': gdStart(S.gdId, { minutes: gdCfg().len, type: gdCfg().type }); return;
+    case 'ten': gdStart((S.gdDone && S.gdDone.song) || S.gdId, { minutes: 10, type: gdCfg().type }); return;
+    case 'resume': if (gdOn()) { if (G.blk) gdStepOpen(); else { const nb = gdNextBlock(); if (nb) gdBlock(nb); else gdFinish(false); } } return;
+    case 'finish': S.sheet = null; paintSheet(); gdStop('choice'); return;
+  }
+  if (!gdOn()) return;
+  switch (x) {
+    case 'more': S.sheet = 'gdmore'; paintSheet(); return;
+    case 'pause': G.paused = !G.paused; if (G.paused && S.sp && S.sp.live) abandon('stopped'); S.sheet = null; paintSheet(); gdPaint(); return;
+    case 'add': if (G.minutes != null) { G.minutes += +v; toast(`+${v} min · ${G.minutes} min now`); } else toast('No limit: nothing to add'); S.sheet = null; paintSheet(); gdPaint(); return;
+    case 'easier': { S.sheet = null; paintSheet(); const o = E.easierOffers(s); if (o.length) gdOffer(o[0]); else toast('This is already the easiest step'); return; }
+    case 'harder': S.sheet = null; paintSheet(); if (S.sp && S.sp.live) abandon('switched'); gdPass(true); return;
+    case 'skip': S.sheet = null; paintSheet(); if (S.sp && S.sp.live) abandon('switched'); if (G.blk) gdBlockEnd('skip', null); return;
+    case 'again': if (s && !s.once) { s.need = Math.max(s.need || 1, E.cleanRow(G.tries)) + 2; G.more = true; toast(`Two more clean runs here · ${s.need} in a row`); } S.sheet = null; paintSheet(); gdPaint(); return;
+    case 'why': { S.sheet = null; paintSheet(); let c = null; try { c = whyCtx(); } catch (_) { c = null; } if (c && c.id) whyClick(); else { S.sheet = 'gdwhy'; paintSheet(); } return; } // the explain layer of thread D first, the bars in words when it has nothing
+    case 'offer': gdOffer(v); return;
+    case 'nooffer': G.offer = null; gdPaint(); return;
+    case 'got': stopListen(); gdPass(true); return;
+    case 'listen': if (s && s.mode === 'listen') gdListen(); return;
+    case 'breaktake': G.paused = true; G.breakAt = Date.now(); gdPaint(); return;
+    case 'breakdone': G.paused = false; G.breakAt = 0; G.bms = 3 * 60000; gdBlockEnd('done', null); return;
+    case 'breakskip': gdBlockEnd('skip', null); return;
+  }
+}
+function gdWhyInfo() {
+  const s = gdStep(), song = gdSong(), b = G.blk || {};
+  const from = s ? s.from : b.from, to = s ? s.to : b.to;
+  let lines = [];
+  try { lines = E.understandLines(song, from, to); } catch (err) { addLog('guide why: ' + err.message); }
+  const how = { recall: 'From memory: the notes are hidden. Hint shows one note, and a run with a Hint does not count.', rhythm: 'In time: the line moves on the beat; play each note as the line reaches it.', perf: 'Play through: nothing waits and nothing helps; mistakes are noted, the music goes on.', notes: s && s.wait ? 'With the notes: the next note waits for the right key.' : 'With the notes: a wrong key is marked, the music moves on to the next note.' }[s ? s.mode : 'notes'] || '';
+  return { title: (s ? s.title + ' · ' : '') + E.barsLabel(from, to), why: b.why || '', lines: lines.length ? lines : ['These bars have nothing special: play them slowly with the notes first.'], how };
+}
+function gdDoneInfo() {
+  const g = S.gdDone;
+  if (!g) return null;
+  const s = findSong(g.song);
+  let next = '';
+  try { const nb = E.guideNext(gdCtx(g.song), { minutes: 30, type: g.type, now: Date.now(), start: Date.now(), done: [] }); if (nb) { const L = E.gBlockLine(nb); next = L.title + ': ' + L.sub.toLowerCase(); } } catch (err) { addLog('guide: ' + err.message); }
+  let changes = [], bars = [], sel = null, detail = null;
+  try {
+    const log = prog.log || [], start = g.t0 || Date.now();
+    const ranges = g.done.filter((d) => d.kind !== 'break').map((d) => [d.from, d.to]);
+    const before = E.guideContext(s, log.filter((e) => e && e.t < start), { now: Date.now(), tz: tzNow(), guide: g.guide0 || {}, lhm: (((((data.lhm || {}).s || {})[g.song]) || {}).log || []).filter((e) => e && e.t < start) });
+    const after = gdCtx(g.song);
+    changes = E.sittingChanges(before, after, { ranges });
+    bars = after.bs.map((_, b) => ({ shown: (after.F.bars[b] && after.F.bars[b][after.fin] && after.F.bars[b][after.fin].shown) || 'not-started', seam: false }));
+    for (const [, r] of after.F.seams) if (r.hands === after.fin && r.state === 'open' && r.bar > 0) bars[r.bar - 1].seam = true;
+    sel = gdSel(after); detail = E.barDetail(after, sel);
+  } catch (err) { addLog('guide summary: ' + err.message); }
+  return { title: s ? s.title : 'Sitting', min: Math.max(1, Math.round(g.ms / 60000)), rows: E.sitRows(g.done), changes, bars, sel, detail, next, ended: !!g.ended };
+}
+
 function openSong(id, ph, hands, o = {}) {
   const song = findSong(id);
   if (!song) return;
@@ -4661,9 +4975,9 @@ function openSong(id, ph, hands, o = {}) {
   if (S.screen === 'song') abandon('switched'); // before the settings change: the abandoned run keeps its own mode
   // A lesson block or a warm-up preset brings its own hands / mode / hints / metronome: they live in this song screen only
   // (S.sp.o), the player's own Songs settings stay as they are. The tempo per song is shared.
-  const ov = o.mode ? { ...cfg.song, hands: hands || cfg.song.hands, mode: o.mode, hide: o.hide != null ? !!o.hide : cfg.song.hide, metro: o.metro != null ? !!o.metro : cfg.song.metro, kg: o.kg != null ? !!o.kg : !!cfg.song.kg } : null;
+  const ov = o.mode ? { ...cfg.song, hands: hands || cfg.song.hands, mode: o.mode, hide: o.hide != null ? !!o.hide : cfg.song.hide, metro: o.metro != null ? !!o.metro : cfg.song.metro, kg: o.kg != null ? !!o.kg : !!cfg.song.kg, fade: o.fade || 'off', fadeAuto: !!o.fadeAuto, rstart: 'start' } : null; // a block brings its own memory help (thread F): the player's own Help / Start choices stay out of it
   if (!ov && hands) { cfg.song.hands = hands; saveCfg(); }
-  S.sp = { o: ov, rn: 0, song, from: p.from, to: p.to, hands: (ov || cfg.song).hands, steps: [], notes: [], m: E.createMatcher({ windowMs: cfg.window, echoMs: E.ECHO_MS, moveOn: true }), idx: 0, errs: 0, missed: [], t0: 0, runs: 0, fb: '', fbc: '', wrongT: null, tm: 0, next: null, playT: null, st: new Map(), rs: 'idle', T: null, loop: o.loop || null, loopRow: 0, rclean: 0, keys: [], down: new Map(), extra: new Set(), live: false, recent: [], nx: null, res: '', bad: new Set(), hint: -1, help: false, rev: false, perfAll: false, pre: null, sec: null };
+  S.sp = { o: ov, rn: 0, song, from: p.from, to: p.to, hands: (ov || cfg.song).hands, steps: [], notes: [], m: E.createMatcher({ windowMs: cfg.window, echoMs: E.ECHO_MS, moveOn: !o.wait }), idx: 0, errs: 0, missed: [], t0: 0, runs: 0, fb: '', fbc: '', wrongT: null, tm: 0, next: null, playT: null, st: new Map(), rs: 'idle', T: null, loop: o.loop || null, loopRow: 0, rclean: 0, keys: [], down: new Map(), extra: new Set(), live: false, recent: [], nx: null, res: '', bad: new Set(), hint: -1, help: false, rev: false, perfAll: false, pre: null, sec: null };
   S.sp.win = E.clipWin(o.win, S.sp.from, S.sp.to, E.bars(song)); // 0.42.0: a beat window inside the bars (E / F threads pass it)
   if (song.scale) song.fin = S.sp.hands === 'L' ? 'L' : S.sp.hands === 'B' ? 'B' : 'R'; // a scale: one hand at a time (piece.js finalHands)
   // Performance: bars named by the caller (a session block, Today's piece card, Continue) are the bars that open, with
@@ -4846,7 +5160,7 @@ document.addEventListener('keyup', (e) => { if (e.code === 'Backquote' && eye.sr
 window.addEventListener('blur', () => eyeOff());
 document.addEventListener('visibilitychange', () => { if (document.hidden) eyeOff(); });
 
-const runRes = (P) => ({ ...(P.win ? { win: P.win } : {}), ...(P.join ? { join: P.join } : {}), ...(S.ses.on || !scored(P.song) ? {} : { stage: stageNow(P) }), hands: P.hands, mode: smode(), src: S.ses.on ? 'lesson' : 'free', hide: !!SC().hide, metro: !!SC().metro, loop: !!P.loop, ...(P.drill ? { drill: { bar: P.drill.spot.bar, lv: P.drill.lv, spot: P.drill.spot.kind } } : {}), ...(P.off ? { off: 1 } : {}), ...(smode() === 'recall' && P.help ? { hint: 1 } : {}), ...(smode() === 'recall' && (fadeId() !== 'off' || P.mst) ? { mem: { fade: fadeId(), ...(P.mst ? { start: P.mst.k, bar: P.mst.bar } : {}) } } : {}), ...(timed() && P.lat ? { lat: P.lat } : {}), tempo: tempoPct(P.song), bpm: Math.round((P.song.bpm * tempoPct(P.song)) / 10) / 10, solidStreak: cfg.song.solid, keys: P.keys, ...eyeSeal(P), ...(P.pm ? { pm: { rtt: P.pmRtt, snap: P.snap ?? null } } : {}) });
+const runRes = (P) => ({ ...(P.win ? { win: P.win } : {}), ...(P.join ? { join: P.join } : {}), ...(S.ses.on || !scored(P.song) ? {} : { stage: stageNow(P) }), hands: P.hands, mode: smode(), src: S.ses.on ? 'lesson' : P.gd ? 'guide' : 'free', ...(P.gd ? { g: P.gd } : {}), hide: !!SC().hide, metro: !!SC().metro, loop: !!P.loop, ...(P.drill ? { drill: { bar: P.drill.spot.bar, lv: P.drill.lv, spot: P.drill.spot.kind } } : {}), ...(P.off ? { off: 1 } : {}), ...(smode() === 'recall' && P.help ? { hint: 1 } : {}), ...(smode() === 'recall' && (fadeId() !== 'off' || P.mst) ? { mem: { fade: fadeId(), ...(P.mst ? { start: P.mst.k, bar: P.mst.bar } : {}) } } : {}), ...(timed() && P.lat ? { lat: P.lat } : {}), tempo: tempoPct(P.song), bpm: Math.round((P.song.bpm * tempoPct(P.song)) / 10) / 10, solidStreak: cfg.song.solid, keys: P.keys, ...eyeSeal(P), ...(P.pm ? { pm: { rtt: P.pmRtt, snap: P.snap ?? null } } : {}) });
 
 // keepPm: the next Rhythm run starts right away (Start, a bar loop), so the piano's metronome may keep going
 // Called when a run is stored: the open hold is closed and the letters go (a run's end releases the eye), the rows of the
@@ -5008,6 +5322,7 @@ const playedClean = (id, from, to, hands) => { const m = E.modeStat(prog, id, E.
 // In a session a key does not start the next run when the block is about to move on by itself: its time is up, the runs
 // it asked for are played, or (the piece block) two clean runs in a row open the next step. The idle restart stays.
 function sesHold(P) {
+  if (P.gdId && G && P.gdId === G.id) return !!G.pend || !!G.over; // Guided Learning: keys wait while its next step opens
   const ses = S.ses;
   if (!ses.on || ses.wait) return false; // between blocks the song screen is his own (runs are logged off the block)
   const b = ses.blocks[ses.block], r = P.sesRun;
@@ -5111,7 +5426,7 @@ function afterRun(P, ok) {
   if (P.recent.length > 40) P.recent.splice(0, P.recent.length - 40);
   P.nx = null;
   if (P.drill && P.loop && P.loop.drill) { drillTurn(P, ok); return; } // 0.45.0: the drill decides the next window itself
-  if (!scored(P.song) || S.ses.on) return;
+  if (!scored(P.song) || S.ses.on || P.gd) return; // a session or a Guided Learning sitting picks the next bars itself
   // a loop ends after two clean runs in a row: back to where it was entered from
   if (P.loop && P.loop.from != null) {
     P.loopRow = ok ? P.loopRow + 1 : 0;
@@ -5194,10 +5509,11 @@ function finishRun(t) {
   const key = E.rangeKey(P.from, P.to);
   // The first full pass of a range that opened in Explore ends the automatic Explore: this pass and later ones are Practice (audit F1).
   // His own tap on Explore wins.
-  const exEnd = mode === 'notes' && scored(s) && !S.ses.on && !P.drill && !P.join && stageNow(P) === 'explore' && !stagePickOf(P);
+  const exEnd = mode === 'notes' && scored(s) && !S.ses.on && !P.gd && !P.drill && !P.join && stageNow(P) === 'explore' && !stagePickOf(P);
   if (exEnd) { P.stageAuto = 'practice'; for (const [id, on] of [['axExplore', 'false'], ['axLearn', 'true']]) { const b = $(id); if (b) b.setAttribute('aria-pressed', on); } }
   const st = E.recordRun(prog, pidOf(P), key, { ...runRes(P), errs: P.errs, ms: Math.round(t - (P.t0 || t)), missed: [...new Set(P.missed)] }, Date.now(), sbars(), { song: P.song });
   saveProg();
+  breakFeed({ ok: !P.errs });
   P.lres = learnRes(P, prog.log[prog.log.length - 1]); P.lresK = P.keys; // shown until the first key of the next try
   touch('run');
   P.rn++;
@@ -5873,12 +6189,12 @@ function paintSong() {
   if (jw) { const jh = SV.joinBlock(joinInfo(), lhmOk()); if (jw.dataset.k !== jh) { jw.dataset.k = jh; jw.innerHTML = jh; } }
   const lc = $('ladc');
   if (lc) {
-    const li = ladInfo(), lh = li ? SV.ladderCard(li) : '';
-    if (lc.dataset.k !== lh) { lc.dataset.k = lh; lc.innerHTML = lh; }
+    const gi = gdInfo(), li = gi ? null : ladInfo(), lh = gi ? GV.guideCard(gi) : li ? SV.ladderCard(li) : '';
+    if (lc.dataset.k !== lh) { lc.dataset.k = lh; lc.innerHTML = lh; const c = $('gdclock'); if (c && G) c.textContent = GV.sitClock(G); }
     // 0.40.4: in a lesson the mode / bars / hands row and its line fold away (Bars · hands opens them); the session strip
     // leaves the lesson goal and the time-up note to this card
     const sc = lc.closest('.songsc');
-    if (sc) { sc.classList.toggle('inles', !!li); sc.classList.toggle('ctlon', !!cfg.song.lesCtl); }
+    if (sc) { sc.classList.toggle('inles', !!(li || gi)); sc.classList.toggle('ctlon', !!cfg.song.lesCtl); }
     const se = appEl.querySelector('.ses2');
     if (se && se.dataset.l !== (li ? '1' : '0')) paintSesStrip();
   }
@@ -6163,6 +6479,7 @@ function stageNow(P) {
   if (!P || !scored(P.song)) return null;
   const m = smode();
   if (m === 'rhythm' || m === 'perf') return 'perform';
+  if (P.gstage && m === 'notes') return P.gstage; // a Guided Learning step: Explore on the first passes of a new fragment (0.52.0)
   if (m === 'recall' || S.ses.on) return 'practice';
   if (P.drill || P.join) return 'practice'; // a trouble drill and Join steps are practice, whatever their own bars have (audit F2)
   const pick = stagePickOf(P);
@@ -6797,6 +7114,7 @@ document.addEventListener('click', async (e) => {
     case 'ses-skip': sesSkip(); break;
     case 'ses-again': S.lenOnce = 10; S.lenDay = E.dayOf(Date.now(), tzNow()); planCache = null; go('home'); break; // one more short session: the length he picked on Today stays
     case 'piece-go': pieceGo(); break;
+    case 'gd': gdAct(t.dataset.x, v); break; // Guided Learning (0.52.0)
     case 'piece-lesson': if (S.ses.on) sesEnd(false); S.lenOnce = 0; sesStart('piece'); break; // Today's "Lesson: <piece>" (0.26.0)
     case 'map': S.mapTrack = v || ''; go('skills'); break;
     case 'map-all': S.mapAll = !S.mapAll; show('skills'); break;
@@ -6906,6 +7224,7 @@ async function exportStats(win = String(E.HIST_DAYS)) {
   o.fields = { ...o.fields, rc: 'Rhythm course (0.41.0 themes; Practice › Rhythm › Course and Today Rhythm blocks): rc.u[theme] = { at (index of the step to do next in hear, which, echo, read, alone; real-notes themes have no which; at = number of steps: all done), bpm (starts 80, +10 after 2 clean alone runs up to the theme target 100, eighths 90, Shchedryk 84; a learned theme -10 after 2 failed alone runs, floor 70), n judged runs, pass, fail (failed runs in a row; 2 = one step back, never below echo), up / down (alone passes / fails in a row), wr (right picks in a row in which one; 3 = done), done { step: time }, learned (time alone first passed), last { step, pass, hit, total, mad, bias } }; rc.v = 2 after the one-time move from the 0.32.0 ladder (rc.ex kept as it was). Log entries key pat:rc.<theme>, mode rcourse: step echo|read|alone|keep (keep = the click drops out in bars 3-4 of 6), md e|r|a|d, n notes, ok on time (window -tolE ... +tol ms, i.e. -150 ... +90, narrowed to 30 % of the shortest gap), miss, extra (incl. wrong keys), short (notes of 2+ beats let go before 75 %), mad (mean |ms|), bias (mean signed ms, minus = early), sd (spread of gap errors, ms), dev = ms off per expected note (null = missed), xt = ms of extra presses from beat 1 of bar 1, lat = calibrated delay taken off every press, dep [teach] (echo) / [hint] (read, lit count). Key times are put on the Web Audio clock that schedules the clicks. Pass = 85 % on time, at most 1 missed, 1 extra, 1 short. Older entries (0.32.0-0.40.x) have md e|v|s|d, step 0-6 and a symmetric tol.', harmony: 'Harmony drills (0.18.0, rules of 0.22.4; Practice › Chords › Steps | Changes and Build a chord). harmony.ch[C|F|G|Am|G7|Dm|Em] = { now: step to do next 1-6 (7 = all done; Practiced from step 5 on), res: last result per step (done | { first, n, med ms } | { on, n, bpm } for step 5), bpm: step 5 tempo }; steps: 1 tones and 2 shape (teaching, keys shown, attempts dep teach), 3 by name between two note tasks (4 of 4 first try; since 0.22.5 only the chord tasks decide: every chord first try), 4 mixed (5 of 6 first try, each under 3 s; since 0.22.4 only with other chords that reached step 3, else between single note tasks; since 0.40.5 never single notes: the other chords by name once each, then chords to build from a root, build:triad@<chord>, basics first, which do not decide; since 0.22.5 the note tasks do not decide: 5 of 6 chords, or all of 3 or 4), 5 to the metronome (land, lift, land; since 0.22.4 it starts at 60 bpm and passes with 7 of 8 on the beat at 60; half or more off the beat = 10 bpm slower, never under 40), 6 a clean Learn run of the left hand of a piece bar range that has the chord. Root position only: by name accepts any octave with the root lowest. harmony.pairs["C-G"] = { bpm, p = time Practiced; since 0.22.4 Practiced is kept once reached }, harmony.chains["C>F>G>C"] = { bpm, p, last }, harmony.dirs["C>G"] = newest 16 changes of that direction [on the beat 1|0, change ms, bpm]; harmony.build = { now 1-6, res; res[i].miss = tasks missed in the last round of step i+1, served first in the next one (0.22.4) }. Changes: the click runs at Start, the first right chord sets the start (nearest click), then a chord is due every 2 or 4 beats; tempo since 0.22.4: a counted round with 7 of 8 on the beat goes straight to 60 bpm, half or more off the beat = 10 bpm slower (it added 5 bpm a round before), a new pair or chain starts at 60 once one pair is Practiced; a round with a chord every 4 beats or with the right hand is a warm-up (nothing counted); the calibrated piano delay is taken off every key (0.22.4), a right chord far before the click is early; on the beat = within max(' + E.H_RULES.beat.tolMs + ' ms, ' + Math.round(E.H_RULES.beat.tolShare * 100) + ' % of a beat); change ms = from the last key of the chord before let go to the whole chord down. log entries kind drill: change:C>G = the window of the last 8 changes of that direction (bpm = slowest in it, n, ok = on the beat, ms median), written after every counted round (since 0.22.4 not for a chain round slower than what the window already holds); change:C>F>G>C = one chain round (n 8); land:major:C = a step 5 round; dep: [hint] = a Hint was shown, not counted; dep: [easy] = a warm-up round (0.22.4), not counted. A pair is Practiced when both directions have 7 of their last 8 on the beat at 60 bpm. Task attempts: mode harmony, hs = kind:chord:step, dep always written ([] = independent); Build a chord items build:third, build:fifth, build:octave, build:third-major, build:third-minor, build:triad (rep = build:<what>@<root midi or chord>).' };
   // the twelve skills judged apart (0.34.0): rows of the map per area, how many Introduced / Practiced / Retained
   o.areas = E.areaReport(data);
+  o.guide = data.guide || {}; // Guided Learning sittings (0.59.0): per piece days -> blocks { kind, from, to (bars, 0-based, to exclusive), hands, mode, t, end, ok, tries, minutes }
   o.fields = { ...o.fields, kg: 'Keep Going (W1 B) on a Rhythm / Performance run with the Keep going switch: { lost: [{ bar (index, 0 = bar 1), beats (beats until he was back, null = never back) }], back (every loss came back on the first entry point lit), inTime (bars with no lost, missed, early or late note), bars }. Notes inside a loss are not in rhythm one by one: one row { what: "lost" } per bar; errs = counted issues + extra keys outside the losses + one per loss; a run with a loss never passes.' };
   o.fields = { ...o.fields, areas: 'The twelve skills judged apart (0.34.0, Viktor 2026-12-12): per area the map rows (SKILL_AREAS in skills.js), of = rows, I / P / R = rows Introduced / Practiced / Retained. Each row keeps its own state in skills[id]; hinted answers never count.', lessonParts: 'Today lessons since 0.34.0 (lessons[] course 2): blocks in the order cold (first tries of the day = review), tech with sec notes | read | rhythm | hands (Keys, Staff, Rhythm, Hands together), check (first tries without help on what the lesson trained; none in 10 min), piece (the piece lesson). Lengths 10 (quick), 15, 20, 30, 45, 60; minutes per section by length (generator.js SESSION_PARTS: 30 = 3 / 4 / 5 / 5 / 3 / 1 / 9), staff or rhythm far behind the keys get 1-2 minutes of the keys block. calm on a Rhythm block = the piece has new bars today, so the rhythm course repeats learned exercises. Records of 0.19-0.33 (cold / tech / piece / free) read the same.' };
   o.songs = {
@@ -7131,7 +7450,7 @@ window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); inst
 window.addEventListener('appinstalled', () => { installEv = null; toast('Installed'); if (S.screen === 'settings') show('settings'); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && swReg) swReg.update().catch(() => {}); });
 
-window.__piano = { joinInfo, joinPick, lhmOpen, lhmInit, lhmAct, eyeHold: () => eyeOn('test'), eyeRelease: () => eyeOff(), srStart, harmony: { hRound, hStep, beatStart, beatEnd, hAct }, kcStart, kcNextTask, rcStart, rcKey, rcAct, rcPos: () => (S.rc ? rcPos(S.rc) : null), rcOff, mvStart, cfStart, sesTick, sesRunDone, sesEnd, syncSk, todayPlan, feelStart, feelNext, rpStart, rpList, rhyKey, shStart, shNext, rp2Start, ckStart, ckFinish, drillAct, state: () => S, goStep, unloop, note, held, prog: () => prog, data: () => data, cfg: () => cfg, E, startRound, nextTask, show, go, openSong, readStart, readNext, readAnswer, paintRead, sesStart, sesGo, sesBlockDone, sesMore, ladMove, ladAct, ladInfo, hintTask, repaint, planProg, stepBack, todayPlan2: () => todayPlan(), skip, listenTask, paintTrain, paintSong, fitKb, setRange, rhythmStart, allSongs, kb: () => kb, cal: () => cal, songMode, arc: () => arc, arcIds, songHistory, exportStats, merge, saveProg }; // handles for the e2e checks
+window.__piano = { gd: () => G, gdStart, gdAct, gdInfo, gdTick, joinInfo, joinPick, lhmOpen, lhmInit, lhmAct, eyeHold: () => eyeOn('test'), eyeRelease: () => eyeOff(), srStart, harmony: { hRound, hStep, beatStart, beatEnd, hAct }, kcStart, kcNextTask, rcStart, rcKey, rcAct, rcPos: () => (S.rc ? rcPos(S.rc) : null), rcOff, mvStart, cfStart, sesTick, sesRunDone, sesEnd, syncSk, todayPlan, feelStart, feelNext, rpStart, rpList, rhyKey, shStart, shNext, rp2Start, ckStart, ckFinish, drillAct, state: () => S, goStep, unloop, note, held, prog: () => prog, data: () => data, cfg: () => cfg, E, startRound, nextTask, show, go, openSong, readStart, readNext, readAnswer, paintRead, sesStart, sesGo, sesBlockDone, sesMore, ladMove, ladAct, ladInfo, hintTask, repaint, planProg, stepBack, todayPlan2: () => todayPlan(), skip, listenTask, paintTrain, paintSong, fitKb, setRange, rhythmStart, allSongs, kb: () => kb, cal: () => cal, songMode, arc: () => arc, arcIds, songHistory, exportStats, merge, saveProg }; // handles for the e2e checks
 show(location.hash.replace('#/', '') || 'home');
 window.__piano.arcReady = arcBoot().then(() => { if (S.screen === 'settings') repaint(); });
 /* ---------- backup to Piano-Data (track S1, backup.js + engine/sync.js) ---------- */

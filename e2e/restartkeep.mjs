@@ -65,7 +65,7 @@ await sleep(400);
 const card = await page.$eval('#pieceCard', (e) => e.innerText.replace(/\s+/g, ' ')).catch(() => '');
 ok(/Next lesson: bars 17–20 with notes/.test(card), 'Today\'s piece card names the unlearned bars: ' + card.slice(0, 140));
 await shot('f01-today');
-await page.click('[data-act=piece-lesson]');
+await page.evaluate(() => window.__piano.sesStart('piece')); // 0.54.0: no Lesson button (Start Learning)
 await sleep(600);
 const lad = () => page.evaluate(() => { const S = window.__piano.state().ses, b = S.blocks[S.block]; return b && b.lad ? { kind: b.lad.L.kind, goal: b.lad.L.goal, i: b.lad.st.i, end: b.lad.st.end, step: b.lad.L.steps[b.lad.st.i] && b.lad.L.steps[b.lad.st.i].id, hi: b.lad.st.hi, run: b.run && { type: b.run.type, mode: b.run.mode, from: b.run.from, to: b.run.to, hands: b.run.hands, listen: !!b.run.listen, pat: b.run.pat } , part: b.p.part } : { part: b && b.p.part }; });
 // a 2-minute prep block may come first (a skill of bars 17–20 not met yet)

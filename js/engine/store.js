@@ -71,7 +71,7 @@ const EXPORT_ONLY = new Set(['format', 'version', 'exportedAt', 'fields', 'engin
 const ITEM_DERIVED = new Set(['label', 'kind', 'accuracy', 'indAccuracy', 'mastery', 'weight']);
 const KNOWN = new Set(['v', 'items', 'rounds', 'log', 'sessions', 'lessons', 'feel', 'est', 'mig', 'cut']);
 // merged field by field on Restore (mergeData); on load they are kept as they are, like every field clean() does not know
-const MERGED = new Set(['skills', 'harmony', 'pat', 'shift', 'readp', 'sread', 'rc', 'kc', 'explain', 'lhm']);
+const MERGED = new Set(['skills', 'harmony', 'pat', 'shift', 'readp', 'sread', 'rc', 'kc', 'explain', 'lhm', 'guide']);
 
 // Known fields checked, unknown fields kept, junk and anything like "__proto__" dropped. The schema version stays as it came.
 function clean(o) {
@@ -217,6 +217,8 @@ export function mergeData(local, incoming) {
   if (kc) data.kc = kc;
   const lhm = mergeLhm(local.lhm, inc.lhm); // left hand memory (0.51.0)
   if (lhm) data.lhm = lhm;
+  const guide = mergeGuide(local.guide, inc.guide); // Guided Learning sittings per piece (0.59.0)
+  if (guide) data.guide = guide;
   for (const k of Object.keys(inc)) if (!KNOWN.has(k) && !MERGED.has(k) && data[k] === undefined) data[k] = inc[k]; // fields of a newer version
   return { data, added, updated, kept };
 }
@@ -387,4 +389,28 @@ export function saveData(storage, data) {
   // that fitted stored that short log without a cut note)
   if (cut) { data.log = full; if (was) data.cut = was; else delete data.cut; }
   return false; // quota or private mode: the session still works, progress is not kept
+}
+
+// data.guide = { <songId>: { days: { <day>: { blocks: [...] } }, last } }. Restore: every block of both devices, once
+// (same time, kind and bars), per day; the later `last` wins; any other field stays as this device has it.
+export function mergeGuide(a, b) {
+  if (!isObj(a)) return isObj(b) ? b : null;
+  if (!isObj(b)) return a;
+  const out = { ...a };
+  for (const [id, y] of Object.entries(b)) {
+    if (BAD.has(id) || !isObj(y)) continue;
+    const x = out[id];
+    if (!isObj(x)) { out[id] = y; continue; }
+    const days = { ...(isObj(x.days) ? x.days : {}) };
+    for (const [d, v] of Object.entries(isObj(y.days) ? y.days : {})) {
+      if (BAD.has(d) || !isObj(v) || !Array.isArray(v.blocks)) continue;
+      const cur = isObj(days[d]) && Array.isArray(days[d].blocks) ? days[d].blocks : [];
+      const key = (q) => [q.t, q.kind, q.from, q.to].join('|');
+      const seen = new Set(cur.map(key));
+      const add = v.blocks.filter((q) => isObj(q) && Number.isFinite(q.t) && !seen.has(key(q)));
+      days[d] = { ...(isObj(days[d]) ? days[d] : {}), blocks: [...cur, ...add].sort((p, q) => p.t - q.t) };
+    }
+    out[id] = { ...x, days, last: Math.max(+x.last || 0, +y.last || 0) };
+  }
+  return out;
 }
