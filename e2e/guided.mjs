@@ -163,10 +163,10 @@ ok(/ended by choice/.test(sum || '') && /New material/.test(sum || '') && /Ended
 if (shots) await page.screenshot({ path: shots + '/guide-done-' + W + '.png' });
 const d = await page.evaluate(() => { const D = window.__piano.data(), g = (D.guide || {}).shchedryk; const days = g && Object.values(g.days); return days && days[0].blocks.map((b) => b.kind + ':' + b.end + ':' + b.tries); });
 ok(d && d.length === 1 && /^new:choice:/.test(d[0]), 'data.guide holds the block, end choice: ' + JSON.stringify(d));
-const L = await page.evaluate(() => window.__piano.prog().log.map((e) => ({ g: e.g, src: e.src, hands: e.hands, range: e.range, end: e.end || null, ab: e.ab || 0, stage: e.stage })));
+const L = await page.evaluate(() => window.__piano.prog().log.map((e) => ({ mode: e.mode, g: e.g, src: e.src, hands: e.hands, range: e.range, end: e.end || null, ab: e.ab || 0, stage: e.stage })));
 ok(L.length >= 9 && L.every((e) => e.g === 'new' && e.src === 'guide'), 'runs carry g = new, src = guide: ' + L.length + ' ' + JSON.stringify(L.filter((e) => e.g !== 'new' || e.src !== 'guide')));
 ok(L.filter((e) => e.hands === 'B' && e.range === '0-4' && e.mode === 'notes').every((e) => e.stage === 'explore'), 'first passes stored as Explore');
-ok(L.filter((e) => e.hands === 'B' && e.range === '0-4' && e.mode === 'notes' && !e.ab).length >= 4, 'runs of bars 1-4 stored under both hands, the piece\'s own');
+ok(L.filter((e) => e.hands === 'B' && e.range === '0-4' && e.mode === 'notes' && !e.ab).length >= 4, 'runs of bars 1-4 stored under both hands, the piece\'s own: ' + JSON.stringify(L.map((e) => [e.hands, e.range, e.mode, e.ab])));
 const last = L[L.length - 1];
 ok(last.end === 'choice' && last.ab === 1, 'the try broken off by Finish now is stored as end choice: ' + JSON.stringify(last));
 
