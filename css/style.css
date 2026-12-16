@@ -1216,4 +1216,12 @@ svg.rcst .cn.on{font-size:17px;font-weight:600;fill:var(--accink)}
 /* 0.55.0: main piece button (Songs list, Today piece card) */
 .mainbtn{text-transform:none;letter-spacing:0;vertical-align:middle;white-space:nowrap}
 .cap .mainbtn{margin-left:8px}
+/* Piece map detail and sitting summary (0.59.0) */
+.gmap i[role=button]{cursor:pointer}.gmap i.sel{outline:2px solid var(--ink);outline-offset:1px}
+.gm{display:grid;grid-template-columns:92px 1fr 104px;gap:10px;align-items:center;padding:5px 0;font-size:14px}
+.gml{color:var(--mut)}.gmv{text-align:right;font-variant-numeric:tabular-nums}
+.gmb{height:8px;border-radius:4px;background:var(--line2);overflow:hidden}.gmb i{display:block;height:100%;border-radius:4px;background:var(--acc)}
+.gmb i.good{background:var(--pos)}.gmb i.mid{background:var(--warn)}.gmb i.low{background:var(--neg)}
+.gseams{display:grid;grid-template-columns:1fr auto;gap:4px 14px;font-size:13px;margin:8px 0}.gseams span:nth-child(odd){color:var(--mut)}.gseams span:nth-child(even){text-align:right}
+.gnext{margin-top:8px}
 #breakOffer{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);z-index:29;display:flex;gap:12px;align-items:center;background:var(--gtint);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);box-shadow:var(--gshadow);padding:10px 14px;border-radius:14px;font-size:13px;max-width:92vw}#breakOffer[hidden]{display:none}#breakOffer button{border:0;border-radius:10px;padding:6px 12px;background:rgba(255,255,255,.12);color:inherit;font:inherit}

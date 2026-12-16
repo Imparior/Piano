@@ -45,6 +45,7 @@
 //   guiderun.js   Guided Learning runner rules: a block's steps on the song screen, after a run, offers, summary rows (0.52.0)
 //   keycourse.js  keyboard course: black key groups to sharps and flats, each item shown first, help fading per item
 //   lhmap.js      left hand memory (0.56.0): positions of the left hand per bar, helper exercises, record data.lhm
+//   guidemap.js   piece map and sitting summary (0.59.0): bar detail with four plain measures + one sentence, what a sitting changed, export map
 // Tests: `npm test` (node --test).
 
 export * from './theory.js';
@@ -93,6 +94,7 @@ export * from './history.js';
 export * from './drill.js';
 export * from './joinhands.js';
 export * from './lhmap.js';
+export * from './guidemap.js';
 export * from './sync.js';
 export * from './seams.js';
 export * from './facets.js';

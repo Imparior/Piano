@@ -10,11 +10,22 @@ const clock = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)); return Mat
 export const sitClock = (g) => clock(g.ms) + (g.minutes == null ? '' : ' of ' + g.minutes + ' min');
 
 // The bar map: one cell per bar, colour = the seven shown statuses, a red edge = a seam he stops at into the next bar.
-function barMap(bars) {
+// Tap a bar: its detail below (barDetail). sel = the bar shown (0-based) or null.
+function barMap(bars, sel = null) {
   const seen = new Set(bars.map((b) => b.shown));
   const legend = E.SHOWN.filter((s) => seen.has(s)).map((s) => `<span><i class="gs${E.SHOWN.indexOf(s)}"></i>${esc(E.SHOWN_NAME[s])}</span>`).join('');
-  return `<div class="gmap" aria-label="Bars 1 to ${bars.length}">${bars.map((b, i) => `<i class="gs${E.SHOWN.indexOf(b.shown)}${b.seam ? ' seam' : ''}" title="Bar ${i + 1}: ${esc(E.SHOWN_NAME[b.shown])}">${i + 1}</i>`).join('')}</div>
+  return `<div class="gmap" aria-label="Bars 1 to ${bars.length}">${bars.map((b, i) => `<i class="gs${E.SHOWN.indexOf(b.shown)}${b.seam ? ' seam' : ''}${i === sel ? ' sel' : ''}" role="button" tabindex="0" aria-pressed="${i === sel}" data-act="gd" data-x="mapbar" data-v="${i}" title="Bar ${i + 1}: ${esc(E.SHOWN_NAME[b.shown])}">${i + 1}</i>`).join('')}</div>
     <div class="glegend">${legend}${bars.some((b) => b.seam) ? '<span><i class="gseam"></i>Seam you stop at</span>' : ''}</div>`;
+}
+
+// One bar: the shown name, the four plain measures, the two seams and one sentence of advice. d = E.barDetail().
+export function barBlock(d) {
+  if (!d) return '';
+  const m = d.rows.map((r) => `<div class="gm"><span class="gml">${esc(r.label)}</span><span class="gmb"><i class="${r.level}" style="width:${r.pct == null ? 0 : Math.max(4, r.pct)}%"></i></span><span class="meta gmv">${esc(r.text)}</span></div>`).join('');
+  const sm = d.seams.map((q) => `<span>${esc(q.label)}</span><span>${esc(q.text)}</span>`).join('');
+  return `<div class="blk" id="gbar"><p class="cap">${esc(d.title)} · ${esc(d.name)}</p>${m}
+    ${sm ? `<div class="kv gseams">${sm}</div>` : ''}
+    <div class="sumrow gnext"><small>Next for ${esc(d.range)}</small>${esc(d.advice)}</div></div>`;
 }
 
 const row = (b) => `<div class="row"><i class="gdot" style="background:${DOT[b.kind] || '#6c6f78'}"></i><div class="g"><div class="t">${esc(b.title)}</div><div class="meta">${esc(b.sub)}</div></div><span class="meta num min">${b.min ? b.min + ' min' : ''}</span></div>`;
@@ -34,7 +45,8 @@ export function vGuideStart(x) {
     : `<div class="meta">${esc(x.empty || 'Nothing to plan right now.')}</div>`;
   return `<div class="top"><button class="btn sq" data-act="gd" data-x="back" aria-label="Back">‹</button><h1>${esc(x.title)}</h1><button class="btn ghost" data-act="gd" data-x="free">Free practice</button></div>
   <div class="scroll gstart-sc"><div class="grid g21"><div class="grid">
-    <div class="blk"><p class="cap">Where you are · ${x.bars.length} bars</p>${barMap(x.bars)}</div>
+    <div class="blk"><p class="cap">Where you are · ${x.bars.length} bars · tap a bar</p>${barMap(x.bars, x.sel)}</div>
+    ${barBlock(x.detail)}
     <div class="blk"><p class="cap">How long now · your last choice is kept</p><div class="seg glen">${lens}</div>
       <div class="chips" style="margin-top:10px">${types}</div><p class="meta" style="margin:8px 0 0">${esc(tinfo)}</p></div>
     ${prev}
@@ -87,12 +99,15 @@ export function whySheet(x) {
     <div class="btns" style="margin-top:12px"><button class="btn" data-act="song-listen">Listen</button><button class="btn pri" data-act="sheet" data-v="">Back to the piano</button></div>`;
 }
 
-// After the sitting. x = { title, min, rows, next, ended }
+// After the sitting. x = { title, min, rows, changes, bars, sel, detail, next, ended }
 export function vGuideDone(x) {
+  const ch = x.changes && x.changes.length ? `<p class="cap" style="margin-top:12px">What changed</p><div class="rows">${x.changes.map((c) => `<div class="row"><div class="g"><div class="t">${esc(c.title)}</div><div class="meta">${esc(c.sub)}</div></div><span class="meta rres" style="color:var(--${c.mark === 'ok' ? 'pos' : 'warn'})">${c.mark === 'ok' ? '✓' : '●'}</span></div>`).join('')}</div>` : '';
   return `<div class="top"><button class="btn sq" data-act="gd" data-x="back" aria-label="Back">‹</button><h1>${esc(x.title)}</h1></div>
-  <div class="scroll"><div class="grid g21"><div class="blk"><p class="cap">Sitting · ${x.min} min · ${x.ended ? 'ended by choice' : 'done'}</p>
+  <div class="scroll"><div class="grid g21"><div class="grid"><div class="blk"><p class="cap">Sitting · ${x.min} min · ${x.ended ? 'ended by choice' : 'done'}</p>
     <div class="rows">${x.rows.map((r) => `<div class="row"><div class="g"><div class="t">${esc(r.title)}</div><div class="meta">${esc(r.sub)}</div></div><span class="meta rres">${esc(r.res)}</span></div>`).join('') || '<div class="meta">No block was finished.</div>'}</div>
+    ${ch}
     ${x.next ? `<div class="sumrow" style="margin-top:10px"><small>Next time</small>${esc(x.next)}</div>` : ''}
     <div class="btns" style="margin-top:14px"><button class="btn pri" data-act="gd" data-x="home">Done</button><button class="btn" data-act="gd" data-x="ten">Another 10 min</button></div>
-    <div class="meta" style="margin-top:10px">Everything is saved. The next sitting today does not repeat what went clean now.</div></div></div></div>`;
+    <div class="meta" style="margin-top:10px">Everything is saved. The next sitting today does not repeat what went clean now.</div></div></div>
+    <div class="grid"><div class="blk"><p class="cap">The piece now · tap a bar</p>${barMap(x.bars, x.sel)}</div>${barBlock(x.detail)}</div></div></div>`;
 }

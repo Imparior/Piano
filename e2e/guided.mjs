@@ -163,6 +163,14 @@ ok(await page.evaluate(() => window.__piano.state().screen) === 'guidedone', 'Fi
 const sum = await text('.scroll');
 ok(/ended by choice/.test(sum || '') && /New material/.test(sum || '') && /Ended by choice/.test(sum || ''), 'summary: ended by choice, never a failure');
 if (shots) await page.screenshot({ path: shots + '/guide-done-' + W + '.png' });
+// 0.59.0 piece map on the summary: tap a bar, see its name, four plain measures and one sentence
+ok(!!(await page.$('.gmap')) && (await page.$$('.gmap i')).length >= 60, 'summary: the piece map, one cell per bar');
+ok(/What changed|Sitting/.test(sum || ''), 'summary: sitting block');
+await click('.gmap i[data-v="2"]');
+const bb = await text('#gbar');
+ok(/Bar 3 ·/.test(bb || '') && /Notes/.test(bb || '') && /Steadiness/.test(bb || '') && /Rhythm/.test(bb || '') && /Memory/.test(bb || '') && /Next for/.test(bb || ''), 'map: tap a bar shows the four measures and one sentence: ' + (bb || '').slice(0, 160));
+ok((await page.$$('#gbar .gm')).length === 4, 'map: exactly four measures');
+if (shots) await page.screenshot({ path: shots + '/guide-map-' + W + '.png' });
 const d = await page.evaluate(() => { const D = window.__piano.data(), g = (D.guide || {}).shchedryk; const days = g && Object.values(g.days); return days && days[0].blocks.map((b) => b.kind + ':' + b.end + ':' + b.tries); });
 ok(d && d.length === 1 && /^new:choice:/.test(d[0]), 'data.guide holds the block, end choice: ' + JSON.stringify(d));
 const L = await page.evaluate(() => window.__piano.prog().log.map((e) => ({ mode: e.mode, g: e.g, src: e.src, hands: e.hands, range: e.range, end: e.end || null, ab: e.ab || 0, stage: e.stage })));
@@ -176,6 +184,8 @@ ok(last.end === 'choice' && last.ab === 1, 'the try broken off by Finish now is 
 await page.evaluate(() => window.__piano.go('guide'));
 await sleep(300);
 ok(/Another sitting today/.test(await text('.gprev') || ''), 'start screen: another sitting today');
+ok(!!(await page.$('#gbar')) && /Next for/.test(await text('#gbar') || ''), 'start screen: bar detail under the map');
+
 await page.evaluate(() => window.__piano.go('home'));
 await sleep(400);
 const pc = await text('#pieceCard');
