@@ -1126,3 +1126,26 @@ svg.rcst .cn.on{font-size:17px;font-weight:600;fill:var(--accink)}
 /* 2026-12-15: Wrong keys card folded after a try; the song screen never jumps when a result appears */
 .wkfold{display:flex;justify-content:space-between;align-items:baseline;gap:10px;width:100%;background:none;border:0;padding:6px 2px;text-align:left;color:inherit;font:inherit;cursor:pointer}
 .songsc{overflow-anchor:none}
+/* Left hand memory (0.51.0, guided learning thread C) */
+.lhm{display:flex;flex-direction:column;gap:12px}
+.lhh{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.lhn{display:flex;gap:6px;flex:none}
+.lhs{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;scrollbar-width:thin}
+.lhb{flex:none;width:80px;min-height:66px;border:0;border-radius:10px;background:var(--blk2);padding:8px 4px;text-align:center;color:var(--ink);display:flex;flex-direction:column;gap:2px;align-items:center;font:inherit}
+.lhb[aria-pressed="true"]{box-shadow:inset 0 0 0 2px var(--lh)}
+.lhb .bn{font-size:11px;color:var(--dim)}
+.lhb .ps{font-size:13px;font-weight:600;line-height:1.2}
+.lhb .pt{font-size:10.5px;color:var(--lh)}
+.lhb .as{font-size:10.5px;color:var(--mut)}
+.lhb.kn .as{color:var(--pos)}
+.lhxs{display:flex;flex-wrap:wrap;gap:8px}
+.lhx{border:0;border-radius:10px;background:var(--blk2);color:var(--mut);padding:0 12px;min-height:40px;font:inherit;font-size:13px}
+.lhx.now{background:var(--accfill);color:var(--accink);font-weight:500}
+.lhtask .kb{margin:8px 0 12px}
+.lhtask .prompt .big{font-size:clamp(26px,7vw,44px)}
+.lhr{display:grid;gap:4px;margin:0 0 12px}
+.lhrr{display:flex;gap:8px;align-items:baseline;font-size:14px}
+.lhrr .d{width:16px;text-align:center}
+.lhrr.ok .d{color:var(--pos)}.lhrr.bad .d{color:var(--neg)}
+#lhres:empty{display:none}
+.lhtask .kb{max-width:640px;margin-left:auto;margin-right:auto}

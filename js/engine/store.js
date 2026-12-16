@@ -15,6 +15,7 @@ import { mergeShift } from './shifts.js';
 import { mergeRc } from './rcourse.js';
 import { mergeReadp } from './read.js';
 import { mergeSread } from './sread.js';
+import { mergeLhm } from './lhmap.js';
 import { depReasons } from './adaptive.js';
 import { baseKey } from './tasks.js';
 
@@ -69,7 +70,7 @@ const EXPORT_ONLY = new Set(['format', 'version', 'exportedAt', 'fields', 'engin
 const ITEM_DERIVED = new Set(['label', 'kind', 'accuracy', 'indAccuracy', 'mastery', 'weight']);
 const KNOWN = new Set(['v', 'items', 'rounds', 'log', 'sessions', 'lessons', 'feel', 'est', 'mig', 'cut']);
 // merged field by field on Restore (mergeData); on load they are kept as they are, like every field clean() does not know
-const MERGED = new Set(['skills', 'harmony', 'pat', 'shift', 'readp', 'sread', 'rc', 'kc']);
+const MERGED = new Set(['skills', 'harmony', 'pat', 'shift', 'readp', 'sread', 'rc', 'kc', 'lhm']);
 
 // Known fields checked, unknown fields kept, junk and anything like "__proto__" dropped. The schema version stays as it came.
 function clean(o) {
@@ -211,6 +212,8 @@ export function mergeData(local, incoming) {
   if (harmony) data.harmony = harmony;
   const kc = mergeKc(local.kc, inc.kc); // keyboard course levels (0.30.0)
   if (kc) data.kc = kc;
+  const lhm = mergeLhm(local.lhm, inc.lhm); // left hand memory (0.51.0)
+  if (lhm) data.lhm = lhm;
   for (const k of Object.keys(inc)) if (!KNOWN.has(k) && !MERGED.has(k) && data[k] === undefined) data[k] = inc[k]; // fields of a newer version
   return { data, added, updated, kept };
 }

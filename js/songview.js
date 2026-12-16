@@ -509,10 +509,12 @@ export function drillPanel(x) {
 }
 
 // Join hands (0.47.0): the button and, when open, the six steps. j = { open, where, status, line, steps: [{ id, label, sub, on, sug }] }
-export function joinBlock(j) {
-  if (!j) return '';
-  const head = `<div class="jnbar"><button class="btn${j.status ? '' : ' ghost'}" data-act="jn-open" aria-expanded="${j.open}">Join hands</button><span class="meta" id="jnst">${esc(j.status)}</span></div>`;
-  if (!j.open) return head;
+// lhm (0.51.0): the piece has a left hand to practise on its own, the Left hand memory button sits in the same row.
+export function joinBlock(j, lhm) {
+  if (!j && !lhm) return '';
+  const lb = lhm ? '<button class="btn ghost" data-act="lhm-open">Left hand memory</button>' : '';
+  const head = `<div class="jnbar">${j ? `<button class="btn${j.status ? '' : ' ghost'}" data-act="jn-open" aria-expanded="${j.open}">Join hands</button>` : ''}${lb}${j ? `<span class="meta" id="jnst">${esc(j.status)}</span>` : ''}</div>`;
+  if (!j || !j.open) return head;
   return head + `<div class="jnbox"><div class="jnh"><b>Join hands · ${esc(j.where)}</b><button class="btn ghost sm" data-act="jn-open">Close</button></div>
     <div class="jngrid">${j.steps.map((s) => `<button class="jnb" aria-pressed="${s.on}" data-act="jn-pick" data-v="${s.id}"><span class="l">${esc(s.label)}${s.sug ? ' <i class="tag">Suggested</i>' : ''}</span><span class="s">${esc(s.sub)}</span></button>`).join('')}</div>
     <div class="meta">${esc(j.line)}</div><div class="meta">Pick any step, nothing is locked. All written notes stay as they are.</div></div>`;
