@@ -7,7 +7,7 @@ import * as KV from './keysview.js';
 import * as SRV from './sreadview.js';
 import * as BK from './backup.js';
 
-export const APP_VERSION = '0.54.0';
+export const APP_VERSION = '0.56.0';
 export const KIND_LABEL = { feel: 'Notes by feel', note: 'Notes', interval: 'Intervals', chord: 'Chords', build: 'Build a chord', weak: 'Weak points', mix: 'Mixed drills', again: 'Repeat of missed', read: 'Read notes', staff: 'Play from the staff', keys: 'Keyboard step by step', pat: 'Rhythm pattern', shift: 'Shifts', readp: 'Read notes on the piano', check: 'Notes · 1 min check' };
 const I = {
   home: '<path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>',
@@ -98,7 +98,8 @@ export function shell(screen, body, banner, strip) {
   const cur = NAV_OF[screen];
   const items = (bar) => NAV.map((n) => `<button class="nav" data-go="${n[0]}" ${cur === n[0] ? 'aria-current="page"' : ''}>${bar && n[0] === 'settings' && markFn ? '<span class="smwrap">' + ic(n[2]) + markFn(false) + '</span>' : ic(n[2])}<span>${n[1]}</span></button>`).join('');
   const full = ['train', 'song', 'read', 'feel', 'beat', 'rhy', 'shift', 'moves', 'chfeel', 'readp', 'check', 'keys'].includes(screen) || (strip && /ses2/.test(strip));
-  return `<aside class="side"><div class="brand">Piano${markFn ? markFn(true) : ''}</div>${items(false)}</aside><div class="main">${banner || ''}${strip || ''}${body}${full ? '' : `<nav class="bbar">${items(true)}</nav>`}</div>`;
+  const fab = ['read', 'feel', 'rhy', 'shift', 'moves', 'chfeel', 'readp', 'sread', 'keys'].includes(screen) ? '<button class="whyfab" data-act="why" aria-label="I don\'t understand" title="I don\'t understand">?</button>' : '';
+  return `<aside class="side"><div class="brand">Piano${markFn ? markFn(true) : ''}</div>${items(false)}</aside><div class="main">${banner || ''}${strip || ''}${body}${fab}${full ? '' : `<nav class="bbar">${items(true)}</nav>`}</div>`;
 }
 
 // Grand staff with one or two notes. notes = [{ m: midi, name: 'E♭' }]; the name decides the line (E♭ sits on E).
@@ -147,9 +148,11 @@ export function vHome(S, d, cfg, T) {
   const plan = `<div class="blk"><p class="cap">${esc(on ? 'Session in progress' : K.cap)} · ≈${total} min</p><div class="h1b" id="planTitle">${esc(T.title)}</div><div class="lesgo">${go}</div>${on ? '' : '<div class="meta guide">Minutes are a guide. Nothing stops in the middle of a round or a step.</div>'}
     ${K.note && !on ? `<div class="note">${esc(K.note)}</div>` : ''}<div class="rows" id="planRows">${rows.length ? planRows(rows, on ? T.ses : null) : '<div class="empty">Nothing to plan yet. Pick a piece in Songs.</div>'}</div></div>`;
   const P = T.piece;
+  // 0.55.0 (thread G): the main piece, chosen here or in Songs; lessons follow it
+  const mainTag = !P ? '' : P.main ? ' <button class="btn sm mainbtn" data-act="sg" data-x="main" data-id="' + esc(P.song) + '" aria-pressed="true" title="Lessons follow this piece. Tap to go back to the piece played last.">★ Main piece</button>' : ' <button class="btn ghost sm mainbtn" data-act="sg" data-x="main" data-id="' + esc(P.song) + '" aria-pressed="false" title="Lessons follow this piece">☆ Make main</button>';
   const piece = !P ? `<div class="blk"><p class="cap">Your piece</p><div class="meta">No piece yet. Pick one in Songs; the session follows it.</div><div class="btns" style="margin-top:12px"><button class="btn" data-go="songs">Choose a piece</button></div></div>`
-    : K.kind === 'first' ? `<div class="blk"><p class="cap">Your piece</p><div class="h2">${esc(P.title)}</div><div class="meta" style="margin-top:4px">First piece. Pick another one in Songs any time; the session follows it.</div><div class="btns" style="margin-top:12px"><button class="btn" data-go="songs">Choose a piece</button></div></div>`
-      : `<div class="blk" id="pieceCard"><p class="cap">Your piece</p><div class="h2">${esc(P.title)}</div><div class="meta" style="margin-top:4px">${esc(P.step)}</div><div class="wy">${esc(P.why)}</div>
+    : K.kind === 'first' ? `<div class="blk" id="pieceCard"><p class="cap">Your piece${mainTag}</p><div class="h2">${esc(P.title)}</div><div class="meta" style="margin-top:4px">First piece. Pick another one in Songs any time; the session follows it.</div><div class="btns" style="margin-top:12px"><button class="btn" data-go="songs">Choose a piece</button></div></div>`
+      : `<div class="blk" id="pieceCard"><p class="cap">Your piece${mainTag}</p><div class="h2">${esc(P.title)}</div><div class="meta" style="margin-top:4px">${esc(P.step)}</div><div class="wy">${esc(P.why)}</div>
       <div class="bstrip" style="grid-template-columns:repeat(${P.marks.length},1fr)" aria-label="Bars 1 to ${P.marks.length}">${P.marks.map((x, i) => `<i class="${x}${i === P.from ? ' now' : ''}"></i>`).join('')}</div><div class="meta">${esc(P.line)}</div>
       <div class="btns" style="margin-top:12px">${on ? '' : `<button class="btn pri" data-act="gd" data-x="open" data-v="${esc(P.song)}">Start Learning</button>`}${P.lesson ? '' : `<button class="btn" data-act="piece-go">Continue the piece</button>`}<button class="btn" data-go="songs">Change piece</button></div>
       <div class="meta" style="margin-top:8px">${on ? 'The session in progress has this piece.' : 'Only the piece: a plan from your last tries, 5 minutes to no limit.'}</div></div>`;
@@ -263,6 +266,7 @@ export function vTrain(S, cfg) {
   <div class="scroll"><div class="train"><div class="grid">
    <div class="blk"><div class="prompt"><div class="k" id="tk"></div><div id="th"></div><div id="tstaff"></div><div class="big" id="tt"></div><div class="pchips" id="tp"></div><div class="s" id="ts"></div><div class="fb" id="tf">&nbsp;</div></div></div>
    <div class="blk" style="padding:12px"><div class="kb" id="kbw"></div></div>
+   <button class="btn pri whybtn" data-act="why" id="whyBtn" hidden>? I don't understand</button>
    <div class="btns eq"><button class="btn" data-act="hint" id="hintBtn">Hint</button><button class="btn" data-act="listen" id="listenBtn">Listen</button><button class="btn" data-act="skip">Skip</button><button class="btn pri" data-act="next" id="nextBtn" hidden>Next</button></div>
    <div class="stats"><span id="sAcc"></span><span id="sMed"></span><span style="display:flex;align-items:center;gap:8px">Auto-next ${sw('autoNext', cfg.autoNext)}</span></div>
   </div><div class="side2"><div class="blk"><p class="cap">This round</p><div class="kpi num" id="sAcc2">—</div><div class="meta" id="sAccL">first-try accuracy</div></div><div class="blk flush"><p class="cap" style="padding-top:10px">Answers</p><div id="alog"></div></div></div></div></div>`;

@@ -73,8 +73,9 @@ const FIELDS = {
     'exp = expected ids per step (pitch classes, or midi when exact = 1), ms answer time, errs, hints, skip, ' +
     'listens = taps on Listen (each use also counts as one hint), again = 1 when the task came back after a mistake, ' +
     'dep = why the attempt is dependent (absent = independent): again (came back after a mistake or skip), same (same item as the previous task of the round), ' +
-    'hint (a hint or Listen before any wrong key), teach (New block of a lesson, or a round of fewer than 3 different items); entries before schema 2 got dep from a replay ' +
+    'hint (a hint or Listen before any wrong key), teach (New block of a lesson, or a round of fewer than 3 different items), explain ("? I don\'t understand" was opened on this task: it also sets u = 1); entries before schema 2 got dep from a replay ' +
     '(same = previous entry of the same mode had the same key within 30 min; teach = a stretch of one mode with pauses under 3 min holding fewer than 3 different keys; their mig = 1), ' +
+    'u = 1 when "? I don\'t understand" was opened on the task (a task not understood, not a wrong answer), cause = why the last wrong key was wrong on an interval / Build a chord task: letters (wrong number of letters), sign (right letters, one semitone off: major / minor), direction (below instead of above), black (a black key where white was asked), other, ' +
     't1 = ms to the first right key, gaps (chords) = ms between the right keys of the answer in press order, ' +
     'first = clean first try, wrong = ids pressed instead, keys = key events [ms since task shown, midi, velocity (0 = release), ' +
     'result: ok/wrong/step/done/ghost (held from before, ignored)/neutral/release/ignored].',

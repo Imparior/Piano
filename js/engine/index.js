@@ -97,3 +97,4 @@ export * from './facets.js';
 export * from './needs.js';
 export * from './guide.js';
 export * from './guiderun.js';
+export * from './explain.js';

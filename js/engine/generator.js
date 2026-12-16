@@ -18,6 +18,8 @@ import { nextStep as pieceNextStep, PIECE_MODES } from './piece.js';
 import { pieceLesson } from './ladder.js';
 import { BASICS } from './patterns.js';
 import { rcSkillToday } from './rcourse.js';
+import { pieceNeeds, needSkills } from './needs.js';
+import { srFragPool } from './sread.js';
 import { SKILLS, DRILLS_NOW, MAX_OPEN_SKILLS, skillOf, allSkills, skillState, isPracticed, openSkills, coldDue, coldOverdue, fragmentSkills, trackTitle } from './skills.js';
 
 // Lesson lengths (0.34.0, Viktor 2026-12-12: "Предусмотреть длительность 15, 20, 30, 45 и 60 минут"); 10 stays for
@@ -127,10 +129,15 @@ function nextInTrack(data, track, drills, skip) {
 // of the map that is not Practiced, else the first song. A run inside a session whose piece was another song (a cold
 // check of Ode on a Shchedryk day) does not change the piece. Runs of a left-hand pattern (`ode~chord1`) count for
 // their piece.
+// 0.55.0 (thread G, plan "Lessons from the main piece"): `main` is the piece he chose himself (cfg.mainSong, in Songs or
+// on Today); it comes before the piece played last and before the first piece of the map, also when it is "Songs only"
+// (an object or an id). A piece that is not found falls back to the old choice.
 const baseId = (id) => String(id || '').split('~')[0];
-export function pickSong({ data, prog, songs = [], song = null }) {
+export function pickSong({ data, prog, songs = [], song = null, main = null }) {
   const list = songs.filter(real);
   if (song) return typeof song === 'string' ? list.find((s) => s.id === baseId(song)) || null : song;
+  const m = main && (typeof main === 'string' ? songs.find((s) => s.id === baseId(main)) : main);
+  if (m && m.notes) return m;
   // a piece that is Retained as a whole is done: the session moves on
   const whole = (id) => SKILLS.find((k) => k.check.type === 'perf' && k.check.song === id) || skillOf('re.song.' + id);
   const done = (id) => skillState(data, whole(id).id) === 'R';
@@ -214,13 +221,15 @@ export function freePart(piece, prog, step, { drills = DRILLS_NOW, min = 1, now 
 // `minutes` long, with a 2-minute drill first when a skill its bars need is not met yet (src 'piece'); kind 'piece'.
 // The piece part carries `ladder` (ladder.js pieceLesson: listen, remind, new bars, from memory, join, from the start)
 // once the app has Recall; its From the start step is the play-through, so no separate free part is planned then.
-export function buildSession({ data = {}, prog = null, songs = [], song = null, nextStep = null, minutes = 20, now = Date.now(), tzMin = 0, drills = DRILLS_NOW, history = null, cold = null, ahead = null, only = null, ladder: lad = true, poolOf = null } = {}) {
-  if (only === 'piece') return pieceOnly({ data, prog, songs, song, nextStep, minutes, now, tzMin, drills });
+export function buildSession({ data = {}, prog = null, songs = [], song = null, nextStep = null, minutes = 20, now = Date.now(), tzMin = 0, drills = DRILLS_NOW, history = null, cold = null, ahead = null, only = null, ladder: lad = true, poolOf = null, main = null } = {}) {
+  if (only === 'piece') return pieceOnly({ data, prog, songs, song, main, nextStep, minutes, now, tzMin, drills });
   const min = SESSION_PARTS[minutes] ? minutes : 20;
   const plan = SESSION_PARTS[min];
   const hist = history || data.lessons || [];
   const sk = data.skills || {};
-  const piece = pickSong({ data, prog, songs, song });
+  const piece = pickSong({ data, prog, songs, song, main });
+  // thread G: a piece he chose himself makes the lesson lean (see `lean` below)
+  const lean = !!(main && piece && piece.id === (typeof main === 'string' ? baseId(main) : main.id));
   // 0.45.0: the notes of this piece that stopped the player (app: srPiecePool); the Reading block ends with them when there are some
   const pool = poolOf && piece ? poolOf(piece) : null;
   // a fragment of this piece that failed its cold check comes back first, from memory
@@ -237,6 +246,20 @@ export function buildSession({ data = {}, prog = null, songs = [], song = null, 
   const span = step ? { from: Math.min(fstep.from, ...over.map((p) => p.from)), to: Math.max(fstep.to, ...over.map((p) => p.to)) } : null;
   const frag = step ? fragmentSkills(piece, span.from, span.to, handsOf(piece)) : [];
   const where = step ? barsText(span.from, span.to) + ' of ' + shortTitle(piece) : '';
+  // thread G: what the fragment asks of the eyes and the hands (pieceNeeds) points to more skills of the map, each with
+  // an example from the piece itself; they follow the skills fragmentSkills names (the general course goes on, the piece
+  // only decides the order and the examples)
+  const nsk = step ? needSkills(pieceNeeds(piece, span.from, span.to), piece).filter((x) => skillOf(x.id)) : [];
+  const egOf = new Map(nsk.map((x) => [x.id, x.eg]));
+  // the notes of the Reading block's last task: trouble notes first, then the notes of the fragment in work that he can
+  // already read (a staff range not taught yet is not asked)
+  const readable = (n) => (n.clef === 'treble' ? (n.m >= 79 ? isPracticed(data, 'rd.tr.hi') : isPracticed(data, 'rd.steps')) : n.m >= 62 ? isPracticed(data, 'rd.bs.up') : n.m >= 53 ? isPracticed(data, 'rd.bs.f3') : n.m >= 43 ? isPracticed(data, 'rd.bass') : isPracticed(data, 'rd.bs.lo'));
+  const readPool = (() => {
+    const out = pool && pool.notes ? pool.notes.slice(0, 12) : [];
+    if (!step || out.length >= 6) return out;
+    for (const f of srFragPool(piece, span.from, span.to, bars(piece))) if (out.length < 12 && readable(f) && !out.some((x) => x.m === f.m && x.clef === f.clef)) out.push(f);
+    return out;
+  })();
 
   // ---- cold part
   let coldPart = cold;
@@ -273,13 +296,16 @@ export function buildSession({ data = {}, prog = null, songs = [], song = null, 
   const secOf = (t) => Object.keys(SECTION_TRACKS).find((k) => SECTION_TRACKS[k].includes(t)) || 'hands';
   const picks = {};
   let fresh = newBars ? 1 : 0;
+  // thread G (plan "Simpler lessons, one topic per sitting"): a lesson of a piece he chose himself opens one new idea
+  // (the new bars of the piece count as it; staff and rhythm count too) and has at most four sections
+  const newMax = lean ? 1 : NEW_MAX[min];
   const isNew = (x) => !skillState(data, x.id);
   const take = (sec, x, src, why, { force = false, again = false } = {}) => {
     if (!x || picks[sec] || (skip.has(x.id) && !again) || !mins[sec] && !force) return false;
     // staff and rhythm come in every lesson (their courses pace the new material themselves): only new keys, chords
     // and the piece's new bars count towards NEW_MAX
-    const counts = isNew(x) && sec !== 'read' && sec !== 'rhythm';
-    if (counts && !force && fresh >= NEW_MAX[min]) return false;
+    const counts = isNew(x) && (lean || (sec !== 'read' && sec !== 'rhythm'));
+    if (counts && !force && fresh >= newMax) return false;
     if (counts) fresh++;
     skip.add(x.id);
     picks[sec] = { s: x, src, why };
@@ -288,13 +314,14 @@ export function buildSession({ data = {}, prog = null, songs = [], song = null, 
   // a section with no minutes in this length lends two from the piece and the larger of reading and rhythm
   const lend = (sec) => { if (mins[sec]) return; mins[sec] = 2; mins.piece -= 1; mins[mins.read >= mins.rhythm ? 'read' : 'rhythm'] -= 1; };
   // 1. what today's bars need (the piece is never blocked)
-  for (const id of frag) {
+  for (const id of [...frag, ...nsk.map((x) => x.id).filter((id) => !frag.includes(id))]) {
     const x = firstUnmet(data, skillOf(id), drills, skip);
     if (!x || x === WAIT) continue;
     const sec = secOf(x.track);
     if (picks[sec]) continue;
     lend(sec);
-    take(sec, x, 'piece', 'Needed for ' + where, { force: true });
+    const eg = egOf.get(id);
+    take(sec, x, 'piece', 'Needed for ' + where + (eg ? ': ' + eg : '') + (eg && x.id !== id ? ' (the step before it)' : ''), { force: true });
   }
   // 2. what failed its check
   const failed = allSkills(data, songs).filter((x) => x.track !== 're' && sk[x.id] && sk[x.id].fail && (x.core || frag.includes(x.id)) && drillFor(x, drills)).sort((x, y) => sk[y.id].fail - sk[x.id].fail);
@@ -302,7 +329,7 @@ export function buildSession({ data = {}, prog = null, songs = [], song = null, 
   // 3. rhythm in every lesson: the rhythm course's next exercise (or the one to review), even when done earlier today
   if (!picks.rhythm && drills.includes('rcourse')) {
     const id = rcSkillToday(data), rs = id && skillOf(id);
-    if (rs && drillFor(rs, drills)) take('rhythm', rs, 'rhythm', isNew(rs) ? 'Rhythm in every lesson: the next step' : 'Rhythm in every lesson', { force: true, again: true });
+    if (rs && drillFor(rs, drills)) take('rhythm', rs, 'rhythm', isNew(rs) ? 'Rhythm in every lesson: the next step' : 'Rhythm in every lesson', { force: !(lean && isNew(rs) && fresh >= newMax), again: true });
   }
   // 4. the next skill of each section; Harmony and Coordination by the least time this week
   const nextOf = (t, sk2 = skip) => nextInTrack(data, t, drills, sk2);
@@ -328,11 +355,24 @@ export function buildSession({ data = {}, prog = null, songs = [], song = null, 
     if (!picks[sec]) for (const t of sec === 'hands' ? hands : SECTION_TRACKS[sec]) if (take(sec, review(t), 'review', 'Review: keeps it fresh')) break;
   }
   // reading in every lesson, also when every reading skill was done today: the Staff course goes on where it stopped
-  if (!picks.read && mins.read) { const x = nextOf('rd', new Set()) || review('rd'); if (x && x.track === 'rd') take('read', x, 'daily', 'The staff in every lesson, a few minutes', { force: true, again: true }); }
+  if (!picks.read && mins.read) { const x = lean && fresh >= newMax ? review('rd') || nextOf('rd', new Set()) : nextOf('rd', new Set()) || review('rd'); if (x && x.track === 'rd') take('read', x, 'daily', 'The staff in every lesson, a few minutes', { force: true, again: true }); }
+  // a lean lesson keeps the piece and three more sections (plan: reading, a skill the piece needs, ...): the staff first
+  // (every lesson), what the piece's bars need, the first tries of the day, the rhythm, a failed check, then keys and
+  // hands; the check without help takes a section only when one is left
+  const SLOTS = 3;
+  let checkOk = true;
+  if (lean) {
+    const rank = (k) => (k === 'read' ? 0 : picks[k].src === 'piece' ? 1 : picks[k].src === 'failed' ? 4 : { rhythm: 3 }[k] || 5);
+    const cands = [...Object.keys(picks).map((k) => ({ k, r: rank(k) })), ...(coldPart && !cold ? [{ k: 'cold', r: 2 }] : [])].sort((a, b) => a.r - b.r);
+    const keep = new Set(cands.slice(0, SLOTS).map((x) => x.k));
+    for (const k of Object.keys(picks)) if (!keep.has(k)) delete picks[k];
+    if (!keep.has('cold') && coldPart && !cold) coldPart = null;
+    checkOk = cands.length < SLOTS;
+  }
   // always in this order (keys, staff, rhythm, hands together), whatever prepares the piece: the notes block warms up
   const order = ['notes', 'read', 'rhythm', 'hands'].filter((k) => picks[k]);
   const calmRh = newBars && picks.rhythm && picks.rhythm.src !== 'piece';
-  const tech = order.map((k) => { const p = picks[k]; return { part: 'tech', sec: k, min: mins[k], track: p.s.track, skill: p.s.id, title: p.s.title, drill: drillFor(p.s, drills), src: p.src, why: p.why, ...(k === 'rhythm' && calmRh ? { calm: true } : {}), ...(k === 'read' && pool && pool.notes.length ? { pool: pool.notes.slice(0, 12) } : {}) }; });
+  const tech = order.map((k) => { const p = picks[k]; return { part: 'tech', sec: k, min: mins[k], track: p.s.track, skill: p.s.id, title: p.s.title, drill: drillFor(p.s, drills), src: p.src, why: p.why, ...(k === 'rhythm' && calmRh ? { calm: true } : {}), ...(k === 'read' && readPool.length ? { pool: readPool } : {}) }; });
   // warm-up minutes without first tries to check: the keyboard block starts the lesson with them (orientation)
   let spare = 0;
   if (!coldPart) { const kb = tech.find((x) => x.sec === 'notes') || tech[0]; if (kb) kb.min += mins.warm; else spare += mins.warm; }
@@ -353,6 +393,7 @@ export function buildSession({ data = {}, prog = null, songs = [], song = null, 
   }
   // ---- the check: first tries without help on what this lesson trained (reading and keys first: quick tasks)
   let check = null;
+  if (mins.check && !checkOk) { spare += mins.check; mins.check = 0; }
   if (mins.check) {
     const items = [];
     let left = mins.check * 60;
@@ -391,9 +432,9 @@ function ladderPart(piece, ladder, min) {
 
 // Today's "Lesson: <piece>" (0.26.0): the piece alone, about 10 minutes; a skill its bars need that is not met yet gets
 // a 2-minute drill first.
-function pieceOnly({ data, prog, songs, song, nextStep, minutes, now, tzMin, drills }) {
+function pieceOnly({ data, prog, songs, song, main, nextStep, minutes, now, tzMin, drills }) {
   const min = minutes || 10;
-  const piece = pickSong({ data, prog, songs, song });
+  const piece = pickSong({ data, prog, songs, song, main });
   if (!piece) return { t: now, min, song: null, kind: 'piece', parts: [] };
   const step = pieceStep(piece, prog, { now, tzMin, drills, nextStep });
   const ladder = drills.includes('recall') ? pieceLesson(piece, prog, { now, tzMin, nextStep, pat: data.pat || {} }) : null;

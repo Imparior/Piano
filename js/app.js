@@ -13,6 +13,7 @@ import * as HV from './harmonyview.js';
 import * as STF from './staffview.js';
 import * as KV from './keysview.js';
 import * as DSR from './sreadview.js';
+import * as XV from './explainview.js';
 import * as BK from './backup.js';
 import * as GV from './guideview.js';
 import { SHCHEDRYK } from './songs/shchedryk.js';
@@ -34,7 +35,7 @@ const write = (k, v) => {
     return false;
   }
 };
-const DEFAULTS = { guide: { len: 30, type: 'normal' }, theme: 'graphite', lesLen: 20, autoNext: true, round: 20, window: 250, blackNames: 'both', lastKind: 'note', read: { clef: 'Auto', len: 20, input: 'Course', plen: 10 }, notes: { keys: 'White', octave: 'Any', span: 'wide', prompt: 'Letter', hands: 'One', mode: 'classic', zone: 'all', len: '20' }, feel: { keys: 'White', kind: 'notes' }, rhythm: { src: 'course', drop: 'drop', sub: 'on' }, intervals: { max: 7, dir: 'Up', prompt: 'Name' }, chords: { major: true, minor: true, dom7: true, mode: 'Single' }, sesDone: 0, midiIn: null, midiOut: null, pianoMetro: false, song: { hands: 'R', hide: false, metro: false, mode: 'notes', tempo: {}, solid: 3, lview: 'staff', cview: 'staff', view: 'staff', guides: true } };
+const DEFAULTS = { guide: { len: 30, type: 'normal' }, theme: 'graphite', lesLen: 20, autoNext: true, round: 20, window: 250, blackNames: 'both', lastKind: 'note', read: { clef: 'Auto', len: 20, input: 'Course', plen: 10 }, notes: { keys: 'White', octave: 'Any', span: 'wide', prompt: 'Letter', hands: 'One', mode: 'classic', zone: 'all', len: '20' }, feel: { keys: 'White', kind: 'notes' }, rhythm: { src: 'course', drop: 'drop', sub: 'on' }, intervals: { max: 7, dir: 'Up', prompt: 'Name' }, chords: { major: true, minor: true, dom7: true, mode: 'Single' }, sesDone: 0, midiIn: null, midiOut: null, pianoMetro: false, mainSong: '', song: { hands: 'R', hide: false, metro: false, mode: 'notes', tempo: {}, solid: 3, lview: 'staff', cview: 'staff', view: 'staff', guides: true } };
 const mergeDeep = (a, b) => { const o = { ...a }; for (const k in b) o[k] = a[k] && typeof a[k] === 'object' && b[k] && typeof b[k] === 'object' ? mergeDeep(a[k], b[k]) : b[k]; return o; };
 // 0.50.3: the stored texts as they were when the page opened (before any migration of this version), for the automatic copy
 const LIB_KEY = 'piano.songs.lib';
@@ -64,7 +65,7 @@ if (cfg.intervals.max === 3) cfg.intervals.max = 4; else if (cfg.intervals.max =
 NUVOLE.songOnly = true; // 2026-12-15: only in Songs for learning on his own; never in Today, sessions, the skill map, the generator or the path
 let lib = read(LIB_KEY, []).filter((x) => E.validSong(x)).map(E.fingerSong); // songs imported before 0.27.1 have no fingers
 const realSongs = () => [SHCHEDRYK, NUVOLE, ...LESSON_SONGS.filter((s) => !s.alias), ...lib]; // what the Songs screen lists
-const planSongs = () => allSongs().filter((s) => !s.songOnly); // what lessons, sessions, the skill map and the path may use
+const planSongs = () => allSongs().filter((s) => !s.songOnly || s.id === cfg.mainSong); // what lessons, sessions, the skill map and the path may use; a "Songs only" piece he made his main piece is one of them (0.55.0)
 const allSongs = () => [...realSongs(), ...LESSON_SONGS.filter((s) => s.alias), ...WARMUPS, ...CIRCLE, ...DRILLS]; // plus the old "· chords" songs, warm-ups and lesson drills, which open in the same player
 // A song by id, with its left-hand pattern (0.20.0, accomp.js): 'ode~chord1' = Ode with Chord on beat 1; a piece with
 // patterns opens with the pattern picked for it (cfg.song.lh); the old 'ode2' / 'jingle2' open their piece with that pattern.
@@ -287,7 +288,8 @@ function note(m, on, src = 'screen', vel = 64, t = performance.now()) {
     held.delete(m);
     addLog(`OFF  ${E.noteName(m)} ${m} held ${Math.round(t - h.t)} ms`, t);
   }
-  if (S.screen === 'train') trainKey(m, on, t, vel);
+  if (S.sheet === 'why' && S.why) whyKey(m, on, src); // the explanation is open: the task waits, the keys answer its "Your turn"
+  else if (S.screen === 'train') trainKey(m, on, t, vel);
   else if (S.screen === 'play') paintPlay();
   else if (S.screen === 'song') songKey(m, on, t, vel);
   else if (S.screen === 'feel') feelKey(m, on, t);
@@ -305,11 +307,11 @@ function note(m, on, src = 'screen', vel = 64, t = performance.now()) {
 }
 
 document.addEventListener('keydown', (e) => { // Read notes: the keys C D E F G A B answer too (desktop)
-  if (S.screen !== 'read' || e.repeat || e.metaKey || e.ctrlKey || e.altKey || /^(TEXTAREA|INPUT|SELECT)$/.test(e.target.tagName) || !/^[a-gA-G]$/.test(e.key)) return;
+  if (S.sheet === 'why' || S.screen !== 'read' || e.repeat || e.metaKey || e.ctrlKey || e.altKey || /^(TEXTAREA|INPUT|SELECT)$/.test(e.target.tagName) || !/^[a-gA-G]$/.test(e.key)) return;
   readAnswer(e.key.toUpperCase());
 });
 document.addEventListener('keydown', (e) => { // Rhythm patterns: Space stands in for a piano key
-  if ((S.screen !== 'rhy' && S.screen !== 'rcx') || e.code !== 'Space' || /^(TEXTAREA|INPUT|SELECT|BUTTON)$/.test(e.target.tagName)) return;
+  if (S.sheet === 'why' || (S.screen !== 'rhy' && S.screen !== 'rcx') || e.code !== 'Space' || /^(TEXTAREA|INPUT|SELECT|BUTTON)$/.test(e.target.tagName)) return;
   e.preventDefault();
   if (!e.repeat) (S.screen === 'rcx' ? rcKey : rhyKey)(-1, true, performance.now());
 });
@@ -462,7 +464,7 @@ const BODY = {
   play: () => V.vPlay(S),
   progress: () => V.vProgress(S, data, cfg),
   settings: () => V.vSettings(S, cfg),
-  songs: () => SV.vSongs(S, realSongs().map((s) => findSong(s.id)), { model: (s) => E.stripModel(s, PV(s)), next: (s) => E.nextStep(s, PV(s), Date.now(), { tzMin: tzNow() }), perf: songPerfLine, lh: songLhLine, gl: (s) => scored(s) && !s.warm }),
+  songs: () => SV.vSongs(S, realSongs().map((s) => findSong(s.id)), { main: (s) => !!mainPiece() && mainPiece().id === (s.base || s.id), model: (s) => E.stripModel(s, PV(s)), next: (s) => E.nextStep(s, PV(s), Date.now(), { tzMin: tzNow() }), perf: songPerfLine, lh: songLhLine, gl: (s) => scored(s) && !s.warm }),
   song: () => { S.pianoClick = pianoClick(); const P = S.sp; return SV.vSong(S, { ...cfg, song: SC() }, V.chip(S.midi), { mode: smode(), stage: stageNow(P), scored: scored(P.song), model: scored(P.song) ? E.stripModel(P.song, PV(P.song)) : null, lh: lhInfo(P.song), sec: P.sec, perfAll: P.perfAll, view: sview(), lat: latMs(), ladder: ladInfo(), guide: gdInfo(), guideHtml: gdInfo() ? GV.guideCard(gdInfo()) : '', gl: scored(P.song) && !P.song.warm && !S.ses.on && !gdInfo(), mapOpen: !!cfg.song.map, kbCan: V.midiOk(S.midi), kbOff: kbOff() }); },
   hsum: () => HV.vHSum(S.hsum, E.H_BUILD),
   beat: () => HV.vBeat(S.beat, V.chip(S.midi)),
@@ -559,6 +561,7 @@ function paintSheet() {
   if (S.sheet !== 'songcal' && cal) calStop(); // the delay calibration ends with its sheet
   if (S.sheet !== 'songpat' && listen && listen.pat) stopListen(); // the picker's Listen ends with its sheet
   const bg = (h) => `<div class="sheetbg" data-act="sheet" data-v="" data-bg><div class="sheet">${h}</div></div>`;
+  if (S.sheet === 'why' && S.why) { whyPaint(); return; }
   if (S.sheet === 'songbar' && S.sp && S.barInfo) { $('sheet').innerHTML = bg(SV.barSheet(S.sp.song, S.barInfo)); return; }
   if (S.sheet === 'gdmore' && gdOn()) { $('sheet').innerHTML = bg(GV.moreSheet({ clock: GV.sitClock(G), paused: G.paused })); return; }
   if (S.sheet === 'gdwhy' && gdOn()) { $('sheet').innerHTML = bg(GV.whySheet(gdWhyInfo())); return; }
@@ -704,11 +707,12 @@ function nextTask() {
   R.avoid = key;
   R.task = E.makeTask(key, cfg);
   R.m.startTask(R.task, [...held.keys()]);
-  R.hint = 0; R.hs = 0; R.had = 0; clearTimeout(R.pt); clearTimeout(R.wt); R.flash = 0; R.wpend = false; R.played = null; R.stuck = null; R.listens = 0; R.errs = 0; R.wrong = []; R.fb = ''; R.fbc = ''; R.done = false; R.show = null; R.again = again; R.hintBeforeErr = false; R.dep = null; if (R.keys && !R.h) R.hs = 3; /* a teaching repeat of a session: the key is lit (the sheet says so) */
+  R.hint = 0; R.hs = 0; R.had = 0; clearTimeout(R.pt); clearTimeout(R.wt); R.flash = 0; R.wpend = false; R.played = null; R.stuck = null; R.listens = 0; R.errs = 0; R.wrong = []; R.fb = ''; R.fbc = ''; R.done = false; R.show = null; R.again = again; R.hintBeforeErr = false; R.dep = null; R.u = 0; if (R.keys && !R.h) R.hs = 3; /* a teaching repeat of a session: the key is lit (the sheet says so) */
   R.flat = isFlatTask(R.task);
   R.t0 = performance.now();
   fitKb(R.task);
   paintTrain();
+  whyGate(R);
 }
 
 // Exact-key tasks: slide the on-screen keyboard by whole octaves so the target keys are on it.
@@ -827,11 +831,13 @@ function trainKey(m, on, t, vel) {
 // dep: why the answer does not show what is known alone (E.depReasons); a hint counts only when it came before any wrong key.
 function record(res) {
   const R = S.round;
-  R.dep = E.depReasons({ again: R.again, same: R.same, hint: res.hints > 0 && (!R.errs || R.hintBeforeErr), teach: R.teach });
+  R.dep = E.depReasons({ again: R.again, same: R.same, hint: res.hints > 0 && (!R.errs || R.hintBeforeErr), teach: R.teach, explain: !!R.u });
   res.dep = R.dep;
   E.recordAnswer(data.items, R.task.key, res);
   const ent = E.attemptEntry({ task: R.task, res, trace: R.m.trace, shownAt: R.t0, now: Date.now(), mode: R.h ? 'harmony' : inSes(R) ? 'session' : ['weak', 'mix', 'again'].includes(R.kind) ? R.kind : 'practice' });
   if (R.h) { ent.dep = [...(R.dep || [])]; ent.hs = R.h.kind + ':' + (R.h.id ? R.h.id + ':' : '') + R.h.step; }
+  if (R.u) ent.u = 1; // "? I don't understand" was opened: not a wrong answer, a task that was not understood
+  { const cz = res.errs ? E.causeOf(R.task, res.wrong) : null; if (cz) ent.cause = cz; }
   E.logAttempt(data, ent);
   touch('task');
   saveData();
@@ -949,7 +955,7 @@ function paintTrain() {
   $('pbar').style.width = (n / R.total) * 100 + '%';
   $('pcount').textContent = Math.min(n + (R.again || R.done || R.show ? 0 : 1), R.total) + ' / ' + R.total; // the number of the task on the screen (it used to jump ahead once the task was answered)
   $('hintBtn').textContent = 'Hint' + (R.hs ? ' · ' + (T.h ? (R.hs >= 3 ? 2 : 1) + '/2' : R.hs + '/3') : '');
-  $('hintBtn').hidden = !!R.check || !!R.keys; $('listenBtn').hidden = !!R.check && !R.done && !R.show;
+  $('whyBtn').hidden = !!R.check || !E.typeOf(R.task) || R.done || !!R.show; $('hintBtn').hidden = !!R.check || !!R.keys; $('listenBtn').hidden = !!R.check && !R.done && !R.show;
   $('nextBtn').hidden = !((R.done && !cfg.autoNext) || R.show);
   const own = R.results.filter((r) => !r.again);
   const firsts = own.filter((r) => r.first).length;
@@ -1056,6 +1062,7 @@ function hPaint(R) {
   const hb = $('hintBtn');
   hb.textContent = R.hs ? 'Hint ' + (R.hs >= 3 ? 2 : 1) + '/2' : 'Hint';
   hb.disabled = !!T.show || R.hs >= 3 || R.done || !!R.show;
+  $('whyBtn').hidden = !!R.check || !E.typeOf(R.task) || R.done || !!R.show;
   $('nextBtn').hidden = !((R.done && !cfg.autoNext) || R.show);
   const own = R.results.filter((r) => !(r.dep && r.dep.length) && !r.again && !r.teach), firsts = own.filter((r) => r.first).length;
   const med = E.median(own.filter((r) => r.first).map((r) => r.ms));
@@ -2926,6 +2933,8 @@ function srPoolOf(s) {
 }
 // The piece he played last (a real song with tries in the log).
 function srPoolNow() {
+  const mp = mainPiece();
+  if (mp) return srPoolOf(mp);
   const log = prog.log || [], real = realSongs().filter((s) => !s.songOnly);
   for (let i = log.length - 1; i >= 0; i--) { const s = real.find((x) => x.id === log[i].song); if (s) return srPoolOf(s); }
   return null;
@@ -3010,7 +3019,7 @@ function srStaffHtml(X) {
   return DSR.srStaff({ clef: t.clef, cols: [[a], b] });
 }
 const ORD = { 2: '2nd', 3: '3rd', 4: '4th', 5: '5th', 6: '6th', 7: '7th', 8: 'octave' };
-const MOVE_WORD = (t) => (t.what === 'interval' ? (t.n === 8 ? 'An octave ' : 'A ' + ORD[t.n] + ' ') + (t.up ? 'up' : 'down') + ': count the first note as 1, then ' + (t.n - 1) + ' ' + (t.up ? 'white keys to the right' : 'white keys to the left') : t.what === 'repeat' ? 'The same key again' : (t.what === 'step' ? 'A step ' : 'A skip ') + (t.up ? 'up' : 'down') + (t.what === 'step' ? ': the next white key' : ': over one white key'));
+const MOVE_WORD = (t) => (t.what === 'interval' ? E.ivlRule(t.n, null, t.up, 'second') : t.what === 'repeat' ? 'The same key again' : (t.what === 'step' ? 'A step ' : 'A skip ') + (t.up ? 'up' : 'down') + (t.what === 'step' ? ': the next white key' : ': over one white key'));
 function srPaint() {
   const X = S.sr;
   if (S.screen !== 'sread' || !X || !X.t) return;
@@ -3494,10 +3503,14 @@ function planProg() {
 }
 // "Another 10 min" is a one-off (for that day): the length picked on Today stays as it was.
 const sesLen = () => (S.lenOnce && S.lenDay === E.dayOf(Date.now(), tzNow()) ? S.lenOnce : cfg.lesLen);
-const genSession = (min, cold, song, only) => E.buildSession({ data, prog: planProg(), songs: planSongs(), minutes: min, now: Date.now(), tzMin: tzNow(), drills: SES_DRILLS, ahead: cfg.song.lhAhead || null, poolOf: srPoolOf, ...(cold ? { cold } : {}), ...(song ? { song } : {}), ...(only ? { only } : {}) });
+// Main piece (0.55.0, thread G, plan "Lessons from the main piece"): the piece he chose in Songs or on Today, cfg.mainSong.
+// Empty = the piece played last, as before. A "Songs only" piece can be chosen too. Lessons, the Reading block's notes and
+// Today's piece card follow it; picking it again in Songs clears it.
+const mainPiece = () => (cfg.mainSong ? realSongs().find((s) => s.id === cfg.mainSong) || null : null);
+const genSession = (min, cold, song, only) => E.buildSession({ data, main: mainPiece(), prog: planProg(), songs: planSongs(), minutes: min, now: Date.now(), tzMin: tzNow(), drills: SES_DRILLS, ahead: cfg.song.lhAhead || null, poolOf: srPoolOf, ...(cold ? { cold } : {}), ...(song ? { song } : {}), ...(only ? { only } : {}) });
 let planCache = null; // the plan on Today stays the same until the data, the length, the left-hand patterns or the day changes
 function todayPlan() {
-  const key = sesLen() + ':' + skSig + ':' + (data.lessons || []).length + ':' + JSON.stringify(cfg.song.lh || {}) + ':' + (prog.log || []).length + ':' + E.dayOf(Date.now(), tzNow()); // a song run or a new day plans again
+  const key = sesLen() + ':' + skSig + ':' + (data.lessons || []).length + ':' + JSON.stringify(cfg.song.lh || {}) + ':' + (prog.log || []).length + ':' + E.dayOf(Date.now(), tzNow()) + ':' + (cfg.mainSong || ''); // a song run, a new day or another main piece plans again
   if (!planCache || planCache.key !== key) planCache = { key, ses: genSession(sesLen()) };
   return planCache.ses;
 }
@@ -3514,7 +3527,7 @@ function todayInfo() {
     ses: S.ses, plan: ses, kind, len: sesLen(),
     rows: on ? S.ses.blocks : E.planRows(ses, { songs, data }),
     title: E.planTitle(ses, kind.kind, songs),
-    piece: E.pieceCard(ses, { songs, prog: planProg() }),
+    piece: (() => { const c = E.pieceCard(ses, { songs, prog: planProg() }); return c && { ...c, main: !!mainPiece() && mainPiece().id === c.song }; })(),
     last, lastWhen: last ? E.whenText(last.t, now, tz) : '',
     tracks: E.nextPerTrack(data, { songs, now, tzMin: tz, inSession: skillsIn(ses) }),
     songsIn: realSongs().filter((s) => prog.songs[s.id]).length,
@@ -4657,7 +4670,7 @@ function gdAct(x, v) {
     case 'harder': S.sheet = null; paintSheet(); if (S.sp && S.sp.live) abandon('switched'); gdPass(true); return;
     case 'skip': S.sheet = null; paintSheet(); if (S.sp && S.sp.live) abandon('switched'); if (G.blk) gdBlockEnd('skip', null); return;
     case 'again': if (s && !s.once) { s.need = Math.max(s.need || 1, E.cleanRow(G.tries)) + 2; G.more = true; toast(`Two more clean runs here · ${s.need} in a row`); } S.sheet = null; paintSheet(); gdPaint(); return;
-    case 'why': S.sheet = 'gdwhy'; paintSheet(); return;
+    case 'why': { S.sheet = null; paintSheet(); let c = null; try { c = whyCtx(); } catch (_) { c = null; } if (c && c.id) whyClick(); else { S.sheet = 'gdwhy'; paintSheet(); } return; } // the explain layer of thread D first, the bars in words when it has nothing
     case 'offer': gdOffer(v); return;
     case 'nooffer': G.offer = null; gdPaint(); return;
     case 'got': stopListen(); gdPass(true); return;
@@ -6033,6 +6046,15 @@ function songAct(x, v, t) {
     case 'fingers': { const c = SC(); c.fingers = c.fingers === false; saveCfg(); t.setAttribute('aria-checked', c.fingers !== false); paintSong(); return; }
     // View per mode (0.26.0): Learn lview, Recall cview, Rhythm view (a block's own settings in a session, like Fingers)
     case 'view': { const k = { notes: 'lview', recall: 'cview', rhythm: 'view' }[smode()]; if (!k) return; SC()[k] = v; saveCfg(); show('song'); return; }
+    case 'main': { // the main piece: tap again to go back to the piece played last
+      const id = t.dataset.id || (P && P.song && (P.song.base || P.song.id));
+      if (!id) return;
+      cfg.mainSong = cfg.mainSong === id ? '' : id;
+      saveCfg(); planCache = null;
+      toast(cfg.mainSong ? 'Main piece: lessons follow it' : 'Lessons follow the piece played last');
+      show(S.screen);
+      return;
+    }
     case 'kg': { const on = !SC().kg; SC().kg = on; saveCfg(); t.setAttribute('aria-checked', on); dirty = true; paintSong(); return; } // Keep Going (W1 B)
     case 'guides': { const k = x, on = SC().guides === false; SC()[k] = on; saveCfg(); t.setAttribute('aria-checked', on); dirty = true; paintSong(); return; }
     case 'howto': S.sheet = 'songhow'; paintSheet(); return;
@@ -6562,6 +6584,126 @@ function setCfg(path, raw) {
   show(S.screen);
 }
 
+/* ---------- Explain layer (0.51.0, thread W1-D) ---------- */
+// "? I don't understand" on every task and drill screen, and the term gate: a task that uses a term he has not met
+// opens the card of that term first. The sheet is S.sheet === 'why'; while it is open the task waits (its clock is
+// moved on by the time spent) and the keys of the piano answer the sheet's own "Your turn" step.
+const XD = () => (data.explain = data.explain && data.explain.seen ? data.explain : E.emptyExplain());
+const gateOn = () => !(navigator.webdriver && !/[?&]explain=1/.test(location.search)); // browser tests of other features do not meet the gate
+function whyCtx() {
+  if (S.screen === 'train') { const R = S.round; return R && R.task && !R.check && !R.done ? { id: E.typeOf(R.task), task: R.task } : null; }
+  const id = E.screenType(S.screen, S.screen === 'song' ? smode() : undefined);
+  return id ? { id, task: null } : null;
+}
+function whyOpen(o) {
+  if (S.why || !E.entryOf(o.id)) return;
+  S.why = { id: o.id, task: o.task || null, lang: XD().lang || 'ru', i: 0, help: Math.min(4, XD().help.ivl || 0), got: [], wrongRow: 0, fb: '', fbc: '', queue: o.terms ? [...o.terms] : [], term: null, gate: !!o.gate, user: !!o.user, t0: performance.now(), ex: false };
+  whyLoad();
+  S.sheet = 'why';
+  paintSheet();
+}
+function whyLoad() {
+  const W = S.why;
+  if (W.queue.length) { W.term = W.queue.shift(); W.lesson = E.termLesson(W.term, W.lang); E.markSeen(XD(), W.term); } else { W.term = null; W.lesson = E.lessonFor(W.id, W.task, W.lang); }
+  W.i = 0; W.got = []; W.fb = ''; W.fbc = ''; W.ex = false;
+}
+function whyGate(R) {
+  if (!gateOn() || S.why || R.check || !R.task) return;
+  const id = E.typeOf(R.task), need = id ? E.unseenTerms(XD(), id) : [];
+  if (need.length) whyOpen({ id, task: R.task, terms: need, gate: true });
+}
+function whyClick() {
+  if (S.why) return;
+  const c = whyCtx();
+  if (!c || !c.id) { toast('Nothing to explain here'); return; }
+  const D = { feel: S.feel, rhy: S.rr, shift: S.sh, moves: S.mv, chfeel: S.cf }[S.screen];
+  if (D && !D.started) { toast('Tap ? once the exercise has started'); return; }
+  // 0.55.0 (thread G): the song screen and the rhythm course are timed by the music, not paused: ? opens between runs only
+  if (S.screen === 'song' && S.sp && !['idle', 'done'].includes(S.sp.rs)) { toast('Tap ? before you start or after the run'); return; }
+  if (S.screen === 'rcx' && S.rc && ['run', 'wake'].includes(S.rc.st)) { toast('Tap ? before you start or after the run'); return; }
+  ({ feel: feelPause, rhy: rhyPause, shift: shPause, moves: mvPause, chfeel: cfPause }[S.screen] || (() => {}))();
+  whyOpen({ ...c, user: true });
+}
+function whyPaint() {
+  const W = S.why;
+  if (!W) return;
+  const L = W.lesson;
+  $('sheet').innerHTML = `<div class="sheetbg" data-act="why-close" data-bg><div class="sheet">${XV.whyHtml(W)}</div></div>`;
+  if (L.steps[W.i].kb === false) { W.kb = null; return; }
+  let lo = L.lo, hi = L.hi;
+  while (hi - lo < 15) { lo--; hi++; }
+  while (!E.isWhite(lo)) lo--;
+  const host = $('whykb');
+  W.kb = buildKeyboard(host, Math.max(21, lo), Math.min(108, hi), 110);
+  W.kbIn = attachPointers(host, () => W.kb && W.kb.svg, (m, on) => note(m, on, 'screen'));
+  whyKbPaint();
+}
+function whyKbPaint() {
+  const W = S.why;
+  if (!W || !W.kb) return;
+  const st = W.lesson.steps[W.i];
+  if (st.turn) { const v = E.turnView(st.turn, W.ex ? 0 : W.help, W.got, W.bad || []); W.kb.paint(v.marks, v.labels, v.nums); } else W.kb.paint(st.marks || {}, st.labels || {}, st.nums || {});
+}
+function whyStep(d) {
+  const W = S.why;
+  if (!W) return;
+  const n = W.lesson.steps.length;
+  if (d > 0 && W.i >= n - 1) { if (W.queue.length) { whyLoad(); whyPaint(); } else whyClose(); return; }
+  W.i = Math.max(0, Math.min(n - 1, W.i + d)); W.got = []; W.bad = []; W.fb = ''; W.fbc = ''; W.ex = false;
+  whyPaint();
+}
+function whyLang(v) {
+  const W = S.why;
+  if (!W || !['ru', 'en'].includes(v)) return;
+  W.lang = v; XD().lang = v;
+  W.lesson = W.term ? E.termLesson(W.term, v) : E.lessonFor(W.id, W.task, v);
+  W.fb = ''; W.fbc = '';
+  whyPaint();
+}
+function whyPlay(id) {
+  const W = S.why, p = W && (W.lesson.steps[W.i].play || []).find((x) => x.id === id);
+  if (p) tones(p.ids, p.gap);
+}
+function whyExample() {
+  const W = S.why;
+  if (!W) return;
+  W.ex = true; W.fb = W.lang === 'en' ? 'Look at the lit keys, then press them yourself.' : 'Смотри на подсвеченные клавиши и нажми их сам.'; W.fbc = '';
+  tones(W.lesson.ids, 0);
+  const f = $('wfb'); if (f) { f.textContent = W.fb; f.className = 'fb'; }
+  whyKbPaint();
+}
+// A key while the sheet is open: only the "Your turn" step listens.
+function whyKey(m, on, src) {
+  const W = S.why;
+  if (!W || !on || m < 0) return;
+  if (src !== 'midi') tones([m]);
+  const st = W.lesson.steps[W.i];
+  if (!st || !st.turn) return;
+  const ids = st.turn.ids;
+  if (ids.includes(m)) { W.bad = []; if (!W.got.includes(m)) W.got.push(m); } else { const prev = W.got.filter((k) => ids.includes(k)); W.got = []; W.bad = [m]; W.wrongRow++; W.fb = W.lesson.bad([...prev, m]); W.fbc = 'bad'; W.help = E.nextHelp(W.help, false, W.wrongRow); XD().help.ivl = W.help; W.ex = false; whyAfterKey(); return; }
+  if (ids.every((k) => W.got.includes(k))) { W.fb = W.lesson.good; W.fbc = 'ok'; W.wrongRow = 0; W.help = E.nextHelp(W.help, true); XD().help.ivl = W.help; W.ex = false; } else { W.fb = ''; W.fbc = ''; }
+  whyAfterKey();
+}
+function whyAfterKey() {
+  const W = S.why;
+  const f = $('wfb'); if (f) { f.textContent = W.fb; f.className = 'fb ' + (W.fbc || ''); }
+  const h = $('whelp'); if (h) h.textContent = E.helpNote(W.help, W.lang) + ' · ' + (W.lang === 'en' ? 'Help' : 'Помощь') + ' ' + (W.help + 1) + '/5: ' + (W.lang === 'en' ? E.HELP_LEVELS : E.HELP_RU)[W.help];
+  whyKbPaint();
+}
+function whyClose() {
+  const W = S.why;
+  if (!W) return;
+  const X = XD();
+  E.markSeen(X, [W.term, ...W.queue, ...(W.user ? E.termsFor(W.id) : [])].filter(Boolean)); // seen, or skipped by choice: not asked again
+  X.lang = W.lang;
+  S.why = null; S.sheet = null;
+  paintSheet();
+  const R = S.round;
+  if (S.screen === 'train' && R && R.task && !R.done) { R.t0 += performance.now() - W.t0; if (W.user) R.u = 1; paintTrain(); }
+  touch('tap');
+  saveData();
+}
+
 document.addEventListener('click', async (e) => {
   const t = e.target.closest('[data-act],[data-go]');
   if (!t) return;
@@ -6623,6 +6765,13 @@ document.addEventListener('click', async (e) => {
     case 'hist-old': S.oldSel = +v; S.sheet = 'oldrec'; paintSheet(); break;
     case 'preview': preview(t.dataset.id); break;
     case 'hint': hintTask(); break;
+    case 'why': whyClick(); break;
+    case 'why-close': whyClose(); break;
+    case 'why-next': whyStep(1); break;
+    case 'why-prev': whyStep(-1); break;
+    case 'why-lang': whyLang(v); break;
+    case 'why-play': whyPlay(v); break;
+    case 'why-example': whyExample(); break;
     case 'listen': listenTask(); break;
     case 'skip': skip(); break;
     case 'next': nextTask(); break;

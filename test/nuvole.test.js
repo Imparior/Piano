@@ -19,6 +19,7 @@ test('Nuvole Bianche is a valid song with fingers and phrases', () => {
 test('Nuvole Bianche stays out of lessons: flagged songOnly and filtered in app.js', () => {
   const app = readFileSync(new URL('../js/app.js', import.meta.url), 'utf8');
   assert.match(app, /NUVOLE\.songOnly = true/);
-  assert.match(app, /planSongs = \(\) => allSongs\(\)\.filter\(\(s\) => !s\.songOnly\)/);
+  // 0.55.0: except the one he made his main piece himself (plan "Lessons from the main piece": Songs only pieces can be chosen)
+  assert.match(app, /planSongs = \(\) => allSongs\(\)\.filter\(\(s\) => !s\.songOnly \|\| s\.id === cfg\.mainSong\)/);
   assert.ok(!/songs: allSongs\(\)/.test(app), 'engine calls must use planSongs()');
 });

@@ -143,3 +143,42 @@ export function understandLines(song, from, to, bs = bars(song)) {
   }
   return lines;
 }
+
+// Skills of the map that a fragment's needs point to, with one example from the piece itself (thread G, plan "Lessons
+// tied to the piece": the general course goes on, the piece only decides the order and the examples). Pure.
+//   needSkills(needs, song) -> [{ id, eg }] in the order the lesson should look at them; the skills are the ones of
+//   skills.js (staff range, accidentals, octaves, two staves, intervals, chords read, shifts). Nothing is said about
+//   what is already learned: the generator walks each one through its prerequisites and skips what is Practiced.
+export function needSkills(needs, song) {
+  const out = [];
+  const add = (id, eg) => { if (!out.some((x) => x.id === id)) out.push({ id, eg }); };
+  const name = (m) => noteLabel(m, !!(song && song.flats));
+  const lo = (h) => needs.range[h] && needs.range[h].lo, hi = (h) => needs.range[h] && needs.range[h].hi;
+  // the staff range of the hands
+  if (hi('R') != null && hi('R') >= 79) add('rd.tr.hi', 'Your right hand goes up to ' + needs.range.R.hiName);
+  if (lo('L') != null && lo('L') <= 41) add('rd.bs.lo', 'Your left hand goes down to ' + needs.range.L.loName);
+  if (lo('L') != null && hi('L') >= 62) add('rd.bs.up', 'Your left hand goes up to ' + needs.range.L.hiName + ', above the bass staff');
+  // black keys: sharps and flats
+  const black = needs.notes.find((n) => [1, 3, 6, 8, 10].includes(((n.m % 12) + 12) % 12));
+  if (black) add('rd.acc', black.name + ' is a black key');
+  // the same letter in two octaves
+  const pcs = new Map();
+  for (const n of needs.notes) { const k = ((n.m % 12) + 12) % 12; if (!pcs.has(k)) pcs.set(k, []); pcs.get(k).push(n); }
+  const twice = [...pcs.values()].find((l) => l.length >= 2);
+  if (twice) add('rd.oct', twice[0].name + ' and ' + twice[1].name + ' are the same letter, an octave apart');
+  // both hands: a note in each clef at once
+  if (needs.hands.length === 2 && needs.range.R && needs.range.L) add('rd.two', 'Right hand on the treble staff, left hand on the bass staff, at the same time');
+  // two keys together in a hand: intervals by number, then chords read at once
+  const ins = needs.intervals.inside;
+  const narrow = ins.find((x) => x.semis >= 1 && x.semis <= 7), wide = ins.find((x) => x.semis >= 8);
+  const say = (x) => x.names.join(' + ') + ' is a ' + x.name;
+  if (narrow) add('rd.ivl', say(narrow));
+  if (wide) add('rd.ivl.w', say(wide));
+  if (ins.length) add('rd.chords', say(ins[0]));
+  // the hand has to travel: Keyboard shifts, the right hand and the bass apart
+  const sh = (h) => needs.shifts.find((x) => x.hand === h);
+  const mv = (x) => name(x.from[0]) + ' to ' + name(x.to[0]) + ' in bar ' + (x.bar + 1);
+  if (sh('R')) add('kb.shifts', 'The right hand moves ' + mv(sh('R')));
+  if (sh('L')) add('kb.shifts.bass', 'The left hand moves ' + mv(sh('L')));
+  return out;
+}
