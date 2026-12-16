@@ -1,4 +1,4 @@
-// Left hand memory screen (0.53.0, guided learning thread C, mockup "Left hand memory"): the left-hand position of every bar of
+// Left hand memory screen (0.56.0, guided learning thread C, mockup "Left hand memory"): the left-hand position of every bar of
 // a fragment from the real notes, and the exercises on them. Pure string builders, like views.js; app.js (section "Left hand
 // memory") paints the live parts (prompt, keyboard, feedback) by id.
 import { chip } from './views.js';
