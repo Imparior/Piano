@@ -55,6 +55,10 @@ export function createBackup(h) {
     const arc = h.arc();
     if (!arc) { B.phase = 'off'; B.ready = true; paintMark(); return; }
     try { B.token = await arc.getKV(E.SYNC_TOKEN_KV); } catch (_) { B.token = null; }
+    // Chrome on Android hides the model in the user agent ("Android 10; K"); it tells it when asked
+    if (st.dev.name === 'Android' && navigator.userAgentData && navigator.userAgentData.getHighEntropyValues) {
+      try { const m = (await navigator.userAgentData.getHighEntropyValues(['model'])).model; if (m) { st.dev.name = /^SM-F9/.test(m) ? 'Galaxy Fold' : m; save(); } } catch (_) { /* keeps Android */ }
+    }
     B.ready = true;
     B.phase = B.token ? (st.err === 'auth' ? 'auth' : 'idle') : 'off';
     await counts().catch(() => {});
@@ -75,7 +79,7 @@ export function createBackup(h) {
   }
   function tick(why, gap = EVERY) {
     if (!B.token || B.busy || B.phase === 'auth') return;
-    if (h.busy() && why !== 'hidden') return;
+    if (h.busy()) return; // a run, drill or round is going (also when the app goes to the background in the middle of one)
     if (typeof navigator !== 'undefined' && navigator.onLine === false) { if (B.phase !== 'offline') set('offline'); return; }
     if (Date.now() - (st.lastTry || 0) < gap) return;
     run(why);

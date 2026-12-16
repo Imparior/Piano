@@ -81,7 +81,7 @@ const lib1 = [{ id: 'imp-test', title: 'My import', composer: '', bpm: 90, notes
 const A = await open({ seed: { 'piano.songs.v1': fx.text, 'piano.data.v1': drills, 'piano.songs.lib': JSON.stringify(lib1), 'piano.fingers.v1': JSON.stringify({ v: 1, s: { 'ode|R|abc': { 'R:0:64': 3 } } }), 'piano.settings': JSON.stringify({ lesLen: 45, midiIn: 'fold-midi' }) } });
 {
   const { page, errors } = A;
-  if (shots) await page.screenshot({ path: shots + '/01-settings-off-412.png', fullPage: true });
+  if (shots) { await page.evaluate(() => document.getElementById('bkBlock').scrollIntoView()); await page.screenshot({ path: shots + '/01-settings-off-412.png' }); }
   ok(await page.$('#bkToken') !== null, 'A: Settings shows the key field while not connected');
   // a wrong key: refused, nothing kept
   await page.fill('#bkToken', 'not-a-key');
