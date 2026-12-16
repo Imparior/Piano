@@ -16,6 +16,7 @@ import { mergeRc } from './rcourse.js';
 import { mergeReadp } from './read.js';
 import { mergeSread } from './sread.js';
 import { mergeLhm } from './lhmap.js';
+import { mergeExplain } from './explain.js';
 import { depReasons } from './adaptive.js';
 import { baseKey } from './tasks.js';
 
@@ -70,7 +71,7 @@ const EXPORT_ONLY = new Set(['format', 'version', 'exportedAt', 'fields', 'engin
 const ITEM_DERIVED = new Set(['label', 'kind', 'accuracy', 'indAccuracy', 'mastery', 'weight']);
 const KNOWN = new Set(['v', 'items', 'rounds', 'log', 'sessions', 'lessons', 'feel', 'est', 'mig', 'cut']);
 // merged field by field on Restore (mergeData); on load they are kept as they are, like every field clean() does not know
-const MERGED = new Set(['skills', 'harmony', 'pat', 'shift', 'readp', 'sread', 'rc', 'kc', 'lhm']);
+const MERGED = new Set(['skills', 'harmony', 'pat', 'shift', 'readp', 'sread', 'rc', 'kc', 'explain', 'lhm']);
 
 // Known fields checked, unknown fields kept, junk and anything like "__proto__" dropped. The schema version stays as it came.
 function clean(o) {
@@ -202,6 +203,8 @@ export function mergeData(local, incoming) {
   if (readp) data.readp = readp;
   const sread = mergeSread(local.sread, inc.sread); // Staff course (0.31.0): the higher help stage per note
   if (sread) data.sread = sread;
+  const explain = mergeExplain(local.explain, inc.explain); // terms he has met, language, help level (0.51.0)
+  if (explain) data.explain = explain;
   const pat = mergePat(local.pat, inc.pat);
   if (pat) data.pat = pat;
   const rc = mergeRc(local.rc, inc.rc); // rhythm course ladders (0.32.0)

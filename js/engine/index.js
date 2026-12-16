@@ -43,7 +43,7 @@
 //   needs.js      what a fragment asks (notes, range, positions, intervals, repeats, shifts, rhythm) and Understand lines
 //   guide.js      Guided Learning planner: blocks of a sitting from history, block by block, in-block rule, day memory
 //   keycourse.js  keyboard course: black key groups to sharps and flats, each item shown first, help fading per item
-//   lhmap.js      left hand memory (0.53.0): positions of the left hand per bar, helper exercises, record data.lhm
+//   lhmap.js      left hand memory (0.56.0): positions of the left hand per bar, helper exercises, record data.lhm
 // Tests: `npm test` (node --test).
 
 export * from './theory.js';
@@ -97,3 +97,4 @@ export * from './seams.js';
 export * from './facets.js';
 export * from './needs.js';
 export * from './guide.js';
+export * from './explain.js';

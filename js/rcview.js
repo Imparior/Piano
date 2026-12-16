@@ -183,7 +183,7 @@ export function vRc(S, data, width) {
   const mi = S.midi && S.midi.inputId && (S.midi.inputs || []).find((i) => i.id === S.midi.inputId && i.connected);
   const pad = R.step !== 'hear' && R.step !== 'which' ? `<button class="tapbtn" id="rctap">${mi ? esc(mi.name) + ' connected: play ' + (u.key ? 'the notes' : 'any key') + '.<br>' : ''}No piano? Hold here or press Space</button>` : '';
   const sub = E.rcPlan(u, { step: 'read', song: S.rcSong }).sub ? `<button class="btn${R.subOn ? ' pri' : ''}" data-act="rc-sub" id="rcsub" aria-pressed="${R.subOn}">&amp; click</button>` : '';
-  return `<div class="top"><button class="btn sq" data-act="rc-close" aria-label="Close">×</button><h1>Rhythm · ${esc(u.title)}</h1>${sub}<span class="chip num">${P.bpm} bpm</span></div>
+  return `<div class="top"><button class="btn sq" data-act="rc-close" aria-label="Close">×</button><h1>Rhythm · ${esc(u.title)}</h1>${sub}<button class="btn sq" data-act="why" aria-label="I don't understand" title="I don't understand">?</button><span class="chip num">${P.bpm} bpm</span></div>
   <div class="scroll"><div class="rcwrap">${chipsHtml}<div class="blk rcrun">${head}${body}<div id="rcover">${overHtml(R)}</div></div>${pad}</div></div>`;
   function btns(R, u, steps, st) {
     if (run) return '<button class="btn lg" data-act="rc-stop">Stop</button>';

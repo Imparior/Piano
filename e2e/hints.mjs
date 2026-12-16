@@ -119,7 +119,7 @@ ok(k[55] === 'root', 'the key you pressed is the marked one');
 await tap(60);
 ok((await fb()) === 'That is C4. Your second note is 4 white keys to the left.', 'step 2, wrong key: ' + (await fb()));
 await hint();
-ok((await fb()) === 'Hint 1 · A 2nd is the next letter: G → F. Major 2nd = 2 semitones.', 'step 2 Hint 1: ' + (await fb()));
+ok((await fb()) === 'Hint 1 · A 2nd is 2 letters down: count the first note as 1, G 1 · F 2. Press G and F (the very next letter). Major 2nd = 2 semitones.', 'step 2 Hint 1: ' + (await fb()));
 await hint();
 k = await keys();
 ok((await fb()) === 'Hint 2 · Count to the left from G3, black keys too: 1, 2.' && k[54] === 'cnt' && k[53] === 'cnt' && (await count('tgt')) === 0, 'step 2 Hint 2: the keys are counted 1, 2 from the pressed G3: ' + JSON.stringify(k));
@@ -138,7 +138,7 @@ await shot('int-step3-wrong');
 await tap([55, 53]);
 ok((await text('ts')) === 'Major 2nd = 2 semitones', 'done: the interval in semitones: ' + (await text('ts')));
 // rules for every interval
-const rules = { 'int:+1': /^Hint 1 · The very next key to the right, black or white: 1 semitone\.$/, 'int:+3': /^Hint 1 · A 3rd skips one letter: \w → \w \(\w is skipped\)\. Minor 3rd = 3 semitones\.$/, 'int:+7': /^Hint 1 · Count 5 letters: (\w ){4}\w\. Perfect 5th = 7 semitones\.$/, 'int:-5': /^Hint 1 · Count 4 letters down: /, 'int:+6': /halfway to the octave/, 'int:+12': /^Hint 1 · The same letter, 12 semitones away/ };
+const rules = { 'int:+1': /^Hint 1 · The very next key to the right, black or white: 1 semitone\.$/, 'int:+3': /^Hint 1 · A 3rd is 3 letters: count the first note as 1, \w 1 · \w 2 · \w 3\. Press \w and \w\. \w is counted, not pressed\. Minor 3rd = 3 semitones\.$/, 'int:+7': /^Hint 1 · A 5th is 5 letters: count the first note as 1, (\w \d · ){4}\w 5\. Press \w and \w\. The letters between are counted, not pressed\. Perfect 5th = 7 semitones\.$/, 'int:-5': /^Hint 1 · A 4th is 4 letters down: /, 'int:+6': /halfway to the octave/, 'int:+12': /^Hint 1 · The same letter, 12 semitones away/ };
 for (const [key, re] of Object.entries(rules)) {
   await task(key);
   const root = (await step()).step.disp[0];

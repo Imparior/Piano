@@ -37,12 +37,14 @@ export const newStat = () => ({ n: 0, first: 0, err: 0, hints: 0, streak: 0, avg
 //   same   the same item as the previous task of this round
 //   hint   a hint or Listen was used before any wrong key (a hint that came after a wrong key does not hide that mistake)
 //   teach  a planned teaching repeat: the New block of a lesson, or a round of fewer than 3 different items
-export function depReasons({ again = false, same = false, hint = false, teach = false } = {}) {
+//   explain  "? I don't understand" was opened on this task (explain.js): the answer is not counted as known alone
+export function depReasons({ again = false, same = false, hint = false, teach = false, explain = false } = {}) {
   const r = [];
   if (again) r.push('again');
   if (same) r.push('same');
   if (hint) r.push('hint');
   if (teach) r.push('teach');
+  if (explain) r.push('explain');
   return r.length ? r : null;
 }
 // Independent first-try share of a stat, or null when it has no independent attempts yet.

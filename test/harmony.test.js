@@ -135,11 +135,11 @@ test('wrong answers: the right keys in another octave, black keys in the white-k
   assert.equal(W('hshape:C@1', [48, 52, 55]), 'Right chord, but one octave too high. This one starts on C2, the lit keys', 'it said: You played C E G · C is C E G');
   assert.equal(W('hshape:C@3', [48, 52, 55]), 'Right chord, but two octaves too low. This one starts on C5, the lit keys');
   assert.equal(W('htone:C', [60, 64, 67], 3), 'Right chord, but one octave too high. This one starts on C3, the lit keys');
-  assert.equal(W('build:third@52', [52, 56]), 'You played E – G♯: G♯ is a black key. White keys only here. A third skips one white key', 'major / minor is taught two steps later');
+  assert.equal(W('build:third@52', [52, 56]), 'You played E – G♯: G♯ is a black key. White keys only here. A 3rd is 3 letters: count the first note as 1, then 2, 3. Press the first and the last; the ones between are counted, not pressed.', 'major / minor is taught two steps later');
   // the added key is spelled from the given note, as the task spells its answer (it said C – D♯ and F – A♯)
   assert.equal(W('build:third-major@48', [48, 51]), 'You played C – E♭: that is a minor third. Major is one key higher');
-  assert.equal(W('build:third@53', [53, 58]), 'You played F – B♭: B♭ is a black key. White keys only here. A third skips one white key');
-  assert.equal(W('build:fifth@52', [52, 60]), 'You played E – C: that is a sixth. A fifth skips three white keys', 'not "a minor sixth"');
+  assert.equal(W('build:third@53', [53, 58]), 'You played F – B♭: B♭ is a black key. White keys only here. A 3rd is 3 letters: count the first note as 1, then 2, 3. Press the first and the last; the ones between are counted, not pressed.');
+  assert.equal(W('build:fifth@52', [52, 60]), 'You played E – C: that is a sixth. A 5th is 5 letters: count the first note as 1, then 2, 3 … 5. Press the first and the last; the ones between are counted, not pressed.', 'not "a minor sixth"');
   assert.equal(W('build:third-major@52', [52, 59]), 'You played E – B: that is 7 keys up. A major third is 4 keys up, black keys count');
   assert.equal(W('build:third@52', [55]), 'You played G3. The lit E3 is one of the two keys: E G');
   assert.equal(W('build:third@52', [50, 52]), 'You played E – D: D is below E. Build up, to the right of the lit key');
@@ -153,10 +153,10 @@ test('task screens say where and what: placements name their octave, Build a cho
   assert.deepEqual(sh.map((t) => t.steps[0].hintLab[t.steps[0].ids[0]]), ['C3', 'C2', 'C4', 'C5'], 'the lit root shows its octave: L1 and L2 looked the same');
   assert.ok(sh.every((t) => /can't see/.test(t.how)));
   assert.equal(makeTask('htone:C', {}).steps[3].say, 'Now lift, then C E G together');
-  assert.equal(makeTask('build:third@59', {}).gen, 'A third skips one white key.');
+  assert.equal(makeTask('build:third@59', {}).gen, 'A 3rd is 3 letters: count the first note as 1, then 2, 3. Press the first and the last; the ones between are counted, not pressed.');
   assert.equal(makeTask('build:third-minor@53', {}).gen, 'Minor third: 3 keys up, black keys count.');
   assert.equal(makeTask('build:triad@Dm', {}).gen, 'Minor third: 3 keys up, black keys count. Fifth: skip three white keys from the root.');
-  assert.equal(makeTask('build:octave@53', {}).steps[0].hints[0], 'An octave is the next key with the same letter: F (G A B C D E) F. This one won\'t count.');
+  assert.equal(makeTask('build:octave@53', {}).steps[0].hints[0], 'An octave is 8 letters: count the first note as 1, F 1 · G 2 · A 3 · … · F 8. Press F and the next F up. The letters between are counted, not pressed. This one won\'t count.');
   for (const k of ['build:third@59', 'build:fifth@52', 'build:octave@53', 'build:third-major@52']) { const t = makeTask(k, {}); assert.ok(!t.gen.includes(t.tones.split(' – ')[1]), 'the rule on the screen does not give the answer: ' + k); }
 });
 
@@ -184,7 +184,7 @@ test('build tasks: the missed ones open the next round; white-key triads until m
 });
 
 test('wrong answers say what was played and what is right', () => {
-  assert.equal(hWrongText(makeTask('build:third@52', {}), [52, 57]), 'You played E – A: that is a fourth. A third skips one white key');
+  assert.equal(hWrongText(makeTask('build:third@52', {}), [52, 57]), 'You played E – A: that is a fourth. A 3rd is 3 letters: count the first note as 1, then 2, 3. Press the first and the last; the ones between are counted, not pressed.');
   assert.equal(hWrongText(makeTask('build:third-major@50', {}), [50, 53]), 'You played D – F: that is a minor third. Major is one key higher');
   assert.equal(hWrongText(makeTask('hchord:F', {}), [57, 60, 65], 0, 'bass'), 'You played A C F: that is F with A at the bottom. For now the root goes at the bottom: F A C');
   assert.equal(hWrongText(makeTask('hchord:F', {}), [53, 57, 61]), 'You played F A C♯ · F is F A C');

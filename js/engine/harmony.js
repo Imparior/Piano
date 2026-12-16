@@ -15,6 +15,7 @@
 
 import { CHORDS, chordNames, chordTitle, detectChord, intervalNote, isWhite, parseName, pcOf, LETTERS, LETTER_PC, SHARP, FLAT } from './theory.js';
 import { bars, sliceNotes } from './song.js';
+import { ivlRule } from './explain.js';
 
 // Teaching order: the basics C F G Am, then G7 Dm Em (open after the basics and the changes between them).
 export const H_CHORDS = [
@@ -267,6 +268,7 @@ const whiteUp = (m, steps) => { let k = m, s = 0; while (s < steps) { k++; if (i
 const H2 = (rule) => [rule + ' This one won\'t count.', '', 'The keys are lit. This one won\'t count.'];
 
 // Task for a harmony key, in the shape the matcher and the trainer screen use. null for other keys.
+const BUILD_WHAT = ['triad', 'third', 'fifth', 'octave', 'third-major', 'third-minor'];
 export function hTask(key) {
   const at = key.indexOf('@'), head = at < 0 ? key : key.slice(0, at), arg = at < 0 ? '' : key.slice(at + 1);
   if (head.startsWith('htone:')) {
@@ -301,6 +303,7 @@ export function hTask(key) {
   }
   if (head.startsWith('build:')) {
     const what = head.slice(6);
+    if (!BUILD_WHAT.includes(what)) return null; // build:step had no task and fell into "Minor third" (plan part 13)
     if (what === 'triad') {
       const id = BUILD_TRIADS.includes(arg) ? arg : 'C', p = parseName(id.replace('m', '')), type = id.endsWith('m') ? 'minor' : 'major';
       const names = chordNames(p, type), root = 48 + p.pc, ms = CHORDS[type].map(([, s]) => root + s);
@@ -312,10 +315,9 @@ export function hTask(key) {
     }
     const r = +arg, rn = SHARP[pcOf(r)];
     let t, title, rule, gen, kk = 'build:' + what;
-    const between = (a, b) => { const o = []; for (let k = a + 1; k < b; k++) if (isWhite(k)) o.push(SHARP[pcOf(k)]); return o.join(' '); };
-    if (what === 'third') { t = whiteUp(r, 2); title = 'Third up'; gen = 'A third skips one white key.'; rule = 'A third skips one white key: ' + rn + ' (' + between(r, t) + ') ' + SHARP[pcOf(t)] + '.'; }
-    else if (what === 'fifth') { t = whiteUp(r, 4); title = 'Fifth up'; gen = 'A fifth skips three white keys.'; rule = 'A fifth skips three white keys: ' + rn + ' (' + between(r, t) + ') ' + SHARP[pcOf(t)] + '. Thumb and little finger.'; }
-    else if (what === 'octave') { t = r + 12; title = 'Octave up'; gen = 'An octave is the next key with the same letter.'; rule = 'An octave is the next key with the same letter: ' + rn + ' (' + between(r, t) + ') ' + rn + '.'; }
+    if (what === 'third') { t = whiteUp(r, 2); title = 'Third up'; gen = ivlRule(3); rule = ivlRule(3, rn); }
+    else if (what === 'fifth') { t = whiteUp(r, 4); title = 'Fifth up'; gen = ivlRule(5); rule = ivlRule(5, rn) + ' Thumb and little finger.'; }
+    else if (what === 'octave') { t = r + 12; title = 'Octave up'; gen = ivlRule(8); rule = ivlRule(8, rn); }
     else { const maj = what === 'third-major'; t = r + (maj ? 4 : 3); title = (maj ? 'Major' : 'Minor') + ' third'; gen = title + ': ' + (maj ? 4 : 3) + ' keys up, black keys count.'; rule = title + ': ' + (maj ? 4 : 3) + ' keys up from ' + rn + ', black keys count. ' + rn + ' – ' + spellThird(r, maj) + '.'; }
     const tn = what.startsWith('third-') ? spellThird(r, what === 'third-major') : SHARP[pcOf(t)];
     const lab = { [r]: rn, [t]: tn };
@@ -371,7 +373,7 @@ export function hWrongText(task, keys, stepIndex = 0, reason = 'note') {
     if (semis < 0) return 'You played ' + pair + ': ' + on + ' is below ' + rn + '. Build up, to the right of the lit key';
     if (task.what === 'octave') return 'You played ' + nid(o) + ' · the octave is the next ' + rn + ' up: ' + nid(r + 12);
     if (task.what === 'third' || task.what === 'fifth') {
-      const rule = task.what === 'third' ? 'A third skips one white key' : 'A fifth skips three white keys';
+      const rule = ivlRule(task.what === 'third' ? 3 : 5);
       if (!isWhite(o)) return 'You played ' + pair + ': ' + on + ' is a black key. White keys only here. ' + rule;
       return 'You played ' + pair + ': that is ' + (STEP_WORD[whiteSteps(r, o) - 1] || 'more than an octave') + '. ' + rule;
     }
