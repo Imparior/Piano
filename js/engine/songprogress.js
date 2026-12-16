@@ -170,6 +170,7 @@ const runEntry = (songId, key, res, now) => ({
   ...(res.pm ? { pm: res.pm } : {}), // Metronome on piano: { rtt, snap }
   ...(res.off ? { off: 1 } : {}),
   ...(res.win ? { win: [res.win[0], res.win[1]] } : {}), // 0.42.0: a beat window inside the bars of `range`
+  ...(res.g ? { g: res.g } : {}), // 0.52.0: the Guided Learning block kind the run was played in (src 'guide')
   ...(res.join ? { join: res.join } : {}), // 0.45.0: Join hands: appL / appR = the app sounded that hand while `hands` was played alone
   // 0.16.0: Recall with a Hint or Listen (not counted), graded Rhythm / Performance pass, Performance stops and share of
   // right notes (0..1), the graded score { on, total, missed, extra, long, short, tempo, pace }, the tap-calibrated delay

@@ -258,7 +258,7 @@ export function vSongs(S, songs, x) {
       <div class="meta" style="margin-top:8px">${esc(pc)}</div>
       ${lh ? `<div class="meta" style="margin-top:4px">${lh.line}</div>` : ''}
       ${lh && lh.next ? lh.next : card}
-      <div class="btns" style="margin-top:12px">${nx ? `<button class="btn pri" data-act="sg" data-x="go" data-id="${esc(s.id)}" data-mode="${nx.mode}" data-from="${nx.from}" data-to="${nx.to}" data-hands="${nx.hands}"${nx.tempo ? ` data-tempo="${nx.tempo}"` : ''}${nx.kind === 'loop' ? ' data-loop="1"' : ''}>Continue</button>` : ''}<button class="btn${nx || (lh && lh.next) ? '' : ' pri'}" data-act="song-open" data-id="${esc(s.id)}" data-ph="0">Open</button>${lh ? `<button class="btn" data-act="sg" data-x="lhlist" data-id="${esc(s.id)}">Left hand…</button>` : ''}</div>
+      <div class="btns" style="margin-top:12px">${x.gl && x.gl(s) ? `<button class="btn pri" data-act="gd" data-x="open" data-v="${esc(s.id)}">Start Learning</button>` : ''}${nx ? `<button class="btn${x.gl && x.gl(s) ? '' : ' pri'}" data-act="sg" data-x="go" data-id="${esc(s.id)}" data-mode="${nx.mode}" data-from="${nx.from}" data-to="${nx.to}" data-hands="${nx.hands}"${nx.tempo ? ` data-tempo="${nx.tempo}"` : ''}${nx.kind === 'loop' ? ' data-loop="1"' : ''}>Continue</button>` : ''}<button class="btn${nx || (lh && lh.next) ? '' : ' pri'}" data-act="song-open" data-id="${esc(s.id)}" data-ph="0">Open</button>${lh ? `<button class="btn" data-act="sg" data-x="lhlist" data-id="${esc(s.id)}">Left hand…</button>` : ''}</div>
       <div class="meta" style="margin-top:10px">${esc(x.perf(s))}</div></div>`;
   }).join('');
   return `<div class="top"><h1>Songs</h1><button class="btn" data-act="song-import">Import MIDI</button></div>
@@ -301,11 +301,11 @@ export function vSong(S, cfg, chip, x) {
   else if (m === 'recall') ctl = `<button class="btn pri" data-act="sg" data-x="hint" id="hintBtn">Hint</button><button class="btn" data-act="song-listen" id="lsBtn">Listen</button><button class="btn" data-act="song-restart" id="runBtn">Restart</button>${vseg([['blank', 'Blank'], ['staff', 'Staff']])}<span class="meta">Both count as help: the run is kept but not counted.</span>`;
   else if (m === 'rhythm') ctl = `<button class="btn pri" data-act="song-start" id="runBtn">Start</button><button class="btn" data-act="song-listen" id="lsBtn">Listen</button>${tempoCtl}${metroCtl}${stf ? guides : ''}${vseg([['tl', 'Timeline'], ['staff', 'Staff'], ['blank', 'Blank']])}${delay}`;
   else ctl = `<button class="btn pri" data-act="song-start" id="runBtn">Start</button><div class="seg">${[['sec', x.sec ? barsText(x.sec.from, x.sec.to) : 'Section'], ['all', 'Whole piece']].map(([v, l]) => `<button aria-pressed="${(v === 'all') === !!x.perfAll}" data-act="sg" data-x="scope" data-v="${v}">${l}</button>`).join('')}</div>${tempoCtl}${metroCtl}${delay}`;
-  return `<div class="top"><button class="btn sq" data-go="songs" aria-label="Close">×</button><h1>${esc(s.title)}</h1>${chip}</div>
-  <div class="scroll songsc${x.ladder ? ' inles' + (x.ladder.ctl ? ' ctlon' : '') : ''}">
+  return `<div class="top"><button class="btn sq" data-go="songs" aria-label="Close">×</button><h1>${esc(s.title)}</h1>${x.gl ? `<button class="btn pri gltop" data-act="gd" data-x="open" data-v="${esc(s.id)}">Start Learning</button>` : ''}${chip}</div>
+  <div class="scroll songsc${x.guide ? ' inles' : x.ladder ? ' inles' + (x.ladder.ctl ? ' ctlon' : '') : ''}">
    <div class="srow">${modeSeg}${rangeCtl}</div>
    ${x.lh ? lhBar(x.lh) : ''}<div class="mline">${x.scored ? (x.stage === 'explore' ? LP.STAGE_LINE.explore : LP.MODE_LINE[m]) + (m === 'notes' && stf ? ' Tap a finger number or a note to change the finger.' : '') : (stf && MLINE_STAFF[m]) || MLINE[m]}${x.lh && x.lh.view === 'chords' ? ' <b class="hi">Chord names:</b> the left hand sees only C, G… as in a song book; you build the chord (root position, the lowest key names it).' : ''}</div>
-   <div id="ladc">${x.ladder ? ladderCard(x.ladder) : ''}</div>
+   <div id="ladc">${x.guide ? x.guideHtml : x.ladder ? ladderCard(x.ladder) : ''}</div>
    <div id="drillbox"></div>
    <div id="joinw" class="joinw"></div>
    ${x.scored ? `<div class="blk stripw${x.mapOpen ? '' : ' fold'}" id="stripw"></div>` : ''}

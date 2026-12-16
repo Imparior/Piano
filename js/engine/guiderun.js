@@ -1,0 +1,166 @@
+// Guided Learning runner rules (plan "Guided learning", thread E; Viktor 2026-12-16 "Как советуешь": Start Learning in
+// place of the Lesson button, three session types, a wrong key waits only on the first passes of a new fragment and in
+// Memory). Pure: no DOM, no clock. guide.js plans the blocks; this file turns one block into the song-screen runs it is
+// played as (its steps), says what a finished run does inside the block, and what the More menu changes.
+//
+//   blockSteps(block, song, bs) -> [step]       step = { id, title, sub, from, to, hands, mode, win?, need, stage, wait, once?, aid? }
+//                                               mode: listen | understand | notes | recall | rhythm | perf | break
+//   stepAfter(block, step, tries, o) -> { act: pass | again | offer | end, offers?, timeUp?, ok? }
+//   withOffer(steps, si, offer) -> { steps, si }      smaller | letters | hands: easier steps put in front of this one
+//   easierOffers(step) / gBlockLine(block) / sitRows(done) / sitLine(rec)
+//
+// The in-block cadence is guide.js blockStep (3 clean in a row: next; 3 failed in a row and every 3 more: one offer;
+// block time is a guide). A step needs fewer clean runs where the plan says so: a confirming pass 1, a seam level 2
+// ("two clean each, as in Join hands"), a memory step 2 (Memorized = 2 clean free from-memory tries).
+
+import { blockStep, GUIDE } from './guide.js';
+import { seamWindow, bars as barList, sliceNotes } from './song.js';
+
+export const KIND_TITLE = { cold: 'Cold check', recheck: 'Recheck', seam: 'Transitions', lh: 'Left hand order', join: 'Join hands', learn: 'Go on', new: 'New material', keep: 'Keep going', control: 'Control', break: 'Break' };
+export const STEP_TITLE = { listen: 'Listen', understand: 'Understand', R: 'Right hand', L: 'Left hand', B: 'Both hands', memory: 'Memory', rhythm: 'Rhythm', connect: 'Connect', mem: 'From memory', play: 'Play', jump: 'Jump' };
+export const TYPES = [['normal', 'Normal', 'Balanced: repairs first, then new material.'], ['light', 'Light', 'Tired: play what you know, nothing new.'], ['song', 'Song only', 'Only this piece, no general drills.']];
+export const OFFER_TITLE = { smaller: 'Smaller piece', letters: 'With notes', hands: 'Hands apart' };
+const HAND_WORD = { R: 'right hand', L: 'left hand', B: 'both hands' };
+
+export const barsLabel = (from, to) => (to - from === 1 ? `Bar ${from + 1}` : `Bars ${from + 1}-${to}`);
+const low = (s) => s[0].toLowerCase() + s.slice(1);
+
+// The two lines of a block in a list (start screen, summary, the card on the song screen).
+export function gBlockLine(b) {
+  const bars = barsLabel(b.from, b.to);
+  const sub = {
+    cold: `${bars} from memory, one try`,
+    recheck: `${bars} from memory again, one try`,
+    control: `${bars} from memory, one try`,
+    seam: b.bar != null ? `Bar ${b.bar} into ${b.bar + 1}${b.lhFirst ? ', left hand first' : ''}` : bars,
+    lh: `${bars}: left hand positions in order`,
+    join: `${bars}, hands together, slowly`,
+    learn: `${bars}, the next steps`,
+    new: `${bars}: listen, understand, then play`,
+    keep: `${bars} without stopping`,
+    break: 'Stand up, stretch, then go on',
+  }[b.kind] || bars;
+  return { title: KIND_TITLE[b.kind] || b.kind, sub, why: b.why || '' };
+}
+
+// A playing step with the block's wrong-key rule: 'wait' holds on a wrong key (first passes of a new fragment, memory),
+// else the run moves on (0.40.3).
+function play(block, o) {
+  const wait = o.wait != null ? o.wait : block.wrongKey === 'wait';
+  return { need: 2, stage: 'practice', hands: block.hands || 'B', ...o, wait: !!wait && o.mode !== 'rhythm' && o.mode !== 'perf' };
+}
+
+// The steps of a block.
+export function blockSteps(block, song, bs = barList(song)) {
+  const fin = block.hands || 'B', from = block.from, to = block.to, n = bs.length;
+  const k = block.kind;
+  if (k === 'break') return [{ id: 'break', title: 'Break', sub: 'A short break', mode: 'break', from, to, hands: fin, need: 0 }];
+  if (k === 'cold' || k === 'recheck' || k === 'control') return [play(block, { id: 'mem', title: STEP_TITLE.mem, sub: barsLabel(from, to) + ', one try', from, to, hands: fin, mode: 'recall', need: 1, once: true, wait: true })];
+  if (k === 'lh') return [play(block, { id: 'L', title: 'Left hand from memory', sub: barsLabel(from, to) + ': positions in order', from, to, hands: 'L', mode: 'recall', need: 3, wait: true })];
+  if (k === 'join') return [play(block, { id: 'B', title: STEP_TITLE.B, sub: barsLabel(from, to) + ', slowly, with the notes', from, to, hands: 'B', mode: 'notes', need: 3 })];
+  if (k === 'keep') return [play(block, { id: 'keep', title: 'Play through', sub: barsLabel(from, to) + ' without stopping', from, to, hands: fin, mode: 'perf', need: 2 })];
+  if (k === 'seam') {
+    const bar = block.bar != null ? block.bar : from + 1;
+    const lad = block.ladder && block.ladder.length ? block.ladder : [{ from, to }];
+    const out = [];
+    const lvl = (x, hands, i) => {
+      if (x.win) {
+        const w = seamWindow(song, bar, 0, bs);
+        return play(block, { id: 'jump', title: 'Jump', sub: `Last beat of bar ${bar} into the first of bar ${bar + 1}`, from: w.from, to: w.to, win: w.win, hands, mode: 'notes', need: 2, level: i });
+      }
+      return play(block, { id: 'lv' + i, title: barsLabel(x.from, x.to).replace(/^Bars? /, ''), sub: barsLabel(x.from, x.to) + ', ' + HAND_WORD[hands], from: Math.max(0, x.from), to: Math.min(n, x.to), hands, mode: 'notes', need: 2, level: i });
+    };
+    if (block.lhFirst && fin === 'B' && lad[1]) out.push({ ...lvl(lad[1], 'L', 1), id: 'lvL', title: 'Left hand', sub: barsLabel(lad[1].from, lad[1].to) + ', left hand first' });
+    lad.forEach((x, i) => out.push(lvl(x, fin, i)));
+    return out;
+  }
+  // learn / new (and an unfinished one of those): the steps guide.js listed, each skipped by its measure there
+  const fresh = k === 'new';
+  const st = block.steps && block.steps.length ? block.steps : [{ id: fin }, { id: 'memory' }];
+  const out = [];
+  // a hand that rests in these bars has no step (Shchedryk bars 1-4: the left hand rests); both hands where one rests
+  // is the other hand again
+  const has = { R: sliceNotes(song, from, to, 'R', bs).length > 0, L: sliceNotes(song, from, to, 'L', bs).length > 0 };
+  for (const s of st) {
+    if ((s.id === 'R' || s.id === 'L') && !has[s.id]) continue;
+    if (s.id === 'B' && !(has.R && has.L) && out.some((x) => x.id === 'R' || x.id === 'L')) continue;
+    if (s.id === 'listen') out.push({ id: 'listen', title: STEP_TITLE.listen, sub: barsLabel(from, to) + ', both hands, as written', from, to, hands: fin, mode: 'listen', need: 0 });
+    else if (s.id === 'understand') { if (block.understand && block.understand.length) out.push({ id: 'understand', title: STEP_TITLE.understand, sub: 'What stays, what changes', from, to, hands: fin, mode: 'understand', need: 0, lines: block.understand }); }
+    else if (s.id === 'R' || s.id === 'L' || s.id === 'B') out.push(play(block, { id: s.id, title: STEP_TITLE[s.id], sub: barsLabel(from, to) + (s.confirm ? ': one confirming pass, you play it clean elsewhere' : ', with the notes'), from, to, hands: s.id, mode: 'notes', need: s.confirm ? 1 : 3, stage: fresh ? 'explore' : 'practice', wait: fresh }));
+    else if (s.id === 'memory') out.push(play(block, { id: 'memory', title: STEP_TITLE.memory, sub: barsLabel(from, to) + ' from memory', from, to, hands: fin, mode: 'recall', need: 2, wait: true }));
+    else if (s.id === 'rhythm') out.push(play(block, { id: 'rhythm', title: STEP_TITLE.rhythm, sub: barsLabel(from, to) + ' in time, slowly', from, to, hands: fin, mode: 'rhythm', need: 2 }));
+    else if (s.id === 'connect') out.push(play(block, { id: 'connect', title: STEP_TITLE.connect, sub: `Bar ${s.bar} into ${s.bar + 1}: ` + low(barsLabel(s.from, s.to)), from: s.from, to: s.to, hands: fin, mode: 'notes', need: 2 }));
+  }
+  return out.length ? out : [play(block, { id: fin, title: STEP_TITLE[fin] || 'Play', sub: barsLabel(from, to), from, to, hands: fin, mode: 'notes', need: 3 })];
+}
+
+const rowOf = (tries, ok) => { let n = 0; for (let i = tries.length - 1; i >= 0 && !!tries[i].ok === ok; i--) n++; return n; };
+export const cleanRow = (tries) => rowOf(tries, true);
+
+// After a counted run of a step. tries = this step's runs, oldest first ({ ok }); o = { elapsedMin (in the block), more }.
+//   pass: the step's clean runs in a row are reached (the runner opens the next step, or ends the block after the last)
+//   end:  a one-try step (cold, recheck, control), or the block's time is over and the last run was clean
+//   offer: three failed in a row (and every three more): one line with one tap each; never a silent change
+export function stepAfter(block, step, tries = [], o = {}) {
+  const n = tries.length;
+  if (!n) return { act: 'again' };
+  if (step.once) return { act: 'end', ok: !!tries[n - 1].ok };
+  if (cleanRow(tries) >= Math.max(1, step.need || 0)) return { act: 'pass' };
+  // the cadence of guide.js, read on this step's bars, hands and mode
+  const like = { kind: block.kind, from: step.from, to: step.to, hands: step.hands, mode: step.mode === 'recall' ? 'memory' : step.mode === 'perf' ? 'keep' : 'learn', minutes: o.more ? Infinity : block.minutes };
+  const r = blockStep(like, tries, { elapsedMin: o.elapsedMin });
+  if (r.act === 'offer') {
+    const offers = easierOffers(step);
+    if (offers.length) return { act: 'offer', offers };
+  }
+  if (r.act === 'next' && r.why === 'time') return { act: 'end', ok: true, why: 'time' };
+  return r.timeUp ? { act: 'again', timeUp: true } : { act: 'again' };
+}
+
+// What is easier than this step: a smaller piece (2+ bars), the notes back (from memory / in time), hands apart (both).
+export function easierOffers(step) {
+  if (!step || ['listen', 'understand', 'break'].includes(step.mode)) return [];
+  const out = [];
+  if (step.to - step.from >= 2 && !step.win) out.push('smaller');
+  if (step.mode !== 'notes') out.push('letters');
+  if (step.hands === 'B') out.push('hands');
+  return out;
+}
+
+// Easier steps put in front of step si (the step itself stays, it is played again after them).
+export function withOffer(steps, si, offer) {
+  const s = steps[si];
+  if (!s || !easierOffers(s).includes(offer)) return { steps, si };
+  const aid = (o) => ({ ...s, ...o, aid: offer, once: false, need: 2 });
+  let add = [];
+  if (offer === 'smaller') {
+    const mid = s.from + Math.ceil((s.to - s.from) / 2);
+    add = [aid({ id: s.id + ':a', title: barsLabel(s.from, mid), sub: barsLabel(s.from, mid) + ', a smaller piece', to: mid, win: null }), aid({ id: s.id + ':b', title: barsLabel(mid, s.to), sub: barsLabel(mid, s.to) + ', a smaller piece', from: mid, win: null })];
+  } else if (offer === 'letters') {
+    add = [aid({ id: s.id + ':n', title: 'With notes', sub: barsLabel(s.from, s.to) + ' with the notes', mode: 'notes', wait: false })];
+  } else if (offer === 'hands') {
+    add = ['R', 'L'].map((h) => aid({ id: s.id + ':' + h, title: STEP_TITLE[h], sub: barsLabel(s.from, s.to) + ', ' + HAND_WORD[h], hands: h }));
+  }
+  if (!add.length) return { steps, si };
+  return { steps: [...steps.slice(0, si), ...add, ...steps.slice(si)], si };
+}
+
+// One finished block in words: Clean / Not yet / Skipped / Ended by choice.
+export function sitLine(rec) {
+  if (rec.kind === 'break') return rec.end === 'skip' ? 'Skipped' : 'Done';
+  if (rec.end === 'choice') return 'Ended by choice';
+  if (rec.end === 'skip') return 'Skipped';
+  if (rec.end === 'left') return 'Left unfinished';
+  if (rec.ok === false) return 'Not yet';
+  return rec.tries ? 'Clean' : 'Done';
+}
+
+// Rows of a sitting's summary.
+export function sitRows(done = []) {
+  return done.map((d) => ({ ...gBlockLine(d), res: sitLine(d), min: Math.max(0, Math.round((d.ms || 0) / 6000) / 10) }));
+}
+
+// The forecast's minutes per block for the start screen (guidePlan rows).
+export const guideRows = (plan) => plan.blocks.map((b) => ({ ...gBlockLine(b), kind: b.kind, min: b.minutes }));
+
+export const RUN = { listenNextMs: 400, moveMs: 1300, lengths: GUIDE.lengths };
