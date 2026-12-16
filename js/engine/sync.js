@@ -57,6 +57,11 @@ export const syncDay = (t, tzMin = null) => {
   const d = new Date(t - (tzMin == null ? 0 : tzMin) * 60000);
   return tzMin == null ? d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) : d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate());
 };
+// The first moment of a day as syncDay names it (local time; a DST day may be an hour off, so callers read an hour more)
+export const dayStart = (day, tzMin = null) => {
+  const [y, m, d] = day.split('-').map(Number);
+  return tzMin == null ? new Date(y, m - 1, d).getTime() : Date.UTC(y, m - 1, d) + tzMin * 60000;
+};
 export const statePath = (dev, f) => 'state/' + dev + '/' + f + '.json';
 export const devicePath = (dev) => 'devices/' + dev + '.json';
 export const dayPath = (kind, dev, day) => kind + '/' + day.slice(0, 4) + '/' + day.slice(5, 7) + '/' + dev + '-' + day.slice(8, 10) + '.jsonl';
@@ -108,7 +113,7 @@ export function ghRepo({ token, repo = SYNC_REPO, branch = SYNC_BRANCH, fetch: f
     try {
       res = await f(api + '/repos/' + repo + path, {
         method,
-        headers: { Authorization: 'Bearer ' + token, Accept: raw ? 'application/vnd.github.raw+json' : 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', ...(body ? { 'Content-Type': 'application/json' } : {}) },
+        headers: { Authorization: 'Bearer ' + token, Accept: raw ? 'application/vnd.github.raw+json' : 'application/vnd.github+json', ...(body ? { 'Content-Type': 'application/json' } : {}) },
         body: body ? JSON.stringify(body) : undefined,
         cache: 'no-store',
       });
@@ -202,7 +207,7 @@ async function syncTry(ctx) {
     const done = [];
     const att = [];
     for (const [p, sha, k] of list) {
-      if (k.kind === 'device') { done.push([p, sha]); continue; }
+      if (k.kind === 'device') { try { const d = JSON.parse(await gh.blob(sha)); (state.devices || (state.devices = {}))[other] = { name: String(d.name || other).slice(0, 40), last: +d.last || 0, app: String(d.app || '').slice(0, 20) }; } catch (_) { /* unreadable */ } done.push([p, sha]); continue; }
       const text = await gh.blob(sha);
       pulled.files++;
       if (k.kind === 'attempts') { att.push(...parseJsonl(text).filter((e) => e && Number.isFinite(e.t) && typeof e.song === 'string')); done.push([p, sha]); continue; }
@@ -241,18 +246,12 @@ async function syncTry(ctx) {
   const ids = await arc.ids();
   const fresh = [...ids].filter((id) => !foreign.has(id) && !pushedIds.has(id));
   if (fresh.length) {
-    const tOf = (id) => +String(id).split(':')[0] || 0;
-    const days = new Set(fresh.map((id) => syncDay(tOf(id), ctx.tzMin)));
-    const since = Math.min(...fresh.map(tOf)) - 86400000;
-    const per = new Map();
-    for (const e of await arc.all({ since })) {
-      if (!e || !e.id || foreign.has(e.id)) continue;
-      const d = syncDay(e.t, ctx.tzMin);
-      if (!days.has(d)) continue;
-      if (!per.has(d)) per.set(d, []);
-      per.get(d).push(e);
+    const days = new Set((await arc.getMany(fresh)).map((e) => syncDay(e.t || 0, ctx.tzMin)));
+    for (const d of days) {
+      const a = dayStart(d, ctx.tzMin);
+      const list = (await arc.all({ since: a, until: a + 86400000 + 3600000 })).filter((e) => e && e.id && !foreign.has(e.id) && syncDay(e.t || 0, ctx.tzMin) === d);
+      out.set(dayPath('attempts', dev.id, d), jsonl(list.sort((x, y) => x.t - y.t)));
     }
-    for (const [d, list] of per) out.set(dayPath('attempts', dev.id, d), jsonl(list.sort((x, y) => x.t - y.t)));
   }
   // drill and lesson answers given here: newer than the last push and not pulled from another device
   let dlog = [];

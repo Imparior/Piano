@@ -13,6 +13,7 @@ import * as HV from './harmonyview.js';
 import * as STF from './staffview.js';
 import * as KV from './keysview.js';
 import * as DSR from './sreadview.js';
+import * as BK from './backup.js';
 import { SHCHEDRYK } from './songs/shchedryk.js';
 import { NUVOLE } from './songs/nuvole.js';
 import { LESSON_SONGS, WARMUPS, DRILLS, CIRCLE } from './songs/lessonsongs.js';
@@ -487,6 +488,7 @@ function show(name) {
   if (name === 'srintro') { kb = null; srIntroPaint(); }
   if (name === 'check') ckMount();
   if (name === 'keys') { mountKb(); if (!S.kc.task) kcNextTask(); else { kcKb(); kcPaint(); } }
+  if (S.bk) S.bk.screen(); // backup (S1): a sitting or run that just ended syncs a few seconds later
 }
 let goHash = ''; // the hash go() asked for last: any other hash change is Back / Forward
 function go(name) {
@@ -6274,6 +6276,11 @@ document.addEventListener('click', async (e) => {
     case 'days-all': S.daysAll = !S.daysAll; show('progress'); break;
     case 'export-stats': if (v) { S.sheet = null; paintSheet(); exportStats(v); } else { S.sheet = 'xstats'; paintSheet(); } break;
     case 'backup-file': backupFile(); break;
+    case 'bk-connect': { const el = $('bkToken'); const tok = el ? el.value : ''; if (el) el.value = ''; if (await S.bk.connect(tok)) { toast('Backup connected'); S.bkSnaps = null; } show(S.screen); break; }
+    case 'bk-sync': { const p = S.bk.run('now'); show(S.screen); const r = await p; if (r) toast(r.pushed.commit ? 'Backed up' : 'Backup is up to date'); show(S.screen); break; }
+    case 'bk-off': await S.bk.disconnect(); S.bkSnaps = null; toast('The key was taken off this device. Practice stays here.'); show(S.screen); break;
+    case 'bk-snaps': S.bkSnaps = 'loading'; show(S.screen); try { S.bkSnaps = (await S.bk.snapshots()).list; } catch (e) { S.bkSnaps = null; toast((e && e.message) || 'GitHub could not be read'); } show(S.screen); break;
+    case 'bk-restore': try { toast('Reading the full copy…'); await merge(await S.bk.snapshotText(v)); } catch (e) { toast((e && e.message) || 'That copy could not be read'); } break;
     case 'restore-file': pickRestoreFile(); break;
     case 'copyjson': { const el = $('sheetText'); toast((await copyText(el ? el.value : E.toBackup(data, S.backupExtra()))) ? 'Copied ' + Object.keys(data.items).length + ' items, songs and settings' : 'Copy failed'); break; } // 0.39.0: the text shown (it copied the task data only)
     case 'merge': merge(); break;
@@ -6391,36 +6398,47 @@ function pickRestoreFile() {
 S.backupExtra = () => ({ songs: { progress: prog, lib, fingers: fp }, settings: cfg });
 const copyOf = (o) => JSON.parse(JSON.stringify(o));
 async function merge(fileText = null) {
-  const text = fileText != null ? fileText : $('sheetText').value, inc = E.parseBackup(text);
-  if (!inc) { toast('That is not a Piano backup'); return; }
+  const text = fileText != null ? fileText : $('sheetText').value;
+  const undo = { data, prog: copyOf(prog), lib: copyOf(lib), cfg: copyOf(cfg), fp: copyOf(fp), arcAdded: [] };
+  const m = mergeText(text, undo);
+  if (!m) { toast('That is not a Piano backup'); return; }
+  S.mergeInfo = m.r.added + m.r.updated + ' items added or updated, ' + m.r.kept + ' kept as newer on this device.' + (m.more.length ? ' ' + m.more.join(', ') + '.' : '');
+  S.sheet = 'done';
+  show(S.screen);
+}
+// The merge of a Restore, and of a backup pull from another device (S1, backup.js; undo = null there: nothing to
+// take back, the pull only adds). Returns null when the text is not a backup.
+function mergeText(text, undo = null, { settings = true } = {}) {
+  const inc = E.parseBackup(text);
+  if (!inc) return null;
   const r = E.mergeData(data, inc), ex = E.backupExtras(text) || {};
-  S.undo = { data, prog: copyOf(prog), lib: copyOf(lib), cfg: copyOf(cfg), fp: copyOf(fp), arcAdded: [] };
+  if (undo) S.undo = undo;
   data = r.data;
   const more = [];
+  let runs = 0;
   const retire = (o) => { if (o && !(o.up >= 2)) E.retireOldShchedryk(o); }; // a backup from before 0.29.0: its Shchedryk runs are of the old arrangement
   retire(ex.progress);
   if (ex.attempts && ex.attempts.length && !(ex.progress && ex.progress.up >= 2)) retire({ songs: {}, log: ex.attempts });
   if (ex.progress) {
     const m = E.mergeSongProgress(prog, ex.progress, E.MAX_RUNS); prog = m.prog; for (const sg of Object.values(prog.songs)) if (sg && !sg.bars) sg.bars = {};
     if (arc) E.migrateAttempts(prog, findSong); // 0.39.0: the attempt fields for merged runs of an older backup (the same one-time pass)
-    S.undo.arcAdded = E.pendingFor(prog.log, arcIds).map((e) => E.attemptId(e)); // saveProg archives them; Undo takes them back
+    if (undo) undo.arcAdded = E.pendingFor(prog.log, arcIds).map((e) => E.attemptId(e)); // saveProg archives them; Undo takes them back
     saveProg();
+    runs = m.runs;
     if (m.songs || m.runs) more.push(m.songs + ' songs updated, ' + m.runs + ' song runs added');
   }
   // 0.39.0: the archive takes the runs of songs.attempts (the full key history of a backup file or a stats file) in the
   // background; Undo takes back what this Restore added to it
   if (ex.attempts && ex.attempts.length) {
-    if (arc) arcMerge(ex.attempts, S.undo);
+    if (arc) arcMerge(ex.attempts, undo || { arcAdded: [] });
     else more.push('older key history skipped: this browser keeps no archive');
   }
   if (ex.lib) { const m = E.mergeLib(lib, ex.lib.filter((x) => E.validSong(x)).map(E.fingerSong)); if (m.added) { lib = m.lib; write(LIB_KEY, lib); more.push(m.added + ' imported songs added'); } }
   if (ex.fingers) { const m = E.mergeFingers(fp, ex.fingers); if (m.added) { fp = m.store; saveFp(); fpRev++; allSongs().forEach(fpOn); if (S.sp) fpOn(S.sp.song); more.push(m.added + ' fingers of yours added'); } }
-  if (ex.settings) { replaceCfg(E.mergeSettings(cfg, ex.settings)); saveCfg(); more.push('settings restored'); }
+  if (ex.settings && settings) { replaceCfg(E.mergeSettings(cfg, ex.settings)); saveCfg(); more.push('settings restored'); }
   try { E.seedSkills(data, { prog: E.skillProg(prog, planSongs()), songs: planSongs(), now: Date.now(), tzMin: new Date().getTimezoneOffset() }); skSig = ''; } catch (_) { /* the map catches up at the next sync */ }
   saveData();
-  S.mergeInfo = r.added + r.updated + ' items added or updated, ' + r.kept + ' kept as newer on this device.' + (more.length ? ' ' + more.join(', ') + '.' : '');
-  S.sheet = 'done';
-  show(S.screen);
+  return { r, more, runs };
 }
 
 /* ---------- boot ---------- */
@@ -6537,5 +6555,37 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && sw
 window.__piano = { joinInfo, joinPick, eyeHold: () => eyeOn('test'), eyeRelease: () => eyeOff(), srStart, harmony: { hRound, hStep, beatStart, beatEnd, hAct }, kcStart, kcNextTask, rcStart, rcKey, rcAct, rcPos: () => (S.rc ? rcPos(S.rc) : null), rcOff, mvStart, cfStart, sesTick, sesRunDone, sesEnd, syncSk, todayPlan, feelStart, feelNext, rpStart, rpList, rhyKey, shStart, shNext, rp2Start, ckStart, ckFinish, drillAct, state: () => S, goStep, unloop, note, held, prog: () => prog, data: () => data, cfg: () => cfg, E, startRound, nextTask, show, go, openSong, readStart, readNext, readAnswer, paintRead, sesStart, sesGo, sesBlockDone, sesMore, ladMove, ladAct, ladInfo, hintTask, repaint, planProg, stepBack, todayPlan2: () => todayPlan(), skip, listenTask, paintTrain, paintSong, fitKb, setRange, rhythmStart, allSongs, kb: () => kb, cal: () => cal, songMode, arc: () => arc, arcIds, songHistory, exportStats, merge, saveProg }; // handles for the e2e checks
 show(location.hash.replace('#/', '') || 'home');
 window.__piano.arcReady = arcBoot().then(() => { if (S.screen === 'settings') repaint(); });
+/* ---------- backup to Piano-Data (track S1, backup.js + engine/sync.js) ---------- */
+// The stored texts go as they are; another device's state comes in through the Restore merge (never deletes).
+const BK_KEYS = { data: E.STORAGE_KEY, progress: E.SONG_KEY, songs: LIB_KEY, fingers: E.FINGERS_KEY, settings: SKEY };
+S.bk = BK.createBackup({
+  arc: () => arc, arcIds, version: V.APP_VERSION, storage: localStorage, toast,
+  repo: (window.__pianoSync && window.__pianoSync.repo) || undefined, branch: (window.__pianoSync && window.__pianoSync.branch) || undefined, // tests only
+  fetch: (...a) => fetch(...a),
+  local: () => { const o = {}; for (const [k, key] of Object.entries(BK_KEYS)) { try { o[k] = localStorage.getItem(key); } catch (_) { o[k] = null; } } return o; },
+  isEmpty: () => !Object.keys(data.items).length && !prog.log.length && !arcIds.size && !(data.log || []).length,
+  dataLog: () => data.log,
+  busy: () => BUSY.includes(S.screen),
+  snapshot: () => E.toBackup(data, S.backupExtra()),
+  mergeIn: async (p) => {
+    const text = JSON.stringify({ ...(p.data && typeof p.data === 'object' ? p.data : E.emptyData()), songs: { progress: p.progress, lib: p.lib, fingers: p.fingers }, settings: p.settings });
+    const m = mergeText(text, null, { settings: !!p.settings });
+    return m ? { items: m.r.added + m.r.updated, runs: m.runs } : {};
+  },
+  mergeAttempts: async (list) => {
+    if (!arc || !list.length) return 0;
+    const inA = list.map((e) => ({ ...e }));
+    E.migrateAttempts({ log: inA }, findSong);
+    const res = await arc.put(inA);
+    res.addedIds.forEach((id) => arcIds.add(id));
+    arcInfo.n = await arc.count();
+    return res.addedIds.length;
+  },
+  pulled: () => { if (!BUSY.includes(S.screen) && !S.sheet) show(S.screen); },
+  onChange: () => { if (S.screen === 'settings' && !BUSY.includes(S.screen) && !(document.activeElement && document.activeElement.id === 'bkToken')) { const sc = appEl.querySelector('.scroll'); const y = sc ? sc.scrollTop : 0; const b = $('bkBlock'); if (b) { b.outerHTML = BK.blockHtml(S.bk, S); } if (sc) sc.scrollTop = y; } },
+});
+V.setMark((wide) => BK.markHtml(S.bk, wide));
+window.__piano.bkReady = window.__piano.arcReady.then(() => S.bk.boot()).then(() => { if (S.screen === 'settings') repaint(); });
+window.__piano.bk = S.bk;
 midi.autoConnect();
 initSW().then(() => checkUpdate(false));
