@@ -388,7 +388,7 @@ for (let k = 0; k < 30; k++) {
     ok(/^Play two keys together: [A-G]\d and the third up from it\. A 3rd is 3 letters: count the first note as 1, then 2, 3\. Press the first and the last; the ones between are counted, not pressed\.$/.test(await page.textContent('#tf')), 'and one line says what to play: ' + (await page.textContent('#tf')));
     await tap([x.step.ids[0], whiteUp(x.step.ids[0], 3)], 200);
     await sleep(250);
-    ok(/: that is a fourth\. A third skips one white key$/.test(await page.textContent('#tf')), 'a wrong answer names what was played (it said "The note is 8 keys to the left"): ' + (await page.textContent('#tf')));
+    ok(/: that is a fourth\. A 3rd is 3 letters: count the first note as 1, then 2, 3\. Press the first and the last; the ones between are counted, not pressed\.$/.test(await page.textContent('#tf')), 'a wrong answer names what was played (it said "The note is 8 keys to the left"): ' + (await page.textContent('#tf')));
     await sleep(100);
   }
   await tap(answer(x));

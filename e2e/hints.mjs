@@ -119,7 +119,7 @@ ok(k[55] === 'root', 'the key you pressed is the marked one');
 await tap(60);
 ok((await fb()) === 'That is C4. Your second note is 4 white keys to the left.', 'step 2, wrong key: ' + (await fb()));
 await hint();
-ok((await fb()) === 'Hint 1 · A 2nd is the next letter: G → F. Major 2nd = 2 semitones.', 'step 2 Hint 1: ' + (await fb()));
+ok((await fb()) === 'Hint 1 · A 2nd is 2 letters down: count the first note as 1, G 1 · F 2. Press G and F (the very next letter). Major 2nd = 2 semitones.', 'step 2 Hint 1: ' + (await fb()));
 await hint();
 k = await keys();
 ok((await fb()) === 'Hint 2 · Count to the left from G3, black keys too: 1, 2.' && k[54] === 'cnt' && k[53] === 'cnt' && (await count('tgt')) === 0, 'step 2 Hint 2: the keys are counted 1, 2 from the pressed G3: ' + JSON.stringify(k));
