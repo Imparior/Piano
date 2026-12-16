@@ -217,7 +217,7 @@ export function mergeData(local, incoming) {
   if (kc) data.kc = kc;
   const lhm = mergeLhm(local.lhm, inc.lhm); // left hand memory (0.51.0)
   if (lhm) data.lhm = lhm;
-  const guide = mergeGuide(local.guide, inc.guide); // Guided Learning sittings per piece (0.58.0)
+  const guide = mergeGuide(local.guide, inc.guide); // Guided Learning sittings per piece (0.59.0)
   if (guide) data.guide = guide;
   for (const k of Object.keys(inc)) if (!KNOWN.has(k) && !MERGED.has(k) && data[k] === undefined) data[k] = inc[k]; // fields of a newer version
   return { data, added, updated, kept };

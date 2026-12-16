@@ -17,6 +17,7 @@ import * as LV from './lhview.js';
 import * as XV from './explainview.js';
 import * as BK from './backup.js';
 import * as GV from './guideview.js';
+import { createBreakWatch } from './engine/breakwatch.js';
 import { SHCHEDRYK } from './songs/shchedryk.js';
 import { NUVOLE } from './songs/nuvole.js';
 import { LESSON_SONGS, WARMUPS, DRILLS, CIRCLE } from './songs/lessonsongs.js';
@@ -36,7 +37,7 @@ const write = (k, v) => {
     return false;
   }
 };
-const DEFAULTS = { guide: { len: 30, type: 'normal' }, theme: 'graphite', lesLen: 20, autoNext: true, round: 20, window: 250, blackNames: 'both', lastKind: 'note', read: { clef: 'Auto', len: 20, input: 'Course', plen: 10 }, notes: { keys: 'White', octave: 'Any', span: 'wide', prompt: 'Letter', hands: 'One', mode: 'classic', zone: 'all', len: '20' }, feel: { keys: 'White', kind: 'notes' }, rhythm: { src: 'course', drop: 'drop', sub: 'on' }, intervals: { max: 7, dir: 'Up', prompt: 'Name' }, chords: { major: true, minor: true, dom7: true, mode: 'Single' }, sesDone: 0, midiIn: null, midiOut: null, pianoMetro: false, mainSong: '', song: { hands: 'R', hide: false, metro: false, mode: 'notes', tempo: {}, solid: 3, lview: 'staff', cview: 'staff', view: 'staff', guides: true } };
+const DEFAULTS = { guide: { len: 30, type: 'normal' }, theme: 'graphite', lesLen: 20, autoNext: true, breakOffer: true, round: 20, window: 250, blackNames: 'both', lastKind: 'note', read: { clef: 'Auto', len: 20, input: 'Course', plen: 10 }, notes: { keys: 'White', octave: 'Any', span: 'wide', prompt: 'Letter', hands: 'One', mode: 'classic', zone: 'all', len: '20' }, feel: { keys: 'White', kind: 'notes' }, rhythm: { src: 'course', drop: 'drop', sub: 'on' }, intervals: { max: 7, dir: 'Up', prompt: 'Name' }, chords: { major: true, minor: true, dom7: true, mode: 'Single' }, sesDone: 0, midiIn: null, midiOut: null, pianoMetro: false, mainSong: '', song: { hands: 'R', hide: false, metro: false, mode: 'notes', tempo: {}, solid: 3, lview: 'staff', cview: 'staff', view: 'staff', guides: true } };
 const mergeDeep = (a, b) => { const o = { ...a }; for (const k in b) o[k] = a[k] && typeof a[k] === 'object' && b[k] && typeof b[k] === 'object' ? mergeDeep(a[k], b[k]) : b[k]; return o; };
 // 0.50.3: the stored texts as they were when the page opened (before any migration of this version), for the automatic copy
 const LIB_KEY = 'piano.songs.lib';
@@ -402,6 +403,19 @@ function tones(midis, gap = 0) {
 }
 
 /* ---------- helpers ---------- */
+// Soft break offer (W3 K): a small card that never blocks; Settings › Training switches it off.
+const bw = createBreakWatch();
+function breakFeed(r) {
+  if (!cfg.breakOffer) return;
+  if (bw.feed(r, Date.now())) {
+    let el = $('breakOffer');
+    if (!el) { el = document.createElement('div'); el.id = 'breakOffer'; document.body.appendChild(el); }
+    el.innerHTML = '<span>Your playing got a bit worse. A short break may help.</span><button type="button" data-bo="1">OK</button>';
+    el.hidden = false;
+    el.querySelector('button').onclick = () => { el.hidden = true; };
+    setTimeout(() => { el.hidden = true; }, 20000);
+  }
+}
 function toast(text) {
   const el = $('toast');
   el.textContent = text;
@@ -840,6 +854,7 @@ function record(res) {
   R.dep = E.depReasons({ again: R.again, same: R.same, hint: res.hints > 0 && (!R.errs || R.hintBeforeErr), teach: R.teach, explain: !!R.u });
   res.dep = R.dep;
   E.recordAnswer(data.items, R.task.key, res);
+  breakFeed({ ok: !!res.first, ms: res.ms });
   const ent = E.attemptEntry({ task: R.task, res, trace: R.m.trace, shownAt: R.t0, now: Date.now(), mode: R.h ? 'harmony' : inSes(R) ? 'session' : ['weak', 'mix', 'again'].includes(R.kind) ? R.kind : 'practice' });
   if (R.h) { ent.dep = [...(R.dep || [])]; ent.hs = R.h.kind + ':' + (R.h.id ? R.h.id + ':' : '') + R.h.step; }
   if (R.u) ent.u = 1; // "? I don't understand" was opened: not a wrong answer, a task that was not understood
@@ -5442,6 +5457,7 @@ function finishRun(t) {
   if (exEnd) { P.stageAuto = 'practice'; for (const [id, on] of [['axExplore', 'false'], ['axLearn', 'true']]) { const b = $(id); if (b) b.setAttribute('aria-pressed', on); } }
   const st = E.recordRun(prog, pidOf(P), key, { ...runRes(P), errs: P.errs, ms: Math.round(t - (P.t0 || t)), missed: [...new Set(P.missed)] }, Date.now(), sbars(), { song: P.song });
   saveProg();
+  breakFeed({ ok: !P.errs });
   P.lres = learnRes(P, prog.log[prog.log.length - 1]); P.lresK = P.keys; // shown until the first key of the next try
   touch('run');
   P.rn++;
@@ -7111,7 +7127,7 @@ async function exportStats(win = String(E.HIST_DAYS)) {
   o.fields = { ...o.fields, rc: 'Rhythm course (0.41.0 themes; Practice › Rhythm › Course and Today Rhythm blocks): rc.u[theme] = { at (index of the step to do next in hear, which, echo, read, alone; real-notes themes have no which; at = number of steps: all done), bpm (starts 80, +10 after 2 clean alone runs up to the theme target 100, eighths 90, Shchedryk 84; a learned theme -10 after 2 failed alone runs, floor 70), n judged runs, pass, fail (failed runs in a row; 2 = one step back, never below echo), up / down (alone passes / fails in a row), wr (right picks in a row in which one; 3 = done), done { step: time }, learned (time alone first passed), last { step, pass, hit, total, mad, bias } }; rc.v = 2 after the one-time move from the 0.32.0 ladder (rc.ex kept as it was). Log entries key pat:rc.<theme>, mode rcourse: step echo|read|alone|keep (keep = the click drops out in bars 3-4 of 6), md e|r|a|d, n notes, ok on time (window -tolE ... +tol ms, i.e. -150 ... +90, narrowed to 30 % of the shortest gap), miss, extra (incl. wrong keys), short (notes of 2+ beats let go before 75 %), mad (mean |ms|), bias (mean signed ms, minus = early), sd (spread of gap errors, ms), dev = ms off per expected note (null = missed), xt = ms of extra presses from beat 1 of bar 1, lat = calibrated delay taken off every press, dep [teach] (echo) / [hint] (read, lit count). Key times are put on the Web Audio clock that schedules the clicks. Pass = 85 % on time, at most 1 missed, 1 extra, 1 short. Older entries (0.32.0-0.40.x) have md e|v|s|d, step 0-6 and a symmetric tol.', harmony: 'Harmony drills (0.18.0, rules of 0.22.4; Practice › Chords › Steps | Changes and Build a chord). harmony.ch[C|F|G|Am|G7|Dm|Em] = { now: step to do next 1-6 (7 = all done; Practiced from step 5 on), res: last result per step (done | { first, n, med ms } | { on, n, bpm } for step 5), bpm: step 5 tempo }; steps: 1 tones and 2 shape (teaching, keys shown, attempts dep teach), 3 by name between two note tasks (4 of 4 first try; since 0.22.5 only the chord tasks decide: every chord first try), 4 mixed (5 of 6 first try, each under 3 s; since 0.22.4 only with other chords that reached step 3, else between single note tasks; since 0.40.5 never single notes: the other chords by name once each, then chords to build from a root, build:triad@<chord>, basics first, which do not decide; since 0.22.5 the note tasks do not decide: 5 of 6 chords, or all of 3 or 4), 5 to the metronome (land, lift, land; since 0.22.4 it starts at 60 bpm and passes with 7 of 8 on the beat at 60; half or more off the beat = 10 bpm slower, never under 40), 6 a clean Learn run of the left hand of a piece bar range that has the chord. Root position only: by name accepts any octave with the root lowest. harmony.pairs["C-G"] = { bpm, p = time Practiced; since 0.22.4 Practiced is kept once reached }, harmony.chains["C>F>G>C"] = { bpm, p, last }, harmony.dirs["C>G"] = newest 16 changes of that direction [on the beat 1|0, change ms, bpm]; harmony.build = { now 1-6, res; res[i].miss = tasks missed in the last round of step i+1, served first in the next one (0.22.4) }. Changes: the click runs at Start, the first right chord sets the start (nearest click), then a chord is due every 2 or 4 beats; tempo since 0.22.4: a counted round with 7 of 8 on the beat goes straight to 60 bpm, half or more off the beat = 10 bpm slower (it added 5 bpm a round before), a new pair or chain starts at 60 once one pair is Practiced; a round with a chord every 4 beats or with the right hand is a warm-up (nothing counted); the calibrated piano delay is taken off every key (0.22.4), a right chord far before the click is early; on the beat = within max(' + E.H_RULES.beat.tolMs + ' ms, ' + Math.round(E.H_RULES.beat.tolShare * 100) + ' % of a beat); change ms = from the last key of the chord before let go to the whole chord down. log entries kind drill: change:C>G = the window of the last 8 changes of that direction (bpm = slowest in it, n, ok = on the beat, ms median), written after every counted round (since 0.22.4 not for a chain round slower than what the window already holds); change:C>F>G>C = one chain round (n 8); land:major:C = a step 5 round; dep: [hint] = a Hint was shown, not counted; dep: [easy] = a warm-up round (0.22.4), not counted. A pair is Practiced when both directions have 7 of their last 8 on the beat at 60 bpm. Task attempts: mode harmony, hs = kind:chord:step, dep always written ([] = independent); Build a chord items build:third, build:fifth, build:octave, build:third-major, build:third-minor, build:triad (rep = build:<what>@<root midi or chord>).' };
   // the twelve skills judged apart (0.34.0): rows of the map per area, how many Introduced / Practiced / Retained
   o.areas = E.areaReport(data);
-  o.guide = data.guide || {}; // Guided Learning sittings (0.58.0): per piece days -> blocks { kind, from, to (bars, 0-based, to exclusive), hands, mode, t, end, ok, tries, minutes }
+  o.guide = data.guide || {}; // Guided Learning sittings (0.59.0): per piece days -> blocks { kind, from, to (bars, 0-based, to exclusive), hands, mode, t, end, ok, tries, minutes }
   o.fields = { ...o.fields, kg: 'Keep Going (W1 B) on a Rhythm / Performance run with the Keep going switch: { lost: [{ bar (index, 0 = bar 1), beats (beats until he was back, null = never back) }], back (every loss came back on the first entry point lit), inTime (bars with no lost, missed, early or late note), bars }. Notes inside a loss are not in rhythm one by one: one row { what: "lost" } per bar; errs = counted issues + extra keys outside the losses + one per loss; a run with a loss never passes.' };
   o.fields = { ...o.fields, areas: 'The twelve skills judged apart (0.34.0, Viktor 2026-12-12): per area the map rows (SKILL_AREAS in skills.js), of = rows, I / P / R = rows Introduced / Practiced / Retained. Each row keeps its own state in skills[id]; hinted answers never count.', lessonParts: 'Today lessons since 0.34.0 (lessons[] course 2): blocks in the order cold (first tries of the day = review), tech with sec notes | read | rhythm | hands (Keys, Staff, Rhythm, Hands together), check (first tries without help on what the lesson trained; none in 10 min), piece (the piece lesson). Lengths 10 (quick), 15, 20, 30, 45, 60; minutes per section by length (generator.js SESSION_PARTS: 30 = 3 / 4 / 5 / 5 / 3 / 1 / 9), staff or rhythm far behind the keys get 1-2 minutes of the keys block. calm on a Rhythm block = the piece has new bars today, so the rhythm course repeats learned exercises. Records of 0.19-0.33 (cold / tech / piece / free) read the same.' };
   o.songs = {

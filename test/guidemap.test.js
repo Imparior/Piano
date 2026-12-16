@@ -1,4 +1,4 @@
-// 0.58.0 Guided learning, thread H: piece map detail (four plain measures, seams, one sentence), what a sitting changed,
+// 0.59.0 Guided learning, thread H: piece map detail (four plain measures, seams, one sentence), what a sitting changed,
 // the stats-file map and the Restore merge of data.guide. Histories are built like test/guide.test.js.
 import test from 'node:test';
 import assert from 'node:assert/strict';

@@ -163,7 +163,7 @@ ok(await page.evaluate(() => window.__piano.state().screen) === 'guidedone', 'Fi
 const sum = await text('.scroll');
 ok(/ended by choice/.test(sum || '') && /New material/.test(sum || '') && /Ended by choice/.test(sum || ''), 'summary: ended by choice, never a failure');
 if (shots) await page.screenshot({ path: shots + '/guide-done-' + W + '.png' });
-// 0.58.0 piece map on the summary: tap a bar, see its name, four plain measures and one sentence
+// 0.59.0 piece map on the summary: tap a bar, see its name, four plain measures and one sentence
 ok(!!(await page.$('.gmap')) && (await page.$$('.gmap i')).length >= 60, 'summary: the piece map, one cell per bar');
 ok(/What changed|Sitting/.test(sum || ''), 'summary: sitting block');
 await click('.gmap i[data-v="2"]');
