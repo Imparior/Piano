@@ -37,6 +37,10 @@
 //   archive.js    attempt archive (0.39.0): every song attempt with raw keys in IndexedDB, full history = archive + log
 //   history.js    song history export (0.39.0): attempts window, buckets, mastery, trouble, retention, classes, rules
 //   eyelog.js     the eye button's hint log (0.44.0): rows of holds per run, pure
+//   seams.js      seam records per bar boundary and hands: stops, wrong first steps, restarts, alone vs inside a run (0.51.0)
+//   facets.js     bar facets and the seven shown statuses (Not started .. Performance ready), four plain measures, advice
+//   needs.js      what a fragment asks (notes, range, positions, intervals, repeats, shifts, rhythm) and Understand lines
+//   guide.js      Guided Learning planner: blocks of a sitting from history, block by block, in-block rule, day memory
 //   keycourse.js  keyboard course: black key groups to sharps and flats, each item shown first, help fading per item
 // Tests: `npm test` (node --test).
 
@@ -85,4 +89,8 @@ export * from './eyelog.js';
 export * from './history.js';
 export * from './drill.js';
 export * from './joinhands.js';
+export * from './seams.js';
+export * from './facets.js';
+export * from './needs.js';
+export * from './guide.js';
 export * from './explain.js';

@@ -322,3 +322,18 @@ test('chord rep with an exact octave: exact keys, stats stay on the base chord',
   assert.equal(makeTask('chord:minor:A@5').steps[0].ids[0], 81);
   assert.equal(makeTask('chord:major:C@4').sub, 'from C4');
 });
+
+test('interval: the second note is always a real key (MIDI 21-108), whatever octave the first note was played in', () => {
+  for (const [key, edge] of [['int:+7', 108], ['int:+12', 100], ['int:-7', 21], ['int:-12', 24], ['int:+1', 107], ['int:-5', 23]]) {
+    const t = makeTask(key, {}, seq([0]));
+    let first = edge; while (first % 12 !== t.steps[0].ids[0]) first += edge > 60 ? -1 : 1; // the key of the task's letter nearest the edge
+    const m = createMatcher();
+    m.startTask(t, []);
+    assert.equal(m.press(first, 0).type, 'step', key);
+    const ids = t.steps[1].ids; // the matcher puts the resolved step in the task
+    assert.ok(ids.every((x) => x >= 21 && x <= 108), key + ' ' + ids);
+    const other = ids[0];
+    const semis = Math.abs(+key.slice(4)), diff = key[4] === '+' ? other - first : first - other;
+    assert.equal(((diff % 12) + 12) % 12, semis % 12, key + ' still the named interval modulo the octave');
+  }
+});
