@@ -501,7 +501,7 @@ test('a piece ahead of the map pulls its missing skills forward and is not block
   const s = buildSession({ data: {}, songs: SONGS, song: 'jingle2', minutes: 30, now: T0, drills: ALL });
   assert.deepEqual([s.song, s.parts.find((p) => p.part === 'piece').from], ['jingle2', 0]);
   const tech = s.parts.filter((p) => p.part === 'tech');
-  assert.deepEqual(tech.filter((p) => p.src === 'piece').map((p) => p.skill), ['kb.landmarks', 'rh.pulse'], 'the way to what the bars need starts at the roots (in the lesson order: keys, then rhythm)');
+  assert.deepEqual(tech.filter((p) => p.src === 'piece').map((p) => p.skill), ['kb.landmarks', 'rd.tr.c4', 'rh.pulse'], 'the way to what the bars need starts at the roots (in the lesson order: keys, staff, rhythm); 0.55.0: the staff comes from pieceNeeds (both hands: a note in each clef)');
   assert.ok(tech.length >= 3 && tech.every((p) => skillOf(p.skill).needs.every((n) => !drillFor(skillOf(n), ALL))), tech.map((p) => p.skill).join());
   // a chord from outside the table that a piece plays is pulled like any other skill
   const data = { skills: Object.fromEntries(SKILLS.map((k) => [k.id, { s: 'P', p: T0, ok: 0, d: Math.floor(T0 / D) }])) };
@@ -581,4 +581,51 @@ test('the play-through at the end only has bars passed from memory; before that,
   sim.run('shchedryk', 0, 4, { mode: 'recall' }); sim.run('shchedryk', 0, 4, { mode: 'recall' });
   const f2 = buildSession({ data: sim.data, prog: sim.prog, songs: SONGS, song: SHCHEDRYK, minutes: 10, now: sim.t, drills: ALL, nextStep: pieceNextStep, ladder: false }).parts.find((p) => p.part === 'free');
   assert.deepEqual([f2.mode, f2.from, f2.to], ['p', 0, 4], 'bars 1-4 passed from memory: those without stops');
+});
+
+// ---- 0.55.0 (thread G): the main piece, pieceNeeds in the sections, the lean lesson ----
+import { SHCHEDRYK as SHCH } from '../js/songs/shchedryk.js';
+import { pickSong as pickS } from '../js/engine/generator.js';
+import { needSkills } from '../js/engine/needs.js';
+import { pieceNeeds } from '../js/engine/needs.js';
+
+test('main piece: chosen piece comes before the piece played last; unknown id falls back; Songs only can be chosen', () => {
+  const ode = SONGS.find((s) => s.id === 'ode') || SONGS.find((s) => !s.warm && !s.drill && s.id !== 'shchedryk');
+  const other = SONGS.find((s) => !s.warm && !s.drill && s.id !== ode.id);
+  const prog = { log: [{ t: T0 - H, song: other.id }] };
+  assert.equal(pickS({ data: {}, prog, songs: SONGS }).id, other.id, 'default: the piece played last');
+  assert.equal(pickS({ data: {}, prog, songs: SONGS, main: ode.id }).id, ode.id, 'his choice');
+  assert.equal(pickS({ data: {}, prog, songs: SONGS, main: 'no-such' }).id, other.id, 'not found: as before');
+  assert.equal(pickS({ data: {}, prog, songs: SONGS, main: ode.id, song: other.id }).id, other.id, 'a piece asked for outright wins');
+  const only = { ...ode, id: 'solo', songOnly: true };
+  assert.equal(pickS({ data: {}, prog, songs: SONGS, main: only }).id, 'solo', 'a Songs only piece given as an object');
+});
+
+test('pieceNeeds feeds the sections: reading and keys get the skills the bars need, with an example from the piece', () => {
+  const ns = needSkills(pieceNeeds(SHCH, 12, 16), SHCH);
+  const ids = ns.map((x) => x.id);
+  for (const id of ['rd.acc', 'rd.oct', 'rd.two', 'rd.ivl', 'rd.ivl.w', 'rd.chords', 'kb.shifts.bass']) assert.ok(ids.includes(id), id);
+  assert.match(ns.find((x) => x.id === 'rd.ivl.w').eg, /E♭3 \+ C4 is a major 6th/);
+  assert.match(ns.find((x) => x.id === 'rd.ivl').eg, /G3 \+ D4 is a perfect 5th/);
+  const s = buildSession({ data: {}, songs: [SHCH], song: 'shchedryk', minutes: 30, now: T0, drills: ALL });
+  const read = s.parts.find((p) => p.part === 'tech' && p.sec === 'read');
+  assert.equal(read.src, 'piece');
+  assert.match(read.why, /^Needed for .* of /);
+});
+
+test('lean lesson: a piece he chose has the piece and at most three more sections, one new idea', () => {
+  const data = { skills: Object.fromEntries(SKILLS.filter((k) => k.step <= 1).map((k) => [k.id, { s: 'P', p: T0 - 2 * D, ok: 0, d: Math.floor(T0 / D) - 2 }])) };
+  const base = { data, songs: SONGS, minutes: 45, now: T0, drills: ALL };
+  const plain = buildSession({ ...base });
+  const lean = buildSession({ ...base, main: plain.song });
+  const sections = (x) => x.parts.filter((p) => p.part !== 'piece').length;
+  assert.ok(sections(lean) <= 3, 'the piece and three more: ' + lean.parts.map((p) => p.part + ':' + (p.sec || '')).join());
+  assert.ok(sections(plain) > sections(lean), 'the usual lesson has more sections: ' + sections(plain));
+  assert.equal(lean.parts.filter((p) => p.part === 'piece').length, 1);
+  const total = (x) => x.parts.reduce((a, p) => a + p.min, 0);
+  assert.equal(total(lean), total(plain), 'the minutes of the dropped sections go to the piece');
+  const fresh = lean.parts.filter((p) => p.part === 'tech' && p.src === 'new').length;
+  assert.ok(fresh <= 1, 'one new idea');
+  // without his choice nothing changes: same as before
+  assert.deepEqual(buildSession({ ...base, main: null }).parts.map((p) => p.part), plain.parts.map((p) => p.part));
 });

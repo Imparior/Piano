@@ -34,7 +34,7 @@ const write = (k, v) => {
     return false;
   }
 };
-const DEFAULTS = { theme: 'graphite', lesLen: 20, autoNext: true, round: 20, window: 250, blackNames: 'both', lastKind: 'note', read: { clef: 'Auto', len: 20, input: 'Course', plen: 10 }, notes: { keys: 'White', octave: 'Any', span: 'wide', prompt: 'Letter', hands: 'One', mode: 'classic', zone: 'all', len: '20' }, feel: { keys: 'White', kind: 'notes' }, rhythm: { src: 'course', drop: 'drop', sub: 'on' }, intervals: { max: 7, dir: 'Up', prompt: 'Name' }, chords: { major: true, minor: true, dom7: true, mode: 'Single' }, sesDone: 0, midiIn: null, midiOut: null, pianoMetro: false, song: { hands: 'R', hide: false, metro: false, mode: 'notes', tempo: {}, solid: 3, lview: 'staff', cview: 'staff', view: 'staff', guides: true } };
+const DEFAULTS = { theme: 'graphite', lesLen: 20, autoNext: true, round: 20, window: 250, blackNames: 'both', lastKind: 'note', read: { clef: 'Auto', len: 20, input: 'Course', plen: 10 }, notes: { keys: 'White', octave: 'Any', span: 'wide', prompt: 'Letter', hands: 'One', mode: 'classic', zone: 'all', len: '20' }, feel: { keys: 'White', kind: 'notes' }, rhythm: { src: 'course', drop: 'drop', sub: 'on' }, intervals: { max: 7, dir: 'Up', prompt: 'Name' }, chords: { major: true, minor: true, dom7: true, mode: 'Single' }, sesDone: 0, midiIn: null, midiOut: null, pianoMetro: false, mainSong: '', song: { hands: 'R', hide: false, metro: false, mode: 'notes', tempo: {}, solid: 3, lview: 'staff', cview: 'staff', view: 'staff', guides: true } };
 const mergeDeep = (a, b) => { const o = { ...a }; for (const k in b) o[k] = a[k] && typeof a[k] === 'object' && b[k] && typeof b[k] === 'object' ? mergeDeep(a[k], b[k]) : b[k]; return o; };
 // 0.50.3: the stored texts as they were when the page opened (before any migration of this version), for the automatic copy
 const LIB_KEY = 'piano.songs.lib';
@@ -64,7 +64,7 @@ if (cfg.intervals.max === 3) cfg.intervals.max = 4; else if (cfg.intervals.max =
 NUVOLE.songOnly = true; // 2026-12-15: only in Songs for learning on his own; never in Today, sessions, the skill map, the generator or the path
 let lib = read(LIB_KEY, []).filter((x) => E.validSong(x)).map(E.fingerSong); // songs imported before 0.27.1 have no fingers
 const realSongs = () => [SHCHEDRYK, NUVOLE, ...LESSON_SONGS.filter((s) => !s.alias), ...lib]; // what the Songs screen lists
-const planSongs = () => allSongs().filter((s) => !s.songOnly); // what lessons, sessions, the skill map and the path may use
+const planSongs = () => allSongs().filter((s) => !s.songOnly || s.id === cfg.mainSong); // what lessons, sessions, the skill map and the path may use; a "Songs only" piece he made his main piece is one of them (0.55.0)
 const allSongs = () => [...realSongs(), ...LESSON_SONGS.filter((s) => s.alias), ...WARMUPS, ...CIRCLE, ...DRILLS]; // plus the old "· chords" songs, warm-ups and lesson drills, which open in the same player
 // A song by id, with its left-hand pattern (0.20.0, accomp.js): 'ode~chord1' = Ode with Chord on beat 1; a piece with
 // patterns opens with the pattern picked for it (cfg.song.lh); the old 'ode2' / 'jingle2' open their piece with that pattern.
@@ -461,7 +461,7 @@ const BODY = {
   play: () => V.vPlay(S),
   progress: () => V.vProgress(S, data, cfg),
   settings: () => V.vSettings(S, cfg),
-  songs: () => SV.vSongs(S, realSongs().map((s) => findSong(s.id)), { model: (s) => E.stripModel(s, PV(s)), next: (s) => E.nextStep(s, PV(s), Date.now(), { tzMin: tzNow() }), perf: songPerfLine, lh: songLhLine }),
+  songs: () => SV.vSongs(S, realSongs().map((s) => findSong(s.id)), { main: (s) => !!mainPiece() && mainPiece().id === (s.base || s.id), model: (s) => E.stripModel(s, PV(s)), next: (s) => E.nextStep(s, PV(s), Date.now(), { tzMin: tzNow() }), perf: songPerfLine, lh: songLhLine }),
   song: () => { S.pianoClick = pianoClick(); const P = S.sp; return SV.vSong(S, { ...cfg, song: SC() }, V.chip(S.midi), { mode: smode(), stage: stageNow(P), scored: scored(P.song), model: scored(P.song) ? E.stripModel(P.song, PV(P.song)) : null, lh: lhInfo(P.song), sec: P.sec, perfAll: P.perfAll, view: sview(), lat: latMs(), ladder: ladInfo(), mapOpen: !!cfg.song.map, kbCan: V.midiOk(S.midi), kbOff: kbOff() }); },
   hsum: () => HV.vHSum(S.hsum, E.H_BUILD),
   beat: () => HV.vBeat(S.beat, V.chip(S.midi)),
@@ -2928,6 +2928,8 @@ function srPoolOf(s) {
 }
 // The piece he played last (a real song with tries in the log).
 function srPoolNow() {
+  const mp = mainPiece();
+  if (mp) return srPoolOf(mp);
   const log = prog.log || [], real = realSongs().filter((s) => !s.songOnly);
   for (let i = log.length - 1; i >= 0; i--) { const s = real.find((x) => x.id === log[i].song); if (s) return srPoolOf(s); }
   return null;
@@ -3496,10 +3498,14 @@ function planProg() {
 }
 // "Another 10 min" is a one-off (for that day): the length picked on Today stays as it was.
 const sesLen = () => (S.lenOnce && S.lenDay === E.dayOf(Date.now(), tzNow()) ? S.lenOnce : cfg.lesLen);
-const genSession = (min, cold, song, only) => E.buildSession({ data, prog: planProg(), songs: planSongs(), minutes: min, now: Date.now(), tzMin: tzNow(), drills: SES_DRILLS, ahead: cfg.song.lhAhead || null, poolOf: srPoolOf, ...(cold ? { cold } : {}), ...(song ? { song } : {}), ...(only ? { only } : {}) });
+// Main piece (0.55.0, thread G, plan "Lessons from the main piece"): the piece he chose in Songs or on Today, cfg.mainSong.
+// Empty = the piece played last, as before. A "Songs only" piece can be chosen too. Lessons, the Reading block's notes and
+// Today's piece card follow it; picking it again in Songs clears it.
+const mainPiece = () => (cfg.mainSong ? realSongs().find((s) => s.id === cfg.mainSong) || null : null);
+const genSession = (min, cold, song, only) => E.buildSession({ data, main: mainPiece(), prog: planProg(), songs: planSongs(), minutes: min, now: Date.now(), tzMin: tzNow(), drills: SES_DRILLS, ahead: cfg.song.lhAhead || null, poolOf: srPoolOf, ...(cold ? { cold } : {}), ...(song ? { song } : {}), ...(only ? { only } : {}) });
 let planCache = null; // the plan on Today stays the same until the data, the length, the left-hand patterns or the day changes
 function todayPlan() {
-  const key = sesLen() + ':' + skSig + ':' + (data.lessons || []).length + ':' + JSON.stringify(cfg.song.lh || {}) + ':' + (prog.log || []).length + ':' + E.dayOf(Date.now(), tzNow()); // a song run or a new day plans again
+  const key = sesLen() + ':' + skSig + ':' + (data.lessons || []).length + ':' + JSON.stringify(cfg.song.lh || {}) + ':' + (prog.log || []).length + ':' + E.dayOf(Date.now(), tzNow()) + ':' + (cfg.mainSong || ''); // a song run, a new day or another main piece plans again
   if (!planCache || planCache.key !== key) planCache = { key, ses: genSession(sesLen()) };
   return planCache.ses;
 }
@@ -3516,7 +3522,7 @@ function todayInfo() {
     ses: S.ses, plan: ses, kind, len: sesLen(),
     rows: on ? S.ses.blocks : E.planRows(ses, { songs, data }),
     title: E.planTitle(ses, kind.kind, songs),
-    piece: E.pieceCard(ses, { songs, prog: planProg() }),
+    piece: (() => { const c = E.pieceCard(ses, { songs, prog: planProg() }); return c && { ...c, main: !!mainPiece() && mainPiece().id === c.song }; })(),
     last, lastWhen: last ? E.whenText(last.t, now, tz) : '',
     tracks: E.nextPerTrack(data, { songs, now, tzMin: tz, inSession: skillsIn(ses) }),
     songsIn: realSongs().filter((s) => prog.songs[s.id]).length,
@@ -5761,6 +5767,15 @@ function songAct(x, v, t) {
     case 'fingers': { const c = SC(); c.fingers = c.fingers === false; saveCfg(); t.setAttribute('aria-checked', c.fingers !== false); paintSong(); return; }
     // View per mode (0.26.0): Learn lview, Recall cview, Rhythm view (a block's own settings in a session, like Fingers)
     case 'view': { const k = { notes: 'lview', recall: 'cview', rhythm: 'view' }[smode()]; if (!k) return; SC()[k] = v; saveCfg(); show('song'); return; }
+    case 'main': { // the main piece: tap again to go back to the piece played last
+      const id = t.dataset.id || (P && P.song && (P.song.base || P.song.id));
+      if (!id) return;
+      cfg.mainSong = cfg.mainSong === id ? '' : id;
+      saveCfg(); planCache = null;
+      toast(cfg.mainSong ? 'Main piece: lessons follow it' : 'Lessons follow the piece played last');
+      show(S.screen);
+      return;
+    }
     case 'kg': { const on = !SC().kg; SC().kg = on; saveCfg(); t.setAttribute('aria-checked', on); dirty = true; paintSong(); return; } // Keep Going (W1 B)
     case 'guides': { const k = x, on = SC().guides === false; SC()[k] = on; saveCfg(); t.setAttribute('aria-checked', on); dirty = true; paintSong(); return; }
     case 'howto': S.sheet = 'songhow'; paintSheet(); return;
@@ -6297,7 +6312,7 @@ const XD = () => (data.explain = data.explain && data.explain.seen ? data.explai
 const gateOn = () => !(navigator.webdriver && !/[?&]explain=1/.test(location.search)); // browser tests of other features do not meet the gate
 function whyCtx() {
   if (S.screen === 'train') { const R = S.round; return R && R.task && !R.check && !R.done ? { id: E.typeOf(R.task), task: R.task } : null; }
-  const id = E.screenType(S.screen);
+  const id = E.screenType(S.screen, S.screen === 'song' ? smode() : undefined);
   return id ? { id, task: null } : null;
 }
 function whyOpen(o) {
@@ -6323,6 +6338,9 @@ function whyClick() {
   if (!c || !c.id) { toast('Nothing to explain here'); return; }
   const D = { feel: S.feel, rhy: S.rr, shift: S.sh, moves: S.mv, chfeel: S.cf }[S.screen];
   if (D && !D.started) { toast('Tap ? once the exercise has started'); return; }
+  // 0.55.0 (thread G): the song screen and the rhythm course are timed by the music, not paused: ? opens between runs only
+  if (S.screen === 'song' && S.sp && !['idle', 'done'].includes(S.sp.rs)) { toast('Tap ? before you start or after the run'); return; }
+  if (S.screen === 'rcx' && S.rc && ['run', 'wake'].includes(S.rc.st)) { toast('Tap ? before you start or after the run'); return; }
   ({ feel: feelPause, rhy: rhyPause, shift: shPause, moves: mvPause, chfeel: cfPause }[S.screen] || (() => {}))();
   whyOpen({ ...c, user: true });
 }

@@ -379,6 +379,22 @@ export function srPiecePool(song, T, bs) {
   const notes = [...w].map(([k, n]) => ({ m: +k.slice(1), clef: k[0] === 'b' ? 'bass' : 'treble', w: n })).sort((a, b) => b.w - a.w || a.m - b.m);
   return { song: song.id, notes };
 }
+// The notes of the fragment in work (thread G): white keys that sit on the staff of their hand, each at the weight the
+// attempt engine's pool gives a single flagged note (so trouble spots still come first when the two are merged).
+// Returns [{ m, clef, w }], the keys of the bars [from, to) with w = times played / 4 (min 0.25).
+export function srFragPool(song, from, to, bs) {
+  const w = new Map(), eps = 1e-3;
+  const a = bs[Math.min(from, bs.length - 1)], z = bs[Math.min(to, bs.length) - 1];
+  if (!a || !z) return [];
+  for (const x of song.notes) {
+    if (x.t < a.t - eps || x.t >= z.t + z.len - eps) continue;
+    const clef = x.h === 'L' ? 'bass' : x.h === 'R' ? 'treble' : x.m >= 60 ? 'treble' : 'bass';
+    if (!(clef === 'bass' ? BASS : TREBLE).includes(x.m)) continue;
+    const k = clef[0] + x.m;
+    w.set(k, (w.get(k) || 0) + 1);
+  }
+  return [...w].map(([k, n]) => ({ m: +k.slice(1), clef: k[0] === 'b' ? 'bass' : 'treble', w: Math.max(0.25, n / 4) })).sort((p, q) => q.w - p.w || p.m - q.m);
+}
 // Tasks of the piece unit: single notes on the grand staff, every fourth task a new short line of 3 or 4 notes that is
 // never in the piece's order (no run up or down the staff, shuffled). R.pool = [{ m, clef, w }]. A line takes notes of one
 // staff; with fewer than 3 flagged notes there the neighbours on the staff fill it up.

@@ -142,3 +142,10 @@ test('the explain reason makes an answer dependent; build:step is gone', () => {
   for (const sk of SKILLS) for (const k of (sk.task && sk.task.keys) || []) assert.ok(k !== 'build:step', sk.id);
   assert.ok(hTask('build:third@60') && hTask('build:triad@Am') && hTask('build:third-minor@62'));
 });
+
+test('0.55.0: the song screen has one entry per mode, the rhythm course and the song screen open it', () => {
+  assert.deepEqual(['notes', 'recall', 'rhythm', 'perf'].map((m) => screenType('song', m)), ['songn', 'songc', 'songr', 'songp']);
+  assert.equal(screenType('song'), 'songn');
+  assert.equal(screenType('rcx'), 'rcx');
+  for (const id of ['songn', 'songc', 'songr', 'songp']) for (const lang of ['ru', 'en']) { const L = lessonFor(id, null, lang); assert.ok(L && L.steps.length >= 2, id + ' ' + lang); }
+});
