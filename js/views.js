@@ -7,7 +7,7 @@ import * as KV from './keysview.js';
 import * as SRV from './sreadview.js';
 import * as BK from './backup.js';
 
-export const APP_VERSION = '0.57.0';
+export const APP_VERSION = '0.58.0';
 export const KIND_LABEL = { feel: 'Notes by feel', note: 'Notes', interval: 'Intervals', chord: 'Chords', build: 'Build a chord', weak: 'Weak points', mix: 'Mixed drills', again: 'Repeat of missed', read: 'Read notes', staff: 'Play from the staff', keys: 'Keyboard step by step', pat: 'Rhythm pattern', shift: 'Shifts', readp: 'Read notes on the piano', check: 'Notes · 1 min check' };
 const I = {
   home: '<path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>',
@@ -485,7 +485,7 @@ const midiErr = (e) => e === 'InvalidStateError'
 
 export function vSettings(S, cfg) {
   return topChip('Settings', S.midi) + `<div class="scroll"><div class="grid g2"><div class="grid">
-   <div class="blk flush"><p class="cap" style="padding-top:10px">Training</p>${row('Auto-next', 'Move on after a correct answer', sw('autoNext', cfg.autoNext))}${row('Chord window', 'Time allowed between key presses', seg('window', [[150, '150'], [250, '250'], [400, '400 ms']], cfg.window))}${row('Black key names', '', seg('blackNames', [['sharp', '♯'], ['flat', '♭'], ['both', 'Both']], cfg.blackNames))}${row('Round length', '', seg('round', [[10, '10'], [20, '20'], [30, '30']], cfg.round))}${row('Song stage is passed after', 'Clean runs in a row, for Notes and for Rhythm', seg('song.solid', [[2, '2'], [3, '3'], [5, '5'], [8, '8']], cfg.song.solid))}</div>
+   <div class="blk flush"><p class="cap" style="padding-top:10px">Training</p>${row('Auto-next', 'Move on after a correct answer', sw('autoNext', cfg.autoNext))}${row('Break offer', 'Suggest a short break when playing gets worse', sw('breakOffer', cfg.breakOffer !== false))}${row('Chord window', 'Time allowed between key presses', seg('window', [[150, '150'], [250, '250'], [400, '400 ms']], cfg.window))}${row('Black key names', '', seg('blackNames', [['sharp', '♯'], ['flat', '♭'], ['both', 'Both']], cfg.blackNames))}${row('Round length', '', seg('round', [[10, '10'], [20, '20'], [30, '30']], cfg.round))}${row('Song stage is passed after', 'Clean runs in a row, for Notes and for Rhythm', seg('song.solid', [[2, '2'], [3, '3'], [5, '5'], [8, '8']], cfg.song.solid))}</div>
    </div>
    <div class="grid"><div class="blk flush"><p class="cap" style="padding-top:10px">Piano</p>${row('Device', '', chip(S.midi))}${pianoMetroRows(S, cfg)}</div>
    <div class="blk flush"><p class="cap" style="padding-top:10px">App</p>${installRow(S)}${tapRow('data-act="check-update"', 'Check for updates', S.checking ? 'Checking…' : 'Version ' + APP_VERSION, '<span class="meta">' + (S.newVersion ? 'Update ready' : '›') + '</span>')}${S.newVersion ? tapRow('data-act="reload"', 'Update now', 'Reload with the new version', '<span class="meta">›</span>') : ''}</div>

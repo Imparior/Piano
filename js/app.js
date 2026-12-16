@@ -17,6 +17,7 @@ import * as LV from './lhview.js';
 import * as XV from './explainview.js';
 import * as BK from './backup.js';
 import * as GV from './guideview.js';
+import { createBreakWatch } from './engine/breakwatch.js';
 import { SHCHEDRYK } from './songs/shchedryk.js';
 import { NUVOLE } from './songs/nuvole.js';
 import { LESSON_SONGS, WARMUPS, DRILLS, CIRCLE } from './songs/lessonsongs.js';
@@ -36,7 +37,7 @@ const write = (k, v) => {
     return false;
   }
 };
-const DEFAULTS = { guide: { len: 30, type: 'normal' }, theme: 'graphite', lesLen: 20, autoNext: true, round: 20, window: 250, blackNames: 'both', lastKind: 'note', read: { clef: 'Auto', len: 20, input: 'Course', plen: 10 }, notes: { keys: 'White', octave: 'Any', span: 'wide', prompt: 'Letter', hands: 'One', mode: 'classic', zone: 'all', len: '20' }, feel: { keys: 'White', kind: 'notes' }, rhythm: { src: 'course', drop: 'drop', sub: 'on' }, intervals: { max: 7, dir: 'Up', prompt: 'Name' }, chords: { major: true, minor: true, dom7: true, mode: 'Single' }, sesDone: 0, midiIn: null, midiOut: null, pianoMetro: false, mainSong: '', song: { hands: 'R', hide: false, metro: false, mode: 'notes', tempo: {}, solid: 3, lview: 'staff', cview: 'staff', view: 'staff', guides: true } };
+const DEFAULTS = { guide: { len: 30, type: 'normal' }, theme: 'graphite', lesLen: 20, autoNext: true, breakOffer: true, round: 20, window: 250, blackNames: 'both', lastKind: 'note', read: { clef: 'Auto', len: 20, input: 'Course', plen: 10 }, notes: { keys: 'White', octave: 'Any', span: 'wide', prompt: 'Letter', hands: 'One', mode: 'classic', zone: 'all', len: '20' }, feel: { keys: 'White', kind: 'notes' }, rhythm: { src: 'course', drop: 'drop', sub: 'on' }, intervals: { max: 7, dir: 'Up', prompt: 'Name' }, chords: { major: true, minor: true, dom7: true, mode: 'Single' }, sesDone: 0, midiIn: null, midiOut: null, pianoMetro: false, mainSong: '', song: { hands: 'R', hide: false, metro: false, mode: 'notes', tempo: {}, solid: 3, lview: 'staff', cview: 'staff', view: 'staff', guides: true } };
 const mergeDeep = (a, b) => { const o = { ...a }; for (const k in b) o[k] = a[k] && typeof a[k] === 'object' && b[k] && typeof b[k] === 'object' ? mergeDeep(a[k], b[k]) : b[k]; return o; };
 // 0.50.3: the stored texts as they were when the page opened (before any migration of this version), for the automatic copy
 const LIB_KEY = 'piano.songs.lib';
@@ -402,6 +403,19 @@ function tones(midis, gap = 0) {
 }
 
 /* ---------- helpers ---------- */
+// Soft break offer (W3 K): a small card that never blocks; Settings › Training switches it off.
+const bw = createBreakWatch();
+function breakFeed(r) {
+  if (!cfg.breakOffer) return;
+  if (bw.feed(r, Date.now())) {
+    let el = $('breakOffer');
+    if (!el) { el = document.createElement('div'); el.id = 'breakOffer'; document.body.appendChild(el); }
+    el.innerHTML = '<span>Your playing got a bit worse. A short break may help.</span><button type="button" data-bo="1">OK</button>';
+    el.hidden = false;
+    el.querySelector('button').onclick = () => { el.hidden = true; };
+    setTimeout(() => { el.hidden = true; }, 20000);
+  }
+}
 function toast(text) {
   const el = $('toast');
   el.textContent = text;
@@ -840,6 +854,7 @@ function record(res) {
   R.dep = E.depReasons({ again: R.again, same: R.same, hint: res.hints > 0 && (!R.errs || R.hintBeforeErr), teach: R.teach, explain: !!R.u });
   res.dep = R.dep;
   E.recordAnswer(data.items, R.task.key, res);
+  breakFeed({ ok: !!res.first, ms: res.ms });
   const ent = E.attemptEntry({ task: R.task, res, trace: R.m.trace, shownAt: R.t0, now: Date.now(), mode: R.h ? 'harmony' : inSes(R) ? 'session' : ['weak', 'mix', 'again'].includes(R.kind) ? R.kind : 'practice' });
   if (R.h) { ent.dep = [...(R.dep || [])]; ent.hs = R.h.kind + ':' + (R.h.id ? R.h.id + ':' : '') + R.h.step; }
   if (R.u) ent.u = 1; // "? I don't understand" was opened: not a wrong answer, a task that was not understood
@@ -5421,6 +5436,7 @@ function finishRun(t) {
   if (exEnd) { P.stageAuto = 'practice'; for (const [id, on] of [['axExplore', 'false'], ['axLearn', 'true']]) { const b = $(id); if (b) b.setAttribute('aria-pressed', on); } }
   const st = E.recordRun(prog, pidOf(P), key, { ...runRes(P), errs: P.errs, ms: Math.round(t - (P.t0 || t)), missed: [...new Set(P.missed)] }, Date.now(), sbars(), { song: P.song });
   saveProg();
+  breakFeed({ ok: !P.errs });
   P.lres = learnRes(P, prog.log[prog.log.length - 1]); P.lresK = P.keys; // shown until the first key of the next try
   touch('run');
   P.rn++;

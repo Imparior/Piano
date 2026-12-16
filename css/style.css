@@ -1216,3 +1216,4 @@ svg.rcst .cn.on{font-size:17px;font-weight:600;fill:var(--accink)}
 /* 0.55.0: main piece button (Songs list, Today piece card) */
 .mainbtn{text-transform:none;letter-spacing:0;vertical-align:middle;white-space:nowrap}
 .cap .mainbtn{margin-left:8px}
+#breakOffer{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);z-index:29;display:flex;gap:12px;align-items:center;background:var(--gtint);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);box-shadow:var(--gshadow);padding:10px 14px;border-radius:14px;font-size:13px;max-width:92vw}#breakOffer[hidden]{display:none}#breakOffer button{border:0;border-radius:10px;padding:6px 12px;background:rgba(255,255,255,.12);color:inherit;font:inherit}
