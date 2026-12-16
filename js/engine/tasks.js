@@ -29,6 +29,7 @@ import {
 } from './theory.js';
 import { readPool, clefOf } from './read.js';
 import { hTask, H_BUILD } from './harmony.js';
+import { ivlRule } from './explain.js';
 
 export const RANGE = [60, 83]; // midi range every task target stays inside (C4..B5)
 
@@ -163,15 +164,11 @@ const anyHints = (pc, name) => [
 // Hint 1 of an interval: the rule in letters. rn/tn = names of the first and the second note.
 function intervalRule(semis, up, rn, tn) {
   const { steps } = INTERVALS[semis], name = cap(INTERVALS[semis].name), side = up ? 'right' : 'left';
-  const li = parseName(rn).l;
-  const letters = (n) => Array.from({ length: n }, (_, i) => 'CDEFGAB'[(((li + (up ? i : -i)) % 7) + 7) % 7]);
   const tail = ' ' + name + ' = ' + plural(semis, 'semitone') + '.';
   if (semis === 1) return 'The very next key to the ' + side + ', black or white: 1 semitone.';
   if (semis === 6) return 'Tritone = 6 semitones, halfway to the octave. Count them to the ' + side + ', black keys too.';
   if (semis === 12) return 'The same letter, 12 semitones away, to the ' + side + '.';
-  if (steps === 1) return 'A 2nd is the next letter: ' + letters(2).join(' → ') + '.' + tail;
-  if (steps === 2) { const l = letters(3); return 'A 3rd skips one letter: ' + l[0] + ' → ' + l[2] + ' (' + l[1] + ' is skipped).' + tail; }
-  return 'Count ' + (steps + 1) + ' letters' + (up ? '' : ' down') + ': ' + letters(steps + 1).join(' ') + '.' + tail;
+  return ivlRule(steps + 1, rn, up) + tail; // one wording for the trainer, Build a chord and the staff course (explain.js)
 }
 
 // Exact key with octave: "C4", "F♯3", or "F♯3 / G♭3" when both black key names are on.
