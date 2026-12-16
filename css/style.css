@@ -1241,3 +1241,17 @@ svg.rcst .cn.on{font-size:17px;font-weight:600;fill:var(--accink)}
 .gseams{display:grid;grid-template-columns:1fr auto;gap:4px 14px;font-size:13px;margin:8px 0}.gseams span:nth-child(odd){color:var(--mut)}.gseams span:nth-child(even){text-align:right}
 .gnext{margin-top:8px}
 #breakOffer{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);z-index:29;display:flex;gap:12px;align-items:center;background:var(--gtint);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);box-shadow:var(--gshadow);padding:10px 14px;border-radius:14px;font-size:13px;max-width:92vw}#breakOffer[hidden]{display:none}#breakOffer button{border:0;border-radius:10px;padding:6px 12px;background:rgba(255,255,255,.12);color:inherit;font:inherit}
+/* 0.61.0 audit P2-5: touch targets of 44 px (plan "Guided learning", Phones row). Buttons, square buttons, segments and
+   chips that are tapped; the bar map cells grow in height only (69 bars must stay on one screen) */
+.btn{height:44px}.btn.sq{width:44px}.btn.sm{height:44px}
+.seg button{min-height:44px}
+button.chip{height:44px}.lhx{min-height:44px}
+.gltop{height:44px}
+.gmap i{height:30px;line-height:30px}
+/* 0.61.0 audit P2-7: a grid item never grows past its column (the Songs card was 1040 px wide on a 412 px phone: its
+   strip of 69 bars set the min-content of the card) */
+.grid>*{min-width:0}
+.strip.sm .sr{grid-template-columns:44px minmax(0,1fr)}.strip.sm .cells{gap:1px}
+/* 0.61.0 audit P2-10 d: on a phone the song title is not cut by Start Learning: the piano chip keeps only its dot there */
+@media (max-width:599px){.top:has(.gltop) .chip[data-chip]>span:last-child{display:none}.top:has(.gltop) .chip[data-chip]{width:44px;justify-content:center;padding:0}}
+.seg button{min-width:44px}

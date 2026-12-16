@@ -29,7 +29,7 @@
 
 import { bars } from './song.js';
 import { MASTERY } from './attempts.js';
-import { sittings } from './mastery.js';
+import { sittings, readSong } from './mastery.js';
 
 export const SEAM = {
   long: 4, // a run of 4 bars or more is "inside a longer run"
@@ -154,6 +154,16 @@ export function seamRecords(list, song, opts = {}) {
 function cleanLongRecent(r) {
   const lastLong = [...r.last].reverse().find((x) => x.long);
   return lastLong && !lastLong.ok ? Math.min(r.cleanLong, SEAM.clean - 1) : r.cleanLong;
+}
+
+// One raw run (a log entry) at one seam: the crossing of bar `bar` (0-based, the bar entered) or null when the run did
+// not reach it or cannot be read there. The Guided runner judges a seam step by it (a stop is not a clean crossing).
+export function runCrossing(e, song, bar, bs = bars(song)) {
+  if (!e || !song || bar == null || bar <= 0 || bar >= bs.length) return null;
+  const a = readSong([e], song, { barList: bs, all: true })[0];
+  if (!a) return null;
+  const c = crossing(a, bar, bs, new Map([[a.id, e]]));
+  return c && !c.noKeys ? c : null;
 }
 
 export const seamOf = (records, bar, hands) => (records && records.get(seamKey(hands, bar))) || null;

@@ -15,7 +15,7 @@ import { buildKeyboard, rangeForWidth, attachPointers } from '../keyboard.js';
 import { $, S, allSongs, appEl, cfg, findSong, held, realSongs, th } from './store.js';
 import { ST } from './state.js';
 import { SES_SCREENS, histInfo, inSes, mainPiece, mapInfo, prereqFor, sesObj, skillInfo, stepOptions, todayInfo, tzNow } from './today.js';
-import { G, gdDoneInfo, gdInfo, gdOn, gdStartInfo, gdWhyInfo } from './guided.js';
+import { G, gdDoneInfo, gdInfo, gdNextLine, gdOn, gdStartInfo, gdWhyInfo } from './guided.js';
 import { drillInfo, rhyMount, rhyPause } from './drills.js';
 import { lhTm, lhmModel, lhmMount } from './lhmemory.js';
 import { cal, calSheetHtml, calStop, songPerfLine, stageNow } from './songact.js';
@@ -83,7 +83,7 @@ const BODY = {
   play: () => V.vPlay(S),
   progress: () => V.vProgress(S, ST.data, cfg),
   settings: () => V.vSettings(S, cfg),
-  songs: () => SV.vSongs(S, realSongs().map((s) => findSong(s.id)), { main: (s) => !!mainPiece() && mainPiece().id === (s.base || s.id), model: (s) => E.stripModel(s, PV(s)), next: (s) => E.nextStep(s, PV(s), Date.now(), { tzMin: tzNow() }), perf: songPerfLine, lh: songLhLine, gl: (s) => scored(s) && !s.warm }),
+  songs: () => SV.vSongs(S, realSongs().map((s) => findSong(s.id)), { main: (s) => !!mainPiece() && mainPiece().id === (s.base || s.id), model: (s) => E.stripModel(s, PV(s)), next: (s) => E.nextStep(s, PV(s), Date.now(), { tzMin: tzNow() }), perf: songPerfLine, lh: songLhLine, gl: (s) => scored(s) && !s.warm, gnext: gdNextLine }),
   song: () => { S.pianoClick = pianoClick(); const P = S.sp; return SV.vSong(S, { ...cfg, song: SC() }, V.chip(S.midi), { mode: smode(), stage: stageNow(P), scored: scored(P.song), model: scored(P.song) ? E.stripModel(P.song, PV(P.song)) : null, lh: lhInfo(P.song), sec: P.sec, perfAll: P.perfAll, view: sview(), lat: latMs(), ladder: ladInfo(), guide: gdInfo(), guideHtml: gdInfo() ? GV.guideCard(gdInfo()) : '', gl: scored(P.song) && !P.song.warm && !S.ses.on && !gdOn(), mapOpen: !!cfg.song.map, kbCan: V.midiOk(S.midi), kbOff: kbOff(), mem: memInfo(P), nxp: nxSlot(P) }); },
   hsum: () => HV.vHSum(S.hsum, E.H_BUILD),
   beat: () => HV.vBeat(S.beat, V.chip(S.midi)),

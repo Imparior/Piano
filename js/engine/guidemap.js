@@ -33,8 +33,8 @@ export function measureRows(x) {
 
 export function seamText(state) {
   switch (state) {
-    case 'settled': return 'connected, kept over two sittings';
-    case 'connected': return 'connected';
+    case 'settled': return 'joined, kept over two sittings';
+    case 'connected': return 'joined';
     case 'joining': return 'getting smoother';
     case 'open': return 'you stop here';
     case null: case undefined: return '';
@@ -69,8 +69,10 @@ export function barDetail(ctx, bar, hands = ctx.fin) {
   const seams = [];
   if (f.seamIn !== null) seams.push({ k: 'in', label: `Bar ${bar} into bar ${bar + 1}`, state: f.seamIn, text: seamText(f.seamIn) });
   if (f.seamOut !== null) seams.push({ k: 'out', label: `Bar ${bar + 1} into bar ${bar + 2}`, state: f.seamOut, text: seamText(f.seamOut) });
+  // clean from memory but never after a break: the share is real, the bar is not memorized yet (audit P2-10 b)
+  const rows = measureRows(f).map((r) => (r.k === 'memory' && r.pct != null && !f.flags.memory ? { ...r, level: r.level === 'good' ? 'mid' : r.level, text: r.pct + ' %, not yet after a break' } : r));
   return {
-    bar, hands, title: `Bar ${bar + 1}`, shown: f.shown, name: f.name, rows: measureRows(f), seams, range,
+    bar, hands, title: `Bar ${bar + 1}`, shown: f.shown, name: f.name, rows, seams, range,
     advice: advice(frag && frag.bars && frag.bars.length ? frag : f, range), flags: f.flags, next: f.next,
   };
 }
@@ -100,7 +102,7 @@ export function sittingChanges(before, after, o = {}) {
     const z = before && before.F.seams.get(r.hands + '|' + r.bar);
     const was = z ? z.state : 'new';
     if ((r.state === 'connected' || r.state === 'settled') && was !== 'connected' && was !== 'settled') {
-      rows.push({ title: `Bar ${r.bar} into ${r.bar + 1} is connected`, sub: 'Played across without a stop', mark: 'ok', rank: 0 });
+      rows.push({ title: `Bar ${r.bar} into ${r.bar + 1} is joined`, sub: 'Played across without a stop', mark: 'ok', rank: 0 });
     }
   }
   // what is still open in the bars he played: a seam he stops at, a bar that needs attention

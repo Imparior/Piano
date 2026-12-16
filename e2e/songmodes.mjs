@@ -49,7 +49,9 @@ const text = (sel) => page.$eval(sel, (e) => e.textContent).catch(() => '');
 // ---------- Songs list ----------
 ok((await page.$$('.strip.sm')).length >= 4, 'every song card has a small bar strip');
 ok(/Right hand: 11 patterns in 69 bars/.test(await text('.blk')), 'Shchedryk card: 11 right-hand patterns in 69 bars');
-ok(/Next · Learn/.test(await text('.cardnx')) && /Bar 1/.test(await text('.cardnx .t')), 'next step on the card: Learn bar 1: ' + (await text('.cardnx')));
+// 0.61.0 (audit P2-8): one advice on the card, the block Start Learning plays first; Continue keeps the old next step
+ok(/Next · Start Learning/.test(await text('.cardnx')) && /New material/.test(await text('.cardnx .t')), 'one advice on the card: Start Learning, new material: ' + (await text('.cardnx')));
+ok(/Bar 1/.test(await page.$eval('[data-act=sg][data-x=go]', (e) => e.title)), 'Continue keeps the old next step (Learn bar 1) in its title');
 ok(/Performance: not tried yet/.test(await text('.blk')), 'Performance line on the card');
 await shot('01-songs');
 

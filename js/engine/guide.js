@@ -21,7 +21,14 @@
 //   is weak or unmeasured), join (each hand Notes learned apart, not together), learn (going on with a fragment started
 //   and not memorized: ladder steps, each skipped by measured skill), new (the first fragment not started: Listen,
 //   Understand, then the same steps), keep (Keep Going over two or more connected fragments),
-//   control (last, from memory once: the newest fragment of the sitting), break (45+ minutes: offered, never forced).
+//   control (last, from memory once: the newest fragment of the sitting), break (45+ minutes: offered, never forced),
+//   tempo (a memorized fragment in time, once a day: slowly first, then 10 % faster after 2 passes in time, up to the
+//   written tempo, so "Performance ready" can be reached from Start Learning; audit P1-3).
+// Fix wave of the audit of 0.60.1 (Viktor 2026-12-16 "Я ж сказал доделать все"): a fragment whose notes are learned goes
+// on from memory first (that try is cold when the bars were not touched for 12 h, so Memorized comes the day after Notes
+// learned); hands-apart steps only while both hands play in the fragment and the both-hands notes are not learned; new
+// material only while fewer than learnMax fragments are in work; no "Go on" within the hour of its own New material /
+// Go on block; cold checks get rarer after passes (1, 2, 4, 7 days).
 // Day memory: every sitting of today is read (the attempt log of today + data.guide days): an unfinished block comes
 // first, nothing that went clean within the hour is asked again, what was memorized in the morning gets its recheck in
 // the evening, new fragments are limited per day (never the practice itself). Ending early is stored as end 'choice'.
@@ -38,15 +45,17 @@ import { understandLines } from './needs.js';
 export const GUIDE = {
   lengths: [5, 10, 15, 20, 30, 45, 60, null], // null = no limit
   types: ['normal', 'light', 'song'],
-  est: { cold: 2, recheck: 2, seam: 5, lh: 5, join: 6, learn: 6, new: 8, keep: 4, control: 2, break: 3 }, // minutes per block
+  est: { cold: 2, recheck: 2, seam: 5, lh: 5, join: 6, learn: 6, new: 8, keep: 4, tempo: 3, control: 2, break: 3 }, // minutes per block
   weights: {
-    normal: { cold: 10, recheck: 9, seam: 8, join: 7, lh: 6, learn: 6, new: 5, keep: 4 },
-    light: { cold: 10, recheck: 9, seam: 6, join: 3, lh: 5, learn: 3, new: 0, keep: 7 }, // known material only, nothing new
-    song: { cold: 10, recheck: 9, seam: 8, join: 7, lh: 6, learn: 6, new: 5, keep: 4 }, // as Normal, no general drills
+    normal: { cold: 10, recheck: 9, seam: 8, join: 7, lh: 6, learn: 6, new: 5, tempo: 5, keep: 4 },
+    light: { cold: 10, recheck: 9, seam: 6, join: 3, lh: 5, learn: 3, new: 0, tempo: 6, keep: 7 }, // known material only, nothing new
+    song: { cold: 10, recheck: 9, seam: 8, join: 7, lh: 6, learn: 6, new: 5, tempo: 5, keep: 4 }, // as Normal, no general drills
   },
   general: { normal: 2, light: 1, song: 0 }, // general (non-piece) blocks a Today sitting may add with a main piece
   newShare: 0.5, newCapAt: 30, // new material (a fragment not started): at most half the sitting, never more than at 30 minutes
-  learnMax: 3, // fragments started and not memorized yet that the planner goes on with (in piece order)
+  learnMax: 3, // fragments started and not memorized yet that the planner goes on with (in piece order); new material waits while this many are in work
+  coldGap: [1, 2, 4, 7], // days between cold checks of a fragment after 0, 1, 2, 3+ passed cold checks in a row (a failed one starts again at 1)
+  tempo: { start: 60, step: 10, max: 100, per: 2 }, // the tempo block: 60 % first, +10 % after 2 passes in time, up to 100 %
   newPerDay: 2, // new fragments started per day (going on with a started one is always allowed)
   controlFrom: 10, // a control try at the end of sittings of 10 minutes or more (part 14: "10: check, one main block, control")
   recheckMin: 5, // a fragment memorized now is asked again 5+ minutes later
@@ -71,7 +80,8 @@ export function fragments(song, bs = bars(song)) {
 export function guideContext(song, log, o = {}) {
   const bs = bars(song), fin = finalHands(song), now = o.now || 0, tz = o.tz || 0;
   const list = readSong(log || [], song, { barList: bs });
-  const F = barFacets(list, song, { barList: bs, log, tz, lhm: o.lhm }); // o.lhm = data.lhm.s[song].log (left hand memory exercises, thread C)
+  // touched: every try, also a Hint run or the notes shown in From memory (they count for nothing; the bar is not "Not started", audit P2-9)
+  const F = barFacets(list, song, { barList: bs, log, tz, lhm: o.lhm, touched: readSong(log || [], song, { barList: bs, all: true }) }); // o.lhm = data.lhm.s[song].log (left hand memory exercises, thread C)
   const two = song.notes.some((n) => n.h === 'R') && song.notes.some((n) => n.h === 'L');
   const frags = fragments(song, bs).map((p, i) => ({
     ...p, i, f: F.fragment(p.from, p.to, fin),
@@ -123,16 +133,19 @@ export function guideCandidates(ctx, sit = {}) {
     // cold: memorized on an earlier day, not played today
     if (f.flags.memory && !touchedToday(p.from, p.to)) {
       const last = lastMem(memRuns, p);
-      if (last && dayOf(last.t, ctx.tz) < ctx.today) {
-        const days = ctx.today - dayOf(last.t, ctx.tz);
-        push({ kind: 'cold', from: p.from, to: p.to, mode: 'memory', once: true, u: 1 + Math.min(days, 7) / 7, why: `${cap(label(p.from, p.to))} from memory, once: memorized ${days === 1 ? 'yesterday' : days + ' days ago'}, not played since.` });
+      const days = last ? ctx.today - dayOf(last.t, ctx.tz) : 0;
+      const passed = coldPasses(ctx, p);
+      const gap = GUIDE.coldGap[Math.min(passed, GUIDE.coldGap.length - 1)];
+      if (last && days >= gap) {
+        const when = days === 1 ? 'yesterday' : days + ' days ago';
+        push({ kind: 'cold', from: p.from, to: p.to, mode: 'memory', once: true, u: 1 + Math.min(days - gap + 1, 7) / 7, why: `${cap(label(p.from, p.to))} from memory, once: last played ${when}${passed ? `, ${passed} ${passed === 1 ? 'check' : 'checks'} passed before` : ''}.` });
       }
     }
     // recheck: memorized today, asked again once 5+ minutes later
     const memToday = memRuns.filter((a) => dayOf(a.t, ctx.tz) === ctx.today && overlaps(a, p.from, p.to));
     const c0 = memToday.find((a) => a.clean);
     if (c0 && !memToday.some((a) => a.t >= c0.t + GUIDE.recheckMin * MIN) && now >= c0.t + GUIDE.recheckMin * MIN && !blocks.some((b) => b.kind === 'recheck' && same(b, { kind: 'recheck', from: p.from, to: p.to }))) {
-      push({ kind: 'recheck', from: p.from, to: p.to, mode: 'memory', once: true, u: 1.2, why: `${cap(label(p.from, p.to))} from memory again: memorized ${Math.round((now - c0.t) / MIN)} min ago.` });
+      push({ kind: 'recheck', from: p.from, to: p.to, mode: 'memory', once: true, u: 1.2, why: `${cap(label(p.from, p.to))} from memory again: clean from memory ${ago(now - c0.t)}.` });
     }
   }
   // seams between bars that are learned on both sides
@@ -176,12 +189,31 @@ export function guideCandidates(ctx, sit = {}) {
     }
   }
   // going on: fragments started and not memorized yet, in piece order (practice of known notes, never capped)
-  const started = ctx.frags.filter((p) => p.f.shown !== 'not-started' && shownRank(p.f.shown) < shownRank('memorized')).slice(0, GUIDE.learnMax);
-  started.forEach((p, k) => push({ kind: 'learn', from: p.from, to: p.to, mode: 'learn', u: 1.1 - k * 0.15, steps: newSteps(ctx, p), why: `Go on with ${label(p.from, p.to)}: ${SHOWN_NAME[p.f.shown].toLowerCase()} now.` }));
+  const inWork = ctx.frags.filter((p) => p.f.shown !== 'not-started' && shownRank(p.f.shown) < shownRank('memorized'));
+  const started = inWork.slice(0, GUIDE.learnMax);
+  // its own New material or Go on block went done within the hour (this sitting or an earlier one today): not again now
+  // (the first with-notes runs of New material are Explore and count for nothing; asking the same steps again at once
+  // is the repetition of 2026-12-10; audit P2-2)
+  const workedNow = (p) => blocks.some((b) => (b.kind === 'new' || b.kind === 'learn') && overlaps(b, p.from, p.to) && b.end === 'done' && now - (b.t || 0) < GUIDE.cleanHourMin * MIN);
+  started.forEach((p, k) => {
+    if (workedNow(p)) return;
+    const steps = newSteps(ctx, p);
+    // notes learned and the bars not touched today: the block opens from memory, and that first try is the cold one
+    // Memorized needs (facets.js), so the planner puts it before anything that plays these bars (audit P0-1)
+    const memFirst = !!steps.length && steps[0].id === 'memory' && !touchedToday(p.from, p.to);
+    push({ kind: 'learn', from: p.from, to: p.to, mode: 'learn', u: 1.1 - k * 0.15, steps, ...(memFirst ? { memFirst: true } : {}), why: memFirst ? `${cap(label(p.from, p.to))}: the notes are learned, now from memory before anything else.` : `Go on with ${label(p.from, p.to)}: ${SHOWN_NAME[p.f.shown].toLowerCase()} now.` });
+  });
+  // tempo: memorized fragments not yet in time at the written tempo on 2 days, the first two in piece order, once a day
+  const tempoDue = ctx.frags.filter((p) => shownRank(p.f.shown) >= shownRank('memorized') && !(p.f.flags.rhythm && p.f.flags.tempoDays)).slice(0, 2);
+  tempoDue.forEach((p, k) => {
+    if (blocks.some((b) => b.kind === 'tempo' && b.from === p.from && b.to === p.to && b.end === 'done' && b.ok !== false)) return;
+    const t = nextTempo(p.f.tempo);
+    push({ kind: 'tempo', from: p.from, to: p.to, mode: 'rhythm', tempo: t, u: 1 - k * 0.1, why: p.f.tempo == null ? `${cap(label(p.from, p.to))} in time with the click, slowly (${t} %): memorized, not yet in time.` : `${cap(label(p.from, p.to))} in time at ${t} %: twice in time at ${Math.round(p.f.tempo)} % before.` });
+  });
   // new material: the first fragment not started (limited per sitting and per day, and only while nothing learned fails)
   const next = ctx.frags.find((p) => p.f.shown === 'not-started');
   const startedToday = new Set(blocks.filter((b) => b.kind === 'new').map((b) => b.from + '-' + b.to));
-  if (next && !coldFailed && (startedToday.size < GUIDE.newPerDay || startedToday.has(next.from + '-' + next.to))) {
+  if (next && !coldFailed && inWork.length < GUIDE.learnMax && (startedToday.size < GUIDE.newPerDay || startedToday.has(next.from + '-' + next.to))) {
     push({ kind: 'new', from: next.from, to: next.to, mode: 'learn', fresh: true, u: 1, steps: newSteps(ctx, next), understand: understandLines(ctx.song, next.from, next.to, ctx.bs), why: `New: ${label(next.from, next.to)} (${next.name}).` });
   }
   // Keep Going: two or more connected fragments, the longest stretch of them in a row
@@ -197,6 +229,25 @@ export function guideCandidates(ctx, sit = {}) {
   return { list: out, coldFailed, type };
 }
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
+// "12 min ago", "3 h ago" (audit P2-10 c: "1202 min ago")
+const ago = (ms) => { const m = Math.round(ms / MIN); return m < 90 ? `${m} min ago` : `${Math.round(m / 60)} h ago`; };
+// The tempo of the next tempo block: 60 % first; after 2 passes in time at t, t + 10 (at 90 % and more: the same tempo
+// again on another day, Performance ready needs 2 days), never above the written tempo. Multiples of 5.
+export function nextTempo(t) {
+  const T = GUIDE.tempo;
+  if (t == null || t < T.start) return T.start;
+  const r = Math.round(t / 5) * 5;
+  return Math.min(T.max, r >= 90 ? r : r + T.step);
+}
+// Cold checks of a fragment passed in a row, newest first (a failed one ends the count), from data.guide (14 days).
+function coldPasses(ctx, p) {
+  const recs = [];
+  for (const d of Object.values((ctx.guide && ctx.guide.days) || {})) for (const b of (d && d.blocks) || []) if (b.kind === 'cold' && b.from === p.from && b.to === p.to && b.end === 'done' && b.ok != null) recs.push(b);
+  recs.sort((x, y) => (y.t || 0) - (x.t || 0));
+  let n = 0;
+  for (const b of recs) { if (!b.ok) break; n++; }
+  return n;
+}
 function seamWhy(r) {
   if (r.state === 'open') return r.stops >= r.errAfter ? `a stop before bar ${r.bar + 1} in ${r.last.filter((x) => x.stop).length} of the last ${r.last.length} runs` : `a wrong key right after it in ${r.last.filter((x) => x.err).length} of the last ${r.last.length} runs`;
   if (r.restarts >= 2) return `${r.restarts} restarts near it`;
@@ -229,7 +280,11 @@ function newSteps(ctx, p) {
   const st = [];
   const fresh = p.f.shown === 'not-started';
   if (fresh) st.push({ id: 'listen' }, { id: 'understand' });
-  for (const h of ctx.two ? ['R', 'L'] : []) {
+  const fNotes = shownRank(p.f.shown) >= shownRank('notes');
+  // hands apart only while both hands play in this fragment (Shchedryk 1-4 and 33-36: the left hand rests, the hand facet
+  // of the hand that plays is never fed by its runs, which are stored as both hands) and the both-hands notes are not learned
+  const both = ctx.two && p.R && p.L && p.R.bars.length > 0 && p.L.bars.length > 0;
+  for (const h of both && !fNotes ? ['R', 'L'] : []) {
     const f = p[h];
     if (f && shownRank(f.shown) >= shownRank('notes')) continue;
     // every bar class of this hand already played clean elsewhere: one confirming pass
@@ -237,7 +292,7 @@ function newSteps(ctx, p) {
     const known = pat && Array.from({ length: p.to - p.from }, (_, k) => p.from + k).every((b) => pat.bar[b] < 0 || pat.classes[pat.bar[b]].bars.some((x) => (x < p.from || x >= p.to) && ctx.F.bars[x] && [h, 'B'].some((hh) => ctx.F.bars[x][hh] && shownRank(ctx.F.bars[x][hh].shown) >= shownRank('notes'))));
     st.push(known ? { id: h, confirm: true } : { id: h });
   }
-  if (shownRank(p.f.shown) < shownRank('notes')) st.push({ id: ctx.fin === 'B' ? 'B' : ctx.fin });
+  if (!fNotes) st.push({ id: ctx.fin === 'B' ? 'B' : ctx.fin });
   if (!p.f.flags.memory) st.push({ id: 'memory' });
   if (!p.f.flags.rhythm) st.push({ id: 'rhythm' });
   const prev = ctx.frags[p.i - 1];
@@ -266,7 +321,7 @@ export function guideNext(ctx, sit = {}) {
   // 5 minutes: one goal, a seam or a memory check
   if (minutes != null && minutes <= 5) {
     if (done.length) return null;
-    const one = pick(notDone.filter((c) => ['unfinished', 'cold', 'recheck', 'seam'].includes(c.kind) || c.unfinished)) || pick(notDone);
+    const one = pick(notDone.filter((c) => ['unfinished', 'cold', 'recheck', 'seam'].includes(c.kind) || c.unfinished || c.memFirst)) || pick(notDone);
     return one ? finish({ ...one, minutes: minutes }, ctx) : null;
   }
   const reserve = withCtl && !ctlDone ? GUIDE.est.control : 0;
@@ -285,9 +340,10 @@ export function guideNext(ctx, sit = {}) {
   const newUsed = done.filter((d) => d.kind === 'new').reduce((s, d) => s + (d.minutes || 0), 0);
   const capNew = newCap(minutes) - newUsed;
   let pool = notDone.filter((c) => c.kind !== 'new' || capNew >= GUIDE.minBlock);
-  // cold checks first in a sitting (never right after their own practice), unfinished ones before all
-  const first = !done.filter((d) => d.kind !== 'break').length;
-  let c = pick(pool.filter((x) => x.unfinished)) || (first || done.every((d) => d.kind === 'cold' || d.kind === 'break') ? pick(pool.filter((x) => x.kind === 'cold')) : null) || pick(pool);
+  // cold tries first in a sitting (never right after their own practice): cold checks, then the fragments whose notes are
+  // learned, from memory (piece order); unfinished ones before all
+  const early = done.every((d) => d.kind === 'cold' || d.kind === 'break' || d.memFirst);
+  let c = pick(pool.filter((x) => x.unfinished)) || (early ? pick(pool.filter((x) => x.kind === 'cold')) || pick(pool.filter((x) => x.memFirst)) : null) || pick(pool);
   if (!c) {
     if (withCtl && !ctlDone && ctl && done.length) return finish({ ...ctl, minutes: Math.min(GUIDE.est.control, Math.max(1, Math.floor(left))) }, ctx);
     return null;
@@ -304,7 +360,7 @@ function finish(b) {
 }
 // The control try: the newest fragment worked on in this sitting, from memory once.
 function controlBlock(ctx, done) {
-  const last = [...done].reverse().find((d) => ['new', 'learn', 'seam', 'recheck', 'join', 'lh'].includes(d.kind));
+  const last = [...done].reverse().find((d) => ['new', 'learn', 'seam', 'recheck', 'join', 'lh', 'tempo'].includes(d.kind));
   if (!last) return null;
   const p = ctx.frags.find((x) => last.to > x.from && last.from < x.to && (last.kind !== 'seam' || x.from <= last.from)) || { from: last.from, to: last.to };
   return { kind: 'control', from: p.from, to: p.to, hands: ctx.fin, mode: 'memory', once: true, minutes: GUIDE.est.control, score: 0, why: `${cap(label(p.from, p.to))} from memory, once, to end the sitting.`, wrongKey: wrongKeyRule({ kind: 'control' }) };
@@ -363,7 +419,7 @@ export function guideRecord(guide = {}, block, res = {}, now = 0, tz = 0) {
   const day = dayOf(now, tz);
   const days = {};
   for (const [k, v] of Object.entries((guide && guide.days) || {})) if (+k > day - 14) days[k] = v;
-  const rec = { kind: block.kind, from: block.from, to: block.to, hands: block.hands, mode: block.mode, t: now, end: res.end || 'done', ok: res.ok ?? null, tries: res.tries || 0, minutes: res.minutes ?? block.minutes, ...(block.fresh ? { fresh: 1 } : {}) };
+  const rec = { kind: block.kind, from: block.from, to: block.to, hands: block.hands, mode: block.mode, t: now, end: res.end || 'done', ok: res.ok ?? null, tries: res.tries || 0, minutes: res.minutes ?? block.minutes, ...(block.fresh ? { fresh: 1 } : {}), ...(block.memFirst ? { memFirst: 1 } : {}), ...(block.tempo ? { tempo: block.tempo } : {}) };
   days[day] = { blocks: [...((days[day] && days[day].blocks) || []), rec] };
   return { ...(guide || {}), days, last: now };
 }

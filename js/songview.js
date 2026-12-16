@@ -212,7 +212,7 @@ export const barsText = (from, to) => (to - from === 1 ? 'Bar ' + (from + 1) : '
 
 // The per-bar strip. model = E.stripModel(song, prog). o: { sm (small: no letters, not tappable), from, to, hands }
 export function strip(model, o = {}) {
-  const sm = !!o.sm, n = model.n, cols = `grid-template-columns:repeat(${n},minmax(${sm ? 4 : 10}px,1fr))`;
+  const sm = !!o.sm, n = model.n, cols = `grid-template-columns:repeat(${n},minmax(${sm ? 0 : 10}px,1fr))`; // sm: the Songs card fits any width (audit P2-7)
   const rows = [['R', 'Right'], ['L', 'Left'], ['B', 'Both']].filter(([h]) => h !== 'B' || model.fin === 'B').filter(([h]) => h === 'B' || model.count[h].bars).map(([h, l]) => `<div class="sr"><span class="sl">${l}</span><div class="cells" style="${cols}">${model.rows[h].map((c, b) => {
     const inr = !sm && o.from != null && b >= o.from && b < o.to && (o.hands === 'B' || o.hands === h);
     const cls = ['c', c.lv < 0 ? 'rest' : 'l' + c.lv, inr ? 'in' : '', c.rep && !sm ? 'rep' : ''].filter(Boolean).join(' ');
@@ -252,7 +252,10 @@ export function vSongs(S, songs, x) {
     const meta = [s.composer, s.keyName, sig.num + '/' + sig.den, bs.length + ' bars', Math.round(s.bpm) + ' bpm'].filter(Boolean).join(' · ');
     const pc = ['R', 'L'].filter((h) => md.count[h].bars).map((h) => { const c = md.count[h]; return `${h === 'R' ? 'Right' : 'Left'} hand: ${c.patterns} ${c.patterns === 1 ? 'pattern' : 'patterns'} in ${c.bars} bars, ${c.known} known${c.memory ? ', ' + c.memory + ' from memory' : ''}`; }).join(' · ');
     const w = nx && stepWords(nx), lh = x.lh ? x.lh(s) : null;
-    const card = nx ? `<div class="cardnx"><span class="meta">${esc(w.cap)}</span><span class="t">${esc(w.title)}</span><span class="meta">${esc(nx.why)}</span></div>` : '<div class="cardnx"><span class="meta">Next</span><span class="t">Nothing due</span><span class="meta">The whole piece is learned. Play it in Performance whenever you like.</span></div>';
+    // Guided Learning (0.61.0, audit P2-8): one advice per card, the block Start Learning plays first; the old next step
+    // and its Continue stay for pieces Start Learning does not cover
+    const gl = !!(x.gl && x.gl(s)), gn = gl && x.gnext ? x.gnext(s) : null;
+    const card = gl ? `<div class="cardnx"><span class="meta">Next · Start Learning</span><span class="t">${esc(gn ? gn.title : 'Nothing due right now')}</span><span class="meta">${esc(gn ? gn.why : 'Play freely, or come back later.')}</span></div>` : nx ? `<div class="cardnx"><span class="meta">${esc(w.cap)}</span><span class="t">${esc(w.title)}</span><span class="meta">${esc(nx.why)}</span></div>` : '<div class="cardnx"><span class="meta">Next</span><span class="t">Nothing due</span><span class="meta">The whole piece is learned. Play it in Performance whenever you like.</span></div>';
     // 0.55.0 (thread G): the main piece is chosen here and on Today; lessons follow it
     const isMain = x.main && x.main(s);
     const mainBtn = `<button class="btn${isMain ? '' : ' ghost'} sm mainbtn" data-act="sg" data-x="main" data-id="${esc(s.base || s.id)}" aria-pressed="${!!isMain}" title="${isMain ? 'Lessons follow this piece. Tap to go back to the piece played last.' : 'Lessons follow this piece'}">${isMain ? '★ Main piece' : '☆ Make main'}</button>`;
@@ -261,7 +264,7 @@ export function vSongs(S, songs, x) {
       <div class="meta" style="margin-top:8px">${esc(pc)}</div>
       ${lh ? `<div class="meta" style="margin-top:4px">${lh.line}</div>` : ''}
       ${lh && lh.next ? lh.next : card}
-      <div class="btns" style="margin-top:12px">${x.gl && x.gl(s) ? `<button class="btn pri" data-act="gd" data-x="open" data-v="${esc(s.id)}">Start Learning</button>` : ''}${nx ? `<button class="btn${x.gl && x.gl(s) ? '' : ' pri'}" data-act="sg" data-x="go" data-id="${esc(s.id)}" data-mode="${nx.mode}" data-from="${nx.from}" data-to="${nx.to}" data-hands="${nx.hands}"${nx.tempo ? ` data-tempo="${nx.tempo}"` : ''}${nx.kind === 'loop' ? ' data-loop="1"' : ''}>Continue</button>` : ''}<button class="btn${nx || (lh && lh.next) ? '' : ' pri'}" data-act="song-open" data-id="${esc(s.id)}" data-ph="0">Open</button>${lh ? `<button class="btn" data-act="sg" data-x="lhlist" data-id="${esc(s.id)}">Left hand…</button>` : ''}</div>
+      <div class="btns" style="margin-top:12px">${x.gl && x.gl(s) ? `<button class="btn pri" data-act="gd" data-x="open" data-v="${esc(s.id)}">Start Learning</button>` : ''}${nx ? `<button class="btn${gl ? ' ghost' : ' pri'}"${gl ? ` title="${esc(stepWords(nx).title)}"` : ''} data-act="sg" data-x="go" data-id="${esc(s.id)}" data-mode="${nx.mode}" data-from="${nx.from}" data-to="${nx.to}" data-hands="${nx.hands}"${nx.tempo ? ` data-tempo="${nx.tempo}"` : ''}${nx.kind === 'loop' ? ' data-loop="1"' : ''}>Continue</button>` : ''}<button class="btn${nx || (lh && lh.next) ? '' : ' pri'}" data-act="song-open" data-id="${esc(s.id)}" data-ph="0">Open</button>${lh ? `<button class="btn" data-act="sg" data-x="lhlist" data-id="${esc(s.id)}">Left hand…</button>` : ''}</div>
       <div class="meta" style="margin-top:10px">${esc(x.perf(s))}</div></div>`;
   }).join('');
   return `<div class="top"><h1>Songs</h1><button class="btn" data-act="song-import">Import MIDI</button></div>

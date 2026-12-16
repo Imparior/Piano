@@ -4,7 +4,7 @@
 import * as E from './engine/index.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const DOT = { cold: '#f1f1f2', recheck: '#f1f1f2', control: '#f1f1f2', seam: '#fb9393', lh: '#86aef0', join: '#ecc65f', learn: '#e3ad86', new: '#e3ad86', keep: '#8ccaa8', break: '#6c6f78' };
+const DOT = { cold: '#f1f1f2', recheck: '#f1f1f2', control: '#f1f1f2', seam: '#fb9393', lh: '#86aef0', join: '#ecc65f', learn: '#e3ad86', new: '#e3ad86', keep: '#8ccaa8', tempo: '#8ccaa8', break: '#6c6f78' };
 export const lenLabel = (n) => (n == null ? '∞' : String(n));
 const clock = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 export const sitClock = (g) => clock(g.ms) + (g.minutes == null ? '' : ' of ' + g.minutes + ' min');
@@ -46,13 +46,13 @@ export function vGuideStart(x) {
   return `<div class="top"><button class="btn sq" data-act="gd" data-x="back" aria-label="Back">‹</button><h1>${esc(x.title)}</h1><button class="btn ghost" data-act="gd" data-x="free">Free practice</button></div>
   <div class="scroll gstart-sc"><div class="grid g21"><div class="grid">
     <div class="blk"><p class="cap">Where you are · ${x.bars.length} bars · tap a bar</p>${barMap(x.bars, x.sel)}</div>
-    ${barBlock(x.detail)}
     <div class="blk"><p class="cap">How long now · your last choice is kept</p><div class="seg glen">${lens}</div>
       <div class="chips" style="margin-top:10px">${types}</div><p class="meta" style="margin:8px 0 0">${esc(tinfo)}</p></div>
+    ${go}
     ${prev}
   </div><div class="grid">
     <div class="blk"><p class="cap">Plan · built from your last tries${x.total ? ' · ≈' + x.total + ' min' : ''}</p><div class="rows" id="gplan">${plan}</div></div>
-    ${go}
+    ${barBlock(x.detail)}
   </div></div></div>`;
 }
 
