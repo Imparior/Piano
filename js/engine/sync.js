@@ -173,15 +173,24 @@ async function syncTry(ctx) {
   const pulled = { devices: 0, files: 0, items: 0, runs: 0, attempts: 0 };
 
   /* pull: what other devices wrote and this one has not taken in yet */
-  const foreign = new Set((await arc.getKV(SYNC_FOREIGN_KV)) || []);
-  const pushedIds = new Set((await arc.getKV(SYNC_PUSHED_KV)) || []);
+  const fKV = await arc.getKV(SYNC_FOREIGN_KV), pKV = await arc.getKV(SYNC_PUSHED_KV);
+  const foreign = new Set(fKV || []);
+  const pushedIds = new Set(pKV || []);
+  // this device has synced before, yet the archive knows nothing of it: the browser dropped IndexedDB (the key history
+  // went with it). Every day file is read again, this device's own too (audit S2)
+  const lost = !!state.first && fKV == null && pKV == null;
   const fdr = new Set((await arc.getKV(SYNC_FDRILL_KV)) || []);
   const empty = !!ctx.isEmpty();
   if (!state.first && !empty && ctx.preCopy) await ctx.preCopy();
   const byDev = new Map();
   for (const [p, sha] of files) {
     const k = parsePath(p);
-    if (!k || k.dev === dev.id || state.seen[p] === sha) continue;
+    if (!k) continue;
+    // this device's own files are only written, never read; but a device that kept its id and lost its practice (the
+    // browser dropped the stored data, not the sync state) takes them back first instead of writing its empty state
+    // over them (audit S2)
+    if (k.dev === dev.id) { if ((empty && k.kind === 'state') || ((empty || lost) && k.kind === 'attempts')) { if (!byDev.has(k.dev)) byDev.set(k.dev, []); byDev.get(k.dev).push([p, sha, k]); } continue; }
+    if (state.seen[p] === sha && !empty && !(lost && k.kind === 'attempts')) continue; // an empty device reads everything again
     if (k.kind === 'state' && k.file === 'settings') continue; // settings stay per device (below: an empty device takes them once)
     if (k.kind === 'state' || k.kind === 'attempts' || k.kind === 'device') { if (!byDev.has(k.dev)) byDev.set(k.dev, []); byDev.get(k.dev).push([p, sha, k]); }
   }
@@ -202,6 +211,7 @@ async function syncTry(ctx) {
     }
   }
   for (const [other, list] of byDev) {
+    const self = other === dev.id;
     const part = { dev: other, data: null, progress: null, lib: null, fingers: null, settings: null };
     const done = [];
     const att = [];
@@ -209,7 +219,7 @@ async function syncTry(ctx) {
       if (k.kind === 'device') { try { const d = JSON.parse(await gh.blob(sha)); (state.devices || (state.devices = {}))[other] = { name: String(d.name || other).slice(0, 40), last: +d.last || 0, app: String(d.app || '').slice(0, 20) }; } catch (_) { /* unreadable */ } done.push([p, sha]); continue; }
       const text = await gh.blob(sha);
       pulled.files++;
-      if (k.kind === 'attempts') { att.push(...parseJsonl(text).filter((e) => e && Number.isFinite(e.t) && typeof e.song === 'string')); done.push([p, sha]); continue; }
+      if (k.kind === 'attempts') { att.push(...parseJsonl(text).filter((e) => e && Number.isFinite(e.t) && typeof e.song === 'string' && typeof e.range === 'string' && (e.keys == null || Array.isArray(e.keys)))); done.push([p, sha]); continue; }
       let o = null;
       try { o = JSON.parse(text); } catch (_) { done.push([p, sha]); continue; } // a broken file is not read again until it changes
       if (k.file === 'data') part.data = o;
@@ -220,19 +230,28 @@ async function syncTry(ctx) {
       done.push([p, sha]);
     }
     if (part.data || part.progress || part.lib || part.fingers || part.settings) {
-      const r = (await ctx.mergeIn(part)) || {};
-      pulled.items += r.items || 0; pulled.runs += r.runs || 0;
-      if (part.progress && Array.isArray(part.progress.log)) for (const e of part.progress.log) if (e && Number.isFinite(e.t)) foreign.add(attemptId(e));
-      if (part.data && Array.isArray(part.data.log)) for (const a of part.data.log) if (a && Number.isFinite(a.t)) fdr.add(drillKey(a));
+      // a state file the merge cannot take (valid JSON of a wrong shape) must not stop the backup of this device:
+      // it is skipped like a broken file, until the other device writes it again
+      let r = null;
+      try { r = (await ctx.mergeIn(part)) || {}; } catch (e) { if (e instanceof SyncError) throw e; pulled.skipped = (pulled.skipped || 0) + 1; }
+      if (r) {
+        pulled.items += r.items || 0; pulled.runs += r.runs || 0;
+        if (!self && part.progress && Array.isArray(part.progress.log)) for (const e of part.progress.log) if (e && Number.isFinite(e.t)) foreign.add(attemptId(e));
+        if (!self && part.data && Array.isArray(part.data.log)) for (const a of part.data.log) if (a && Number.isFinite(a.t)) fdr.add(drillKey(a));
+      }
     }
     if (att.length) {
-      att.forEach((e) => foreign.add(attemptId(e)));
+      att.forEach((e) => (self ? pushedIds : foreign).add(attemptId(e)));
       pulled.attempts += (await ctx.mergeAttempts(att)) || 0;
     }
     if (done.some((x) => !x[0].startsWith('devices/'))) pulled.devices++;
-    for (const [p, sha] of done) state.seen[p] = sha;
+    // whose tries and answers these are is stored before the files count as seen: a sync that breaks after this
+    // (the line drops, the branch moved) must not write them as this device's own the next time
+    await arc.setKV(SYNC_FOREIGN_KV, [...foreign]);
+    await arc.setKV(SYNC_FDRILL_KV, [...fdr]);
+    if (self) await arc.setKV(SYNC_PUSHED_KV, [...pushedIds]);
+    else for (const [p, sha] of done) state.seen[p] = sha;
   }
-  await arc.setKV(SYNC_FOREIGN_KV, [...foreign]);
 
   /* push: this device's own files, the ones that differ from what the repository holds */
   const pushed = { files: 0, attempts: 0, answers: 0, commit: null };
@@ -248,8 +267,15 @@ async function syncTry(ctx) {
     const days = new Set((await arc.getMany(fresh)).map((e) => syncDay(e.t || 0, ctx.tzMin)));
     for (const d of days) {
       const a = dayStart(d, ctx.tzMin);
-      const list = (await arc.all({ since: a, until: a + 86400000 + 3600000 })).filter((e) => e && e.id && !foreign.has(e.id) && syncDay(e.t || 0, ctx.tzMin) === d);
-      out.set(dayPath('attempts', dev.id, d), jsonl(list.sort((x, y) => x.t - y.t)));
+      let list = (await arc.all({ since: a, until: a + 86400000 + 3600000 })).filter((e) => e && e.id && !foreign.has(e.id) && syncDay(e.t || 0, ctx.tzMin) === d);
+      const p = dayPath('attempts', dev.id, d);
+      // a day file only grows: tries it holds that the archive here no longer has (IndexedDB dropped by the browser,
+      // a Restore taken back) stay in it
+      if (files.has(p)) {
+        const have = new Set(list.map((e) => e.id));
+        list = [...parseJsonl(await gh.blob(files.get(p))).filter((e) => e && Number.isFinite(e.t) && !have.has(attemptId(e))), ...list];
+      }
+      out.set(p, jsonl(list.sort((x, y) => x.t - y.t)));
     }
   }
   // drill and lesson answers given here: newer than the last push and not pulled from another device
