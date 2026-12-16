@@ -12,8 +12,19 @@
 // Hold is judged at release, only for notes of minBeats (1 beat) or longer: released before `hold` (default 60 %)
 // of the written length = short. Holding longer, up to the next note, is never a mistake.
 // Wait mode (Notes) does not use this module: it checks keys only.
+//
+// Keep Going (o.kg, plan "Guided learning" part 6, W1 B): the clock never stops and one slip is one event, not a row
+// of mistakes. Notes that sound together are one onset. An onset is out when none of its notes was played in time (all
+// missed, or only matched more than `near` late, the "constant offset behind" case). kgOut (2) out onsets in a row = he
+// lost the place: from the first of them the judge stops counting notes and extra keys, and lights the next entry point,
+// the first onset at least kgLead (1) beat ahead that starts a bar (o.barStarts, beats; without them every whole beat) or
+// holds a long note (kgLong, 2 beats or more). The first right key of that onset inside the `near` window ends the loss
+// (back in); an entry point that passes unplayed lights the next one. Excused notes carry s.kgx (index of the loss).
+//   summary().lost = [{ bar, beat, back (beat or null), backBar, beats, first (back on the first entry point lit) }] (bar added by summary's barOf), extra counts keys outside
+//   the losses only; the raw counts stay in summary().raw. Without o.kg nothing here changes the judge.
 
 export const TIMING_DEFAULTS = { ok: 0.15, okMinMs: 80, near: 0.3, hold: 0.6, minBeats: 1 };
+export const KG_DEFAULTS = { kgOut: 2, kgLead: 1, kgLong: 2 };
 
 // notes: [{ m, t (beats), d (beats), h, ... }] of the range being played; barOf(note) -> bar index for the summary.
 export function createTiming({ notes, beatMs, t0, fromBeat = 0, ...o } = {}) {
@@ -27,10 +38,70 @@ export function createTiming({ notes, beatMs, t0, fromBeat = 0, ...o } = {}) {
   const endAt = () => t0 + (Math.max(...notes.map((n) => n.t + n.d), fromBeat) - fromBeat) * beatMs;
   const okWin = () => Math.max(c.okMinMs, c.ok * beatMs);
 
+  // Keep Going: onsets in time order, the losses, the onset being judged (gi), the out onsets in a row (run)
+  const K = { ...KG_DEFAULTS, ...o };
+  const G = [];
+  if (c.kg) {
+    const by = new Map();
+    for (const s of st) { const k = Math.round(s.n.t * 48); if (!by.has(k)) by.set(k, { t: s.n.t, at: s.at, ss: [] }); by.get(k).ss.push(s); }
+    const bars = o.barStarts ? new Set(o.barStarts.map((b) => Math.round(b * 48))) : null;
+    for (const g of [...by.values()].sort((a, b) => a.t - b.t)) {
+      const k = Math.round(g.t * 48);
+      g.entry = (bars ? bars.has(k) : k % 48 === 0) || g.ss.some((s) => s.n.d >= K.kgLong - 1e-6);
+      G.push(g);
+    }
+  }
+  const lost = []; // { g0 (first out onset), entry (onset lit), back (onset he came back on), t0 (ms), t1 (ms of the key) }
+  const extraAt = []; // ms of every extra key (Keep Going counts the ones outside the losses)
+  let gi = 0, run = [], cur = null;
+  const good = (s) => s.press !== null && (s.j === 'ok' || s.j === 'early' || (s.j === 'late' && s.d <= near()));
+  const done = (g) => g.ss.every((s) => s.j);
+  const excuse = (g) => { for (const s of g.ss) if (s.kgx === undefined) s.kgx = lost.length - 1; };
+  // the next entry point after onset index i, at least kgLead beats after t; excuses the onsets before it
+  const light = (i, t) => {
+    let j = i + 1;
+    while (j < G.length && !(G[j].entry && G[j].at >= t + K.kgLead * beatMs)) excuse(G[j++]);
+    cur.entry = j < G.length ? G[j] : null;
+    if (cur.entry) cur.lit++;
+    gi = j;
+  };
+  const kgStep = (t) => {
+    if (!c.kg) return;
+    while (gi < G.length) {
+      const g = G[gi];
+      if (cur) { // lost: only the lit entry point is watched
+        const hit = g.ss.filter(good);
+        if (hit.length) { cur.back = g; cur.t1 = Math.min(...hit.map((s) => s.press)); cur = null; run = []; gi++; continue; }
+        if (!done(g) && t - g.at <= near()) break;
+        excuse(g); light(gi, t); continue;
+      }
+      if (!done(g)) break;
+      if (g.ss.some(good)) run = []; else run.push(gi);
+      if (run.length >= K.kgOut) {
+        cur = { g0: G[run[0]], entry: null, back: null, t0: G[run[0]].at - near(), t1: null, lit: 0 };
+        lost.push(cur);
+        for (const i of run) excuse(G[i]);
+        run = [];
+        light(gi, t);
+        continue;
+      }
+      gi++;
+    }
+  };
+  const inLoss = (t) => lost.some((L) => t >= L.t0 && (L.t1 === null || t < L.t1));
+  const counted = () => (c.kg ? extraAt.filter((t) => !inLoss(t)).length : extra);
+
   return {
     states: st,
     presses,
-    get extra() { return extra; },
+    get extra() { return counted(); },
+    get extraAll() { return extra; },
+    inLoss: (t) => !!c.kg && inLoss(t), // Keep Going: t (ms) falls inside a loss
+    // Keep Going now: { lost (true while he is lost), entry: beat of the lit entry point or null, losses, back (beat he came back on, last loss) }
+    kgNow() {
+      const L = lost[lost.length - 1];
+      return { on: !!c.kg, lost: !!cur, entry: cur && cur.entry ? cur.entry.t : null, entryNotes: cur && cur.entry ? cur.entry.ss.map((s) => s.n) : [], losses: lost.length, from: L ? L.g0.t : null, back: L && L.back ? L.back.t : null };
+    },
     beatAt: (t) => fromBeat + (t - t0) / beatMs,
     // Key pressed at t. Returns { type: 'note', s } with s.j set, or { type: 'extra' }.
     press(m, t) {
@@ -39,14 +110,16 @@ export function createTiming({ notes, beatMs, t0, fromBeat = 0, ...o } = {}) {
       if (!best || Math.abs(t - best.at) > near()) {
         let late = null;
         for (const s of st) if (s.n.m === m && s.j === 'miss' && s.press === null && t - s.at > 0 && t - s.at <= beatMs && (late === null || s.at > late.at)) late = s;
-        if (late && !(best && Math.abs(t - best.at) <= Math.abs(t - late.at))) { presses.push(t); late.press = t; late.d = Math.round(t - late.at); late.j = 'late'; return { type: 'note', s: late, veryLate: true }; }
+        if (late && !(best && Math.abs(t - best.at) <= Math.abs(t - late.at))) { presses.push(t); late.press = t; late.d = Math.round(t - late.at); late.j = 'late'; kgStep(t); return { type: 'note', s: late, veryLate: true }; }
         if (c.loop && t > endAt() - near() && firstMs.has(m)) return { type: 'ignored' };
         presses.push(t);
-        extra++; return { type: 'extra' };
+        extra++; extraAt.push(t);
+        return { type: 'extra', lost: c.kg ? !!cur || inLoss(t) : false };
       }
       presses.push(t);
       best.press = t; best.rel = null; best.d = Math.round(t - best.at);
       best.j = Math.abs(best.d) <= okWin() ? 'ok' : best.d < 0 ? 'early' : 'late';
+      kgStep(t);
       return { type: 'note', s: best };
     },
     // Key released at t. Returns the note state it closes (with short set), or null.
@@ -61,6 +134,7 @@ export function createTiming({ notes, beatMs, t0, fromBeat = 0, ...o } = {}) {
     tick(t) {
       const out = [];
       for (const s of st) if (!s.j && t - s.at > near()) { s.j = 'miss'; out.push(s); }
+      kgStep(t);
       return out;
     },
     // How much of the note has been held, 0..1 (for the fill on the note block).
@@ -77,12 +151,20 @@ export function createTiming({ notes, beatMs, t0, fromBeat = 0, ...o } = {}) {
     // k = index of the note in the run (to number the notes inside a bar)
     summary(barOf = (n) => n.bar ?? 0) {
       const issues = [];
+      let raw = 0;
       for (const [k, s] of st.entries()) {
         let what = s.j === 'ok' || s.j === null ? '' : s.j;
         if (s.short && s.j !== 'miss') what = what ? what + '+short' : 'short';
-        if (what) issues.push({ bar: barOf(s.n), m: s.n.m, h: s.n.h, what, ms: s.d, k });
+        if (what) raw++;
+        if (what && s.kgx === undefined) issues.push({ bar: barOf(s.n), m: s.n.m, h: s.n.h, what, ms: s.d, k });
       }
-      return { clean: !issues.length && !extra, extra, issues };
+      const ex = counted();
+      if (!c.kg) return { clean: !issues.length && !extra, extra, issues };
+      // bars in time: no note lost in them, none missed, early or late
+      const bad = new Set(), all = new Set();
+      for (const s of st) { const b = barOf(s.n); all.add(b); if (s.kgx !== undefined || /^(miss|early|late)/.test(s.j || '')) bad.add(b); }
+      const ls = lost.map((L) => ({ bar: barOf(L.g0.ss[0].n), beat: L.g0.t, back: L.back ? L.back.t : null, backBar: L.back ? barOf(L.back.ss[0].n) : null, beats: L.back ? Math.round((L.back.t - L.g0.t) * 100) / 100 : null, first: !!L.back && L.lit === 1 }));
+      return { clean: !issues.length && !ex && !ls.length, extra: ex, issues, lost: ls, bars: { inTime: all.size - bad.size, total: all.size }, raw: { issues: raw, extra } };
     },
   };
 }
@@ -120,7 +202,9 @@ export function rhythmScore(T, o = {}) {
   const off = c.offsetMs || 0;
   let onBeat = 0, missed = 0, lenTotal = 0, short = 0;
   const pts = [];
+  let excused = 0;
   for (const s of st) {
+    if (s.kgx !== undefined) { excused++; continue; } // Keep Going: inside a loss (one event, counted as lost)
     if (s.press === null || s.press === undefined || s.j === 'miss' || !s.j) { missed++; continue; }
     const d = (s.d || 0) - off;
     if (Math.abs(d) <= okWin) onBeat++;
@@ -147,6 +231,8 @@ export function rhythmScore(T, o = {}) {
       tempo = pace > 1 + c.paceTol ? 'rushing' : pace < 1 - c.paceTol ? 'dragging' : 'steady';
     } else paceWhy = 'off';
   } else paceWhy = 'few';
-  const pass = total > 0 && missed <= c.maxMiss && extra <= c.maxExtra && onBeat >= c.onBeatPass * total - 1e-9;
-  return { onBeat, total, missed, extra, lengths: { total: lenTotal, short }, tempo, pace, paceWhy, pass };
+  // Keep Going: a run with a loss is never a pass (the tempo goes up only after runs in time with no loss)
+  const lostN = T.kgNow ? T.kgNow().losses : 0;
+  const pass = total > 0 && !lostN && missed <= c.maxMiss && extra <= c.maxExtra && onBeat >= c.onBeatPass * total - 1e-9;
+  return { onBeat, total, missed, extra, lengths: { total: lenTotal, short }, tempo, pace, paceWhy, pass, ...(T.kgNow && T.kgNow().on ? { lost: lostN, excused } : {}) };
 }
