@@ -1855,7 +1855,7 @@ function kcClose() {
   go('practice');
 }
 
-/* ---------- Left hand memory (0.51.0, guided learning thread C, mockup "Left hand memory", Viktor 2026-12-15 plan) ---------- */
+/* ---------- Left hand memory (0.53.0, guided learning thread C, mockup "Left hand memory", Viktor 2026-12-15 plan) ---------- */
 // The left-hand position of every bar of a fragment, read from the real notes (engine/lhmap.js), and seven exercises on it:
 // Whole left hand, With app right hand and Right with app left call the existing Learn and Join hands; Only the changes,
 // What comes next, Start anywhere and Rebuild from memory are helper tasks answered on the piano, no clock. They are logged in

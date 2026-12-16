@@ -1,4 +1,4 @@
-// Left hand memory (0.51.0, guided learning thread C): the position strip from the real notes of Shchedryk, the exercises
+// Left hand memory (0.53.0, guided learning thread C): the position strip from the real notes of Shchedryk, the exercises
 // Only the changes / What comes next / Start anywhere / Rebuild from memory answered on the (fake) piano, the three that call
 // Learn and Join hands, the record data.lhm, and the way in from the song screen.
 // Run: python3 -m http.server 8123 & node e2e/lhmap.mjs   (SHOTS=dir screenshots, W=width)

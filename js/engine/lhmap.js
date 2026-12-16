@@ -1,4 +1,4 @@
-// Left hand memory (0.51.0, guided learning thread C): the order of the left-hand positions of a piece, read from its real
+// Left hand memory (0.53.0, guided learning thread C): the order of the left-hand positions of a piece, read from its real
 // notes, and the helper exercises on them (only the changes, what comes next, start anywhere, rebuild from memory).
 // Pure: no DOM, no clock (callers pass timestamps and a random function). The written notes are never changed; the helper
 // exercises are views of them and are logged apart (data.lhm), they never move a bar's notes status.

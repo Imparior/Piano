@@ -1130,7 +1130,7 @@ svg.rcst .cn.on{font-size:17px;font-weight:600;fill:var(--accink)}
 /* 2026-12-15: Wrong keys card folded after a try; the song screen never jumps when a result appears */
 .wkfold{display:flex;justify-content:space-between;align-items:baseline;gap:10px;width:100%;background:none;border:0;padding:6px 2px;text-align:left;color:inherit;font:inherit;cursor:pointer}
 .songsc{overflow-anchor:none}
-/* Left hand memory (0.51.0, guided learning thread C) */
+/* Left hand memory (0.53.0, guided learning thread C) */
 .lhm{display:flex;flex-direction:column;gap:12px}
 .lhh{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
 .lhn{display:flex;gap:6px;flex:none}
