@@ -272,10 +272,10 @@ test('landmarks of the twelve notes and the interval rules', () => {
   assert.equal(article('G'), 'a G'); assert.equal(article('A'), 'an A');
   const rule = (k) => makeTask(k, {}, seq([0.3])).steps[1].hints[0];
   assert.equal(rule('int:+1').slice(0, 24), 'The very next key to the');
-  assert.match(rule('int:+2'), /^A 2nd is the next letter: \w → \w\. Major 2nd = 2 semitones\.$/);
-  assert.match(rule('int:+3'), /^A 3rd skips one letter: \w → \w \(\w is skipped\)\. Minor 3rd = 3 semitones\.$/);
-  assert.match(rule('int:+7'), /^Count 5 letters: (\w ){4}\w\. Perfect 5th = 7 semitones\.$/);
-  assert.match(rule('int:-5'), /^Count 4 letters down: /);
+  assert.match(rule('int:+2'), /^A 2nd is 2 letters: count the first note as 1, \w 1 · \w 2\. Press \w and \w \(the very next letter\)\. Major 2nd = 2 semitones\.$/);
+  assert.match(rule('int:+3'), /^A 3rd is 3 letters: count the first note as 1, \w 1 · \w 2 · \w 3\. Press \w and \w\. \w is counted, not pressed\. Minor 3rd = 3 semitones\.$/);
+  assert.match(rule('int:+7'), /^A 5th is 5 letters: count the first note as 1, (\w \d · ){4}\w 5\. Press \w and \w\. The letters between are counted, not pressed\. Perfect 5th = 7 semitones\.$/);
+  assert.match(rule('int:-5'), /^A 4th is 4 letters down: /);
   assert.match(rule('int:+6'), /halfway to the octave/);
   assert.match(rule('int:+12'), /^The same letter, 12 semitones away/);
 });

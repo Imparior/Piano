@@ -132,7 +132,7 @@ const ROWS = [
   ['rh.ties', 'rh', 5, 'Tied notes', ['rh.dotquarter'], pat(['ties']), [['patterns', { tags: ['ties'] }]]],
   ['rh.68', 'rh', 5, '6/8 time', ['rh.34', 'rh.eighths'], pat(['6/8']), [['patterns', { tags: ['6/8'] }]]],
   // ---- Harmony (root position only, lead-sheet names)
-  ['ha.step', 'ha', 1, 'Step: the next key', ['kb.white'], { type: 'tasks', keys: ['build:step', 'int:+2', 'int:-2', 'int:+1', 'int:-1'], ...SERIES.one }, [['intervals', { semis: [2] }]]],
+  ['ha.step', 'ha', 1, 'Step: the next key', ['kb.white'], { type: 'tasks', keys: ['int:+2', 'int:-2', 'int:+1', 'int:-1'], ...SERIES.one }, [['intervals', { semis: [2] }]]],
   ['ha.skip', 'ha', 1, 'Skip: over one key, a third', ['ha.step'], { type: 'tasks', keys: ['build:third', 'int:+4', 'int:+3', 'int:-4', 'int:-3'], ...SERIES.one }, [['build', { what: 'third' }], ['intervals', { semis: [4, 3] }], song('wu-skips')]],
   ['ha.triad', 'ha', 2, 'The triad: root, third, fifth', ['ha.skip'], { type: 'tasks', keys: ['build:triad', 'build:fifth', 'int:+7'], ...SERIES.one }, [['build', { what: 'triad' }], ['intervals', { semis: [7] }]]],
   ['ha.thirds', 'ha', 2, 'Major and minor third', ['ha.skip'], { type: 'tasks', keys: ['build:third-major', 'build:third-minor', 'int:+4', 'int:+3'], ...SERIES.one, kinds: 2 }, [['build', { what: 'thirds' }], ['intervals', { semis: [4, 3] }]]],
