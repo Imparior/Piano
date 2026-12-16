@@ -1,0 +1,243 @@
+// js/app/songcore.js: Songs: shared song helpers, open a song, ranges and steps, mount the song screen.. Split out of js/app.js (0.60.1), no behaviour change.
+import * as SV from '../songview.js';
+import * as E from '../engine/index.js';
+import * as V from '../views.js';
+import { ST } from './state.js';
+import { S, cfg, findSong, saveCfg, saveProg } from './store.js';
+import { go, mountKb, show } from './screens.js';
+import { tzNow } from './today.js';
+import { metro, metroOn, stopListen } from './listen.js';
+import { runRes, startRun } from './songrun.js';
+import { paintSong, songFrame } from './songpaint.js';
+
+/* ---------- songs ---------- */
+// Four modes (0.16.0, redesign stage 2): Learn (cfg mode 'notes': the next note waits), Recall (from memory, the same wait
+// engine with nothing on screen; a Hint or Listen makes the run not count), Rhythm (the line moves, graded) and
+// Performance (blank, does not wait or stop; first try of the day counts). The path through a piece is piece.js nextStep.
+export const tid = (s) => s.base || s.id; // the tempo is per piece, shared by its left-hand patterns
+
+export const tempoPct = (s) => cfg.song.tempo[tid(s)] || 60;
+
+export const setTempo = (s, v) => { cfg.song.tempo[tid(s)] = v; };
+
+// bpm typed or stepped by hand (0.25.1): stored as % of the piece's tempo (2 decimals), so 160 on Shchedryk = 133.33 %
+export const setBpm = (s, b) => setTempo(s, Math.round((Math.max(SV.BPM_MIN, Math.min(SV.BPM_MAX, Math.round(b))) * 10000) / s.bpm) / 100);
+
+// Left-hand patterns (0.20.0): runs of the right hand alone go to the piece, the rest to the pattern (E.progId); every
+// reader sees the merged view E.patProg (the same prog for a song without patterns).
+export const PV = (s) => E.patProg(ST.prog, s);
+
+export const pidOf = (P) => E.progId(P.song, P.hands);
+
+export const songBpm = (s) => (s.bpm * tempoPct(s)) / 100;
+
+export const beatMsOf = (s) => 60000 / songBpm(s); // ms per beat at the chosen tempo
+
+export const perBarOf = () => Math.round(sbars()[S.sp.from].len);
+
+export const sbars = () => E.bars(S.sp.song);
+
+// Screen piano on the song screen (0.36.0, Viktor 2026-12-13 "убери или флажок сделай скрыть пианино виртуальное"):
+// Hide / Show remembered in cfg.song.kbOff (the player's own, also in sessions). Only with a piano connected: without one
+// the screen keys are the only way to play, so they stay.
+export const kbOff = () => !!cfg.song.kbOff && V.midiOk(S.midi);
+
+export const SC = () => (S.sp && S.sp.o) || cfg.song; // song settings in force: the session's own, or the player's
+
+// Keep Going (W1 B): Rhythm / Performance runs where the clock never stops and one slip is one event (timing.js o.kg).
+// The switch is cfg.song.kg (off by default in free Rhythm / Perform); a caller (Guided Learning) passes openSong o.kg.
+export const kgOn = (P = S.sp) => !!(P && SC().kg && (smode() === 'rhythm' || smode() === 'perf'));
+
+export const metroWant = () => !!SC().metro || kgOn(); // Keep Going: the click never stops
+
+export const finH = (s) => s.fin || E.finalHands(s); // final hands of a piece; a scale: the hand it is played with (song.fin, as piece.js)
+
+export const scored = (s) => (!s.warm || !!s.scale) && !s.drill; // warm-ups and lesson drills are not scored: Learn and Rhythm only; scales (0.24.0) go the Songs path (Learn, Rhythm, Performance)
+
+export const smode = () => { const m = SC().mode, P = S.sp; if (P && !scored(P.song) && (m === 'recall' || m === 'perf')) return 'notes'; return m === 'recall' || m === 'rhythm' || m === 'perf' ? m : 'notes'; };
+
+export const timed = () => smode() === 'rhythm' || smode() === 'perf'; // the line moves (timing.js); else the next note waits (matcher)
+
+// The box of the song screen per mode (0.26.0): Learn staff | tl, Recall staff | blank, Rhythm staff | tl | blank; Performance 'perf' (blank, unchanged)
+export const sview = () => { const c = SC(), m = smode(); if (m === 'notes') return c.lview === 'tl' ? 'tl' : 'staff'; if (m === 'recall') return fadeId() !== 'off' ? 'staff' : c.cview === 'blank' ? 'blank' : 'staff'; if (m === 'rhythm') return c.view === 'blank' || c.view === 'tl' ? c.view : 'staff'; return 'perf'; };
+
+export const MODE_CODE = { notes: 'n', recall: 'c', rhythm: 'r', perf: 'p' };
+
+// Memory modes of Recall (0.57.0, thread F, plan "Guided learning", approved 2026-12-16). Help on the staff: Notes | Heads |
+// First notes | None (cfg.song.fade; absent = None = Recall as before). A try with notes on the screen is practice: it is kept
+// with hint 1 and never counts as from memory. cfg.song.fadeAuto: a clean try moves one level toward None, a failed one back.
+// cfg.song.rstart: 'start' (the first bar) | 'random' (a bar of the range, a window run: logged only) | 'lead' (the same,
+// the app plays the bar before first). The next left-hand position (previewAt) shows in the last beat before a seam.
+export const fadeId = () => { const f = SC().fade; return smode() === 'recall' && E.FADE_IDS.includes(f) ? f : 'off'; };
+
+export const memInfo = (P) => smode() !== 'recall' || !scored(P.song) || P.o || S.ses.on ? null : { fade: fadeId(), auto: !!SC().fadeAuto, start: ['random', 'lead'].includes(SC().rstart) ? SC().rstart : 'start', canStart: !S.ses.on && !P.o && !P.loop && !P.drill && !P.join && (!P.win || !!P.mst) && E.startBars(P.song, E.bars(P.song), P.from, P.to, P.hands).length > 0, line: memLine() };
+
+// the slot above the staff for the next left-hand position: only where it can show (Learn and Rhythm on the staff, a left hand to move)
+export const nxSlot = (P) => (smode() === 'notes' || smode() === 'rhythm') && sview() === 'staff' && P.hands !== 'R' && scored(P.song) && P.song.notes.some((n) => n.h === 'L');
+
+export const memLine = () => E.fadeOf(fadeId()).line + (SC().fadeAuto ? ' · fades by itself' : '');
+
+export const barAt = (beat) => { const bs = sbars(); const i = bs.findIndex((b) => beat < b.t + b.len - 1e-6); return i < 0 ? bs.length - 1 : i; };
+
+export const running = (P) => P.rs === 'run';
+
+export const armed = (P) => P.rs === 'wait' || P.rs === 'click'; // 'wait' = the line waits for the first note; 'click' = the click runs, come in on any click
+
+// Delay between the click you hear and the key the app gets (tap calibration, per device); before a calibration the
+// audio output latency is the guess.
+export const latMs = () => (cfg.lat && cfg.lat.ms != null ? { ms: cfg.lat.ms, guess: false } : { ms: S.latGuess || 0, guess: true });
+
+export const latGuess = () => { if (ST.actx && !S.latGuess) S.latGuess = Math.round(((ST.actx.outputLatency || 0) + (ST.actx.baseLatency || 0)) * 1000); };
+
+export const hesc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+
+export function openSong(id, ph, hands, o = {}) {
+  const song = findSong(id);
+  if (!song) return;
+  const p = o.from != null ? o : song.phrases[ph || 0] || { from: 0, to: E.bars(song).length };
+  if (S.screen === 'song') abandon('switched'); // before the settings change: the abandoned run keeps its own mode
+  // A lesson block or a warm-up preset brings its own hands / mode / hints / metronome: they live in this song screen only
+  // (S.sp.o), the player's own Songs settings stay as they are. The tempo per song is shared.
+  const ov = o.mode ? { ...cfg.song, hands: hands || cfg.song.hands, mode: o.mode, hide: o.hide != null ? !!o.hide : cfg.song.hide, metro: o.metro != null ? !!o.metro : cfg.song.metro, kg: o.kg != null ? !!o.kg : !!cfg.song.kg, fade: o.fade || 'off', fadeAuto: !!o.fadeAuto, rstart: 'start' } : null; // a block brings its own memory help (thread F): the player's own Help / Start choices stay out of it
+  if (!ov && hands) { cfg.song.hands = hands; saveCfg(); }
+  S.sp = { o: ov, rn: 0, song, from: p.from, to: p.to, hands: (ov || cfg.song).hands, steps: [], notes: [], m: E.createMatcher({ windowMs: cfg.window, echoMs: E.ECHO_MS, moveOn: !o.wait }), idx: 0, errs: 0, missed: [], t0: 0, runs: 0, fb: '', fbc: '', wrongT: null, tm: 0, next: null, playT: null, st: new Map(), rs: 'idle', T: null, loop: o.loop || null, loopRow: 0, rclean: 0, keys: [], down: new Map(), extra: new Set(), live: false, recent: [], nx: null, res: '', bad: new Set(), hint: -1, help: false, rev: false, perfAll: false, pre: null, sec: null };
+  S.sp.win = E.clipWin(o.win, S.sp.from, S.sp.to, E.bars(song)); // 0.42.0: a beat window inside the bars (E / F threads pass it)
+  if (song.scale) song.fin = S.sp.hands === 'L' ? 'L' : S.sp.hands === 'B' ? 'B' : 'R'; // a scale: one hand at a time (piece.js finalHands)
+  // Performance: bars named by the caller (a session block, Today's piece card, Continue) are the bars that open, with
+  // its hands (0.23.0: the play-through block promised bars 1-8 and opened bars 1-4); else the step piece.js offers.
+  if (smode() === 'perf') {
+    if (o.from != null) Object.assign(S.sp, { pre: { from: p.from, to: p.to, hands: S.sp.hands }, sec: { from: p.from, to: p.to }, perfAll: p.from === 0 && p.to === E.bars(song).length });
+    else perfRange(S.sp);
+  }
+  if (S.screen === 'song') show('song'); else go('song');
+}
+
+
+// Performance plays a section (the step piece.js offers, else the bars that were open) or the whole piece, with the final
+// hands, or the hand picked in Performance on this visit (P.perfH, 0.25.4). A one-hand run is stored under that hand:
+// it never counts as the piece's both-hands Performance step (piece.js asks for finalHands).
+export function perfRange(P) {
+  const s = P.song, n = E.bars(s).length, fin = finH(s);
+  if (!P.pre) P.pre = { from: P.from, to: P.to, hands: P.hands };
+  const st = E.nextStep(s, PV(s), Date.now(), { mode: 'p', tzMin: tzNow() });
+  P.sec = st && !(st.from === 0 && st.to === n) ? { from: st.from, to: st.to } : { from: P.pre.from, to: P.pre.to };
+  // the step is the whole piece (0.23.0: Open in Performance then played the bars of the Learn screen, bars 1-4)
+  if ((P.sec.from === 0 && P.sec.to === n) || (st && st.from === 0 && st.to === n)) P.perfAll = true;
+  const r = P.perfAll ? { from: 0, to: n } : P.sec;
+  Object.assign(P, { from: r.from, to: r.to, hands: P.perfH || fin });
+}
+
+
+// win (0.42.0): a beat window [from, to) in song beats inside these bars (E.clipWin), else whole bars.
+ST.jnGo = false; // Join hands moving to its next piece (setRange keeps the step)
+
+export function setRange(from, to, loop = null, win = null) {
+  if (S.sp) S.sp.fsel = null; // the finger picker belongs to the bars on screen
+  const n = sbars().length;
+  from = Math.max(0, Math.min(n - 1, from));
+  to = Math.max(from + 1, Math.min(n, to));
+  abandon('switched');
+  if (!(loop && loop.drill)) S.sp.drill = null; // 0.45.0: the trouble spot drill lives only with its own way back
+  if (!ST.jnGo) { S.sp.jn = null; S.sp.join = null; } // other bars or hands end a Join hands step (its own moves keep it)
+  S.sp.mst = null; S.sp.leadRun = null; // other bars end a start in the middle
+  S.sp.win = E.clipWin(win, from, to, sbars());
+  // in a lesson runs / cleans / evens are the block's counts (only runs that match the block): other bars do not reset them
+  Object.assign(S.sp, S.ses.on ? {} : { runs: 0, cleans: 0, evens: 0 }, { from, to, rn: 0, evenRow: 0, next: null, loop, loopRow: 0, loopFail: 0, rclean: 0, fb: '', fbc: '', nx: null, res: '', lres: '', mapSel: null, triSel: null, heard: false, resKeep: 0 });
+  show('song');
+}
+
+// Move to a step (Next card, Continue on the list, a loop): mode, bars, hands; a loop remembers where to go back.
+export function goStep(st, loop) {
+  const P = S.sp, c = SC(), mode = { n: 'notes', c: 'recall', r: 'rhythm', p: 'perf' }[st.mode] || st.mode;
+  abandon('switched');
+  const was = smode();
+  // where a loop goes back to: the bars and hands that were open, and the mode when the loop is played in another one
+  // (0.23.0: a stop in Performance is looped from memory and then goes back to Performance, not to Recall of the section)
+  // A Rhythm loop keeps the tempo the bars were played at: the ladder of the loop's bars may raise the slider, and going
+  // back to the longer bars at that tempo failed them (0.23.0)
+  const back = loop || (st.kind === 'loop' ? { from: P.from, to: P.to, hands: P.hands, win: P.win || null, tempo: tempoPct(P.song), ...(was !== mode ? { mode: was, ...(was === 'perf' ? { pre: P.pre } : {}) } : {}) } : null);
+  c.mode = mode;
+  if (mode === 'perf') {
+    P.pre = { from: P.from, to: P.to, hands: P.hands };
+    const n = sbars().length;
+    P.perfAll = st.from === 0 && st.to === n;
+    P.sec = P.perfAll ? P.sec || { from: P.from, to: P.to } : { from: st.from, to: st.to };
+    P.perfH = st.hands === finH(P.song) ? null : st.hands;
+  } else if (was === 'perf') P.pre = null;
+  c.hands = P.hands = st.hands;
+  // the step names its tempo ("Walking bass in Rhythm at 60 %"): it opens at that tempo, also when the slider was higher
+  // after another range's ladder (0.23.0: the next phrase opened at 100 %)
+  if (st.tempo && mode === 'rhythm' && tempoPct(P.song) !== st.tempo) setTempo(P.song, st.tempo);
+  saveCfg();
+  setRange(st.from, st.to, back, st.win || null);
+}
+
+// Leave a loop: back to the bars and hands it was entered from, in the mode it was entered from.
+export function unloop() {
+  const P = S.sp, l = P && P.loop;
+  if (!l || l.from == null) return;
+  P.drill = null;
+  if (l.mode && l.mode !== smode()) {
+    goStep({ mode: l.mode, from: l.from, to: l.to, hands: l.hands || P.hands, win: l.win || null });
+    if (l.mode === 'perf' && l.pre) P.pre = l.pre; // the bars that were open before Performance
+    return;
+  }
+  if (l.hands) { SC().hands = P.hands = l.hands; saveCfg(); }
+  if (l.tempo && timed() && tempoPct(P.song) !== l.tempo) { setTempo(P.song, l.tempo); saveCfg(); }
+  setRange(l.from, l.to, null, l.win || null);
+}
+
+
+ST.songRaf = 0; ST.dirty = true; ST.stfC = null; ST.fpRev = 0; // stfC: the staff last built for the song box (key, systems, line in view)
+
+export function mountSong(resizeOnly) {
+  const P = S.sp;
+  stopListen();
+  mountKb(E.keyRange(E.sliceNotes(P.song, P.from, P.to, 'B')));
+  if (!resizeOnly) startRun();
+  if (SC().metro && !timed() && !metroOn()) metro(true);
+  cancelAnimationFrame(ST.songRaf);
+  ST.songRaf = requestAnimationFrame(songFrame);
+  paintSong();
+}
+
+
+// A run that was started and not finished is logged (where it stopped), without touching streaks.
+// why = the stored end (0.43.0): restarted (a new run of the same screen began), switched (other bars, hands, mode or
+// piece), left (the song screen closed, the session moved on, the page went away); stopped when not known.
+export function abandon(why = 'stopped') {
+  const P = S.sp;
+  if (!P || !P.live) return;
+  P.live = false;
+  const now = performance.now(), s = P.song, tm = timed();
+  const beat = tm && P.T ? Math.max(winA(P), P.T.beatAt(now - (P.lat || 0))) : (P.steps[Math.min(P.idx, P.steps.length - 1)] || { t: 0 }).t;
+  const step = tm && P.T ? P.T.states.filter((x) => x.j).length : P.idx;
+  if (P.T) P.T.tick(now - (P.lat || 0)); // notes the line has passed are missed
+  const sum = P.T ? P.T.summary((n) => barAt(n.t)) : null; // Rhythm / Performance: the notes judged so far
+  const errs = P.errs + (sum ? sum.issues.length + sum.extra : 0);
+  E.logAbandoned(ST.prog, pidOf(P), E.rangeKey(P.from, P.to), { ...runRes(P), end: why, bar: barAt(beat), step, steps: tm ? P.notes.length : P.steps.length, errs, ms: Math.round(Math.max(0, now - P.t0)), ...(sum ? { rhythm: sum.issues } : {}) }, Date.now(), sbars(), { song: P.song });
+  if (errs && !(smode() === 'recall' && P.help)) { P.rn++; if (!P.off) { P.runs++; (P.rlog || (P.rlog = [])).push({ help: false, ab: 1 }); } P.recent.push({ mode: MODE_CODE[smode()], from: P.from, to: P.to, hands: P.hands, ok: false, tempo: tempoPct(P.song) }); } // a run broken off after a mistake is a failed attempt
+  if (errs && P.drill) P.drill = { ...P.drill, row: 0 }; // a try broken off after a mistake is not clean: the row starts again
+  saveProg();
+}
+
+// Off the lesson block: a lesson is on and this run is not the block's song, bars, hands and mode (or the block is over).
+// Such runs are logged with off: 1 and not counted in the block's result. Decided when the run starts.
+export function offBlock(P) {
+  const ses = S.ses;
+  if (!ses.on) return false;
+  const b = ses.blocks[ses.block], r = b && b.run;
+  return !!(ses.wait || !r || r.type !== 'song' || (findSong(r.song) || {}).id !== P.song.id || r.from !== P.from || r.to !== P.to || r.hands !== P.hands || r.mode !== smode() || !!P.win !== !!r.win);
+}
+
+// the first beat a run plays: the window's start (0.42.0), else its first bar's
+export const winA = (P) => (P.win ? P.win[0] : sbars()[P.from].t);
+
+// "bar 21 beat 4 – bar 22 beat 1" (beats counted as the bar counts them, from 1); one beat = "bar 21 beat 4"
+export function winText(w) {
+  const bs = sbars(), at = (t) => { const b = barAt(t), B = bs[b]; return { b, k: Math.floor((t - B.t) / E.beatLen(B) + 1e-6) + 1 }; };
+  const a = at(w[0]), z = at(w[1] - 1e-3);
+  if (a.b === z.b) return 'bar ' + (a.b + 1) + (a.k === z.k ? ' beat ' + a.k : ' beats ' + a.k + '–' + z.k);
+  return 'bar ' + (a.b + 1) + ' beat ' + a.k + ' – bar ' + (z.b + 1) + ' beat ' + z.k;
+}
