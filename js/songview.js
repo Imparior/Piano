@@ -296,14 +296,14 @@ export function vSong(S, cfg, chip, x) {
   // Songs on the staff (0.26.0): one View switch per mode (Learn Timeline | Staff, Recall Blank | Staff, Rhythm Timeline |
   // Staff | Blank); x.view = the view of this mode. On the staff there is no Names switch since 0.44.0 (the eye button
   // shows the letters while it is held); Guides (G4, F3, C4) is cfg.song.guides, default on.
-  const vseg = (opts) => `<div class="seg vseg" id="viewSeg">${opts.map(([v, l]) => `<button aria-pressed="${x.view === v}" data-act="sg" data-x="view" data-v="${v}">${l}</button>`).join('')}</div>`;
+  const vseg = (opts, hide) => `<div class="seg vseg" id="viewSeg"${hide ? ' hidden' : ''}>${opts.map(([v, l]) => `<button aria-pressed="${x.view === v}" data-act="sg" data-x="view" data-v="${v}">${l}</button>`).join('')}</div>`;
   const stf = x.view === 'staff';
   const guides = sw('sg', c.guides !== false, 'Guides', ' data-x="guides"');
   // Keep Going (W1 B): the click never stops, one slip is one event; off by default in free Rhythm / Perform
   const kgCtl = sw('sg', c.kg, 'Keep going', ' data-x="kg" title="The click never stops: after a slip, join again at the next bar"');
   let ctl;
   if (m === 'notes') ctl = `<button class="btn" data-act="song-restart" id="runBtn">Restart</button><button class="btn" data-act="song-listen" id="lsBtn">Listen</button>${vseg([['tl', 'Timeline'], ['staff', 'Staff']])}${sw('sg', c.fingers !== false, 'Fingers', ' data-x="fingers"')}${stf ? guides : ''}${tempoCtl}${metroCtl}`;
-  else if (m === 'recall') ctl = `<button class="btn pri" data-act="sg" data-x="hint" id="hintBtn">Hint</button><button class="btn" data-act="song-listen" id="lsBtn">Listen</button><button class="btn" data-act="song-restart" id="runBtn">Restart</button>${vseg([['blank', 'Blank'], ['staff', 'Staff']])}<span class="meta">Both count as help: the run is kept but not counted.</span>`;
+  else if (m === 'recall') ctl = `<button class="btn pri" data-act="sg" data-x="hint" id="hintBtn">Hint</button><button class="btn" data-act="song-listen" id="lsBtn">Listen</button><button class="btn" data-act="song-restart" id="runBtn">Restart</button>${vseg([['blank', 'Blank'], ['staff', 'Staff']], !!(x.mem && x.mem.fade !== 'off'))}<span class="meta">Both count as help: the run is kept but not counted.</span>${x.mem ? memCtl(x.mem) : ''}`;
   else if (m === 'rhythm') ctl = `<button class="btn pri" data-act="song-start" id="runBtn">Start</button><button class="btn" data-act="song-listen" id="lsBtn">Listen</button>${tempoCtl}${metroCtl}${kgCtl}${stf ? guides : ''}${vseg([['tl', 'Timeline'], ['staff', 'Staff'], ['blank', 'Blank']])}${delay}`;
   else ctl = `<button class="btn pri" data-act="song-start" id="runBtn">Start</button><div class="seg">${[['sec', x.sec ? barsText(x.sec.from, x.sec.to) : 'Section'], ['all', 'Whole piece']].map(([v, l]) => `<button aria-pressed="${(v === 'all') === !!x.perfAll}" data-act="sg" data-x="scope" data-v="${v}">${l}</button>`).join('')}</div>${tempoCtl}${metroCtl}${kgCtl}${delay}`;
   return `<div class="top"><button class="btn sq" data-go="songs" aria-label="Close">×</button><h1>${esc(s.title)}</h1><button class="btn sq" data-act="why" aria-label="I don't understand" title="I don't understand">?</button>${chip}</div>
@@ -314,7 +314,7 @@ export function vSong(S, cfg, chip, x) {
    <div id="drillbox"></div>
    <div id="joinw" class="joinw"></div>
    ${x.scored ? `<div class="blk stripw${x.mapOpen ? '' : ' fold'}" id="stripw"></div>` : ''}
-   <div class="blk tlw"><div class="tlh"><b id="phName"></b><span class="meta" id="phMeta"></span><span class="sp"></span><span class="path" id="path"></span>${stf && m !== 'perf' ? '<button class="btn ghost sm" data-act="sg" data-x="howto" id="howBtn">How to read</button>' : ''}</div><div class="chln" id="chln" hidden></div><div class="tlbox" id="tl"></div><div id="fpan"></div></div>
+   <div class="blk tlw"><div class="tlh"><b id="phName"></b><span class="meta" id="phMeta"></span><span class="sp"></span><span class="path" id="path"></span>${stf && m !== 'perf' ? '<button class="btn ghost sm" data-act="sg" data-x="howto" id="howBtn">How to read</button>' : ''}</div><div class="chln" id="chln" hidden></div>${x.nxp ? '<div class="nxslot" id="nxslot"></div>' : ''}<div class="tlbox" id="tl"></div><div id="fpan"></div></div>
    <div class="eyebar" id="eyebar"${m === 'perf' || x.view === 'blank' ? ' hidden' : ''}><span class="meta" id="eyeLine">No letters. Hold the eye to see them; let go and they are gone.</span><button class="eyebtn" id="eyeBtn" data-eye aria-label="Hold to see the note letters" title="Hold to see the note letters (on a computer: hold the \` key)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
    <div class="meta fleg" id="fleg" hidden>Fingers: 1 thumb · 2 index · 3 middle · 4 ring · 5 little. Same numbers in both hands.</div>
    ${m === 'rhythm' || m === 'perf' ? '<div id="kgw"></div>' : ''}
@@ -425,6 +425,36 @@ export function vImportSheet(S) {
 /* ---------- Accompaniment (0.20.0, redesign stage 6; mockup approved 2026-12-10) ---------- */
 const DOWN = '<path d="M6 9l6 6 6-6"/>';
 const TAGC = { ok: 'ok', now: 'now', ahead: 'ahead', ready: '' };
+// Memory modes of Recall (thread F): the help the staff gives (Notes, Heads, First notes, None; a try with notes on the screen is
+// practice, only None is from memory), whether the help fades by itself, and where a try starts. m = { fade, auto, start,
+// canStart (the range has a bar to start from), line (what the level shows), hint (one line under it) }
+export function memCtl(m) {
+  const seg = (act, cur, opts, extra = '') => `<div class="seg" ${extra}>${opts.map(([v, l, d]) => `<button aria-pressed="${cur === v}" data-act="sg" data-x="${act}" data-v="${v}"${d ? ' disabled' : ''}>${l}</button>`).join('')}</div>`;
+  const fades = E.FADE.map((f) => [f.id, f.label]);
+  const starts = [['start', 'First bar'], ['random', 'Random bar', !m.canStart], ['lead', 'Lead-in bar', !m.canStart]];
+  return `<div class="memrow" id="memrow"><div class="memg"><span class="meta">Help</span>${seg('fade', m.fade, fades, 'id="fadeSeg"')}</div>
+   <div class="memg"><span class="tog meta">Fade by itself<button class="sw" role="switch" aria-checked="${!!m.auto}" data-act="sg" data-x="fadeauto" aria-label="Fade by itself"></button></span></div>
+   <div class="memg"><span class="meta">Start</span>${seg('rstart', m.start, starts, 'id="startSeg" title="Random bar: a bar of the range, played to its end. Lead-in bar: the app plays the bar before it first."')}</div><span class="meta memln" id="memln">${esc(m.line)}</span></div>`;
+}
+// Bars that are not joined yet, one button each (thread F); the drill takes it from there. spots = dspotsOf entries { i, title, why, lhFirst }
+export function seamRow(spots) {
+  return `<div class="seamrow"><span class="meta">Not joined yet</span>${spots.map((x) => `<button class="btn sm" data-act="sg" data-x="dgo" data-v="${x.i}" title="${esc(x.why)}">${esc(x.title)}${x.lhFirst ? ' · left hand first' : ''}</button>`).join('')}</div>`;
+}
+// The next left-hand position, small, above the staff (keys without letters; the letters appear with the eye)
+export function nextPosHtml(keys, names, bar) {
+  const lo = Math.min(...keys), hi = Math.max(...keys), isBlack = (k) => [1, 3, 6, 8, 10].includes(((k % 12) + 12) % 12);
+  let a = lo - 1, z = hi + 1;
+  while (isBlack(a)) a--;
+  while (isBlack(z)) z++;
+  while (z - a < 11) { a--; while (isBlack(a)) a--; } // at least a fifth wide
+  const whites = []; for (let k = a; k <= z; k++) if (!isBlack(k)) whites.push(k);
+  const W = 9, H = 26, w = whites.length * W, set = new Set(keys);
+  const pos = new Map(whites.map((k, i) => [k, i]));
+  let svg = whites.map((k) => `<rect class="nw${set.has(k) ? ' on' : ''}" x="${pos.get(k) * W}" y="0" width="${W - 1}" height="${H}" rx="1.5"/>`).join('');
+  for (let k = a; k <= z; k++) if (isBlack(k) && pos.has(k - 1)) svg += `<rect class="nb${set.has(k) ? ' on' : ''}" x="${pos.get(k - 1) * W + W - 3}" y="0" width="6" height="${Math.round(H * 0.6)}" rx="1"/>`;
+  return `<div class="nxp" id="nxp" role="note" aria-label="Next left hand position"><span class="meta">Left hand next · bar ${bar + 1}</span><svg viewBox="0 0 ${w} ${H}" width="${w}" height="${H}" aria-hidden="true">${svg}</svg><span class="nxn eyt">${esc(names)}</span></div>`;
+}
+
 // The "Left hand" bar on the song screen. lh = { name, step, st, label, view: 'keys'|'chords', pedal }
 export function lhBar(lh) {
   return `<div class="lhbar"><p class="cap">Left hand</p><button class="lhpick" data-act="sg" data-x="pats">${esc(lh.name)}<svg viewBox="0 0 24 24">${DOWN}</svg></button><span class="stag">Step ${lh.step}</span><span class="stag ${TAGC[lh.st] || ''}">${esc(lh.label)}</span><span class="sp"></span>

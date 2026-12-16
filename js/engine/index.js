@@ -98,3 +98,4 @@ export * from './facets.js';
 export * from './needs.js';
 export * from './guide.js';
 export * from './explain.js';
+export * from './memmodes.js';
