@@ -5,8 +5,9 @@ import * as RV from './rcview.js';
 import * as HV from './harmonyview.js';
 import * as KV from './keysview.js';
 import * as SRV from './sreadview.js';
+import * as BK from './backup.js';
 
-export const APP_VERSION = '0.52.0';
+export const APP_VERSION = '0.54.0';
 export const KIND_LABEL = { feel: 'Notes by feel', note: 'Notes', interval: 'Intervals', chord: 'Chords', build: 'Build a chord', weak: 'Weak points', mix: 'Mixed drills', again: 'Repeat of missed', read: 'Read notes', staff: 'Play from the staff', keys: 'Keyboard step by step', pat: 'Rhythm pattern', shift: 'Shifts', readp: 'Read notes on the piano', check: 'Notes · 1 min check' };
 const I = {
   home: '<path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>',
@@ -90,12 +91,15 @@ export function vSesPrereq(p) {
   return `<p class="cap" style="margin:0">Still hard after the step back</p><div class="h2">Go to what this needs: ${esc(p.title)}</div><p class="meta" style="margin:0">${esc(p.text)}</p><div class="btns eq"><button class="btn" data-act="ses-keep">Keep as is</button></div><div class="btns eq"><button class="btn" data-act="ses-skip">Skip this block</button><button class="btn pri lg" data-act="ses-prereq">Go to ${esc(p.title)}</button></div>`;
 }
 
+// The backup mark (S1, backup.js): set by the app; the sidebar shows dot + text, the bottom bar a dot on Settings.
+let markFn = null;
+export const setMark = (f) => { markFn = f; };
 export function shell(screen, body, banner, strip) {
   const cur = NAV_OF[screen];
-  const items = NAV.map((n) => `<button class="nav" data-go="${n[0]}" ${cur === n[0] ? 'aria-current="page"' : ''}>${ic(n[2])}<span>${n[1]}</span></button>`).join('');
+  const items = (bar) => NAV.map((n) => `<button class="nav" data-go="${n[0]}" ${cur === n[0] ? 'aria-current="page"' : ''}>${bar && n[0] === 'settings' && markFn ? '<span class="smwrap">' + ic(n[2]) + markFn(false) + '</span>' : ic(n[2])}<span>${n[1]}</span></button>`).join('');
   const full = ['train', 'song', 'read', 'feel', 'beat', 'rhy', 'shift', 'moves', 'chfeel', 'readp', 'check', 'keys'].includes(screen) || (strip && /ses2/.test(strip));
   const fab = ['read', 'feel', 'rhy', 'shift', 'moves', 'chfeel', 'readp', 'sread', 'keys'].includes(screen) ? '<button class="whyfab" data-act="why" aria-label="I don\'t understand" title="I don\'t understand">?</button>' : '';
-  return `<aside class="side"><div class="brand">Piano</div>${items}</aside><div class="main">${banner || ''}${strip || ''}${body}${fab}${full ? '' : `<nav class="bbar">${items}</nav>`}</div>`;
+  return `<aside class="side"><div class="brand">Piano${markFn ? markFn(true) : ''}</div>${items(false)}</aside><div class="main">${banner || ''}${strip || ''}${body}${fab}${full ? '' : `<nav class="bbar">${items(true)}</nav>`}</div>`;
 }
 
 // Grand staff with one or two notes. notes = [{ m: midi, name: 'E♭' }]; the name decides the line (E♭ sits on E).
@@ -483,7 +487,7 @@ export function vSettings(S, cfg) {
    </div>
    <div class="grid"><div class="blk flush"><p class="cap" style="padding-top:10px">Piano</p>${row('Device', '', chip(S.midi))}${pianoMetroRows(S, cfg)}</div>
    <div class="blk flush"><p class="cap" style="padding-top:10px">App</p>${installRow(S)}${tapRow('data-act="check-update"', 'Check for updates', S.checking ? 'Checking…' : 'Version ' + APP_VERSION, '<span class="meta">' + (S.newVersion ? 'Update ready' : '›') + '</span>')}${S.newVersion ? tapRow('data-act="reload"', 'Update now', 'Reload with the new version', '<span class="meta">›</span>') : ''}</div>
-   <div class="blk flush"><p class="cap" style="padding-top:10px">Data</p>${tapRow('data-act="sheet" data-v="export"', 'Back up progress', 'Copy as JSON', '<span class="meta">›</span>')}${tapRow('data-act="export-stats"', 'Export full stats', 'Every attempt and setting as JSON, for analysis', '<span class="meta">›</span>')}${tapRow('data-act="sheet" data-v="import"', 'Restore', 'Paste JSON or open a file, merge with this device', '<span class="meta">›</span>')}${row('Key history', arcLine(S.arcInfo), '')}</div></div></div></div>`;
+   ${BK.blockHtml(S.bk, S)}<div class="blk flush"><p class="cap" style="padding-top:10px">Data</p>${tapRow('data-act="sheet" data-v="export"', 'Back up progress', 'Copy as JSON', '<span class="meta">›</span>')}${tapRow('data-act="export-stats"', 'Export full stats', 'Every attempt and setting as JSON, for analysis', '<span class="meta">›</span>')}${tapRow('data-act="sheet" data-v="import"', 'Restore', 'Paste JSON or open a file, merge with this device', '<span class="meta">›</span>')}${row('Key history', arcLine(S.arcInfo), '')}</div></div></div></div>`;
 }
 
 // Settings › Data (0.39.0): where the song attempts are kept on this device.

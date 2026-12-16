@@ -296,11 +296,13 @@ export function vSong(S, cfg, chip, x) {
   const vseg = (opts) => `<div class="seg vseg" id="viewSeg">${opts.map(([v, l]) => `<button aria-pressed="${x.view === v}" data-act="sg" data-x="view" data-v="${v}">${l}</button>`).join('')}</div>`;
   const stf = x.view === 'staff';
   const guides = sw('sg', c.guides !== false, 'Guides', ' data-x="guides"');
+  // Keep Going (W1 B): the click never stops, one slip is one event; off by default in free Rhythm / Perform
+  const kgCtl = sw('sg', c.kg, 'Keep going', ' data-x="kg" title="The click never stops: after a slip, join again at the next bar"');
   let ctl;
   if (m === 'notes') ctl = `<button class="btn" data-act="song-restart" id="runBtn">Restart</button><button class="btn" data-act="song-listen" id="lsBtn">Listen</button>${vseg([['tl', 'Timeline'], ['staff', 'Staff']])}${sw('sg', c.fingers !== false, 'Fingers', ' data-x="fingers"')}${stf ? guides : ''}${tempoCtl}${metroCtl}`;
   else if (m === 'recall') ctl = `<button class="btn pri" data-act="sg" data-x="hint" id="hintBtn">Hint</button><button class="btn" data-act="song-listen" id="lsBtn">Listen</button><button class="btn" data-act="song-restart" id="runBtn">Restart</button>${vseg([['blank', 'Blank'], ['staff', 'Staff']])}<span class="meta">Both count as help: the run is kept but not counted.</span>`;
-  else if (m === 'rhythm') ctl = `<button class="btn pri" data-act="song-start" id="runBtn">Start</button><button class="btn" data-act="song-listen" id="lsBtn">Listen</button>${tempoCtl}${metroCtl}${stf ? guides : ''}${vseg([['tl', 'Timeline'], ['staff', 'Staff'], ['blank', 'Blank']])}${delay}`;
-  else ctl = `<button class="btn pri" data-act="song-start" id="runBtn">Start</button><div class="seg">${[['sec', x.sec ? barsText(x.sec.from, x.sec.to) : 'Section'], ['all', 'Whole piece']].map(([v, l]) => `<button aria-pressed="${(v === 'all') === !!x.perfAll}" data-act="sg" data-x="scope" data-v="${v}">${l}</button>`).join('')}</div>${tempoCtl}${metroCtl}${delay}`;
+  else if (m === 'rhythm') ctl = `<button class="btn pri" data-act="song-start" id="runBtn">Start</button><button class="btn" data-act="song-listen" id="lsBtn">Listen</button>${tempoCtl}${metroCtl}${kgCtl}${stf ? guides : ''}${vseg([['tl', 'Timeline'], ['staff', 'Staff'], ['blank', 'Blank']])}${delay}`;
+  else ctl = `<button class="btn pri" data-act="song-start" id="runBtn">Start</button><div class="seg">${[['sec', x.sec ? barsText(x.sec.from, x.sec.to) : 'Section'], ['all', 'Whole piece']].map(([v, l]) => `<button aria-pressed="${(v === 'all') === !!x.perfAll}" data-act="sg" data-x="scope" data-v="${v}">${l}</button>`).join('')}</div>${tempoCtl}${metroCtl}${kgCtl}${delay}`;
   return `<div class="top"><button class="btn sq" data-go="songs" aria-label="Close">×</button><h1>${esc(s.title)}</h1>${chip}</div>
   <div class="scroll songsc${x.ladder ? ' inles' + (x.ladder.ctl ? ' ctlon' : '') : ''}">
    <div class="srow">${modeSeg}${rangeCtl}</div>
@@ -312,6 +314,7 @@ export function vSong(S, cfg, chip, x) {
    <div class="blk tlw"><div class="tlh"><b id="phName"></b><span class="meta" id="phMeta"></span><span class="sp"></span><span class="path" id="path"></span>${stf && m !== 'perf' ? '<button class="btn ghost sm" data-act="sg" data-x="howto" id="howBtn">How to read</button>' : ''}</div><div class="chln" id="chln" hidden></div><div class="tlbox" id="tl"></div><div id="fpan"></div></div>
    <div class="eyebar" id="eyebar"${m === 'perf' || x.view === 'blank' ? ' hidden' : ''}><span class="meta" id="eyeLine">No letters. Hold the eye to see them; let go and they are gone.</span><button class="eyebtn" id="eyeBtn" data-eye aria-label="Hold to see the note letters" title="Hold to see the note letters (on a computer: hold the \` key)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
    <div class="meta fleg" id="fleg" hidden>Fingers: 1 thumb · 2 index · 3 middle · 4 ring · 5 little. Same numbers in both hands.</div>
+   ${m === 'rhythm' || m === 'perf' ? '<div id="kgw"></div>' : ''}
    <div class="ctl" id="ctl">${ctl}</div>
    <div class="fbline"><span class="fb" id="sfb">&nbsp;</span><span class="sp"></span><span class="meta num" id="sst"></span><span class="btns" id="sumBtns"></span></div>
    ${m === 'rhythm' ? '<div class="legend tlg"><span><b class="mk ok">✓</b> on time</span><span><b class="mk early">←</b> early</span><span><b class="mk late">→</b> late</span><span><b class="mk miss">✕</b> missed</span><span><b class="mk short">⇤</b> released early</span></div>' : ''}
@@ -329,6 +332,18 @@ export function vSong(S, cfg, chip, x) {
 export function metroSrc(x) {
   if (!x.show) return '';
   return `<span class="seg" title="Where the metronome clicks">${[['app', 'App click'], ['piano', 'Piano click']].map(([v, l]) => `<button aria-pressed="${(v === 'piano') === !!x.piano}" data-act="sg" data-x="msrc" data-v="${v}">${l}</button>`).join('')}</span>${x.note ? `<span class="meta">${esc(x.note)}</span>` : ''}`;
+}
+
+// Keep Going line (W1 B) on the song screen. x = { say, sub, cells: [{ b (bar index), k: 'past'|'play'|'lost'|'entry'|'' }] }
+export function kgLive(x) {
+  return `<div class="blk kgw"><p class="kgsay">${esc(x.say)}</p><p class="meta">${esc(x.sub)}</p>${x.cells ? `<div class="kgtl" style="grid-template-columns:repeat(${Math.max(6, x.cells.length)},minmax(0,1fr))">${x.cells.map((c) => `<div class="${c.k}">${c.b + 1}</div>`).join('')}</div>` : ''}</div>`;
+}
+// Keep Going result (W1 B), above the run's own result. k = app.js kgRes
+export function kgResult(k) {
+  const L = k.lost;
+  const at = L.length ? (L.length === 1 ? '1 time, at bar ' : L.length + ' times, at bars ') + L.map((x) => x.bar + 1).join(', ') : 'No';
+  const note = !L.length ? 'No loss: this run counts for the tempo like any other.' : k.back ? 'You came back in at the first chance every time: that is the Keep Going skill. For the rhythm and the tempo this run does not count.' : 'A run with a loss does not count for the tempo.';
+  return `<div class="blk kgres"><p class="cap">Keep going · after the run</p><div class="kv"><span>Bars in time</span><span class="num">${k.inTime} of ${k.total}</span><span>Lost the place</span><span>${esc(at)}</span>${L.length ? `<span>Back in after</span><span>${esc(k.backText)}</span>` : ''}<span>Mistakes counted</span><span class="num">${k.counted}${k.raw > k.counted ? ', not ' + k.raw : ''}</span></div><p class="meta">${esc(note)} Tempo goes up only after two runs in time with no loss.</p></div>`;
 }
 
 // Result block of a Rhythm run. r = { pass, sc (rhythmScore), lad: text, tempoLine, where }

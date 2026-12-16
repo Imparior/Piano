@@ -16,6 +16,10 @@ button{cursor:pointer}
 .app{position:fixed;inset:0;display:flex;-webkit-user-select:none;user-select:none}
 .side{display:none;width:230px;flex:none;padding:18px 12px;flex-direction:column;gap:4px;border-right:1px solid var(--line)}
 .side .brand{font-weight:600;font-size:18px;padding:4px 12px 14px;letter-spacing:-.01em}
+.smark{display:flex;align-items:center;gap:6px;margin-top:4px;font-size:12px;font-weight:400;color:var(--mut);letter-spacing:0}
+.smark i{width:7px;height:7px;border-radius:50%;background:var(--sm);flex:none}
+.smwrap{position:relative;display:inline-flex}
+.smdot{position:absolute;top:-1px;right:-3px;width:7px;height:7px;border-radius:50%;background:var(--sm);box-shadow:0 0 0 2px var(--gtint,#28292e)}
 .nav{display:flex;align-items:center;gap:12px;height:40px;padding:0 12px;border-radius:10px;border:0;background:none;color:var(--mut);font-size:15px;text-align:left;width:100%}
 .nav[aria-current="page"]{background:var(--blk);color:var(--ink);font-weight:500}
 .nav svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
@@ -1126,6 +1130,21 @@ svg.rcst .cn.on{font-size:17px;font-weight:600;fill:var(--accink)}
 /* 2026-12-15: Wrong keys card folded after a try; the song screen never jumps when a result appears */
 .wkfold{display:flex;justify-content:space-between;align-items:baseline;gap:10px;width:100%;background:none;border:0;padding:6px 2px;text-align:left;color:inherit;font:inherit;cursor:pointer}
 .songsc{overflow-anchor:none}
+/* Keep Going (W1 B): live line with the bar row, and the result block */
+#kgw:empty{display:none}
+.kgw{display:flex;flex-direction:column;gap:6px;padding:12px 14px}
+.kgw p{margin:0}
+.kgsay{font-size:16px;font-weight:600;color:var(--ink)}
+.kgtl{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:4px;margin-top:4px}
+.kgtl div{height:32px;border-radius:8px;background:var(--blk2);display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--mut);font-variant-numeric:tabular-nums}
+.kgtl .past{background:#3d5a4a;color:#cfe9da}
+.kgtl .play{background:var(--pos);color:#10301c;font-weight:600}
+.kgtl .lost{background:#4a3033;color:var(--neg)}
+.kgtl .entry{box-shadow:inset 0 0 0 2px var(--acc);color:var(--acc);font-weight:600;animation:kgpulse 1s infinite}
+@keyframes kgpulse{50%{opacity:.55}}
+.kgres .kv{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:14px;margin-bottom:8px}
+.kgres .kv span:nth-child(odd){color:var(--mut)}
+.kgres .meta{margin:0}
 
 /* explain layer: "? I don't understand" sheet and button (0.51.0) */
 .whybtn{width:100%;height:46px}
