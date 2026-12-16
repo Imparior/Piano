@@ -19,7 +19,7 @@ const PHASE = {
   auth: ['Backup key not accepted', 'var(--neg)'],
 };
 
-// h = { arc(): archive or null, arcIds: Set, local(), isEmpty(), mergeIn(part), mergeAttempts(list), snapshot(),
+// h = { arc(): archive or null, preCopy(): Promise, arcIds: Set, local(), isEmpty(), mergeIn(part), mergeAttempts(list), snapshot(),
 //       busy(): bool, dataLog(): [], version, onChange(), toast(text), storage (localStorage), fetch, repo, branch }
 export function createBackup(h) {
   const ls = h.storage;
@@ -95,7 +95,7 @@ export function createBackup(h) {
       res = await E.syncOnce({
         gh, dev: st.dev, app: h.version, now: Date.now(), tzMin: null, state: st, arc, ua: navigator.userAgent.slice(0, 160),
         local: h.local, isEmpty: h.isEmpty, mergeIn: h.mergeIn, mergeAttempts: h.mergeAttempts, snapshot: h.snapshot,
-        preCopy: async () => { await arc.setKV(E.SYNC_PRE_KV, { t: Date.now(), text: h.snapshot() }); },
+        preCopy: h.preCopy, // the app's automatic copy (0.50.3, last 5 in the archive) before the first pull of a device
       });
       st.lastOk = Date.now(); st.err = ''; st.lastRes = { t: st.lastOk, why, pulled: res.pulled, pushed: { files: res.pushed.files, attempts: res.pushed.attempts, answers: res.pushed.answers } };
       if (res.pushed.commit) st.lastPush = st.lastOk;

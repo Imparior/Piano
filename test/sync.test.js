@@ -27,7 +27,7 @@ function device(name, gh, { token = 'tok' } = {}) {
       return { items, runs };
     },
     mergeAttempts: async (list) => (await d.arc.put(list)).added,
-    preCopy: async () => { d.pre++; await d.arc.setKV(E.SYNC_PRE_KV, JSON.stringify(d.data)); },
+    preCopy: async () => { d.pre++; await d.arc.setKV('pre', JSON.stringify(d.data)); },
     snapshot: () => E.toBackup(d.data, { songs: { progress: d.prog, lib: d.lib, fingers: d.fp }, settings: d.cfg }),
     ...extra,
   });

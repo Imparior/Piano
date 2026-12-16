@@ -24,9 +24,21 @@ const appEl = $('app');
 /* ---------- storage ---------- */
 const SKEY = 'piano.settings';
 const read = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (_) { return d; } };
-const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) { /* private mode or full: keep running */ } };
+// 0.50.3: a failed save is said (settings, fingering, songs), at most once in 30 s: it used to be swallowed without a word.
+let writeSaid = 0;
+const write = (k, v) => {
+  try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (_) {
+    const t = Date.now();
+    if (t - writeSaid > 30000) { writeSaid = t; try { toast('Storage is full or blocked: this change was not saved'); } catch (_e) { /* the screen is not up yet */ } }
+    return false;
+  }
+};
 const DEFAULTS = { theme: 'graphite', lesLen: 20, autoNext: true, round: 20, window: 250, blackNames: 'both', lastKind: 'note', read: { clef: 'Auto', len: 20, input: 'Course', plen: 10 }, notes: { keys: 'White', octave: 'Any', span: 'wide', prompt: 'Letter', hands: 'One', mode: 'classic', zone: 'all', len: '20' }, feel: { keys: 'White', kind: 'notes' }, rhythm: { src: 'course', drop: 'drop', sub: 'on' }, intervals: { max: 7, dir: 'Up', prompt: 'Name' }, chords: { major: true, minor: true, dom7: true, mode: 'Single' }, sesDone: 0, midiIn: null, midiOut: null, pianoMetro: false, song: { hands: 'R', hide: false, metro: false, mode: 'notes', tempo: {}, solid: 3, lview: 'staff', cview: 'staff', view: 'staff', guides: true } };
 const mergeDeep = (a, b) => { const o = { ...a }; for (const k in b) o[k] = a[k] && typeof a[k] === 'object' && b[k] && typeof b[k] === 'object' ? mergeDeep(a[k], b[k]) : b[k]; return o; };
+// 0.50.3: the stored texts as they were when the page opened (before any migration of this version), for the automatic copy
+const LIB_KEY = 'piano.songs.lib';
+let bootRaw = {};
+for (const k of [E.STORAGE_KEY, E.SONG_KEY, SKEY, E.FINGERS_KEY, LIB_KEY]) { try { const v = localStorage.getItem(k); if (v != null) bootRaw[k] = v; } catch (_) { /* blocked */ } }
 const cfg = mergeDeep(DEFAULTS, read(SKEY, {}));
 let data = E.emptyData();
 try { data = E.loadData(localStorage); } catch (_) { /* storage blocked: run without saving */ }
@@ -47,7 +59,6 @@ if (!cfg.rhythm.rc0) { if (cfg.rhythm.src === 'basics') cfg.rhythm.src = 'course
 if (!cfg.read.c30) { cfg.read.input = 'Course'; cfg.read.c30 = 1; }
 if (cfg.intervals.max === 3) cfg.intervals.max = 4; else if (cfg.intervals.max === 5) cfg.intervals.max = 7; // the choice is by interval name now
 /* songs: built-in + imported (own key), practice progress (own key) */
-const LIB_KEY = 'piano.songs.lib';
 [SHCHEDRYK, NUVOLE, ...LESSON_SONGS, ...WARMUPS, ...DRILLS, ...CIRCLE].forEach((s) => { s.builtin = true; });
 NUVOLE.songOnly = true; // 2026-12-15: only in Songs for learning on his own; never in Today, sessions, the skill map, the generator or the path
 let lib = read(LIB_KEY, []).filter((x) => E.validSong(x)).map(E.fingerSong); // songs imported before 0.27.1 have no fingers
@@ -74,7 +85,26 @@ allSongs().forEach(fpOn);
 const barsOf = (id) => { const s = findSong(id); return s ? E.bars(s) : null; };
 let prog = E.emptyProgress();
 try { prog = E.loadProgress(localStorage, barsOf); } catch (_) { /* storage blocked */ } // schema 1 is migrated to 2 here (backup copy kept)
-const saveProg = () => { if (!E.saveProgress(localStorage, prog, arcKept)) toast('Storage is full: progress was not saved'); else stale = false; archivePending(); };
+// 0.50.3: a stale window (the other one saved after this one loaded) takes in what the other stored BEFORE it saves, and the
+// flag is cleared only after that merge worked; when the merge cannot be done nothing is saved (the other copy is kept).
+const mergeStoredProg = () => {
+  try {
+    const raw = localStorage.getItem(E.SONG_KEY);
+    if (raw == null || raw === '') return true;
+    const o = JSON.parse(raw);
+    if (!o || typeof o.songs !== 'object' || o.songs === null) return false;
+    prog = E.mergeSongProgress(prog, o, E.MAX_RUNS).prog;
+    for (const sg of Object.values(prog.songs)) if (sg && !sg.bars) sg.bars = {};
+    return true;
+  } catch (_) { return false; }
+};
+const saveProg = () => {
+  let merged = true;
+  if (stale) { merged = mergeStoredProg(); if (merged) merged = mergeStored(); }
+  if (!merged) { toast('Another window of the app saved progress and it could not be read: nothing was saved here'); return; }
+  if (!E.saveProgress(localStorage, prog, arcKept)) toast('Storage is full: progress was not saved'); else stale = false;
+  archivePending();
+};
 /* ---------- attempt archive (0.39.0, plan "Learn vs Perform" W2-D) ----------
    Every song attempt, raw keys included, goes to IndexedDB (archive.js); localStorage keeps the summaries and the
    newest runs, whose keys are thinned past the budget, archived ones first (ak: 1 = the keys are in the archive).
@@ -91,9 +121,29 @@ function archivePending() {
   list.forEach((e) => arcIds.add(e.id)); // put copies them now: a thinning before it finishes cannot drop their keys
   arc.put(list).then(() => { arcInfo.n = arcIds.size; }).catch(() => { list.forEach((e) => arcIds.delete(e.id)); });
 }
+// Automatic copy (0.50.3): the last 5 copies of every stored text in the archive (IndexedDB kv, 5 fixed slots used in turn),
+// taken before a Restore and before the first start of a new app version (where the stored schemas may be migrated).
+// Never read back by the app by itself: a safety net only. A failure here never stops the work it guards.
+const SNAP_SLOTS = 5;
+async function snapshot(why, raw) {
+  if (!arc) return false;
+  try {
+    const src = raw || (() => { const o = {}; for (const k of [E.STORAGE_KEY, E.SONG_KEY, SKEY, E.FINGERS_KEY, LIB_KEY]) { const v = localStorage.getItem(k); if (v != null) o[k] = v; } return o; })();
+    if (!Object.keys(src).length) return false;
+    const n = ((await arc.getKV('piano.snap.next')) | 0) % SNAP_SLOTS;
+    await arc.setKV('piano.snap.' + n, { t: Date.now(), why, v: V.APP_VERSION, raw: src });
+    await arc.setKV('piano.snap.next', n + 1);
+    return true;
+  } catch (_) { return false; }
+}
 async function arcBoot() {
   try { arc = await E.openArchive(); } catch (_) { arc = null; }
   if (!arc) { arcInfo.state = 'none'; return; }
+  try {
+    const was = await arc.getKV('piano.snap.ver');
+    if (was !== V.APP_VERSION) { if (await snapshot('before the first start of ' + V.APP_VERSION, bootRaw)) await arc.setKV('piano.snap.ver', V.APP_VERSION); }
+  } catch (_) { /* the copy is a safety net only */ }
+  bootRaw = null;
   try {
     (await arc.ids()).forEach((id) => arcIds.add(id));
     if (prog.sch !== E.PROG_SCH) {
@@ -121,7 +171,7 @@ let stale = false; // another window of the app saved after this one loaded (see
 // Never silent: a full storage either drops the oldest answers of the raw log (item stats stay) or saves nothing.
 // A stale window (another window saved after this one loaded, see the storage listener) that saves while a drill runs
 // in it first takes in what the other one stored (mergeData never deletes): neither window wipes the other's answers.
-const mergeStored = () => { try { Object.assign(data, E.mergeData(data, E.loadData(localStorage)).data); } catch (_) { /* keep ours */ } };
+const mergeStored = () => { try { Object.assign(data, E.mergeData(data, E.loadData(localStorage)).data); return true; } catch (_) { return false; } };
 const saveData = () => { sessDirty = false; if (stale) mergeStored(); try { const r = E.saveData(localStorage, data); if (r === false) toast('Storage is full: progress was not saved'); else { stale = false; if (r === 'cut') toast('Storage is full: the oldest answers of the log were dropped, your stats are kept'); } } catch (_) { /* ignore */ } };
 try { if (!data.est) { E.backfillSessions(data, prog.log || []); saveData(); } } catch (_) { /* never block the app */ } // once: time before 0.5.0 from saved answers
 // once: the skill map is placed from the history (Practiced at most; cold checks count from now on)
@@ -6399,9 +6449,10 @@ S.backupExtra = () => ({ songs: { progress: prog, lib, fingers: fp }, settings: 
 const copyOf = (o) => JSON.parse(JSON.stringify(o));
 async function merge(fileText = null) {
   const text = fileText != null ? fileText : $('sheetText').value;
+  if (!E.parseBackup(text)) { toast('That is not a Piano backup'); return; }
+  await snapshot('before Restore'); // 0.50.3: the last 5 copies stay in the archive; Undo keeps working as before
   const undo = { data, prog: copyOf(prog), lib: copyOf(lib), cfg: copyOf(cfg), fp: copyOf(fp), arcAdded: [] };
   const m = mergeText(text, undo);
-  if (!m) { toast('That is not a Piano backup'); return; }
   S.mergeInfo = m.r.added + m.r.updated + ' items added or updated, ' + m.r.kept + ' kept as newer on this device.' + (m.more.length ? ' ' + m.more.join(', ') + '.' : '');
   S.sheet = 'done';
   show(S.screen);
@@ -6567,6 +6618,7 @@ S.bk = BK.createBackup({
   dataLog: () => data.log,
   busy: () => BUSY.includes(S.screen),
   snapshot: () => E.toBackup(data, S.backupExtra()),
+  preCopy: () => snapshot('before the first backup sync'),
   mergeIn: async (p) => {
     const text = JSON.stringify({ ...(p.data && typeof p.data === 'object' ? p.data : E.emptyData()), songs: { progress: p.progress, lib: p.lib, fingers: p.fingers }, settings: p.settings });
     const m = mergeText(text, null, { settings: !!p.settings });

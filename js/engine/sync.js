@@ -31,7 +31,6 @@ export const SYNC_TOKEN_KV = 'piano.sync.token'; // IndexedDB kv of the archive:
 export const SYNC_FOREIGN_KV = 'piano.sync.fatt'; // IndexedDB kv: ids of song tries pulled from other devices
 export const SYNC_PUSHED_KV = 'piano.sync.patt'; // IndexedDB kv: ids of song tries this device has written to its day files
 export const SYNC_FDRILL_KV = 'piano.sync.fdrills'; // IndexedDB kv: drill answers (t|key) pulled from other devices
-export const SYNC_PRE_KV = 'piano.sync.pre'; // IndexedDB kv: the full local copy made before the first pull on a device
 export const SNAPSHOT_DAYS = 7;
 export const STATE_FILES = ['data', 'progress', 'songs', 'fingers', 'settings'];
 // A link that opens GitHub's form for a new fine-grained token with the name, owner, a year and Contents read/write

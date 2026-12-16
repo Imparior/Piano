@@ -341,7 +341,16 @@ export function makeTask(key, opts, rnd = Math.random) {
       sub: plural(semis, 'semitone'), answer: tn, semis, summary: cap(INTERVALS[semis].name) + ' = ' + plural(semis, 'semitone'), staff: [{ m: root, name: rn }, { m: target, name: tn }],
       steps: [
         { ids: [r.pc], exact: false, neutral: [], disp: [root], root, any: true, hintLab: { [root]: octLab(root, rn) }, say: 'Start on any ' + rn + ' · then ' + move + ' (count black keys too)', hv: 'land', hints: anyHints(r.pc, rn) },
-        { exact: true, ...second(root, target), derive: (prev) => { ctx.root = prev[0]; ctx.target = up ? prev[0] + semis : prev[0] - semis; return second(ctx.root, ctx.target); } },
+        { exact: true, ...second(root, target), derive: (prev) => {
+          // 0.50.3: the first note is accepted in any octave, but the second must be a real key (MIDI 21-108): when the
+          // pressed key has no room, the pair moves to the octave of the task and the line says so.
+          let r0 = prev[0], t0 = up ? r0 + semis : r0 - semis, moved = false;
+          while (t0 > 108 || t0 < 21) { r0 += t0 > 108 ? -12 : 12; t0 = up ? r0 + semis : r0 - semis; moved = true; }
+          ctx.root = r0; ctx.target = t0;
+          const st = second(r0, t0);
+          if (moved) st.say = 'No key ' + move + ' from there · start on ' + octLab(r0, rn) + ' · then ' + move;
+          return st;
+        } },
         { exact: true, keep: true, ...both(root, target), derive: () => both(ctx.root, ctx.target) },
       ],
     };
