@@ -70,6 +70,7 @@ export function guideCard(g) {
   else {
     const need = Math.max(1, s.need || 1);
     body = `<div class="gcount">${s.once ? 'One try, from memory' : `Clean in a row: ${g.row} of ${need}`}${g.timeUp ? ' · <span class="warn">time is up: the next clean try ends this block</span>' : ''}</div>`;
+    if (s.mode === 'rhythm') body += `<div class="btns gbtns"><button class="btn" data-act="gd" data-x="skiprhythm">Skip rhythm</button></div>`;
     if (g.offer && g.offer.length) body += `<div class="goffer"><span>Three tries not clean. An easier step?</span><div class="chips">${g.offer.map((o) => `<button class="chip" data-act="gd" data-x="offer" data-v="${o}">${esc(E.OFFER_TITLE[o])}</button>`).join('')}<button class="chip" data-act="gd" data-x="nooffer">Keep trying</button></div></div>`;
   }
   return `<div class="blk gdc" id="gdc"><div class="grow1"><div class="g"><div class="gtt"><b>${esc(g.title)}</b> · ${esc(g.bars)}</div><div class="meta"><span id="gdclock">${esc(g.clock)}</span> · block ${g.n}${g.of ? ' of ≈' + g.of : ''}</div></div><button class="btn" data-act="gd" data-x="more" id="gdMore">⋯ More</button></div>
