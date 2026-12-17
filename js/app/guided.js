@@ -312,6 +312,7 @@ export function gdAct(x, v) {
     case 'pause': G.paused = !G.paused; if (G.paused && S.sp && S.sp.live) abandon('stopped'); S.sheet = null; paintSheet(); gdPaint(); return;
     case 'add': if (G.minutes != null) { G.minutes += +v; toast(`+${v} min · ${G.minutes} min now`); } else toast('No limit: nothing to add'); S.sheet = null; paintSheet(); gdPaint(); return;
     case 'easier': { S.sheet = null; paintSheet(); const o = E.easierOffers(s); if (o.length) gdOffer(o[0]); else toast('This is already the easiest step'); return; }
+    case 'skiprhythm': // 0.61.1: leave the Rhythm step as it is, no try counted, nothing marked learned
     case 'harder': S.sheet = null; paintSheet(); if (S.sp && S.sp.live) abandon('switched'); gdPass(true); return;
     case 'skip': S.sheet = null; paintSheet(); if (S.sp && S.sp.live) abandon('switched'); if (G.blk) gdBlockEnd('skip', null); return;
     case 'again': if (s && !s.once) { s.need = Math.max(s.need || 1, E.cleanRow(G.tries)) + 2; G.more = true; toast(`Two more clean runs here · ${s.need} in a row`); } S.sheet = null; paintSheet(); gdPaint(); return;
