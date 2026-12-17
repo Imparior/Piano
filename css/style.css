@@ -1255,3 +1255,115 @@ button.chip{height:44px}.lhx{min-height:44px}
 /* 0.61.0 audit P2-10 d: on a phone the song title is not cut by Start Learning: the piano chip keeps only its dot there */
 @media (max-width:599px){.top:has(.gltop) .chip[data-chip]>span:last-child{display:none}.top:has(.gltop) .chip[data-chip]{width:44px;justify-content:center;padding:0}}
 .seg button{min-width:44px}
+
+/* ---------- Play frame (0.62.0, mockup "Fold landscape screens"): landscape, 700 px wide or more. Nothing scrolls while
+   he plays: top line, thin bar map, the stage takes the rest, one line of words, the dock. Setup is a side sheet. ---------- */
+.songsc.frame{flex:1;min-height:0;overflow:hidden;padding:0 10px calc(6px + env(safe-area-inset-bottom));gap:0;position:relative;display:flex;flex-direction:column}
+.ftop{height:48px;gap:8px;padding:0 10px}
+.ftop .btn{height:36px}
+.ftop .ftt{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;line-height:1.2}
+.ftop h1{font-size:15.5px;flex:none}
+.ftop .fst{display:flex;align-items:center;gap:6px;min-width:0;white-space:nowrap;overflow:hidden;font-size:12px}
+.ftop .fst b{font-weight:500;color:var(--ink)}
+.ftop .fst .meta{overflow:hidden;text-overflow:ellipsis}
+.ftop .fst .path:empty{display:none}
+.ftop .fst .path .pill,.ftop .fst .path>*{font-size:11px;padding:1px 7px;height:auto}
+.ftop #handSeg{flex:none}
+.ftop #handSeg button{height:32px;padding:0 12px}
+.frame>.stripw{flex:none;padding:3px 2px 4px;background:none}
+.frame>.stripw.fold .maph{display:none}
+.frame>.stripw:not(.fold){position:absolute;left:10px;right:10px;top:2px;z-index:6;max-height:62%;overflow:auto;background:var(--blk);border-radius:16px;padding:10px 12px;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+.frame>#ladc:empty,.frame>#drillbox:empty{display:none}
+.frame>#ladc{flex:none;margin-bottom:4px}
+.frame>#ladc .gdc,.frame>#ladc .ladc{padding:6px 12px;border-radius:14px}
+.frame #gdc{flex-direction:row;flex-wrap:wrap;align-items:center;gap:4px 10px}
+.frame #gdc .gsub,.frame #gdc .gcount,.frame #gdc .gsay{text-align:left}
+.frame #gdc .gbtns{justify-content:flex-start;margin-left:auto!important}
+.frame #gdc>*{margin:0!important}
+.frame #gdc .grow1{flex:1 1 240px;min-width:0}
+.frame #gdc .gsteps{flex:0 1 auto}
+.frame #gdc .gwhy{display:none}
+.frame #gdc .gsay{font-size:15px}
+.frame #gdc .gsub{font-size:12.5px}
+.frame #gdc .gbtns .btn{height:32px}
+.frame>#drillbox{flex:none;margin-bottom:4px}
+.frame>#drillbox>*{padding:6px 12px}
+.fstage{flex:1;min-height:0;position:relative;display:flex;flex-direction:column;background:var(--blk);border-radius:16px;padding:6px 6px 4px;overflow:hidden}
+.fstage>.tlbox{flex:1;min-height:0}
+.fstage>.tlbox.stf{overflow:hidden}
+.fstage .stbox{position:relative;height:100%;display:block;max-height:none;overflow:hidden}
+.fstage .stbox>svg.staff.song{position:absolute;left:0;width:100%!important;height:50%;transition:opacity .28s ease;border-left:3px solid transparent;padding-left:2px;box-sizing:border-box}
+.fstage .stbox>svg.staff.song[data-slot="1"]{top:50%}
+.fstage .stbox>svg.staff.song[data-slot="0"]{top:0}
+.fstage .tlbox.one .stbox>svg.staff.song{height:100%}
+.fstage .stbox>svg.staff.song[data-row="off"]{opacity:0;visibility:hidden;transition:opacity .28s ease,visibility 0s .28s}
+.fstage .stbox>svg.staff.song[data-row="now"]{border-left-color:var(--acc)}
+.fstage .stbox>svg.staff.song[data-row="next"]{border-left-color:var(--line)}
+.fstage>.kbblk{flex:none;padding:6px 0 0;background:none;border-radius:0}
+.fstage>.kbblk .kbtop,.frame .kbshow{display:none!important}
+.fstage>#fpan:empty,.fstage>.chln[hidden]{display:none}
+.fstage .nxslot{position:absolute;right:10px;top:6px;z-index:3}
+/* results rise over the lower line after a run; nothing sits under the staff while playing */
+.rsheet{position:absolute;left:0;right:0;bottom:0;z-index:5;max-height:58%;overflow:auto;background:var(--blk2);border-radius:16px 16px 0 0;padding:10px 12px;box-shadow:0 -8px 24px rgba(0,0,0,.45);display:flex;flex-direction:column;gap:8px}
+.rsheet:not(:has(#sres:not(:empty))):not(:has(#snext:not(:empty))),.rsheet.min{display:none}
+.rsheet>#sres>*,.rsheet>#snext>*{margin:0}
+.rsheet .rshide{position:sticky;top:0;align-self:flex-end;margin-bottom:-36px;z-index:1}
+.rsheet .rsbar{display:flex;align-items:center;gap:8px}
+.fstage .rsshow{position:absolute;right:10px;bottom:8px;z-index:5}
+.fline{flex:none;height:30px;display:flex;align-items:center;gap:10px;padding:0 6px;font-size:13.5px;white-space:nowrap;overflow:hidden}
+.fline .fb{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.fline #eyeLine{flex:0 4 auto;min-width:0;max-width:45%;overflow:hidden;text-overflow:ellipsis;text-align:right}
+.fline .btns{display:flex;gap:6px}.fline .btns .btn{height:28px;padding:0 10px;font-size:13px}
+.dock{flex:none;height:56px;display:flex;align-items:center;gap:6px;flex-wrap:nowrap;padding:0;margin:0;overflow-x:auto;overflow-y:hidden}
+.dock>.btn,.dock .seg{flex:none;height:44px}
+.dock .seg button{height:38px}
+.dock .sp{flex:1}
+.dock .bpmset{display:inline-flex;align-items:center;gap:4px;background:var(--blk);border-radius:12px;height:44px;padding:0 4px;flex:none}
+.dock .bpmset .btn.sq{width:36px;height:36px}
+.dock .bpmset input{width:52px;text-align:center}
+.dock .metro{flex:none;display:inline-flex;align-items:center;gap:8px}
+.dock .eyebar{display:inline-flex;margin:0;padding:0;background:none}
+.dock .eyebar[hidden]{display:none}
+.dock .eyebtn{width:54px;height:44px;border-radius:22px}
+/* Setup: a side sheet at the right; the staff stays in view */
+.fsetup{position:absolute;top:0;right:0;bottom:0;width:min(400px,92%);z-index:8;background:var(--bg,#1d1e22);border-left:1px solid var(--line);box-shadow:-12px 0 30px rgba(0,0,0,.45);display:flex;flex-direction:column;transform:translateX(105%);transition:transform .22s ease;visibility:hidden}
+.fsetup.open{transform:none;visibility:visible}
+.fshead{flex:none;height:48px;display:flex;align-items:center;gap:8px;padding:0 10px 0 16px;font-size:16px}
+.fsbody{flex:1;min-height:0;overflow-y:auto;padding:0 14px 20px;display:flex;flex-direction:column;gap:14px}
+.fsec{display:flex;flex-direction:column;gap:8px}
+.fsec .cap{margin:0}
+.fsec .srow{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.fsec .seg{flex-wrap:wrap}
+.fsec .frow{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
+.fsec .tempo{display:flex;align-items:center;gap:8px}.fsec .tempo input[type=range]{flex:1}
+.fsec .mline{margin:0}
+.songsc.frame.inles:not(.ctlon) .fsetup .srow{display:none}
+.songsc.frame.inles:not(.ctlon) .fsetup .fsec:has(>.srow)>.cap::after{content:' · in the lesson card (Bars · hands)';text-transform:none;letter-spacing:0}
+.fstage>.kbblk .kb svg{max-height:min(150px,26vh);width:100%}
+.fsec .vseg{margin:0;align-self:flex-start}
+.fsec>.btn,.fsec .frow+.btn{align-self:flex-start}
+/* browse screens in landscape 700-899 px (the Fold open): a rail at the left instead of the tab bar at the bottom;
+   inside a drill or a piece neither is shown (0.62.0) */
+@media (max-width:899px){
+  .fr .side{display:flex;width:76px;padding:8px 6px;gap:4px}
+  .fr .side .brand{display:none}
+  .fr .side .nav{flex-direction:column;justify-content:center;height:54px;gap:3px;padding:0;font-size:11px;text-align:center}
+  .fr .side .nav span{white-space:nowrap}
+  .fr .side.sfull{display:none}
+  .fr .bbar{display:none}
+  .fr .scroll{padding-bottom:calc(20px + env(safe-area-inset-bottom))}
+}
+@media (min-width:900px){.fr .side.sfull{width:76px;padding:8px 6px}.fr .side.sfull .brand{display:none}.fr .side.sfull .nav{flex-direction:column;justify-content:center;height:54px;gap:3px;padding:0;font-size:11px;text-align:center}}
+/* lesson card and session strip in the play frame: one compact band; the steps button still opens the whole card */
+.frame>#ladc .ladc:not(.open){flex-direction:row;flex-wrap:wrap;align-items:center;gap:4px 10px}
+.frame>#ladc .ladc:not(.open) .lrow{flex:1 1 300px;min-width:0}
+.frame>#ladc .ladc:not(.open) .lnow{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;flex:1 1 300px}
+.frame>#ladc .ladc:not(.open) .lnow .lt{flex:1 1 auto}
+.frame>#ladc .ladc:not(.open) .lwhy{display:none}
+.frame>#ladc .ladc .lstep{padding:3px 8px 3px 4px}
+.frame>#ladc .ladc .btns .btn{height:32px}
+.frame>#ladc .ladc.open{max-height:46vh;overflow:auto}
+.fr .ses2{padding:3px 12px 4px;gap:2px}
+.fr .ses2 .r1 .btn{height:34px}
+.fr .ses2 .one{min-height:34px}
+.main:has(.songsc.frame) .ses2 .r2{display:none}

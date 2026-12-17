@@ -124,6 +124,15 @@ document.addEventListener('click', async (e) => {
     case 'hist-old': S.oldSel = +v; S.sheet = 'oldrec'; paintSheet(); break;
     case 'preview': preview(t.dataset.id); break;
     case 'hint': hintTask(); break;
+    case 'fsetup': { // play frame (0.62.0): the Setup side sheet opens and closes in place, the run is not touched
+      S.fsetup = !S.fsetup || v === 'progress';
+      const el = $('fsetup'), sb = $('setupBtn');
+      if (el) el.classList.toggle('open', S.fsetup);
+      if (sb) sb.setAttribute('aria-expanded', String(S.fsetup));
+      if (S.fsetup && v === 'progress') { const pp = $('satw'); if (pp && pp.scrollIntoView) pp.scrollIntoView({ block: 'start' }); }
+      break;
+    }
+    case 'rshide': { const r = $('rsheet'), b = $('rsShow'); if (r) { const min = r.classList.toggle('min'); if (b) b.hidden = !min; } break; } // the result sheet folds to a small Results button
     case 'why': whyClick(); break;
     case 'why-close': whyClose(); break;
     case 'why-next': whyStep(1); break;
