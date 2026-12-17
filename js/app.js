@@ -54,7 +54,7 @@ import { drillAct, rhyKey, rpList, rpStart } from './app/drills.js';
 import { shNext, shStart } from './app/shifts.js';
 import { rp2Start } from './app/readpiano.js';
 import { ckFinish, ckStart } from './app/minutecheck.js';
-import { goStep, openSong, setRange, unloop } from './app/songcore.js';
+import { armed, goStep, openSong, running, setRange, unloop } from './app/songcore.js';
 import { midi, note } from './app/hub.js';
 import { $, LIB_KEY, S, SKEY, allSongs, appEl, arc, arcBoot, arcIds, arcInfo, cfg, findSong, held, saveProg, snapshot, songHistory, toast } from './app/store.js';
 import { go, show } from './app/screens.js';
@@ -77,6 +77,10 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && sw
 window.__piano = { gd: () => G, gdStart, gdAct, gdInfo, gdTick, joinInfo, joinPick, lhmOpen, lhmInit, lhmAct, eyeHold: () => eyeOn('test'), eyeRelease: () => eyeOff(), srStart, harmony: { hRound, hStep, beatStart, beatEnd, hAct }, kcStart, kcNextTask, rcStart, rcKey, rcAct, rcPos: () => (S.rc ? rcPos(S.rc) : null), rcOff, mvStart, cfStart, sesTick, sesRunDone, sesEnd, syncSk, todayPlan, feelStart, feelNext, rpStart, rpList, rhyKey, shStart, shNext, rp2Start, ckStart, ckFinish, drillAct, state: () => S, goStep, unloop, note, held, prog: () => ST.prog, data: () => ST.data, cfg: () => cfg, E, startRound, nextTask, show, go, openSong, readStart, readNext, readAnswer, paintRead, sesStart, sesGo, sesBlockDone, sesMore, ladMove, ladAct, ladInfo, hintTask, repaint, planProg, stepBack, todayPlan2: () => todayPlan(), skip, listenTask, paintTrain, paintSong, fitKb, setRange, rhythmStart, allSongs, kb: () => ST.kb, cal: () => cal, songMode, arc: () => arc, arcIds, songHistory, exportStats, merge, saveProg }; // handles for the e2e checks
 
 show(location.hash.replace('#/', '') || 'home');
+// play frame (0.62.0): turning the Fold (or resizing a window) across landscape / portrait redraws the screen in the other
+// layout; a run that is going on is never cut: the redraw waits for the next screen
+document.documentElement.classList.toggle('fr', V.frameOn()); // CSS of the frame layout (rail, compact strip) hangs on this class
+if (typeof matchMedia === 'function') matchMedia(V.FRAME_Q).addEventListener('change', () => { document.documentElement.classList.toggle('fr', V.frameOn()); if (S.screen === 'song' && S.sp && (running(S.sp) || armed(S.sp) || (S.sp.live && S.sp.keys && S.sp.keys.length))) return; show(S.screen); });
 
 window.__piano.arcReady = arcBoot().then(() => { if (S.screen === 'settings') repaint(); });
 

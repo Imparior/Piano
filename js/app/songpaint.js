@@ -208,6 +208,24 @@ function seamFn(P) { // (bar, hands = the screen's hands) -> the seam record
   return (bar, h = P.hands) => E.seamOf(P.smM, bar, h);
 }
 
+// Play frame (0.62.0): new results open the result sheet again if he folded it
+function rsOpen() { const r = $('rsheet'), b = $('rsShow'); if (r && r.classList.contains('min')) { r.classList.remove('min'); if (b) b.hidden = true; } }
+
+// Play frame, staff page turn "Lines swap" (mockup variant A, 2026-12-16): two fixed rows, line i sits in row i % 2.
+// The line being read and the next one are shown; when he enters the lower line the upper one fades to the line after
+// it, so the line he reads never moves. With the screen piano on there is one row (the current line) above the keys.
+function frameRows(box, svgs, k) {
+  const n = svgs.length, one = !!box.closest('.kbon') && !$('kbblk').hidden;
+  box.classList.toggle('one', one);
+  svgs.forEach((g, i) => {
+    if (!g.hasAttribute('preserveAspectRatio')) g.setAttribute('preserveAspectRatio', 'xMinYMid meet');
+    const show = one ? i === k : i === k || i === k + 1 || (k === n - 1 && i === k - 1);
+    const slot = one ? 0 : i % 2, cls = !show ? 'off' : i === k ? 'now' : 'next';
+    if (g.dataset.slot !== String(slot)) g.dataset.slot = String(slot);
+    if (g.dataset.row !== cls) g.dataset.row = cls;
+  });
+}
+
 export function paintSong() {
   const P = S.sp;
   if (S.screen !== 'song' || !P || !ST.kb) return;
@@ -231,6 +249,7 @@ export function paintSong() {
       const bt = $('eyeBtn'), ln = $('eyeLine'), tx = stageNow(P) === 'explore' || (ladInfo() && curShown()) ? 'Note letters are shown here.' : eye.on ? 'Letters shown while you hold. This hold is saved as a hint, not as a mistake.' : 'No letters. Hold the eye to see them; let go and they are gone.';
       if (bt.classList.contains('on') !== eye.on) bt.classList.toggle('on', eye.on);
       if (ln.textContent !== tx) ln.textContent = tx;
+      if (ln.hidden === can) ln.hidden = !can; // play frame: the line sits apart from the eye
     }
     // Explore, and the notes steps of a lesson, always show the letters (Viktor 2026-12-15: "В эксплор я хочу видеть ноты названия", "в лесонс подписи нот");
     // Practice and Perform keep the eye (letters only while held)
@@ -320,11 +339,12 @@ export function paintSong() {
       const y = Math.max(0, Math.min(sb.scrollHeight - sb.clientHeight, sb.scrollTop + svgs[si].getBoundingClientRect().top - sb.getBoundingClientRect().top - 2));
       if (Math.abs(y - sb.scrollTop) > 1) sb.scrollTop = y;
       // and the screen itself: a line below the fold (short screens) is brought into view
-      const r = svgs[si].getBoundingClientRect(), sc = box.closest('.scroll'), cr = sc ? sc.getBoundingClientRect() : { top: 0, bottom: innerHeight };
+      const r = svgs[si].getBoundingClientRect(), sc = box.closest('.scroll:not(.frame)'), cr = sc ? sc.getBoundingClientRect() : { top: 0, bottom: innerHeight };
       const vb = Math.min(cr.bottom, sb.getBoundingClientRect().bottom + 2);
       if (sc && P && (running(P) || (P.live && P.keys.length)) && (r.bottom > vb || r.top < cr.top)) sc.scrollTop += r.bottom > vb ? Math.min(r.bottom - vb + 8, r.top - cr.top - 8) : r.top - cr.top - 8;
     }
     if (si >= 0) { ST.stfC.si = si; box.dataset.si = String(si); }
+    if (box.closest('.frame')) frameRows(box, svgs, si >= 0 ? si : Math.max(0, ST.stfC.si));
   } else {
     box.innerHTML = html + ovl;
     box.dataset.sk = '';
@@ -376,7 +396,11 @@ export function paintSong() {
         const sps = dspotsOf(P).filter((x) => x.kind === 'seam' && x.u != null);
         if (sps.length) h = SV.seamRow(sps);
       }
-      if (db.dataset.k !== h) { db.dataset.k = h; db.innerHTML = h; }
+      // play frame (0.62.0): "Not joined yet" seam buttons live in Setup; the running drill panel stays above the staff
+      const sw2 = $('seamw'), seam = !!sw2 && !(d && l);
+      const tg = seam ? sw2 : db, other = seam ? db : sw2;
+      if (tg.dataset.k !== h) { tg.dataset.k = h; tg.innerHTML = h; }
+      if (other && other.dataset.k) { other.dataset.k = ''; other.innerHTML = ''; }
     } }
   // the lesson's ladder card (0.26.0): repainted when its step, count or warning changes
   const jw = $('joinw');
@@ -424,7 +448,7 @@ export function paintSong() {
   { const kw = $('kgw'); if (kw) { const kh = kgHtml(P); if (kw.dataset.k !== kh) { kw.dataset.k = kh; kw.innerHTML = kh; } } } // Keep Going line
   // result block and the Next card
   const rs = $('sres'), rk = (tm && P.rs === 'done' ? P.res : !tm && P.lres && (P.keys === P.lresK || !P.keys.length) ? P.lres : '') + wkCardHtml(P);
-  if (rs.dataset.k !== rk) { rs.dataset.k = rk; rs.innerHTML = rk; }
+  if (rs.dataset.k !== rk) { rs.dataset.k = rk; rs.innerHTML = rk; if (rk) rsOpen(); }
   { // attempts of this bucket (0.45.0): nothing while a run is live
     const aw = $('satw'), live = running(P) || (P.live && P.keys.length), last = (ST.prog.log || [])[(ST.prog.log || []).length - 1];
     if (aw) {
@@ -439,7 +463,7 @@ export function paintSong() {
   } else if (pw && !scored(s) && pw.innerHTML) { pw.dataset.k = ''; pw.innerHTML = ''; }
   const nxh = P.nx && P.nx.kind === 'lhnext' ? `<div class="nextc"><p class="cap" style="margin:0">Next</p><div class="h2">Next left hand · ${hesc(E.patName(s, P.nx.pat))}</div><div class="why">${hesc(P.nx.why)}</div><div class="btns"><button class="btn pri" data-act="sg" data-x="lhgo" data-id="${hesc(s.base)}" data-v="${P.nx.pat}">Try ${hesc(E.patName(s, P.nx.pat))}</button><button class="btn" data-act="song-restart">Stay with ${hesc(E.patName(s, s.pat))}</button></div></div>` : P.nx ? (P.nx.kind === 'back' ? `<div class="nextc"><p class="cap" style="margin:0">Next</p><div class="h2">Back to ${hesc(SV.barsText(P.nx.from, P.nx.to).toLowerCase())}</div><div class="why">${hesc(P.nx.why)}</div><div class="btns"><button class="btn pri" data-act="song-unloop">Back to ${hesc(SV.barsText(P.nx.from, P.nx.to).toLowerCase())}</button><button class="btn" data-act="song-restart">Loop again</button></div></div>` : SV.nextCard(P.nx, 'Again ' + SV.barsText(P.from, P.to).toLowerCase())) : '';
   const nx = $('snext');
-  if (nx.dataset.k !== nxh) { nx.dataset.k = nxh; nx.innerHTML = nxh; /* no auto-scroll to the Next card (Viktor 2026-12-15) */ }
+  if (nx.dataset.k !== nxh) { nx.dataset.k = nxh; nx.innerHTML = nxh; if (nxh) rsOpen(); /* no auto-scroll to the Next card (Viktor 2026-12-15) */ }
   // keyboard: hidden while Performance runs; Learn lights the next keys in hand colours with fingers; Recall only a Hint
   const kbb = $('kbblk'), hideKb = kbOff() || (mode === 'perf' && (running(P) || armed(P)));
   if (kbb.hidden !== hideKb) kbb.hidden = hideKb;
