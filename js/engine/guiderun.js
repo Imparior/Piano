@@ -14,10 +14,11 @@
 // ("two clean each, as in Join hands"), a memory step 2 (Memorized = 2 clean free from-memory tries).
 
 import { blockStep, GUIDE } from './guide.js';
+import { rtBlockSteps } from './rtplan.js';
 import { seamWindow, bars as barList, sliceNotes } from './song.js';
 
-export const KIND_TITLE = { cold: 'Cold check', recheck: 'Recheck', seam: 'Transitions', lh: 'Left hand order', join: 'Join hands', learn: 'Go on', new: 'New material', tempo: 'Tempo', control: 'Control', break: 'Break' };
-export const STEP_TITLE = { listen: 'Listen', understand: 'Understand', R: 'Right hand', L: 'Left hand', B: 'Both hands', memory: 'Memory', rhythm: 'Rhythm', connect: 'Connect', mem: 'From memory', play: 'Play', jump: 'Jump' };
+export const KIND_TITLE = { cold: 'Cold check', recheck: 'Recheck', seam: 'Transitions', lh: 'Left hand order', join: 'Join hands', learn: 'Go on', new: 'New material', tempo: 'Tempo', rhythm: 'Rhythm', control: 'Control', break: 'Break' };
+export const STEP_TITLE = { listen: 'Listen', rtlisten: 'Listen', rttap: 'Tap', rtguided: 'Play with the click', understand: 'Understand', R: 'Right hand', L: 'Left hand', B: 'Both hands', memory: 'Memory', rhythm: 'Rhythm', connect: 'Connect', mem: 'From memory', play: 'Play', jump: 'Jump' };
 export const TYPES = [['normal', 'Normal', 'Balanced: repairs first, then new material.'], ['light', 'Light', 'Tired: play what you know, nothing new.'], ['song', 'Song only', 'Only this piece, no general drills.']];
 export const OFFER_TITLE = { smaller: 'Smaller piece', letters: 'With notes', hands: 'Hands apart' };
 const HAND_WORD = { R: 'right hand', L: 'left hand', B: 'both hands' };
@@ -38,6 +39,7 @@ export function gBlockLine(b) {
     learn: `${bars}, the next steps`,
     new: `${bars}: listen, understand, then play`,
     tempo: b.bpm ? `${bars} in time at ${b.bpm} bpm` : b.tempo ? `${bars} in time at ${b.tempo} %` : `${bars} in time with the click`,
+    rhythm: `${bars}: listen, tap the rhythm, then play it with the click${b.bpm ? ` at ${b.bpm} bpm` : ''}`,
     break: 'Stand up, stretch, then go on',
   }[b.kind] || bars;
   return { title: KIND_TITLE[b.kind] || b.kind, sub, why: b.why || '' };
@@ -62,6 +64,14 @@ export function blockSteps(block, song, bs = barList(song)) {
   if (k === 'lh') return [play(block, { id: 'L', title: 'Left hand from memory', sub: barsLabel(from, to) + ': positions in order', from, to, hands: 'L', mode: 'recall', need: 3, wait: true })];
   if (k === 'join') return [play(block, { id: 'B', title: STEP_TITLE.B, sub: barsLabel(from, to) + ', slowly, with the notes', from, to, hands: 'B', mode: 'notes', need: 3 })];
   if (k === 'tempo') return [play(block, { id: 'rhythm', title: 'In time', sub: barsLabel(from, to) + (block.bpm ? ` in time at ${block.bpm} bpm` : block.tempo ? ` in time at ${block.tempo} %` : ' in time with the click'), from, to, hands: fin, mode: 'rhythm', need: GUIDE.tempo.per, tempo: block.tempo || null })];
+  if (k === 'rhythm') {
+    // the Rhythm Trainer for memorized bars (stage W3-F): Listen once, Tap on one key until 2 clean, then the Rhythm run with the click
+    const sub = { rtlisten: ' with the click and the count: hear where the notes sit', rttap: ' on one key, any key: only the rhythm, no notes', rtguided: ' with the click, at your tempo' };
+    return (block.steps && block.steps.length ? block.steps : rtBlockSteps(null)).map((s) => play(block, {
+      id: s.id, title: STEP_TITLE[s.id], sub: barsLabel(from, to) + sub[s.id], from, to, hands: fin, mode: 'rhythm', need: s.need, tempo: block.tempo || null,
+      ...(s.rt !== 'guided' ? { rt: s.rt } : {}),
+    }));
+  }
   if (k === 'seam') {
     const bar = block.bar != null ? block.bar : from + 1;
     const lad = block.ladder && block.ladder.length ? block.ladder : [{ from, to }];
@@ -124,6 +134,7 @@ export function stepAfter(block, step, tries = [], o = {}) {
 // What is easier than this step: a smaller piece (2+ bars), the notes back (from memory / in time), hands apart (both).
 export function easierOffers(step) {
   if (!step || ['listen', 'understand', 'break'].includes(step.mode)) return [];
+  if (step.rt) return step.to - step.from >= 2 && !step.win ? ['smaller'] : []; // Listen / Tap: nothing but a smaller piece is easier
   const out = [];
   if (step.to - step.from >= 2 && !step.win) out.push('smaller');
   if (step.mode !== 'notes') out.push('letters');

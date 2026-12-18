@@ -286,7 +286,7 @@ const rtCls = (x) => (x.rt ? ' rt-' + x.rt.st + (x.rt.own ? ' rt-own' : '') : ''
 // Song screen. x: { mode, scored (not a warm-up or drill), model, sec: { from, to } (Performance section), perfAll, view, lat }
 export function vSong(S, cfg, chip, x) {
   const P = S.sp, s = P.song, bs = E.bars(s), c = cfg.song, m = x.mode;
-  const tempo = c.tempo[s.base || s.id] || 60;
+  const tempo = c.tempo[s.base || s.id] || x.tempoPct || 60; // x.tempoPct: the piece's start tempo from his own playing (0.69.0)
   const opts = (cur, min) => bs.map((b) => `<option value="${b.i}" ${b.i === cur ? 'selected' : ''} ${b.i < min ? 'disabled' : ''}>${b.i + 1}</option>`).join('');
   const ph = s.phrases.map((p, i) => (p.from === P.from && p.to === P.to) || E.phraseOnsets(s, p, P.hands) ? `<button aria-pressed="${p.from === P.from && p.to === P.to}" data-act="song-ph" data-v="${i}" title="${esc(p.name)}">${i + 1}</button>` : '').join('');
   // 0.40.0 (plan "Learn vs Perform", W2-E): Learn | Perform and Notes | From memory replace the row of four modes; the

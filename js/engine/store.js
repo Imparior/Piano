@@ -13,6 +13,7 @@ import { cleanFeel, mergeFeel } from './feel.js';
 import { mergeChf } from './chfeel.js';
 import { mergeShift } from './shifts.js';
 import { mergeRc } from './rcourse.js';
+import { mergeRt, mergeRtap } from './rtplan.js';
 import { mergeReadp } from './read.js';
 import { mergeSread } from './sread.js';
 import { mergeLhm } from './lhmap.js';
@@ -71,7 +72,7 @@ const EXPORT_ONLY = new Set(['format', 'version', 'exportedAt', 'fields', 'engin
 const ITEM_DERIVED = new Set(['label', 'kind', 'accuracy', 'indAccuracy', 'mastery', 'weight']);
 const KNOWN = new Set(['v', 'items', 'rounds', 'log', 'sessions', 'lessons', 'feel', 'est', 'mig', 'cut']);
 // merged field by field on Restore (mergeData); on load they are kept as they are, like every field clean() does not know
-const MERGED = new Set(['skills', 'harmony', 'pat', 'shift', 'readp', 'sread', 'rc', 'kc', 'explain', 'lhm', 'guide']);
+const MERGED = new Set(['skills', 'harmony', 'pat', 'shift', 'readp', 'sread', 'rc', 'kc', 'explain', 'lhm', 'guide', 'rt', 'rtap']);
 
 // Known fields checked, unknown fields kept, junk and anything like "__proto__" dropped. The schema version stays as it came.
 function clean(o) {
@@ -217,6 +218,10 @@ export function mergeData(local, incoming) {
   if (kc) data.kc = kc;
   const lhm = mergeLhm(local.lhm, inc.lhm); // left hand memory (0.51.0)
   if (lhm) data.lhm = lhm;
+  const rt = mergeRt(local.rt, inc.rt); // Rhythm Trainer counters per piece:bars:hands (0.69.0)
+  if (rt) data.rt = rt;
+  const rtap = mergeRtap(local.rtap, inc.rtap); // its last Tap runs (0.69.0)
+  if (rtap) data.rtap = rtap;
   const guide = mergeGuide(local.guide, inc.guide); // Guided Learning sittings per piece (0.59.0)
   if (guide) data.guide = guide;
   for (const k of Object.keys(inc)) if (!KNOWN.has(k) && !MERGED.has(k) && data[k] === undefined) data[k] = inc[k]; // fields of a newer version

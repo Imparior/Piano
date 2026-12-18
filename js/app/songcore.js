@@ -16,7 +16,22 @@ import { paintSong, songFrame } from './songpaint.js';
 // Performance (blank, does not wait or stop; first try of the day counts). The path through a piece is piece.js nextStep.
 export const tid = (s) => s.base || s.id; // the tempo is per piece, shared by its left-hand patterns
 
-export const tempoPct = (s) => cfg.song.tempo[tid(s)] || 60;
+// A piece he has no tempo of his own for yet opens at 85 % of the tempo he plays it at (stage W3-F, Viktor 2026-12-18 "50.4 BPM, although
+// I play known fragments much faster"): read quietly from his Learn and Recall runs of the piece (tempo.js, as Find my tempo "known"),
+// 60 % while there is nothing to read. Stable once found (it does not move between two runs), looked at again when the log grows.
+const dfl = new Map();
+export function defaultPct(s) {
+  const k = tid(s), log = (ST.prog && ST.prog.log) || [], c = dfl.get(k);
+  if (c && (c.pct || c.len === log.length)) return c.pct || 60;
+  let pct = 0;
+  try {
+    const bs = E.bars(s), t = bs.length ? E.tempoFromLog(log, s, 0, bs.length, bs) : null;
+    if (t && t.conf !== 'low' && !t.off) pct = Math.max(20, Math.min(100, Math.round((E.startTempo(t.bpm, s.bpm) * 10000) / s.bpm) / 100));
+  } catch (_) { pct = 0; }
+  dfl.set(k, { pct, len: log.length });
+  return pct || 60;
+}
+export const tempoPct = (s) => cfg.song.tempo[tid(s)] || defaultPct(s);
 
 export const setTempo = (s, v) => { cfg.song.tempo[tid(s)] = v; };
 
@@ -99,7 +114,7 @@ export function openSong(id, ph, hands, o = {}) {
   if (S.screen === 'song') abandon('switched'); // before the settings change: the abandoned run keeps its own mode
   // A lesson block or a warm-up preset brings its own hands / mode / hints / metronome: they live in this song screen only
   // (S.sp.o), the player's own Songs settings stay as they are. The tempo per song is shared.
-  const ov = o.mode ? { ...cfg.song, hands: hands || cfg.song.hands, mode: o.mode, hide: o.hide != null ? !!o.hide : cfg.song.hide, metro: o.metro != null ? !!o.metro : cfg.song.metro, fade: o.fade || 'off', fadeAuto: !!o.fadeAuto, rstart: 'start' } : null; // a block brings its own memory help (thread F): the player's own Help / Start choices stay out of it
+  const ov = o.mode ? { ...cfg.song, hands: hands || cfg.song.hands, mode: o.mode, hide: o.hide != null ? !!o.hide : cfg.song.hide, metro: o.metro != null ? !!o.metro : cfg.song.metro, fade: o.fade || 'off', fadeAuto: !!o.fadeAuto, rstart: 'start', ...(o.rtst ? { rtst: o.rtst } : {}) } : null; // a block brings its own memory help (thread F): the player's own Help / Start choices stay out of it
   if (!ov && hands) { cfg.song.hands = hands; saveCfg(); }
   S.sp = { o: ov, rn: 0, song, from: p.from, to: p.to, hands: (ov || cfg.song).hands, steps: [], notes: [], m: E.createMatcher({ windowMs: cfg.window, echoMs: E.ECHO_MS, moveOn: !o.wait }), idx: 0, errs: 0, missed: [], t0: 0, runs: 0, fb: '', fbc: '', wrongT: null, tm: 0, next: null, playT: null, st: new Map(), rs: 'idle', T: null, loop: o.loop || null, loopRow: 0, rclean: 0, keys: [], down: new Map(), extra: new Set(), live: false, recent: [], nx: null, res: '', bad: new Set(), hint: -1, help: false, rev: false, perfAll: false, pre: null, sec: null };
   S.sp.win = E.clipWin(o.win, S.sp.from, S.sp.to, E.bars(song)); // 0.42.0: a beat window inside the bars (E / F threads pass it)
