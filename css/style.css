@@ -1391,3 +1391,58 @@ button.chip{height:44px}.lhx{min-height:44px}
   .sheetbg:has(.ms) .sheet{max-width:400px;width:400px;border-radius:20px 0 0 20px;height:100%;overflow:hidden}
   .sheetbg:has(.ms) .ms{max-height:none;flex:1;min-height:0}
 }
+/* Rhythm Trainer (0.67.0, stage W2-D): stage chips, rhythm lane under the staff, Listen / See / Tap */
+.rtchips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:2px 0 6px;flex:none}
+.rtchips::-webkit-scrollbar{display:none}
+.rtc{position:relative;flex:none;border:0;background:var(--blk2);color:var(--mut);height:34px;padding:0 13px;border-radius:99px;font-size:13px;white-space:nowrap}
+.rtc.on{background:var(--sel);color:var(--selink);font-weight:600}
+.rtc .n{opacity:.55;margin-right:5px;font-variant-numeric:tabular-nums}
+.rtc.sug::after{content:"";position:absolute;top:5px;right:6px;width:6px;height:6px;border-radius:50%;background:var(--acc)}
+.rtlane{position:relative;margin-top:6px;max-height:300px;overflow-y:auto;overflow-x:hidden;touch-action:pan-y}
+.rtlane[hidden]{display:none}
+.rtlane.big{max-height:none;touch-action:none}
+.rtlane svg.lane{display:block;width:100%;height:auto;user-select:none;-webkit-user-select:none}
+.rt-see .rtlane svg.lane{cursor:pointer}
+.lane .lbg{fill:#202126}
+.lane .l1{fill:rgba(227,173,134,.08)}
+.lane .lg0{stroke:rgba(255,255,255,.55);stroke-width:2}
+.lane .lg2{stroke:rgba(255,255,255,.3);stroke-width:1.4}
+.lane .lg3{stroke:rgba(255,255,255,.1);stroke-width:1}
+.lane .lbn{fill:var(--dim);font-size:10px}
+.lane .lbeat{fill:rgba(255,255,255,.05)}
+.lane .lc{fill:var(--dim);font-size:10px}
+.lane .lc.b{fill:var(--mut);font-size:11px}
+.lane .lc.one{font-weight:600;fill:var(--ink)}
+.lane .lhd{font-size:10px;text-anchor:end}
+.lane .lhd.rh{fill:var(--rh)}.lane .lhd.lh{fill:var(--lh)}
+.lane .lnb{fill-opacity:.26;stroke-opacity:.85;stroke-width:1.2}
+.lane .lnb.rh{fill:var(--rh);stroke:var(--rh)}.lane .lnb.lh{fill:var(--lh);stroke:var(--lh)}
+.lane .lnb.cont{stroke-dasharray:3 2}
+.lane .lnf{fill-opacity:.9;pointer-events:none}
+.lane .lnf.rh{fill:var(--rh)}.lane .lnf.lh{fill:var(--lh)}
+.lane .lcur{stroke:var(--acc);stroke-width:2.4;pointer-events:none}
+.lane .lmw{fill:none;stroke:rgba(255,255,255,.45);stroke-width:1.2}
+.lane .lml{stroke-width:2.2}.lane .lml.ok{stroke:var(--pos)}.lane .lml.off{stroke:var(--warn)}
+.lane .lmd.ok{fill:var(--pos)}.lane .lmd.off{fill:var(--warn)}
+.lane .lmx{fill:none;stroke:var(--neg);stroke-width:1.6}
+.lane .lmt{font-size:10px}.lane .lmt.off,.lane .lmt.ok{fill:var(--neg)}
+.rtcount{position:absolute;right:8px;top:4px;z-index:2;background:rgba(40,41,46,.9);padding:0 8px;border-radius:8px;font-size:22px;font-weight:600;letter-spacing:.03em;color:var(--dim);font-variant-numeric:tabular-nums;pointer-events:none}
+.rtcount[hidden]{display:none}
+.rtcount b{color:var(--ink)}.rtcount .ci{font-size:13px;font-weight:500;color:var(--acc)}
+.rtline{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0 0;font-size:13px;color:var(--mut)}
+.rtline:empty{display:none}
+.rtline .t{flex:1 1 220px;min-width:0}
+.rtline .rtseg button{padding:4px 9px;font-size:12.5px}
+.rtpad{display:block;width:100%;height:56px;margin-top:6px;border:0;border-radius:14px;background:var(--blk2);color:var(--mut);font-size:15px;font-weight:600;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+.rtpad.hit{background:var(--acc);color:var(--accink)}
+.songsc.rt-own .legend.tlg,.songsc.rt-own #lsBtn{display:none}
+.songsc.rt-see #tl,.songsc.rt-see #nxslot,.songsc.rt-see #eyebar,.songsc.rt-see #eyeLine{display:none!important}
+.songsc.rt-see #kbblk,.songsc.rt-tap #kbblk,.songsc.rt-see #kbShow,.songsc.rt-tap #kbShow{display:none!important}
+/* play frame: the lane under the staff inside the stage; See takes the stage */
+.fstage>.rtlane{flex:none;max-height:42%;margin-top:4px}
+.fstage>.rtlane.big{flex:1;max-height:none;min-height:0;overflow-y:auto}
+.frame .rtchips{padding:0 0 4px}
+.frame .rtline{flex:none;margin:4px 2px 0}
+.frame .rtpad{flex:none;height:48px}
+.songsc.frame.rt-own .fline{height:auto;min-height:30px;white-space:normal}
+.songsc.frame.rt-own .fline .fb{white-space:normal}
