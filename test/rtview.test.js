@@ -1,4 +1,4 @@
-// Rhythm Trainer stage W2-D (0.66.0): the rhythm lane's geometry, the onsets to tap, the count labels and the Tap result
+// Rhythm Trainer stage W2-D (0.67.0): the rhythm lane's geometry, the onsets to tap, the count labels and the Tap result
 // words (js/rtview.js). Shchedryk is his arrangement (bars 9-12: motif over held left-hand thirds, 3/4).
 import test from 'node:test';
 import assert from 'node:assert/strict';

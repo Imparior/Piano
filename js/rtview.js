@@ -1,4 +1,4 @@
-// js/rtview.js: the Rhythm Trainer's chips, stage lines and the rhythm lane (Rhythm Trainer plan, stage W2-D, 0.66.0).
+// js/rtview.js: the Rhythm Trainer's chips, stage lines and the rhythm lane (Rhythm Trainer plan, stage W2-D, 0.67.0).
 // Pure string builders and geometry: no DOM, no clock. The painter is js/app/rtrainer.js.
 //
 // The lane (mockup "Rhythm Trainer and metronome", approved 2026-12-18 "Почини"): the bars of the range in rows, each bar
@@ -38,12 +38,6 @@ export function rtLine(o) {
 
 // The tap pad (Tap stage): a big target for a finger when no piano is at hand; the piano's keys work too.
 export const tapPad = (txt = 'Tap here, or any key') => `<button class="rtpad" id="rtpad" data-rtpad aria-label="Tap the rhythm">${esc(txt)}</button>`;
-
-// Volumes sheet (Listen): click, subdivisions, voice count, right and left hand. Values 0..1 (cfg.metro.vol).
-export function mixSheet(vol) {
-  const row = (k, l) => `<div class="rtvrow"><span>${l}</span><input type="range" min="0" max="1" step="0.05" value="${vol[k] ?? 1}" data-rtvol="${k}" aria-label="${l} volume"></div>`;
-  return `<div class="h2">Volumes</div><div class="meta" style="margin:2px 0 10px">Listen and the trainer. Saved on this device.</div>${row('click', 'Click')}${row('sub', 'Subdivisions')}${row('voice', 'Voice count')}${row('rh', 'Right hand')}${row('lh', 'Left hand')}<div class="btns" style="margin-top:12px"><button class="btn pri" data-act="sheet" data-v="">Done</button></div>`;
-}
 
 // The count under a grid line: the beat number, or the subdivision ("&", "e & a", "& a").
 export function countLabel(c) {

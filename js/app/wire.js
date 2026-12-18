@@ -28,6 +28,7 @@ import { applyUpdate, checkUpdate, installApp } from './update.js';
 import { srAct } from './staffcourse.js';
 import { drillAct } from './drills.js';
 import { playedClean } from './wrongkey.js';
+import { mtAct, mtInput } from './metrosheet.js';
 
 // The press, anywhere on the eye button; one pointer holds it, a second finger does nothing
 document.addEventListener('pointerdown', (e) => {
@@ -157,7 +158,7 @@ document.addEventListener('click', async (e) => {
     case 'song-mode': songMode(v); break;
     case 'song-stage': setStage(v); break;
     case 'sg': songAct(t.dataset.x, v, t); break;
-    case 'rt': rtAct(t.dataset.x, v, t); break; // Rhythm Trainer chips, Listen / See / Tap (0.66.0)
+    case 'rt': rtAct(t.dataset.x, v, t); break; // Rhythm Trainer chips, Listen / See / Tap (0.67.0)
     case 'song-start': joinMove(S.sp); if (running(S.sp) || armed(S.sp)) { S.sp.fb = ''; S.sp.fbc = ''; startRun(); } else rhythmStart(); paintSong(); break;
     case 'song-loop': setRange(+v, +v + 1, S.sp.loop || { from: S.sp.from, to: S.sp.to, win: S.sp.win || null, tempo: tempoPct(S.sp.song) }); rhythmStart(); paintSong(); break;
     case 'song-unloop': unloop(); break;
@@ -195,7 +196,7 @@ document.addEventListener('click', async (e) => {
     case 'reload': applyUpdate(); break;
     case 'check-update': checkUpdate(true); break;
     case 'install': installApp(); break;
-    default: if (a && a.startsWith('h-')) hAct(a, v, t); else if (a && a.startsWith('sr-')) srAct(a, v); else drillAct(a, v);
+    default: if (a && a.startsWith('mt-')) mtAct(a, v); else if (a && a.startsWith('h-')) hAct(a, v, t); else if (a && a.startsWith('sr-')) srAct(a, v); else drillAct(a, v);
   }
 });
 
@@ -205,10 +206,12 @@ document.addEventListener('change', (e) => {
   if (a === 'midi-out') midi.selectOutput(e.target.value || null);
   if (a === 'song-from') setRange(+e.target.value, Math.max(S.sp.to, +e.target.value + 1));
   if (a === 'song-to') setRange(S.sp.from, +e.target.value);
+  mtInput(e);
   if (a === 'song-bpmv' && S.sp) { const b = +e.target.value; if (Number.isFinite(b) && b > 0) setBpm(S.sp.song, b); e.target.blur(); tempoChanged(); }
 });
 
 document.addEventListener('input', (e) => {
+  if (mtInput(e)) return;
   if (e.target.dataset.act !== 'song-tempo' || !S.sp) return;
   setTempo(S.sp.song, +e.target.value);
   tempoChanged();

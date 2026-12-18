@@ -19,7 +19,8 @@ import { G, gdDoneInfo, gdInfo, gdNextLine, gdOn, gdStartInfo, gdWhyInfo } from 
 import { drillInfo, rhyMount, rhyPause } from './drills.js';
 import { lhTm, lhmModel, lhmMount } from './lhmemory.js';
 import { cal, calSheetHtml, calStop, songPerfLine, stageNow } from './songact.js';
-import { mixHtml, rtInfo } from './rtrainer.js';
+import { rtInfo } from './rtrainer.js';
+import { metroSheetFor, sheetLeave } from './metrosheet.js';
 import { chordSheetHtml, lhBase, lhInfo, patStates, songLhLine } from './accomp.js';
 import { PV, SC, abandon, kbOff, latMs, memInfo, mountSong, nxSlot, scored, smode, sview } from './songcore.js';
 import { note, pianoClick, pm, pmFree, releaseVirtual } from './hub.js';
@@ -190,6 +191,9 @@ window.addEventListener('hashchange', () => {
 
 export function paintSheet() {
   if (S.sheet !== 'songcal' && cal) calStop(); // the delay calibration ends with its sheet
+  sheetLeave(); // the metronome sheet's own sound and Find my tempo's listening end with it
+  const msh = metroSheetFor(S.sheet); // metronome, Find my tempo, timing hub (0.66.0)
+  if (msh) { $('sheet').innerHTML = `<div class="sheetbg" data-act="sheet" data-v="" data-bg><div class="sheet">${msh}</div></div>`; return; }
   if (S.sheet !== 'songpat' && ST.listen && ST.listen.pat) stopListen(); // the picker's Listen ends with its sheet
   const bg = (h) => `<div class="sheetbg" data-act="sheet" data-v="" data-bg><div class="sheet">${h}</div></div>`;
   if (S.sheet === 'why' && S.why) { whyPaint(); return; }
@@ -197,7 +201,6 @@ export function paintSheet() {
   if (S.sheet === 'gdmore' && gdOn()) { $('sheet').innerHTML = bg(GV.moreSheet({ clock: GV.sitClock(G), paused: G.paused })); return; }
   if (S.sheet === 'gdwhy' && gdOn()) { $('sheet').innerHTML = bg(GV.whySheet(gdWhyInfo())); return; }
   if (S.sheet === 'songcal' && cal) { $('sheet').innerHTML = bg(calSheetHtml()); return; }
-  if (S.sheet === 'rtmix') { $('sheet').innerHTML = bg(mixHtml()); return; } // Rhythm Trainer Listen: volumes (0.66.0)
   if (S.sheet === 'songhow') { $('sheet').innerHTML = bg(STF.howToHtml()); const K = STF.HOWTO_KEYS, h = $('hkb'); if (h) buildKeyboard(h, K.lo, K.hi, 110).paint(K.states, K.labels, {}); return; }
   if (S.sheet === 'songpat' && S.sp && S.sp.song.base) { $('sheet').innerHTML = bg(SV.patSheet(lhBase(S.sp.song), patStates(S.sp.song), S.sp.song.pat, S.patSel || S.sp.song.pat)); return; }
   if (S.sheet === 'songchords' && S.sp && S.sp.song.base) { $('sheet').innerHTML = bg(chordSheetHtml(S.sp.song)); return; }

@@ -1,4 +1,4 @@
-// js/app/rtrainer.js: the Rhythm Trainer in Songs (Rhythm Trainer plan, stage W2-D, 0.66.0): the stage chips, the rhythm
+// js/app/rtrainer.js: the Rhythm Trainer in Songs (Rhythm Trainer plan, stage W2-D, 0.67.0): the stage chips, the rhythm
 // lane under the staff and the first three stages, Listen, See and Tap. Along, Guided and Alone (stage E) are the Rhythm run
 // of rhythmmode.js; Guided is the old Rhythm run as it was, and the default.
 //
@@ -20,8 +20,9 @@ import * as TR from './transport.js';
 import { SC, armed, latMs, running, sbars, smode, songBpm, tid, winA } from './songcore.js';
 import { audio, stopListen } from './listen.js';
 import { paintSong } from './songpaint.js';
-import { paintSheet, show } from './screens.js';
+import { show } from './screens.js';
 import { startRun } from './songrun.js';
+import { openMetro } from './metrosheet.js';
 
 const EPS = 1e-6;
 
@@ -267,18 +268,9 @@ export function rtAct(x, v) {
   }
   if (x === 'lh') { cfg.song.rlh = v; saveCfg(); if (P.rtJob && P.rtJob.kind === 'listen') listen(P); else show('song'); return; }
   if (x === 'tm') { cfg.song.rtap = v; saveCfg(); rtStop(true); P.rtTap = null; P.rtFb = ''; show('song'); return; }
-  if (x === 'mix') { S.sheet = 'rtmix'; paintSheet(); }
+  if (x === 'mix') openMetro(); // volumes live in the metronome sheet (stage C): one place for click, voice and hands
 }
 
-// The volumes sheet's sliders (cfg.metro.vol, shared with the metronome sheet): saved as they move, heard from the next note
-document.addEventListener('input', (e) => {
-  const k = e.target && e.target.dataset && e.target.dataset.rtvol;
-  if (!k) return;
-  cfg.metro = cfg.metro || {}; cfg.metro.vol = cfg.metro.vol || {};
-  cfg.metro.vol[k] = Math.max(0, Math.min(1, +e.target.value));
-  saveCfg();
-});
-export const mixHtml = () => RV.mixSheet((cfg.metro && cfg.metro.vol) || {});
 
 // The pad: pointerdown (not click) so the tap is timed when the finger lands
 document.addEventListener('pointerdown', (e) => {

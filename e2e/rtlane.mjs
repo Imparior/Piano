@@ -1,4 +1,4 @@
-// Rhythm Trainer stage W2-D (0.66.0): the stage chips, the rhythm lane under the staff, Listen / See / Tap. Shchedryk bars 9-12,
+// Rhythm Trainer stage W2-D (0.67.0): the stage chips, the rhythm lane under the staff, Listen / See / Tap. Shchedryk bars 9-12,
 // both hands, fake MIDI keys with exact time stamps. Fold landscape 840x727 in the play frame (SHOTS=dir saves screens).
 // Run: python3 -m http.server 8123 & node e2e/rtlane.mjs
 import { createRequire } from 'module';

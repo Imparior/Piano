@@ -454,7 +454,7 @@ export function paintSong() {
       : P.cinEnd && now - (P.lat || 0) < P.cinEnd ? 'Count-in: listen to the clicks, come in on bar ' + (P.from + 1) + '.'
       : P.snap != null && !P.pm ? `First note ${Math.abs(P.snap)} ms ${P.snap > 0 ? 'before' : 'after'} a click: placed on it.` : mode === 'perf' ? 'Keep going: nothing stops.' : 'Keep going, the line does not wait.';
   } else if (!txt) txt = mode === 'recall' ? (P.help ? 'Hint used in this run: it does not count.' : P.idx ? 'Keep going.' : 'Start with the first note when ready.') : cur && P.idx === 0 && !P.rn ? (sv === 'staff' ? startLineStaff(cur) : startLine(cur)) : ' ';
-  if (rtOwns(P)) { txt = P.rtFb || ' '; cls = P.rtFbc || ''; } // Rhythm Trainer Listen / See / Tap (0.66.0): their own line
+  if (rtOwns(P)) { txt = P.rtFb || ' '; cls = P.rtFbc || ''; } // Rhythm Trainer Listen / See / Tap (0.67.0): their own line
   f.className = 'fb ' + cls;
   f.textContent = txt;
   $('sst').textContent = P.rn ? 'Runs ' + P.rn : '';
@@ -498,7 +498,7 @@ export function paintSong() {
   { const ks = $('kbShow'), kt = $('kbTop'), off = kbOff(), can = V.midiOk(S.midi); if (ks.hidden !== !off) ks.hidden = !off; if (kt.hidden !== !can) kt.hidden = !can; }
   const o = {}, labels = {}, fingers = {};
   let tgt = [];
-  if (P.playT != null) tgt = P.notes.filter((n) => n.t <= P.playT && P.playT < n.t + n.d && (!P.rtJob || !P.rtJob.lh || P.rtJob.lh === 'B' || n.h === P.rtJob.lh)); // Listen of one hand (0.66.0): that hand lights
+  if (P.playT != null) tgt = P.notes.filter((n) => n.t <= P.playT && P.playT < n.t + n.d && (!P.rtJob || !P.rtJob.lh || P.rtJob.lh === 'B' || n.h === P.rtJob.lh)); // Listen of one hand (0.67.0): that hand lights
   else if (mode === 'recall') tgt = P.hint >= 0 && P.steps[P.hint] ? P.steps[P.hint].notes : [];
   else if (mode === 'notes') tgt = cur && eye.on ? cur.notes : []; // the next key lights only while the eye is held (0.44.0, Viktor 2026-12-14)
   else if (mode === 'rhythm' && eye.on && c.view !== 'blank') tgt = phT != null && P.rs === 'run' ? P.notes.filter((n) => n.t <= phT + 0.05 && phT < n.t + n.d) : P.rs === 'done' || !P.steps.length ? [] : P.steps[0].notes;
@@ -528,5 +528,5 @@ export function paintSong() {
   ST.kb.paint(o, labels, fingers);
   const fl = $('fleg'), showFl = mode === 'notes' && fing && tgt.some((n) => E.fOf(n));
   if (fl.hidden === showFl) fl.hidden = !showFl;
-  rtPaint(P); // the rhythm lane under the staff (0.66.0)
+  rtPaint(P); // the rhythm lane under the staff (0.67.0)
 }

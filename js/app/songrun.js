@@ -5,6 +5,7 @@ import * as SV from '../songview.js';
 import { $, S, cfg, held, saveCfg, saveProg } from './store.js';
 import { MODE_CODE, PV, SC, abandon, beatMsOf, fadeId, finH, memLine, offBlock, pidOf, sbars, scored, setTempo, smode, tempoPct, timed } from './songcore.js';
 import { cal, calKey, stageNow, stagePickOf } from './songact.js';
+import { fmtKey, fmtOn } from './metrosheet.js';
 import { eyeOff, eyeRowsOf } from './eye.js';
 import { ST } from './state.js';
 import { metro, metroOn, startListen, stopListen } from './listen.js';
@@ -34,7 +35,7 @@ function eyeSeal(P) {
 export function startRun(keepPm, skip) {
   const P = S.sp;
   if (P.leadRun) stopListen(); // Restart in the middle of a lead-in: the old window comes back before the new start is picked
-  rtStop(true); // a trainer job (Listen / See / Tap, 0.66.0) ends with the screen it was started on
+  rtStop(true); // a trainer job (Listen / See / Tap, 0.67.0) ends with the screen it was started on
   abandon('restarted');
   clearTimeout(P.tm);
   if (P.pm && !keepPm) { P.pm = false; pm.stop(); }
@@ -135,7 +136,8 @@ export function songKey(m, on, t, vel = 64) {
   const P = S.sp;
   if (!P) return;
   if (cal && cal.st === 'tap') { if (on) calKey(t); return; } // delay calibration: keys are taps
-  if (rtOwns(P)) { rtKey(m, on, t); ST.dirty = true; return; } // Rhythm Trainer Listen / See / Tap (0.66.0): no run of the notes; in Tap a key is a tap
+  if (fmtOn()) { fmtKey(m, on, t); return; } // Find my tempo is listening: the keys are its notes
+  if (rtOwns(P)) { rtKey(m, on, t); ST.dirty = true; return; } // Rhythm Trainer Listen / See / Tap (0.67.0): no run of the notes; in Tap a key is a tap
   // the block is over and the sheet asks what comes next: keys do not reach the run that was closed (0.23.0)
   if (on && S.ses.on && S.ses.wait && S.sheet === 'lesnext') return;
   ST.dirty = true;
