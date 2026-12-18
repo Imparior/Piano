@@ -205,7 +205,7 @@ export function songKey(m, on, t, vel = 64) {
     const row = P.keys[P.down.get(m)];
     row[3] = Math.round(t - (timed() ? P.lat || 0 : 0) - P.t0 - row[0]); // Rhythm / Performance: the press was stored on the shifted clock
     P.down.delete(m);
-    if (!P.live) saveProg();
+    if (!P.live) saveSoon();
   }
   paintSong();
 }
@@ -282,6 +282,17 @@ function loopAgain(P, ms) {
 
 // A lesson step is on, but this run played other bars (a Loop, the map, a result button): it does not move the lesson,
 // so after it the lesson goes back to its step by itself (0.40.3, Viktor 2026-12-13 "Оно само должно перекл или я?").
+// 0.62.4 ("the app hangs" on the Fold): hold times of keys let go after the run ended go in one save a moment later.
+// Each release used to write the whole progress (1.2 MB on his phone) again, two or three times at the end of every try.
+// When the next try is already going, its own save at the end takes them along; leaving the app saves at once.
+let relSave = 0, relDirty = false;
+function saveSoon() {
+  relDirty = true;
+  clearTimeout(relSave);
+  relSave = setTimeout(() => { relSave = 0; if (S.sp && S.sp.live) return; relDirty = false; saveProg(); }, 700);
+}
+if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (document.hidden && relDirty) { clearTimeout(relSave); relSave = 0; relDirty = false; saveProg(); } });
+
 const LAD_BACK_MS = 2500;
 
 function ladBackSoon(P) {

@@ -319,11 +319,31 @@ export function paintSong() {
     // the staff is redrawn only when it changed; the Rhythm line / Listen position moves on it every frame
     const bk = ST.stfC.k + '|' + ovl;
     if (box.dataset.sk !== bk) {
-      // a rebuild replaces the scroll box: keep where it was so the line does not jump back to the top on every note
-      const ob = box.querySelector('.stbox'), oy = ob ? ob.scrollTop : 0;
-      box.innerHTML = html + ovl; box.dataset.sk = bk;
-      const nb = oy && box.querySelector('.stbox');
-      if (nb) { nb.style.scrollBehavior = 'auto'; nb.scrollTop = oy; nb.style.scrollBehavior = ''; }
+      const ob = box.querySelector('.stbox'), list = ST.stfC.r.systems.map((q) => q.html), pv = box._stf;
+      const olds = ob ? ob.querySelectorAll(':scope > svg.staff.song') : [];
+      if (ob && pv && pv.ovl === ovl && pv.list.length === list.length && olds.length === list.length) {
+        // 0.62.4 ("the app hangs" on the Fold): only the lines that changed are put in again. Rebuilding every line of the
+        // range on each note (the whole piece = 69 bars, 5000+ nodes) took 0.1-0.6 s per key on the phone.
+        const tp = document.createElement('template');
+        list.forEach((h, i) => {
+          if (pv.list[i] === h) return;
+          tp.innerHTML = h;
+          const nw = tp.content.firstElementChild;
+          if (!nw) return;
+          // the play frame's row and slot stay (no fade on a redraw)
+          for (const a of ['data-row', 'data-slot', 'preserveAspectRatio']) { const v = olds[i].getAttribute(a); if (v != null && !nw.hasAttribute(a)) nw.setAttribute(a, v); }
+          olds[i].replaceWith(nw);
+        });
+        ST.stfC.si = pv.si ?? -1; // nothing moved: the line in view is still in view
+      } else {
+        // a rebuild replaces the scroll box: keep where it was so the line does not jump back to the top on every note
+        const oy = ob ? ob.scrollTop : 0;
+        box.innerHTML = html + ovl;
+        const nb = oy && box.querySelector('.stbox');
+        if (nb) { nb.style.scrollBehavior = 'auto'; nb.scrollTop = oy; nb.style.scrollBehavior = ''; }
+      }
+      box._stf = { ovl, list };
+      box.dataset.sk = bk;
     }
     box.classList.add('stf');
     const sys = ST.stfC.r.systems, svgs = box.querySelectorAll('svg.staff.song'), inS = (q, t) => t != null && t >= q.tFrom - 1e-3 && t < q.tTo - 1e-3;
@@ -335,7 +355,7 @@ export function paintSong() {
     // more than two lines: the box scrolls inside and keeps the line with the current note (or the playhead) in view
     const t = stf.t != null ? stf.t : stf.cur, si = sys.findIndex((q) => inS(q, t)), sb = box.querySelector('.stbox');
     // (an svg has no offsetTop: measure with getBoundingClientRect; 0.29.1, the box never moved before)
-    if (si >= 0 && sb && sb.scrollHeight > sb.clientHeight + 2 && svgs[si] && (si !== ST.stfC.si || box.dataset.si !== String(si))) {
+    if (si >= 0 && sb && svgs[si] && (si !== ST.stfC.si || box.dataset.si !== String(si)) && sb.scrollHeight > sb.clientHeight + 2) { // the cheap test first: a layout read only when the line changed
       const y = Math.max(0, Math.min(sb.scrollHeight - sb.clientHeight, sb.scrollTop + svgs[si].getBoundingClientRect().top - sb.getBoundingClientRect().top - 2));
       if (Math.abs(y - sb.scrollTop) > 1) sb.scrollTop = y;
       // and the screen itself: a line below the fold (short screens) is brought into view
@@ -343,11 +363,11 @@ export function paintSong() {
       const vb = Math.min(cr.bottom, sb.getBoundingClientRect().bottom + 2);
       if (sc && P && (running(P) || (P.live && P.keys.length)) && (r.bottom > vb || r.top < cr.top)) sc.scrollTop += r.bottom > vb ? Math.min(r.bottom - vb + 8, r.top - cr.top - 8) : r.top - cr.top - 8;
     }
-    if (si >= 0) { ST.stfC.si = si; box.dataset.si = String(si); }
+    if (si >= 0) { ST.stfC.si = si; box.dataset.si = String(si); if (box._stf) box._stf.si = si; }
     if (box.closest('.frame')) frameRows(box, svgs, si >= 0 ? si : Math.max(0, ST.stfC.si));
   } else {
     box.innerHTML = html + ovl;
-    box.dataset.sk = '';
+    box.dataset.sk = ''; box._stf = null;
     box.classList.remove('stf');
     box.scrollLeft = sl;
   }

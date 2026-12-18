@@ -485,7 +485,9 @@ export function thinLog(prog, max = SONG_BUDGET, len = JSON.stringify(prog).leng
 export function saveProgress(storage, prog, kept = null) {
   try {
     let str = JSON.stringify(prog);
-    if (str.length > SONG_BUDGET && thinLog(prog, SONG_BUDGET, str.length, kept)) str = JSON.stringify(prog);
+    // 0.62.4: past the budget it thins to 90 % of it, so the next tries save with one JSON pass instead of thinning one
+    // run and writing the whole text twice after every try (the Fold stalled at each try end)
+    if (str.length > SONG_BUDGET && thinLog(prog, Math.floor(SONG_BUDGET * 0.9), str.length, kept)) str = JSON.stringify(prog);
     storage.setItem(SONG_KEY, str);
     return true;
   } catch (_) {
