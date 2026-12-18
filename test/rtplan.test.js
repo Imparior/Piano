@@ -171,7 +171,7 @@ test('guideNext / guidePlan carry the Rhythm block with its minutes, in any sitt
 test('block steps: Listen and Tap carry rt, all three play at the block tempo on the block bars; offers; Tap needs 2 clean', () => {
   const blk = { kind: 'rhythm', from: 0, to: 4, hands: 'B', mode: 'rhythm', tempo: 85.71, bpm: 72, minutes: 3, steps: rtBlockSteps(null) };
   const st = blockSteps(blk, SONG);
-  assert.deepEqual(st.map((s) => [s.id, s.rt || null, s.need]), [['rtlisten', 'listen', 1], ['rttap', 'tap', 2], ['rtguided', null, 2]]);
+  assert.deepEqual(st.map((s) => [s.id, s.rt || null, s.need]), [['rtlisten', 'listen', 1], ['rttap', 'tap', 2], ['rtguided', 'guided', 2]]); // 0.70.0: the click step is the trainer's Guided stage
   assert.ok(st.every((s) => s.mode === 'rhythm' && s.tempo === 85.71 && s.from === 0 && s.to === 4 && s.hands === 'B' && !s.wait));
   assert.deepEqual(st.map((s) => s.title), ['Listen', 'Tap', 'Play with the click']);
   assert.match(gBlockLine(blk).sub, /listen, tap the rhythm, then play it with the click at 72 bpm/);

@@ -134,7 +134,7 @@ export function stepAfter(block, step, tries = [], o = {}) {
 // What is easier than this step: a smaller piece (2+ bars), the notes back (from memory / in time), hands apart (both).
 export function easierOffers(step) {
   if (!step || ['listen', 'understand', 'break'].includes(step.mode)) return [];
-  if (step.rt) return step.to - step.from >= 2 && !step.win ? ['smaller'] : []; // Listen / Tap: nothing but a smaller piece is easier
+  if (step.rt && step.rt !== 'guided') return step.to - step.from >= 2 && !step.win ? ['smaller'] : []; // Listen / Tap: nothing but a smaller piece is easier
   const out = [];
   if (step.to - step.from >= 2 && !step.win) out.push('smaller');
   if (step.mode !== 'notes') out.push('letters');
