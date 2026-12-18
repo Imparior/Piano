@@ -65,7 +65,8 @@ export function learnWatch(o) {
   const kt = (k) => (Array.isArray(k) ? k[0] + t0 : k.t), km = (k) => (Array.isArray(k) ? k[1] : k.m);
   const phase = () => { const l = offs.slice(-3); return l.length ? l.reduce((a, x) => a + x, 0) / l.length : 0; };
   const W1 = { W, step, settled: () => i };
-  function step(keys, now) {
+  // pre: keys of the count-in that the run left out (too early for its first note), for the early entry only
+  function step(keys, now, pre = []) {
     while (i < W.length) {
       const w = W[i], e = exp(w) + phase();
       if (now < e + half) return null;
@@ -73,6 +74,13 @@ export function learnWatch(o) {
       const near = [];
       keys.forEach((k, j) => { if (!used.has(j) && Math.abs(kt(k) - e) <= half) near.push(j); });
       const right = near.filter((j) => w.ms.has(km(keys[j])));
+      // 0.70.0 (stage G P1 3): nothing matched yet and the right keys came about one click early (on the last click of the
+      // count-in, the commonest first-timer slip): an early entry, said as such, not two notes "not played"
+      if (!offs.length && i <= 1 && !right.some((j) => Math.abs(kt(keys[j]) - exp(w)) <= bm * 0.25)) {
+        const ck = o.clickMs || bm, ex = exp(w);
+        const early = [...keys.filter((k, j) => !used.has(j)), ...pre].filter((k) => w.ms.has(km(k)) && kt(k) < ex - half && kt(k) >= ex - ck * 1.5);
+        if (early.length) return { i, t: w.t, why: 'early', ms: Math.round(Math.min(...early.map(kt)) - ex) };
+      }
       if (right.length) {
         const first = Math.min(...right.map((j) => kt(keys[j])));
         for (const j of near) used.add(j);

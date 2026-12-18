@@ -165,7 +165,7 @@ function fmtFinish() {
 // ---------- the timing hub ----------
 export function calHubHtml() {
   const l = latMs();
-  return MV.calHub({ lat: cfg.lat && cfg.lat.ms != null ? cfg.lat.ms : null, guess: l.guess ? l.ms : 0, latPm: cfg.lat && cfg.lat.pm != null ? cfg.lat.pm : null, chk: cfg.lat && cfg.lat.chk ? cfg.lat.chk : null, canPm: pianoClick() });
+  return MV.calHub({ lat: cfg.lat && cfg.lat.ms != null ? cfg.lat.ms : null, guess: l.guess ? l.ms : 0, latPm: cfg.lat && cfg.lat.pm != null ? cfg.lat.pm : null, chk: cfg.lat && cfg.lat.chk ? cfg.lat.chk : null, canPm: pianoClick(), mo: cfg.lat && cfg.lat.mo ? -cfg.lat.mo : 0 });
 }
 
 // ---------- sheets in paintSheet ----------

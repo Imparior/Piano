@@ -132,7 +132,9 @@ function note(at, e, o) {
   const v = (o.noteVol ? o.noteVol(n) : 1) * hv;
   if (v <= 0) return;
   if (o.out === 'midi') {
-    const on = job.perf(at);
+    // 0.70.0 (stage G P1 4): the phone's click is heard the sound delay after its audio time; the piano sounds its MIDI
+    // out delay after the send. So a note goes out at perf(at) + sound delay - piano delay, and sits on the click he hears.
+    const on = Math.max(performance.now(), job.perf(at) + midiShift());
     if (midi.sendAt(n.m, on, on + dur, Math.max(1, Math.min(127, Math.round(70 * v))))) { job.held.push([n.m, on + dur]); return; }
   }
   const a = ST.actx, t = at / 1000, d = dur / 1000, osc = a.createOscillator(), g = a.createGain();
@@ -143,6 +145,13 @@ function note(at, e, o) {
   g.gain.exponentialRampToValueAtTime(0.0001, t + Math.max(0.15, d));
   osc.connect(g).connect(bus()); osc.start(t); osc.stop(t + Math.max(0.15, d) + 0.05);
   job.nodes.push(osc);
+}
+
+// ms to add to the send time of a note for the piano: sound delay (calibrated, else the browser's guess) minus the piano's
+// own delay (cfg.lat.mo, the calibration sheet's "Piano notes" line; 0 until set)
+export function midiShift() {
+  const l = cfg.lat || {}, snd = l.ms != null ? l.ms : outGuess();
+  return Math.max(0, Math.min(400, snd - (l.mo || 0)));
 }
 
 // ---------- the pump (each Worker tick) ----------

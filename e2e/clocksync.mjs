@@ -12,7 +12,10 @@ let fails = 0;
 const ok = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) fails++; };
 const fake = () => {
   const input = { id: 'in1', name: 'Roland FP-10', type: 'input', state: 'connected', onmidimessage: null };
-  const access = { inputs: new Map([['in1', input]]), outputs: new Map(), onstatechange: null };
+  const sent = [];
+  const output = { id: 'out1', name: 'Roland FP-10', type: 'output', state: 'connected', send: (d, t) => sent.push([[...d], t ?? performance.now()]) };
+  const access = { inputs: new Map([['in1', input]]), outputs: new Map(window.__noOut ? [] : [['out1', output]]), onstatechange: null };
+  window.__sent = sent;
   navigator.requestMIDIAccess = async () => access;
   navigator.permissions.query = async () => ({ state: 'granted' });
   window.__fake = { on: (m, v, t) => input.onmidimessage && input.onmidimessage({ data: [0x90, m, v], timeStamp: t }), off: (m, t) => input.onmidimessage && input.onmidimessage({ data: [0x80, m, 0], timeStamp: t }) };
@@ -97,6 +100,26 @@ const L = await page.evaluate(async () => {
 }).catch((e) => ({ err: String(e) }));
 console.log('  5 Listen after a pause:', JSON.stringify(L));
 ok(L.d != null && Math.abs(L.d) <= 30, '5 Listen after a pause: its clock link follows the sound (within 30 ms)');
+// 6 Listen through the piano: each note goes out the sound delay (100 ms) minus the piano's delay (20 ms) after its audio time
+const M = await page.evaluate(async () => {
+  window.__piano.rt.rtStop(true);
+  const P = window.__piano.state().sp, S = window.__piano.state();
+  if (!S.midi.outputId) return { noOut: S.midi.outputs.length };
+  const c = window.__piano.cfg(); c.lat = { ...(c.lat || {}), ms: 100, mo: 20 };
+  window.__sent.length = 0;
+  window.__piano.rt.rtAct('go');
+  for (let k = 0; k < 60 && window.__sent.filter((x) => (x[0][0] & 0xf0) === 0x90).length < 4; k++) await new Promise((ok) => setTimeout(ok, 250)); // a slow tempo counts in 2 bars
+  const J = P.rtJob && P.rtJob.J;
+  if (!J) return { noJob: P.rtFb, st: P.rst };
+  const ons = window.__sent.filter((x) => (x[0][0] & 0xf0) === 0x90 && x[0][2] > 0);
+  const b0 = window.__piano.E.bars(P.song)[P.from].t;
+  const notes = window.__piano.E.sliceNotes(P.song, P.from, P.to, 'R');
+  const ds = ons.slice(0, 4).map((x) => { const n = notes.find((y) => y.m === x[0][1] && Math.abs(J.perf(J.map.timeOf(y.t - b0)) + 80 - x[1]) < 60); return n ? Math.round(x[1] - J.perf(J.map.timeOf(n.t - b0))) : null; });
+  window.__piano.rt.rtStop(true);
+  return { n: ons.length, ds };
+});
+console.log('  6 piano notes vs audio time:', JSON.stringify(M));
+ok(M.ds && M.ds.length >= 2 && M.ds.every((d) => d != null && Math.abs(d - 80) <= 8), '6 Listen on the piano: notes go out 100 − 20 = 80 ms after their audio time, on the click he hears');
 ok(!errors.length, 'no page errors' + (errors.length ? ': ' + errors.join(' | ') : ''));
 await browser.close();
 console.log(fails ? `${fails} FAILED` : 'all passed');

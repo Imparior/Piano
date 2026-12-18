@@ -40,7 +40,7 @@ const seamless = (P) => !!P.loop && !P.win;
 
 export function rhythmStart() {
   const P = S.sp;
-  P.fb = ''; P.fbc = ''; P.res = ''; P.nx = null; P.rtStop = null;
+  P.fb = ''; P.fbc = ''; P.res = ''; P.nx = null; P.rtStop = null; P.cinKeys = [];
   const was = P.pm;
   rtPrep(P); // Rhythm Trainer (W2-E): Along takes the hand he plays, Alone hides what its helps took off
   startRun(true);
@@ -177,7 +177,7 @@ function keyIn(P, m, on, t, vel) {
   }
   if (!running(P)) return;
   // the count-in: a key before the first note's window is not part of the run (he tries a key, counts along)
-  if (P.cinEnd && t < P.tFirst - E.TIMING_DEFAULTS.near * P.bm) return;
+  if (P.cinEnd && t < P.tFirst - E.TIMING_DEFAULTS.near * P.bm) { (P.cinKeys || (P.cinKeys = [])).push({ t, m }); return; } // kept for the early-entry check (0.70.0)
   const r = P.T.press(m, t);
   if (r.type === 'ignored') return;
   P.down.set(m, P.keys.length);

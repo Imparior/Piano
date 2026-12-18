@@ -84,6 +84,7 @@ export function calHub(c) {
   return `<div class="ms" data-ms="cal">${head('Timing calibration', 'mt-open')}<p class="meta ms-sub">Once per device and audio output. Run the steps in order; about 10 seconds each.</p>
   ${r('cal', '1. Sound delay', 'Play any key with 8 phone clicks', c.lat == null ? (c.guess ? 'guess ' + c.guess + ' ms' : '') : c.lat + ' ms', c.lat != null)}
   ${r('calpm', '2. Piano click delay', c.canPm ? 'Play any key with 8 clicks of the FP-10 metronome' : 'Needs the piano connected with piano control', c.latPm == null ? '' : c.latPm + ' ms', c.latPm != null, !c.canPm)}
+  ${row('4. Piano notes', 'When the app plays on the piano (Listen, Along): the notes go out after the sound delay so they sit on the click. Piano ahead of the click: −; behind: +', `<b class="ms-val">${c.mo > 0 ? '+' : ''}${c.mo || 0} ms</b><button class="btn" data-act="sg" data-x="mo" data-v="-5" aria-label="Piano notes 5 ms earlier">−</button><button class="btn" data-act="sg" data-x="mo" data-v="5" aria-label="Piano notes 5 ms later">+</button>`)}
   ${r('calchk', '3. Check', 'Play 8 notes with the click: your average offset', c.chk ? (c.chk.after > 0 ? '+' : '') + c.chk.after + ' ms' : '', !!c.chk)}
   <p class="meta" style="margin:0">MIDI from the FP-10 reaches the app 13–18 ms after the key on average; the key's own time stamp is used. Within ±30 ms is good.</p>
   </div>`;

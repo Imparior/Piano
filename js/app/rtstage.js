@@ -90,7 +90,7 @@ export function rtWin(P) {
 export function rtArm(P, fromBeat) {
   P.rtHalt = null;
   if (rtOn(P)) laneClear();
-  P.rtWatch = rtOn(P) && errOf(P) === 'learn' && !P.pm ? E.learnWatch({ notes: P.notes, beatMs: P.bm, t0: P.t0, fromBeat }) : null;
+  P.rtWatch = rtOn(P) && errOf(P) === 'learn' && !P.pm ? E.learnWatch({ notes: P.notes, beatMs: P.bm, t0: P.t0, fromBeat, clickMs: P.bm * E.clickUnit(sbars()[P.from]) }) : null;
 }
 
 // Each frame while the line runs: true when the run was stopped here.
@@ -98,7 +98,7 @@ export function rtTick(P, t) {
   if (!P.rtWatch) return false;
   const now = t - (P.lat || 0);
   if (P.rtHalt) { if (now >= P.rtHalt.at) { rtStop(P); return true; } return false; }
-  const r = P.rtWatch.step(P.keys, now);
+  const r = P.rtWatch.step(P.keys, now, P.cinKeys || []);
   if (!r) return false;
   // the clock stops at the end of the beat it is in
   let at = now;
@@ -119,7 +119,8 @@ function rtStop(P) {
   P.rtStops = P.rtStops || {};
   P.rtStops[bar] = (P.rtStops[bar] || 0) + 1;
   const lf = Math.max(P.from, Math.min(from, P.to - 2));
-  P.rtStop = { bar, from, why: h.why, ms: h.ms, twice: P.rtStops[bar] >= 2 && P.to - P.from > 2 ? { from: lf, to: Math.min(P.to, lf + 2) } : null };
+  const count = E.barClicks(bs[from]).map((c) => c.k + 1).join(' ');
+  P.rtStop = { bar, from, why: h.why, ms: h.ms, count, twice: P.rtStops[bar] >= 2 && P.to - P.from > 2 ? { from: lf, to: Math.min(P.to, lf + 2) } : null };
   P.fb = ''; P.fbc = '';
   ST.dirty = true;
 }
@@ -174,7 +175,7 @@ export function rtAfter(P, x) {
     laneClear();
     const hs = new Map();
     for (const n of P.notes) { const k = Math.round(n.t * 48); if (!hs.has(k)) hs.set(k, n.h); }
-    for (const o of J.onsets) if (o.at != null) laneMark({ t: o.t, ms: o.v === 'hitch' ? o.d : o.r ?? o.d, h: hs.get(Math.round(o.t * 48)) || null, hitch: o.v === 'hitch' });
+    for (const o of J.onsets) if (o.at != null) laneMark({ t: o.t, ms: o.v === 'hitch' || (J.clock && !J.ignoredClick) ? o.d : o.r ?? o.d, h: hs.get(Math.round(o.t * 48)) || null, hitch: o.v === 'hitch' });
   }
   P.res = ''; // no card after a try: the short line and the Result sheet
   if (P.nx && P.nx.kind !== 'back') P.nx = null; // nor the Next card of the song path: the trainer stays on these bars (Back from a loop stays)

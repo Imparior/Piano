@@ -43,14 +43,19 @@ test('one late move is one slip: 0.3 s lost into bar 3 and behind after it (audi
   assert.equal(r.hitches.length, 1);
   assert.equal(r.hitches[0].bar, 2);
   assert.ok(Math.abs(r.hitches[0].ms - 300) < 5);
-  assert.equal(r.onsets.filter((o) => o.v === 'late' || o.v === 'early').length, 0, 'no row of late notes after it');
+  // 0.70.0 (stage G P1 2): one mistake, but the notes after it are off the click (kept late), not on time
+  assert.equal(r.issues.filter((x) => x.what === 'late' || x.what === 'early').length, 1, 'one mistake, not a row of them');
+  assert.equal(r.onsets.filter((o) => (o.v === 'late' || o.v === 'early') && !o.kept).length, 0);
+  assert.equal(r.numbers.kept, 7, 'the 7 onsets after the slip are off the click');
   assert.ok(Math.abs(r.numbers.behind - 300) < 5);
-  assert.equal(r.numbers.rhy.on, r.numbers.rhy.total - 1);
-  assert.ok(!r.passRhythm, 'still 0.3 s (over a quarter beat) behind the click at the end: not a pass');
+  assert.equal(r.numbers.rhy.on, r.numbers.rhy.total - 8);
+  assert.ok(!r.passRhythm, 'still 0.3 s behind the click at the end: not a pass');
   const r2 = J(ns, play(ns, 84, (n) => (n.t >= 6 ? 150 : 0)), 84);
   assert.equal(r2.hitches.length, 1);
-  assert.ok(r2.passRhythm, 'one slip of 150 ms in 4 bars passes');
-  assert.match(r.text.join(' '), /One slip: lost 300 ms into bar 3 and stayed behind the click/);
+  assert.ok(!r2.passRhythm, '150 ms behind the click to the end (window 107 ms) does not pass');
+  const r3 = J(ns, play(ns, 84, (n) => (n.t >= 6 && n.t < 7 ? 150 : 0)), 84);
+  assert.ok(r3.passRhythm, 'one late note, the rest on the click: passes');
+  assert.match(r.text.join(' '), /One slip: lost 300 ms into bar 3 and stayed behind the click \(7 notes off the click\)/);
 });
 
 test('coming back to the click after a slip is not a second mistake', () => {
@@ -58,7 +63,18 @@ test('coming back to the click after a slip is not a second mistake', () => {
   // late 300 ms from bar 2, back on the click from bar 3 beat 1
   const r = J(ns, play(ns, 84, (n) => (n.t >= 3 && n.t < 6 ? 300 : 0)), 84);
   assert.equal(r.hitches.length, 1);
-  assert.equal(r.onsets.filter((o) => o.v !== 'ok' && o.v !== 'hitch').length, 0);
+  assert.equal(r.onsets.filter((o) => o.v !== 'ok' && o.v !== 'hitch' && !o.kept).length, 0, 'no second mistake');
+  assert.equal(r.numbers.kept, 3, 'the 3 onsets while behind are off the click');
+  assert.ok(Math.abs(r.numbers.behind) < 20, 'back on the click at the end');
+});
+
+test('300 ms behind the click after a slip at 50 bpm is not a pass (stage G learner case a)', () => {
+  const ns = motif(4);
+  const r = J(ns, play(ns, 50, (n) => (n.t >= 3 ? 300 : 0)), 50);
+  assert.equal(r.hitches.length, 1);
+  assert.ok(!r.passRhythm);
+  assert.ok(r.numbers.rhy.on <= 5, 'on the click ' + r.numbers.rhy.on);
+  assert.ok(r.numbers.tend.late > 0.2, 'early / late reads late against the click: ' + r.numbers.tend.late);
 });
 
 test('a wrong key on time is a wrong note, on time in rhythm, never missed + extra (audit F3)', () => {
@@ -218,13 +234,14 @@ test('his bars 9-12 with the click (16 Dec): 0-2 slips a run instead of 3-12 not
   for (const r of runs) {
     const j = judgeFx(r);
     assert.ok(j.hitches.length <= 2, 'slips ' + j.hitches.length);
-    const ev = j.onsets.filter((o) => o.v !== 'ok').length;
+    const ev = j.onsets.filter((o) => o.v !== 'ok' && !o.kept).length;
     assert.ok(ev <= 3, 'events ' + ev);
+    assert.equal(j.passRhythm, j.hitches.length <= 1 && Math.abs(j.numbers.behind) <= j.numbers.okWin && j.numbers.rhy.share >= 0.85 - 1e-6);
     assert.equal(j.numbers.notes.right, 23);
     oldOff += r.sc.total - r.sc.on; events += ev; if (j.passRhythm) passed++;
   }
   assert.ok(oldOff >= 75 && events <= 25, `old ${oldOff} notes off, now ${events} events`);
-  assert.ok(passed >= 3 && passed <= 7, 'passes ' + passed);
+  assert.ok(passed <= 7, 'passes ' + passed); // 0.70.0: 120-230 ms behind the line at the end no longer passes
   // the moves he loses the click on: into bar 10 beat 3 and into bar 12
   const at = runs.flatMap((r) => judgeFx(r).hitches.map((h) => h.bar + 1 + ':' + h.pos));
   assert.ok(at.filter((x) => x === '10:3' || x.startsWith('12:')).length >= 4, at.join(' '));
@@ -236,7 +253,8 @@ test('his 17 Dec 22:42 run (50.4 bpm): 4 wrong notes A4 for G4, 0 missed, 0 extr
   assert.equal(j.numbers.notes.wrong, 4);
   assert.equal(j.numbers.notes.missed, 0);
   assert.equal(j.numbers.notes.extra, 0);
-  assert.ok(j.numbers.rhy.on >= 14, 'on time ' + j.numbers.rhy.on);
+  assert.equal(j.hitches.length, 0, 'no slip'); // the wrong key is not a rhythm mistake
+  assert.ok(j.issues.filter((x) => x.what === 'late' || x.what === 'early').length <= 1, 'at most one timing mistake');
   assert.equal(r.sc.missed, 4); assert.equal(r.sc.extra, 4); // what the old judge said
 });
 
