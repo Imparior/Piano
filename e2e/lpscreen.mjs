@@ -111,7 +111,7 @@ for (const W of process.env.W ? [+process.env.W] : [412, 840, 1280]) {
   ok((await sp()).mode === 'rhythm', W + ': Perform + Notes');
   await page.click('#runBtn'); await sleep(300);
   await page.evaluate(() => {
-    const P = window.__piano.state().sp, g = P.gr, bm = g.bm, start = g.t + 2 * bm;
+    const P = window.__piano.state().sp, bm = P.bm, start = P.t0 + (P.lat || 0); // the first bar on the clock (count-in before it, 0.64.0)
     const bs = window.__piano.E.bars(P.song), b0 = bs[P.from].t;
     const list = P.notes.filter((n, i) => i !== 9).map((n) => ({ m: n.m, at: start + (n.t - b0) * bm + (n.h === 'L' ? 18 : 0), hold: Math.max(60, n.d * bm * 0.9) }));
     window.__fake.play(list);
