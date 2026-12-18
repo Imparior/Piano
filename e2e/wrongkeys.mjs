@@ -142,7 +142,7 @@ for (const W of process.env.W ? [+process.env.W] : [412, 882]) {
   });
   for (let k = 0; k < 80 && (await sp()).rs !== 'done'; k++) await sleep(250);
   ok((await sp()).rs === 'done', 'Rhythm run done');
-  ok(/you played/.test(await text('#sfb')) && /you played .* for /.test(await text('#sres')), 'Rhythm names the key: ' + (await text('#sfb')) + ' | ' + (await text('#sres .wk')));
+  ok(/you played .* for /.test(await page.evaluate(() => (window.__piano.state().sp.rtj || {}).say.join(' '))) && /Wrong keys/.test(await text('#sres .wk')), 'Rhythm names the key (0.68.0: wrong-key panel + Result sheet): ' + (await text('#sfb')) + ' | ' + (await text('#sres .wk')));
   await page.click('#sres [data-x=wkopen][data-v="1"]').catch(() => {}); await sleep(100);
   ok((await count('#sres .wk .wkr')) === 1 && (await count('#tl .wpill')) === 1, 'Rhythm: card and pill on the missed note');
   await shot('06-rhythm-result');

@@ -151,8 +151,9 @@ ok(/Count-in/.test(await text('#sfb')), 'count-in line: ' + (await text('#sfb'))
 for (let k = 0; k < 160 && (await sp()).rs !== 'done'; k++) await sleep(250);
 lg = await lastLog();
 ok(lg.mode === 'rhythm' && lg.pass === true && lg.sc && lg.sc.on === 16 && lg.sc.total === 16, 'graded Rhythm pass logged: ' + JSON.stringify(lg.sc));
-ok(/Pass/.test(await text('#sres .verdict')) && /16 of 16/.test(await text('#sres')), 'result block: Pass, 16 of 16 on the beat');
-ok(/Pass at \d+ bpm\./.test(await text('#sres')), 'ladder line (bpm, no silent jump): ' + (await text('#sres .vrow')));
+// 0.67.0 (Rhythm Trainer W2-E, Viktor 2026-12-17 no card after a try): one short line + Result sheet
+ok(/^Pass · notes 16\/16 · on time 16\/16/.test(await text('#sfb')) && !(await text('#sres')).trim(), 'short line, no card: ' + (await text('#sfb')));
+ok(/data-x="res"/.test(await page.evaluate(() => document.getElementById('sumBtns').innerHTML)), 'Result button on the line (no silent tempo jump: the bpm stays)');
 await shot('07-rhythm-pass');
 
 // ---------- Performance ----------

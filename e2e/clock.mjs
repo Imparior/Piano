@@ -83,7 +83,8 @@ ok(gaps.every((g) => Math.abs(g - mpb) < 1), 'every click exactly one beat apart
 // 2. a loop runs on at the bar line: no 2 s pause, no count-in again
 await page.evaluate(() => { const P = window.__piano.state().sp; P.loop = { from: 0, to: 2, hands: 'R' }; window.__piano.setRange(0, 2, { from: 0, to: 2, hands: 'R' }); });
 await sleep(200);
-await page.evaluate(() => { window.__starts.length = 0; const P = window.__piano.state().sp; P.loop = P.loop || { from: 0, to: 2, hands: 'R' }; window.__piano.rhythmStart(); });
+// 0.67.0: the trainer's Learning would stop when nothing is played; Performance never stops
+await page.evaluate(() => { window.__piano.cfg().song.rt = { err: { guided: 'perf' } }; window.__starts.length = 0; const P = window.__piano.state().sp; P.loop = P.loop || { from: 0, to: 2, hands: 'R' }; window.__piano.rhythmStart(); });
 const L0 = await page.evaluate(() => { const P = window.__piano.state().sp; return { t0: P.t0, bm: P.bm, loop: !!P.loop, len: P.job && P.job.total }; });
 ok(L0.loop, 'loop on');
 // he plays nothing: two passes go by

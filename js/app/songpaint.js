@@ -23,6 +23,7 @@ import { lhmOk } from './lhmemory.js';
 import { G, gdInfo } from './guided.js';
 import { metroSrcInfo } from './listen.js';
 import { rtOwns, rtPaint } from './rtrainer.js';
+import { rtBtns, rtEnd, rtKeys, rtePaint, rtTick } from './rtstage.js';
 
 // Runs while the song screen is open: moves the Rhythm line, schedules clicks, and repaints while a note fills.
 export function songFrame() {
@@ -35,8 +36,9 @@ export function songFrame() {
   if (running(P)) {
     anim = true;
     P.T.tick(t - (P.lat || 0));
+    if (rtTick(P, t)) { paintSong(); return; } // Learning stop (W2-E): the clock stopped at the end of the beat
     // the clicks are scheduled by the one clock (transport.js), never from here (0.64.0)
-    if (P.T.over(t - (P.lat || 0))) rhythmEnd(t);
+    if (rtEnd(P, t, P.T.over(t - (P.lat || 0)))) rhythmEnd(t); // Alone without the click ends with his last notes (W2-E)
   } else if (!anim && !ST.listen) {
     const bm = beatMsOf(P.song);
     for (const [n, s] of P.st) if (s.press != null && s.rel == null && t - s.press < n.d * bm + 50) { anim = true; break; }
@@ -49,11 +51,11 @@ export function songFrame() {
 function cinOvl(P, t, bs) {
   const J = P.job;
   if (!J) return '';
-  const M = E.metreOf(bs[P.from]), per = M.beats;
+  const rb = P.rb ?? P.from, M = E.metreOf(bs[rb]), per = M.beats;
   const ub = TR.beatAt(J, t), k = Math.floor((ub + J.ci.beats) / M.unit + 1e-6), on = ((k % per) + per) % per;
-  const left = J.ci.bars - Math.floor((ub + J.ci.beats) / bs[P.from].len + 1e-6);
-  const wb = P.wt - bs[P.from].t, beat = Math.floor(wb / M.unit + 1e-6) + 1, off = wb - (beat - 1) * M.unit > 1e-6;
-  const where = 'Start on bar ' + (P.from + 1) + (beat > 1 || off ? ', beat ' + beat + (off ? ' “and”' : '') : ', beat 1') + '.';
+  const left = J.ci.bars - Math.floor((ub + J.ci.beats) / bs[rb].len + 1e-6);
+  const wb = P.wt - bs[rb].t, beat = Math.floor(wb / M.unit + 1e-6) + 1, off = wb - (beat - 1) * M.unit > 1e-6;
+  const where = 'Start on bar ' + (rb + 1) + (beat > 1 || off ? ', beat ' + beat + (off ? ' “and”' : '') : ', beat 1') + '.';
   return `<div class="ovl cin"><div class="bts">${Array.from({ length: per }, (_, i) => `<span class="${on === i ? 'on' + (i === 0 ? ' a1' : '') : ''}">${i + 1}</span>`).join('')}</div><div class="s"><b>Count-in${left > 1 ? ' · ' + left + ' bars' : ''}</b><br>${where}</div></div>`;
 }
 
@@ -309,7 +311,7 @@ export function paintSong() {
       ovl = `<div class="ovl"><div class="bts">${Array.from({ length: per }, (_, i) => `<span class="${on === i ? 'on' + (i === 0 ? ' a1' : '') : ''}">${i + 1}</span>`).join('')}</div><div class="s"><b>The click is running.</b><br>Come in on any click when ready. Your first note is placed on the nearest click.</div></div>`;
     } else if (cin) ovl = cinOvl(P, nowT, bs);
   } else {
-    const showNotes = !(mode === 'perf' && armed(P)) && !(mode === 'rhythm' && c.view === 'blank' && P.rs !== 'done');
+    const showNotes = !(mode === 'perf' && armed(P)) && !(mode === 'rhythm' && sv === 'blank' && P.rs !== 'done');
         const lhv = s.base && scored(s) ? { chords: E.harmSegs(s), lhChords: cfg.song.lhv === 'chords' && (mode === 'notes' || mode === 'rhythm'), pedal: !!cfg.song.pedal, pedRes: P.rs === 'done' ? P.pedRes : null, late: P.rs === 'done' && P.chg && P.chg.late ? P.chg.late : null } : {};
     // the key played (0.28.0): a red pill on the note's box, live on the current note in Learn, after a run on every note
     // with a wrong key (Performance keeps its box without them, as in the mockup)
@@ -463,6 +465,7 @@ export function paintSong() {
     if (mode === 'rhythm' && P.sumBar != null && P.to - P.from > 1) bt.push(`<button class="btn" data-act="song-loop" data-v="${P.sumBar}">Loop bar ${P.sumBar + 1}</button>`);
     if (!scored(s) && P.fbc === 'ok' && P.rclean >= c.solid && tempoPct(s) < 100) bt.push(`<button class="btn pri" data-act="song-tempo-up">Tempo ${Math.min(100, Math.round(tempoPct(s)) + 10)} %</button>`);
     if (!P.nx && !scored(s)) bt.push('<button class="btn" data-act="song-start">Again</button>'); // scored: the result block has Again
+    bt.push(...rtBtns(P)); // the trainer (W2-E): Result, a tempo or help offer, a 2-bar loop
   }
   if (P.loop && P.loop.from != null) bt.push('<button class="btn" data-act="song-unloop">Back to ' + (P.loop.win ? winText(P.loop.win) : SV.barsText(P.loop.from, P.loop.to).toLowerCase()) + '</button>');
   else if (P.win) bt.push('<button class="btn" data-act="song-nowin">Whole ' + SV.barsText(P.from, P.to).toLowerCase() + '</button>'); // 0.42.0: leave the beat window
@@ -501,6 +504,7 @@ export function paintSong() {
   if (P.playT != null) tgt = P.notes.filter((n) => n.t <= P.playT && P.playT < n.t + n.d && (!P.rtJob || !P.rtJob.lh || P.rtJob.lh === 'B' || n.h === P.rtJob.lh)); // Listen of one hand (0.67.0): that hand lights
   else if (mode === 'recall') tgt = P.hint >= 0 && P.steps[P.hint] ? P.steps[P.hint].notes : [];
   else if (mode === 'notes') tgt = cur && eye.on ? cur.notes : []; // the next key lights only while the eye is held (0.44.0, Viktor 2026-12-14)
+  else if (mode === 'rhythm' && rtKeys(P, phT)) tgt = rtKeys(P, phT); // the trainer's key hints: one beat ahead, no letters (W2-E)
   else if (mode === 'rhythm' && eye.on && c.view !== 'blank') tgt = phT != null && P.rs === 'run' ? P.notes.filter((n) => n.t <= phT + 0.05 && phT < n.t + n.d) : P.rs === 'done' || !P.steps.length ? [] : P.steps[0].notes;
   const lbl = eye.on || mode === 'recall'; // letters on the screen piano: a Hint in Recall, or while the eye is held
   if (s.base && cfg.song.lhv === 'chords' && (mode === 'notes' || mode === 'rhythm')) tgt = tgt.filter((n) => n.h === 'R'); // song-book view: you build the chord
@@ -526,6 +530,7 @@ export function paintSong() {
     for (const m of wg.played) { o[m] = 'bad'; labels[m] = E.songLabel(s, m).replace(/\d+$/, ''); }
   }
   ST.kb.paint(o, labels, fingers);
+  rtePaint(P, phT);
   const fl = $('fleg'), showFl = mode === 'notes' && fing && tgt.some((n) => E.fOf(n));
   if (fl.hidden === showFl) fl.hidden = !showFl;
   rtPaint(P); // the rhythm lane under the staff (0.67.0)
