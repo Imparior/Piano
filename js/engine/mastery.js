@@ -40,14 +40,33 @@ export const STATUS_NAME = { new: 'New', exploring: 'Exploring', learning: 'Lear
 export const STATUS_COLOR = { new: 'grey', exploring: 'blue', learning: 'blue', improving: 'blue', consistent: 'green', ready: 'green', verified: 'green', retained: 'green' };
 const rank = (s) => STATUSES.indexOf(s);
 
+// readAttempt of one log entry, kept while the entry and the arrangement stay the same (0.62.4, "the app hangs" on the
+// Fold): the song screen and a lesson read the whole log of the piece several times after every try (bar statuses, seams,
+// the planner); with ~1000 runs of Shchedryk each read took 0.1-0.3 s on the phone. A logged entry only changes when its
+// keys are thinned (thinLog: new keys array, thin = 1); the fingerprint below catches that and any other in-place change
+// that matters (end, stage, hints, hold times). Each caller gets its own shallow copy (inferStages sets stage and lvl on the copies).
+const memo = new WeakMap();
+// (keys released after a run ended get their hold time in place, in the same array: the hold sum catches that)
+const holdSum = (keys) => { let a = 0; if (Array.isArray(keys)) for (const r of keys) if (r && r[3] != null) a += 1 + r[3]; return a; };
+const fpOf = (e, ck) => ck + '|' + (e.keys ? e.keys.length + ':' + holdSum(e.keys) : -1) + '|' + (e.thin || 0) + '|' + (e.end || '') + '|' + (e.stage || '') + '|' + (e.ab || 0) + '|' + (Array.isArray(e.hints) ? e.hints.length : -1) + '|' + (e.ms || 0);
+function readMemo(e, ctx, ck) {
+  if (typeof e !== 'object') return readAttempt(e, ctx);
+  const fp = fpOf(e, ck), m = memo.get(e);
+  if (m && m.fp === fp && m.keys === e.keys) return { ...m.A };
+  const A = readAttempt(e, ctx);
+  memo.set(e, { fp, keys: e.keys, A: { ...A } });
+  return A;
+}
+
 // Every attempt of one piece, read, oldest first. opts = { id (log song id, default song.id), barList?, all: keep
 // uncounted ones too (default false) }. Attempts of another arrangement (arr differs) are left out.
 export function readSong(log, song, opts = {}) {
   const id = opts.id || song.id, barList = opts.barList || bars(song), arr = songHash(song);
+  const ck = arr + '|' + barList.map((b) => b.t + ':' + b.len).join(',');
   const out = [];
   for (const e of log || []) {
     if (!e || e.song !== id || (e.arr && e.arr !== arr)) continue;
-    const A = readAttempt(e, { song, barList, arr });
+    const A = readMemo(e, { song, barList, arr }, ck);
     if (opts.all || A.counted) out.push(A);
   }
   out.sort((a, b) => a.t - b.t);
