@@ -65,11 +65,28 @@ export function rhythmStart() {
 function countIn(P) {
   const rb = rtBar(P), bs = sbars(), b0 = bs[rb], bm = beatMsOf(P.song); // rb: the bar a Learning stop counts in from (W2-E)
   const always = 60000 / (bm * unitOf()) < 60, cw = rtClick(P) ?? metroWant();
-  const J = TR.play({ bs, from: rb, to: P.to, end: runEnd(P, bs), loop: seamless(P), mpb: bm, cin: rtCin(P), sub: smode() === 'rhythm' ? TR.subOf(P.notes, b0, bm) : 1, click: (e) => e.pass < 0 || cw || always, lead: 150, alive: () => S.sp === P && S.screen === 'song' && timed() && (running(P) || armed(P) || P.rs === 'done'), ...rtPlay(P) });
+  const J = TR.play({ bs, from: rb, to: P.to, end: runEnd(P, bs), loop: seamless(P), mpb: bm, cin: rtCin(P), sub: smode() === 'rhythm' ? TR.subOf(P.notes, b0, bm) : 1, click: (e) => e.pass < 0 || cw || always, lead: 150, alive: () => S.sp === P && S.screen === 'song' && timed() && (running(P) || armed(P) || P.rs === 'done'), ...rtPlay(P), ...clockHooks(P) });
   P.job = J;
   P.cinEnd = J.t0;
   P.click = null;
   goOn(P, J.t0, bm, b0);
+}
+
+// 0.70.0 (P0): the sound clock. If the phone's sound was asleep when Start was pressed, the job is placed again once it
+// runs: a count-in run takes the new beat 0 (nothing was played yet). If the sound stops while he plays (screen off, another
+// app, a call), the keys so far were judged on the old clock: the run is dropped (not logged, not his mistake) with a line.
+function clockHooks(P) {
+  return {
+    onShift: (J) => { if (S.sp !== P || P.job !== J || P.rs !== 'run' || J.o.t0Perf != null) return; P.cinEnd = J.t0; goOn(P, J.t0, P.bm, sbars()[rtBar(P)]); },
+    onLost: (J) => {
+      if (S.sp !== P || P.job !== J) return;
+      P.live = false; // not logged: the app lost its clock, he did nothing wrong
+      startRun();
+      P.fb = 'The sound was paused (screen off or another app), so this run is not counted. Press Start to play again.';
+      P.fbc = 'warn';
+      ST.dirty = true;
+    },
+  };
 }
 
 // The run's judge from the grid: t0 = performance.now() of the first bar's beat 1.
@@ -92,6 +109,7 @@ function nextPass(P) {
   const bs = sbars(), b0 = bs[rtBar(P)];
   P.pass = (P.pass || 0) + 1;
   Object.assign(P, { ped: [], pedRes: null, chg: null, eN: 0, eIdx: -1, keys: [], down: new Map(), extra: new Set(), wk: null, wkSel: 0, snap: null });
+  TR.relink(P.job, true); // small drift of the sound clock is taken at the pass line (P2 13)
   goOn(P, P.job.at(P.pass), P.bm, b0);
   const from = P.tFirst - Math.max(E.TIMING_DEFAULTS.okMinMs, E.TIMING_DEFAULTS.ok * P.bm) * 2;
   for (const k of (P.kq || []).filter((q) => q[2] >= from)) keyIn(P, k[0], k[1], k[2], k[3]);
@@ -123,7 +141,7 @@ function rhythmGo(t) {
   const wb = P.wt - b0.t, lead = wb + b0.len + 1e-6;
   const always = 60000 / bm < 60, cw = rtClick(P); // Alone without the click (W2-E): nothing clicks, he plays at his own tempo
   try { audio(); } catch (_) { return; }
-  P.job = TR.play({ bs, from: rb, to: P.to, end, loop: seamless(P), mpb: bm, t0Perf: P.t0, skipTo: wb + 1e-6, click: (e) => (cw === false ? false : cw || metroWant() || always || (e.pass === 0 && e.ub < lead)), alive: () => S.sp === P && S.screen === 'song' && timed() && (running(P) || armed(P) || P.rs === 'done'), ...rtPlay(P) });
+  P.job = TR.play({ bs, from: rb, to: P.to, end, loop: seamless(P), mpb: bm, t0Perf: P.t0, skipTo: wb + 1e-6, click: (e) => (cw === false ? false : cw || metroWant() || always || (e.pass === 0 && e.ub < lead)), alive: () => S.sp === P && S.screen === 'song' && timed() && (running(P) || armed(P) || P.rs === 'done'), ...rtPlay(P), ...clockHooks(P) });
   P.job.lateStart = true;
 }
 

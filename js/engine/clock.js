@@ -96,6 +96,8 @@ export function tempoMap(at0, msPerBeat, beat0 = 0) {
       segs.push([b, at, msPerBeat]);
       return M;
     },
+    // the whole map moves by `dt` ms (the job's clock link was read again before anything sounded, transport relink)
+    shift(dt) { for (const s of segs) s[1] += dt; return M; },
     // a stop and restart: beat `b` sounds at `at` from now on (a new segment; the old ones stay for the record)
     restart(b, at, msPerBeat = M.mpb(b)) {
       while (segs.length > 1 && segs[segs.length - 1][0] >= b - EPS && segs[segs.length - 1][1] >= at - EPS) segs.pop();
