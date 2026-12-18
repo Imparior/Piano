@@ -3,7 +3,7 @@ import * as E from '../engine/index.js';
 import * as LP from '../lpview.js';
 import * as SV from '../songview.js';
 import { $, S, saveCfg, saveProg } from './store.js';
-import { PV, SC, armed, barAt, beatMsOf, finH, latGuess, latMs, metroWant, perBarOf, pidOf, running, sbars, scored, setTempo, smode, songBpm, sview, tempoPct, timed, winText } from './songcore.js';
+import { PV, SC, armed, barAt, beatMsOf, finH, latGuess, latMs, metroWant, perBarOf, pidOf, running, sbars, scored, setTempo, smode, songBpm, sview, tempoPct, timed, unitOf, winText } from './songcore.js';
 import { afterRun, nm, runRes, startRun } from './songrun.js';
 import { audio, stopListen } from './listen.js';
 import { sesBlockDone, tzNow } from './today.js';
@@ -40,14 +40,14 @@ export function rhythmStart() {
   P.rs = 'wait';
   P.first = smode() === 'perf' && !P.win ? E.firstTry(PV(P.song), P.song.id, P.from, P.to, P.hands, Date.now(), tzNow()) : null;
   // Metronome on piano: the piano clicks from Start, while the line waits; the first note then puts the line on the piano's beat
-  const bpm = Math.round(songBpm(P.song));
-  P.pm = metroWant() || bpm < 60 ? pmGo(bpm, perBarOf()) : false;
+  const bpm = Math.round(songBpm(P.song)), u = unitOf(); // u: the click is a dotted quarter in 12/8 (songcore clickUnit)
+  P.pm = metroWant() || bpm < 60 ? pmGo(Math.round(songBpm(P.song) / u), perBarOf()) : false;
   if (was && !P.pm) pm.stop();
   P.snap = null;
   P.lat = P.pm ? 0 : latMs().ms;
   if (!P.pm && metroWant() && ST.actx) {
     // variant C: the app clicks at once; accents every bar from Start
-    const bm = beatMsOf(P.song), t = performance.now() + 120;
+    const bm = beatMsOf(P.song) * u, t = performance.now() + 120;
     P.gr = { t, bm, k: 0, last: 0, per: perBarOf() };
     P.rs = 'click';
   }
@@ -56,14 +56,16 @@ export function rhythmStart() {
 // The first key that belongs to the first note sets the clock. With a click running it lands on the nearest click.
 function rhythmGo(t) {
   const P = S.sp;
-  const bm = P.pm ? 60000 / Math.round(songBpm(P.song)) : beatMsOf(P.song), bs = sbars(), b0 = bs[P.from]; // the piano's tempo is whole bpm
+  const u = unitOf(); // quarters per click: 1, a dotted quarter (1.5) in 6/8 and 12/8
+  const bm = P.pm ? 60000 / Math.round(songBpm(P.song) / u) / u : beatMsOf(P.song), bs = sbars(), b0 = bs[P.from]; // the piano's tempo is whole bpm (of its clicks)
+  const cm = bm * u; // ms per click
   const end = P.win ? Math.max(P.win[1], ...P.notes.map((n) => n.t + n.d)) : P.to >= bs.length ? bs[bs.length - 1].t + bs[bs.length - 1].len : bs[P.to].t;
   // With the piano's metronome the line goes on the piano's nearest beat, not on the key: the first note is judged like the others.
   // The beat is estimated (on-message sent + measured round trip); the piano sends no clock.
   const g = P.pm ? pm.grid() : P.gr;
-  const frac = (((P.wt - b0.t) % 1) + 1) % 1;
+  const frac = ((((P.wt - b0.t) / u) % 1) + 1) % 1;
   let at = t;
-  if (g && Math.abs(g.bm - bm) < 0.5) { at = E.gridSnap(t, g.t, bm, frac); P.snap = Math.round(at - t); if (P.pm) P.pmRtt = pm.state().rtt; }
+  if (g && Math.abs(g.bm - cm) < 0.5) { at = E.gridSnap(t, g.t, cm, frac); P.snap = Math.round(at - t); if (P.pm) P.pmRtt = pm.state().rtt; }
   // 0.25.4: the piano's beat is only an estimate (toggle send time + round trip; the FP-10 does not say when it clicks).
   // When the first note is not on that estimated beat (outside the on-time window) the estimate is not trusted: the line
   // starts on the first note itself. Viktor's FP-10, 2026-12-11: the first note snapped up to half a beat off and every
@@ -75,9 +77,13 @@ function rhythmGo(t) {
   P.st = new Map(P.T.states.map((x) => [x.n, x]));
   // clicks from the next beat after the first note (the piano already sounds that one); below 60 bpm the click stays on even with the switch off.
   // With the switch off the first bar after the first note still clicks (0.14.0): without a count-in it is the only way to hear the tempo.
-  let first = Math.floor(P.wt - b0.t + 1e-6) + 1;
-  if (P.gr) while (P.t0 + first * bm < P.gr.last + bm / 4) first++; // the running click already sounded these
-  P.click = { next: first, end: end - b0.t, perBar: Math.round(b0.len), always: 60000 / bm < 60, lead: first + Math.max(2, Math.round(b0.len)) };
+  // 0.63.0: the clicks are the beats of each bar (clickList), so a range over a change of metre (Nuvole Bianche 4/4 to 12/8)
+  // clicks quarters, then dotted quarters, the accent on each bar's first beat
+  const list = E.clickList(bs, P.from, end);
+  let first = list.findIndex((c) => c.b > P.wt - b0.t + 1e-6);
+  if (first < 0) first = list.length;
+  if (P.gr) while (first < list.length && P.t0 + list[first].b * bm < P.gr.last + cm / 4) first++; // the running click already sounded these
+  P.click = { list, next: first, always: 60000 / bm < 60, lead: first + Math.max(2, Math.round(b0.len / E.clickUnit(b0))) };
   P.gr = null;
   P.rs = 'run';
   P.live = true;

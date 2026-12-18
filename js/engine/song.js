@@ -48,15 +48,19 @@ export function parseHand(text, h, start = 0) {
 
 // Timed text format, for parts a bar-by-bar line cannot hold (a note held under other notes of the same hand, a long
 // note across bars): one string per bar, tokens split by spaces. Token = pitch@beat:beats[:finger], a chord
-// "G3+D4@0:3:5+1"; beat = where in the bar the note starts (0 = the downbeat). barLen = beats per bar (3/4 = 3).
+// "G3+D4@0:3:5+1"; beat = where in the bar the note starts (0 = the downbeat). barLen = beats per bar (3/4 = 3), or one
+// length per bar for a piece whose metre changes (Nuvole Bianche: 4/4 bars of 4 beats, 12/8 bars of 6).
 export function parseTimed(barsText, h, barLen) {
   const notes = [];
+  const starts = Array.isArray(barLen) ? barLen.reduce((a, l, i) => (a.push(i ? a[i - 1] + barLen[i - 1] : 0), a), []) : null;
   barsText.forEach((bar, i) => {
+    const at = starts ? starts[i] : i * barLen;
+    if (starts && at === undefined) throw new Error('No length for bar ' + (i + 1));
     for (const tok of bar.trim().split(/\s+/).filter(Boolean)) {
       const mt = /^([^@]+)@([\d.]+):([\d.]+)(?::([\d+]+))?$/.exec(tok);
       if (!mt || !(Number(mt[3]) > 0)) throw new Error('Bad token "' + tok + '"');
       const fs = (mt[4] || '').split('+');
-      mt[1].split('+').forEach((pn, k) => notes.push({ m: midiOf(pn), t: i * barLen + Number(mt[2]), d: Number(mt[3]), h, f: Number(fs[k]) || 0 }));
+      mt[1].split('+').forEach((pn, k) => notes.push({ m: midiOf(pn), t: at + Number(mt[2]), d: Number(mt[3]), h, f: Number(fs[k]) || 0 }));
     }
   });
   return notes;
@@ -137,6 +141,19 @@ export const inWin = (t, win) => !win || (t >= win[0] - 1e-6 && t < win[1] - 1e-
 export const winNotes = (notes, win) => (win ? notes.filter((n) => inWin(n.t, win)) : notes);
 // One beat of a bar in quarters: 4 / den, a compound metre (6/8, 9/8, 12/8) counts dotted quarters.
 export const beatLen = (b) => (b.den === 8 && b.num % 3 === 0 && b.num > 3 ? 1.5 : 4 / (b.den || 4));
+// The metronome's click (0.63.0, Nuvole Bianche in 12/8): one per beat, a dotted quarter in 6/8, 9/8 and 12/8, a quarter in
+// every other metre as before (2/2 and 3/8 still click quarters).
+export const clickUnit = (b) => (b && b.den === 8 && b.num % 3 === 0 && b.num > 3 ? 1.5 : 1);
+// The clicks of a run from bar `from` up to beat `end` (absolute): [{ b: beats after bar `from` starts, acc: the bar's first
+// beat }]. A range over a change of metre clicks quarters, then dotted quarters, each bar accented on its first beat.
+export function clickList(bs, from, end) {
+  const out = [], t0 = bs[from].t;
+  for (let i = from; i < bs.length && bs[i].t < end - 1e-6; i++) {
+    const B = bs[i], u = clickUnit(B);
+    for (let k = 0; k * u < B.len - 1e-6 && B.t + k * u < end - 1e-6; k++) out.push({ b: B.t - t0 + k * u, acc: k === 0 });
+  }
+  return out;
+}
 // The window clipped to bars [from, to): null when it is missing, empty, or covers the whole bars (then it is no window).
 export function clipWin(win, from, to, bs) {
   if (!Array.isArray(win) || win.length !== 2 || !bs || !bs.length || from < 0 || to > bs.length || to <= from) return null;

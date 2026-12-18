@@ -41,7 +41,7 @@ export function songFrame() {
     anim = true;
     P.T.tick(t - (P.lat || 0));
     const c = P.click;
-    while (c.next < c.end && P.t0 + c.next * P.bm < t + 150) { if (!P.pm && (c.next < 0 || SC().metro || c.always || c.next < c.lead)) clickAt(P.t0 + c.next * P.bm, ((c.next % c.perBar) + c.perBar) % c.perBar === 0); c.next++; }
+    while (c.next < c.list.length && P.t0 + c.list[c.next].b * P.bm < t + 150) { if (!P.pm && (SC().metro || c.always || c.next < c.lead)) clickAt(P.t0 + c.list[c.next].b * P.bm, c.list[c.next].acc); c.next++; }
     if (P.T.over(t - (P.lat || 0))) rhythmEnd(t);
   } else if (!anim && !ST.listen) {
     const bm = beatMsOf(P.song);

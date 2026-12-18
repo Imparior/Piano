@@ -114,7 +114,11 @@ export async function merge(fileText = null) {
 export function mergeText(text, undo = null, { settings = true } = {}) {
   const inc = E.parseBackup(text);
   if (!inc) return null;
-  const r = E.mergeData(ST.data, inc), ex = E.backupExtras(text) || {};
+  const ex = E.backupExtras(text) || {};
+  // a backup from before 0.63.0: its Nuvole Bianche is the old piece (runs, sittings, left hand memory, tempo)
+  const oldNuv = !!ex.progress && !(ex.progress.up >= 3), newNuv = E.songHash(findSong('nuvole-bianche') || { notes: [] });
+  if (oldNuv) { E.retireSongData(inc, 'nuvole-bianche', E.RETIRED_NUV); if (ex.settings && ex.settings.song) E.retireSongCfg(ex.settings.song, 'nuvole-bianche', E.RETIRED_NUV); }
+  const r = E.mergeData(ST.data, inc);
   if (undo) S.undo = undo;
   ST.data = r.data;
   const more = [];
@@ -122,6 +126,9 @@ export function mergeText(text, undo = null, { settings = true } = {}) {
   const retire = (o) => { if (o && !(o.up >= 2)) E.retireOldShchedryk(o); }; // a backup from before 0.29.0: its Shchedryk runs are of the old arrangement
   retire(ex.progress);
   if (ex.attempts && ex.attempts.length && !(ex.progress && ex.progress.up >= 2)) retire({ songs: {}, log: ex.attempts });
+  const keepNew = (e) => !!e && e.arr === newNuv; // an attempt played on the new Nuvole Bianche stays with it
+  if (ex.progress && oldNuv) E.retireOldNuvole(ex.progress, Date.now(), keepNew);
+  if (ex.attempts && ex.attempts.length) E.retireOldNuvole({ songs: {}, log: ex.attempts }, Date.now(), keepNew); // by arr: any file
   if (ex.progress) {
     const m = E.mergeSongProgress(ST.prog, ex.progress, E.MAX_RUNS); ST.prog = m.prog; for (const sg of Object.values(ST.prog.songs)) if (sg && !sg.bars) sg.bars = {};
     if (arc) E.migrateAttempts(ST.prog, findSong); // 0.39.0: the attempt fields for merged runs of an older backup (the same one-time pass)

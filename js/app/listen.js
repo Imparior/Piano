@@ -3,7 +3,7 @@ import * as E from '../engine/index.js';
 import * as V from '../views.js';
 import { ST } from './state.js';
 import { $, LIB_KEY, S, cfg, read, saveCfg, toast, write } from './store.js';
-import { SC, armed, openSong, perBarOf, sbars, songBpm, tempoPct, timed, winA } from './songcore.js';
+import { SC, armed, openSong, perBarOf, songBpm, tempoPct, timed, unitOf, winA } from './songcore.js';
 import { midi, pm, pmFree, pmGo, pmLink } from './hub.js';
 import { paintSong } from './songpaint.js';
 import { rhythmStart } from './rhythmmode.js';
@@ -128,12 +128,13 @@ export function metro(on) {
   clearInterval(metroTm);
   metroTm = 0;
   if (!on || !S.sp) { if (metroPiano) pm.stop(); metroPiano = false; return; }
-  if (pmGo(songBpm(S.sp.song), perBarOf())) { metroPiano = true; return; }
+  const u = unitOf(); // a dotted quarter in 12/8: the piano clicks those (its tempo in clicks a minute)
+  if (pmGo(songBpm(S.sp.song) / u, perBarOf())) { metroPiano = true; return; }
   if (metroPiano) { metroPiano = false; pm.stop(); }
   let a;
   try { a = audio(); } catch (_) { toast('No sound output available'); return; }
   const s = S.sp.song;
-  const perBar = Math.round(sbars()[S.sp.from].len);
+  const perBar = perBarOf();
   let beat = 0, next = a.currentTime + 0.1;
   metroTm = setInterval(() => {
     if (!ST.actx) { metroTm && metro(true); return; }
@@ -142,7 +143,7 @@ export function metro(on) {
     if (document.hidden) return;
     if (ST.actx.state !== 'running') { try { const r = ST.actx.resume(); if (r && r.catch) r.catch(() => {}); } catch (_) { /* silent until the next tap */ } return; }
     if (next < ST.actx.currentTime - 0.05) { next = ST.actx.currentTime + 0.08; beat = 0; }
-    const spb = 60 / ((s.bpm * tempoPct(s)) / 100);
+    const spb = (60 / ((s.bpm * tempoPct(s)) / 100)) * u;
     while (next < ST.actx.currentTime + 0.15) {
       const o = ST.actx.createOscillator(), g = ST.actx.createGain();
       o.frequency.value = beat % perBar === 0 ? 1600 : 1000;
