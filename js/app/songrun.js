@@ -5,6 +5,7 @@ import * as SV from '../songview.js';
 import { $, S, cfg, held, saveCfg, saveProg } from './store.js';
 import { MODE_CODE, PV, SC, abandon, beatMsOf, fadeId, finH, memLine, offBlock, pidOf, sbars, scored, setTempo, smode, tempoPct, timed } from './songcore.js';
 import { cal, calKey, stageNow, stagePickOf } from './songact.js';
+import { fmtKey, fmtOn } from './metrosheet.js';
 import { eyeOff, eyeRowsOf } from './eye.js';
 import { ST } from './state.js';
 import { metro, metroOn, startListen, stopListen } from './listen.js';
@@ -133,6 +134,7 @@ export function songKey(m, on, t, vel = 64) {
   const P = S.sp;
   if (!P) return;
   if (cal && cal.st === 'tap') { if (on) calKey(t); return; } // delay calibration: keys are taps
+  if (fmtOn()) { fmtKey(m, on, t); return; } // Find my tempo is listening: the keys are its notes
   // the block is over and the sheet asks what comes next: keys do not reach the run that was closed (0.23.0)
   if (on && S.ses.on && S.ses.wait && S.sheet === 'lesnext') return;
   ST.dirty = true;

@@ -1352,3 +1352,42 @@ button.chip{height:44px}.lhx{min-height:44px}
 .fr .ses2 .r1 .btn{height:34px}
 .fr .ses2 .one{min-height:34px}
 .main:has(.songsc.frame) .ses2 .r2{display:none}
+
+/* Metronome sheet, Find my tempo and the timing hub (0.66.0) */
+.ms{display:flex;flex-direction:column;gap:8px;max-height:min(82vh,720px);overflow-y:auto;overscroll-behavior:contain;margin:-4px;padding:4px}
+.ms>*{flex:none}
+.ms-h{display:flex;align-items:center;gap:8px;position:sticky;top:-4px;z-index:1;padding:2px 0 4px;background:var(--gtint)}
+.ms-h .h2{margin:0}.ms-h .sp{flex:1}
+.ms-sub{margin:0}
+.ms .cap{margin:10px 0 0}
+.ms-bpm{display:flex;gap:6px;align-items:center}
+.ms-bpm .btn{flex:1;min-width:0;padding:0 6px;height:44px;font-size:15px}
+.ms-bpm input.num{flex:1.6;min-width:0;height:44px;border:0;border-radius:10px;background:var(--blk2);color:var(--ink);text-align:center;font-family:inherit;font-weight:600;font-size:24px;line-height:1;font-variant-numeric:tabular-nums}
+.ms-tap{display:flex;gap:10px;align-items:center}
+.ms-tap .btn{height:44px;min-width:110px}
+.ms-r{display:flex;align-items:center;gap:10px;min-height:44px;border-top:1px solid var(--line);padding:6px 0;flex-wrap:wrap}
+.ms-r:first-of-type{border-top:0}
+.ms-r .l{flex:1 1 150px;min-width:0;font-size:14.5px}
+.ms-r .l small{display:block;color:var(--mut);font-size:12px;margin-top:1px}
+.ms-r input[type=range]{flex:1 1 150px;min-width:110px;accent-color:var(--accfill)}
+.ms-r .seg{flex:none}
+.ms-val{min-width:64px;text-align:right;font-variant-numeric:tabular-nums}
+.ms-mx{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.ms-mx .m{background:var(--blk2);border-radius:12px;padding:10px 10px 8px;min-width:0}
+.ms-mx .k{font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--dim)}
+.ms-mx .v{font-size:21px;font-weight:600;font-variant-numeric:tabular-nums;margin-top:2px}
+.ms-mx .d{font-size:12px;color:var(--mut)}
+.ms-say{margin:0;padding-left:18px;color:var(--mut);font-size:13px;display:flex;flex-direction:column;gap:4px}
+.ms-offer{display:flex;gap:10px;align-items:center;background:var(--accsoft);border-radius:12px;padding:10px 12px}
+.ms-offer .g{flex:1;font-size:13.5px}
+.ms-chart{width:100%;height:auto;display:block;background:var(--blk2);border-radius:12px}
+.ms-dots{display:flex;gap:5px;flex-wrap:wrap}
+.ms-dots i{width:12px;height:12px;border-radius:50%;background:var(--blk2)}
+.ms-dots i.on{background:var(--accfill)}
+.ms-listen{color:var(--acc)}
+.mtgear{width:30px;height:30px;font-size:16px;margin-left:6px;padding:0}
+@media (min-width:700px) and (orientation:landscape){
+  .sheetbg:has(.ms){align-items:stretch;justify-content:flex-end}
+  .sheetbg:has(.ms) .sheet{max-width:400px;width:400px;border-radius:20px 0 0 20px;height:100%;overflow:hidden}
+  .sheetbg:has(.ms) .ms{max-height:none;flex:1;min-height:0}
+}
