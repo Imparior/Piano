@@ -137,15 +137,15 @@ const tp = await page.evaluate(() => ({ set: window.__piano.cfg().song.tempo.ode
 // Rhythm Trainer plan W1 B (F11): the tempo is never raised behind his back; after 3 clean runs a tempo offer asks (+4 bpm)
 ok(tp.set === 60 && tp.label === '60%' && tp.slider === '60', 'two passes at 60 %: the tempo stays (no silent +10 %): ' + JSON.stringify(tp));
 await rhythmRun();
-const offer = await page.$('#sres [data-act=song-tempo-to]');
-ok(!!offer && /Try 64 bpm/.test(await offer.textContent()) && /3 clean runs in a row at 60 bpm/.test(await text('#sres')), 'three clean runs: an offer "Try 64 bpm": ' + (offer ? await offer.textContent() : 'none'));
+const offer = await page.$('#sumBtns [data-act=song-tempo-to]'); // 0.67.0: the offer is a button on the short line, its why in the Result sheet
+ok(!!offer && /Try 64 bpm/.test(await offer.textContent()) && /3 clean runs in a row at 60 bpm/.test(await page.evaluate(() => window.__piano.state().sp.rtj.offer.why)), 'three clean runs: an offer "Try 64 bpm": ' + (offer ? await offer.textContent() : 'none'));
 if (offer) await offer.click();
 await sleep(200);
 const tp2 = await page.evaluate(() => ({ set: window.__piano.cfg().song.tempo.ode, label: document.getElementById('tpv').textContent }));
 ok(tp2.set === 64 && tp2.label === '64%', 'one tap takes the offer: ' + JSON.stringify(tp2));
 // one missed note still passes (Viktor 2026-12-11)
 await rhythmRun(3);
-ok(/Pass/.test(await text('#sres')) && /Missed\s*1(?!\d)/.test(await text('#sres')), 'a run with one missed note passes: ' + (await text('#sres')).slice(0, 80));
+{ const m = (await text('#sfb')).match(/^Pass · notes (\d+)\/(\d+)/); ok(!!m && +m[1] === +m[2] - 1, 'a run with one missed note passes: ' + (await text('#sfb'))); }
 // a loop raises its own ladder; Back restores the tempo the bars were played at
 await page.evaluate(() => window.__piano.setRange(1, 2, { from: 0, to: 2, hands: 'R', tempo: 70 }));
 await page.evaluate(() => { window.__piano.cfg().song.tempo.ode = 90; });

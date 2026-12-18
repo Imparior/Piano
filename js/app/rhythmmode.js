@@ -53,7 +53,7 @@ export function rhythmStart() {
   P.pass = 0;
   // Metronome on piano: the piano clicks from Start, while the line waits; the first note then puts the line on the piano's beat
   const bpm = Math.round(songBpm(P.song)), u = unitOf(); // u: the click is a dotted quarter in 12/8 (songcore clickUnit)
-  const cw = rtClick(P) ?? metroWant(); // the trainer's stages decide the click (Alone: its help 6); else the Metronome switch
+  const cw = rtClick(P) ?? metroWant(); // the Metronome switch, or none in Alone without its help 6 (W2-E)
   P.pm = clickSrc() === 'piano' && (cw || (bpm < 60 && rtClick(P) !== false)) ? pmGo(Math.round(songBpm(P.song) / u), perBarOf()) : false;
   if (was && !P.pm) pm.stop();
   P.snap = null;
@@ -354,7 +354,7 @@ function endPass(t) {
     P.res = perfRes(P, { ps: psOf(ps, J, pass), sc, pass, j: J, chip: pass ? ['ok', 'Passed'] : ['no', 'Not yet'], line: lad, where: J.text.join(' ') + (wkWhere ? ' ' + wkWhere : ''), worst: bad.length ? bad[0][0] : null, extra: lhr.html, offer: P.offer }); }
   if (pass) P.rclean++; else P.rclean = 0;
   // the trainer (W2-E): one short line and the Result sheet, no card after a try (Viktor 2026-12-17)
-  if (rtAfter(P, { J, pass, perf: false, tempoLine: judgeTempo(P, J), say: J.text.concat(wkWhere ? [wkWhere] : []) })) return;
+  if (rtAfter(P, { J, pass, perf: false, tempoLine: judgeTempo(P, J), say: J.text.concat(wkWhere ? [wkWhere] : []), lad, conf: confText(P), spread: ps.m ? ps.m.spread : null })) return;
   const cleanRun = pass && !J.hitches.length && N.rhy.on === N.rhy.total && !J.issues.length && !nx;
   if (cleanRun) { P.fb = 'Clean and on time · ' + ((ms.r && ms.r.streak) || 1) + ' in a row'; P.fbc = 'ok'; if (!P.off) P.cleans = (P.cleans || 0) + 1; return; }
   P.fb = J.text.join(' ');

@@ -94,8 +94,10 @@ export function resultSheet(x) {
     if (!J.enough) tiles += tile('Rhythm', 'Not enough notes to tell', 'needs 8 or more played onsets', true);
     else {
       tiles += tile('Rhythm', N.rhy.on + '/' + N.rhy.played, (N.rhy.own ? 'in proportion at your own tempo' : 'onsets on the click') + (J.hitches.length ? ' · a slip counts once' : ''));
-      tiles += tile('Tempo', x.tempoLine || '—', N.stab != null ? 'spread ±' + Math.round(N.stab * 100) + ' %' : '');
+      const tw = N.bpm == null ? 'not clear' : N.rhy.own ? 'your own tempo' : J.ignoredClick ? 'not with the click (' + Math.round(N.set) + ')' : (N.pace > 1.05 ? 'rushing' : N.pace < 0.95 ? 'dragging' : 'steady') + ', click ' + Math.round(N.set);
+      tiles += tile('Tempo', N.bpm == null ? '—' : Math.round(N.bpm) + ' bpm', tw + (N.stab != null ? ' · spread ±' + Math.round(N.stab * 100) + ' %' : ''));
       tiles += N.sync ? tile('Hands together', sgn(N.sync.ms), (N.sync.ms > 0 ? 'left after right' : N.sync.ms < 0 ? 'left before right' : 'together') + ', ' + N.sync.n + ' shared onsets') : tile('Hands together', 'Not enough to tell', 'needs 3 onsets of both hands', true);
+      if (x.spread && x.spread.chords) tiles += tile('Chord keys together', x.spread.medianMs + ' ms', 'spread of the keys of a chord');
       tiles += N.hold.judged ? tile('Holding', N.hold.judged - N.hold.short + '/' + N.hold.judged, 'long notes held') : tile('Holding', '—', 'no long notes here', true);
       tiles += tile('Stops', String(N.stops), 'continuity');
       tiles += tile('Slips', String(J.hitches.length), J.hitches.length ? J.hitches.slice(0, 2).map((h) => 'bar ' + (h.bar + 1) + ' ' + sgn(h.ms)).join(', ') : 'none');
@@ -112,7 +114,7 @@ export function resultSheet(x) {
     x.offer ? `<div class="rtoffer"><span>${esc(x.offer.why)}</span><button class="btn sm pri" data-act="song-tempo-to" data-v="${x.offer.to}">${x.offer.kind === 'down' ? 'Slower' : 'Try'} ${x.offer.to} bpm</button></div>` : '',
     x.help ? `<div class="rtoffer"><span>Two clean runs with these helps.</span><button class="btn sm pri" data-act="rte" data-x="helpoff" data-v="${x.help.k}">Turn off: ${esc(x.help.label)}</button></div>` : '',
   ].join('');
-  return `<div class="rtres"><button class="btn sq rtx" data-act="sheet" data-v="" aria-label="Close">×</button><div class="h2">${esc(x.title)}</div><div class="meta">${esc(x.sub)}</div>
+  return `<div class="rtres"><button class="btn sq rtx" data-act="sheet" data-v="" aria-label="Close">×</button><div class="h2">${esc(x.title)}</div><div class="meta">${esc(x.sub)}</div>${x.lad || x.conf ? `<div class="meta rtlad">${esc([x.lad, x.conf].filter(Boolean).join(' · '))}</div>` : ''}
    <div class="rtms">${tiles}</div>${tl}${say}${offers}
    <div class="btns"><button class="btn pri" data-act="rte" data-x="again">Again</button><button class="btn" data-act="sheet" data-v="">Close</button></div></div>`;
 }

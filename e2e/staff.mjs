@@ -129,7 +129,7 @@ for (const W of process.env.W ? [+process.env.W] : [412, 882]) {
   await open(0, 2, 'R', 'rhythm');
   ok((await text('#viewSeg [aria-pressed=true]')) === 'Staff' && (await count('#viewSeg button')) === 3, 'Rhythm: Timeline | Staff | Blank, Staff pressed');
   ok(!(await page.$('[data-x=snames]')) && !!(await page.$('[data-x=guides]')), 'Rhythm staff: the Guides switch, no Names switch');
-  await page.evaluate(() => { window.__piano.cfg().song.metro = false; });
+  await page.evaluate(() => { window.__piano.cfg().song.metro = false; window.__piano.cfg().song.rt = { err: { guided: 'perf' } }; }); // 0.67.0: Learning would stop after two missed notes
   await page.click('#runBtn');
   await sleep(200);
   s = await sp();

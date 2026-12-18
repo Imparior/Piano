@@ -46,11 +46,10 @@ export function rtPlay(P) {
   if (st === 'alone' && !c.helps.sub) o.sub = 1;
   return o;
 }
-// The click: Along and Guided always click (they are the stages with the click); Alone as its help 6. null = not the trainer.
+// The click: the Metronome switch as before (null), except Alone with its help 6 off: nothing clicks, his own tempo.
 export function rtClick(P) {
   if (!rtOn(P)) return null;
-  const st = rstOf(P);
-  return st === 'alone' ? rtc().helps.click : true;
+  return rstOf(P) === 'alone' && !rtc().helps.click ? false : null;
 }
 // The judge's clock: Alone without the click reads the run at his own tempo.
 export const rtClock = (P) => (rtOn(P) && rstOf(P) === 'alone' && !rtc().helps.click ? false : null);
@@ -153,11 +152,23 @@ export function rtAfter(P, x) {
   const worst = N && N.moves && N.moves.worst && N.moves.worst[0];
   const lf = worst ? Math.max(P.from, worst.bar - 1) : null;
   const loop = worst && P.to - P.from > 2 ? { from: lf, to: Math.min(P.to, lf + 2) } : null;
-  P.rtj = { J, pass: x.pass, perf: x.perf, st, err: errOf(P), rows: E.tlRows(J, P.notes, P.bm), rb: rtBar(P), to: P.to, bm: P.bm, tempoLine: x.tempoLine, say: x.say, loop, offer: P.offer || null, help, bpm: Math.round(songBpm(P.song)), hands: P.hands, at: Date.now() };
+  P.rtj = { J, pass: x.pass, perf: x.perf, st, err: errOf(P), rows: E.tlRows(J, P.notes, P.bm), rb: rtBar(P), to: P.to, bm: P.bm, tempoLine: x.tempoLine, say: x.say, lad: x.lad || '', conf: x.conf || '', spread: x.spread || null, loop, offer: P.offer || null, help, bpm: Math.round(songBpm(P.song)), hands: P.hands, at: Date.now() };
+  // the marks under the notes follow the judge: one slip is one mark, the notes after it on his new phase are on time
+  const byT = new Map(J.onsets.map((o) => [Math.round(o.t * 48), o]));
+  for (const [n, s] of P.st || []) {
+    const o = byT.get(Math.round(n.t * 48));
+    if (!o || o.v === 'miss' || s.j === 'miss' || !s.j) continue;
+    s.j = o.v === 'ok' ? 'ok' : (o.r ?? o.d) < 0 ? 'early' : 'late';
+  }
   P.res = ''; // no card after a try: the short line and the Result sheet
+  if (P.nx && P.nx.kind !== 'back') P.nx = null; // nor the Next card of the song path: the trainer stays on these bars (Back from a loop stays)
   P.fb = RV.shortLine({ pass: x.pass, J, perf: x.perf }) + (x.pass ? '' : J.why(x.perf) ? ' · ' + J.why(x.perf) : '');
   P.fbc = x.pass ? 'ok' : 'warn';
-  P.sumBar = null;
+  // the bar with the most events (a slip or a wrong note is one) keeps its Loop bar button when no move is offered
+  const bad = new Map();
+  for (const i of J.issues) bad.set(i.bar, (bad.get(i.bar) || 0) + 1);
+  const wb = [...bad.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0];
+  P.sumBar = !loop && wb && !x.pass ? wb[0] : null;
   return true;
 }
 
@@ -177,7 +188,7 @@ export function rtSheetHtml(P) {
   const R = P.rtj;
   if (!R) return '';
   const name = { along: 'Along', guided: 'Guided', alone: 'Alone' }[R.st];
-  return RV.resultSheet({ title: `Bars ${R.rb + 1}–${R.to} · ${HN[R.hands]} · ${R.bpm} bpm`, sub: `${name} · ${R.err === 'learn' ? 'Learning' : 'Performance'} · ${R.pass ? 'passed' : 'not yet'}${R.J.clock ? '' : ' · no click: read at your own tempo'}`, J: R.J, pass: R.pass, perf: R.perf, tempoLine: R.tempoLine, rows: R.rows, bars: sbars(), from: R.rb, to: R.to, hitches: R.J.hitches, stops: R.J.stops, bm: R.bm, say: R.say, loop: R.loop, offer: R.offer, help: R.help });
+  return RV.resultSheet({ title: `Bars ${R.rb + 1}–${R.to} · ${HN[R.hands]} · ${R.bpm} bpm`, sub: `${name} · ${R.err === 'learn' ? 'Learning' : 'Performance'} · ${R.pass ? 'passed' : 'not yet'}${R.J.clock ? '' : ' · no click: read at your own tempo'}`, J: R.J, pass: R.pass, perf: R.perf, tempoLine: R.tempoLine, lad: R.lad, conf: R.conf, spread: R.spread, rows: R.rows, bars: sbars(), from: R.rb, to: R.to, hitches: R.J.hitches, stops: R.J.stops, bm: R.bm, say: R.say, loop: R.loop, offer: R.offer, help: R.help });
 }
 
 // ---------- the screen ----------
