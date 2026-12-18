@@ -193,6 +193,32 @@ export function suggestPhrases(song, max = 4) {
   return out;
 }
 
+// Notes that start inside bars [from, to) for hands h ('R' | 'L', anything else = both): a phrase with none is only a
+// held note dying away or a pause, there is nothing to press in it (0.62.3: Nuvole Bianche bars 13-15).
+export function phraseOnsets(song, p, h = 'B') {
+  const bs = bars(song);
+  if (!bs.length || p.to <= p.from) return 0;
+  const a = bs[Math.max(0, p.from)].t - EPS, b = barStart(bs, p.to) - EPS;
+  return song.notes.filter((n) => (h === 'R' || h === 'L' ? n.h === h : true) && n.t >= a && n.t < b).length;
+}
+
+// A phrase with no onset in either hand joins the phrase before it (the first one, the one after): no practice range
+// is only silence.
+export function joinSilentPhrases(song, phrases) {
+  const out = [];
+  let carry = null;
+  for (const p of phrases) {
+    if (phraseOnsets(song, p) === 0) {
+      if (out.length) out[out.length - 1] = { ...out[out.length - 1], to: p.to };
+      else carry = p;
+      continue;
+    }
+    out.push(carry ? { ...p, from: carry.from } : { ...p });
+    carry = null;
+  }
+  return out;
+}
+
 // ---------- practice steps ----------
 // Group notes by onset. A step = keys to press together: { t, ids: [midi], notes: [..], exact: true }.
 export function steps(notes) {

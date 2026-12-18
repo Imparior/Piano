@@ -412,7 +412,7 @@ export function paintSong() {
     // 0.40.4: in a lesson the mode / bars / hands row and its line fold away (Bars · hands opens them); the session strip
     // leaves the lesson goal and the time-up note to this card
     const sc = lc.closest('.songsc');
-    if (sc) { sc.classList.toggle('inles', !!(li || gi)); sc.classList.toggle('ctlon', !!cfg.song.lesCtl); }
+    if (sc) { sc.classList.toggle('inles', !!(li || gi)); sc.classList.toggle('ctlon', !!cfg.song.lesCtl && !gi); } // a Guided sitting has no Bars · hands button: its bars are the block's (0.62.3, the ladder lesson's choice leaked into it)
     const se = appEl.querySelector('.ses2');
     if (se && se.dataset.l !== (li ? '1' : '0')) paintSesStrip();
   }

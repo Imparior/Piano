@@ -5,7 +5,7 @@
 // at middle C (the file keeps every note of the left hand at B3 or lower and the right hand at C4 or higher).
 // The file has no fingers: fingerSong (engine/fingering.js) writes them, as for every MIDI import.
 // One string per bar, timed format (song.js parseTimed): pitch@beat:beats.
-import { makeSong, parseTimed, suggestPhrases } from '../engine/song.js';
+import { makeSong, parseTimed, suggestPhrases, joinSilentPhrases } from '../engine/song.js';
 import { fingerSong } from '../engine/fingering.js';
 
 const rh = [
@@ -401,5 +401,7 @@ const base = makeSong({
   sig: [4, 4],
 });
 base.notes = [...parseTimed(rh, 'R', 4), ...parseTimed(lh, 'L', 4)].sort((a, b) => a.t - b.t || a.m - b.m);
-base.phrases = suggestPhrases(base).map((p) => ({ name: 'Bars ' + (p.from + 1) + '-' + p.to, from: p.from, to: p.to }));
+// A phrase of only a held note dying away or a pause (bars 13-15, 62-63 ...: nothing starts in it) joins the phrase before
+// it: no practice range is silence (0.62.3, Viktor 2026-12-18 "там пусто").
+base.phrases = joinSilentPhrases(base, suggestPhrases(base)).map((p) => ({ name: 'Bars ' + (p.from + 1) + '-' + p.to, from: p.from, to: p.to }));
 export const NUVOLE = fingerSong(base);

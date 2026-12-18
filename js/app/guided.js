@@ -182,6 +182,8 @@ function gdWatch() {
     const e = (P.rlog || [])[G.r0 + k] || {};
     const okNow = (P.cleans || 0) - G.c0;
     if (e.ab || e.help) { G.okSeen = okNow; continue; }
+    // other bars than the step's (0.62.3: moved by hand in Setup) count for nothing here; the step stays what the card says
+    if (e.e && e.e.range && e.e.range !== s.from + '-' + s.to && !s.seam && !s.win) { G.okSeen = okNow; continue; }
     let ok = okNow > G.okSeen;
     G.okSeen = okNow;
     // a seam step: a clean run that stopped at the seam (or stumbled on its first step) does not count (audit P1-1)
