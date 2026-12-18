@@ -135,25 +135,20 @@ ok(bc && bc.clean === 1 && bc.runs === 1, 'per-bar Recall stats count only the c
 await page.evaluate(() => { const c = window.__piano.cfg(); c.song.metro = true; c.lat = { ms: 0 }; c.song.tempo.shchedryk = 60; });
 await page.evaluate((m) => window.__piano.songMode(m), 'rhythm');
 await sleep(250);
-ok(/Press Start: the click runs at once/.test(await text('#sfb')), 'Rhythm idle text: ' + (await text('#sfb')));
+ok(/Press Start: one bar is counted in/.test(await text('#sfb')), 'Rhythm idle text: ' + (await text('#sfb')));
 await page.click('#runBtn');
 await sleep(300);
 s = await sp();
-ok(s.rs === 'click' && !!(await page.$('#tl .ovl .bts')), 'Start: the click runs at once, overlay with beats');
+ok(s.rs === 'run' && !!(await page.$('#tl .ovl.cin .bts')), 'Start: count-in on the clock (0.64.0), overlay with beats');
 await shot('06-rhythm-click');
-// come in 60 ms after the third click; the rest exactly on time from the snapped start
+// after the count-in: the first note 60 ms late (still on the beat), the rest exactly on the clock's grid
 await page.evaluate(() => {
-  const P = window.__piano.state().sp, g = P.gr, bm = g.bm, first = g.t + 2 * bm + 60;
-  const b0 = window.__piano.E.bars(P.song)[P.from].t;
-  const list = P.notes.map((n) => ({ m: n.m, at: first - 60 + (n.t - b0) * bm + (n === P.notes[0] ? 60 : 0), hold: Math.max(60, n.d * bm * 0.9) }));
+  const P = window.__piano.state().sp, bm = P.bm, lat = P.lat || 0;
+  const list = P.T.states.map((x, i) => ({ m: x.n.m, at: x.at + lat + (i === 0 ? 60 : 0), hold: Math.max(60, x.n.d * bm * 0.9) }));
   window.__fake.play(list);
 });
-for (let k = 0; k < 40 && (await sp()).rs !== 'run'; k++) await sleep(100);
-await sleep(200);
-s = await sp();
-ok(s.rs === 'run', 'first note starts the run');
-ok(/First note (5[5-9]|6[0-5]) ms after a click: placed on it/.test(await text('#sfb')), 'snap message: ' + (await text('#sfb')));
-for (let k = 0; k < 60 && (await sp()).rs !== 'done'; k++) await sleep(250);
+ok(/Count-in/.test(await text('#sfb')), 'count-in line: ' + (await text('#sfb')));
+for (let k = 0; k < 160 && (await sp()).rs !== 'done'; k++) await sleep(250);
 lg = await lastLog();
 ok(lg.mode === 'rhythm' && lg.pass === true && lg.sc && lg.sc.on === 16 && lg.sc.total === 16, 'graded Rhythm pass logged: ' + JSON.stringify(lg.sc));
 ok(/Pass/.test(await text('#sres .verdict')) && /16 of 16/.test(await text('#sres')), 'result block: Pass, 16 of 16 on the beat');
@@ -171,7 +166,7 @@ ok(/first try today/.test(await text('#tl .blank')), 'Performance idle panel say
 await page.click('#runBtn');
 await sleep(300);
 const playPerf = (skipBar) => page.evaluate((skip) => {
-  const P = window.__piano.state().sp, g = P.gr, bm = g.bm, start = g.t + 2 * bm;
+  const P = window.__piano.state().sp, bm = P.bm, start = P.t0 + (P.lat || 0); // the first bar on the clock (count-in before it)
   const bs = window.__piano.E.bars(P.song), b0 = bs[P.from].t;
   const list = P.notes.filter((n) => !(skip != null && n.t >= bs[skip].t - 1e-6 && n.t < bs[skip].t + bs[skip].len - 1e-6)).map((n) => ({ m: n.m, at: start + (n.t - b0) * bm + 5, hold: Math.max(60, n.d * bm * 0.9) }));
   window.__fake.play(list);
@@ -180,7 +175,7 @@ await playPerf(1);
 await sleep(1500);
 ok(!!(await page.$('#tl .blank .pips')) && (await page.$eval('#kbblk', (e) => e.hidden)), 'Performance running: Bar N of M with pips, no keyboard');
 await shot('08-perf-running');
-for (let k = 0; k < 40 && (await sp()).rs !== 'done'; k++) await sleep(250);
+for (let k = 0; k < 120 && (await sp()).rs !== 'done'; k++) await sleep(250);
 lg = await lastLog();
 ok(lg.mode === 'perf' && lg.pass === false && lg.stops === 1, 'Performance with a silent bar: one stop, not passed: ' + JSON.stringify({ pass: lg.pass, stops: lg.stops, notes: lg.notes }));
 ok(/Not yet/.test(await text('#sres .verdict')) && /First try today: counts as not yet/.test(await text('#sres')), 'result: Not yet, first try counts');
@@ -188,7 +183,7 @@ await shot('09-perf-stop');
 await page.click('#runBtn');
 await sleep(300);
 await playPerf(null);
-for (let k = 0; k < 40 && (await sp()).rs !== 'done'; k++) await sleep(250);
+for (let k = 0; k < 120 && (await sp()).rs !== 'done'; k++) await sleep(250);
 lg = await lastLog();
 ok(lg.mode === 'perf' && lg.pass === true && lg.stops === 0 && lg.notes === 1, 'clean Performance passes: ' + JSON.stringify({ pass: lg.pass, stops: lg.stops, notes: lg.notes }));
 ok(/Practice run/.test(await text('#sres .verdict')), 'a later try today is a practice run');

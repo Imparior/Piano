@@ -1,6 +1,6 @@
 // Offline cache. VERSION below must equal /VERSION and APP_VERSION in js/views.js (test/pwa.test.js checks it).
 // A new version installs in the background and waits; the app shows "New version" and sends SKIP_WAITING on tap.
-const VERSION = '0.63.0';
+const VERSION = '0.64.0';
 const CACHE = 'piano-' + VERSION;
 const FILES = [
   'css/style.css',
@@ -25,6 +25,7 @@ const FILES = [
   'js/app/ladder.js',
   'js/app/lhmemory.js',
   'js/app/listen.js',
+  'js/app/transport.js',
   'js/app/minutecheck.js',
   'js/app/moves.js',
   'js/app/readnotes.js',
@@ -59,6 +60,7 @@ const FILES = [
   'js/engine/shifts.js',
   'js/engine/moves.js',
   'js/engine/chfeel.js',
+  'js/engine/clock.js',
   'js/engine/patterns.js',
   'js/engine/roland.js',
   'js/engine/lessons.js',
@@ -126,6 +128,18 @@ const FILES = [
   'js/lhview.js',
   'js/rcview.js',
   'index.html',
+  'sounds/c-a.wav',
+  'sounds/c-and.wav',
+  'sounds/c-e.wav',
+  'sounds/c-five.wav',
+  'sounds/c-four.wav',
+  'sounds/c-let.wav',
+  'sounds/c-one.wav',
+  'sounds/c-seven.wav',
+  'sounds/c-six.wav',
+  'sounds/c-three.wav',
+  'sounds/c-trip.wav',
+  'sounds/c-two.wav',
   'manifest.webmanifest',
   './',
 ];
