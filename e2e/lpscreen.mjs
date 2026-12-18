@@ -87,15 +87,10 @@ for (const W of process.env.W ? [+process.env.W] : [412, 840, 1280]) {
     await press(s.steps[i]);
   }
   await sleep(500);
-  ok(!!(await page.$('#lres')), W + ': result block after the Learn try');
-  const lr = await text('#lres');
-  ok(/this try: 1 trouble spot/.test(lr) && /(Last 5 tries|Not enough tries)/.test(lr) && /Hardest: bar \d+, beat \d/.test(lr) && /Clean in a row/.test(lr), W + ': result says this try, first/last, hardest, streak: ' + lr);
-  ok(!!(await page.$('#lres [data-act=song-restart]')) && !!(await page.$('#lres [data-x=mgo]')), W + ': Again and the hardest bars only');
-  await shot('n3-learn-result', '#lres');
-  // the first key of the next try takes the block away
+  ok(!(await page.$('#lres')), W + ': no result card after a Learn try (Viktor 2026-12-18)');
+  ok(!!(await page.$('#runBtn')), W + ': Restart stays in the controls');
   s = await sp();
   await press(s.steps[0]); await sleep(200);
-  ok(!(await page.$('#lres')), W + ': the first key starts the next try, the block goes');
   await page.click('#runBtn'); await sleep(200);
 
   // ---------- Progress panel ----------

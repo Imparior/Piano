@@ -312,7 +312,7 @@ function finishRun(t) {
   const st = E.recordRun(ST.prog, pidOf(P), key, { ...runRes(P), errs: P.errs, ms: Math.round(t - (P.t0 || t)), missed: [...new Set(P.missed)] }, Date.now(), sbars(), { song: P.song });
   saveProg();
   breakFeed({ ok: !P.errs });
-  P.lres = learnRes(P, ST.prog.log[ST.prog.log.length - 1]); P.lresK = P.keys; // shown until the first key of the next try
+  P.lres = ''; P.lresK = P.keys; // no result card after a Learn try (Viktor 2026-12-18); details live in Progress
   touch('run');
   P.rn++;
   if (!P.off) { P.runs++; (P.rlog || (P.rlog = [])).push({ help: mode === 'recall' && !!P.help, e: ST.prog.log[ST.prog.log.length - 1] }); } // per counted run: a Hint run (ladder: counts neither way); e = the stored run (Guided reads its seam)
