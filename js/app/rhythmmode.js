@@ -15,7 +15,7 @@ import { confText, curShown, learnModeOf, paintSong } from './songpaint.js';
 import { wkMake } from './wrongkey.js';
 import { lhResult } from './accomp.js';
 import { ladBlock } from './ladder.js';
-import { rtAfter, rtArm, rtBar, rtCin, rtClick, rtClock, rtGoFrom, rtPlay, rtPrep, rtTag } from './rtstage.js';
+import { rtAfter, rtArm, rtBar, rtCin, rtClick, rtClock, rtGoFrom, rtKeyMark, rtPlay, rtPrep, rtTag } from './rtstage.js';
 
 // The tempo control shows the tempo in force (after the app raised it: warm-ups, the Rhythm ladder).
 export function tempoShow(s) {
@@ -164,6 +164,7 @@ function keyIn(P, m, on, t, vel) {
   if (r.type === 'ignored') return;
   P.down.set(m, P.keys.length);
   P.keys.push([Math.round(t - P.t0), m, vel, null, r.type === 'note' ? r.s.n.t : null, r.type === 'note' ? 1 : 0]);
+  if (r.type === 'note') rtKeyMark(P, r.s.n, t); // the trainer's lane: early / late as he plays (W2-E)
   if (r.type === 'extra') P.extra.add(m);
 }
 

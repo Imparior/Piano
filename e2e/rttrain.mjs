@@ -64,7 +64,7 @@ const waitDone = () => page.waitForFunction(() => window.__piano.state().sp.rs =
 const setup = (o) => page.evaluate((o) => {
   const c = window.__piano.cfg(); c.song.mode = 'rhythm'; c.song.metro = true; c.metro.sub = 'off'; c.song.rt = o.rt || {};
   window.__piano.openSong('shchedryk', 0, o.hands || 'R'); window.__piano.setRange(o.from ?? 0, o.to ?? 4);
-  const P = window.__piano.state().sp; P.rst = o.st; P.rtLv = 0; P.rtHist = [];
+  window.__piano.paintSong(); const P = window.__piano.state().sp; P.rst = o.st; P.rtLv = 0; P.rtHist = [];
 }, o);
 const start = () => page.evaluate(() => { window.__piano.rhythmStart(); window.__piano.paintSong(); });
 

@@ -12,10 +12,11 @@ import { ST } from './state.js';
 import * as TR from './transport.js';
 import { abandon, barAt, running, sbars, scored, setRange, smode, songBpm, tempoPct } from './songcore.js';
 import { pm } from './hub.js';
+import { laneClear, laneMark, laneOn, rstOf as stageOf } from './rtrainer.js';
 
 // The stage of the trainer (stage D keeps it in S.sp.rst; the old Rhythm run is Guided). Only in free Songs practice: a
 // lesson, Guided Learning, a drill or Join hands keep the old Rhythm run.
-export const rstOf = (P) => (P && smode() === 'rhythm' ? P.rst || 'guided' : null);
+export const rstOf = (P) => (P && smode() === 'rhythm' ? stageOf(P) : null);
 export const rtOn = (P) => !!P && E.RT_STAGES.includes(rstOf(P)) && !P.o && !S.ses.on && !P.drill && !P.join && !P.jn && scored(P.song);
 export const rtc = () => E.rtDefaults(cfg.song.rt || {});
 function rtSave(ch) { cfg.song.rt = { ...(cfg.song.rt || {}), ...ch }; saveCfg(); }
@@ -88,6 +89,7 @@ export function rtWin(P) {
 // The run has its grid (goOn): the watch starts on it.
 export function rtArm(P, fromBeat) {
   P.rtHalt = null;
+  if (rtOn(P)) laneClear();
   P.rtWatch = rtOn(P) && errOf(P) === 'learn' && !P.pm ? E.learnWatch({ notes: P.notes, beatMs: P.bm, t0: P.t0, fromBeat }) : null;
 }
 
@@ -130,6 +132,13 @@ export function rtGoFrom(P) {
   return true;
 }
 
+// A key of the run (rhythmmode keyIn): its early / late mark on the lane, against the click, while he plays (Guided's help).
+export function rtKeyMark(P, n, t) {
+  if (!rtOn(P) || !laneOn(P) || P.T == null) return;
+  const b0 = sbars()[P.rb ?? P.from];
+  laneMark({ t: n.t, ms: Math.round(t - (P.t0 + (n.t - b0.t) * P.bm)), h: n.h, hitch: false });
+}
+
 // ---------- after a run ----------
 // The run's fields for the record: stage, Learning / Performance, Along and its level, Alone's helps off. The app playing his
 // own part makes the run help (logged only, res.hint), as a Hint or Listen does.
@@ -159,6 +168,13 @@ export function rtAfter(P, x) {
     const o = byT.get(Math.round(n.t * 48));
     if (!o || o.v === 'miss' || s.j === 'miss' || !s.j) continue;
     s.j = o.v === 'ok' ? 'ok' : (o.r ?? o.d) < 0 ? 'early' : 'late';
+  }
+  // the lane's marks from the judge too: one slip is one red mark, the onsets after it are measured on his new phase
+  if (laneOn(P)) {
+    laneClear();
+    const hs = new Map();
+    for (const n of P.notes) { const k = Math.round(n.t * 48); if (!hs.has(k)) hs.set(k, n.h); }
+    for (const o of J.onsets) if (o.at != null) laneMark({ t: o.t, ms: o.v === 'hitch' ? o.d : o.r ?? o.d, h: hs.get(Math.round(o.t * 48)) || null, hitch: o.v === 'hitch' });
   }
   P.res = ''; // no card after a try: the short line and the Result sheet
   if (P.nx && P.nx.kind !== 'back') P.nx = null; // nor the Next card of the song path: the trainer stays on these bars (Back from a loop stays)

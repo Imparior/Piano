@@ -1446,7 +1446,7 @@ button.chip{height:44px}.lhx{min-height:44px}
 .frame .rtpad{flex:none;height:48px}
 .songsc.frame.rt-own .fline{height:auto;min-height:30px;white-space:normal}
 .songsc.frame.rt-own .fline .fb{white-space:normal}
-/* Rhythm Trainer Along / Guided / Alone + result (0.67.0, plan 2026-12-18 W2-E) */
+/* Rhythm Trainer Along / Guided / Alone + result (0.68.0, plan 2026-12-18 W2-E) */
 .rtl{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:4px 0}
 .rtl .meta{flex:1 1 220px}
 .rtbeats{display:inline-flex;gap:6px;align-items:center;padding:0 4px}
