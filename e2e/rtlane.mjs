@@ -61,6 +61,15 @@ await sleep(250);
 st = await ev(() => ({ on: document.querySelector('#rtchips .rtc.on')?.dataset.v, saved: JSON.stringify(window.__piano.cfg().song.rst), btn: document.getElementById('runBtn').textContent, line: document.getElementById('rtline').textContent }));
 ok(st.on === 'listen' && /listen/.test(st.saved), 'Listen chip on and remembered for these bars ' + st.saved);
 ok(st.btn === 'Listen' && /with the click and the count/.test(st.line), 'dock: Listen; line: ' + st.line.slice(0, 50));
+// the trainer's dock keeps the metronome sheet (stage C); Volumes opens the same sheet
+ok(await page.isVisible('.mtgear'), 'metronome sheet gear in the Listen dock');
+await page.click('#rtline [data-x=mix]');
+await sleep(250);
+st = await ev(() => ({ sheet: window.__piano.state().sheet, vols: document.querySelectorAll('#sheet [data-act=mt-vol]').length }));
+ok(st.sheet === 'metro' && st.vols === 5, 'Volumes opens the metronome sheet with its 5 volume sliders (' + st.sheet + ', ' + st.vols + ')');
+await ev(() => document.querySelector('#sheet .sheetbg').click());
+await sleep(200);
+ok(!(await ev(() => window.__piano.state().sheet)), 'the sheet closes');
 await ev(() => { window.__starts.length = 0; });
 await page.click('#runBtn');
 await sleep(400);
