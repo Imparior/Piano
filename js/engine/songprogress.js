@@ -175,6 +175,8 @@ const runEntry = (songId, key, res, now) => ({
   // 0.16.0: Recall with a Hint or Listen (not counted), graded Rhythm / Performance pass, Performance stops and share of
   // right notes (0..1), the graded score { on, total, missed, extra, long, short, tempo, pace }, the tap-calibrated delay
   ...(res.hint ? { hint: 1 } : {}),
+  // Rhythm Trainer W2-E: the stage of the trainer { s: along|guided|alone, e: l (Learning) | p (Performance), a: Along choice, v: the app's level, h: Alone's helps off }
+  ...(res.ts ? { ts: res.ts } : {}),
   // Keep Going (W1 B): { lost: [{ bar, beats (null = not back) }], back (every loss came back on the first entry point), inTime, bars }
   ...(res.kg ? { kg: res.kg } : {}),
   // thread F: the memory mode of a Recall try { fade: Notes|Heads|First notes|None level id, start: 'random' | 'lead' (a start in the middle, bar = 0-based) }

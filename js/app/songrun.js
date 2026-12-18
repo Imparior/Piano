@@ -17,8 +17,9 @@ import { wkMake, wrongLearnText } from './wrongkey.js';
 import { chordNudgeSong, lhBase, patLearned } from './accomp.js';
 import { runStart, sesBlockDone, tzNow } from './today.js';
 import { ladBlock, paintSesStrip } from './ladder.js';
+import { rtTag, rtWin } from './rtstage.js';
 
-export const runRes = (P) => ({ ...(P.win ? { win: P.win } : {}), ...(P.join ? { join: P.join } : {}), ...(S.ses.on || !scored(P.song) ? {} : { stage: stageNow(P) }), hands: P.hands, mode: smode(), src: S.ses.on ? 'lesson' : P.gd ? 'guide' : 'free', ...(P.gd ? { g: P.gd } : {}), hide: !!SC().hide, metro: !!SC().metro, loop: !!P.loop, ...(P.drill ? { drill: { bar: P.drill.spot.bar, lv: P.drill.lv, spot: P.drill.spot.kind } } : {}), ...(P.off ? { off: 1 } : {}), ...(smode() === 'recall' && P.help ? { hint: 1 } : {}), ...(smode() === 'recall' && (fadeId() !== 'off' || P.mst) ? { mem: { fade: fadeId(), ...(P.mst ? { start: P.mst.k, bar: P.mst.bar } : {}) } } : {}), ...(timed() && P.lat ? { lat: P.lat } : {}), tempo: tempoPct(P.song), bpm: Math.round((P.song.bpm * tempoPct(P.song)) / 10) / 10, solidStreak: cfg.song.solid, keys: P.keys, ...eyeSeal(P), ...(P.pm ? { pm: { rtt: P.pmRtt, snap: P.snap ?? null } } : {}) });
+export const runRes = (P) => ({ ...rtTag(P), ...(P.win ? { win: P.win } : {}), ...(P.join ? { join: P.join } : {}), ...(S.ses.on || !scored(P.song) ? {} : { stage: stageNow(P) }), hands: P.hands, mode: smode(), src: S.ses.on ? 'lesson' : P.gd ? 'guide' : 'free', ...(P.gd ? { g: P.gd } : {}), hide: !!SC().hide, metro: !!SC().metro, loop: !!P.loop, ...(P.drill ? { drill: { bar: P.drill.spot.bar, lv: P.drill.lv, spot: P.drill.spot.kind } } : {}), ...(P.off ? { off: 1 } : {}), ...(smode() === 'recall' && P.help ? { hint: 1 } : {}), ...(smode() === 'recall' && (fadeId() !== 'off' || P.mst) ? { mem: { fade: fadeId(), ...(P.mst ? { start: P.mst.k, bar: P.mst.bar } : {}) } } : {}), ...(timed() && P.lat ? { lat: P.lat } : {}), tempo: tempoPct(P.song), bpm: Math.round((P.song.bpm * tempoPct(P.song)) / 10) / 10, solidStreak: cfg.song.solid, keys: P.keys, ...eyeSeal(P), ...(P.pm ? { pm: { rtt: P.pmRtt, snap: P.snap ?? null } } : {}) });
 
 
 // keepPm: the next Rhythm run starts right away (Start, a bar loop), so the piano's metronome may keep going
@@ -38,7 +39,9 @@ export function startRun(keepPm, skip) {
   if (P.pm && !keepPm) { P.pm = false; pm.stop(); }
   if (P.job) { TR.stop(P.job); P.job = null; } // the run's clock (0.64.0)
   if (P.mst) { P.win = P.mst.base; P.mst = null; } // a start in the middle ends with its run
+  if (P.rtw) { P.win = P.rtw.base; P.rtw = null; } // so does a count-in from a bar after a Learning stop (W2-E)
   memStart(P);
+  rtWin(P);
   P.win = E.clipWin(P.win, P.from, P.to, sbars()); // Performance may have moved the bars (perfRange): a window that no longer fits goes
   P.notes = E.winNotes(E.sliceNotes(P.song, P.from, P.to, P.hands), P.win);
   P.steps = E.steps(P.notes);
