@@ -296,6 +296,19 @@ export function judgeRun(o) {
   out.passRhythm = played > 0 && clickOk && N.rhy.share >= c.pass.onTime - EPS && notesErr <= errMax;
   out.passPerf = played > 0 && clickOk && !N.stops && N.rhy.share >= c.pass.onTime - EPS && (tap || N.notes.share >= c.pass.notes - EPS);
   out.pass = out.passRhythm;
+  // why a run did not pass, first reason only (said once under the result)
+  const share = Math.round(N.rhy.share * 100);
+  out.why = (perf) => {
+    if (!played) return 'nothing played';
+    if (ignored) return `you played about ${Math.round(N.bpm)} bpm, not with the click (${Math.round(N.set)})`;
+    if (clock && N.hitches > c.pass.hitches) return `${N.hitches} slips (one may pass)`;
+    if (clock && Math.abs(base) > c.pass.offBeat * bm) return `you stayed ${sec(base)} ${base > 0 ? 'behind' : 'ahead of'} the click to the end`;
+    if (perf && N.stops) return `${N.stops} stop${N.stops > 1 ? 's' : ''}`;
+    if (N.rhy.share < c.pass.onTime - EPS) return `${share} % on time (85 % passes)`;
+    if (perf && !tap && N.notes.share < c.pass.notes - EPS) return `${Math.round(N.notes.share * 100)} % right notes (90 % passes)`;
+    if (!perf && notesErr > errMax) return `${notesErr} notes wrong, missed or extra (${errMax} may pass)`;
+    return '';
+  };
   out.text = judgeText(out);
   return out;
 }

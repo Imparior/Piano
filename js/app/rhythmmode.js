@@ -234,7 +234,6 @@ export function rhythmEnd(t) {
   P.live = false;
   const wk = wkMake(P), wkWhere = wk.groups.slice(0, 2).map((g) => `Bar ${barAt(g.t) + 1}, note ${E.noteInBar(s.notes, sbars(), g.n)}: you played ${g.played.map(nm).join(', ')} for ${nm(g.want)}.`).join(' ');
   const key = E.rangeKey(P.from, P.to);
-  const LR = E.ladderRules(s), L0 = perf || !scored(s) || P.win ? null : E.rhythmLadder(PV(s), s.id, P.from, P.to, P.hands, LR);
   const sc = E.rhythmScore(P.T, { beatMs: P.bm });
   // the Perform measures for Rhythm too (0.40.0: Rhythm = Perform with the notes shown); Rhythm keeps its own pass rule
   const ps = E.perfScore(P.T, { beatMs: P.bm, presses: P.keys.map((k) => k[0] + P.t0), end: t - (P.lat || 0), barOf: (n) => barAt(n.t), ped: P.ped || [] });
@@ -272,6 +271,7 @@ export function rhythmEnd(t) {
     else if (!pass) line = 'First try today: counts as not yet.';
     else if (whole) { const pc = E.pieceCheck(s, PV(s), Date.now(), tzNow()); line = pc.learned ? 'First try today: counts. The piece is learned.' : pc.passed ? 'First try today: counts. Learned check ' + pc.days.length + ' of 2.' : 'First try today: counts. Two passes in a row, then checks on later days.'; }
     else line = 'First try today: counts. Next: more bars, then the whole piece.';
+    if (!pass && J.why(true)) line = 'Not passed: ' + J.why(true) + '. ' + line;
     const bad = badBars(J);
     P.res = perfRes(P, { ps: psOf(ps, J, pass), sc, pass, j: J, chip: !P.first ? ['mut', 'Practice run'] : pass ? ['ok', 'Passed'] : ['no', 'Not yet'], line, where: J.text.join(' ') + (wkWhere ? ' ' + wkWhere : ''), worst: bad.length ? bad[0][0] : null, extra: lhr.html });
     P.fb = wk.groups.length ? (pass ? 'Passed' : 'Not yet') + ': ' + E.wrongCount(wk.groups) + ' (list below).' : ''; P.fbc = pass ? 'ok' : 'warn';
@@ -291,7 +291,7 @@ export function rhythmEnd(t) {
   P.offer = P.win ? null : offerOf(P);
   let lad;
   if (P.win) lad = (pass ? 'Passed' : 'Not yet') + ' at ' + bpmT + ' bpm. A beat window is practice: the tempo ladder of these bars stays as it was.';
-  else lad = (pass ? `Pass at ${bpmT} bpm` : `Not yet at ${bpmT} bpm`) + (L0 && !L0.done ? ` · this range: ${Math.min(2, (E.rhythmLadder(PV(s), s.id, P.from, P.to, P.hands, LR).passes || 0))} of 2 passes at ${L0.tempo} %` : '') + '.';
+  else lad = pass ? `Pass at ${bpmT} bpm.` : `Not yet at ${bpmT} bpm${J.why(false) ? ': ' + J.why(false) : ''}.`;
   if (P.offer) lad += ' ' + P.offer.why;
   { const bad = badBars(J);
     P.res = perfRes(P, { ps: psOf(ps, J, pass), sc, pass, j: J, chip: pass ? ['ok', 'Passed'] : ['no', 'Not yet'], line: lad, where: J.text.join(' ') + (wkWhere ? ' ' + wkWhere : ''), worst: bad.length ? bad[0][0] : null, extra: lhr.html, offer: P.offer }); }
