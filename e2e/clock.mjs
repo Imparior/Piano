@@ -85,6 +85,8 @@ await page.evaluate(() => { const P = window.__piano.state().sp; P.loop = { from
 await sleep(200);
 // 0.67.0: the trainer's Learning would stop when nothing is played; Performance never stops
 await page.evaluate(() => { window.__piano.cfg().song.rt = { err: { guided: 'perf' } }; window.__starts.length = 0; const P = window.__piano.state().sp; P.loop = P.loop || { from: 0, to: 2, hands: 'R' }; window.__piano.rhythmStart(); });
+// 0.70.0: during the count-in the run takes the better clock reads (transport relink), so its t0 is read once beat 1 is near
+await page.waitForFunction(() => { const P = window.__piano.state().sp; return P.cinEnd && performance.now() > P.cinEnd - 100; }, null, { timeout: 10000 }).catch(() => {});
 const L0 = await page.evaluate(() => { const P = window.__piano.state().sp; return { t0: P.t0, bm: P.bm, loop: !!P.loop, len: P.job && P.job.total }; });
 ok(L0.loop, 'loop on');
 // he plays nothing: two passes go by

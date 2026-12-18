@@ -78,7 +78,7 @@ export function rtInfo(P = S.sp) {
   const st = rstOf(P), own = RV.RT_OWN.includes(st);
   const lh = P.hands === 'B' ? cfg.song.rlh || 'B' : P.hands;
   const tm = tapMode(P);
-  return { st, own, sug: rtSuggest(P), lane: laneOn(P), main: own ? mainLabel(P, st) : null,
+  return { st, own, on: !(P.o && !P.o.rtst) && !S.ses.on && !P.drill && !P.join, sug: rtSuggest(P), lane: laneOn(P), main: own ? mainLabel(P, st) : null,
     line: own ? RV.rtLine({ st, bars: SV.barsText(P.from, P.to).toLowerCase(), lh, tap: tm, hands: P.hands }) : '', pad: st === 'tap' };
 }
 const mainLabel = (P, st) => { const on = !!P.rtJob && TR.running(P.rtJob.J); if (st === 'see') return on && P.rtJob.kind === 'see' ? 'Pause' : 'Play'; return on && P.rtJob.kind === st ? 'Stop' : st === 'listen' ? 'Listen' : 'Start'; };
@@ -190,7 +190,7 @@ function tapStart(P) {
   const notes = E.sliceNotes(P.song, P.from, P.to, P.hands, bs);
   const t0 = winA(P), mid = t0 > bs[P.from].t + EPS, end = endOf(P, bs);
   const sub = subSet() === 'off' ? 1 : Math.max(TR.subOf(notes, bs[P.from], mpb), laneSubOf(P));
-  const R = begin(P, 'tap', { bs, from: P.from, to: P.to, start: t0, end, loop: false, mpb, notes: [], metroOnly: true, cin: mid ? 0 : 'auto', sub, click: () => true, lead: 150 }, { targets, taps: [], mode, mpb, end, b0: bs[P.from].t, lat: E.runLatency(cfg.lat, 'phone', S.latGuess) });
+  const R = begin(P, 'tap', { bs, from: P.from, to: P.to, start: t0, end, loop: false, mpb, notes: [], metroOnly: true, cin: mid ? 0 : 'auto', sub, click: () => true, lead: 150, onLost: tapLost }, { targets, taps: [], mode, mpb, end, b0: bs[P.from].t, lat: E.runLatency(cfg.lat, 'phone', S.latGuess) });
   if (!R) return;
   P.rtTap = { mode, marks: [], res: null, live: true };
   P.rtFb = 'Count-in: listen to one bar of clicks, then tap ' + (mode === 'beats' ? 'every click' : mode === 'both' ? 'the rhythm of both hands' : 'the ' + (mode === 'R' ? 'right' : 'left') + ' hand rhythm') + '.';
@@ -223,6 +223,17 @@ export function tapNow(t = performance.now(), m = 60, fromPad = false) {
 }
 
 // the run is over: the judge reads the taps against the onsets (pitch cost 0), marks become its verdicts
+// the sound stopped and came back during a Tap (0.70.0, P0): its taps so far were on the old clock; dropped with a line
+function tapLost(J) {
+  const P = S.sp, R = P && P.rtJob;
+  if (!R || R.J !== J) return;
+  if (P.rtTap) P.rtTap.live = false;
+  rtStop(true);
+  P.rtFb = 'The sound was paused (screen off or another app), so this tap run is not counted. Press Start again.';
+  P.rtFbc = 'warn';
+  paintSong();
+}
+
 function tapEnd(P, R) {
   if (!P.rtTap || !P.rtTap.live) return;
   P.rtTap.live = false;

@@ -108,3 +108,16 @@ test('timeline rows: hands of each onset, played beat, misses', () => {
   assert.equal(rows.find((r) => r.t === 4).miss, true);
   assert.equal(rows.find((r) => r.t === 0).v, 'ok');
 });
+
+test('Learning watch: coming in one click early (on the last count-in click) is an early entry, not "not played" (0.70.0)', () => {
+  const W = E.learnWatch({ notes, beatMs: bm, t0: 1000, fromBeat: 0 });
+  const keys = notes.filter((n) => n.t > 0).map((n) => ({ t: at(n.t, -bm), m: n.m })); // the whole line one beat early
+  const pre = [{ t: at(0, -bm), m: 70 }]; // the first note, left out of the run's keys as a count-in key
+  const r = W.step(keys, at(0.6), pre);
+  assert.equal(r && r.why, 'early');
+  assert.equal(r.t, 0);
+  assert.ok(Math.abs(r.ms + bm) < 2, 'ms ' + r.ms);
+  const W2 = E.learnWatch({ notes, beatMs: bm, t0: 1000, fromBeat: 0 });
+  const onTime = notes.map((n) => ({ t: at(n.t, 40), m: n.m }));
+  assert.equal(W2.step(onTime, at(7), [{ t: at(0, -bm), m: 70 }]), null, 'a key tried in the count-in then the first note on time: no stop');
+});

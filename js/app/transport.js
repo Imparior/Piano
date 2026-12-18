@@ -35,16 +35,29 @@ function timerOff() {
 
 // ---------- clocks ----------
 const ctxMs = () => (ST.actx ? ST.actx.currentTime * 1000 : 0);
-// reads the link again (each second, and always when the context is new): performance.now() against the audio clock
+// reads the link again (each second, more often while it has few reads, and always when the context is new).
+// 0.70.0 (P0 of the stage G check): a clock that is not running is never read: Android and iOS stop the sound (screen off,
+// another app, a call) and leave currentTime frozen while performance.now() runs on, so a read then is seconds off. After
+// such a stop, or when a read jumps more than JUMP ms off the median (the context was stopped while the page was away), the
+// old reads are dropped and the link starts again.
+export const JUMP = 45;
+let linkStale = true;
 function sync(force = false) {
   const a = ST.actx;
   if (!a) return;
-  if (linkCtx !== a) { linkCtx = a; force = true; link.reset(); }
-  const now = performance.now();
-  if (!force && now - lastSync < 1000) return;
+  if (linkCtx !== a) { linkCtx = a; force = true; link.reset(); linkStale = true; }
+  if (a.state !== 'running') { linkStale = true; return; }
+  const now = performance.now(), am = a.currentTime * 1000;
+  if (linkStale || (link.ok() && Math.abs(now - am - link.off()) > JUMP)) { link.reset(); linkStale = false; force = true; }
+  if (!force && now - lastSync < (linkN < 5 ? 150 : 1000)) return;
+  if (force && link.ok() && now - lastSync < 20) return;
   lastSync = now;
-  link.add(performance.now(), a.currentTime * 1000);
+  link.add(now, am);
+  linkN = link.ok() ? linkN + 1 : 0;
 }
+let linkN = 0;
+const linkReset = link.reset;
+link.reset = () => { linkN = 0; return linkReset(); };
 // performance.now() of an audio-clock ms, and back
 export const perfOf = (aMs) => { sync(); return link.perf(aMs); };
 export const audioOf = (pMs) => { sync(); return link.audio(pMs); };
@@ -119,7 +132,9 @@ function note(at, e, o) {
   const v = (o.noteVol ? o.noteVol(n) : 1) * hv;
   if (v <= 0) return;
   if (o.out === 'midi') {
-    const on = job.perf(at);
+    // 0.70.0 (stage G P1 4): the phone's click is heard the sound delay after its audio time; the piano sounds its MIDI
+    // out delay after the send. So a note goes out at perf(at) + sound delay - piano delay, and sits on the click he hears.
+    const on = Math.max(performance.now(), job.perf(at) + midiShift());
     if (midi.sendAt(n.m, on, on + dur, Math.max(1, Math.min(127, Math.round(70 * v))))) { job.held.push([n.m, on + dur]); return; }
   }
   const a = ST.actx, t = at / 1000, d = dur / 1000, osc = a.createOscillator(), g = a.createGain();
@@ -132,24 +147,71 @@ function note(at, e, o) {
   job.nodes.push(osc);
 }
 
+// ms to add to the send time of a note for the piano: sound delay (calibrated, else the browser's guess) minus the piano's
+// own delay (cfg.lat.mo, the calibration sheet's "Piano notes" line; 0 until set)
+export function midiShift() {
+  const l = cfg.lat || {}, snd = l.ms != null ? l.ms : outGuess();
+  return Math.max(0, Math.min(400, snd - (l.mo || 0)));
+}
+
 // ---------- the pump (each Worker tick) ----------
 function pump() {
   const J = job;
   if (!J) { timerOff(); return; }
   const a = ST.actx;
   if (!a || a.state === 'closed' || (J.o.alive && !J.o.alive())) { stop(); return; }
+  const away = typeof document !== 'undefined' && document.hidden && !J.o.bg;
+  if (a.state !== 'running') {
+    linkStale = true;
+    if (J.last && !J.paused) { J.paused = true; if (J.o.onLost) { J.o.onLost(J, 'paused'); if (job !== J) return; } }
+    if (!away) { try { const r = a.resume(); if (r && r.catch) r.catch(() => {}); } catch (_) { /* next tap */ } }
+    return;
+  }
   // away (screen locked, another app): nothing is scheduled; back, the late beats are dropped and it goes on in time
-  if (typeof document !== 'undefined' && document.hidden && !J.o.bg) return;
-  if (a.state !== 'running') { try { const r = a.resume(); if (r && r.catch) r.catch(() => {}); } catch (_) { /* next tap */ } return; }
+  if (away) return;
   sync();
+  relink(J);
+  if (job !== J) return;
+  // a long loop that judges nothing (Listen, the metronome) takes the small drift of the sound clock at each pass (P2 13)
+  const ps = J.seq.pass();
+  if (ps !== J.ps) { if (J.ps != null && !J.o.onLost) relink(J, true); J.ps = ps; }
   const now = ctxMs();
   for (const e of J.seq.step(now, AHEAD)) {
     if (e.kind === 'note') note(e.at, e, J.o);
     else if (!J.o.click || J.o.click(e)) click(e.at, e, J.o);
     J.last = e;
+    if (J.first == null) J.first = e.at;
   }
   if (J.nodes.length > 400) J.nodes.splice(0, 200); // old nodes have stopped by themselves
   if (J.seq.over() && now > J.endAt) { const f = J.o.onEnd; stop(); if (f) f(); }
+}
+
+// The job's own perf<->audio offset follows the link (0.70.0, P0): before anything was scheduled (the context was asleep at
+// play()) the job is placed again: a job whose beat 0 is a key (t0Perf) keeps it and moves its audio map; a count-in job keeps
+// its audio map and moves its perf times (o.onShift lets the run take the new t0). After sounds were scheduled a jump of
+// more than SHIFT ms (the sound stopped and came back) calls o.onLost (a judged run stops: its keys so far were on the old
+// clock); a job without it (Listen, the metronome) just goes on, its cursor on the new link. Small drift (P2 13) is taken
+// at each pass of a loop by jobs that judge nothing, and by the runs at their pass line (relink(J, true)).
+export const SHIFT = 30;
+export function relink(J = job, soft = false) {
+  if (!J) return;
+  const off = link.off();
+  if (off == null) return;
+  const d = off - J.off;
+  // nothing heard yet: a count-in job's sounds are on its audio map, so only its perf side moves; a t0Perf job moves its
+  // map, so it must not have scheduled anything
+  // A count-in job stays fresh until beat 0 is near: its first reads after a start are few, it takes the better ones.
+  const fresh = J.o.t0Perf != null ? !J.last : !J.last || ctxMs() < Math.max(J.first, J.map.timeOf(0) - 150);
+  if (Math.abs(d) < (soft ? 8 : fresh ? 3 : SHIFT)) return; // soft: real drift, not the few ms of read noise
+  if (!fresh && !soft && J.o.onLost) { J.off = off; place(J); J.o.onLost(J, 'shift'); return; }
+  if (fresh && J.o.t0Perf != null) J.map.shift(-d); // beat 0 stays where his key put it
+  J.off = off;
+  place(J);
+  if (fresh && J.o.onShift) J.o.onShift(J, d);
+}
+function place(J) {
+  J.t0 = J.perf(J.map.timeOf(0));
+  J.cinStart = J.perf(J.map.timeOf(-J.ci.beats));
 }
 
 // ---------- public ----------
@@ -201,9 +263,8 @@ export function play(o) {
   J.off = link.off() ?? 0;
   J.perf = (aMs) => aMs + J.off;
   J.audio = (pMs) => pMs - J.off;
-  J.t0 = J.perf(map.timeOf(0));
   J.at = (pass = 0) => J.perf(map.timeOf(pass * total)); // perf ms of the start of a pass (loops)
-  J.cinStart = J.perf(map.timeOf(-ci.beats));
+  place(J);
   timerOn();
   pump();
   return J;

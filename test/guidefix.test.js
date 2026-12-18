@@ -123,13 +123,14 @@ test('tempo: his own start tempo first (not 60 %), +4 bpm after two passes in ti
   log.push(run(day(2, 0), 0, 4, { mode: 'recall' }), run(day(2, 0, 2), 0, 4, { mode: 'recall' }));
   const sp = startPct(log, SONG, 0, 4, bars(SONG), { now: day(2, 2) });
   assert.ok(sp.own && sp.pct > 60, 'his Learn / Recall runs give his own tempo: ' + JSON.stringify(sp));
-  let c = guideCandidates(ctxAt(log, day(2, 2)), { now: day(2, 2) }).list.find((b) => b.kind === 'tempo');
-  assert.ok(c, 'a memorized fragment gets a tempo block');
+  // 0.70.0: never with the click yet, its first tempo work is a Rhythm block (Listen, Tap, Guided) at his own start tempo
+  let c = guideCandidates(ctxAt(log, day(2, 2)), { now: day(2, 2) }).list.find((b) => b.kind === 'rhythm');
+  assert.ok(c, 'a memorized fragment gets a Rhythm block first');
   assert.equal(c.tempo, sp.pct);
   assert.equal(c.bpm, Math.round((84 * sp.pct) / 100));
-  assert.match(c.why, /in time with the click at \d+ bpm/);
+  assert.match(c.why, /with the click at \d+ bpm/);
   const st = blockSteps(c, SONG);
-  assert.equal(st[0].mode, 'rhythm'); assert.equal(st[0].tempo, sp.pct);
+  assert.ok(st.every((x) => x.mode === 'rhythm' && x.tempo === sp.pct), JSON.stringify(st));
   log.push(perf(day(2, 3), 0, 4, { tempo: sp.pct }), perf(day(2, 3, 2), 0, 4, { tempo: sp.pct }));
   c = guideCandidates(ctxAt(log, day(3, 3)), { now: day(3, 3) }).list.find((b) => b.kind === 'tempo');
   assert.equal(c.tempo, nextTempo(sp.pct, sp.pct, 84));

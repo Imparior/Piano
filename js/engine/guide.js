@@ -224,14 +224,19 @@ export function guideCandidates(ctx, sit = {}) {
       }
       continue;
     }
-    if (need.state !== 'weak' || rhyDone(p)) continue;
+    // 0.70.0 (stage G P1 5): never judged with the click (fewer than 2 runs, his old runs are judged from their keys) is a
+    // Rhythm block too: the first tempo work on a fragment goes Listen, Tap, Guided, never a bare click run
+    const first = need.state === 'none' && p.f.tempo == null; // never in time with the click yet
+    if ((need.state !== 'weak' && !first) || rhyDone(p)) continue;
     rhythmHere.add(key);
     const sp = startPct(ctx.log, ctx.song, p.from, p.to, ctx.bs, { now: ctx.now || Date.now() });
     const t = nextTempo(p.f.tempo, sp.pct, ctx.song.bpm), bpm = Math.round((ctx.song.bpm * t) / 100);
     push({
       kind: 'rhythm', from: p.from, to: p.to, mode: 'rhythm', tempo: t, bpm, u: 1.1 + Math.min(0.3, (0.8 - Math.min(0.8, need.onTime)) * 1.5),
       minutes: rtMinutes(sit.minutes === undefined ? 30 : sit.minutes), steps: rtBlockSteps(ctx.rt[rtKey(ctx.song, p.from, p.to, ctx.fin)]),
-      why: `${cap(label(p.from, p.to))}: you know the notes, the rhythm is not steady yet (${need.why}). Listen, tap it on one key, then play it with the click at ${bpm} bpm.`,
+      why: first
+        ? `${cap(label(p.from, p.to))}: you know the notes; now with the click for the first time. Listen, tap it on one key, then play it with the click at ${bpm} bpm.`
+        : `${cap(label(p.from, p.to))}: you know the notes, the rhythm is not steady yet (${need.why}). Listen, tap it on one key, then play it with the click at ${bpm} bpm.`,
     });
   }
   // tempo: memorized fragments not yet in time at the written tempo on 2 days, the first two in piece order, once a day
@@ -349,7 +354,7 @@ export function guideNext(ctx, sit = {}) {
   if (minutes != null && minutes <= 5) {
     if (done.length) return null;
     const one = pick(notDone.filter((c) => ['unfinished', 'cold', 'recheck', 'seam'].includes(c.kind) || c.unfinished || c.memFirst)) || pick(notDone);
-    return one ? finish({ ...one, minutes: one.kind === 'rhythm' ? one.minutes : minutes }, ctx) : null;
+    return one ? finish({ ...one, minutes }, ctx) : null; // the one goal of a short sitting takes all of it (a Rhythm block too, 0.70.0)
   }
   const reserve = withCtl && !ctlDone ? GUIDE.est.control : 0;
   if (left - reserve < GUIDE.minBlock) {

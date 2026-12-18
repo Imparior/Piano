@@ -40,7 +40,7 @@ const seamless = (P) => !!P.loop && !P.win;
 
 export function rhythmStart() {
   const P = S.sp;
-  P.fb = ''; P.fbc = ''; P.res = ''; P.nx = null; P.rtStop = null;
+  P.fb = ''; P.fbc = ''; P.res = ''; P.nx = null; P.rtStop = null; P.cinKeys = [];
   const was = P.pm;
   rtPrep(P); // Rhythm Trainer (W2-E): Along takes the hand he plays, Alone hides what its helps took off
   startRun(true);
@@ -65,11 +65,28 @@ export function rhythmStart() {
 function countIn(P) {
   const rb = rtBar(P), bs = sbars(), b0 = bs[rb], bm = beatMsOf(P.song); // rb: the bar a Learning stop counts in from (W2-E)
   const always = 60000 / (bm * unitOf()) < 60, cw = rtClick(P) ?? metroWant();
-  const J = TR.play({ bs, from: rb, to: P.to, end: runEnd(P, bs), loop: seamless(P), mpb: bm, cin: rtCin(P), sub: smode() === 'rhythm' ? TR.subOf(P.notes, b0, bm) : 1, click: (e) => e.pass < 0 || cw || always, lead: 150, alive: () => S.sp === P && S.screen === 'song' && timed() && (running(P) || armed(P) || P.rs === 'done'), ...rtPlay(P) });
+  const J = TR.play({ bs, from: rb, to: P.to, end: runEnd(P, bs), loop: seamless(P), mpb: bm, cin: rtCin(P), sub: smode() === 'rhythm' ? TR.subOf(P.notes, b0, bm) : 1, click: (e) => e.pass < 0 || cw || always, lead: 150, alive: () => S.sp === P && S.screen === 'song' && timed() && (running(P) || armed(P) || P.rs === 'done'), ...rtPlay(P), ...clockHooks(P) });
   P.job = J;
   P.cinEnd = J.t0;
   P.click = null;
   goOn(P, J.t0, bm, b0);
+}
+
+// 0.70.0 (P0): the sound clock. If the phone's sound was asleep when Start was pressed, the job is placed again once it
+// runs: a count-in run takes the new beat 0 (nothing was played yet). If the sound stops while he plays (screen off, another
+// app, a call), the keys so far were judged on the old clock: the run is dropped (not logged, not his mistake) with a line.
+function clockHooks(P) {
+  return {
+    onShift: (J) => { if (S.sp !== P || P.job !== J || P.rs !== 'run' || J.o.t0Perf != null) return; P.cinEnd = J.t0; goOn(P, J.t0, P.bm, sbars()[rtBar(P)]); },
+    onLost: (J) => {
+      if (S.sp !== P || P.job !== J) return;
+      P.live = false; // not logged: the app lost its clock, he did nothing wrong
+      startRun();
+      P.fb = 'The sound was paused (screen off or another app), so this run is not counted. Press Start to play again.';
+      P.fbc = 'warn';
+      ST.dirty = true;
+    },
+  };
 }
 
 // The run's judge from the grid: t0 = performance.now() of the first bar's beat 1.
@@ -92,6 +109,7 @@ function nextPass(P) {
   const bs = sbars(), b0 = bs[rtBar(P)];
   P.pass = (P.pass || 0) + 1;
   Object.assign(P, { ped: [], pedRes: null, chg: null, eN: 0, eIdx: -1, keys: [], down: new Map(), extra: new Set(), wk: null, wkSel: 0, snap: null });
+  TR.relink(P.job, true); // small drift of the sound clock is taken at the pass line (P2 13)
   goOn(P, P.job.at(P.pass), P.bm, b0);
   const from = P.tFirst - Math.max(E.TIMING_DEFAULTS.okMinMs, E.TIMING_DEFAULTS.ok * P.bm) * 2;
   for (const k of (P.kq || []).filter((q) => q[2] >= from)) keyIn(P, k[0], k[1], k[2], k[3]);
@@ -123,7 +141,7 @@ function rhythmGo(t) {
   const wb = P.wt - b0.t, lead = wb + b0.len + 1e-6;
   const always = 60000 / bm < 60, cw = rtClick(P); // Alone without the click (W2-E): nothing clicks, he plays at his own tempo
   try { audio(); } catch (_) { return; }
-  P.job = TR.play({ bs, from: rb, to: P.to, end, loop: seamless(P), mpb: bm, t0Perf: P.t0, skipTo: wb + 1e-6, click: (e) => (cw === false ? false : cw || metroWant() || always || (e.pass === 0 && e.ub < lead)), alive: () => S.sp === P && S.screen === 'song' && timed() && (running(P) || armed(P) || P.rs === 'done'), ...rtPlay(P) });
+  P.job = TR.play({ bs, from: rb, to: P.to, end, loop: seamless(P), mpb: bm, t0Perf: P.t0, skipTo: wb + 1e-6, click: (e) => (cw === false ? false : cw || metroWant() || always || (e.pass === 0 && e.ub < lead)), alive: () => S.sp === P && S.screen === 'song' && timed() && (running(P) || armed(P) || P.rs === 'done'), ...rtPlay(P), ...clockHooks(P) });
   P.job.lateStart = true;
 }
 
@@ -159,7 +177,7 @@ function keyIn(P, m, on, t, vel) {
   }
   if (!running(P)) return;
   // the count-in: a key before the first note's window is not part of the run (he tries a key, counts along)
-  if (P.cinEnd && t < P.tFirst - E.TIMING_DEFAULTS.near * P.bm) return;
+  if (P.cinEnd && t < P.tFirst - E.TIMING_DEFAULTS.near * P.bm) { (P.cinKeys || (P.cinKeys = [])).push({ t, m }); return; } // kept for the early-entry check (0.70.0)
   const r = P.T.press(m, t);
   if (r.type === 'ignored') return;
   P.down.set(m, P.keys.length);
@@ -247,7 +265,7 @@ export function judgeOf(P) {
 // The judge's numbers as stored in the run (field rt, plan "Data"): small, enough to rebuild the result later
 export const rtOf = (J, ck = null) => {
   const N = J.numbers;
-  return { v: 1, ...(ck ? { ck: { bpm: ck.bpm, sub: ck.sub, cin: ck.cin } } : {}), j: { clk: J.clock ? 1 : 0, own: N.rhy.own ? 1 : 0, on: N.rhy.on, pl: N.rhy.played, n: N.rhy.total, ...(N.notes ? { w: N.notes.wrong, m: N.notes.missed, x: N.notes.extra } : {}), hit: J.hitches.map((h) => [h.bar, h.beat, h.ms]), st: J.stops.map((x) => [x.bar, x.beat, x.ms]), stab: N.stab, pace: N.pace, bpm: N.bpm, sync: N.sync ? N.sync.ms : null, late: N.tend.late, behind: N.behind, ...(J.ignoredClick ? { ign: 1 } : {}) } };
+  return { v: 1, ...(ck ? { ck: { bpm: ck.bpm, sub: ck.sub, cin: ck.cin } } : {}), j: { clk: J.clock ? 1 : 0, own: N.rhy.own ? 1 : 0, on: N.rhy.on, pl: N.rhy.played, n: N.rhy.total, ...(N.notes ? { w: N.notes.wrong, m: N.notes.missed, x: N.notes.extra } : {}), hit: J.hitches.map((h) => [h.bar, h.beat, h.ms]), ...(N.kept ? { kp: N.kept } : {}), st: J.stops.map((x) => [x.bar, x.beat, x.ms]), stab: N.stab, pace: N.pace, bpm: N.bpm, sync: N.sync ? N.sync.ms : null, late: N.tend.late, behind: N.behind, ...(J.ignoredClick ? { ign: 1 } : {}) } };
 };
 
 // A tempo offer from the last judged runs of these bars, hands and mode (tempo.js; between runs only, one tap takes it)
@@ -354,6 +372,7 @@ function endPass(t) {
   { const bad = badBars(J);
     P.res = perfRes(P, { ps: psOf(ps, J, pass), sc, pass, j: J, chip: pass ? ['ok', 'Passed'] : ['no', 'Not yet'], line: lad, where: J.text.join(' ') + (wkWhere ? ' ' + wkWhere : ''), worst: bad.length ? bad[0][0] : null, extra: lhr.html, offer: P.offer }); }
   if (pass) P.rclean++; else P.rclean = 0;
+  if (pass && !P.off && P.o && P.o.rtst) P.cleans = (P.cleans || 0) + 1; // the trainer's Guided step of a Rhythm block counts its passes (0.70.0)
   // the trainer (W2-E): one short line and the Result sheet, no card after a try (Viktor 2026-12-17)
   if (rtAfter(P, { J, pass, perf: false, tempoLine: judgeTempo(P, J), say: J.text.concat(wkWhere ? [wkWhere] : []), lad, conf: confText(P), spread: ps.m ? ps.m.spread : null })) return;
   const cleanRun = pass && !J.hitches.length && N.rhy.on === N.rhy.total && !J.issues.length && !nx;

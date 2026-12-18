@@ -185,6 +185,9 @@ export function judgeRun(o) {
     }
     base = ph;
     res[i] = { d: Math.round(d), r: Math.round(r), v };
+    // 0.70.0 (stage G P1 2): with a click, an onset on his phase but off the click is not on time: after a slip he stays
+    // behind (or ahead of) the click and must see it. It is not another mistake (the slip counted once): `kept`, no issue.
+    if (v === 'ok' && Math.abs(d) > okWin) res[i] = { d: Math.round(d), r: Math.round(d), v: d < 0 ? 'early' : 'late', kept: 1 };
   }
   if (!ownMode && win.length) base = win.reduce((a, x) => a + x, 0) / win.length;
 
@@ -223,7 +226,7 @@ export function judgeRun(o) {
       for (const p of ext) out.extra.push({ t: Math.round(byM.get(p).t - t0), m: p, in: i });
     }
     // one timing issue per onset (a hitch is one event)
-    if (row.v !== 'ok') out.issues.push({ bar: w.bar, n: w.n, m: ns[0].n.m, h: ns[0].n.h, what: res[i].v === 'hitch' || res[i].v === 'stop' ? (res[i].r < 0 ? 'early' : 'late') : res[i].v, ms: res[i].r, k: ns[0].k, ...(res[i].v === 'hitch' ? { hitch: 1 } : res[i].v === 'stop' ? { stop: 1 } : {}) });
+    if (row.v !== 'ok' && !row.kept) out.issues.push({ bar: w.bar, n: w.n, m: ns[0].n.m, h: ns[0].n.h, what: res[i].v === 'hitch' || res[i].v === 'stop' ? (res[i].r < 0 ? 'early' : 'late') : res[i].v, ms: res[i].r, k: ns[0].k, ...(res[i].v === 'hitch' ? { hitch: 1 } : res[i].v === 'stop' ? { stop: 1 } : {}) });
     // long notes held
     for (const x of ns) {
       const key = byM.get(x.n.m);
@@ -275,12 +278,13 @@ export function judgeRun(o) {
   const allR = out.onsets.filter((x) => x.r != null && x.v !== 'hitch' && x.v !== 'stop').map((x) => x.r);
 
   const nStop = out.onsets.filter((x) => x.v === 'stop').length;
+  const nKept = out.onsets.filter((x) => x.kept).length;
   const notesErr = tap ? out.onsets.filter((x) => x.v === 'miss').length : wrong + missed + xk;
   out.enough = played >= c.minN;
   out.numbers = {
     notes: tap ? null : { right, wrong, missed, extra: xk, total, share: total ? Math.round((right / (total + xk)) * 1000) / 1000 : 0 },
     rhy: { on: onT, played, total: n, share: played - nStop ? Math.round((onT / (played - nStop)) * 1000) / 1000 : 0, onClick: clock ? onClick : null, missedOnsets: n - played, own: !clock || ignored },
-    hitches: out.hitches.length, behind: Math.round(base), stops: out.stops.length,
+    hitches: out.hitches.length, behind: Math.round(base), kept: nKept, stops: out.stops.length,
     stab, pace, bpm: own ? Math.round((60000 / own.keptMs) * 10) / 10 : null, set: Math.round((60000 / bm0) * 10) / 10,
     sync: sync.length >= c.syncMin ? { ms: r1(med(sync)), n: sync.length } : null,
     hold: holds,
@@ -290,9 +294,9 @@ export function judgeRun(o) {
   };
   const N = out.numbers;
   const errMax = Math.max(1, Math.floor(c.pass.notesErr * total));
-  // with a click: at most one hitch, and his phase not more than a quarter beat off the click at the end (a steady offset that
-  // large is the off-beat, not a delay)
-  const clickOk = !clock || ignored ? !ignored : N.hitches <= c.pass.hitches && Math.abs(base) <= c.pass.offBeat * bm;
+  // with a click: at most one hitch, and back on the click at the end (0.70.0: within the on-time window; it was a quarter
+  // beat, 300 ms at 50 bpm passed as on the click)
+  const clickOk = !clock || ignored ? !ignored : N.hitches <= c.pass.hitches && Math.abs(base) <= okWin;
   out.passRhythm = played > 0 && clickOk && N.rhy.share >= c.pass.onTime - EPS && notesErr <= errMax;
   out.passPerf = played > 0 && clickOk && !N.stops && N.rhy.share >= c.pass.onTime - EPS && (tap || N.notes.share >= c.pass.notes - EPS);
   out.pass = out.passRhythm;
@@ -302,7 +306,7 @@ export function judgeRun(o) {
     if (!played) return 'nothing played';
     if (ignored) return `you played about ${Math.round(N.bpm)} bpm, not with the click (${Math.round(N.set)})`;
     if (clock && N.hitches > c.pass.hitches) return `${N.hitches} slips (one may pass)`;
-    if (clock && Math.abs(base) > c.pass.offBeat * bm) return `you stayed ${sec(base)} ${base > 0 ? 'behind' : 'ahead of'} the click to the end`;
+    if (clock && Math.abs(base) > okWin) return `you stayed ${sec(base)} ${base > 0 ? 'behind' : 'ahead of'} the click to the end`;
     if (perf && N.stops) return `${N.stops} stop${N.stops > 1 ? 's' : ''}`;
     if (N.rhy.share < c.pass.onTime - EPS) return `${share} % on time (85 % passes)`;
     if (perf && !tap && N.notes.share < c.pass.notes - EPS) return `${Math.round(N.notes.share * 100)} % right notes (90 % passes)`;
@@ -340,10 +344,14 @@ export function judgeText(J, o = {}) {
   } else if (J.hitches.length) {
     const h = J.hitches[0];
     const behind = J.hitches.length === 1 && Math.abs(N.behind) > N.okWin;
-    out.push(h.first && J.hitches.length === 1
-      ? `You came in ${sec(h.ms)} ${h.ms > 0 ? 'late' : 'early'} and kept that distance from the click: the rest is judged from there.`
+    const off = N.kept ? ` (${N.kept} note${N.kept > 1 ? 's' : ''} off the click)` : '';
+    const beatOff = h.first && Math.abs(Math.abs(h.ms) - N.beatMs) <= N.beatMs * 0.25; // a whole click off: a count, not a slip
+    out.push(beatOff
+      ? `You came in one beat ${h.ms > 0 ? 'late' : 'early'}${h.ms < 0 ? ', on the last click of the count-in' : ''}: count the clicks and play on the next 1.`
+      : h.first && J.hitches.length === 1
+      ? `You came in ${sec(h.ms)} ${h.ms > 0 ? 'late' : 'early'}${behind ? ` and stayed ${N.behind > 0 ? 'behind' : 'ahead of'} the click to the end${off}: play your notes on the clicks you hear` : ', then came back to the click'}.`
       : J.hitches.length === 1
-        ? `One slip: ${h.ms > 0 ? 'lost' : 'rushed'} ${sec(h.ms)} ${at(h)}${behind ? ` and stayed ${N.behind > 0 ? 'behind' : 'ahead of'} the click` : ''}; it counts once, not for every note after it.`
+        ? `One slip: ${h.ms > 0 ? 'lost' : 'rushed'} ${sec(h.ms)} ${at(h)}${behind ? ` and stayed ${N.behind > 0 ? 'behind' : 'ahead of'} the click${off}` : ''}; it counts once as a mistake.`
         : `${J.hitches.length} slips: ${J.hitches.slice(0, 3).map((x) => `${at(x)} (${x.ms > 0 ? '+' : '−'}${sec(x.ms)})`).join(', ')}; each counts once.`);
   }
   if (out.length < 3) {

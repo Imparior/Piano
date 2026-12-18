@@ -222,6 +222,8 @@ export function songAct(x, v, t) {
     case 'cal': calStart(); return;
     case 'calpm': calStart('pm'); return;
     case 'calchk': calStart('check'); return;
+    // piano notes vs the click (0.70.0): + sends them later (piano behind = shown +, kept as a negative piano delay)
+    case 'mo': { const l = cfg.lat || {}; cfg.lat = { ...l, mo: Math.max(-200, Math.min(200, (l.mo || 0) - +v)) }; saveCfg(); paintSheet(); return; }
     case 'calstop': calStop(); S.sheet = null; paintSheet(); return;
     // left hand (0.20.0)
     case 'pats': if (P && P.song.base) { S.patSel = P.song.pat; S.sheet = 'songpat'; paintSheet(); } return;

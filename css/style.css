@@ -1458,6 +1458,10 @@ button.chip{height:44px}.lhx{min-height:44px}
 .rthelps .chip.off{opacity:.55;text-decoration:line-through}
 .rtstop{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:4px 0;padding:8px 10px;border-radius:12px;background:rgba(251,147,147,.12);font-size:13px}
 .rtstop .sq{color:var(--neg)}
+.rtq .rtl>.meta{display:none}
+.fr .rtq{display:none}
+.fr .rtstop{margin:2px 0;padding:4px 8px;font-size:12px;gap:6px}
+.fr .rtstop .btn{min-height:30px;height:30px}
 .rtstop span:nth-child(2){flex:1 1 220px}
 .rtres{display:flex;flex-direction:column;gap:10px;position:relative}
 .rtres .rtx{position:absolute;right:0;top:0}

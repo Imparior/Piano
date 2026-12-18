@@ -115,10 +115,12 @@ test('planner: a memorized fragment with weak judged runs gets a Rhythm block (L
   assert.equal(guideCandidates(ctxAt(log, NOW), { now: NOW, minutes: 60 }).list.find((b) => b.kind === 'rhythm').minutes, 5);
 });
 
-test('planner: no Rhythm block without his judged runs (the tempo block is the first try), when rhythm is fine, or once done today', () => {
+test('planner: never with the click yet -> a Rhythm block first (0.70.0, stage G P1 5); none when rhythm is fine, or once done today', () => {
   const none = memorized();
   let L = guideCandidates(ctxAt(none, NOW), { now: NOW }).list;
-  assert.ok(!L.some((b) => b.kind === 'rhythm') && L.some((b) => b.kind === 'tempo'), 'never judged: the old tempo block');
+  const first = L.find((b) => b.kind === 'rhythm' && b.from === 0);
+  assert.ok(first && !L.some((b) => b.kind === 'tempo' && b.from === 0), 'never judged: Listen, Tap, Guided, not a bare click run');
+  assert.match(first.why, /with the click for the first time/);
   const fine = none.concat(rr(day(3, 0), 0, 4, { on: 0.95 }), rr(day(3, 0, 5), 0, 4, { on: 0.9 }));
   L = guideCandidates(ctxAt(fine, NOW), { now: NOW }).list;
   assert.ok(!L.some((b) => b.kind === 'rhythm') && L.some((b) => b.kind === 'tempo'));
@@ -169,7 +171,7 @@ test('guideNext / guidePlan carry the Rhythm block with its minutes, in any sitt
 test('block steps: Listen and Tap carry rt, all three play at the block tempo on the block bars; offers; Tap needs 2 clean', () => {
   const blk = { kind: 'rhythm', from: 0, to: 4, hands: 'B', mode: 'rhythm', tempo: 85.71, bpm: 72, minutes: 3, steps: rtBlockSteps(null) };
   const st = blockSteps(blk, SONG);
-  assert.deepEqual(st.map((s) => [s.id, s.rt || null, s.need]), [['rtlisten', 'listen', 1], ['rttap', 'tap', 2], ['rtguided', null, 2]]);
+  assert.deepEqual(st.map((s) => [s.id, s.rt || null, s.need]), [['rtlisten', 'listen', 1], ['rttap', 'tap', 2], ['rtguided', 'guided', 2]]); // 0.70.0: the click step is the trainer's Guided stage
   assert.ok(st.every((s) => s.mode === 'rhythm' && s.tempo === 85.71 && s.from === 0 && s.to === 4 && s.hands === 'B' && !s.wait));
   assert.deepEqual(st.map((s) => s.title), ['Listen', 'Tap', 'Play with the click']);
   assert.match(gBlockLine(blk).sub, /listen, tap the rhythm, then play it with the click at 72 bpm/);
@@ -208,4 +210,19 @@ test('data.rt and data.rtap merge on Restore: the higher counter, the Tap runs o
   const m = mergeData(L, I).data;
   assert.equal(m.rt['x:0-4:B'].tok, 2); assert.ok(m.rt['x:4-8:B']);
   assert.deepEqual(m.rtap.map((x) => x.at), [1, 2, 3]);
+});
+
+test('his old Rhythm runs (before 0.65.0, no rt.j) are judged from their own keys (0.70.0, stage G P1 5)', async () => {
+  const fs = await import('node:fs');
+  const { SHCHEDRYK } = await import('../js/songs/shchedryk.js');
+  const { rhythmRuns, rhythmNeed } = await import('../js/engine/rtplan.js');
+  const { bars } = await import('../js/engine/song.js');
+  const FX = JSON.parse(fs.readFileSync(new URL('./fixtures/viktor-rhythm-1216.json', import.meta.url), 'utf8')).runs;
+  const log = FX.filter((r) => r.mode === 'rhythm').map((r) => ({ ...r, song: 'shchedryk' }));
+  assert.ok(log.every((r) => !r.rt), 'the fixture runs carry no rt.j');
+  const runs = rhythmRuns(log, SHCHEDRYK, 8, 12, {});
+  assert.ok(runs.length >= 2, 'judged: ' + runs.length);
+  assert.ok(runs.every((r) => r.onTime >= 0 && r.onTime <= 1));
+  const need = rhythmNeed(log, SHCHEDRYK, 8, 12, bars(SHCHEDRYK), {});
+  assert.notEqual(need.state, 'none', 'his runs say something now: ' + need.state);
 });
