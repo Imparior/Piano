@@ -27,8 +27,8 @@ export function stageLine(x) {
 export function stopLine(x) {
   const what = x.why === 'wrong' ? 'wrong keys for the chord' : x.why === 'early' ? 'you came in one click early' : 'two notes in a row not played on their beat';
   // an early entry (0.70.0): where 1 is, in words; the count-in plays again
-  const tip = x.why === 'early' ? ` Count the clicks of the count-in (${x.count || '1 2 3'}) and play on the next 1, the first click after them.` : '';
-  return `<div class="rtstop" role="status"><span class="sq">■</span><span>Stopped in bar ${x.bar + 1}: ${what}.${tip} Any key or Go: one bar counted in from bar ${x.from + 1}.</span><button class="btn pri sm" data-act="rte" data-x="go">Go · from bar ${x.from + 1}</button>${x.twice ? `<button class="btn sm" data-act="rte" data-x="loop2" data-v="${x.twice.from}">Loop ${x.twice.from + 1}–${x.twice.to}</button>` : ''}</div>`;
+  const tip = x.why === 'early' ? ` Count ${x.count || '1 2 3'} with the clicks, then play on the next 1.` : '';
+  return `<div class="rtstop" role="status"><span class="sq">■</span><span>Stopped in bar ${x.bar + 1}: ${what}.${tip} Any key or Go counts in again.</span><button class="btn pri sm" data-act="rte" data-x="go">Go · from bar ${x.from + 1}</button>${x.twice ? `<button class="btn sm" data-act="rte" data-x="loop2" data-v="${x.twice.from}">Loop ${x.twice.from + 1}–${x.twice.to}</button>` : ''}</div>`;
 }
 
 // One short line after a run (Viktor 2026-12-17: no big card after a try). x: { pass, J, perf }

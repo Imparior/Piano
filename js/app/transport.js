@@ -202,7 +202,7 @@ export function relink(J = job, soft = false) {
   // map, so it must not have scheduled anything
   // A count-in job stays fresh until beat 0 is near: its first reads after a start are few, it takes the better ones.
   const fresh = J.o.t0Perf != null ? !J.last : !J.last || ctxMs() < Math.max(J.first, J.map.timeOf(0) - 150);
-  if (Math.abs(d) < (soft ? 1 : fresh ? 3 : SHIFT)) return;
+  if (Math.abs(d) < (soft ? 8 : fresh ? 3 : SHIFT)) return; // soft: real drift, not the few ms of read noise
   if (!fresh && !soft && J.o.onLost) { J.off = off; place(J); J.o.onLost(J, 'shift'); return; }
   if (fresh && J.o.t0Perf != null) J.map.shift(-d); // beat 0 stays where his key put it
   J.off = off;

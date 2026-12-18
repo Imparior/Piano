@@ -217,7 +217,8 @@ export function rtePaint(P, phT) {
   const st = rstOf(P), c = rtc(), bs = sbars(), b0 = bs[P.from] || bs[0];
   const M = E.metreOf(b0);
   const x = { st, al: c.along, fade: c.fade, lv: E.alongLevel(c.along, P.rtLv), helps: c.helps, err: errOf(P), beats: M.beats, cinBars: E.countIn(b0, P.bm || 600, {}).bars };
-  const html = (P.rtStop ? RV.stopLine(P.rtStop) : '') + RV.stageLine(x);
+  // after a Learning stop the banner says it all: the stage line keeps its switch, not its text (the staff keeps its room, 0.70.0)
+  const html = P.rtStop ? RV.stopLine(P.rtStop) + '<div class="rtq">' + RV.stageLine(x) + '</div>' : RV.stageLine(x);
   if (el.dataset.k !== html) { el.dataset.k = html; el.dataset.rte = '1'; el.innerHTML = html; }
   const dots = $('rtbeats');
   if (dots) {

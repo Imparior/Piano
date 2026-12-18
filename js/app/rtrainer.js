@@ -78,7 +78,7 @@ export function rtInfo(P = S.sp) {
   const st = rstOf(P), own = RV.RT_OWN.includes(st);
   const lh = P.hands === 'B' ? cfg.song.rlh || 'B' : P.hands;
   const tm = tapMode(P);
-  return { st, own, sug: rtSuggest(P), lane: laneOn(P), main: own ? mainLabel(P, st) : null,
+  return { st, own, on: !(P.o && !P.o.rtst) && !S.ses.on && !P.drill && !P.join, sug: rtSuggest(P), lane: laneOn(P), main: own ? mainLabel(P, st) : null,
     line: own ? RV.rtLine({ st, bars: SV.barsText(P.from, P.to).toLowerCase(), lh, tap: tm, hands: P.hands }) : '', pad: st === 'tap' };
 }
 const mainLabel = (P, st) => { const on = !!P.rtJob && TR.running(P.rtJob.J); if (st === 'see') return on && P.rtJob.kind === 'see' ? 'Pause' : 'Play'; return on && P.rtJob.kind === st ? 'Stop' : st === 'listen' ? 'Listen' : 'Start'; };

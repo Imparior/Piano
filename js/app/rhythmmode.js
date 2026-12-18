@@ -265,7 +265,7 @@ export function judgeOf(P) {
 // The judge's numbers as stored in the run (field rt, plan "Data"): small, enough to rebuild the result later
 export const rtOf = (J, ck = null) => {
   const N = J.numbers;
-  return { v: 1, ...(ck ? { ck: { bpm: ck.bpm, sub: ck.sub, cin: ck.cin } } : {}), j: { clk: J.clock ? 1 : 0, own: N.rhy.own ? 1 : 0, on: N.rhy.on, pl: N.rhy.played, n: N.rhy.total, ...(N.notes ? { w: N.notes.wrong, m: N.notes.missed, x: N.notes.extra } : {}), hit: J.hitches.map((h) => [h.bar, h.beat, h.ms]), st: J.stops.map((x) => [x.bar, x.beat, x.ms]), stab: N.stab, pace: N.pace, bpm: N.bpm, sync: N.sync ? N.sync.ms : null, late: N.tend.late, behind: N.behind, ...(J.ignoredClick ? { ign: 1 } : {}) } };
+  return { v: 1, ...(ck ? { ck: { bpm: ck.bpm, sub: ck.sub, cin: ck.cin } } : {}), j: { clk: J.clock ? 1 : 0, own: N.rhy.own ? 1 : 0, on: N.rhy.on, pl: N.rhy.played, n: N.rhy.total, ...(N.notes ? { w: N.notes.wrong, m: N.notes.missed, x: N.notes.extra } : {}), hit: J.hitches.map((h) => [h.bar, h.beat, h.ms]), ...(N.kept ? { kp: N.kept } : {}), st: J.stops.map((x) => [x.bar, x.beat, x.ms]), stab: N.stab, pace: N.pace, bpm: N.bpm, sync: N.sync ? N.sync.ms : null, late: N.tend.late, behind: N.behind, ...(J.ignoredClick ? { ign: 1 } : {}) } };
 };
 
 // A tempo offer from the last judged runs of these bars, hands and mode (tempo.js; between runs only, one tap takes it)
