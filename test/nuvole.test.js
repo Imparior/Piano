@@ -24,3 +24,21 @@ test('Nuvole Bianche stays out of lessons: flagged songOnly and filtered in app.
   assert.match(app, /planSongs = \(\) => allSongs\(\)\.filter\(\(s\) => !s\.songOnly \|\| s\.id === cfg\.mainSong\)/);
   assert.ok(!/songs: allSongs\(\)/.test(app), 'engine calls must use planSongs()');
 });
+
+test('no practice range is only silence (0.62.3): bars 13-15 joined bars 10-12, none of the phrases lacks an onset', async () => {
+  const { phraseOnsets, joinSilentPhrases } = await import('../js/engine/song.js');
+  assert.ok(NUVOLE.phrases.every((p) => phraseOnsets(NUVOLE, p) > 0), 'every phrase has a note that starts in it');
+  const p = NUVOLE.phrases.find((x) => x.from === 9);
+  assert.equal(p.to, 15, 'bars 10-15: the held chord of bar 12 and its rest are one phrase');
+  assert.equal(p.name, 'Bars 10-15');
+  assert.equal(NUVOLE.phrases[0].from, 0);
+  NUVOLE.phrases.forEach((q, i) => i && assert.equal(q.from, NUVOLE.phrases[i - 1].to, 'phrases stay one after another'));
+  assert.equal(NUVOLE.phrases[NUVOLE.phrases.length - 1].to, bars(NUVOLE).length);
+  // the left hand and the right hand each play in the phrases they are offered for
+  const ph = (h) => NUVOLE.phrases.filter((q) => phraseOnsets(NUVOLE, q, h) > 0).length;
+  assert.ok(ph('R') >= NUVOLE.phrases.length - 2 && ph('L') >= NUVOLE.phrases.length - 4);
+  // a leading silent phrase joins the one after it
+  const s = { ...NUVOLE, notes: NUVOLE.notes.filter((n) => n.t >= 8) };
+  const out = joinSilentPhrases(s, [{ from: 0, to: 2 }, { from: 2, to: 4 }]);
+  assert.deepEqual(out, [{ from: 0, to: 4 }]);
+});
