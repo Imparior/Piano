@@ -84,7 +84,8 @@ function bus() {
 
 function click(at, e, o) {
   const a = ST.actx, m = cfg.metro || {}, vol = m.vol || {};
-  const lv = Math.max(0, Math.min(3, e.lvl | 0));
+  let lv = Math.max(0, Math.min(3, e.lvl | 0));
+  if (lv === 0 && m.accent === false) lv = 2; // the metronome sheet's Accent switch: beat 1 sounds like any beat
   const gain = LVL_VOL[lv] * (lv === 3 ? vol.sub ?? 0.6 : vol.click ?? 1);
   if (gain <= 0) return;
   const t = at / 1000, out = bus();
@@ -174,7 +175,9 @@ export function play(o) {
   const lens = bs.slice(from, to).map((b) => b.len), total = lens.reduce((x, y) => x + y, 0);
   const b0 = bs[from].t, endBeat = o.end != null ? Math.min(o.end, b0 + total) : b0 + total;
   const sub = Math.max(1, o.sub | 0 || 1);
-  const ci = o.cin ? E.countIn(bs[from], o.mpb, { bars: o.cin === 'auto' ? 0 : o.cin, sub }) : { bars: 0, beats: 0, clicks: [] };
+  // the count-in of the metronome sheet (cfg.metro.cin: auto | 0 | 1 | 2 bars) answers every caller that asked for 'auto'
+  const cinSet = cfg.metro && cfg.metro.cin != null && cfg.metro.cin !== 'auto' ? +cfg.metro.cin : 'auto', cinWant = o.cin === 'auto' ? cinSet : o.cin;
+  const ci = cinWant ? E.countIn(bs[from], o.mpb, { bars: cinWant === 'auto' ? 0 : cinWant, sub }) : { bars: 0, beats: 0, clicks: [] };
   const lead = o.lead ?? 120;
   // t0Perf: beat 0 is already placed (the first key started the line); else beat 0 comes after the lead and the count-in
   const at0 = o.t0Perf != null ? audioOf(o.t0Perf) : a.currentTime * 1000 + lead;

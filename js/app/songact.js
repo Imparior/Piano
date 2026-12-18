@@ -87,6 +87,7 @@ function calDone() {
     const lat = E.runLatency(cfg.lat, cal.piano ? 'piano' : 'phone', S.latGuess);
     const r = E.calCheck(cal.taps, cal.clicks, lat);
     Object.assign(cal, { st: r ? 'chk' : 'bad', n: r ? r.n : cal.taps.length, chk: r, lat, old: lat });
+    if (r) { cfg.lat = { ...(cfg.lat || {}), chk: { after: r.after, before: r.before, n: r.n, piano: !!cal.piano, t: Date.now() } }; saveCfg(); } // the hub shows the last check
     paintSheet();
     return;
   }
