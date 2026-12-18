@@ -8,7 +8,8 @@ import { addLog } from './hub.js';
 import { go, paintSheet, show } from './screens.js';
 import { abandon, openSong, setTempo, tempoPct } from './songcore.js';
 import { paintSong } from './songpaint.js';
-import { startListen, stopListen } from './listen.js';
+import { audio, startListen, stopListen } from './listen.js';
+import { rtAct } from './rtrainer.js';
 import { repaint } from './update.js';
 import { whyClick, whyCtx } from './explain.js';
 
@@ -35,7 +36,7 @@ const gdCfg = () => cfg.guide || (cfg.guide = { len: 30, type: 'normal' });
 
 function gdCtx(id, guide) {
   const song = findSong(id);
-  return E.guideContext(song, ST.prog.log || [], { now: Date.now(), tz: tzNow(), guide: guide || ((ST.data.guide || {})[id]) || {}, lhm: ((((ST.data.lhm || {}).s || {})[id]) || {}).log }); // lhm: the left hand memory asks feed the memory measure (thread F)
+  return E.guideContext(song, ST.prog.log || [], { now: Date.now(), tz: tzNow(), guide: guide || ((ST.data.guide || {})[id]) || {}, lhm: ((((ST.data.lhm || {}).s || {})[id]) || {}).log, rt: ST.data.rt || {} }); // lhm: the left hand memory asks feed the memory measure (thread F); rt: the Rhythm Trainer's counters (Rhythm blocks, W3-F)
 }
 
 // The planner has a block for this piece now (a session's piece block runs a sitting only then).
@@ -139,15 +140,34 @@ function gdStepOpen() {
   // sitting ends (audit P2-1, P1-3)
   const want = mode === 'rhythm' ? (s.tempo || E.startPct(ST.prog.log || [], song, s.from, s.to, E.bars(song)).pct) : G.tempo0;
   if (want && tempoPct(song) !== want) { setTempo(song, want); saveCfg(); }
-  openSong(song.id, null, s.hands, { from: s.from, to: s.to, mode, hide: false, metro: mode === 'rhythm', win: s.win || null, wait: !!s.wait }); // Keep going: the clock never stops (W1 B)
+  openSong(song.id, null, s.hands, { from: s.from, to: s.to, mode, hide: false, metro: mode === 'rhythm', win: s.win || null, wait: !!s.wait, ...(s.rt ? { rtst: s.rt } : {}) }); // Keep going: the clock never stops (W1 B); a Rhythm block's Listen / Tap steps open on the trainer's own stage (W3-F)
   const P = S.sp;
   if (!P) return;
+  if (s.rt === 'listen') P.rtOnce = true; // Listen plays the bars through once, the step is done when it ends
   P.gdId = G.id; P.gd = G.blk.kind; P.gstage = mode === 'notes' ? s.stage || 'practice' : null;
   if (G.sesRun) P.sesRun = G.sesRun;
   G.r0 = P.runs || 0; G.c0 = P.cleans || 0; G.seen = 0; G.okSeen = 0;
   if (s.mode === 'listen') setTimeout(() => gdListen(), 200);
+  if (s.rt === 'listen') setTimeout(() => gdRtListen(), 400);
   if (S.screen === 'song') paintSong();
 }
+
+// A Rhythm block's Listen step starts by itself (the trainer's Listen, once through, with the click and the count); a screen with
+// no sound yet waits for his tap on the Listen button.
+function gdRtListen() {
+  const s = gdStep();
+  if (!gdOn() || !s || s.rt !== 'listen' || G.paused || !S.sp || S.sp.gdId !== G.id || S.screen !== 'song' || S.sp.rtJob) return;
+  try { audio(); if (ST.actx && ST.actx.state === 'running') rtAct('go'); } catch (err) { addLog('guide rt: ' + err.message); }
+}
+
+// The trainer finished a Listen (the bars played through) or a Tap run of the step: Listen is done, a Tap run is a try.
+export function gdRtEvent(ev) {
+  const s = gdStep();
+  if (!gdOn() || !s || !s.rt || s.rt !== ev.kind || G.pend || G.paused || !S.sp || S.sp.gdId !== G.id) return;
+  if (ev.kind === 'listen') { gdPass(); return; }
+  gdTry(!!ev.ok);
+}
+ST.gdRt = gdRtEvent;
 
 function gdListen(tries = 0) {
   const s = gdStep();
@@ -176,7 +196,7 @@ const gdBreakClock = () => { const ms = Math.max(0, 3 * 60000 - (Date.now() - G.
 // New counted runs of the step's song screen (as sesWatch reads a lesson run: Restart and Hint runs count neither way).
 function gdWatch() {
   const P = S.sp, s = gdStep();
-  if (!P || !s || G.pend || G.paused || ['listen', 'understand', 'break'].includes(s.mode)) { if (P && s) { G.seen = (P.runs || 0) - G.r0; G.okSeen = (P.cleans || 0) - G.c0; } return; }
+  if (!P || !s || G.pend || G.paused || s.rt || ['listen', 'understand', 'break'].includes(s.mode)) { if (P && s) { G.seen = (P.runs || 0) - G.r0; G.okSeen = (P.cleans || 0) - G.c0; } return; }
   const runs = (P.runs || 0) - G.r0;
   const fresh = [];
   for (let k = G.seen; k < runs; k++) {

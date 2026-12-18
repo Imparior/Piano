@@ -42,15 +42,16 @@ import { finalHands } from './songprogress.js';
 import { dayOf } from './session.js';
 import { understandLines } from './needs.js';
 import { startPct, tempoUp } from './tempo.js';
+import { rhythmNeed, rtBlockSteps, rtKey, rtMinutes } from './rtplan.js';
 
 export const GUIDE = {
   lengths: [5, 10, 15, 20, 30, 45, 60, null], // null = no limit
   types: ['normal', 'light', 'song'],
-  est: { cold: 2, recheck: 2, seam: 5, lh: 5, join: 6, learn: 6, new: 8, tempo: 3, control: 2, break: 3 }, // minutes per block
+  est: { cold: 2, recheck: 2, seam: 5, lh: 5, join: 6, learn: 6, new: 8, tempo: 3, rhythm: 3, control: 2, break: 3 }, // minutes per block
   weights: {
-    normal: { cold: 10, recheck: 9, seam: 8, join: 7, lh: 6, learn: 6, new: 5, tempo: 5 },
-    light: { cold: 10, recheck: 9, seam: 6, join: 3, lh: 5, learn: 3, new: 0, tempo: 6 }, // known material only, nothing new
-    song: { cold: 10, recheck: 9, seam: 8, join: 7, lh: 6, learn: 6, new: 5, tempo: 5 }, // as Normal, no general drills
+    normal: { cold: 10, recheck: 9, seam: 8, join: 7, lh: 6, learn: 6, new: 5, tempo: 5, rhythm: 7 },
+    light: { cold: 10, recheck: 9, seam: 6, join: 3, lh: 5, learn: 3, new: 0, tempo: 6, rhythm: 7 }, // known material only, nothing new
+    song: { cold: 10, recheck: 9, seam: 8, join: 7, lh: 6, learn: 6, new: 5, tempo: 5, rhythm: 7 }, // as Normal, no general drills
   },
   general: { normal: 2, light: 1, song: 0 }, // general (non-piece) blocks a Today sitting may add with a main piece
   newShare: 0.5, newCapAt: 30, // new material (a fragment not started): at most half the sitting, never more than at 30 minutes
@@ -90,7 +91,7 @@ export function guideContext(song, log, o = {}) {
   }));
   const today = dayOf(now, tz);
   const todayRuns = list.filter((a) => dayOf(a.t, tz) === today);
-  return { song, bs, fin, two, list, F, frags, now, tz, today, todayRuns, log: log || [], guide: o.guide || {}, pat: { R: two || fin === 'R' ? patterns(song, 'R', bs) : null, L: two || fin === 'L' ? patterns(song, 'L', bs) : null } };
+  return { song, bs, fin, two, list, F, frags, now, tz, today, todayRuns, log: log || [], guide: o.guide || {}, rt: o.rt || {}, pat: { R: two || fin === 'R' ? patterns(song, 'R', bs) : null, L: two || fin === 'L' ? patterns(song, 'L', bs) : null } };
 }
 
 const overlaps = (a, from, to) => a.from < to && a.to > from;
@@ -163,7 +164,7 @@ export function guideCandidates(ctx, sit = {}) {
     seams.push({ r, u });
   }
   seams.sort((x, y) => y.u - x.u || x.r.bar - y.r.bar);
-  for (const { r, u } of seams.slice(0, GUIDE.seamsMax)) {
+  const seamPush = (r, u, why) => {
     const L = ctx.two ? seamOf(ctx.F.seams, r.bar, 'L') : null;
     const lMoves = ctx.pat.L && ctx.pat.L.bar[r.bar] >= 0 && ctx.pat.L.bar[r.bar] !== ctx.pat.L.bar[r.bar - 1];
     const lhFirst = ctx.two && ((L && L.state === 'open') || (lMoves && r.state === 'open'));
@@ -173,9 +174,10 @@ export function guideCandidates(ctx, sit = {}) {
       kind: 'seam', bar: r.bar, from: r.bar - 1, to: r.bar + 1, mode: 'learn', u, lhFirst: !!lhFirst,
       // the seam ladder (thread F): last beat to first beat, 4-5, 3-6, the two fragments whole; left hand first when needed
       ladder: [{ win: true, from: r.bar - 1, to: r.bar + 1 }, { from: r.bar - 1, to: r.bar + 1 }, { from: Math.max(0, r.bar - 2), to: Math.min(n, r.bar + 2) }, ...(fa && fb && fa !== fb ? [{ from: fa.from, to: fb.to }] : [])],
-      why: `Join bar ${r.bar} to bar ${r.bar + 1}: ${seamWhy(r)}.`,
+      why: `Join bar ${r.bar} to bar ${r.bar + 1}: ${why || seamWhy(r)}.`,
     });
-  }
+  };
+  for (const { r, u } of seams.slice(0, GUIDE.seamsMax)) seamPush(r, u);
   // the fragment in work (first not connected) and the one after it
   const work = ctx.frags.filter((p) => p.f.shown !== 'not-started' && shownRank(p.f.shown) < shownRank('connected')).slice(0, 2);
   for (const p of work) {
@@ -203,10 +205,40 @@ export function guideCandidates(ctx, sit = {}) {
     const memFirst = !!steps.length && steps[0].id === 'memory' && !touchedToday(p.from, p.to);
     push({ kind: 'learn', from: p.from, to: p.to, mode: 'learn', u: 1.1 - k * 0.15, steps, ...(memFirst ? { memFirst: true } : {}), why: memFirst ? `${cap(label(p.from, p.to))}: the notes are learned, now from memory before anything else.` : `Go on with ${label(p.from, p.to)}: ${SHOWN_NAME[p.f.shown].toLowerCase()} now.` });
   });
+  // rhythm (stage W3-F, Viktor 2026-12-18 section 8): a memorized fragment whose own judged Rhythm runs are weak (notes known, rhythm
+  // bad) gets a Rhythm Trainer block (Listen, Tap, Guided at his start tempo), once a day; when the trouble is the move into a bar,
+  // a Transition block instead. Never on a fragment still in New material / Go on (new notes and a new rhythm are never mixed).
+  const rhyDone = (p) => blocks.some((b) => b.kind === 'rhythm' && overlaps(b, p.from, p.to) && b.end === 'done');
+  const rhythmHere = new Set();
+  for (const p of ctx.frags) {
+    if (shownRank(p.f.shown) < shownRank('memorized') || p.f.flags.rhythm || rhythmHere.size >= 2) continue;
+    if (blocks.some((b) => (b.kind === 'new' || b.kind === 'learn') && overlaps(b, p.from, p.to) && b.end === 'done')) continue;
+    const key = p.from + '-' + p.to;
+    ctx.rhy = ctx.rhy || new Map();
+    if (!ctx.rhy.has(key)) ctx.rhy.set(key, rhythmNeed(ctx.log, ctx.song, p.from, p.to, ctx.bs, { now: ctx.now }));
+    const need = ctx.rhy.get(key);
+    if (need.state === 'moves') {
+      const rec = seamOf(ctx.F.seams, need.moves.bar, ctx.fin);
+      if (rec && rec.bar > 0 && !out.some((c) => c.kind === 'seam' && c.bar === rec.bar) && !blocks.some((b) => b.kind === 'seam' && b.bar === rec.bar && b.end === 'done')) {
+        seamPush(rec, 1.15, `the click loses you going into it in ${need.moves.n} of ${need.moves.of} slips`);
+      }
+      continue;
+    }
+    if (need.state !== 'weak' || rhyDone(p)) continue;
+    rhythmHere.add(key);
+    const sp = startPct(ctx.log, ctx.song, p.from, p.to, ctx.bs, { now: ctx.now || Date.now() });
+    const t = nextTempo(p.f.tempo, sp.pct, ctx.song.bpm), bpm = Math.round((ctx.song.bpm * t) / 100);
+    push({
+      kind: 'rhythm', from: p.from, to: p.to, mode: 'rhythm', tempo: t, bpm, u: 1.1 + Math.min(0.3, (0.8 - Math.min(0.8, need.onTime)) * 1.5),
+      minutes: rtMinutes(sit.minutes === undefined ? 30 : sit.minutes), steps: rtBlockSteps(ctx.rt[rtKey(ctx.song, p.from, p.to, ctx.fin)]),
+      why: `${cap(label(p.from, p.to))}: you know the notes, the rhythm is not steady yet (${need.why}). Listen, tap it on one key, then play it with the click at ${bpm} bpm.`,
+    });
+  }
   // tempo: memorized fragments not yet in time at the written tempo on 2 days, the first two in piece order, once a day
   const tempoDue = ctx.frags.filter((p) => shownRank(p.f.shown) >= shownRank('memorized') && !(p.f.flags.rhythm && p.f.flags.tempoDays)).slice(0, 2);
   tempoDue.forEach((p, k) => {
     if (blocks.some((b) => b.kind === 'tempo' && b.from === p.from && b.to === p.to && b.end === 'done' && b.ok !== false)) return;
+    if (rhythmHere.has(p.from + '-' + p.to) || rhyDone(p)) return; // the Rhythm block works on this one now
     // the first tempo is his own (85 % of his tempo on these bars, read from his Learn and Recall runs), never 60 % of the
     // written one (50.4 bpm on Shchedryk: too slow to feel the beat, audit F1)
     const sp = startPct(ctx.log, ctx.song, p.from, p.to, ctx.bs, { now: ctx.now || Date.now() });
@@ -317,7 +349,7 @@ export function guideNext(ctx, sit = {}) {
   if (minutes != null && minutes <= 5) {
     if (done.length) return null;
     const one = pick(notDone.filter((c) => ['unfinished', 'cold', 'recheck', 'seam'].includes(c.kind) || c.unfinished || c.memFirst)) || pick(notDone);
-    return one ? finish({ ...one, minutes: minutes }, ctx) : null;
+    return one ? finish({ ...one, minutes: one.kind === 'rhythm' ? one.minutes : minutes }, ctx) : null;
   }
   const reserve = withCtl && !ctlDone ? GUIDE.est.control : 0;
   if (left - reserve < GUIDE.minBlock) {
@@ -355,7 +387,7 @@ function finish(b) {
 }
 // The control try: the newest fragment worked on in this sitting, from memory once.
 function controlBlock(ctx, done) {
-  const last = [...done].reverse().find((d) => ['new', 'learn', 'seam', 'recheck', 'join', 'lh', 'tempo'].includes(d.kind));
+  const last = [...done].reverse().find((d) => ['new', 'learn', 'seam', 'recheck', 'join', 'lh', 'tempo', 'rhythm'].includes(d.kind));
   if (!last) return null;
   const p = ctx.frags.find((x) => last.to > x.from && last.from < x.to && (last.kind !== 'seam' || x.from <= last.from)) || { from: last.from, to: last.to };
   return { kind: 'control', from: p.from, to: p.to, hands: ctx.fin, mode: 'memory', once: true, minutes: GUIDE.est.control, score: 0, why: `${cap(label(p.from, p.to))} from memory, once, to end the sitting.`, wrongKey: wrongKeyRule({ kind: 'control' }) };
@@ -414,7 +446,7 @@ export function guideRecord(guide = {}, block, res = {}, now = 0, tz = 0) {
   const day = dayOf(now, tz);
   const days = {};
   for (const [k, v] of Object.entries((guide && guide.days) || {})) if (+k > day - 14) days[k] = v;
-  const rec = { kind: block.kind, from: block.from, to: block.to, hands: block.hands, mode: block.mode, t: now, end: res.end || 'done', ok: res.ok ?? null, tries: res.tries || 0, minutes: res.minutes ?? block.minutes, ...(block.fresh ? { fresh: 1 } : {}), ...(block.memFirst ? { memFirst: 1 } : {}), ...(block.tempo ? { tempo: block.tempo } : {}) };
+  const rec = { kind: block.kind, from: block.from, to: block.to, hands: block.hands, mode: block.mode, t: now, end: res.end || 'done', ok: res.ok ?? null, tries: res.tries || 0, minutes: res.minutes ?? block.minutes, ...(block.fresh ? { fresh: 1 } : {}), ...(block.memFirst ? { memFirst: 1 } : {}), ...(block.tempo ? { tempo: block.tempo } : {}), ...(block.bpm ? { bpm: block.bpm } : {}) };
   days[day] = { blocks: [...((days[day] && days[day].blocks) || []), rec] };
   return { ...(guide || {}), days, last: now };
 }

@@ -35,7 +35,8 @@ export const rtKeyOf = (P = S.sp) => rstKey(P) + ':' + P.hands;
 export function rstOf(P = S.sp) {
   if (!P) return 'guided';
   const k = rstKey(P);
-  if (P.rstK !== k) { P.rstK = k; P.rst = S.ses.on || P.o ? 'guided' : (cfg.song.rst || {})[k] || 'guided'; }
+  // a Rhythm block of Guided Practice opens on its own step (W3-F)
+  if (P.rstK !== k) { P.rstK = k; P.rst = P.o && P.o.rtst ? P.o.rtst : S.ses.on || P.o ? 'guided' : (cfg.song.rst || {})[k] || 'guided'; }
   return RV.RT_IDS.includes(P.rst) ? P.rst : 'guided';
 }
 // the stage runs here (Listen, See, Tap) and not as a Rhythm run
@@ -121,7 +122,9 @@ export function rtStop(quiet = false) {
   const R = P.rtJob;
   P.rtJob = null;
   cancelAnimationFrame(R.raf);
+  const through = !TR.running(R.J); // the job ended by itself: a Listen that played the bars through (Guided Practice Rhythm block, W3-F)
   if (TR.running(R.J)) TR.stop(R.J);
+  if (R.kind === 'listen' && P.rtOnce && through && ST.gdRt) ST.gdRt({ kind: 'listen', ok: true });
   P.playT = null; P.cinBeat = null;
   if (R.kind === 'tap') tapEnd(P, R);
   if (R.kind === 'see') P.rtSeek = R.beat != null ? R.beat : P.rtSeek;
@@ -148,7 +151,7 @@ function listen(P) {
   const notes = E.winNotes(E.sliceNotes(P.song, P.from, P.to, lh, bs), P.win);
   if (!notes.length) { P.rtFb = 'No ' + SV.HAND_LABEL[lh] + ' notes in these bars.'; P.rtFbc = 'warn'; paintSong(); return; }
   const t0 = winA(P), mid = t0 > bs[P.from].t + EPS;
-  begin(P, 'listen', { bs, from: P.from, to: P.to, start: t0, end: endOf(P, bs), loop: true, mpb, notes, out: viaMidi() ? 'midi' : 'phone', cin: mid ? 0 : 'auto', sub: TR.subOf(notes, bs[P.from], mpb), click: () => true, lead: 80 }, { lh });
+  begin(P, 'listen', { bs, from: P.from, to: P.to, start: t0, end: endOf(P, bs), loop: !P.rtOnce, mpb, notes, out: viaMidi() ? 'midi' : 'phone', cin: mid ? 0 : 'auto', sub: TR.subOf(notes, bs[P.from], mpb), click: () => true, lead: 80 }, { lh });
   rtCount(P, 'l');
   P.rtFb = 'Listen to where the notes sit on the clicks. Count along: ' + countLine(bs[P.from], laneSubOf(P)) + '.'; P.rtFbc = '';
   paintSong();
@@ -240,6 +243,7 @@ function tapEnd(P, R) {
   P.rtFbc = pass ? 'ok' : '';
   rtCount(P, 't');
   if (pass) rtCount(P, 'tok');
+  if (ST.gdRt) ST.gdRt({ kind: 'tap', ok: pass });
   const N = j.numbers, log = ST.data.rtap || (ST.data.rtap = []);
   log.push({ at: Date.now(), song: tid(P.song), from: P.from, to: P.to, hands: P.hands, mode: R.mode, bpm: Math.round(60000 / R.mpb), n: N.rhy.total, on: N.rhy.on, miss: N.rhy.total - N.rhy.played, extra: j.extraN, ms: j.dMed, hitches: N.hitches, pass });
   if (log.length > 60) log.splice(0, log.length - 60);
