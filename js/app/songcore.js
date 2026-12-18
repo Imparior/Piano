@@ -59,7 +59,7 @@ export const smode = () => { const m = SC().mode, P = S.sp; if (P && !scored(P.s
 export const timed = () => smode() === 'rhythm' || smode() === 'perf'; // the line moves (timing.js); else the next note waits (matcher)
 
 // The box of the song screen per mode (0.26.0): Learn staff | tl, Recall staff | blank, Rhythm staff | tl | blank; Performance 'perf' (blank, unchanged)
-export const sview = () => { const c = SC(), m = smode(); if (m === 'notes') return c.lview === 'tl' ? 'tl' : 'staff'; if (m === 'recall') return fadeId() !== 'off' ? 'staff' : c.cview === 'blank' ? 'blank' : 'staff'; if (m === 'rhythm') return c.view === 'blank' || c.view === 'tl' ? c.view : 'staff'; return 'perf'; };
+export const sview = () => { const c = SC(), m = smode(); if (m === 'notes') return c.lview === 'tl' ? 'tl' : 'staff'; if (m === 'recall') return fadeId() !== 'off' ? 'staff' : c.cview === 'blank' ? 'blank' : 'staff'; if (m === 'rhythm') return S.sp && S.sp.rtHide && S.sp.rtHide.staff ? 'blank' : c.view === 'blank' || c.view === 'tl' ? c.view : 'staff'; /* Alone without the staff (W2-E) */ return 'perf'; };
 
 export const MODE_CODE = { notes: 'n', recall: 'c', rhythm: 'r', perf: 'p' };
 
@@ -141,6 +141,7 @@ export function setRange(from, to, loop = null, win = null) {
   if (!(loop && loop.drill)) S.sp.drill = null; // 0.45.0: the trouble spot drill lives only with its own way back
   if (!ST.jnGo) { S.sp.jn = null; S.sp.join = null; } // other bars or hands end a Join hands step (its own moves keep it)
   S.sp.mst = null; S.sp.leadRun = null; // other bars end a start in the middle
+  S.sp.rtw = null; S.sp.rtStop = null; S.sp.rtFrom = null; // and a Learning stop of the trainer (W2-E)
   S.sp.win = E.clipWin(win, from, to, sbars());
   // in a lesson runs / cleans / evens are the block's counts (only runs that match the block): other bars do not reset them
   Object.assign(S.sp, S.ses.on ? {} : { runs: 0, cleans: 0, evens: 0 }, { from, to, rn: 0, evenRow: 0, next: null, loop, loopRow: 0, loopFail: 0, rclean: 0, fb: '', fbc: '', nx: null, res: '', lres: '', mapSel: null, triSel: null, heard: false, resKeep: 0 });

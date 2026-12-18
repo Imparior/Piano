@@ -29,6 +29,7 @@ import { srAct } from './staffcourse.js';
 import { drillAct } from './drills.js';
 import { playedClean } from './wrongkey.js';
 import { mtAct, mtInput } from './metrosheet.js';
+import { rteAct } from './rtstage.js';
 
 // The press, anywhere on the eye button; one pointer holds it, a second finger does nothing
 document.addEventListener('pointerdown', (e) => {
@@ -159,6 +160,7 @@ document.addEventListener('click', async (e) => {
     case 'song-stage': setStage(v); break;
     case 'sg': songAct(t.dataset.x, v, t); break;
     case 'rt': rtAct(t.dataset.x, v, t); break; // Rhythm Trainer chips, Listen / See / Tap (0.67.0)
+    case 'rte': rteAct(t.dataset.x, v, (go) => { if (go) rhythmStart(); else if (running(S.sp) || armed(S.sp)) startRun(); }); paintSong(); paintSheet(); break; // Rhythm Trainer Along / Guided / Alone (W2-E)
     case 'song-start': joinMove(S.sp); if (running(S.sp) || armed(S.sp)) { S.sp.fb = ''; S.sp.fbc = ''; startRun(); } else rhythmStart(); paintSong(); break;
     case 'song-loop': setRange(+v, +v + 1, S.sp.loop || { from: S.sp.from, to: S.sp.to, win: S.sp.win || null, tempo: tempoPct(S.sp.song) }); rhythmStart(); paintSong(); break;
     case 'song-unloop': unloop(); break;

@@ -41,6 +41,7 @@ import { rp2Kb, rp2Next, rp2Paint } from './readpiano.js';
 import { srIntroPaint, srKbRange, srMountKb, srNextTask, srPaint } from './staffcourse.js';
 import { kcKb, kcNextTask, kcPaint } from './keycourse.js';
 import { whyPaint } from './explain.js';
+import { rtSheetHtml } from './rtstage.js';
 
 /* ---------- screens ---------- */
 const BODY = {
@@ -201,6 +202,7 @@ export function paintSheet() {
   if (S.sheet === 'gdmore' && gdOn()) { $('sheet').innerHTML = bg(GV.moreSheet({ clock: GV.sitClock(G), paused: G.paused })); return; }
   if (S.sheet === 'gdwhy' && gdOn()) { $('sheet').innerHTML = bg(GV.whySheet(gdWhyInfo())); return; }
   if (S.sheet === 'songcal' && cal) { $('sheet').innerHTML = bg(calSheetHtml()); return; }
+  if (S.sheet === 'rtres' && S.sp && S.sp.rtj) { $('sheet').innerHTML = bg(rtSheetHtml(S.sp)); return; } // Rhythm Trainer result (W2-E)
   if (S.sheet === 'songhow') { $('sheet').innerHTML = bg(STF.howToHtml()); const K = STF.HOWTO_KEYS, h = $('hkb'); if (h) buildKeyboard(h, K.lo, K.hi, 110).paint(K.states, K.labels, {}); return; }
   if (S.sheet === 'songpat' && S.sp && S.sp.song.base) { $('sheet').innerHTML = bg(SV.patSheet(lhBase(S.sp.song), patStates(S.sp.song), S.sp.song.pat, S.patSel || S.sp.song.pat)); return; }
   if (S.sheet === 'songchords' && S.sp && S.sp.song.base) { $('sheet').innerHTML = bg(chordSheetHtml(S.sp.song)); return; }

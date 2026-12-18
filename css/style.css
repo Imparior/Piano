@@ -1446,3 +1446,33 @@ button.chip{height:44px}.lhx{min-height:44px}
 .frame .rtpad{flex:none;height:48px}
 .songsc.frame.rt-own .fline{height:auto;min-height:30px;white-space:normal}
 .songsc.frame.rt-own .fline .fb{white-space:normal}
+/* Rhythm Trainer Along / Guided / Alone + result (0.67.0, plan 2026-12-18 W2-E) */
+.rtl{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:4px 0}
+.rtl .meta{flex:1 1 220px}
+.rtbeats{display:inline-flex;gap:6px;align-items:center;padding:0 4px}
+.rtbeats i{width:10px;height:10px;border-radius:50%;background:var(--blk2);box-shadow:inset 0 0 0 1px var(--line2,rgba(255,255,255,.18))}
+.rtbeats i.one{width:13px;height:13px}
+.rtbeats i.now{background:var(--acc)}
+.rtbeats i.one.now{background:#f6c9a5;box-shadow:0 0 0 3px var(--accsoft)}
+.rthelps{display:flex;flex-wrap:wrap;gap:6px}
+.rthelps .chip.off{opacity:.55;text-decoration:line-through}
+.rtstop{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:4px 0;padding:8px 10px;border-radius:12px;background:rgba(251,147,147,.12);font-size:13px}
+.rtstop .sq{color:var(--neg)}
+.rtstop span:nth-child(2){flex:1 1 220px}
+.rtres{display:flex;flex-direction:column;gap:10px;position:relative}
+.rtres .rtx{position:absolute;right:0;top:0}
+.rtres .h2{padding-right:44px}
+.rtms{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.rtm{background:var(--blk2);border-radius:12px;padding:8px 10px}
+.rtm .k{font-size:12px;color:var(--mut)}
+.rtm .v{font-size:17px;font-weight:600;margin-top:2px}
+.rtm .d{font-size:12px;color:var(--mut);margin-top:2px}
+.rtm.na .v{font-size:13px;font-weight:400;color:var(--mut)}
+.rttl{width:100%;height:auto;background:var(--blk);border-radius:12px}
+.rtleg{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:var(--mut)}
+.rtleg i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+.rtleg i.ring{border:1px solid #aaa}
+.rtsay{margin:0;padding-left:18px;font-size:13px;line-height:1.45}
+.rtoffer{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:13px;background:var(--accsoft);border-radius:12px;padding:8px 10px}
+.rtoffer span{flex:1 1 200px}
+.sheet:has(.rtres){max-width:760px;max-height:88vh;overflow:auto}
