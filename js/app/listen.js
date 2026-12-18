@@ -3,7 +3,8 @@ import * as E from '../engine/index.js';
 import * as V from '../views.js';
 import { ST } from './state.js';
 import { $, LIB_KEY, S, cfg, read, saveCfg, toast, write } from './store.js';
-import { SC, armed, openSong, perBarOf, songBpm, tempoPct, timed, unitOf, winA } from './songcore.js';
+import { SC, armed, beatMsOf, latMs, openSong, perBarOf, sbars, smode, songBpm, timed, unitOf, winA } from './songcore.js';
+import * as TR from './transport.js';
 import { midi, pm, pmFree, pmGo, pmLink } from './hub.js';
 import { paintSong } from './songpaint.js';
 import { rhythmStart } from './rhythmmode.js';
@@ -37,29 +38,30 @@ export function tone(m, at, dur, vol = 0.18) {
   o.stop(at + Math.max(0.15, dur) + 0.05);
 }
 
+// Listen (0.64.0: on the one clock): the app plays the bars with the right lengths; with the Metronome switch on it
+// clicks with them (the beats and the auto subdivision) after a one-bar count-in, so he hears how the melody sits on the
+// clicks. Notes go to the piano through MIDI with time stamps when a piano output is chosen, else to the phone.
 export function startListen(onEnd) {
   stopListen();
   const P = S.sp, s = P.song;
   const notes = E.winNotes(E.sliceNotes(s, P.from, P.to, P.join ? 'B' : P.hands), P.win); // Join hands: Listen plays both hands
   if (!notes.length) return;
-  const spb = 60 / ((s.bpm * tempoPct(s)) / 100); // seconds per beat
-  const t0 = winA(P);
-  const end = Math.max(...notes.map((n) => n.t + n.d));
   const viaMidi = !!(S.midi.outputId && S.midi.outputs.find((x) => x.id === S.midi.outputId && x.connected));
-  const tms = [];
-  let a0 = 0;
-  try { a0 = audio().currentTime + 0.08; } catch (_) { if (!viaMidi) { toast('No sound output available'); return; } }
-  for (const n of notes) {
-    const at = (n.t - t0) * spb, dur = n.d * spb * 0.95;
-    if (viaMidi) tms.push(setTimeout(() => midi.sendNote(n.m, dur * 1000, 70), at * 1000 + 80));
-    else tone(n.m, a0 + at, dur);
-  }
-  const start = performance.now() + 80;
-  ST.listen = { tms, raf: 0 };
+  try { audio(); } catch (_) { if (!viaMidi) { toast('No sound output available'); return; } }
+  if (!ST.actx) return;
+  const bs = sbars(), mpb = beatMsOf(s), t0 = winA(P);
+  const end = Math.max(...notes.map((n) => n.t + n.d));
+  const clk = !!SC().metro; // the Metronome switch of this mode
+  const mid = t0 > bs[P.from].t + 1e-6; // a beat window that starts inside a bar: no count-in, from its first beat
+  const J = TR.play({ bs, from: P.from, to: P.to, end, mpb, notes, out: viaMidi ? 'midi' : 'phone', start: t0, cin: clk && !mid ? 'auto' : 0, sub: clk ? TR.subOf(notes, bs[P.from], mpb) : 1, click: () => !!SC().metro, lead: 80 });
+  if (metroTm) metroTm = null; // the Listen job took the clock; the metronome comes back after it
+  ST.listen = { tms: [], raf: 0, job: J, end };
   const frame = () => {
-    const b = t0 + ((performance.now() - start) / 1000) / spb;
-    if (b >= end) { stopListen(); paintSong(); if (onEnd) onEnd(); return; }
-    P.playT = Math.max(t0, b);
+    if (!ST.listen || ST.listen.job !== J) return;
+    const b = TR.songBeatAt(J, performance.now() - latMs().ms);
+    if (!TR.running(J) || (b != null && b >= end)) { stopListen(); paintSong(); if (onEnd) onEnd(); return; }
+    P.playT = b == null ? null : Math.max(t0, b);
+    P.cinBeat = b == null ? TR.beatAt(J, performance.now() - latMs().ms) : null; // the count-in, for the beat dots
     paintSong();
     ST.listen.raf = requestAnimationFrame(frame);
   };
@@ -70,15 +72,18 @@ export function startListen(onEnd) {
 
 export function stopListen() {
   if (!ST.listen) return;
-  if (ST.listen.pm) pmFree(ST.listen);
-  ST.listen.tms.forEach(clearTimeout);
-  cancelAnimationFrame(ST.listen.raf);
+  const L = ST.listen;
+  if (L.pm) pmFree(L);
+  L.tms.forEach(clearTimeout);
+  cancelAnimationFrame(L.raf);
   ST.listen = null;
-  if (ST.actx && ST.actx.state === 'running') { ST.actx.close(); ST.actx = null; } // cuts notes still scheduled
-  if (S.sp) S.sp.playT = null;
+  if (L.job) TR.stop(L.job); // its sounds are cut; the AudioContext stays
+  else if (ST.actx && ST.actx.state === 'running') { ST.actx.close(); ST.actx = null; } // other screens' tones: cuts notes still scheduled
+  if (S.sp) { S.sp.playT = null; S.sp.cinBeat = null; }
   if (S.sp && S.sp.leadRun) { S.sp.win = S.sp.leadRun; S.sp.leadRun = null; ST.dirty = true; } // the lead-in is over: the window is the run's again
   const btn = $('lsBtn');
   if (btn) btn.textContent = 'Listen';
+  if (L.job && S.screen === 'song' && S.sp && !timed() && SC().metro && !metroTm) metro(true); // Learn: the metronome goes on
 }
 
 
@@ -101,11 +106,18 @@ export function metroSrcInfo() {
   const m = S.midi, p = pm.state(), ok = V.midiOk(m);
   let note = '';
   if (cfg.pianoMetro && !p.ready) note = !m.access || !ok ? 'Connect the piano first.' : !m.sysex ? 'Waiting for piano control permission.' : !m.outputId ? 'Choose the piano as output in Settings › Piano.' : p.phase === 'ask' ? 'Asking the piano…' : p.phase === 'none' ? 'The piano did not answer: it is sent the metronome anyway, the phone does not click.' : 'Waiting for the piano.';
+  // Rhythm (the trainer, 0.64.0) has its own source, the phone by default: exact clicks, a count-in, the "and" clicks
+  if (S.screen === 'song' && smode() === 'rhythm' && !(cfg.metro && cfg.metro.src === 'piano')) return { show: ok || !!cfg.pianoMetro, piano: false, note: '' };
   return { show: ok || !!cfg.pianoMetro, piano: !!cfg.pianoMetro, note };
 }
 
 export async function metroSource(piano) {
   const P = S.sp;
+  if (S.screen === 'song' && smode() === 'rhythm') {
+    cfg.metro = { ...(cfg.metro || {}), src: piano ? 'piano' : 'phone' };
+    saveCfg();
+    if (!piano) { if (P && P.pm) { P.pm = false; pm.stop(); } if (P && armed(P)) rhythmStart(); ST.dirty = true; paintSong(); return; }
+  }
   if (piano && cfg.pianoMetro) { if (!pm.state().ready) { ST.pmKey = ''; pmLink(midi.state()); } } // no answer last time: ask again
   else if (piano !== !!cfg.pianoMetro) {
     // off: the piano's metronome is stopped first, and its message leaves before the link is closed
@@ -119,46 +131,27 @@ export async function metroSource(piano) {
 }
 
 
-/* metronome: Web Audio clicks scheduled ahead, accent on the first beat of a bar; with Metronome on piano the piano clicks */
-export let metroTm = 0, metroPiano = false;
+/* metronome (Learn, Recall): the one clock (transport.js), accent on the first beat of each bar of the range, the bars'
+   own metres; with Metronome on piano the piano clicks. A new tempo starts at the next bar line (0.64.0). */
+export let metroTm = null, metroPiano = false;
 
-export const metroOn = () => !!metroTm || metroPiano;
+// Listen with the switch on clicks itself (its job), so the metronome counts as on and waits for Listen to end
+export const metroOn = () => !!metroTm || metroPiano || !!(ST.listen && ST.listen.job && SC().metro);
 
 export function metro(on) {
-  clearInterval(metroTm);
-  metroTm = 0;
-  if (!on || !S.sp) { if (metroPiano) pm.stop(); metroPiano = false; return; }
+  const P = S.sp;
+  if (!on || !P) { if (metroTm) TR.stop(metroTm); metroTm = null; if (metroPiano) pm.stop(); metroPiano = false; return; }
+  if (ST.listen && ST.listen.job && TR.running(ST.listen.job)) { if (ST.listen.job.o.notes) TR.setTempo(beatMsOf(P.song), ST.listen.job); return; } // Listen has the clock
   const u = unitOf(); // a dotted quarter in 12/8: the piano clicks those (its tempo in clicks a minute)
-  if (pmGo(songBpm(S.sp.song) / u, perBarOf())) { metroPiano = true; return; }
+  if (pmGo(songBpm(P.song) / u, perBarOf())) { if (metroTm) TR.stop(metroTm); metroTm = null; metroPiano = true; return; }
   if (metroPiano) { metroPiano = false; pm.stop(); }
-  let a;
-  try { a = audio(); } catch (_) { toast('No sound output available'); return; }
-  const s = S.sp.song;
-  const perBar = perBarOf();
-  let beat = 0, next = a.currentTime + 0.1;
-  metroTm = setInterval(() => {
-    if (!ST.actx) { metroTm && metro(true); return; }
-    // Away (screen locked, another app) timers come in bursts, so nothing is scheduled there; the piano's metronome is
-    // stopped there as well. Back, the sound may have been put to sleep: it is woken, and the click starts on a first beat.
-    if (document.hidden) return;
-    if (ST.actx.state !== 'running') { try { const r = ST.actx.resume(); if (r && r.catch) r.catch(() => {}); } catch (_) { /* silent until the next tap */ } return; }
-    if (next < ST.actx.currentTime - 0.05) { next = ST.actx.currentTime + 0.08; beat = 0; }
-    const spb = (60 / ((s.bpm * tempoPct(s)) / 100)) * u;
-    while (next < ST.actx.currentTime + 0.15) {
-      const o = ST.actx.createOscillator(), g = ST.actx.createGain();
-      o.frequency.value = beat % perBar === 0 ? 1600 : 1000;
-      g.gain.setValueAtTime(0.0001, next);
-      g.gain.exponentialRampToValueAtTime(beat % perBar === 0 ? 0.35 : 0.2, next + 0.002);
-      g.gain.exponentialRampToValueAtTime(0.0001, next + 0.05);
-      o.connect(g).connect(ST.actx.destination);
-      o.start(next);
-      o.stop(next + 0.06);
-      next += spb;
-      beat++;
-    }
-  }, 25);
+  const mpb = beatMsOf(P.song), key = P.song.id + '|' + P.from + '|' + P.to;
+  // already clicking this range: only the tempo changes, at the next bar line
+  if (metroTm && TR.running(metroTm) && metroTm.key === key) { if (Math.abs(metroTm.map.mpb(Infinity) - mpb) > 1e-6) TR.setTempo(mpb, metroTm); return; }
+  try { audio(); } catch (_) { toast('No sound output available'); return; }
+  metroTm = TR.play({ bs: sbars(), from: P.from, to: P.to, loop: true, mpb, lead: 100, metroOnly: true });
+  metroTm.key = key;
 }
-
 
 /* MIDI file import */
 export function pickMidiFile() {

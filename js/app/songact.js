@@ -1,4 +1,5 @@
 // js/app/songact.js: Song screen actions: calibration, fingering, stages and modes.. Split out of js/app.js (0.60.1), no behaviour change.
+import * as TR from './transport.js';
 import * as E from '../engine/index.js';
 import * as SV from '../songview.js';
 import * as LP from '../lpview.js';
@@ -8,26 +9,53 @@ import { paintSheet, show } from './screens.js';
 import { memSync, startRun } from './songrun.js';
 import { curShown, drillGo, mst, paintSong } from './songpaint.js';
 import { audio, metroSource } from './listen.js';
-import { clickAt } from './rhythmmode.js';
+import { clickSrc } from './rhythmmode.js';
+import { PM_NONE, pianoClick, pmFree, pmGo, pmGrid } from './hub.js';
 import { tzNow } from './today.js';
 import { ST } from './state.js';
 import { beatStart } from './harmony.js';
 import { lhBase, listenPattern, patStarted, usePattern } from './accomp.js';
 
-/* Delay calibration (0.16.0): 8 clicks at 100 bpm through this device's speaker; any key with each click. The median of
-   key - click is the delay, kept per device in cfg.lat; Rhythm and Performance shift every key by it. */
+/* Delay calibration (0.16.0; three steps since 0.64.0, plan "Rhythm Trainer" stage W1-A):
+   sound: 8 clicks at 100 bpm from this device on the one clock; any key with each click. The median of key − click is
+          the delay, kept per device in cfg.lat.ms; Rhythm and Performance with the phone's click shift every key by it.
+   pm:    the same with the piano's own metronome (Piano click): its beat is only estimated (start message + round trip),
+          so this measures the estimate's offset plus the MIDI delay together; kept in cfg.lat.pm (runs with Piano click
+          shifted by it; before 0.64.0 they used 0).
+   check: 8 clicks of the source in use; the mean offset of the taps before and after the correction. */
 export let cal = null;
 
-export function calStart() {
+export function calStart(kind = 'sound') {
   calStop();
   const P = S.sp;
   if (P && (running(P) || armed(P))) { startRun(); paintSong(); } // keys are taps now: a run that was going is closed
   let a;
   try { a = audio(); latGuess(); } catch (_) { toast('No sound output available'); return; }
-  const bm = E.CALIBRATION.beatMs, t = performance.now() + 600;
-  cal = { st: 'tap', taps: [], clicks: [], nodes: [], t, bm, tm: 0 };
-  for (let i = 0; i < E.CALIBRATION.clicks; i++) { cal.clicks.push(t + i * bm); cal.nodes.push(clickAt(t + i * bm, i % 4 === 0)); }
-  cal.tm = setTimeout(calDone, 600 + E.CALIBRATION.clicks * bm + 500);
+  const piano = kind === 'pm' || (kind === 'check' && clickSrc() === 'piano' && pianoClick());
+  if (kind === 'pm' && !pianoClick()) { toast('Piano click needs the piano connected with piano control'); return; }
+  const bm = E.CALIBRATION.beatMs;
+  cal = { st: 'tap', kind, piano, taps: [], clicks: [], nodes: [], bm, tm: 0, job: null };
+  if (piano) {
+    // the piano clicks; the clicks to tap are its estimated beats from the first one after 0.5 s
+    if (!pmGo(Math.round(60000 / bm), 4, cal)) { toast('The piano did not start its metronome'); cal = null; return; }
+    const me = cal, t0 = performance.now();
+    const wait = () => {
+      if (cal !== me) return;
+      const g = pmGrid(bm);
+      if (!g) { if (performance.now() - t0 > 3000) { calStop(); toast(PM_NONE); return; } me.tm = setTimeout(wait, 100); return; }
+      const from = performance.now() + 500, k0 = Math.ceil((from - g.t) / g.bm);
+      for (let i = 0; i < E.CALIBRATION.clicks; i++) me.clicks.push(g.t + (k0 + i) * g.bm);
+      me.tm = setTimeout(calDone, me.clicks[me.clicks.length - 1] - performance.now() + 700);
+      paintSheet();
+    };
+    wait();
+  } else {
+    const bs = [{ i: 0, t: 0, len: 4, num: 4, den: 4 }];
+    const J = TR.play({ bs, from: 0, to: 1, loop: true, passes: E.CALIBRATION.clicks / 4, mpb: bm, lead: 600, metroOnly: true });
+    cal.job = J;
+    for (let i = 0; i < E.CALIBRATION.clicks; i++) cal.clicks.push(J.perf(J.map.timeOf(i)));
+    cal.tm = setTimeout(calDone, 600 + E.CALIBRATION.clicks * bm + 500);
+  }
   S.sheet = 'songcal';
   paintSheet();
   if (a.state !== 'running') a.resume();
@@ -35,12 +63,17 @@ export function calStart() {
 
 // Closing the sheet also silences the clicks that are still to come (0.23.0: they went on for some seconds).
 export function calStop() {
-  if (cal) { clearTimeout(cal.tm); for (const o of cal.nodes || []) { try { if (o) { o.onended = null; o.stop(); o.disconnect(); } } catch (_) { /* already over */ } } }
+  if (cal) {
+    clearTimeout(cal.tm);
+    if (cal.job) TR.stop(cal.job);
+    if (cal.piano) pmFree(cal);
+    for (const o of cal.nodes || []) { try { if (o) { o.onended = null; o.stop(); o.disconnect(); } } catch (_) { /* already over */ } }
+  }
   cal = null;
 }
 
 export function calKey(t) {
-  if (!cal || cal.st !== 'tap') return;
+  if (!cal || cal.st !== 'tap' || !cal.clicks.length) return;
   cal.taps.push(t);
   if (cal.taps.length >= E.CALIBRATION.clicks && t > cal.clicks[cal.clicks.length - 1] - cal.bm / 2) { clearTimeout(cal.tm); calDone(); return; }
   paintSheet();
@@ -48,14 +81,24 @@ export function calKey(t) {
 
 function calDone() {
   if (!cal) return;
+  if (cal.piano) pmFree(cal);
+  if (cal.job) { TR.stop(cal.job); cal.job = null; }
+  if (cal.kind === 'check') {
+    const lat = E.runLatency(cfg.lat, cal.piano ? 'piano' : 'phone', S.latGuess);
+    const r = E.calCheck(cal.taps, cal.clicks, lat);
+    Object.assign(cal, { st: r ? 'chk' : 'bad', n: r ? r.n : cal.taps.length, chk: r, lat, old: lat });
+    paintSheet();
+    return;
+  }
   const r = E.calibrate(cal.taps, cal.clicks);
-  cal.old = latMs().ms;
+  cal.old = cal.kind === 'pm' ? (cfg.lat && cfg.lat.pm != null ? cfg.lat.pm : 0) : latMs().ms;
   Object.assign(cal, r, { st: r.ok ? 'ok' : 'bad' });
-  if (r.ok) { cfg.lat = { ms: Math.max(0, r.ms), t: Date.now(), spread: r.spread }; cal.ms = cfg.lat.ms; saveCfg(); const b = $('calBtn'); if (b) b.textContent = 'Delay ' + cfg.lat.ms + ' ms'; }
+  if (r.ok && cal.kind === 'pm') { cfg.lat = { ...(cfg.lat || {}), pm: r.ms, pmT: Date.now(), pmSpread: r.spread }; cal.ms = r.ms; saveCfg(); }
+  else if (r.ok) { cfg.lat = { ...(cfg.lat || {}), ms: Math.max(0, r.ms), t: Date.now(), spread: r.spread }; cal.ms = cfg.lat.ms; saveCfg(); const b = $('calBtn'); if (b) b.textContent = 'Delay ' + cfg.lat.ms + ' ms'; }
   paintSheet();
 }
 
-export const calSheetHtml = () => SV.calSheet({ st: cal.st, taps: cal.taps.length, ms: cal.ms, spread: cal.spread, n: cal.n || 0, old: cal.old ?? latMs().ms });
+export const calSheetHtml = () => SV.calSheet({ st: cal.st, kind: cal.kind, piano: cal.piano, ready: cal.clicks.length > 0, taps: cal.taps.length, ms: cal.ms, spread: cal.spread, n: cal.n || 0, old: cal.old ?? latMs().ms, chk: cal.chk, canPm: pianoClick() });
 
 
 // Songs list: one line about Performance (the last section or piece run, and whether the piece is learned).
@@ -176,6 +219,8 @@ export function songAct(x, v, t) {
     case 'wk': if (P && P.wk) { P.wkSel = +v; paintSong(); } return; // a row of the Wrong keys card: both keys on the keyboard (0.28.0)
     case 'barloop': { S.sheet = null; paintSheet(); abandon('switched'); const loop = { from: P.from, to: P.to, hands: P.hands }; if (smode() === 'perf') { Object.assign(loop, { mode: 'perf', pre: P.pre }); SC().mode = 'recall'; saveCfg(); } setRange(+t.dataset.from, +t.dataset.to, loop); return; }
     case 'cal': calStart(); return;
+    case 'calpm': calStart('pm'); return;
+    case 'calchk': calStart('check'); return;
     case 'calstop': calStop(); S.sheet = null; paintSheet(); return;
     // left hand (0.20.0)
     case 'pats': if (P && P.song.base) { S.patSel = P.song.pat; S.sheet = 'songpat'; paintSheet(); } return;

@@ -10,6 +10,7 @@
 //   phrases:[{ name, from, to }]           bar indexes, `to` exclusive
 // }
 
+import { metreOf, grid } from './clock.js';
 import { parseName, octaveOf } from './theory.js';
 import { fingerSong } from './fingering.js';
 
@@ -141,18 +142,13 @@ export const inWin = (t, win) => !win || (t >= win[0] - 1e-6 && t < win[1] - 1e-
 export const winNotes = (notes, win) => (win ? notes.filter((n) => inWin(n.t, win)) : notes);
 // One beat of a bar in quarters: 4 / den, a compound metre (6/8, 9/8, 12/8) counts dotted quarters.
 export const beatLen = (b) => (b.den === 8 && b.num % 3 === 0 && b.num > 3 ? 1.5 : 4 / (b.den || 4));
-// The metronome's click (0.63.0, Nuvole Bianche in 12/8): one per beat, a dotted quarter in 6/8, 9/8 and 12/8, a quarter in
-// every other metre as before (2/2 and 3/8 still click quarters).
-export const clickUnit = (b) => (b && b.den === 8 && b.num % 3 === 0 && b.num > 3 ? 1.5 : 1);
+// The metronome's click: one per beat of the bar's metre (clock.js metreOf). 0.63.0: a dotted quarter in 6/8, 9/8 and 12/8.
+// Stage W1-A (2026-12-18): 2/2 clicks half notes and 3/8, 5/8, 7/8 click eighths (they clicked quarters, a 3/8 bar unevenly).
+export const clickUnit = (b) => metreOf(b).unit;
 // The clicks of a run from bar `from` up to beat `end` (absolute): [{ b: beats after bar `from` starts, acc: the bar's first
-// beat }]. A range over a change of metre clicks quarters, then dotted quarters, each bar accented on its first beat.
+// beat, lvl }]. A range over a change of metre clicks each bar's own beats, each bar accented on its first beat.
 export function clickList(bs, from, end) {
-  const out = [], t0 = bs[from].t;
-  for (let i = from; i < bs.length && bs[i].t < end - 1e-6; i++) {
-    const B = bs[i], u = clickUnit(B);
-    for (let k = 0; k * u < B.len - 1e-6 && B.t + k * u < end - 1e-6; k++) out.push({ b: B.t - t0 + k * u, acc: k === 0 });
-  }
-  return out;
+  return grid(bs, from, end, 1).map((c) => ({ b: c.b, acc: c.acc, lvl: c.lvl }));
 }
 // The window clipped to bars [from, to): null when it is missing, empty, or covers the whole bars (then it is no window).
 export function clipWin(win, from, to, bs) {

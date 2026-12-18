@@ -245,12 +245,13 @@ await click('#runBtn'); // stop
 // ---------- 263: closing the delay calibration silences the clicks still to come ----------
 await page.evaluate(() => { window.__osc.made = 0; window.__osc.stopped = 0; });
 await click('#calBtn');
-await sleep(300);
+await sleep(1500);
 const made = await page.evaluate(() => window.__osc.made);
 await click('[data-act=sg][data-x=calstop]');
-await sleep(100);
+await sleep(1500);
 const st2 = await page.evaluate(() => window.__osc);
-ok(made >= 8 && st2.stopped >= 7, 'Cancel stops the calibration clicks still to come: ' + JSON.stringify({ made, ...st2 }));
+// 0.64.0: the clicks come from the clock 200 ms ahead; Cancel stops the clock, nothing more is made
+ok(made >= 1 && st2.made === made && (await page.evaluate(() => !window.__tr.current())), 'Cancel stops the calibration clicks still to come: ' + JSON.stringify({ made, ...st2 }));
 
 // ---------- 269 / 281: the Learn metronome schedules nothing while the app is hidden, and clicks again on return ----------
 await page.evaluate(() => { const c = window.__piano.cfg(); c.song.mode = 'notes'; c.song.metro = true; window.__piano.openSong('ode', 0, 'R'); });

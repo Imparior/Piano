@@ -136,6 +136,13 @@ export function createMidi({ onNote, onChange, onLog, onSysex, onPedal, store })
       out.send([0x80, m, 0]);
       return true;
     },
+    // Note on and off at given performance.now() times (the one clock, 0.64.0): the browser sends each message at its
+    // time stamp, so a note the app plays on the piano is not late when the page is busy. False when there is no output.
+    sendAt(m, on, off, vel = 70) {
+      const out = acc && state.outputId && acc.outputs.get(state.outputId);
+      if (!out) return false;
+      try { out.send([0x90, m, vel], on); out.send([0x80, m, 0], off); return true; } catch (_) { return false; }
+    },
     // Short note out (test sound, Listen). Returns false when there is no output.
     sendNote(m, ms = 500, vel = 90) {
       const out = acc && state.outputId && acc.outputs.get(state.outputId);

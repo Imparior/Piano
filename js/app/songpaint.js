@@ -1,4 +1,5 @@
 // js/app/songpaint.js: Song screen painting: frame, map, panels.. Split out of js/app.js (0.60.1), no behaviour change.
+import * as TR from './transport.js';
 import * as E from '../engine/index.js';
 import * as LP from '../lpview.js';
 import * as SV from '../songview.js';
@@ -8,8 +9,8 @@ import * as V from '../views.js';
 import { $, S, appEl, cfg, held, saveCfg } from './store.js';
 import { ST } from './state.js';
 import { PV, SC, armed, barAt, beatMsOf, fadeId, finH, goStep, hesc, kbOff, running, sbars, scored, smode, songBpm, sview, tempoPct, timed, winText } from './songcore.js';
-import { addLog, pm } from './hub.js';
-import { clickAt, rhythmEnd } from './rhythmmode.js';
+import { addLog, pianoClick, pm } from './hub.js';
+import { clickSrc, rhythmEnd } from './rhythmmode.js';
 import { show } from './screens.js';
 import { tzNow } from './today.js';
 import { paintFp, stageNow, triHtml } from './songact.js';
@@ -30,18 +31,10 @@ export function songFrame() {
   const t = performance.now();
   let anim = ST.dirty;
   if (P.pm && !(armed(P) || P.rs === 'run' || (P.rs === 'done' && P.loop)) && timed()) { P.pm = false; pm.stop(); }
-  if (P.rs === 'click' && P.gr) {
-    // the click before the first note (variant C)
-    const g = P.gr;
-    while (g.t + g.k * g.bm < t + 150) { clickAt(g.t + g.k * g.bm, g.k % g.per === 0); g.last = g.t + g.k * g.bm; g.k++; }
-    const beat = Math.floor((t - g.t) / g.bm);
-    if (beat !== g.shown) { g.shown = beat; anim = true; }
-  }
   if (running(P)) {
     anim = true;
     P.T.tick(t - (P.lat || 0));
-    const c = P.click;
-    while (c.next < c.list.length && P.t0 + c.list[c.next].b * P.bm < t + 150) { if (!P.pm && (SC().metro || c.always || c.next < c.lead)) clickAt(P.t0 + c.list[c.next].b * P.bm, c.list[c.next].acc); c.next++; }
+    // the clicks are scheduled by the one clock (transport.js), never from here (0.64.0)
     if (P.T.over(t - (P.lat || 0))) rhythmEnd(t);
   } else if (!anim && !ST.listen) {
     const bm = beatMsOf(P.song);
@@ -50,6 +43,18 @@ export function songFrame() {
   if (anim && !ST.listen) paintSong();
 }
 
+
+// The count-in over the timeline / staff (0.64.0): the beats of the bar, the one sounding now lit, and where to come in.
+function cinOvl(P, t, bs) {
+  const J = P.job;
+  if (!J) return '';
+  const M = E.metreOf(bs[P.from]), per = M.beats;
+  const ub = TR.beatAt(J, t), k = Math.floor((ub + J.ci.beats) / M.unit + 1e-6), on = ((k % per) + per) % per;
+  const left = J.ci.bars - Math.floor((ub + J.ci.beats) / bs[P.from].len + 1e-6);
+  const wb = P.wt - bs[P.from].t, beat = Math.floor(wb / M.unit + 1e-6) + 1, off = wb - (beat - 1) * M.unit > 1e-6;
+  const where = 'Start on bar ' + (P.from + 1) + (beat > 1 || off ? ', beat ' + beat + (off ? ' “and”' : '') : ', beat 1') + '.';
+  return `<div class="ovl cin"><div class="bts">${Array.from({ length: per }, (_, i) => `<span class="${on === i ? 'on' + (i === 0 ? ' a1' : '') : ''}">${i + 1}</span>`).join('')}</div><div class="s"><b>Count-in${left > 1 ? ' · ' + left + ' bars' : ''}</b><br>${where}</div></div>`;
+}
 
 // The parts of the song screen that change while it is open.
 /* Learn / Perform song screen (0.40.0, W2-E): the attempt engine read once per new run (mst), the bar map by status, the
@@ -235,7 +240,8 @@ export function paintSong() {
   const cur = !tm && P.idx < P.steps.length ? P.steps[P.idx] : null;
   const box = $('tl');
   const nowT = now - (tm ? P.lat || 0 : 0); // Rhythm / Performance: keys are judged `lat` ms back, so the line is drawn there too
-  const phT = tm && running(P) ? P.T.beatAt(nowT) : tm && armed(P) ? P.wt : null;
+  const cin = tm && running(P) && P.cinEnd && nowT < P.cinEnd; // the count-in (0.64.0)
+  const phT = cin ? P.wt : tm && running(P) ? P.T.beatAt(nowT) : tm && armed(P) ? P.wt : null;
   const sl = box.scrollLeft;
   const fing = c.fingers !== false;
   const blank = (k, big, sub, extra = '', cls = '') => `<div class="blank"><span class="k">${k}</span><span class="big${cls}">${big}</span><span class="s">${sub}</span>${extra}</div>`;
@@ -300,7 +306,7 @@ export function paintSong() {
     if (P.rs === 'click' && P.gr) {
       const g = P.gr, per = g.per, k = Math.floor((now - g.t) / g.bm), on = k >= 0 ? ((k % per) + per) % per : -1;
       ovl = `<div class="ovl"><div class="bts">${Array.from({ length: per }, (_, i) => `<span class="${on === i ? 'on' + (i === 0 ? ' a1' : '') : ''}">${i + 1}</span>`).join('')}</div><div class="s"><b>The click is running.</b><br>Come in on any click when ready. Your first note is placed on the nearest click.</div></div>`;
-    }
+    } else if (cin) ovl = cinOvl(P, nowT, bs);
   } else {
     const showNotes = !(mode === 'perf' && armed(P)) && !(mode === 'rhythm' && c.view === 'blank' && P.rs !== 'done');
         const lhv = s.base && scored(s) ? { chords: E.harmSegs(s), lhChords: cfg.song.lhv === 'chords' && (mode === 'notes' || mode === 'rhythm'), pedal: !!cfg.song.pedal, pedRes: P.rs === 'done' ? P.pedRes : null, late: P.rs === 'done' && P.chg && P.chg.late ? P.chg.late : null } : {};
@@ -313,7 +319,7 @@ export function paintSong() {
     if (P.rs === 'click' && P.gr) {
       const g = P.gr, per = g.per, k = Math.floor((now - g.t) / g.bm), on = k >= 0 ? ((k % per) + per) % per : -1;
       ovl = `<div class="ovl"><div class="bts">${Array.from({ length: per }, (_, i) => `<span class="${on === i ? 'on' + (i === 0 ? ' a1' : '') : ''}">${i + 1}</span>`).join('')}</div><div class="s"><b>The click is running.</b><br>Come in on any click when ready. Your first note is placed on the nearest click.</div></div>`;
-    }
+    } else if (cin) ovl = cinOvl(P, nowT, bs);
   }
   if (stf) {
     // the staff is redrawn only when it changed; the Rhythm line / Listen position moves on it every frame
@@ -441,9 +447,10 @@ export function paintSong() {
   if (tm && P.rs !== 'done') {
     cls = P.steps.length ? '' : P.fbc;
     txt = !P.steps.length ? P.fb
-      : P.rs === 'idle' ? (mode === 'rhythm' && scored(s) && !E.rangeRuns(PV(s), s.id, P.from, P.to, 'n', P.hands).length && !E.rangeRuns(PV(s), s.id, P.from, P.to, 'c', P.hands).length ? 'Rhythm does not wait for you. Learn the notes first: there the next note waits. ' : '') + (mode === 'perf' ? (SC().metro ? 'Press Start: the click runs, come in on any click. Nothing stops until the last bar.' : 'Press Start, then play the first note. Nothing stops until the last bar.') : SC().metro && !P.pm ? 'Press Start: the click runs at once. Come in on any click when ready.' : 'Press Start, then play the first note: the line starts with it.')
+      : P.rs === 'idle' ? (mode === 'rhythm' && scored(s) && !E.rangeRuns(PV(s), s.id, P.from, P.to, 'n', P.hands).length && !E.rangeRuns(PV(s), s.id, P.from, P.to, 'c', P.hands).length ? 'Rhythm does not wait for you. Learn the notes first: there the next note waits. ' : '') + (mode === 'perf' ? (SC().metro ? (pianoClick() ? 'Press Start: the click runs, come in on any click. Nothing stops until the last bar.' : 'Press Start: one bar is counted in, then play from the first note. Nothing stops until the last bar.') : 'Press Start, then play the first note. Nothing stops until the last bar.') : SC().metro && clickSrc() === 'phone' ? 'Press Start: one bar is counted in, then come in with the first note.' : SC().metro ? 'Press Start: the click runs at once. Come in on any click when ready.' : 'Press Start, then play the first note: the line starts with it.')
       : P.rs === 'click' ? 'The click is running. Come in on any click when ready.'
       : P.rs === 'wait' ? (P.pm ? 'The piano is clicking. Start on a click when you are ready: the line starts with your first note.' : 'Play the first note when you are ready. The line starts with it.')
+      : P.cinEnd && now - (P.lat || 0) < P.cinEnd ? 'Count-in: listen to the clicks, come in on bar ' + (P.from + 1) + '.'
       : P.snap != null && !P.pm ? `First note ${Math.abs(P.snap)} ms ${P.snap > 0 ? 'before' : 'after'} a click: placed on it.` : mode === 'perf' ? 'Keep going: nothing stops.' : 'Keep going, the line does not wait.';
   } else if (!txt) txt = mode === 'recall' ? (P.help ? 'Hint used in this run: it does not count.' : P.idx ? 'Keep going.' : 'Start with the first note when ready.') : cur && P.idx === 0 && !P.rn ? (sv === 'staff' ? startLineStaff(cur) : startLine(cur)) : ' ';
   f.className = 'fb ' + cls;

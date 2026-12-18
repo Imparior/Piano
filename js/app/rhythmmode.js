@@ -3,11 +3,12 @@ import * as E from '../engine/index.js';
 import * as LP from '../lpview.js';
 import * as SV from '../songview.js';
 import { $, S, cfg, saveCfg, saveProg } from './store.js';
+import * as TR from './transport.js';
 import { PV, SC, armed, barAt, beatMsOf, finH, latGuess, latMs, metroWant, perBarOf, pidOf, running, sbars, scored, smode, songBpm, sview, tempoPct, timed, unitOf, winText } from './songcore.js';
 import { afterRun, nm, runRes, startRun } from './songrun.js';
 import { audio, stopListen } from './listen.js';
 import { sesBlockDone, tzNow } from './today.js';
-import { pm, pmGo, touch } from './hub.js';
+import { pianoClick, pm, pmGo, touch } from './hub.js';
 import { ST } from './state.js';
 import { appTimed } from './joinhands.js';
 import { confText, curShown, learnModeOf, paintSong } from './songpaint.js';
@@ -24,10 +25,18 @@ export function tempoShow(s) {
 }
 
 
-/* Rhythm and Performance start (Viktor 2026-12-10, start variant C; no count-in since 0.11.2): with the metronome on, the
-   click runs from Start and he comes in on any click; the first note lands on the nearest click. With the metronome off
-   the line waits on the first note and the first key of that note starts it (as 0.11.2). With Metronome on piano the
-   piano clicks and the first note goes on its nearest estimated beat. */
+/* Rhythm and Performance start. 0.64.0 (stage W1-A, one clock): with the app's click on, a count-in (one bar; two below 70
+   clicks a minute or with 2 clicks a bar) and then the bars, all on the audio clock; the grid is the clicks he hears, never
+   moved to his first key, and a loop runs on into its next pass at the bar line. With the metronome off the line waits on
+   the first note and the first key of that note starts it (as 0.11.2); the clicks after it are on the same clock. With
+   Metronome on piano the piano clicks and the first note goes on its nearest estimated beat (unchanged).
+   Where it clicks: Rhythm (the trainer) clicks from the phone unless the trainer's source is the piano (cfg.metro.src);
+   Performance keeps Piano click as chosen in Settings (coordinator 2026-12-18, plan question 1, recommended option). */
+export const clickSrc = () => (smode() === 'rhythm' ? (cfg.metro && cfg.metro.src === 'piano' && pianoClick() ? 'piano' : 'phone') : pianoClick() ? 'piano' : 'phone');
+
+const runEnd = (P, bs) => (P.win ? Math.max(P.win[1], ...P.notes.map((n) => n.t + n.d)) : P.to >= bs.length ? bs[bs.length - 1].t + bs[bs.length - 1].len : bs[P.to].t);
+const seamless = (P) => !!P.loop && !P.win;
+
 export function rhythmStart() {
   const P = S.sp;
   P.fb = ''; P.fbc = ''; P.res = ''; P.nx = null;
@@ -39,55 +48,78 @@ export function rhythmStart() {
   P.wt = Math.min(...P.notes.map((n) => n.t));
   P.rs = 'wait';
   P.first = smode() === 'perf' && !P.win ? E.firstTry(PV(P.song), P.song.id, P.from, P.to, P.hands, Date.now(), tzNow()) : null;
+  P.pass = 0;
   // Metronome on piano: the piano clicks from Start, while the line waits; the first note then puts the line on the piano's beat
   const bpm = Math.round(songBpm(P.song)), u = unitOf(); // u: the click is a dotted quarter in 12/8 (songcore clickUnit)
-  P.pm = metroWant() || bpm < 60 ? pmGo(Math.round(songBpm(P.song) / u), perBarOf()) : false;
+  P.pm = clickSrc() === 'piano' && (metroWant() || bpm < 60) ? pmGo(Math.round(songBpm(P.song) / u), perBarOf()) : false;
   if (was && !P.pm) pm.stop();
   P.snap = null;
-  P.lat = P.pm ? 0 : latMs().ms;
-  if (!P.pm && metroWant() && ST.actx) {
-    // variant C: the app clicks at once; accents every bar from Start
-    const bm = beatMsOf(P.song) * u, t = performance.now() + 120;
-    P.gr = { t, bm, k: 0, last: 0, per: perBarOf() };
-    P.rs = 'click';
-  }
+  P.lat = E.runLatency(cfg.lat, P.pm ? 'piano' : 'phone', S.latGuess);
+  if (!P.pm && metroWant() && ST.actx) countIn(P);
 }
 
-// The first key that belongs to the first note sets the clock. With a click running it lands on the nearest click.
+// The phone's click with a count-in: the run's grid is the clock's, set before he plays.
+function countIn(P) {
+  const bs = sbars(), b0 = bs[P.from], bm = beatMsOf(P.song);
+  const always = 60000 / (bm * unitOf()) < 60;
+  const J = TR.play({ bs, from: P.from, to: P.to, end: runEnd(P, bs), loop: seamless(P), mpb: bm, cin: 'auto', sub: smode() === 'rhythm' ? TR.subOf(P.notes, b0, bm) : 1, click: (e) => e.pass < 0 || metroWant() || always, lead: 150, alive: () => S.sp === P && S.screen === 'song' && timed() && (running(P) || armed(P) || P.rs === 'done') });
+  P.job = J;
+  P.cinEnd = J.t0;
+  P.click = null;
+  goOn(P, J.t0, bm, b0);
+}
+
+// The run's judge from the grid: t0 = performance.now() of the first bar's beat 1.
+function goOn(P, t0, bm, b0) {
+  P.t0 = t0;
+  P.bm = bm;
+  P.tFirst = P.t0 + (P.wt - b0.t) * bm;
+  P.T = E.createTiming({ notes: P.notes, beatMs: bm, t0: P.t0, fromBeat: b0.t, loop: !!P.loop });
+  P.st = new Map(P.T.states.map((x) => [x.n, x]));
+  P.rs = 'run';
+  P.live = true;
+  appTimed(P, b0);
+}
+
+// A loop with the phone's click runs on: the next pass starts at the region's bar line on the same clock, no pause, no
+// count-in. Keys of its first notes that came while the last pass was closing are given to the new pass.
+function nextPass(P) {
+  const bs = sbars(), b0 = bs[P.from];
+  P.pass = (P.pass || 0) + 1;
+  Object.assign(P, { ped: [], pedRes: null, chg: null, eN: 0, eIdx: -1, keys: [], down: new Map(), extra: new Set(), wk: null, wkSel: 0, snap: null });
+  goOn(P, P.job.at(P.pass), P.bm, b0);
+  const from = P.tFirst - Math.max(E.TIMING_DEFAULTS.okMinMs, E.TIMING_DEFAULTS.ok * P.bm) * 2;
+  for (const k of (P.kq || []).filter((q) => q[2] >= from)) keyIn(P, k[0], k[1], k[2], k[3]);
+}
+
+// The first key that belongs to the first note sets the clock (no count-in: the metronome off, or the piano clicks).
+// With the piano clicking it lands on the piano's nearest estimated beat.
 function rhythmGo(t) {
   const P = S.sp;
   const u = unitOf(); // quarters per click: 1, a dotted quarter (1.5) in 6/8 and 12/8
   const bm = P.pm ? 60000 / Math.round(songBpm(P.song) / u) / u : beatMsOf(P.song), bs = sbars(), b0 = bs[P.from]; // the piano's tempo is whole bpm (of its clicks)
   const cm = bm * u; // ms per click
-  const end = P.win ? Math.max(P.win[1], ...P.notes.map((n) => n.t + n.d)) : P.to >= bs.length ? bs[bs.length - 1].t + bs[bs.length - 1].len : bs[P.to].t;
+  const end = runEnd(P, bs);
   // With the piano's metronome the line goes on the piano's nearest beat, not on the key: the first note is judged like the others.
   // The beat is estimated (on-message sent + measured round trip); the piano sends no clock.
-  const g = P.pm ? pm.grid() : P.gr;
+  const g = P.pm ? pm.grid() : null;
   const frac = ((((P.wt - b0.t) / u) % 1) + 1) % 1;
   let at = t;
-  if (g && Math.abs(g.bm - cm) < 0.5) { at = E.gridSnap(t, g.t, cm, frac); P.snap = Math.round(at - t); if (P.pm) P.pmRtt = pm.state().rtt; }
+  if (g && Math.abs(g.bm - cm) < 0.5) { at = E.gridSnap(t, g.t, cm, frac); P.snap = Math.round(at - t); P.pmRtt = pm.state().rtt; }
   // 0.25.4: the piano's beat is only an estimate (toggle send time + round trip; the FP-10 does not say when it clicks).
   // When the first note is not on that estimated beat (outside the on-time window) the estimate is not trusted: the line
   // starts on the first note itself. Viktor's FP-10, 2026-12-11: the first note snapped up to half a beat off and every
   // note of a right run came out missed.
   if (P.pm && Math.abs(at - t) > Math.max(E.TIMING_DEFAULTS.okMinMs, E.TIMING_DEFAULTS.ok * bm)) { at = t; P.snap = null; }
-  P.t0 = at - (P.wt - b0.t) * bm;
-  P.bm = bm;
-  P.T = E.createTiming({ notes: P.notes, beatMs: bm, t0: P.t0, fromBeat: b0.t, loop: !!P.loop });
-  P.st = new Map(P.T.states.map((x) => [x.n, x]));
-  // clicks from the next beat after the first note (the piano already sounds that one); below 60 bpm the click stays on even with the switch off.
-  // With the switch off the first bar after the first note still clicks (0.14.0): without a count-in it is the only way to hear the tempo.
-  // 0.63.0: the clicks are the beats of each bar (clickList), so a range over a change of metre (Nuvole Bianche 4/4 to 12/8)
-  // clicks quarters, then dotted quarters, the accent on each bar's first beat
-  const list = E.clickList(bs, P.from, end);
-  let first = list.findIndex((c) => c.b > P.wt - b0.t + 1e-6);
-  if (first < 0) first = list.length;
-  if (P.gr) while (first < list.length && P.t0 + list[first].b * bm < P.gr.last + cm / 4) first++; // the running click already sounded these
-  P.click = { list, next: first, always: 60000 / bm < 60, lead: first + Math.max(2, Math.round(b0.len / E.clickUnit(b0))) };
-  P.gr = null;
-  P.rs = 'run';
-  P.live = true;
-  appTimed(P, b0);
+  goOn(P, at - (P.wt - b0.t) * bm, bm, b0);
+  if (P.pm) return;
+  // the phone's clicks from the next beat after the first note; below 60 bpm the click stays on even with the switch off.
+  // With the switch off the first bar after the first note still clicks (0.14.0): it is how he hears the tempo.
+  const wb = P.wt - b0.t, lead = wb + b0.len + 1e-6;
+  const always = 60000 / bm < 60;
+  try { audio(); } catch (_) { return; }
+  P.job = TR.play({ bs, from: P.from, to: P.to, end, loop: seamless(P), mpb: bm, t0Perf: P.t0, skipTo: wb + 1e-6, click: (e) => metroWant() || always || (e.pass === 0 && e.ub < lead), alive: () => S.sp === P && S.screen === 'song' && timed() && (running(P) || armed(P) || P.rs === 'done') });
+  P.job.lateStart = true;
 }
 
 export function clickAt(tPerf, accent) {
@@ -104,16 +136,23 @@ export function clickAt(tPerf, accent) {
   return o;
 }
 
-// Key in Rhythm / Performance. Times are shifted back by the calibrated delay when the app clicks (P.lat).
+// Key in Rhythm / Performance. Times are shifted back by the calibrated delay (P.lat).
 export function rhythmKey(m, on, t, vel) {
   const P = S.sp;
   t -= P.lat || 0;
+  if (P.job && P.loop) { (P.kq || (P.kq = [])).push([m, on, t, vel]); while (P.kq.length && P.kq[0][2] < t - 3000) P.kq.shift(); }
+  keyIn(P, m, on, t, vel);
+}
+
+function keyIn(P, m, on, t, vel) {
   if (!on) { P.extra.delete(m); if (P.T) P.T.release(m, t); return; }
   if (armed(P)) {
     if (!P.notes.some((n) => n.m === m && n.t < P.wt + 1e-6)) return; // only the first note starts the line
     rhythmGo(t);
   }
   if (!running(P)) return;
+  // the count-in: a key before the first note's window is not part of the run (he tries a key, counts along)
+  if (P.cinEnd && t < P.tFirst - E.TIMING_DEFAULTS.near * P.bm) return;
   const r = P.T.press(m, t);
   if (r.type === 'ignored') return;
   P.down.set(m, P.keys.length);
@@ -197,9 +236,9 @@ export function judgeOf(P) {
 }
 
 // The judge's numbers as stored in the run (field rt, plan "Data"): small, enough to rebuild the result later
-export const rtOf = (J) => {
+export const rtOf = (J, ck = null) => {
   const N = J.numbers;
-  return { v: 1, j: { clk: J.clock ? 1 : 0, own: N.rhy.own ? 1 : 0, on: N.rhy.on, pl: N.rhy.played, n: N.rhy.total, ...(N.notes ? { w: N.notes.wrong, m: N.notes.missed, x: N.notes.extra } : {}), hit: J.hitches.map((h) => [h.bar, h.beat, h.ms]), st: J.stops.map((x) => [x.bar, x.beat, x.ms]), stab: N.stab, pace: N.pace, bpm: N.bpm, sync: N.sync ? N.sync.ms : null, late: N.tend.late, behind: N.behind, ...(J.ignoredClick ? { ign: 1 } : {}) } };
+  return { v: 1, ...(ck ? { ck: { bpm: ck.bpm, sub: ck.sub, cin: ck.cin } } : {}), j: { clk: J.clock ? 1 : 0, own: N.rhy.own ? 1 : 0, on: N.rhy.on, pl: N.rhy.played, n: N.rhy.total, ...(N.notes ? { w: N.notes.wrong, m: N.notes.missed, x: N.notes.extra } : {}), hit: J.hitches.map((h) => [h.bar, h.beat, h.ms]), st: J.stops.map((x) => [x.bar, x.beat, x.ms]), stab: N.stab, pace: N.pace, bpm: N.bpm, sync: N.sync ? N.sync.ms : null, late: N.tend.late, behind: N.behind, ...(J.ignoredClick ? { ign: 1 } : {}) } };
 };
 
 // A tempo offer from the last judged runs of these bars, hands and mode (tempo.js; between runs only, one tap takes it)
@@ -226,6 +265,12 @@ function psOf(ps, J, pass) {
 }
 
 export function rhythmEnd(t) {
+  const P = S.sp;
+  endPass(t);
+  if (P.goNext && S.sp === P) { P.goNext = false; nextPass(P); }
+}
+
+function endPass(t) {
   const P = S.sp, s = P.song, perf = smode() === 'perf';
   if (!P.live) { P.rs = 'done'; return; } // a run broken off (switched, stopped) is already logged: never twice (audit F10, 17 Dec 22:42)
   const sum = P.T.summary((n) => barAt(n.t));
@@ -244,17 +289,20 @@ export function rhythmEnd(t) {
   const nx = N.notes ? N.notes.extra : J.extra.length, nmiss = N.notes ? N.notes.missed + N.notes.wrong : 0;
   const pace = N.pace, tw = pace == null || N.rhy.own ? sc.tempo : pace > 1.05 ? 'rushing' : pace < 0.95 ? 'dragging' : 'steady';
   const scs = { on: N.rhy.on, total: N.rhy.total, missed: nmiss, extra: nx, long: N.hold.judged, short: N.hold.short, tempo: tw, pace: pace ?? sc.pace, u: 'onset' };
-  const ms = E.recordRun(ST.prog, pidOf(P), key, { ...runRes(P), errs: J.issues.length + nx, extra: nx, rhythm: J.issues, dev: P.T.states.map((x) => (x.j && x.j !== 'miss' ? x.d : null)), ms: Math.round(t - P.t0), missed: [...new Set(J.issues.filter((i) => i.what === 'miss' || i.what === 'wrong').map((i) => i.m))], pass, sc: scs, ...(perf ? { stops: J.stops.length, notes: N.notes ? N.notes.share : 1 } : {}), pf: ps.fields, rt: rtOf(J), ...(P.ped && P.ped.length ? { ped: P.ped.map((e) => [Math.round(e.t - P.t0), e.down ? 1 : 0]) } : {}) }, Date.now(), sbars(), { song: P.song });
+  const ms = E.recordRun(ST.prog, pidOf(P), key, { ...runRes(P), errs: J.issues.length + nx, extra: nx, rhythm: J.issues, dev: P.T.states.map((x) => (x.j && x.j !== 'miss' ? x.d : null)), ms: Math.round(t - P.t0), missed: [...new Set(J.issues.filter((i) => i.what === 'miss' || i.what === 'wrong').map((i) => i.m))], pass, sc: scs, ...(perf ? { stops: J.stops.length, notes: N.notes ? N.notes.share : 1 } : {}), pf: ps.fields, rt: rtOf(J, P.job ? TR.clockInfo(P.job) : null), ...(P.ped && P.ped.length ? { ped: P.ped.map((e) => [Math.round(e.t - P.t0), e.down ? 1 : 0]) } : {}) }, Date.now(), sbars(), { song: P.song });
   saveProg();
   touch('run');
   if (P.pm && !P.loop) { P.pm = false; pm.stop(); } // a bar loop keeps the piano clicking into the next pass
+  if (P.job && !seamless(P)) { TR.stop(P.job); P.job = null; }
   P.rn++;
   if (!P.off) { P.runs++; (P.rlog || (P.rlog = [])).push({ help: false, e: ST.prog.log[ST.prog.log.length - 1] }); }
   P.sumBar = null;
   P.lastStops = perf ? ps.stops : null;
   afterRun(P, pass);
   // a loop restarts by itself: the result marks stay about 2 s, then the run starts again. Stop / leaving the screen / changing the range clears P.tm.
-  if (P.loop && !P.nx && !(S.ses.on && S.ses.over)) {
+  if (P.loop && !P.nx && !(S.ses.on && S.ses.over) && P.job && TR.running(P.job) && seamless(P)) P.goNext = true; // on the clock: no pause (after this pass's result)
+  else if (P.loop && !P.nx && !(S.ses.on && S.ses.over)) {
+    if (P.job) { TR.stop(P.job); P.job = null; }
     P.tm = setTimeout(() => {
       if (S.sp !== P || S.screen !== 'song' || !timed() || P.rs !== 'done' || !P.loop) return;
       rhythmStart(); paintSong();

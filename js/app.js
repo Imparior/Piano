@@ -29,6 +29,7 @@ import './app/songact.js';
 import './app/accomp.js';
 import './app/joinhands.js';
 import './app/listen.js';
+import './app/transport.js';
 import './app/events.js';
 import './app/explain.js';
 import './app/datafile.js';
