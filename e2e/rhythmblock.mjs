@@ -72,6 +72,7 @@ if (RUN(1)) {
   const page = await fresh([...memorized(), ...weak()]);
   const sleep = (ms) => page.waitForTimeout(ms);
   // Start Learning (song only, 20 minutes): skip what comes before the Rhythm block (a cold check of bars 1-4)
+  await page.evaluate(() => window.__piano.guideRhythm(true)); // rhythm work in lessons is off since 0.70.1; this checks the path itself
   await page.evaluate(() => window.__piano.gdStart('shchedryk', { minutes: 20, type: 'song' }));
   await sleep(500);
   let g = await gd(page);

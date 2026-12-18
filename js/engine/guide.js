@@ -49,10 +49,13 @@ export const GUIDE = {
   types: ['normal', 'light', 'song'],
   est: { cold: 2, recheck: 2, seam: 5, lh: 5, join: 6, learn: 6, new: 8, tempo: 3, rhythm: 3, control: 2, break: 3 }, // minutes per block
   weights: {
-    normal: { cold: 10, recheck: 9, seam: 8, join: 7, lh: 6, learn: 6, new: 5, tempo: 5, rhythm: 7 },
-    light: { cold: 10, recheck: 9, seam: 6, join: 3, lh: 5, learn: 3, new: 0, tempo: 6, rhythm: 7 }, // known material only, nothing new
-    song: { cold: 10, recheck: 9, seam: 8, join: 7, lh: 6, learn: 6, new: 5, tempo: 5, rhythm: 7 }, // as Normal, no general drills
+    // tempo and rhythm 0: Viktor 2026-12-18 "Я не хочу чтобы ритм предлагало, убери его из обязательных" (no Rhythm or
+    // Tempo block, no rhythm step in Go on; the Rhythm Trainer stays in Songs). GUIDE.rhythm turns the whole path back on.
+    normal: { cold: 10, recheck: 9, seam: 8, join: 7, lh: 6, learn: 6, new: 5, tempo: 0, rhythm: 0 },
+    light: { cold: 10, recheck: 9, seam: 6, join: 3, lh: 5, learn: 3, new: 0, tempo: 0, rhythm: 0 }, // known material only, nothing new
+    song: { cold: 10, recheck: 9, seam: 8, join: 7, lh: 6, learn: 6, new: 5, tempo: 0, rhythm: 0 }, // as Normal, no general drills
   },
+  rhythm: false, // rhythm work in lessons (Rhythm / Tempo blocks, the rhythm step, the click-slip Transition block): off since 0.70.1
   general: { normal: 2, light: 1, song: 0 }, // general (non-piece) blocks a Today sitting may add with a main piece
   newShare: 0.5, newCapAt: 30, // new material (a fragment not started): at most half the sitting, never more than at 30 minutes
   learnMax: 3, // fragments started and not memorized yet that the planner goes on with (in piece order); new material waits while this many are in work
@@ -68,6 +71,13 @@ export const GUIDE = {
   minBlock: 2, // a block shorter than 2 minutes is not started
   inBlock: { moveOn: 3, offerAfter: 3 }, // 3 clean in a row: next; 3 failed in a row: one offer, one tap
 };
+
+// Rhythm work in lessons on / off (tests, and a way back if he asks for it): the weights of 0.70.0 and GUIDE.rhythm.
+export function guideRhythm(on) {
+  GUIDE.rhythm = !!on;
+  const w = on ? { normal: [5, 7], light: [6, 7], song: [5, 7] } : { normal: [0, 0], light: [0, 0], song: [0, 0] };
+  for (const [t, [tempo, rhythm]] of Object.entries(w)) Object.assign(GUIDE.weights[t], { tempo, rhythm });
+}
 
 const MIN = 60000;
 const label = (from, to) => (to - from === 1 ? `bar ${from + 1}` : `bars ${from + 1}-${to}`);
@@ -160,6 +170,9 @@ export function guideCandidates(ctx, sit = {}) {
     if (!a || !b || shownRank(a.shown) < shownRank('notes') || (shownRank(b.shown) < shownRank('notes') && !entryOk)) continue;
     const lastOk = r.last.length && r.last[r.last.length - 1];
     if (lastOk && lastOk.ok && now - lastOk.t < GUIDE.cleanHourMin * MIN) continue; // went clean within the hour
+    // he crosses it clean now (the last two crossings, not open): no Transition block for it (0.70.1, Viktor 2026-12-18
+    // "Непонятно что оно и так выходит?"); a seam never crossed in one run, or one he stops at, still gets one
+    if (r.state !== 'open' && r.last.length >= 2 && r.last.slice(-2).every((x) => x.ok)) continue;
     const u = r.state === 'open' ? 1 + Math.min(r.stops + r.errAfter, 6) / 12 : r.restarts >= 2 ? 1 : r.state === 'new' ? 0.7 : 0.6;
     seams.push({ r, u });
   }
@@ -210,7 +223,7 @@ export function guideCandidates(ctx, sit = {}) {
   // a Transition block instead. Never on a fragment still in New material / Go on (new notes and a new rhythm are never mixed).
   const rhyDone = (p) => blocks.some((b) => b.kind === 'rhythm' && overlaps(b, p.from, p.to) && b.end === 'done');
   const rhythmHere = new Set();
-  for (const p of ctx.frags) {
+  for (const p of GUIDE.rhythm ? ctx.frags : []) {
     if (shownRank(p.f.shown) < shownRank('memorized') || p.f.flags.rhythm || rhythmHere.size >= 2) continue;
     if (blocks.some((b) => (b.kind === 'new' || b.kind === 'learn') && overlaps(b, p.from, p.to) && b.end === 'done')) continue;
     const key = p.from + '-' + p.to;
@@ -326,7 +339,7 @@ function newSteps(ctx, p) {
   }
   if (!fNotes) st.push({ id: ctx.fin === 'B' ? 'B' : ctx.fin });
   if (!p.f.flags.memory) st.push({ id: 'memory' });
-  if (!p.f.flags.rhythm) st.push({ id: 'rhythm' });
+  if (GUIDE.rhythm && !p.f.flags.rhythm) st.push({ id: 'rhythm' });
   const prev = ctx.frags[p.i - 1];
   if (prev && shownRank(prev.f.shown) >= shownRank('notes')) {
     const s = seamOf(ctx.F.seams, p.from, ctx.fin);

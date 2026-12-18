@@ -223,7 +223,7 @@ function gdTry(ok) {
   const s = gdStep();
   G.tries.push({ ok }); G.btries.push({ ok });
   if (G.sesRun) { G.sesRun.tally.n++; if (ok) G.sesRun.tally.ok++; }
-  const r = E.stepAfter(G.blk, s, G.tries, { elapsedMin: G.bms / 60000, more: G.more });
+  const r = E.stepAfter(G.blk, s, G.tries, { elapsedMin: G.bms / 60000, more: G.more, btries: G.btries });
   if (r.act === 'pass') { gdPass(); return; }
   if (r.act === 'end') { gdBlockEnd('done', r.ok); return; }
   if (r.act === 'offer') G.offer = r.offers;

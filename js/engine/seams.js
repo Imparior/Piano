@@ -59,7 +59,7 @@ function covered(a, bs) {
 }
 
 // One crossing of bar `b` by attempt `a`, or null when the run did not reach the seam (or cannot be read there).
-function crossing(a, b, bs, raw) {
+function crossing(a, b, bs, raw, song) {
   if (a.from >= b || a.to <= b) return null;
   const start = bs[b].t;
   if (a.win && !(a.win[0] < start - EPS && a.win[1] > start + EPS)) return null;
@@ -78,7 +78,7 @@ function crossing(a, b, bs, raw) {
     const holds = (a.hints || []).filter((h) => Array.isArray(h) && h[1] > 0);
     const hold = s.next.first != null && holds.some((h) => h[0] <= s.next.first && h[0] + h[1] >= s.next.first - (s.next.prep || 0));
     const stop = !!s.next.hes, err = !!s.next.problem, errBefore = !!s.prev.problem;
-    return { ok: !stop && !err && !errBefore && !hold && !lost, stop, err, errBefore, hold, loss: lost, len, prep: s.next.prep, restart };
+    return { ok: !stop && !err && !errBefore && !hold, stop, err, errBefore, hold, loss: lost, len, prep: s.next.prep, restart }; // a lost beat is timing, kept as a count only (0.70.1)
   }
   if (a.kind === 'perform') {
     const x = a.bars[b - 1], y = a.bars[b];
@@ -86,10 +86,59 @@ function crossing(a, b, bs, raw) {
       if (!a.done && x && !y) return { restart: true, len };
       return null;
     }
-    const err = y.p > 0, errBefore = x.p > 0;
-    return { ok: !err && !errBefore && !lost, stop: false, err, errBefore, hold: false, loss: lost, len };
+    // 0.70.1 (Viktor 2026-12-18 "Чего меня заебывает этими элементарными тактами"): only a wrong or missed key is a seam
+    // problem in a Perform / Rhythm run. Early, late, short and lost-beat notes are timing (the Rhythm Trainer's job): two
+    // Perform runs at 84 bpm with timing slips marked every seam of bars 1-8 "open" after 40+ clean crossings, and the
+    // lessons drilled them for a day. A run without its raw entry cannot be told apart: not counted.
+    if (!e) return null;
+    const pe = pitchErrs(e, bs, song);
+    const err = (pe[b] || 0) > 0, errBefore = (pe[b - 1] || 0) > 0;
+    return { ok: !err && !errBefore, stop: false, err, errBefore, hold: false, loss: lost, len };
   }
   return null;
+}
+
+// Wrong and missed keys per bar of a Perform / Rhythm run (raw log entry). Timing issues (early, late, short, lost) are left
+// out, and so is a key played off its time: an extra key (no expected note) whose pitch is written in that bar or a bar
+// next to it, and a 'miss' whose pitch was played as such an extra key there (his 2026-12-17 Perform runs of bars 1-8: 20
+// of 43 keys outside the time window, every one the right pitch). What is left is a wrong or missing key. Cached per entry.
+const PE = new WeakMap();
+function pitchErrs(e, bs, song) {
+  if (PE.has(e)) return PE.get(e);
+  const out = {};
+  const from = Number(String(e.range || '').split('-')[0]);
+  const hands = e.hands === 'R' || e.hands === 'L' ? e.hands : null;
+  const barOf = (beat) => { let bi = -1; for (let j = 0; j < bs.length; j++) if (bs[j].t <= beat + EPS) bi = j; else break; return bi; };
+  const written = new Map(); // bar -> Set of pitches
+  for (const n of (song && song.notes) || []) {
+    if (hands && n.h !== hands) continue;
+    const bi = barOf(n.t);
+    if (!written.has(bi)) written.set(bi, new Set());
+    written.get(bi).add(n.m);
+  }
+  const near = (bi, m) => [bi - 1, bi, bi + 1].some((x) => written.has(x) && written.get(x).has(m));
+  const offTime = new Map(); // bar -> [pitch] of right-pitch keys played off their time
+  const beatMs = e.bpm ? 60000 / e.bpm : 0;
+  if (beatMs && Number.isInteger(from) && bs[from]) {
+    for (const k of e.keys || []) {
+      if (!(k && k[5] === 0 && k[4] == null)) continue;
+      const bi = barOf(bs[from].t + k[0] / beatMs);
+      if (bi < 0) continue;
+      if (!song || !near(bi, k[1])) out[bi] = (out[bi] || 0) + 1;
+      else { if (!offTime.has(bi)) offTime.set(bi, []); offTime.get(bi).push(k[1]); }
+    }
+  }
+  for (const i of e.rhythm || []) {
+    if (!(i && i.what === 'miss' && i.bar != null)) continue;
+    let hit = false;
+    for (const x of [i.bar, i.bar - 1, i.bar + 1]) {
+      const l = offTime.get(x), j = l ? l.indexOf(i.m) : -1;
+      if (j >= 0) { l.splice(j, 1); hit = true; break; }
+    }
+    if (!hit) out[i.bar] = (out[i.bar] || 0) + 1;
+  }
+  PE.set(e, out);
+  return out;
 }
 
 // Results of one bar inside runs of a given size: { n, ok }.
@@ -118,7 +167,7 @@ export function seamRecords(list, song, opts = {}) {
           if (len <= SEAM.aloneMax) { r.alone.n++; if (y.ok) r.alone.ok++; }
           entries.push(y.ok);
         }
-        const c = crossing(a, b, bs, raw);
+        const c = crossing(a, b, bs, raw, song);
         if (!c) continue;
         if (c.noKeys) { r.noKeys++; continue; }
         if (c.restart) r.restarts++;
@@ -151,9 +200,11 @@ export function seamRecords(list, song, opts = {}) {
   return out;
 }
 // Clean long crossings that still stand: the count, but a last crossing that failed in a long run holds it back.
+// A seam already joined in 2+ sittings keeps its count: one bad run does not undo it (2 of the last 3 bad = open does);
+// 0.70.1, his bars 1-8 had 20-40 clean long crossings in 10-12 sittings and went back to drilling after one Perform run.
 function cleanLongRecent(r) {
   const lastLong = [...r.last].reverse().find((x) => x.long);
-  return lastLong && !lastLong.ok ? Math.min(r.cleanLong, SEAM.clean - 1) : r.cleanLong;
+  return lastLong && !lastLong.ok && r.sittings < SEAM.sittings ? Math.min(r.cleanLong, SEAM.clean - 1) : r.cleanLong;
 }
 
 // One raw run (a log entry) at one seam: the crossing of bar `bar` (0-based, the bar entered) or null when the run did
@@ -162,7 +213,7 @@ export function runCrossing(e, song, bar, bs = bars(song)) {
   if (!e || !song || bar == null || bar <= 0 || bar >= bs.length) return null;
   const a = readSong([e], song, { barList: bs, all: true })[0];
   if (!a) return null;
-  const c = crossing(a, bar, bs, new Map([[a.id, e]]));
+  const c = crossing(a, bar, bs, new Map([[a.id, e]]), song);
   return c && !c.noKeys ? c : null;
 }
 
