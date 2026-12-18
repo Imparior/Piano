@@ -2,8 +2,8 @@
 import * as E from '../engine/index.js';
 import * as LP from '../lpview.js';
 import * as SV from '../songview.js';
-import { $, S, saveCfg, saveProg } from './store.js';
-import { PV, SC, armed, barAt, beatMsOf, finH, latGuess, latMs, metroWant, perBarOf, pidOf, running, sbars, scored, setTempo, smode, songBpm, sview, tempoPct, timed, unitOf, winText } from './songcore.js';
+import { $, S, cfg, saveCfg, saveProg } from './store.js';
+import { PV, SC, armed, barAt, beatMsOf, finH, latGuess, latMs, metroWant, perBarOf, pidOf, running, sbars, scored, smode, songBpm, sview, tempoPct, timed, unitOf, winText } from './songcore.js';
 import { afterRun, nm, runRes, startRun } from './songrun.js';
 import { audio, stopListen } from './listen.js';
 import { sesBlockDone, tzNow } from './today.js';
@@ -171,14 +171,65 @@ const tempoWords = (P, sc) => {
 // Again and one button for the worst bar (in Learn, with the bar before it).
 const perfTempo = (P, sc) => { const set = Math.round(60000 / P.bm); if (!sc.pace) return 'not clear · set ' + set + ' bpm'; const b = Math.round(set * sc.pace); return sc.tempo === 'steady' ? 'Steady · ' + b + ' bpm' : (sc.tempo === 'rushing' ? 'Rushing' : 'Dragging') + ' · about ' + b + ' bpm'; };
 
+// Tempo line from the judge: no click = his own tempo (never judged against the set one); with a click = steady or off it
+function judgeTempo(P, J) {
+  const N = J.numbers, set = Math.round(60000 / P.bm);
+  if (N.bpm == null) return 'not clear · set ' + set + ' bpm';
+  const b = Math.round(N.bpm), st = N.stab != null ? ' · ±' + Math.round(N.stab * 100) + ' %' : '';
+  if (!J.clock) return 'Your own · ' + b + ' bpm' + st;
+  if (J.ignoredClick) return 'Not with the click · ' + b + ' bpm (click ' + set + ')';
+  const p = N.pace;
+  return (p > 1.05 ? 'Rushing · about ' : p < 0.95 ? 'Dragging · about ' : 'Steady · ') + b + ' bpm' + st;
+}
+
 function perfRes(P, r) {
   const sb = sbars(), sh = curShown();
-  return LP.performResult({ from: P.from, to: P.to, hands: P.hands, tempo: tempoPct(P.song), ps: r.ps, pass: r.pass, chip: r.chip, conf: confText(P), line: r.line, where: r.where || '', chg: P.chg, tempoLine: perfTempo(P, r.sc), barT: (b) => sb[b].t, loop: r.worst, loopMode: learnModeOf(sh), extra: r.extra });
+  return LP.performResult({ from: P.from, to: P.to, hands: P.hands, tempo: tempoPct(P.song), bpm: Math.round(songBpm(P.song)), ps: r.ps, pass: r.pass, chip: r.chip, conf: confText(P), line: r.line, where: r.where || '', chg: P.chg, tempoLine: r.j ? judgeTempo(P, r.j) : perfTempo(P, r.sc), barT: (b) => sb[b].t, loop: r.worst, loopMode: learnModeOf(sh), extra: r.extra, j: r.j || null, offer: r.offer || null });
+}
+
+// The fair judge of a finished run (rjudge.js, W1 B of the Rhythm Trainer plan): one slip is one event, a wrong key on time
+// is a wrong note (not missed + extra), Performance without a click is read at his own tempo. Rhythm mode always has a clock
+// (the moving line); Performance has one only when something clicks (app, piano, or the click under 60 bpm).
+export function judgeOf(P) {
+  const bs = sbars(), b0 = bs[P.from];
+  const clock = smode() !== 'perf' || !!(P.pm || metroWant() || (P.click && P.click.always));
+  return E.judgeRun({ notes: P.notes, keys: P.keys.map((k) => ({ t: k[0] + P.t0, m: k[1], hold: k[3] })), beatMs: P.bm, t0: P.t0, fromBeat: b0.t, clock, bars: bs });
+}
+
+// The judge's numbers as stored in the run (field rt, plan "Data"): small, enough to rebuild the result later
+export const rtOf = (J) => {
+  const N = J.numbers;
+  return { v: 1, j: { clk: J.clock ? 1 : 0, own: N.rhy.own ? 1 : 0, on: N.rhy.on, pl: N.rhy.played, n: N.rhy.total, ...(N.notes ? { w: N.notes.wrong, m: N.notes.missed, x: N.notes.extra } : {}), hit: J.hitches.map((h) => [h.bar, h.beat, h.ms]), st: J.stops.map((x) => [x.bar, x.beat, x.ms]), stab: N.stab, pace: N.pace, bpm: N.bpm, sync: N.sync ? N.sync.ms : null, late: N.tend.late, behind: N.behind, ...(J.ignoredClick ? { ign: 1 } : {}) } };
+};
+
+// A tempo offer from the last judged runs of these bars, hands and mode (tempo.js; between runs only, one tap takes it)
+function offerOf(P) {
+  if (cfg.metro && cfg.metro.adapt === false) return null; // the switch comes with the metronome sheet (W2 C)
+  const key = E.rangeKey(P.from, P.to), id = pidOf(P), mode = smode();
+  const runs = (ST.prog.log || []).filter((e) => e && e.song === id && e.range === key && e.hands === P.hands && e.mode === mode && !e.ab && !e.win && e.rt && e.rt.j).slice(-5)
+    .map((e) => { const j = e.rt.j; return { bpm: e.bpm, onTime: j.pl ? j.on / j.pl : 0, stops: j.st.length, hitches: j.hit.length, stab: j.stab, late: j.late, pace: j.clk && !j.own ? j.pace : null }; });
+  return E.tempoOffer(runs, Math.round(songBpm(P.song) * 10) / 10, P.song.bpm);
+}
+
+// bars by events of the judge (a hitch or a wrong note is one), most first: [[bar, n]]
+function badBars(J) {
+  const bad = new Map();
+  for (const i of J.issues) bad.set(i.bar, (bad.get(i.bar) || 0) + 1);
+  for (const e of J.extra) { const o = e.in != null ? J.onsets[e.in] : null; if (o) bad.set(o.bar, (bad.get(o.bar) || 0) + 1); }
+  return [...bad.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0]);
+}
+
+// perfScore's result with the judge's notes, on-time share, stops and pass (the Perform measures m / fields stay)
+function psOf(ps, J, pass) {
+  const N = J.numbers, nt = N.notes;
+  return { ...ps, total: nt ? nt.total : ps.total, right: nt ? nt.right : ps.right, wrong: nt ? nt.wrong : 0, missed: nt ? nt.missed : ps.missed, extra: nt ? nt.extra : J.extra.length, notes: nt ? nt.share : ps.notes, onBeatShare: N.rhy.share, stops: J.stops.map((x) => ({ bar: x.bar, ms: x.ms })), pass };
 }
 
 export function rhythmEnd(t) {
   const P = S.sp, s = P.song, perf = smode() === 'perf';
+  if (!P.live) { P.rs = 'done'; return; } // a run broken off (switched, stopped) is already logged: never twice (audit F10, 17 Dec 22:42)
   const sum = P.T.summary((n) => barAt(n.t));
+  const J = judgeOf(P), N = J.numbers;
   P.rs = 'done';
   P.live = false;
   const wk = wkMake(P), wkWhere = wk.groups.slice(0, 2).map((g) => `Bar ${barAt(g.t) + 1}, note ${E.noteInBar(s.notes, sbars(), g.n)}: you played ${g.played.map(nm).join(', ')} for ${nm(g.want)}.`).join(' ');
@@ -187,11 +238,14 @@ export function rhythmEnd(t) {
   const sc = E.rhythmScore(P.T, { beatMs: P.bm });
   // the Perform measures for Rhythm too (0.40.0: Rhythm = Perform with the notes shown); Rhythm keeps its own pass rule
   const ps = E.perfScore(P.T, { beatMs: P.bm, presses: P.keys.map((k) => k[0] + P.t0), end: t - (P.lat || 0), barOf: (n) => barAt(n.t), ped: P.ped || [] });
-  const pass = perf ? ps.pass : sc.pass;
+  const pass = perf ? J.passPerf : J.passRhythm;
   const lhr = lhResult(P); // left hand (0.20.0): chord changes on time, Balance, Pedal
   P.chg = lhr.chg;
-  const scs = { on: sc.onBeat, total: sc.total, missed: sc.missed, extra: sc.extra, long: sc.lengths.total, short: sc.lengths.short, tempo: sc.tempo, pace: sc.pace };
-  const ms = E.recordRun(ST.prog, pidOf(P), key, { ...runRes(P), errs: sum.issues.length + sum.extra, extra: sum.extra, rhythm: sum.issues, dev: P.T.states.map((x) => (x.j && x.j !== 'miss' ? x.d : null)), ms: Math.round(t - P.t0), missed: [...new Set(sum.issues.map((i) => i.m))], pass, sc: scs, ...(perf ? { stops: ps.stops.length, notes: ps.notes } : {}), pf: ps.fields, ...(P.ped && P.ped.length ? { ped: P.ped.map((e) => [Math.round(e.t - P.t0), e.down ? 1 : 0]) } : {}) }, Date.now(), sbars(), { song: P.song });
+  // sc (0.40.0 fields) now from the judge: on / total are onsets (a chord is one), missed / extra are notes
+  const nx = N.notes ? N.notes.extra : J.extra.length, nmiss = N.notes ? N.notes.missed + N.notes.wrong : 0;
+  const pace = N.pace, tw = pace == null || N.rhy.own ? sc.tempo : pace > 1.05 ? 'rushing' : pace < 0.95 ? 'dragging' : 'steady';
+  const scs = { on: N.rhy.on, total: N.rhy.total, missed: nmiss, extra: nx, long: N.hold.judged, short: N.hold.short, tempo: tw, pace: pace ?? sc.pace, u: 'onset' };
+  const ms = E.recordRun(ST.prog, pidOf(P), key, { ...runRes(P), errs: J.issues.length + nx, extra: nx, rhythm: J.issues, dev: P.T.states.map((x) => (x.j && x.j !== 'miss' ? x.d : null)), ms: Math.round(t - P.t0), missed: [...new Set(J.issues.filter((i) => i.what === 'miss' || i.what === 'wrong').map((i) => i.m))], pass, sc: scs, ...(perf ? { stops: J.stops.length, notes: N.notes ? N.notes.share : 1 } : {}), pf: ps.fields, rt: rtOf(J), ...(P.ped && P.ped.length ? { ped: P.ped.map((e) => [Math.round(e.t - P.t0), e.down ? 1 : 0]) } : {}) }, Date.now(), sbars(), { song: P.song });
   saveProg();
   touch('run');
   if (P.pm && !P.loop) { P.pm = false; pm.stop(); } // a bar loop keeps the piano clicking into the next pass
@@ -218,10 +272,8 @@ export function rhythmEnd(t) {
     else if (!pass) line = 'First try today: counts as not yet.';
     else if (whole) { const pc = E.pieceCheck(s, PV(s), Date.now(), tzNow()); line = pc.learned ? 'First try today: counts. The piece is learned.' : pc.passed ? 'First try today: counts. Learned check ' + pc.days.length + ' of 2.' : 'First try today: counts. Two passes in a row, then checks on later days.'; }
     else line = 'First try today: counts. Next: more bars, then the whole piece.';
-    const bad = new Map();
-    for (const i of sum.issues) bad.set(i.bar, (bad.get(i.bar) || 0) + 1);
-    const worst = [...bad.entries()].sort((a, b) => b[1] - a[1]).slice(0, 2).map(([b, k]) => (b + 1) + ' (' + k + ')');
-    P.res = perfRes(P, { ps, sc, pass, chip: !P.first ? ['mut', 'Practice run'] : pass ? ['ok', 'Passed'] : ['no', 'Not yet'], line, where: (worst.length ? 'Most notes off in bar ' + worst.join(', bar ') + '.' : '') + (wkWhere ? ' ' + wkWhere : ''), worst: worst.length ? [...bad.entries()].sort((a, b) => b[1] - a[1])[0][0] : null, extra: lhr.html });
+    const bad = badBars(J);
+    P.res = perfRes(P, { ps: psOf(ps, J, pass), sc, pass, j: J, chip: !P.first ? ['mut', 'Practice run'] : pass ? ['ok', 'Passed'] : ['no', 'Not yet'], line, where: J.text.join(' ') + (wkWhere ? ' ' + wkWhere : ''), worst: bad.length ? bad[0][0] : null, extra: lhr.html });
     P.fb = wk.groups.length ? (pass ? 'Passed' : 'Not yet') + ': ' + E.wrongCount(wk.groups) + ' (list below).' : ''; P.fbc = pass ? 'ok' : 'warn';
     if (pass && !P.off) P.cleans = (P.cleans || 0) + 1; // a passed Performance run is a clean run of a session block
     return;
@@ -233,22 +285,21 @@ export function rhythmEnd(t) {
     P.fb = rt.text; P.fbc = sum.extra || sum.issues.some((i) => i.what === 'miss') ? 'bad' : 'warn'; P.sumBar = rt.bar;
     return;
   }
-  // graded result and the tempo ladder of this range: two passes in a row at the ladder tempo raise it 10 %
-  const L1 = P.win ? null : E.rhythmLadder(PV(s), s.id, P.from, P.to, P.hands, LR), tp = tempoPct(s);
+  // graded result. The tempo is never raised behind his back any more (plan F11: the +10 % ladder jump); the ladder still
+  // records passes (piece.js reads them from the runs), and a tempo offer (tempo.js) asks between runs: one tap takes it.
+  const bpmNow = Math.round(songBpm(s) * 10) / 10, bpmT = Math.round(bpmNow);
+  P.offer = P.win ? null : offerOf(P);
   let lad;
-  if (P.win) lad = (pass ? 'Passed' : 'Not yet') + ' at ' + Math.round(tp) + ' %. A beat window is practice: the tempo ladder of these bars stays as it was.';
-  else if (tp < L0.tempo - 0.5) lad = `At ${Math.round(tp)} %: below this range's ladder tempo (${L0.tempo} %), so it does not count there.`;
-  else if (L1.done) lad = `Passed twice at ${LR.rhythmMax} %: the ladder is done.`;
-  else if (L1.tempo > L0.tempo) { lad = pass && L0.passes >= 1 ? `Pass 2 of 2 at ${L0.tempo} %. Next run at ${L1.tempo} %.` : `Clean at ${tp} %: this range's ladder ${tp >= L1.tempo ? 'is now at' : 'moves to'} ${L1.tempo} %.`; if (tp < L1.tempo) { setTempo(s, L1.tempo); saveCfg(); tempoShow(s); } }
-  else if (pass) lad = `Pass ${L1.passes} of 2 at ${L1.tempo} %. ` + (L1.tempo >= LR.rhythmMax ? 'One more pass and the ladder is done.' : `One more pass raises the tempo to ${Math.min(LR.rhythmMax, L1.tempo + LR.rhythmStep)} %.`);
-  else lad = `Not yet at ${tp} %. Passes so far: ${L1.passes} of 2.`;
-  { const bad = new Map(); for (const i of sum.issues) bad.set(i.bar, (bad.get(i.bar) || 0) + 1); const wb = [...bad.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0];
-    P.res = perfRes(P, { ps, sc, pass, chip: pass ? ['ok', 'Passed'] : ['no', 'Not yet'], line: lad, where: wkWhere, worst: wb ? wb[0] : null, extra: lhr.html }); }
+  if (P.win) lad = (pass ? 'Passed' : 'Not yet') + ' at ' + bpmT + ' bpm. A beat window is practice: the tempo ladder of these bars stays as it was.';
+  else lad = (pass ? `Pass at ${bpmT} bpm` : `Not yet at ${bpmT} bpm`) + (L0 && !L0.done ? ` · this range: ${Math.min(2, (E.rhythmLadder(PV(s), s.id, P.from, P.to, P.hands, LR).passes || 0))} of 2 passes at ${L0.tempo} %` : '') + '.';
+  if (P.offer) lad += ' ' + P.offer.why;
+  { const bad = badBars(J);
+    P.res = perfRes(P, { ps: psOf(ps, J, pass), sc, pass, j: J, chip: pass ? ['ok', 'Passed'] : ['no', 'Not yet'], line: lad, where: J.text.join(' ') + (wkWhere ? ' ' + wkWhere : ''), worst: bad.length ? bad[0][0] : null, extra: lhr.html, offer: P.offer }); }
   if (pass) P.rclean++; else P.rclean = 0;
-  if (sum.clean) { P.fb = 'Clean and on time · ' + ((ms.r && ms.r.streak) || 1) + ' in a row'; P.fbc = 'ok'; if (!P.off) P.cleans = (P.cleans || 0) + 1; return; }
-  const rt = rhythmText(P, sum);
-  P.fb = rt.text;
-  P.fbc = pass ? 'ok' : sum.extra || sum.issues.some((i) => i.what === 'miss') ? 'bad' : 'warn';
-  P.sumBar = rt.bar;
+  const cleanRun = pass && !J.hitches.length && N.rhy.on === N.rhy.total && !J.issues.length && !nx;
+  if (cleanRun) { P.fb = 'Clean and on time · ' + ((ms.r && ms.r.streak) || 1) + ' in a row'; P.fbc = 'ok'; if (!P.off) P.cleans = (P.cleans || 0) + 1; return; }
+  P.fb = J.text.join(' ');
+  P.fbc = pass ? 'ok' : nx || nmiss ? 'bad' : 'warn';
+  { const bad = badBars(J); P.sumBar = bad.length ? bad[0][0] : null; }
   if (pass && !P.off) P.cleans = (P.cleans || 0) + 1; // a pass with one missed note or one extra key counts for a block as well
 }

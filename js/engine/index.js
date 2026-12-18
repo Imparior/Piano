@@ -103,3 +103,5 @@ export * from './guide.js';
 export * from './guiderun.js';
 export * from './explain.js';
 export * from './memmodes.js';
+export * from './tempo.js';
+export * from './rjudge.js';

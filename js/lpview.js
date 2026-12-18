@@ -135,13 +135,17 @@ export function learnResult(r) {
 export function performResult(r) {
   const ps = r.ps, m = ps.m;
   const held = m.lengths.judged ? (m.lengths.judged - m.lengths.short) + ' of ' + m.lengths.judged : '—';
+  const J = r.j, N = J ? J.numbers : null;
   const rows = [
     ['Right notes', ps.right + ' of ' + ps.total],
+    ...(J && N.notes ? [['Wrong notes', ps.wrong]] : []),
     ['Missed', ps.missed],
     ['Extra', ps.extra],
-    ['On the beat', Math.round(ps.onBeatShare * 100) + ' %'],
+    // judge (rjudge.js): on time = onsets he played on his phase (a chord is one); a slip is one event however long it lasts
+    [J ? (N.rhy.own ? 'In proportion' : 'On time') : 'On the beat', J && !J.enough ? '—' : Math.round(ps.onBeatShare * 100) + ' %' + (J ? ' · ' + N.rhy.on + ' of ' + (N.rhy.played - (N.rhy.own ? ps.stops.length : 0)) : '')],
+    ...(J && J.clock && !N.rhy.own ? [['Slips', J.hitches.length ? J.hitches.length + ' · ' + J.hitches.slice(0, 2).map((h) => 'bar ' + (h.bar + 1) + ' ' + (h.ms > 0 ? '+' : '−') + (Math.abs(h.ms) / 1000).toFixed(2) + ' s').join(', ') : 'none']] : []),
     ['Tempo', r.tempoLine],
-    ['Hands together', m.sync.pairs ? m.sync.medianMs + ' ms apart' : '—'],
+    ['Hands together', N && N.sync ? (Math.abs(N.sync.ms) < 30 ? 'together' : 'left ' + Math.abs(N.sync.ms) + ' ms ' + (N.sync.ms > 0 ? 'after' : 'before') + ' right') : m.sync.pairs ? m.sync.medianMs + ' ms apart' : '—'],
     ['Chord keys together', m.spread.chords ? m.spread.medianMs + ' ms' : '—'],
     ['Long notes held', held + (m.lengths.skipped ? ' · ' + m.lengths.skipped + ' under the pedal' : '')],
     ['Stops', ps.stops.length],
@@ -149,12 +153,14 @@ export function performResult(r) {
   if (r.chg && r.chg.total) rows.push(['Chord changes on time', r.chg.on + ' of ' + r.chg.total + (r.chg.late ? ' · bar ' + (r.chg.late.bar + 1) + ' late' : '')]); // left-hand patterns (0.20.0)
   const first = m.problem.list[0];
   const why = { missed: 'missed', timing: 'off the beat', hands: 'hands apart', chord: 'chord keys apart' };
-  const fl = first ? `First trouble spot: bar ${first.bar + 1}, beat ${Math.floor(first.t - r.barT(first.bar) + 1e-6) + 1} (${first.why.map((w) => why[w]).join(', ')}).` : 'No trouble spots.';
+  const jf = J ? [...J.issues].sort((a, b) => a.k - b.k)[0] : null;
+  const jw = { miss: 'missed', wrong: 'wrong note', early: 'early', late: 'late', short: 'let go early' };
+  const fl = J ? (jf ? `First trouble spot: bar ${jf.bar + 1}, beat ${jf.n || 1}, ${jw[jf.what] || jf.what}${jf.hitch ? ' (a slip)' : ''}.` : 'No trouble spots.') : first ? `First trouble spot: bar ${first.bar + 1}, beat ${Math.floor(first.t - r.barT(first.bar) + 1e-6) + 1} (${first.why.map((w) => why[w]).join(', ')}).` : 'No trouble spots.';
   return `<div class="blk pres" id="pres"><div class="vrow"><span class="h2">${esc(barsText(r.from, r.to) + ' · ' + HANDS[r.hands] + ' · ' + Math.round(r.tempo) + ' % tempo')}</span><span class="verdict ${r.chip[0]}">${r.chip[1]}</span><span class="meta">${esc(r.conf)}</span></div>
    <div class="nrow">${rows.map(([k, v]) => `<div><span>${k}</span><b>${esc(String(v))}</b></div>`).join('')}</div>
    <div class="meta">${esc(fl)}${r.where ? ' ' + esc(r.where) : ''}</div>
    ${r.line ? `<div class="meta">${esc(r.line)}</div>` : ''}
-   <div class="btns"><button class="btn pri" data-act="song-start">Again</button>${r.loop != null ? `<button class="btn" data-act="sg" data-x="mgo" data-v="${r.loopMode}:${Math.max(0, r.loop - 1)}:${r.loop + 1}">Learn ${esc(barsText(Math.max(0, r.loop - 1), r.loop + 1).toLowerCase())}</button>` : ''}</div></div>${r.extra || ''}`;
+   <div class="btns"><button class="btn pri" data-act="song-start">Again</button>${r.offer ? `<button class="btn" data-act="song-tempo-to" data-v="${r.offer.to}">${r.offer.kind === 'down' ? 'Slower' : 'Try'} ${r.offer.to} bpm</button>` : ''}${r.loop != null ? `<button class="btn" data-act="sg" data-x="mgo" data-v="${r.loopMode}:${Math.max(0, r.loop - 1)}:${r.loop + 1}">Learn ${esc(barsText(Math.max(0, r.loop - 1), r.loop + 1).toLowerCase())}</button>` : ''}</div></div>${r.extra || ''}`;
 }
 
 /* ---------- Progress panel ---------- */

@@ -157,7 +157,7 @@ for (let k = 0; k < 60 && (await sp()).rs !== 'done'; k++) await sleep(250);
 lg = await lastLog();
 ok(lg.mode === 'rhythm' && lg.pass === true && lg.sc && lg.sc.on === 16 && lg.sc.total === 16, 'graded Rhythm pass logged: ' + JSON.stringify(lg.sc));
 ok(/Pass/.test(await text('#sres .verdict')) && /16 of 16/.test(await text('#sres')), 'result block: Pass, 16 of 16 on the beat');
-ok(/Pass 1 of 2 at 60 %/.test(await text('#sres')), 'ladder line: ' + (await text('#sres .vrow')));
+ok(/Pass at \d+ bpm · this range: 1 of 2 passes at 60 %/.test(await text('#sres')), 'ladder line (bpm, no silent jump): ' + (await text('#sres .vrow')));
 await shot('07-rhythm-pass');
 
 // ---------- Performance ----------

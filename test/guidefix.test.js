@@ -10,6 +10,7 @@ import { songHash } from '../js/engine/attempts.js';
 import { runCrossing } from '../js/engine/seams.js';
 import { GUIDE, guideContext, guideNext, guideCandidates, guideRecord, nextTempo } from '../js/engine/guide.js';
 import { blockSteps } from '../js/engine/guiderun.js';
+import { startPct } from '../js/engine/tempo.js';
 import { barDetail, seamText } from '../js/engine/guidemap.js';
 import { shownRank } from '../js/engine/facets.js';
 
@@ -106,23 +107,33 @@ test('cold checks get rarer after passes: 1, 2, 4, 7 days; a failed one starts a
   assert.ok(coldOn(10, bad), 'after a failed check: the next day again');
 });
 
-test('tempo: 60 % first, +10 after two passes in time, 90 % again for the second day, never above 100', () => {
+test('tempo: his own start tempo first (not 60 %), +4 bpm after two passes in time, 90 % again for the second day, never above 100', () => {
+  // without a reading of his tempo and without the piece's bpm: the old rule (60 %, +10)
   assert.equal(nextTempo(null), 60);
   assert.equal(nextTempo(60), 70);
   assert.equal(nextTempo(80), 90);
+  // with his start tempo and the piece's bpm (84): start, then +4 bpm (Rhythm Trainer plan, W1 B)
+  assert.equal(nextTempo(null, 85.71, 84), 85.71);
+  assert.equal(nextTempo(50, 85.71, 84), 85.71, 'a pass below his start tempo starts at his tempo');
+  assert.equal(nextTempo(85.71, 85.71, 84), 90.48); // 72 -> 76 bpm
   assert.equal(nextTempo(90), 90);
   assert.equal(nextTempo(100), 100);
   assert.equal(nextTempo(133.33), 100);
   const log = notes14();
   log.push(run(day(2, 0), 0, 4, { mode: 'recall' }), run(day(2, 0, 2), 0, 4, { mode: 'recall' }));
+  const sp = startPct(log, SONG, 0, 4, bars(SONG), { now: day(2, 2) });
+  assert.ok(sp.own && sp.pct > 60, 'his Learn / Recall runs give his own tempo: ' + JSON.stringify(sp));
   let c = guideCandidates(ctxAt(log, day(2, 2)), { now: day(2, 2) }).list.find((b) => b.kind === 'tempo');
   assert.ok(c, 'a memorized fragment gets a tempo block');
-  assert.equal(c.tempo, 60);
+  assert.equal(c.tempo, sp.pct);
+  assert.equal(c.bpm, Math.round((84 * sp.pct) / 100));
+  assert.match(c.why, /in time with the click at \d+ bpm/);
   const st = blockSteps(c, SONG);
-  assert.equal(st[0].mode, 'rhythm'); assert.equal(st[0].tempo, 60);
-  log.push(perf(day(2, 3), 0, 4, { tempo: 60 }), perf(day(2, 3, 2), 0, 4, { tempo: 60 }));
+  assert.equal(st[0].mode, 'rhythm'); assert.equal(st[0].tempo, sp.pct);
+  log.push(perf(day(2, 3), 0, 4, { tempo: sp.pct }), perf(day(2, 3, 2), 0, 4, { tempo: sp.pct }));
   c = guideCandidates(ctxAt(log, day(3, 3)), { now: day(3, 3) }).list.find((b) => b.kind === 'tempo');
-  assert.equal(c.tempo, 70);
+  assert.equal(c.tempo, nextTempo(sp.pct, sp.pct, 84));
+  assert.ok(c.bpm - Math.round((84 * sp.pct) / 100) <= 5 && c.bpm > Math.round((84 * sp.pct) / 100), 'up 4-5 bpm, not 10 %');
   // done clean today: not again today
   const g = guideRecord({}, c, { end: 'done', ok: true }, day(3, 4), TZ);
   assert.ok(!guideCandidates(ctxAt(log, day(3, 5), g), { now: day(3, 5) }).list.some((b) => b.kind === 'tempo' && b.from === 0));

@@ -41,6 +41,7 @@ import { patterns } from './piece.js';
 import { finalHands } from './songprogress.js';
 import { dayOf } from './session.js';
 import { understandLines } from './needs.js';
+import { startPct, tempoUp } from './tempo.js';
 
 export const GUIDE = {
   lengths: [5, 10, 15, 20, 30, 45, 60, null], // null = no limit
@@ -89,7 +90,7 @@ export function guideContext(song, log, o = {}) {
   }));
   const today = dayOf(now, tz);
   const todayRuns = list.filter((a) => dayOf(a.t, tz) === today);
-  return { song, bs, fin, two, list, F, frags, now, tz, today, todayRuns, guide: o.guide || {}, pat: { R: two || fin === 'R' ? patterns(song, 'R', bs) : null, L: two || fin === 'L' ? patterns(song, 'L', bs) : null } };
+  return { song, bs, fin, two, list, F, frags, now, tz, today, todayRuns, log: log || [], guide: o.guide || {}, pat: { R: two || fin === 'R' ? patterns(song, 'R', bs) : null, L: two || fin === 'L' ? patterns(song, 'L', bs) : null } };
 }
 
 const overlaps = (a, from, to) => a.from < to && a.to > from;
@@ -206,8 +207,11 @@ export function guideCandidates(ctx, sit = {}) {
   const tempoDue = ctx.frags.filter((p) => shownRank(p.f.shown) >= shownRank('memorized') && !(p.f.flags.rhythm && p.f.flags.tempoDays)).slice(0, 2);
   tempoDue.forEach((p, k) => {
     if (blocks.some((b) => b.kind === 'tempo' && b.from === p.from && b.to === p.to && b.end === 'done' && b.ok !== false)) return;
-    const t = nextTempo(p.f.tempo);
-    push({ kind: 'tempo', from: p.from, to: p.to, mode: 'rhythm', tempo: t, u: 1 - k * 0.1, why: p.f.tempo == null ? `${cap(label(p.from, p.to))} in time with the click, slowly (${t} %): memorized, not yet in time.` : `${cap(label(p.from, p.to))} in time at ${t} %: twice in time at ${Math.round(p.f.tempo)} % before.` });
+    // the first tempo is his own (85 % of his tempo on these bars, read from his Learn and Recall runs), never 60 % of the
+    // written one (50.4 bpm on Shchedryk: too slow to feel the beat, audit F1)
+    const sp = startPct(ctx.log, ctx.song, p.from, p.to, ctx.bs, { now: ctx.now || Date.now() });
+    const t = nextTempo(p.f.tempo, sp.pct, ctx.song.bpm), bpm = Math.round((ctx.song.bpm * t) / 100);
+    push({ kind: 'tempo', from: p.from, to: p.to, mode: 'rhythm', tempo: t, bpm, u: 1 - k * 0.1, why: p.f.tempo == null ? `${cap(label(p.from, p.to))} in time with the click at ${bpm} bpm${sp.own ? ` (you play them at about ${Math.round(sp.own)} on your own)` : ''}: memorized, not yet in time.` : `${cap(label(p.from, p.to))} in time at ${bpm} bpm: twice in time at ${Math.round((ctx.song.bpm * p.f.tempo) / 100)} bpm before.` });
   });
   // new material: the first fragment not started (limited per sitting and per day, and only while nothing learned fails)
   const next = ctx.frags.find((p) => p.f.shown === 'not-started');
@@ -220,13 +224,15 @@ export function guideCandidates(ctx, sit = {}) {
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
 // "12 min ago", "3 h ago" (audit P2-10 c: "1202 min ago")
 const ago = (ms) => { const m = Math.round(ms / MIN); return m < 90 ? `${m} min ago` : `${Math.round(m / 60)} h ago`; };
-// The tempo of the next tempo block: 60 % first; after 2 passes in time at t, t + 10 (at 90 % and more: the same tempo
-// again on another day, Performance ready needs 2 days), never above the written tempo. Multiples of 5.
-export function nextTempo(t) {
+// The tempo of the next tempo block (% of the written tempo): his start tempo first (start, from tempo.js startPct; 60 %
+// without one, the old rule); after 2 passes in time at t, +4 bpm (+5 from 100 bpm) when the piece's bpm is given, else
+// +10 % (at 90 % and more: the same tempo again on another day, Performance ready needs 2 days), never above the written.
+export function nextTempo(t, start = GUIDE.tempo.start, bpm = 0) {
   const T = GUIDE.tempo;
-  if (t == null || t < T.start) return T.start;
-  const r = Math.round(t / 5) * 5;
-  return Math.min(T.max, r >= 90 ? r : r + T.step);
+  if (t == null || t < start - 0.5) return start;
+  if (t >= 90 - 1e-6) return Math.min(T.max, Math.round(t * 100) / 100);
+  if (!bpm) { const r = Math.round(t / 5) * 5; return Math.min(T.max, r + T.step); }
+  return Math.min(T.max, Math.round((tempoUp((bpm * t) / 100, bpm) * 10000) / bpm) / 100);
 }
 // Cold checks of a fragment passed in a row, newest first (a failed one ends the count), from data.guide (14 days).
 function coldPasses(ctx, p) {

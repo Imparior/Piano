@@ -119,9 +119,9 @@ for (const W of process.env.W ? [+process.env.W] : [412, 840, 1280]) {
   for (let k = 0; k < 80 && (await sp()).rs !== 'done'; k++) await sleep(250);
   const pr = await text('#pres');
   ok(!!pr, W + ': Perform result block');
-  for (const k of ['Right notes', 'Missed', 'Extra', 'On the beat', 'Tempo', 'Hands together', 'Chord keys together', 'Long notes held', 'Stops']) ok(pr.includes(k), W + ': result row ' + k);
+  for (const k of ['Right notes', 'Wrong notes', 'Missed', 'Extra', 'On time', 'Slips', 'Tempo', 'Hands together', 'Chord keys together', 'Long notes held', 'Stops']) ok(pr.includes(k), W + ': result row ' + k);
   ok(/1 of 2 passes for Confirmed/.test(pr), W + ': passes for Confirmed: ' + (pr.match(/(Passed|Not yet).{0,60}/) || [''])[0]);
-  ok(/Missed\s*1(?!\d)/.test(pr) && /First trouble spot: bar \d+, beat \d/.test(pr), W + ': the missed note named: ' + (pr.match(/First trouble.{0,50}/) || [''])[0]);
+  ok(/Missed\s*1(?!\d)/.test(pr) && /First trouble spot: bar \d+, beat \d, missed/.test(pr), W + ': the missed note named: ' + (pr.match(/First trouble.{0,50}/) || [''])[0]);
   const lg = await page.evaluate(() => { const l = window.__piano.prog().log; return l[l.length - 1]; });
   ok(lg.mode === 'rhythm' && lg.pf && lg.pf.prob >= 1 && lg.pf.sync != null, W + ': the Rhythm try stores the Perform measures: ' + JSON.stringify(lg.pf));
   await shot('n5-perform-result', '#pres');
