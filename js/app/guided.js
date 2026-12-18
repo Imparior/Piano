@@ -134,9 +134,10 @@ function gdStepOpen() {
   if (!s || !song) return;
   G.pend = false; G.tries = []; G.offer = null; G.timeUp = false;
   const mode = ['notes', 'recall', 'rhythm', 'perf'].includes(s.mode) ? s.mode : 'notes';
-  // the tempo of a step: Rhythm "in time, slowly" (60 %, or his own when slower) or the tempo block's own (60, 70 .. 100 %);
-  // every other step plays at his own tempo, and it is his again when the sitting ends (audit P2-1, P1-3)
-  const want = mode === 'rhythm' ? (s.tempo || Math.min(E.GUIDE.tempo.start, G.tempo0)) : G.tempo0;
+  // the tempo of a step: Rhythm "in time" at his start tempo (85 % of his own on these bars, tempo.js; was 60 % of the written
+  // = 50.4 bpm, audit F1) or the tempo block's own; every other step plays at his own tempo, and it is his again when the
+  // sitting ends (audit P2-1, P1-3)
+  const want = mode === 'rhythm' ? (s.tempo || E.startPct(ST.prog.log || [], song, s.from, s.to, E.bars(song)).pct) : G.tempo0;
   if (want && tempoPct(song) !== want) { setTempo(song, want); saveCfg(); }
   openSong(song.id, null, s.hands, { from: s.from, to: s.to, mode, hide: false, metro: mode === 'rhythm', win: s.win || null, wait: !!s.wait }); // Keep going: the clock never stops (W1 B)
   const P = S.sp;
@@ -335,7 +336,7 @@ export function gdWhyInfo() {
   let lines = [];
   try { lines = E.understandLines(song, from, to); } catch (err) { addLog('guide why: ' + err.message); }
   const how = { listen: 'Listen: the app plays these bars as written, both hands. Only listen and follow the notes; nothing is judged.', understand: 'Understand: what stays and what changes in these bars, so you know what to look for before you play them.', recall: 'From memory: the notes are hidden. Hint shows one note, and a run with a Hint does not count.', rhythm: 'In time: the line moves on the beat; play each note as the line reaches it.', perf: 'Play through: nothing waits and nothing helps; mistakes are noted, the music goes on.', notes: s && s.wait ? 'With the notes: the next note waits for the right key.' : 'With the notes: a wrong key is marked, the music moves on to the next note.' }[s ? s.mode : 'notes'] || '';
-  return { title: (s ? s.title + ' · ' : '') + E.barsLabel(from, to), why: b.why || '', lines: lines.length ? lines : ['These bars have nothing special: play them slowly with the notes first.'], how: s && s.mode === 'rhythm' && s.tempo ? how + ` Tempo ${s.tempo} % of the written one.` : how };
+  return { title: (s ? s.title + ' · ' : '') + E.barsLabel(from, to), why: b.why || '', lines: lines.length ? lines : ['These bars have nothing special: play them slowly with the notes first.'], how: s && s.mode === 'rhythm' && s.tempo ? how + ` Tempo ${Math.round((song.bpm * s.tempo) / 100)} bpm (${Math.round(s.tempo)} % of the written ${song.bpm}).` : how };
 }
 
 export function gdDoneInfo() {

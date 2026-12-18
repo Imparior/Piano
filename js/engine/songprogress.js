@@ -183,6 +183,8 @@ const runEntry = (songId, key, res, now) => ({
   ...(res.stops != null ? { stops: res.stops } : {}),
   ...(res.notes != null ? { notes: res.notes } : {}),
   ...(res.sc ? { sc: res.sc } : {}),
+  // Rhythm Trainer W1 B: the fair judge's numbers (rjudge.js) { v: 1, j: { clk, own, on, pl, n, w, m, x, hit, st, stab, pace, bpm, sync, late, behind } }
+  ...(res.rt ? { rt: res.rt } : {}),
   ...(res.lat ? { lat: res.lat } : {}),
   ...(res.src ? { src: res.src } : {}),
   ...(res.end ? { end: res.end } : {}),

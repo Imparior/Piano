@@ -134,7 +134,15 @@ const rhythmRun = async (skip = -1) => {
 await rhythmRun();
 await rhythmRun();
 const tp = await page.evaluate(() => ({ set: window.__piano.cfg().song.tempo.ode, label: document.getElementById('tpv').textContent, slider: document.querySelector('[data-act=song-tempo]').value }));
-ok(tp.set === 70 && tp.label === '70%' && tp.slider === '70', 'two passes at 60 %: tempo, label and slider show 70 %: ' + JSON.stringify(tp));
+// Rhythm Trainer plan W1 B (F11): the tempo is never raised behind his back; after 3 clean runs a tempo offer asks (+4 bpm)
+ok(tp.set === 60 && tp.label === '60%' && tp.slider === '60', 'two passes at 60 %: the tempo stays (no silent +10 %): ' + JSON.stringify(tp));
+await rhythmRun();
+const offer = await page.$('#sres [data-act=song-tempo-to]');
+ok(!!offer && /Try 64 bpm/.test(await offer.textContent()) && /3 clean runs in a row at 60 bpm/.test(await text('#sres')), 'three clean runs: an offer "Try 64 bpm": ' + (offer ? await offer.textContent() : 'none'));
+if (offer) await offer.click();
+await sleep(200);
+const tp2 = await page.evaluate(() => ({ set: window.__piano.cfg().song.tempo.ode, label: document.getElementById('tpv').textContent }));
+ok(tp2.set === 64 && tp2.label === '64%', 'one tap takes the offer: ' + JSON.stringify(tp2));
 // one missed note still passes (Viktor 2026-12-11)
 await rhythmRun(3);
 ok(/Pass/.test(await text('#sres')) && /Missed\s*1(?!\d)/.test(await text('#sres')), 'a run with one missed note passes: ' + (await text('#sres')).slice(0, 80));

@@ -161,6 +161,7 @@ document.addEventListener('click', async (e) => {
     case 'song-unloop': unloop(); break;
     case 'song-nowin': setRange(S.sp.from, S.sp.to, S.sp.loop); break;
     case 'song-bpm': if (S.sp) { setBpm(S.sp.song, Math.round(songBpm(S.sp.song) / 5) * 5 + +v); tempoChanged(); } break;
+    case 'song-tempo-to': if (S.sp && +v > 0) { setBpm(S.sp.song, +v); S.sp.offer = null; tempoChanged(); } break; // a tempo offer after a run (tempo.js), taken by one tap
     case 'song-tempo-up': setTempo(S.sp.song, Math.min(100, Math.round(tempoPct(S.sp.song)) + 10)); saveCfg(); S.sp.rclean = 0; S.sp.fb = ''; S.sp.fbc = ''; show('song'); break;
     case 'song-all': setRange(0, sbars().length); break;
     case 'song-hands': // in Performance (0.25.4) the pick holds for Performance on this visit; leaving it brings back the hands that were open
