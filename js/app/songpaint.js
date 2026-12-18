@@ -9,7 +9,7 @@ import { $, S, appEl, cfg, held, saveCfg } from './store.js';
 import { ST } from './state.js';
 import { PV, SC, armed, barAt, beatMsOf, fadeId, finH, goStep, hesc, kbOff, running, sbars, scored, smode, songBpm, sview, tempoPct, timed, winText } from './songcore.js';
 import { addLog, pm } from './hub.js';
-import { clickAt, kgEntry, kgHtml, kgView, rhythmEnd } from './rhythmmode.js';
+import { clickAt, rhythmEnd } from './rhythmmode.js';
 import { show } from './screens.js';
 import { tzNow } from './today.js';
 import { paintFp, stageNow, triHtml } from './songact.js';
@@ -270,9 +270,9 @@ export function paintSong() {
     // Songs on the staff (0.26.0): grand staff, built only when something on it changed (stfC); the playhead moves below
     const lhC = !!(s.base && scored(s) && cfg.song.lhv === 'chords' && (mode === 'notes' || mode === 'rhythm'));
     const live = mode === 'recall' && !P.rev && P.playT == null, played = new Set(), marks = new Map();
-    for (const [n, x] of P.st) { if (x.kgx !== undefined) continue; if (x.press != null) played.add(n); if (x.j || x.short) marks.set(n, x.j === 'ok' && x.short ? 'short' : x.j || 'short'); } // Keep Going: notes inside a loss get no mark
+    for (const [n, x] of P.st) { if (x.press != null) played.add(n); if (x.j || x.short) marks.set(n, x.j === 'ok' && x.short ? 'short' : x.j || 'short'); }
     const hint = new Set(mode === 'recall' && P.hint >= 0 && P.steps[P.hint] ? P.steps[P.hint].notes : []);
-    const curT = (mode === 'notes' || live) && P.playT == null && cur ? cur.t : kgEntry(P);
+    const curT = (mode === 'notes' || live) && P.playT == null && cur ? cur.t : null;
     const wrong = curT != null && P.wrongM != null ? { m: P.wrongM, h: P.wrongH || 'R', t: P.wrongT } : null;
     // after a run (0.28.0): red heads for the keys played (two per note at most), the missed note keeps its colour with a red ring
     const wkG = wkOn(P) && mode !== 'perf' ? P.wk.groups : null;
@@ -309,7 +309,7 @@ export function paintSong() {
     const wkG = wkOn(P) && mode !== 'perf' ? P.wk.groups : null, pills = new Map();
     if (wkG) wkG.forEach((g, i) => pills.set(g.n, { text: wkPill(g), sel: i === P.wkSel }));
     else if (mode === 'notes' && P.wrongM != null && (P.wrongN || cur)) pills.set(P.wrongN || E.nearestNote(cur.notes, P.wrongM), { text: '✗ ' + nm(P.wrongM) });
-    html = SV.timeline(s, { ...lhv, from: P.from, to: P.to, hands: P.hands, win: P.win, curT: mode === 'notes' && P.playT == null && cur ? cur.t : kgEntry(P), names: false, eye: true, fingers: mode === 'notes' && fing, playT: P.playT, wrongT: mode === 'notes' ? P.wrongT : null, bad: wkG && !tm ? new Set(wkG.map((g) => g.n)) : mode === 'recall' || (mode === 'notes' && P.live) ? P.bad : null, pills, width: box.clientWidth, st: kgView(P), now: nowT, beatMs: P.T ? P.bm : beatMsOf(s), phT, blank: !showNotes });
+    html = SV.timeline(s, { ...lhv, from: P.from, to: P.to, hands: P.hands, win: P.win, curT: mode === 'notes' && P.playT == null && cur ? cur.t : null, names: false, eye: true, fingers: mode === 'notes' && fing, playT: P.playT, wrongT: mode === 'notes' ? P.wrongT : null, bad: wkG && !tm ? new Set(wkG.map((g) => g.n)) : mode === 'recall' || (mode === 'notes' && P.live) ? P.bad : null, pills, width: box.clientWidth, st: P.st, now: nowT, beatMs: P.T ? P.bm : beatMsOf(s), phT, blank: !showNotes });
     if (P.rs === 'click' && P.gr) {
       const g = P.gr, per = g.per, k = Math.floor((now - g.t) / g.bm), on = k >= 0 ? ((k % per) + per) % per : -1;
       ovl = `<div class="ovl"><div class="bts">${Array.from({ length: per }, (_, i) => `<span class="${on === i ? 'on' + (i === 0 ? ' a1' : '') : ''}">${i + 1}</span>`).join('')}</div><div class="s"><b>The click is running.</b><br>Come in on any click when ready. Your first note is placed on the nearest click.</div></div>`;
@@ -445,7 +445,6 @@ export function paintSong() {
   if (hb) hb.disabled = P.rev || !P.steps.length;
   const ms = $('msrc');
   if (ms) { const mh = SV.metroSrc(metroSrcInfo()); if (ms.dataset.k !== mh) { ms.dataset.k = mh; ms.innerHTML = mh; } }
-  { const kw = $('kgw'); if (kw) { const kh = kgHtml(P); if (kw.dataset.k !== kh) { kw.dataset.k = kh; kw.innerHTML = kh; } } } // Keep Going line
   // result block and the Next card
   const rs = $('sres'), rk = (tm && P.rs === 'done' ? P.res : !tm && P.lres && (P.keys === P.lresK || !P.keys.length) ? P.lres : '') + wkCardHtml(P);
   if (rs.dataset.k !== rk) { rs.dataset.k = rk; rs.innerHTML = rk; if (rk) rsOpen(); }

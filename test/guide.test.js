@@ -192,7 +192,6 @@ test('planner, empty history: the first block is new material, bars 1-4, with Li
   assert.equal(b.wrongKey, 'wait', 'first passes of a new fragment wait');
   assert.equal(wrongKeyRule({ kind: 'learn', stage: 'practice' }), 'move', 'after the first full pass: moves on');
   assert.equal(wrongKeyRule({ mode: 'perf' }), 'strict');
-  assert.equal(wrongKeyRule({ kind: 'keep' }), 'flow');
   assert.ok(b.understand.length);
 });
 

@@ -14,8 +14,7 @@ import { ST } from './state.js';
 export const wkPill = (g) => { const two = g.played.slice(0, 2); return '✗ ' + two.map(nm).join(' ') + (g.count > two.length ? ' ×' + g.count : ''); };
 
 export function wkMake(P) {
-  // Keep Going: notes and extra keys inside a loss are one event, never wrong keys one by one
-  P.wk = timed() ? (P.kg ? E.pairExtras(P.T.states.filter((x) => x.kgx === undefined), P.keys.filter((k) => !(k[5] === 0 && P.T.inLoss(k[0] + P.t0))), { t0: P.t0, beatMs: P.bm }) : E.pairExtras(P.T.states, P.keys, { t0: P.t0, beatMs: P.bm })) : { groups: E.wrongGroups(P.keys, P.steps), extras: [] };
+  P.wk = timed() ? E.pairExtras(P.T.states, P.keys, { t0: P.t0, beatMs: P.bm }) : { groups: E.wrongGroups(P.keys, P.steps), extras: [] };
   P.wkSel = 0; P.wkOpen = false; // folded after every try: the screen does not jump (2026-12-15)
   return P.wk;
 }

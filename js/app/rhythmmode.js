@@ -3,7 +3,7 @@ import * as E from '../engine/index.js';
 import * as LP from '../lpview.js';
 import * as SV from '../songview.js';
 import { $, S, saveCfg, saveProg } from './store.js';
-import { PV, SC, armed, barAt, beatMsOf, finH, kgOn, latGuess, latMs, metroWant, perBarOf, pidOf, running, sbars, scored, setTempo, smode, songBpm, sview, tempoPct, timed, winText } from './songcore.js';
+import { PV, SC, armed, barAt, beatMsOf, finH, latGuess, latMs, metroWant, perBarOf, pidOf, running, sbars, scored, setTempo, smode, songBpm, sview, tempoPct, timed, winText } from './songcore.js';
 import { afterRun, nm, runRes, startRun } from './songrun.js';
 import { audio, stopListen } from './listen.js';
 import { sesBlockDone, tzNow } from './today.js';
@@ -71,14 +71,13 @@ function rhythmGo(t) {
   if (P.pm && Math.abs(at - t) > Math.max(E.TIMING_DEFAULTS.okMinMs, E.TIMING_DEFAULTS.ok * bm)) { at = t; P.snap = null; }
   P.t0 = at - (P.wt - b0.t) * bm;
   P.bm = bm;
-  P.kg = kgOn(P);
-  P.T = E.createTiming({ notes: P.notes, beatMs: bm, t0: P.t0, fromBeat: b0.t, loop: !!P.loop, ...(P.kg ? { kg: true, barStarts: bs.map((b) => b.t) } : {}) });
+  P.T = E.createTiming({ notes: P.notes, beatMs: bm, t0: P.t0, fromBeat: b0.t, loop: !!P.loop });
   P.st = new Map(P.T.states.map((x) => [x.n, x]));
   // clicks from the next beat after the first note (the piano already sounds that one); below 60 bpm the click stays on even with the switch off.
   // With the switch off the first bar after the first note still clicks (0.14.0): without a count-in it is the only way to hear the tempo.
   let first = Math.floor(P.wt - b0.t + 1e-6) + 1;
   if (P.gr) while (P.t0 + first * bm < P.gr.last + bm / 4) first++; // the running click already sounded these
-  P.click = { next: first, end: end - b0.t, perBar: Math.round(b0.len), always: 60000 / bm < 60 || P.kg, lead: first + Math.max(2, Math.round(b0.len)) };
+  P.click = { next: first, end: end - b0.t, perBar: Math.round(b0.len), always: 60000 / bm < 60, lead: first + Math.max(2, Math.round(b0.len)) };
   P.gr = null;
   P.rs = 'run';
   P.live = true;
@@ -171,55 +170,6 @@ function perfRes(P, r) {
   return LP.performResult({ from: P.from, to: P.to, hands: P.hands, tempo: tempoPct(P.song), ps: r.ps, pass: r.pass, chip: r.chip, conf: confText(P), line: r.line, where: r.where || '', chg: P.chg, tempoLine: perfTempo(P, r.sc), barT: (b) => sb[b].t, loop: r.worst, loopMode: learnModeOf(sh), extra: r.extra });
 }
 
-// Keep Going result of a finished run (timing.js summary with o.kg): what the result block says and what the run stores.
-function kgRes(P, sum) {
-  const bs = sbars(), lost = sum.lost || [];
-  const back = lost.length > 0 && lost.every((L) => L.first);
-  const bars = (n) => n + (n === 1 ? ' bar' : ' bars');
-  const say = !lost.length ? '' : lost.every((L) => L.back != null) ? (lost.length === 1 ? 'Lost the place once, at bar ' + (lost[0].bar + 1) + ', back in after ' + bars(Math.max(1, lost[0].backBar - lost[0].bar)) + '.' : 'Lost the place ' + lost.length + ' times, back in every time.') : 'Lost the place at bar ' + (lost[lost.length - 1].bar + 1) + ' and did not come back in.';
-  return {
-    lost, back, say, inTime: sum.bars.inTime, total: sum.bars.total, counted: sum.issues.length + sum.extra + lost.length, raw: sum.raw.issues + sum.raw.extra,
-    backText: lost.map((L) => (L.back == null ? 'not back' : bars(Math.max(1, L.backBar - L.bar)))).join(', '),
-    rec: { lost: lost.map((L) => ({ bar: L.bar, beats: L.beats })), back, inTime: sum.bars.inTime, bars: sum.bars.total },
-    barLen: bs[P.from] ? bs[P.from].len : 4,
-  };
-}
-
-// One 'lost' row per bar with notes inside a loss, so the per-bar records (runBars) never call such a bar clean.
-function kgIssues(P) {
-  const seen = new Set(), out = [];
-  P.T.states.forEach((x, k) => { if (x.kgx === undefined) return; const b = barAt(x.n.t); if (seen.has(b)) return; seen.add(b); out.push({ bar: b, m: x.n.m, h: x.n.h, what: 'lost', ms: 0, k }); });
-  return out;
-}
-
-// Keep Going line on the song screen: before a run what it is, during a run where he is (bar row, lit entry point).
-// Keep Going: the note states as the screen shows them; notes inside a loss carry no mark (one event, not a row of ✕)
-export const kgView = (P) => (P.kg && P.T && P.T.states.some((x) => x.kgx !== undefined) ? new Map([...P.st].map(([n, x]) => [n, x.kgx !== undefined ? { ...x, j: null, press: null, rel: null, short: false } : x])) : P.st);
-
-// The onset to join on while he is lost (lit like the next note in Learn), else null.
-export const kgEntry = (P) => { if (!P.kg || !P.T || !running(P)) return null; const k = P.T.kgNow(); return k.lost ? k.entry : null; };
-
-export function kgHtml(P) {
-  if (!kgOn(P) || (P.rs === 'done' && P.kg)) return '';
-  const run = running(P) && P.kg && P.T;
-  const lit = smode() === 'rhythm' && sview() !== 'blank'; // notes on screen: the entry point is lit there
-  if (!run) return SV.kgLive({ say: 'Keep going is on: the click does not stop.', sub: lit ? 'If you slip, do not stop. Wait for the lit notes at the next bar and join.' : 'If you slip, do not stop. Wait for the next bar and join on its first beat.' });
-  const k = P.T.kgNow(), now = performance.now() - (P.lat || 0), cb = Math.max(P.from, Math.min(P.to - 1, barAt(P.T.beatAt(now))));
-  const lostBars = new Set();
-  for (const x of P.T.states) if (x.kgx !== undefined && x.at <= now) lostBars.add(barAt(x.n.t));
-  const eb = k.lost && k.entry != null ? barAt(k.entry) : null;
-  const n = P.to - P.from, w = Math.min(n, 12), a = Math.max(P.from, Math.min(P.to - w, cb - 3));
-  const cells = [];
-  for (let b = a; b < a + w; b++) cells.push({ b, k: b === eb ? 'entry' : lostBars.has(b) && b <= cb ? 'lost' : b < cb ? 'past' : b === cb ? 'play' : '' });
-  const bs = sbars(), mid = eb != null && bs[eb] && Math.abs(bs[eb].t - k.entry) > 1e-6;
-  let say, sub;
-  if (k.lost && eb != null) { say = 'Lost the place. Come back in at bar ' + (eb + 1) + '.'; sub = (!lit ? 'Join on ' + (mid ? 'the long note in bar ' + (eb + 1) : 'the first beat of bar ' + (eb + 1)) : mid ? 'Join on the lit note in bar ' + (eb + 1) : 'Bar ' + (eb + 1) + ' starts on the lit notes') + '. Nothing is counted until you are back.'; }
-  else if (k.lost) { say = 'Lost the place. Play on to the end.'; sub = 'No bar is left to join; the click goes on.'; }
-  else if (k.back != null) { const nb = Math.max(1, barAt(k.back) - barAt(k.from)); say = 'Back in after ' + nb + (nb === 1 ? ' bar' : ' bars') + '. Keep going.'; sub = 'One slip is one event, not a row of mistakes.'; }
-  else { say = 'Play on. The click does not stop.'; sub = 'If you slip, do not stop: wait for the next bar and join.'; }
-  return SV.kgLive({ say, sub, cells });
-}
-
 export function rhythmEnd(t) {
   const P = S.sp, s = P.song, perf = smode() === 'perf';
   const sum = P.T.summary((n) => barAt(n.t));
@@ -231,12 +181,11 @@ export function rhythmEnd(t) {
   const sc = E.rhythmScore(P.T, { beatMs: P.bm });
   // the Perform measures for Rhythm too (0.40.0: Rhythm = Perform with the notes shown); Rhythm keeps its own pass rule
   const ps = E.perfScore(P.T, { beatMs: P.bm, presses: P.keys.map((k) => k[0] + P.t0), end: t - (P.lat || 0), barOf: (n) => barAt(n.t), ped: P.ped || [] });
-  const kg = P.kg ? kgRes(P, sum) : null; // Keep Going: a loss = one event; a run with a loss never passes (tempo gate)
-  const pass = perf ? ps.pass && !(kg && kg.lost.length) : sc.pass;
+  const pass = perf ? ps.pass : sc.pass;
   const lhr = lhResult(P); // left hand (0.20.0): chord changes on time, Balance, Pedal
   P.chg = lhr.chg;
   const scs = { on: sc.onBeat, total: sc.total, missed: sc.missed, extra: sc.extra, long: sc.lengths.total, short: sc.lengths.short, tempo: sc.tempo, pace: sc.pace };
-  const ms = E.recordRun(ST.prog, pidOf(P), key, { ...runRes(P), errs: sum.issues.length + sum.extra + (kg ? kg.lost.length : 0), extra: sum.extra, rhythm: kg ? sum.issues.concat(kgIssues(P)) : sum.issues, ...(kg ? { kg: kg.rec } : {}), dev: P.T.states.map((x) => (x.j && x.j !== 'miss' ? x.d : null)), ms: Math.round(t - P.t0), missed: [...new Set(sum.issues.map((i) => i.m))], pass, sc: scs, ...(perf ? { stops: ps.stops.length, notes: ps.notes } : {}), pf: ps.fields, ...(P.ped && P.ped.length ? { ped: P.ped.map((e) => [Math.round(e.t - P.t0), e.down ? 1 : 0]) } : {}) }, Date.now(), sbars(), { song: P.song });
+  const ms = E.recordRun(ST.prog, pidOf(P), key, { ...runRes(P), errs: sum.issues.length + sum.extra, extra: sum.extra, rhythm: sum.issues, dev: P.T.states.map((x) => (x.j && x.j !== 'miss' ? x.d : null)), ms: Math.round(t - P.t0), missed: [...new Set(sum.issues.map((i) => i.m))], pass, sc: scs, ...(perf ? { stops: ps.stops.length, notes: ps.notes } : {}), pf: ps.fields, ...(P.ped && P.ped.length ? { ped: P.ped.map((e) => [Math.round(e.t - P.t0), e.down ? 1 : 0]) } : {}) }, Date.now(), sbars(), { song: P.song });
   saveProg();
   touch('run');
   if (P.pm && !P.loop) { P.pm = false; pm.stop(); } // a bar loop keeps the piano clicking into the next pass
@@ -268,16 +217,14 @@ export function rhythmEnd(t) {
     const worst = [...bad.entries()].sort((a, b) => b[1] - a[1]).slice(0, 2).map(([b, k]) => (b + 1) + ' (' + k + ')');
     P.res = perfRes(P, { ps, sc, pass, chip: !P.first ? ['mut', 'Practice run'] : pass ? ['ok', 'Passed'] : ['no', 'Not yet'], line, where: (worst.length ? 'Most notes off in bar ' + worst.join(', bar ') + '.' : '') + (wkWhere ? ' ' + wkWhere : ''), worst: worst.length ? [...bad.entries()].sort((a, b) => b[1] - a[1])[0][0] : null, extra: lhr.html });
     P.fb = wk.groups.length ? (pass ? 'Passed' : 'Not yet') + ': ' + E.wrongCount(wk.groups) + ' (list below).' : ''; P.fbc = pass ? 'ok' : 'warn';
-    if (kg) { P.res = SV.kgResult(kg) + P.res; if (kg.lost.length) { P.fb = kg.say; P.fbc = 'warn'; } }
     if (pass && !P.off) P.cleans = (P.cleans || 0) + 1; // a passed Performance run is a clean run of a session block
     return;
   }
-  if (kg) P.res = SV.kgResult(kg);
   if (!scored(s)) { // warm-ups and drills keep the 0.11 wording
     if (sum.clean) { P.rclean++; P.fb = 'Clean and on time · ' + ((ms.r && ms.r.streak) || 1) + ' in a row'; P.fbc = 'ok'; if (!P.off) P.cleans = (P.cleans || 0) + 1; return; }
     P.rclean = 0;
     const rt = rhythmText(P, sum);
-    P.fb = kg && kg.lost.length ? kg.say + (sum.issues.length + sum.extra ? ' ' + rt.text : '') : rt.text; P.fbc = sum.extra || sum.issues.some((i) => i.what === 'miss') ? 'bad' : 'warn'; P.sumBar = rt.bar;
+    P.fb = rt.text; P.fbc = sum.extra || sum.issues.some((i) => i.what === 'miss') ? 'bad' : 'warn'; P.sumBar = rt.bar;
     return;
   }
   // graded result and the tempo ladder of this range: two passes in a row at the ladder tempo raise it 10 %
@@ -290,11 +237,11 @@ export function rhythmEnd(t) {
   else if (pass) lad = `Pass ${L1.passes} of 2 at ${L1.tempo} %. ` + (L1.tempo >= LR.rhythmMax ? 'One more pass and the ladder is done.' : `One more pass raises the tempo to ${Math.min(LR.rhythmMax, L1.tempo + LR.rhythmStep)} %.`);
   else lad = `Not yet at ${tp} %. Passes so far: ${L1.passes} of 2.`;
   { const bad = new Map(); for (const i of sum.issues) bad.set(i.bar, (bad.get(i.bar) || 0) + 1); const wb = [...bad.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0];
-    P.res = (kg ? SV.kgResult(kg) : '') + perfRes(P, { ps, sc, pass, chip: pass ? ['ok', 'Passed'] : ['no', 'Not yet'], line: lad, where: wkWhere, worst: wb ? wb[0] : null, extra: lhr.html }); }
+    P.res = perfRes(P, { ps, sc, pass, chip: pass ? ['ok', 'Passed'] : ['no', 'Not yet'], line: lad, where: wkWhere, worst: wb ? wb[0] : null, extra: lhr.html }); }
   if (pass) P.rclean++; else P.rclean = 0;
   if (sum.clean) { P.fb = 'Clean and on time · ' + ((ms.r && ms.r.streak) || 1) + ' in a row'; P.fbc = 'ok'; if (!P.off) P.cleans = (P.cleans || 0) + 1; return; }
   const rt = rhythmText(P, sum);
-  P.fb = kg && kg.lost.length ? kg.say + (sum.issues.length + sum.extra ? ' ' + rt.text : '') : rt.text;
+  P.fb = rt.text;
   P.fbc = pass ? 'ok' : sum.extra || sum.issues.some((i) => i.what === 'miss') ? 'bad' : 'warn';
   P.sumBar = rt.bar;
   if (pass && !P.off) P.cleans = (P.cleans || 0) + 1; // a pass with one missed note or one extra key counts for a block as well
