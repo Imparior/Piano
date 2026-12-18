@@ -119,6 +119,14 @@ export function stepAfter(block, step, tries = [], o = {}) {
   const n = tries.length;
   if (!n) return { act: 'again' };
   if (step.once) return { act: 'end', ok: !!tries[n - 1].ok };
+  // 0.70.1 (Viktor 2026-12-18, a Transition block on bars he plays: "Непонятно что оно и так выходит?"): a seam step whose
+  // first try crossed clean is passed at once, and a Transition block whose first two tries were both clean ends there
+  // (o.btries = every try of the block, oldest first). The ladder (2 clean in a row per step) is only for a seam that fails.
+  if (step.seam != null && n === 1 && tries[0].ok) {
+    const bt = o.btries || tries;
+    if (block.kind === 'seam' && bt.length >= 2 && bt.every((t) => t.ok)) return { act: 'end', ok: true, why: 'clean' };
+    return { act: 'pass', why: 'first' };
+  }
   if (cleanRow(tries) >= Math.max(1, step.need || 0)) return { act: 'pass' };
   // the cadence of guide.js, read on this step's bars, hands and mode
   const like = { kind: block.kind, from: step.from, to: step.to, hands: step.hands, mode: step.mode === 'recall' ? 'memory' : 'learn', minutes: o.more ? Infinity : block.minutes };

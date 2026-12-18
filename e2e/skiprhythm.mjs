@@ -33,6 +33,7 @@ await page.click('.top .chip');
 await page.click('[data-act=midi-connect]');
 await page.waitForTimeout(200);
 const sleep = (ms) => page.waitForTimeout(ms);
+await page.evaluate(() => window.__piano.guideRhythm(true)); // rhythm work in lessons is off since 0.70.1
 await page.evaluate(() => window.__piano.go('songs'));
 await sleep(300);
 await (await page.$('[data-act=gd][data-x=open][data-v=shchedryk]')).click(); await sleep(300);

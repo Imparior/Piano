@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { SHCHEDRYK as SONG } from '../js/songs/shchedryk.js';
 import { bars, sliceNotes, steps as songSteps } from '../js/engine/song.js';
 import { songHash } from '../js/engine/attempts.js';
-import { GUIDE, guideContext, guideCandidates, guideNext, guidePlan, guideRecord } from '../js/engine/guide.js';
+import { GUIDE, guideRhythm, guideContext, guideCandidates, guideNext, guidePlan, guideRecord } from '../js/engine/guide.js';
 import { blockSteps, easierOffers, gBlockLine, stepAfter, withOffer } from '../js/engine/guiderun.js';
 import { RTP, rtMinutes, rhythmRuns, rhythmNeed, rtBlockSteps, rtKey, mergeRt, mergeRtap } from '../js/engine/rtplan.js';
 import { mergeData, emptyData } from '../js/engine/store.js';
@@ -44,6 +44,7 @@ function memorized() {
 const ctxAt = (log, t, guide = {}, rt = {}) => guideContext(SONG, log, { now: t, tz: TZ, guide, rt });
 const NOW = day(3, 1);
 
+test.afterEach(() => guideRhythm(false));
 test('rtMinutes: 1 minute in a sitting of 5, 2 for 10, 3 for 20, 4 for 30, 5 for 60, 3 with no limit', () => {
   assert.deepEqual([5, 10, 15, 20, 30, 45, 60].map(rtMinutes), [1, 2, 2, 3, 4, 5, 5]);
   assert.equal(rtMinutes(null), 3);
@@ -97,6 +98,7 @@ test('rtBlockSteps: Listen until the bars were heard, Tap until it was clean twi
 });
 
 test('planner: a memorized fragment with weak judged runs gets a Rhythm block (Listen, Tap, Guided at his start tempo), not a tempo block', () => {
+  guideRhythm(true); // rhythm work in lessons is off since 0.70.1; this checks the path itself
   const log = memorized().concat(rr(day(3, 0), 0, 4, { on: 0.5, hit: [midBar(1), midBar(2)] }), rr(day(3, 0, 5), 0, 4, { on: 0.6, hit: [midBar(1), midBar(3)] }));
   const L = guideCandidates(ctxAt(log, NOW), { now: NOW, minutes: 20 }).list;
   const c = L.find((b) => b.kind === 'rhythm' && b.from === 0);
@@ -116,6 +118,7 @@ test('planner: a memorized fragment with weak judged runs gets a Rhythm block (L
 });
 
 test('planner: never with the click yet -> a Rhythm block first (0.70.0, stage G P1 5); none when rhythm is fine, or once done today', () => {
+  guideRhythm(true); // rhythm work in lessons is off since 0.70.1; this checks the path itself
   const none = memorized();
   let L = guideCandidates(ctxAt(none, NOW), { now: NOW }).list;
   const first = L.find((b) => b.kind === 'rhythm' && b.from === 0);
@@ -145,6 +148,7 @@ test('planner: never new notes and a new rhythm together: only memorized bars ge
 });
 
 test('planner: when the slips are the moves between bars the sitting gets a Transition block, not a Rhythm block', () => {
+  guideRhythm(true); // rhythm work in lessons is off since 0.70.1; this checks the path itself
   const log = memorized().concat(rr(day(3, 0), 0, 4, { on: 0.7, hit: [moveInto(2)] }), rr(day(3, 0, 5), 0, 4, { on: 0.7, hit: [moveInto(2), moveInto(3)] }));
   const L = guideCandidates(ctxAt(log, NOW), { now: NOW }).list;
   assert.ok(!L.some((b) => b.kind === 'rhythm'));
@@ -154,6 +158,7 @@ test('planner: when the slips are the moves between bars the sitting gets a Tran
 });
 
 test('guideNext / guidePlan carry the Rhythm block with its minutes, in any sitting length', () => {
+  guideRhythm(true); // rhythm work in lessons is off since 0.70.1; this checks the path itself
   const log = memorized().concat(rr(day(3, 0), 0, 4, { on: 0.5, hit: [midBar(1), midBar(2)] }), rr(day(3, 0, 5), 0, 4, { on: 0.6, hit: [midBar(1), midBar(3)] }));
   for (const [len, want] of [[10, 2], [20, 3], [30, 4], [60, 5]]) {
     const p = guidePlan(ctxAt(log, NOW), { minutes: len, type: 'song', now: NOW });

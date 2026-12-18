@@ -8,7 +8,7 @@ import { SHCHEDRYK as SONG } from '../js/songs/shchedryk.js';
 import { bars, sliceNotes, steps as songSteps } from '../js/engine/song.js';
 import { songHash } from '../js/engine/attempts.js';
 import { runCrossing } from '../js/engine/seams.js';
-import { GUIDE, guideContext, guideNext, guideCandidates, guideRecord, nextTempo } from '../js/engine/guide.js';
+import { GUIDE, guideRhythm, guideContext, guideNext, guideCandidates, guideRecord, nextTempo } from '../js/engine/guide.js';
 import { blockSteps } from '../js/engine/guiderun.js';
 import { startPct } from '../js/engine/tempo.js';
 import { barDetail, seamText } from '../js/engine/guidemap.js';
@@ -46,6 +46,7 @@ function notes14() {
   return log;
 }
 
+test.afterEach(() => guideRhythm(false));
 test('bars 1-4 (one hand): notes learned -> the next day opens from memory, before anything else, and that try is cold', () => {
   const log = notes14();
   const ctx = ctxAt(log, day(2, 0));
@@ -108,6 +109,7 @@ test('cold checks get rarer after passes: 1, 2, 4, 7 days; a failed one starts a
 });
 
 test('tempo: his own start tempo first (not 60 %), +4 bpm after two passes in time, 90 % again for the second day, never above 100', () => {
+  guideRhythm(true); // rhythm work in lessons is off since 0.70.1; this checks the path itself
   // without a reading of his tempo and without the piece's bpm: the old rule (60 %, +10)
   assert.equal(nextTempo(null), 60);
   assert.equal(nextTempo(60), 70);
