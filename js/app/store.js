@@ -112,6 +112,18 @@ ST.prog = E.emptyProgress();
 
 try { ST.prog = E.loadProgress(localStorage, barsOf); } catch (_) { /* storage blocked */ } // schema 1 is migrated to 2 here (backup copy kept)
 
+// 0.63.0 Nuvole Bianche = Viktor's score MIDI (12/8, 102 bars): loadProgress moved the old piece's runs to
+// `nuvole-bianche-v1` (songprogress retireOldNuvole, prog.ret.nuvole); its Guided sittings, left hand memory record, tempo
+// and pattern setting follow them here, once (ret.nuvole.data). The archive's attempts follow in arcBoot.
+if (ST.prog.ret && ST.prog.ret.nuvole && !ST.prog.ret.nuvole.data) {
+  try {
+    const n = E.retireSongData(ST.data, 'nuvole-bianche', E.RETIRED_NUV) + E.retireSongCfg(cfg.song, 'nuvole-bianche', E.RETIRED_NUV);
+    if (n) { E.saveData(localStorage, ST.data); write(SKEY, cfg); }
+    ST.prog.ret.nuvole.data = 1;
+    E.saveProgress(localStorage, ST.prog);
+  } catch (_) { /* storage blocked: the next start does it */ }
+}
+
 // 0.50.3: a stale window (the other one saved after this one loaded) takes in what the other stored BEFORE it saves, and the
 // flag is cleared only after that merge worked; when the merge cannot be done nothing is saved (the other copy is kept).
 const mergeStoredProg = () => {
@@ -120,6 +132,7 @@ const mergeStoredProg = () => {
     if (raw == null || raw === '') return true;
     const o = JSON.parse(raw);
     if (!o || typeof o.songs !== 'object' || o.songs === null) return false;
+    if (!(o.up >= 3)) E.retireOldNuvole(o); // a window still on 0.62.x saved: its old Nuvole Bianche runs join nuvole-bianche-v1
     ST.prog = E.mergeSongProgress(ST.prog, o, E.MAX_RUNS).prog;
     for (const sg of Object.values(ST.prog.songs)) if (sg && !sg.bars) sg.bars = {};
     return true;
@@ -179,12 +192,21 @@ export async function arcBoot() {
     const was = await arc.getKV('piano.snap.ver');
     if (was !== V.APP_VERSION) { if (await snapshot('before the first start of ' + V.APP_VERSION, bootRaw)) await arc.setKV('piano.snap.ver', V.APP_VERSION); }
   } catch (_) { /* the copy is a safety net only */ }
+  const bootSong = bootRaw && bootRaw[E.SONG_KEY]; // the progress text as it was at start (0.63.0 may have saved since)
   bootRaw = null;
   try {
     (await arc.ids()).forEach((id) => arcIds.add(id));
+    // 0.63.0: archived attempts of the old Nuvole Bianche (arr = a hash that is not the new arrangement's) move to
+    // nuvole-bianche-v1 with the log, once per browser; attempts of the new piece stay
+    if (!(await arc.getKV('piano.ret.nuvole'))) {
+      const nv = findSong('nuvole-bianche'), h = nv ? E.songHash(nv) : null;
+      const old = h ? (await arc.all({ song: 'nuvole-bianche' })).filter((e) => e && e.arr !== h) : [];
+      if (old.length) await arc.put(old.map((e) => ({ ...e, song: E.RETIRED_NUV })));
+      await arc.setKV('piano.ret.nuvole', { t: Date.now(), n: old.length });
+    }
     if (ST.prog.sch !== E.PROG_SCH) {
       // once: the stored text as it was, then every run as it was, then the schema 3 fields (additive)
-      const raw = localStorage.getItem(E.SONG_KEY);
+      const raw = bootSong || localStorage.getItem(E.SONG_KEY);
       if (raw && !(await arc.getKV(E.SONG_V2_BAK))) await arc.setKV(E.SONG_V2_BAK, raw);
       await arc.put(ST.prog.log);
       ST.prog.log.forEach((e) => arcIds.add(E.attemptId(e)));

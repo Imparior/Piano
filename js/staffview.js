@@ -31,6 +31,37 @@ export function keyAlts(keyName) {
 // Bars per system that fit: natural widths in units.
 function onsetW(d) { return 11 + 15 * Math.sqrt(Math.max(0.25, d)); }
 
+// Written note values (quarter = 1): a dotted whole (a 12/8 bar) down to a sixteenth.
+const STD = [6, 4, 3, 2, 1.5, 1, 0.75, 0.5, 0.25];
+const isStd = (d) => STD.some((v) => Math.abs(d - v) < EPS);
+const meterOf = (B) => B.num + '/' + B.den;
+const TSW = 24; // room for a time signature after a bar line
+// The pieces of [a, z) inside bar B, as a score writes them, tied (0.63.0, Nuvole Bianche in 12/8): a value of STD; in a
+// compound bar (6/8, 12/8: beats of a dotted quarter) a note off the beat ends at its beat, and only a whole bar crosses
+// the middle of the bar. A simple metre keeps every written value where it is (as before) and splits only lengths no
+// note value has (2.5, 3.5 ...) at its beats.
+export function notePieces(a, z, B) {
+  const bl = E.beatLen(B), comp = bl > 1 + EPS, half = B.len / 2;
+  const onBeat = (t) => Math.abs((t - B.t) / bl - Math.round((t - B.t) / bl)) < EPS;
+  const okOne = (s, e) => {
+    if (!isStd(e - s)) return false;
+    if (!comp) return true;
+    if (!onBeat(s)) return Math.floor((s - B.t) / bl + EPS) === Math.floor((e - B.t) / bl - EPS);
+    return !(s - B.t < half - EPS && e - B.t > half + EPS) || (s - B.t < EPS && e - B.t >= B.len - EPS);
+  };
+  const out = [];
+  let s = a;
+  for (let g = 0; s < z - EPS && g < 16; g++) {
+    if (okOne(s, z)) { out.push([s, z]); return out; }
+    let e = null;
+    for (const v of STD) { const q = s + v; if (q > z + EPS) continue; if ((onBeat(q) || Math.abs(q - z) < EPS) && okOne(s, q)) { e = q; break; } }
+    if (e == null) { out.push([s, z]); return out; } // no written value fits: one head, as before
+    out.push([s, e]);
+    s = e;
+  }
+  return out.length ? out : [[a, z]];
+}
+
 // o: { song, bars, label(m) -> 'B♭4', from, to, hands, widthPx, names, fingers, guides, chords (segs), lhChords,
 //      mode 'learn'|'recall'|'rhythm', show: 'all' | Set(note) (Recall: what was played), past: Set(note), curT,
 //      wrong { m, h, t } (the key played, drawn red on hand h's staff at onset t, default curT), wrongs [{ t, m, h, k }] (more red heads; k = nth at t), hint: Set(note), bad: Set(note),
@@ -52,13 +83,13 @@ export function songStaff(o) {
     for (let guard = 0; t < end - EPS && guard < 64; guard++) {
       const B = bs.find((b) => t >= b.t - EPS && t < b.t + b.len - EPS) || bs[bs.length - 1];
       const z = Math.min(end, B.t + B.len);
-      named.push({ n, k: n, ...nm, t, d: z - t > EPS ? z - t : n.d, tie: !first, tieOut: z < end - EPS });
-      first = false;
-      if (z <= t + EPS) break;
+      if (z <= t + EPS) { named.push({ n, k: n, ...nm, t, d: n.d, tie: !first, tieOut: false }); break; }
+      for (const [a, e] of notePieces(t, z, B)) { named.push({ n, k: n, ...nm, t: a, d: e - a, tie: !first, tieOut: e < end - EPS }); first = false; }
       t = z;
     }
   }
   // per-bar layout
+  const multi = new Set(bs.map(meterOf)).size > 1;
   const barInfo = [];
   for (let b = o.from; b < o.to; b++) {
     const B = bs[b], end = B.t + B.len;
@@ -70,7 +101,11 @@ export function songStaff(o) {
       const hn = ns.filter((x) => x.n.h === h);
       if (!hn.length) { rests.push({ h, t: B.t, d: B.len, whole: true }); continue; }
       let cur = B.t;
-      const push = (a, z) => { let t = a; while (z - t >= 0.5 - EPS) { const d = z - t >= 2 - EPS && Math.abs((t - B.t) % 2) < EPS ? 2 : z - t >= 1 - EPS && Math.abs((t - B.t) % 1) < EPS ? 1 : 0.5; rests.push({ h, t, d }); ts.add(Math.round(t * 48) / 48); t += d; } };
+      const bl = E.beatLen(B), comp = bl > 1 + EPS, onB = (t) => Math.abs((t - B.t) / bl - Math.round((t - B.t) / bl)) < EPS;
+      // a compound bar rests by its beats: a dotted half, a dotted quarter, a quarter at the beat, else an eighth
+      const restLen = (t, z) => (comp ? (onB(t) && z - t >= 3 - EPS && Math.abs((t - B.t) % 3) < EPS ? 3 : onB(t) && z - t >= bl - EPS ? bl : onB(t) && z - t >= 1 - EPS ? 1 : 0.5)
+        : z - t >= 2 - EPS && Math.abs((t - B.t) % 2) < EPS ? 2 : z - t >= 1 - EPS && Math.abs((t - B.t) % 1) < EPS ? 1 : 0.5);
+      const push = (a, z) => { let t = a; while (z - t >= 0.5 - EPS) { const d = restLen(t, z); rests.push({ h, t, d }); ts.add(Math.round(t * 48) / 48); t += d; } };
       for (const x of hn.sort((a, c) => a.t - c.t)) { if (x.t - cur >= 0.5 - EPS) push(cur, x.t); cur = Math.max(cur, x.t + x.d); }
       if (end - cur >= 0.5 - EPS) push(cur, end);
     }
@@ -88,17 +123,21 @@ export function songStaff(o) {
       const acc = ns.some((x) => Math.abs(x.t - t) < EPS && x.acc);
       return { t, w: onsetW(d), pre: acc ? 9 : 0 };
     });
+    // the time signature (0.63.0): at the piece's start, where the metre changes, and at the start of the range of a piece
+    // with more than one metre (Nuvole Bianche: 4/4 and 12/8)
+    const tsig = b === 0 || (b > 0 && meterOf(bs[b - 1]) !== meterOf(B)) || (b === o.from && multi);
     const nat = 10 + slots.reduce((a, s) => a + s.w + s.pre, 0) + 4;
-    barInfo.push({ b, B, ns, rests, slots, nat });
+    barInfo.push({ b, B, ns, rests, slots, nat, tsig });
   }
   const kn = Math.abs(ks.n);
   const head = (first) => (o.guides ? 22 : 4) + 40 + kn * 8 + (first ? 20 : 0) + 4;
+  const fitsW0 = (grp) => head(grp[0].tsig) + grp.reduce((a, x, i) => a + x.nat + (i && x.tsig ? TSW : 0), 0);
   // wide screens: a bigger staff, up to 8 bars on a line
-  if (o.widthPx >= 1100) { const nat8 = head(true) + barInfo.slice(0, 8).reduce((a, x) => a + x.nat, 0); scale = Math.max(1.4, Math.min(2, o.widthPx / (nat8 * 1.25))); }
+  if (o.widthPx >= 1100) { const nat8 = fitsW0(barInfo.slice(0, 8).map((x, i) => (i ? x : { ...x, tsig: true }))); scale = Math.max(1.4, Math.min(2, o.widthPx / (nat8 * 1.25))); }
   const Wu = Math.max(200, Math.floor(o.widthPx / scale));
   // bars per line: the largest of n, 8, 4, 2, 1 that fits most lines; a line that does not fit is split
   const nb = barInfo.length;
-  const fitsW = (grp) => head(grp[0].b === 0) + grp.reduce((a, x) => a + x.nat, 0) <= Wu;
+  const fitsW = (grp) => fitsW0(grp) <= Wu;
   let bps = 1;
   for (const c of [...new Set([Math.min(nb, 8), 8, 4, 2, 1])].filter((c) => c <= Math.max(1, nb)).sort((a, b) => b - a)) {
     let n = 0, ok = 0;
@@ -113,12 +152,12 @@ export function songStaff(o) {
     for (const bi of grp) { if (cur.length && !fitsW([...cur, bi])) { systems.push(cur); cur = []; } cur.push(bi); }
     if (cur.length) systems.push(cur);
   }
-  return { systems: systems.map((grp, si) => drawSystem(o, grp, ks, head(grp[0].b === 0), Wu, sig, bps, si, named)), bps, scale };
+  return { systems: systems.map((grp, si) => drawSystem(o, grp, ks, head(grp[0].tsig), Wu, sig, bps, si, named)), bps, scale };
 }
 
 function drawSystem(o, grp, ks, H, Wu, sig, bps, si, named) {
   const outWin = (t) => !!o.win && (t < o.win[0] - 1e-6 || t >= o.win[1] - 1e-6); // 0.42.0: outside the beat window
-  const natSum = grp.reduce((a, x) => a + x.nat, 0);
+  const natSum = grp.reduce((a, x, i) => a + x.nat + (i && x.tsig ? TSW : 0), 0);
   const slotSum = grp.reduce((a, x) => a + x.slots.reduce((q, s) => q + s.w, 0), 0);
   let f = 1 + Math.max(0, Wu - H - natSum) / slotSum;
   const short = grp.length < bps && grp[grp.length - 1].b === o.to - 1;
@@ -127,9 +166,9 @@ function drawSystem(o, grp, ks, H, Wu, sig, bps, si, named) {
   // x of every onset
   let x = H;
   const X = new Map(), barX = [];
-  for (const bi of grp) {
+  for (const [gi, bi] of grp.entries()) {
     barX.push(x);
-    x += 10;
+    x += 10 + (gi && bi.tsig ? TSW : 0);
     for (const s of bi.slots) { x += s.pre; X.set(Math.round(s.t * 48), x + 6); x += s.w * f; }
     x += 4;
   }
@@ -178,11 +217,12 @@ function drawSystem(o, grp, ks, H, Wu, sig, bps, si, named) {
       g.push(`<text class="acc ks" x="${kx}" y="${yS(st) + (ks.n < 0 ? 4 : 5)}">${ks.n < 0 ? '♭' : '♯'}</text>`);
       kx += 8;
     }
-    // time signature on the first system of the piece
-    if (grp[0].b === 0) {
-      const tx = kx + 8;
-      g.push(`<text class="tsg" x="${tx}" y="17">${sig.num}</text><text class="tsg" x="${tx}" y="37">${sig.den}</text>`);
-    }
+    // time signature: at the line's start (kx) and after a bar line where the metre changes
+    grp.forEach((bi, gi) => {
+      if (!bi.tsig) return;
+      const tx = gi ? barX[gi] + 4 + TSW / 2 : kx + 8;
+      g.push(`<text class="tsg" x="${tx}" y="17">${bi.B.num}</text><text class="tsg" x="${tx}" y="37">${bi.B.den}</text>`);
+    });
     // notes: groups by onset
     const off = handOff(h);
     const hn = named.filter((xn) => xn.n.h === h && grp.some((bi) => bi.ns.includes(xn)));
@@ -196,6 +236,8 @@ function drawSystem(o, grp, ks, H, Wu, sig, bps, si, named) {
       .map((G) => ({ ...G, v1: !G.v2 && v2span.some((q) => G.t < q.t + q.d - EPS && G.t + G.d > q.t + EPS) }));
     // beams: eighths in one beat
     const beamOf = new Map();
+    // the beat an onset is in: a quarter, a dotted quarter in 6/8 and 12/8 (eighths beam in threes there)
+    const beatOf = (t) => { const bi = grp.find((q) => t >= q.B.t - EPS && t < q.B.t + q.B.len - EPS) || grp[0]; return bi.b * 64 + Math.floor((t - bi.B.t) / E.beatLen(bi.B) + EPS); };
     for (let i = 0; i < groups.length; i++) {
       const G = groups[i];
       if (Math.abs(G.d - 0.5) > EPS || beamOf.has(i) || G.v2) continue;
@@ -203,7 +245,7 @@ function drawSystem(o, grp, ks, H, Wu, sig, bps, si, named) {
       for (let j = i + 1; j < groups.length; j++) {
         const Q = groups[j];
         if (Q.v2) continue;
-        if (Math.abs(Q.d - 0.5) > EPS || Math.floor(Q.t + EPS) !== Math.floor(G.t + EPS) || Math.abs(Q.t - (groups[run[run.length - 1]].t + 0.5)) > EPS) break;
+        if (Math.abs(Q.d - 0.5) > EPS || beatOf(Q.t) !== beatOf(G.t) || Math.abs(Q.t - (groups[run[run.length - 1]].t + 0.5)) > EPS) break;
         run.push(j);
       }
       if (run.length > 1) run.forEach((j) => beamOf.set(j, run));
@@ -240,7 +282,7 @@ function drawSystem(o, grp, ks, H, Wu, sig, bps, si, named) {
         const { xn } = hd;
         headAt.set(xn, { x: hd.x, y: hd.y, dir });
         // beside its head, on the side the stem is not; never part of the layout (no row, no height): the staff does not move
-        if (o.eye && !xn.tie && !(o.lhChords && h === 'L')) eyeT.push(`<text class="eyt ${h === 'R' ? 'r' : 'l'}" x="${hd.x + 10 + (hd.x - xc > 1 ? 11 : 0) + ([3, 1.5, 0.75].some((v) => Math.abs(G.d - v) < EPS) ? 8 : 0)}" y="${hd.y + 3.5}">${escS(o.label(xn.n.m))}</text>`);
+        if (o.eye && !xn.tie && !(o.lhChords && h === 'L')) eyeT.push(`<text class="eyt ${h === 'R' ? 'r' : 'l'}" x="${hd.x + 10 + (hd.x - xc > 1 ? 11 : 0) + ([6, 3, 1.5, 0.75].some((v) => Math.abs(G.d - v) < EPS) ? 8 : 0)}" y="${hd.y + 3.5}">${escS(o.label(xn.n.m))}</text>`);
         // ledger lines
         const led = [];
         if (h === 'R') { if (xn.st <= 0) for (let l = 0; l >= xn.st; l -= 2) led.push(l); if (xn.st >= 12) for (let l = 12; l <= xn.st; l += 2) led.push(l); }
@@ -250,7 +292,7 @@ function drawSystem(o, grp, ks, H, Wu, sig, bps, si, named) {
         if (o.lhChords && h === 'L') parts.push(`<path class="nh sl2" d="M${hd.x - 7} ${hd.y + 6} L${hd.x - 2} ${hd.y - 6} L${hd.x + 7} ${hd.y - 6} L${hd.x + 2} ${hd.y + 6} Z"/>`);
         else parts.push(`<ellipse class="nh${hollow ? ' o' : ''}" cx="${hd.x}" cy="${hd.y}" rx="7.2" ry="5.2" transform="rotate(-20 ${hd.x} ${hd.y})"/>`);
         // dot
-        if ([3, 1.5, 0.75].some((v) => Math.abs(G.d - v) < EPS)) parts.push(`<circle class="nh" cx="${hd.x + 12}" cy="${hd.y - (xn.st % 2 === 0 ? 5 : 0)}" r="1.9"/>`);
+        if ([6, 3, 1.5, 0.75].some((v) => Math.abs(G.d - v) < EPS)) parts.push(`<circle class="nh" cx="${hd.x + 12}" cy="${hd.y - (xn.st % 2 === 0 ? 5 : 0)}" r="1.9"/>`);
         ext(hd.y - 7); ext(hd.y + 7);
       }
       // stem
@@ -310,6 +352,7 @@ function drawSystem(o, grp, ks, H, Wu, sig, bps, si, named) {
     if (o.show === 'all' || o.restsAlways) for (const bi of grp) for (const r of bi.rests.filter((q) => q.h === h)) {
       const rx = r.whole ? (tX(bi.B.t) + (bi === grp[grp.length - 1] ? endX : barX[grp.indexOf(bi) + 1]) ) / 2 - 6 : tX(r.t);
       const oc = off || outWin(r.t) ? ' off' : '';
+      if ([3, 1.5].some((v) => Math.abs(r.d - v) < EPS) && !r.whole) g.push(`<circle class="rest${oc}" cx="${rx + 10}" cy="${r.d >= 2 ? 13 : 15}" r="1.9"/>`); // a dotted rest (compound bars)
       if (r.whole || r.d >= 4 - EPS) g.push(`<rect class="rest${oc}" x="${rx - 6}" y="10" width="13" height="5"/>`);
       else if (r.d >= 2 - EPS) g.push(`<rect class="rest${oc}" x="${rx - 6}" y="15" width="13" height="5"/>`);
       else if (r.d >= 1 - EPS) g.push(`<path class="rest q${oc}" d="M${rx - 2} 6 l6 7 l-5 6 l6 8 c-5,-2 -8,1 -4,6 c-7,-3 -6,-9 0,-8 l-7,-7 l5,-5 z"/>`);

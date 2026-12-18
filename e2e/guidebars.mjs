@@ -79,8 +79,8 @@ await playRun(); await playRun();
 const g1 = await gd();
 ok(g1.tries === 0 && g1.si === g.si, 'two clean runs of other bars: no try counted, same step (' + s1.from + '-' + s1.to + '): ' + JSON.stringify({ tries: g1.tries, si: g1.si }));
 // Nuvole: no phrase of only silence, no chip of a phrase the open hand does not play
-const nv = await page.evaluate(async () => { const m = await import('./js/songs/nuvole.js'); const S = await import('./js/engine/song.js'); return m.NUVOLE.phrases.every((p) => S.phraseOnsets(m.NUVOLE, p) > 0) && m.NUVOLE.phrases.some((p) => p.from === 9 && p.to === 15); });
-ok(nv, 'Nuvole Bianche: every phrase has notes; bars 10-15 are one phrase');
+const nv = await page.evaluate(async () => { const m = await import('./js/songs/nuvole.js'); const S = await import('./js/engine/song.js'); return m.NUVOLE.phrases.every((p) => S.phraseOnsets(m.NUVOLE, p, 'R') > 0 && S.phraseOnsets(m.NUVOLE, p, 'L') > 0) && m.NUVOLE.phrases[0].from === 0 && m.NUVOLE.phrases[0].to === 4; });
+ok(nv, 'Nuvole Bianche (0.63.0, his MIDI): every phrase has notes in both hands; bars 1-4 are the opening phrase');
 ok(errors.length === 0, 'no page errors: ' + errors.join(' | '));
 await browser.close();
 if (fails) { console.log(fails + ' FAILED'); process.exit(1); }

@@ -33,7 +33,11 @@ export const songBpm = (s) => (s.bpm * tempoPct(s)) / 100;
 
 export const beatMsOf = (s) => 60000 / songBpm(s); // ms per beat at the chosen tempo
 
-export const perBarOf = () => Math.round(sbars()[S.sp.from].len);
+// The click (0.63.0, Nuvole Bianche in 12/8): one per beat of the bar, a dotted quarter in 6/8 and 12/8 (E.clickUnit), a
+// quarter in every other metre as before. A run clicks the beats of each of its bars (E.clickList); the free metronome
+// and the piano's metronome keep the beat of the range's first bar.
+export const unitOf = () => E.clickUnit(sbars()[S.sp.from]);
+export const perBarOf = () => Math.max(1, Math.round(sbars()[S.sp.from].len / unitOf())); // clicks per bar
 
 export const sbars = () => E.bars(S.sp.song);
 

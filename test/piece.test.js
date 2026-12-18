@@ -423,7 +423,7 @@ test('Learn runs made before the Learn mode do not open Recall; they stay on the
   play(p, SHCHEDRYK, { mode: 'c', from: 0, to: 4, hands: 'B' }, { t: (t += 1000), bad: [1, 2] });
   const before = JSON.parse(JSON.stringify(p.songs.shchedryk));
   upgradeProgress(p, () => bars(SHCHEDRYK));
-  assert.equal(p.up, 2);
+  assert.equal(p.up, 3); // 0.63.0: pass 3 (old Nuvole Bianche) as well
   // additive: the counters are what they were, the bar summaries only got the mark
   const n0 = p.songs.shchedryk.bars[0].B.n;
   assert.deepEqual({ ...n0, lg: undefined }, { ...before.bars[0].B.n, lg: undefined });

@@ -50,7 +50,7 @@ export const rangeKey = (from, to) => from + '-' + to;
 export const SONG_BAK = 'piano.songs.v1.bak1'; // the raw v1 string, copied once before the migration to schema 2
 export const SONG_UNREAD = 'piano.songs.v1.unread'; // a stored string this version cannot read, copied before anything overwrites it
 export const PROG_V = 2;
-export const PROG_UP = 2; // upgradeProgress pass (prog.up): 1 legacy marks (0.23.0), 2 old Shchedryk retired (0.29.0)
+export const PROG_UP = 3; // upgradeProgress pass (prog.up): 1 legacy marks (0.23.0), 2 old Shchedryk retired (0.29.0), 3 old Nuvole Bianche retired (0.63.0)
 export const MAX_RUNS = 2000;
 export const SONG_BUDGET = 1200000; // characters of the saved progress; past it the oldest runs lose their raw keys
 // The Learn mode went live with 0.17.0 (2026-12-10 8:12 PM Florida time). Runs of the Notes screen before that are
@@ -374,6 +374,7 @@ export function migrateProgress(prog, barsOf = () => null, now = Date.now()) {
 export function upgradeProgress(prog, barsOf = () => null) {
   if (!prog || prog.up >= PROG_UP) return prog;
   retireOldShchedryk(prog); // pass 2 first: pass 1 must not read the old arrangement's runs with the new piece's bars
+  if (!(prog.up >= 3)) retireOldNuvole(prog); // pass 3, the same way
   if (prog.up >= 1) { prog.up = PROG_UP; return prog; }
   const cut = Math.max(LEARN_SINCE, (prog.mig && prog.mig.t) || 0);
   const fresh = new Map(); // 'song|bar|hands' -> Learn runs since the cut
@@ -416,19 +417,49 @@ export function upgradeProgress(prog, barsOf = () => null) {
 // is deleted: they stay in the export and in a backup. prog.ret = { shchedryk: { to, t, songs, runs } } says what moved.
 export const RETIRED_SHCH = 'shchedryk-v1';
 export function retireOldShchedryk(prog, now = Date.now()) {
-  if (!prog || !prog.songs || (prog.ret && prog.ret.shchedryk)) return 0;
-  const map = (id) => (id === 'shchedryk' || (typeof id === 'string' && id.startsWith('shchedryk~')) ? RETIRED_SHCH + id.slice(9) : null);
+  return retireSong(prog, 'shchedryk', RETIRED_SHCH, 'shchedryk', now);
+}
+
+// Pass 3 (0.63.0, 2026-12-18): the built-in Nuvole Bianche (0.50.0, a live performance snapped to a 4/4 grid, 188 bars)
+// became Viktor's score MIDI (102 bars, 4/4 and 12/8, js/songs/nuvole.js). Its runs and summaries move the same way to
+// `nuvole-bianche-v1`. keep(e) = a run that is of the new piece already (an attempt whose arr is the new arrangement's
+// hash: a Restore of attempts made after the change), it stays.
+export const RETIRED_NUV = 'nuvole-bianche-v1';
+export function retireOldNuvole(prog, now = Date.now(), keep = null) {
+  return retireSong(prog, 'nuvole-bianche', RETIRED_NUV, 'nuvole', now, keep);
+}
+
+// Moves a built-in piece's progress to an id of its own: prog.songs[id] and every log entry of the piece and of its
+// left-hand pattern variants (`id~pat` -> `to~pat`); prog.ret[key] = { to, t, songs, runs } records it (once).
+export function retireSong(prog, id, to, key, now = Date.now(), keep = null) {
+  if (!prog || !prog.songs || (prog.ret && prog.ret[key])) return 0;
+  const map = (x) => (x === id || (typeof x === 'string' && x.startsWith(id + '~')) ? to + x.slice(id.length) : null);
   let songs = 0, runs = 0;
-  for (const id of Object.keys(prog.songs)) {
-    const to = map(id);
-    if (!to || prog.songs[to]) continue; // already there (never expected): both stay as they are
-    prog.songs[to] = prog.songs[id];
-    delete prog.songs[id];
+  for (const sid of Object.keys(prog.songs)) {
+    const nid = map(sid);
+    if (!nid || prog.songs[nid]) continue; // already there (never expected): both stay as they are
+    prog.songs[nid] = prog.songs[sid];
+    delete prog.songs[sid];
     songs++;
   }
-  for (const e of prog.log || []) { const to = e && map(e.song); if (to) { e.song = to; runs++; } }
-  prog.ret = Object.assign(prog.ret || {}, { shchedryk: { to: RETIRED_SHCH, t: now, songs, runs } });
+  for (const e of prog.log || []) { const nid = e && map(e.song); if (nid && !(keep && keep(e))) { e.song = nid; runs++; } }
+  prog.ret = Object.assign(prog.ret || {}, { [key]: { to, t: now, songs, runs } });
   return songs + runs;
+}
+
+// The same move for what the app keeps per piece outside the progress (0.63.0): Guided Learning sittings (data.guide)
+// and left hand memory (data.lhm.s), and the tempo / left-hand pattern set for the piece (cfg.song.tempo, cfg.song.lh).
+// Nothing is deleted; an id already taken by the old one stays as it is. Returns how many were moved.
+export function retireSongData(data, id, to) {
+  let n = 0;
+  const mv = (o) => { if (!o || typeof o !== 'object') return; for (const k of Object.keys(o)) { if (k !== id && !k.startsWith(id + '~')) continue; const nk = to + k.slice(id.length); if (o[nk] !== undefined) continue; o[nk] = o[k]; delete o[k]; n++; } };
+  if (data) { mv(data.guide); if (data.lhm) mv(data.lhm.s); }
+  return n;
+}
+export function retireSongCfg(song, id, to) {
+  let n = 0;
+  for (const o of song ? [song.tempo, song.lh] : []) if (o && typeof o === 'object') for (const k of Object.keys(o)) { if (k !== id && !k.startsWith(id + '~')) continue; const nk = to + k.slice(id.length); if (o[nk] === undefined) o[nk] = o[k]; delete o[k]; n++; }
+  return n;
 }
 
 // storage = localStorage. barsOf as in migrateProgress. A v1 string is copied once to SONG_BAK, migrated and saved.
