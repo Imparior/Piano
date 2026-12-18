@@ -151,7 +151,6 @@ export function songAct(x, v, t) {
       show(S.screen);
       return;
     }
-    case 'kg': { const on = !SC().kg; SC().kg = on; saveCfg(); t.setAttribute('aria-checked', on); ST.dirty = true; paintSong(); return; } // Keep Going (W1 B)
     case 'fade': if (!E.FADE_IDS.includes(v)) return; SC().fade = v; saveCfg(); show('song'); return; // Recall help (thread F)
     case 'fadeauto': { const on = !SC().fadeAuto; SC().fadeAuto = on; saveCfg(); t.setAttribute('aria-checked', on); memSync(); return; }
     case 'rstart': SC().rstart = v; saveCfg(); show('song'); return;

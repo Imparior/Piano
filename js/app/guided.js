@@ -138,7 +138,7 @@ function gdStepOpen() {
   // every other step plays at his own tempo, and it is his again when the sitting ends (audit P2-1, P1-3)
   const want = mode === 'rhythm' ? (s.tempo || Math.min(E.GUIDE.tempo.start, G.tempo0)) : G.tempo0;
   if (want && tempoPct(song) !== want) { setTempo(song, want); saveCfg(); }
-  openSong(song.id, null, s.hands, { from: s.from, to: s.to, mode, hide: false, metro: mode === 'rhythm', win: s.win || null, wait: !!s.wait, ...(mode === 'rhythm' || mode === 'perf' ? { kg: s.id === 'keep' } : {}) }); // Keep going: the clock never stops (W1 B)
+  openSong(song.id, null, s.hands, { from: s.from, to: s.to, mode, hide: false, metro: mode === 'rhythm', win: s.win || null, wait: !!s.wait }); // Keep going: the clock never stops (W1 B)
   const P = S.sp;
   if (!P) return;
   P.gdId = G.id; P.gd = G.blk.kind; P.gstage = mode === 'notes' ? s.stage || 'practice' : null;

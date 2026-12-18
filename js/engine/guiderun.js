@@ -16,7 +16,7 @@
 import { blockStep, GUIDE } from './guide.js';
 import { seamWindow, bars as barList, sliceNotes } from './song.js';
 
-export const KIND_TITLE = { cold: 'Cold check', recheck: 'Recheck', seam: 'Transitions', lh: 'Left hand order', join: 'Join hands', learn: 'Go on', new: 'New material', keep: 'Keep going', tempo: 'Tempo', control: 'Control', break: 'Break' };
+export const KIND_TITLE = { cold: 'Cold check', recheck: 'Recheck', seam: 'Transitions', lh: 'Left hand order', join: 'Join hands', learn: 'Go on', new: 'New material', tempo: 'Tempo', control: 'Control', break: 'Break' };
 export const STEP_TITLE = { listen: 'Listen', understand: 'Understand', R: 'Right hand', L: 'Left hand', B: 'Both hands', memory: 'Memory', rhythm: 'Rhythm', connect: 'Connect', mem: 'From memory', play: 'Play', jump: 'Jump' };
 export const TYPES = [['normal', 'Normal', 'Balanced: repairs first, then new material.'], ['light', 'Light', 'Tired: play what you know, nothing new.'], ['song', 'Song only', 'Only this piece, no general drills.']];
 export const OFFER_TITLE = { smaller: 'Smaller piece', letters: 'With notes', hands: 'Hands apart' };
@@ -37,7 +37,6 @@ export function gBlockLine(b) {
     join: `${bars}, hands together, slowly`,
     learn: `${bars}, the next steps`,
     new: `${bars}: listen, understand, then play`,
-    keep: `${bars} without stopping`,
     tempo: b.tempo ? `${bars} in time at ${b.tempo} %` : `${bars} in time, slowly`,
     break: 'Stand up, stretch, then go on',
   }[b.kind] || bars;
@@ -63,7 +62,6 @@ export function blockSteps(block, song, bs = barList(song)) {
   if (k === 'lh') return [play(block, { id: 'L', title: 'Left hand from memory', sub: barsLabel(from, to) + ': positions in order', from, to, hands: 'L', mode: 'recall', need: 3, wait: true })];
   if (k === 'join') return [play(block, { id: 'B', title: STEP_TITLE.B, sub: barsLabel(from, to) + ', slowly, with the notes', from, to, hands: 'B', mode: 'notes', need: 3 })];
   if (k === 'tempo') return [play(block, { id: 'rhythm', title: 'In time', sub: barsLabel(from, to) + (block.tempo ? ` in time at ${block.tempo} %` : ' in time, slowly'), from, to, hands: fin, mode: 'rhythm', need: GUIDE.tempo.per, tempo: block.tempo || null })];
-  if (k === 'keep') return [play(block, { id: 'keep', title: 'Play through', sub: barsLabel(from, to) + ' without stopping', from, to, hands: fin, mode: 'perf', need: 2 })];
   if (k === 'seam') {
     const bar = block.bar != null ? block.bar : from + 1;
     const lad = block.ladder && block.ladder.length ? block.ladder : [{ from, to }];
@@ -113,7 +111,7 @@ export function stepAfter(block, step, tries = [], o = {}) {
   if (step.once) return { act: 'end', ok: !!tries[n - 1].ok };
   if (cleanRow(tries) >= Math.max(1, step.need || 0)) return { act: 'pass' };
   // the cadence of guide.js, read on this step's bars, hands and mode
-  const like = { kind: block.kind, from: step.from, to: step.to, hands: step.hands, mode: step.mode === 'recall' ? 'memory' : step.mode === 'perf' ? 'keep' : 'learn', minutes: o.more ? Infinity : block.minutes };
+  const like = { kind: block.kind, from: step.from, to: step.to, hands: step.hands, mode: step.mode === 'recall' ? 'memory' : 'learn', minutes: o.more ? Infinity : block.minutes };
   const r = blockStep(like, tries, { elapsedMin: o.elapsedMin });
   if (r.act === 'offer') {
     const offers = easierOffers(step);

@@ -11,7 +11,7 @@
 //   guidePlan(ctx, sit)   -> { blocks, minutes, type, general, forecast }
 //   blockStep(block, tries, o) -> { act: again | next | offer, why?, offers? }   the in-block rule
 //   guideRecord(guide, block, res, now, tz) -> data.guide[songId] with the block added (a copy; nothing is rewritten)
-//   wrongKeyRule({ kind, mode, stage }) -> 'wait' | 'move' | 'flow' | 'strict'
+//   wrongKeyRule({ kind, mode, stage }) -> 'wait' | 'move' | 'strict'
 //
 // block = { kind, from, to (bars, to exclusive), hands, minutes, mode, why, score, once?, steps?, ladder?, bar?, lhFirst?,
 //           understand?, wrongKey }
@@ -20,7 +20,7 @@
 //   in one run: seam ladder), lh (left hand order: its bar classes change more often than the right hand's and its memory
 //   is weak or unmeasured), join (each hand Notes learned apart, not together), learn (going on with a fragment started
 //   and not memorized: ladder steps, each skipped by measured skill), new (the first fragment not started: Listen,
-//   Understand, then the same steps), keep (Keep Going over two or more connected fragments),
+//   Understand, then the same steps),
 //   control (last, from memory once: the newest fragment of the sitting), break (45+ minutes: offered, never forced),
 //   tempo (a memorized fragment in time, once a day: slowly first, then 10 % faster after 2 passes in time, up to the
 //   written tempo, so "Performance ready" can be reached from Start Learning; audit P1-3).
@@ -45,11 +45,11 @@ import { understandLines } from './needs.js';
 export const GUIDE = {
   lengths: [5, 10, 15, 20, 30, 45, 60, null], // null = no limit
   types: ['normal', 'light', 'song'],
-  est: { cold: 2, recheck: 2, seam: 5, lh: 5, join: 6, learn: 6, new: 8, keep: 4, tempo: 3, control: 2, break: 3 }, // minutes per block
+  est: { cold: 2, recheck: 2, seam: 5, lh: 5, join: 6, learn: 6, new: 8, tempo: 3, control: 2, break: 3 }, // minutes per block
   weights: {
-    normal: { cold: 10, recheck: 9, seam: 8, join: 7, lh: 6, learn: 6, new: 5, tempo: 5, keep: 4 },
-    light: { cold: 10, recheck: 9, seam: 6, join: 3, lh: 5, learn: 3, new: 0, tempo: 6, keep: 7 }, // known material only, nothing new
-    song: { cold: 10, recheck: 9, seam: 8, join: 7, lh: 6, learn: 6, new: 5, tempo: 5, keep: 4 }, // as Normal, no general drills
+    normal: { cold: 10, recheck: 9, seam: 8, join: 7, lh: 6, learn: 6, new: 5, tempo: 5 },
+    light: { cold: 10, recheck: 9, seam: 6, join: 3, lh: 5, learn: 3, new: 0, tempo: 6 }, // known material only, nothing new
+    song: { cold: 10, recheck: 9, seam: 8, join: 7, lh: 6, learn: 6, new: 5, tempo: 5 }, // as Normal, no general drills
   },
   general: { normal: 2, light: 1, song: 0 }, // general (non-piece) blocks a Today sitting may add with a main piece
   newShare: 0.5, newCapAt: 30, // new material (a fragment not started): at most half the sitting, never more than at 30 minutes
@@ -101,9 +101,8 @@ function dayBlocks(ctx, sit) {
 const same = (x, y) => x.kind === y.kind && x.from === y.from && x.to === y.to;
 
 // The wrong key reaction per mode (Viktor's answer to question 3, 2026-12-16: wait on the first passes of a new fragment
-// and in Memory; move on in practice; Keep Going never stops; Perform strict time).
+// and in Memory; move on in practice; Perform strict time).
 export function wrongKeyRule({ kind = null, mode = 'learn', stage = 'practice' } = {}) {
-  if (mode === 'keep' || kind === 'keep') return 'flow';
   if (mode === 'perform' || mode === 'rhythm' || mode === 'perf') return 'strict';
   if (mode === 'memory' || mode === 'recall' || ['cold', 'recheck', 'control'].includes(kind)) return 'wait';
   if ((kind === 'new' || kind === 'learn') && stage === 'explore') return 'wait'; // the screen asks again per run with its stage
@@ -215,16 +214,6 @@ export function guideCandidates(ctx, sit = {}) {
   const startedToday = new Set(blocks.filter((b) => b.kind === 'new').map((b) => b.from + '-' + b.to));
   if (next && !coldFailed && inWork.length < GUIDE.learnMax && (startedToday.size < GUIDE.newPerDay || startedToday.has(next.from + '-' + next.to))) {
     push({ kind: 'new', from: next.from, to: next.to, mode: 'learn', fresh: true, u: 1, steps: newSteps(ctx, next), understand: understandLines(ctx.song, next.from, next.to, ctx.bs), why: `New: ${label(next.from, next.to)} (${next.name}).` });
-  }
-  // Keep Going: two or more connected fragments, the longest stretch of them in a row
-  const conn = ctx.frags.filter((p) => shownRank(p.f.shown) >= shownRank('connected'));
-  if (conn.length >= 2) {
-    let best = null, cur = null;
-    for (const p of ctx.frags) {
-      if (shownRank(p.f.shown) >= shownRank('connected')) { cur = cur && cur.to === p.from ? { from: cur.from, to: p.to, n: cur.n + 1 } : { from: p.from, to: p.to, n: 1 }; if (!best || cur.to - cur.from > best.to - best.from) best = cur; } else cur = null;
-    }
-    const span = best && best.n >= 2 ? best : { from: conn[0].from, to: conn[conn.length - 1].to };
-    push({ kind: 'keep', from: span.from, to: span.to, mode: 'keep', u: 1, why: `Keep Going over ${label(span.from, span.to)}: the clock never stops.` });
   }
   return { list: out, coldFailed, type };
 }
@@ -408,7 +397,7 @@ export function blockStep(block, tries = [], o = {}) {
 function offersFor(b) {
   const out = [];
   if (b.to - b.from > 2) out.push('smaller');
-  if (['memory', 'keep'].includes(b.mode) || ['cold', 'recheck', 'control', 'lh'].includes(b.kind)) out.push('letters');
+  if (b.mode === 'memory' || ['cold', 'recheck', 'control', 'lh'].includes(b.kind)) out.push('letters');
   if (b.hands === 'B') out.push('hands');
   return out;
 }
