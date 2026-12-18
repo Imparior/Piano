@@ -121,7 +121,8 @@ test('12/8 metronome: dotted quarter clicks, quarters in the 4/4 bars, each bar 
   assert.equal(clickUnit(bs[4]), 1.5);
   assert.equal(clickUnit({ num: 3, den: 4 }), 1);
   assert.equal(clickUnit({ num: 6, den: 8 }), 1.5);
-  assert.equal(clickUnit({ num: 2, den: 2 }), 1, '2/2 still clicks quarters');
+  assert.equal(clickUnit({ num: 2, den: 2 }), 2, '2/2 clicks half notes (0.64.0, stage W1-A)');
+  assert.equal(clickUnit({ num: 3, den: 8 }), 0.5, '3/8 clicks eighths (0.64.0)');
   const c = clickList(bs, 3, bs[6].t); // bars 4-6
   assert.deepEqual(c.map((x) => x.b), [0, 1, 2, 3, 4, 5.5, 7, 8.5, 10, 11.5, 13, 14.5]);
   assert.deepEqual(c.filter((x) => x.acc).map((x) => x.b), [0, 4, 10]);

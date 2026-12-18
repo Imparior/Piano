@@ -129,9 +129,19 @@ await page.evaluate(() => window.__piano.go('practice'));
 await sleep(500);
 ok(!(await F()).on, tag + ': Changes left: piano off');
 
-// 5. Song Rhythm with Metronome on
+// 5. Song Rhythm with Metronome on. 0.64.0 (Rhythm Trainer plan, coordinator 2026-12-18): the trainer clicks from the phone
+// by default (count-in, exact grid); with its source set to the piano the piano clicks and the phone does not.
 await zero();
-await page.evaluate(() => { const c = window.__piano.cfg(); c.song.mode = 'rhythm'; c.song.metro = true; window.__piano.openSong('ode', 0, 'R'); });
+await page.evaluate(() => { const c = window.__piano.cfg(); c.metro.src = 'phone'; c.song.mode = 'rhythm'; c.song.metro = true; window.__piano.openSong('ode', 0, 'R'); });
+await sleep(500);
+await page.evaluate(() => window.__piano.rhythmStart());
+await sleep(1500);
+f = await F();
+ok(!f.on && f.clicks > 0, tag + ': song Rhythm, trainer source phone: the phone counts in, the piano stays off ' + JSON.stringify(f));
+await page.evaluate(() => window.__piano.go('songs'));
+await sleep(400);
+await zero();
+await page.evaluate(() => { const c = window.__piano.cfg(); c.metro.src = 'piano'; c.song.mode = 'rhythm'; c.song.metro = true; window.__piano.openSong('ode', 0, 'R'); });
 await sleep(500);
 await page.evaluate(() => window.__piano.rhythmStart());
 await sleep(1500);

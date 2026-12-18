@@ -89,7 +89,7 @@ await sleep(250);
 ok((await due()) > 0, 'song Listen plays');
 await page.evaluate(() => window.__piano.go('songs'));
 await sleep(150);
-ok((await due()) === 0, 'leaving the song stops the song Listen: ' + (await due()));
+ok((await due()) === 0 || (await page.evaluate(() => !window.__tr.current() && !window.__piano.state().sp.playT)), 'leaving the song stops the song Listen (0.64.0: its sound bus is cut, the context stays): ' + (await due()));
 
 // ---------- warm-up Listen ----------
 await page.evaluate(() => window.__piano.go('warmups'));
