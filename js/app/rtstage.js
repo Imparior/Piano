@@ -17,7 +17,7 @@ import { laneClear, laneMark, laneOn, rstOf as stageOf } from './rtrainer.js';
 // The stage of the trainer (stage D keeps it in S.sp.rst; the old Rhythm run is Guided). Only in free Songs practice: a
 // lesson, Guided Learning, a drill or Join hands keep the old Rhythm run.
 export const rstOf = (P) => (P && smode() === 'rhythm' ? stageOf(P) : null);
-export const rtOn = (P) => !!P && E.RT_STAGES.includes(rstOf(P)) && !P.o && !S.ses.on && !P.drill && !P.join && !P.jn && scored(P.song);
+export const rtOn = (P) => !!P && E.RT_STAGES.includes(rstOf(P)) && (!P.o || !!P.o.rtst) && !S.ses.on && !P.drill && !P.join && !P.jn && scored(P.song);
 export const rtc = () => E.rtDefaults(cfg.song.rt || {});
 function rtSave(ch) { cfg.song.rt = { ...(cfg.song.rt || {}), ...ch }; saveCfg(); }
 const errOf = (P) => rtc().err[rstOf(P)] || 'learn';

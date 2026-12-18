@@ -15,6 +15,9 @@
 // The runs read are the ones the Rhythm run logs (run field rt.j: on / pl (onsets on time of played), hit and st (hitches and
 // stops: [bar, beat, ms])), mode 'rhythm', not a broken-off run, not a beat window.
 
+import { judgeRun } from './rjudge.js';
+import { bars as barsOf, sliceNotes } from './song.js';
+
 export const RTP = {
   look: 4, days: 30, minRuns: 2, // the newest 4 judged runs of the last 30 days; 2 are needed to say anything
   onTime: 0.8, hit: 2, stops: 2, // a run is lost under 80 % on time, or with 2+ hitches, or 2+ stops
@@ -38,15 +41,38 @@ export function rhythmRuns(log, song, from, to, o = {}) {
   const out = [];
   const now = o.now || 0;
   for (const e of log || []) {
-    if (!e || e.song !== song.id || e.mode !== 'rhythm' || e.ab || e.win || !e.rt || !e.rt.j || !(e.rt.j.pl > 0)) continue;
+    if (!e || e.song !== song.id || e.mode !== 'rhythm' || e.ab || e.win) continue;
     if (now && e.t && now - e.t > RTP.days * 864e5) continue;
     const r = rangeOf(e.range);
     if (!r || r[0] >= to || r[1] <= from) continue;
-    const j = e.rt.j;
+    const j = e.rt && e.rt.j ? e.rt.j : oldJudge(e, song, r);
+    if (!j || !(j.pl > 0)) continue;
     out.push({ t: e.t || 0, onTime: j.on / j.pl, hit: Array.isArray(j.hit) ? j.hit : [], stops: Array.isArray(j.st) ? j.st : [], bpm: e.bpm || null, own: !!j.own });
   }
   out.sort((a, b) => a.t - b.t);
   return out.slice(-RTP.look);
+}
+
+// 0.70.0 (stage G P1 5): a Rhythm run from before 0.65.0 has no rt.j; it is judged once from its own keys with today's judge
+// (the click's grid, as the run's line had it), so his old runs count and Guided Practice can pick the rhythm. Cached per row.
+const OLD = new WeakMap();
+let BARS = { song: null, bs: null };
+function oldJudge(e, song, r) {
+  if (OLD.has(e)) return OLD.get(e);
+  let j = null;
+  try {
+    if (Array.isArray(e.keys) && e.keys.length && e.bpm > 0 && song.notes) {
+      if (BARS.song !== song) BARS = { song, bs: barsOf(song) };
+      const bs = BARS.bs;
+      if (bs[r[0]]) {
+        const J = judgeRun({ notes: sliceNotes(song, r[0], r[1], e.hands || 'B', bs), keys: e.keys.map((k) => ({ t: k[0], m: k[1], hold: k[3] })), beatMs: 60000 / e.bpm, t0: 0, fromBeat: bs[r[0]].t, clock: e.metro !== false, bars: bs });
+        const N = J.numbers;
+        if (N) j = { on: N.rhy.on, pl: N.rhy.played, own: N.rhy.own ? 1 : 0, hit: J.hitches.map((h) => [h.bar, h.beat, h.ms]), st: J.stops.map((x) => [x.bar, x.beat, x.ms]), old: 1 };
+      }
+    }
+  } catch (_) { j = null; }
+  OLD.set(e, j);
+  return j;
 }
 
 const lost = (r) => r.onTime < RTP.onTime || r.hit.length >= RTP.hit || r.stops.length >= RTP.stops;

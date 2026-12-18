@@ -69,7 +69,7 @@ export function blockSteps(block, song, bs = barList(song)) {
     const sub = { rtlisten: ' with the click and the count: hear where the notes sit', rttap: ' on one key, any key: only the rhythm, no notes', rtguided: ' with the click, at your tempo' };
     return (block.steps && block.steps.length ? block.steps : rtBlockSteps(null)).map((s) => play(block, {
       id: s.id, title: STEP_TITLE[s.id], sub: barsLabel(from, to) + sub[s.id], from, to, hands: fin, mode: 'rhythm', need: s.need, tempo: block.tempo || null,
-      ...(s.rt !== 'guided' ? { rt: s.rt } : {}),
+      rt: s.rt, // 0.70.0 (stage G P1 5): the click step is the trainer's Guided stage too (lane, early / late marks, Learning stop)
     }));
   }
   if (k === 'seam') {

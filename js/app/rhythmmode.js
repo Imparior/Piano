@@ -372,6 +372,7 @@ function endPass(t) {
   { const bad = badBars(J);
     P.res = perfRes(P, { ps: psOf(ps, J, pass), sc, pass, j: J, chip: pass ? ['ok', 'Passed'] : ['no', 'Not yet'], line: lad, where: J.text.join(' ') + (wkWhere ? ' ' + wkWhere : ''), worst: bad.length ? bad[0][0] : null, extra: lhr.html, offer: P.offer }); }
   if (pass) P.rclean++; else P.rclean = 0;
+  if (pass && !P.off && P.o && P.o.rtst) P.cleans = (P.cleans || 0) + 1; // the trainer's Guided step of a Rhythm block counts its passes (0.70.0)
   // the trainer (W2-E): one short line and the Result sheet, no card after a try (Viktor 2026-12-17)
   if (rtAfter(P, { J, pass, perf: false, tempoLine: judgeTempo(P, J), say: J.text.concat(wkWhere ? [wkWhere] : []), lad, conf: confText(P), spread: ps.m ? ps.m.spread : null })) return;
   const cleanRun = pass && !J.hitches.length && N.rhy.on === N.rhy.total && !J.issues.length && !nx;

@@ -196,7 +196,7 @@ const gdBreakClock = () => { const ms = Math.max(0, 3 * 60000 - (Date.now() - G.
 // New counted runs of the step's song screen (as sesWatch reads a lesson run: Restart and Hint runs count neither way).
 function gdWatch() {
   const P = S.sp, s = gdStep();
-  if (!P || !s || G.pend || G.paused || s.rt || ['listen', 'understand', 'break'].includes(s.mode)) { if (P && s) { G.seen = (P.runs || 0) - G.r0; G.okSeen = (P.cleans || 0) - G.c0; } return; }
+  if (!P || !s || G.pend || G.paused || (s.rt && s.rt !== 'guided') || ['listen', 'understand', 'break'].includes(s.mode)) { if (P && s) { G.seen = (P.runs || 0) - G.r0; G.okSeen = (P.cleans || 0) - G.c0; } return; }
   const runs = (P.runs || 0) - G.r0;
   const fresh = [];
   for (let k = G.seen; k < runs; k++) {
