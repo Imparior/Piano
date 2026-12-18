@@ -2,6 +2,7 @@
 // Pure string builders, no DOM access. The timeline never moves: the whole range is visible, the current step is highlighted.
 import * as E from './engine/index.js';
 import * as LP from './lpview.js';
+import * as RV from './rtview.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const EPS = 1 / 48;
@@ -275,6 +276,12 @@ export function vSongs(S, songs, x) {
   <div class="blk"><p class="cap">Import</p><div class="meta">A standard MIDI file (.mid). You choose which track is the right and the left hand; phrases are suggested from bars and rests.</div></div></div></div></div>`;
 }
 
+// Rhythm Trainer (0.66.0, stage W2-D): x.rt = { st (stage), own (Listen / See / Tap run here), sug, lane, main, line, pad }.
+// The lane sits under the staff; the stage's line (and Tap's pad) under the board. Classes on the screen: rt-<stage>, rt-own.
+const rtLane = (x) => (x.rt ? `<div class="rtlane${x.rt.st === 'see' ? ' big' : ''}" id="rtlane"${x.rt.lane ? '' : ' hidden'}></div>` : '');
+const rtBelow = (x) => (x.rt ? `<div class="rtline" id="rtline">${x.rt.line}</div>${x.rt.pad ? RV.tapPad() : ''}` : '');
+const rtCls = (x) => (x.rt ? ' rt-' + x.rt.st + (x.rt.own ? ' rt-own' : '') : '');
+
 // Song screen. x: { mode, scored (not a warm-up or drill), model, sec: { from, to } (Performance section), perfAll, view, lat }
 export function vSong(S, cfg, chip, x) {
   const P = S.sp, s = P.song, bs = E.bars(s), c = cfg.song, m = x.mode;
@@ -305,19 +312,21 @@ export function vSong(S, cfg, chip, x) {
   let ctl;
   if (m === 'notes') ctl = `<button class="btn" data-act="song-restart" id="runBtn">Restart</button><button class="btn" data-act="song-listen" id="lsBtn">Listen</button>${vseg([['tl', 'Timeline'], ['staff', 'Staff']])}${sw('sg', c.fingers !== false, 'Fingers', ' data-x="fingers"')}${stf ? guides : ''}${tempoCtl}${metroCtl}`;
   else if (m === 'recall') ctl = `<button class="btn pri" data-act="sg" data-x="hint" id="hintBtn">Hint</button><button class="btn" data-act="song-listen" id="lsBtn">Listen</button><button class="btn" data-act="song-restart" id="runBtn">Restart</button>${vseg([['blank', 'Blank'], ['staff', 'Staff']], !!(x.mem && x.mem.fade !== 'off'))}<span class="meta">Both count as help: the run is kept but not counted.</span>${x.mem ? memCtl(x.mem) : ''}`;
+  else if (m === 'rhythm' && x.rt && x.rt.own) ctl = `<button class="btn pri" data-act="rt" data-x="go" id="runBtn">${x.rt.main}</button>${tempoCtl}${x.rt.st !== 'see' ? vseg([['tl', 'Timeline'], ['staff', 'Staff'], ['blank', 'Blank']]) : ''}${delay}`; // Rhythm Trainer Listen / See / Tap (0.66.0): the trainer's own Start, always with the click
   else if (m === 'rhythm') ctl = `<button class="btn pri" data-act="song-start" id="runBtn">Start</button><button class="btn" data-act="song-listen" id="lsBtn">Listen</button>${tempoCtl}${metroCtl}${stf ? guides : ''}${vseg([['tl', 'Timeline'], ['staff', 'Staff'], ['blank', 'Blank']])}${delay}`;
   else ctl = `<button class="btn pri" data-act="song-start" id="runBtn">Start</button><div class="seg">${[['sec', x.sec ? barsText(x.sec.from, x.sec.to) : 'Section'], ['all', 'Whole piece']].map(([v, l]) => `<button aria-pressed="${(v === 'all') === !!x.perfAll}" data-act="sg" data-x="scope" data-v="${v}">${l}</button>`).join('')}</div>${tempoCtl}${metroCtl}${delay}`;
   const mlineHtml = `${x.scored ? (x.stage === 'explore' ? LP.STAGE_LINE.explore : LP.MODE_LINE[m]) + (m === 'notes' && stf ? ' Tap a finger number or a note to change the finger.' : '') : (stf && MLINE_STAFF[m]) || MLINE[m]}${x.lh && x.lh.view === 'chords' ? ' <b class="hi">Chord names:</b> the left hand sees only C, G… as in a song book; you build the chord (root position, the lowest key names it).' : ''}`;
   if (x.frame) return songFrameHtml({ S, s, c, m, x, chip, mlineHtml, modeSeg, handSeg, ph, opts, bs, sw, tempo, metroCtl, delay, vseg, stf, guides });
   return `<div class="top"><button class="btn sq" data-go="songs" aria-label="Close">×</button><h1>${esc(s.title)}</h1><button class="btn sq" data-act="why" aria-label="I don't understand" title="I don't understand">?</button>${x.gl ? `<button class="btn pri gltop" data-act="gd" data-x="open" data-v="${esc(s.id)}">Start Learning</button>` : ''}${chip}</div>
-  <div class="scroll songsc${x.guide ? ' inles' : x.ladder ? ' inles' + (x.ladder.ctl ? ' ctlon' : '') : ''}">
+  <div class="scroll songsc${x.guide ? ' inles' : x.ladder ? ' inles' + (x.ladder.ctl ? ' ctlon' : '') : ''}${rtCls(x)}">
    <div class="srow">${modeSeg}${rangeCtl}</div>
+   ${x.rt ? RV.rtChips(x.rt.st, x.rt.sug) : ''}
    ${x.lh ? lhBar(x.lh) : ''}<div class="mline">${mlineHtml}</div>
    <div id="ladc">${x.guide ? x.guideHtml : x.ladder ? ladderCard(x.ladder) : ''}</div>
    <div id="drillbox"></div>
    <div id="joinw" class="joinw"></div>
    ${x.scored ? `<div class="blk stripw${x.mapOpen ? '' : ' fold'}" id="stripw"></div>` : ''}
-   <div class="blk tlw"><div class="tlh"><b id="phName"></b><span class="meta" id="phMeta"></span><span class="sp"></span><span class="path" id="path"></span>${stf && m !== 'perf' ? '<button class="btn ghost sm" data-act="sg" data-x="howto" id="howBtn">How to read</button>' : ''}</div><div class="chln" id="chln" hidden></div>${x.nxp ? '<div class="nxslot" id="nxslot"></div>' : ''}<div class="tlbox" id="tl"></div><div id="fpan"></div></div>
+   <div class="blk tlw"><div class="tlh"><b id="phName"></b><span class="meta" id="phMeta"></span><span class="sp"></span><span class="path" id="path"></span>${stf && m !== 'perf' ? '<button class="btn ghost sm" data-act="sg" data-x="howto" id="howBtn">How to read</button>' : ''}</div><div class="chln" id="chln" hidden></div>${x.nxp ? '<div class="nxslot" id="nxslot"></div>' : ''}<div class="tlbox" id="tl"></div>${rtLane(x)}<div id="fpan"></div></div>${rtBelow(x)}
    <div class="eyebar" id="eyebar"${m === 'perf' || x.view === 'blank' ? ' hidden' : ''}><span class="meta" id="eyeLine">No letters. Hold the eye to see them; let go and they are gone.</span><button class="eyebtn" id="eyeBtn" data-eye aria-label="Hold to see the note letters" title="Hold to see the note letters (on a computer: hold the \` key)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
    <div class="meta fleg" id="fleg" hidden>Fingers: 1 thumb · 2 index · 3 middle · 4 ring · 5 little. Same numbers in both hands.</div>
    
@@ -357,6 +366,9 @@ function songFrameHtml(a) {
   } else if (m === 'recall') {
     dock = `<button class="btn pri" data-act="sg" data-x="hint" id="hintBtn">Hint</button><button class="btn" data-act="song-listen" id="lsBtn">Listen</button><button class="btn" data-act="song-restart" id="runBtn">Restart</button>`;
     set = `${vseg([['blank', 'Blank'], ['staff', 'Staff']], !!(x.mem && x.mem.fade !== 'off'))}<span class="meta">Hint and Listen both count as help: the run is kept but not counted.</span>${x.mem ? memCtl(x.mem) : ''}`;
+  } else if (m === 'rhythm' && x.rt && x.rt.own) {
+    dock = `<button class="btn pri" data-act="rt" data-x="go" id="runBtn">${x.rt.main}</button>${bpmSet}`;
+    set = `${x.rt.st !== 'see' ? vseg([['tl', 'Timeline'], ['staff', 'Staff'], ['blank', 'Blank']]) : ''}<div class="frow">${stf ? guides : ''}</div>${tempoPct}${delay}`;
   } else if (m === 'rhythm') {
     dock = `<button class="btn pri" data-act="song-start" id="runBtn">Start</button><button class="btn" data-act="song-listen" id="lsBtn">Listen</button>${bpmSet}${metro}`;
     set = `${vseg([['tl', 'Timeline'], ['staff', 'Staff'], ['blank', 'Blank']])}<div class="frow">${stf ? guides : ''}</div>${tempoPct}${msrc}${delay}`;
@@ -376,15 +388,17 @@ function songFrameHtml(a) {
     ${x.scored ? sec('Progress', '<div id="satw"></div><div id="ppw"></div>') : '<div id="satw"></div><div id="ppw"></div>'}
   </div></aside>`;
   return `<div class="top ftop"><button class="btn sq" data-go="songs" aria-label="Close">×</button><div class="ftt"><h1>${esc(s.title)}</h1><div class="fst"><b id="phName"></b><span class="meta" id="phMeta"></span><span class="path" id="path"></span></div></div>${handSeg}<button class="btn sq" data-act="why" aria-label="I don't understand" title="I don't understand">?</button>${x.gl ? `<button class="btn pri gltop" data-act="gd" data-x="open" data-v="${esc(s.id)}">Start Learning</button>` : ''}${chip}</div>
-  <div class="scroll songsc frame${x.guide ? ' inles' : x.ladder ? ' inles' + (x.ladder.ctl ? ' ctlon' : '') : ''}${x.kbOff ? '' : ' kbon'}">
+  <div class="scroll songsc frame${x.guide ? ' inles' : x.ladder ? ' inles' + (x.ladder.ctl ? ' ctlon' : '') : ''}${x.kbOff ? '' : ' kbon'}${rtCls(x)}">
    ${x.scored ? `<div class="stripw${x.mapOpen ? '' : ' fold'}" id="stripw"></div>` : ''}
+   ${x.rt ? RV.rtChips(x.rt.st, x.rt.sug) : ''}
    <div id="ladc">${x.guide ? x.guideHtml : x.ladder ? ladderCard(x.ladder) : ''}</div>
    <div id="drillbox"></div>
-   <div class="fstage tlw" id="fstage"><div class="chln" id="chln" hidden></div>${x.nxp ? '<div class="nxslot" id="nxslot"></div>' : ''}<div class="tlbox" id="tl"></div><div id="fpan"></div>
+   <div class="fstage tlw" id="fstage"><div class="chln" id="chln" hidden></div>${x.nxp ? '<div class="nxslot" id="nxslot"></div>' : ''}<div class="tlbox" id="tl"></div>${rtLane(x)}<div id="fpan"></div>
     <div class="blk kbblk" id="kbblk"${x.kbOff ? ' hidden' : ''}><div class="kbtop" id="kbTop" hidden></div><div class="kb" id="kbw"></div></div><button class="kbshow" id="kbShow" hidden></button>
     <div class="rsheet" id="rsheet"><button class="btn ghost sm rshide" data-act="rshide" aria-label="Hide results">Hide</button><div id="sres"></div><div id="snext"></div>${m === 'rhythm' ? '<div class="legend tlg"><span><b class="mk ok">✓</b> on time</span><span><b class="mk early">←</b> early</span><span><b class="mk late">→</b> late</span><span><b class="mk miss">✕</b> missed</span><span><b class="mk short">⇤</b> released early</span></div>' : ''}<div class="rsbar"><span class="sp"></span><button class="btn ghost sm" data-act="fsetup" data-v="progress">Progress</button></div></div>
     <button class="btn sm rsshow" data-act="rshide" hidden id="rsShow">Results</button>
    </div>
+   ${rtBelow(x)}
    <div class="fline"><span class="fb" id="sfb">&nbsp;</span><span class="meta" id="eyeLine">No letters. Hold the eye to see them; let go and they are gone.</span><span class="meta num" id="sst"></span><span class="btns" id="sumBtns"></span></div>
    <div class="dock ctl" id="ctl">${dock}<span class="sp"></span>${eye}${setupBtn}</div>
    ${setup}

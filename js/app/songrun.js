@@ -12,6 +12,7 @@ import { appStep, joinAfter, joinReset } from './joinhands.js';
 import { breakFeed, pm, touch } from './hub.js';
 import { G } from './guided.js';
 import { rhythmKey, tempoShow } from './rhythmmode.js';
+import { rtKey, rtOwns, rtStop } from './rtrainer.js';
 import { drillTurn, learnRes, paintSong } from './songpaint.js';
 import { wkMake, wrongLearnText } from './wrongkey.js';
 import { chordNudgeSong, lhBase, patLearned } from './accomp.js';
@@ -33,6 +34,7 @@ function eyeSeal(P) {
 export function startRun(keepPm, skip) {
   const P = S.sp;
   if (P.leadRun) stopListen(); // Restart in the middle of a lead-in: the old window comes back before the new start is picked
+  rtStop(true); // a trainer job (Listen / See / Tap, 0.66.0) ends with the screen it was started on
   abandon('restarted');
   clearTimeout(P.tm);
   if (P.pm && !keepPm) { P.pm = false; pm.stop(); }
@@ -133,6 +135,7 @@ export function songKey(m, on, t, vel = 64) {
   const P = S.sp;
   if (!P) return;
   if (cal && cal.st === 'tap') { if (on) calKey(t); return; } // delay calibration: keys are taps
+  if (rtOwns(P)) { rtKey(m, on, t); ST.dirty = true; return; } // Rhythm Trainer Listen / See / Tap (0.66.0): no run of the notes; in Tap a key is a tap
   // the block is over and the sheet asks what comes next: keys do not reach the run that was closed (0.23.0)
   if (on && S.ses.on && S.ses.wait && S.sheet === 'lesnext') return;
   ST.dirty = true;

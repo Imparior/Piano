@@ -19,6 +19,7 @@ import { SC, armed, finH, openSong, running, sbars, setBpm, setRange, setTempo, 
 import { listenHelp, setStage, songAct, songMode } from './songact.js';
 import { joinMove, joinPick } from './joinhands.js';
 import { rhythmStart } from './rhythmmode.js';
+import { rtAct } from './rtrainer.js';
 import { paintSong } from './songpaint.js';
 import { lhmAct } from './lhmemory.js';
 import { startRun } from './songrun.js';
@@ -156,6 +157,7 @@ document.addEventListener('click', async (e) => {
     case 'song-mode': songMode(v); break;
     case 'song-stage': setStage(v); break;
     case 'sg': songAct(t.dataset.x, v, t); break;
+    case 'rt': rtAct(t.dataset.x, v, t); break; // Rhythm Trainer chips, Listen / See / Tap (0.66.0)
     case 'song-start': joinMove(S.sp); if (running(S.sp) || armed(S.sp)) { S.sp.fb = ''; S.sp.fbc = ''; startRun(); } else rhythmStart(); paintSong(); break;
     case 'song-loop': setRange(+v, +v + 1, S.sp.loop || { from: S.sp.from, to: S.sp.to, win: S.sp.win || null, tempo: tempoPct(S.sp.song) }); rhythmStart(); paintSong(); break;
     case 'song-unloop': unloop(); break;
