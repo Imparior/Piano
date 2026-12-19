@@ -75,11 +75,24 @@ function waitForWaiting(ms) {
   });
 }
 
-/* tell the waiting worker to take over; the controllerchange handler reloads (3 s fallback) */
+/* Last resort when a worker will not take over (stuck waiting, failed install): drop the worker and the piano-* caches
+   (never his data), then load from the network. One tap always ends on the new version. */
+async function hardUpdate() {
+  UPD.set('Reloading…', 'Cleaning the old copy');
+  try {
+    for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister();
+    for (const k of await caches.keys()) if (k.startsWith('piano-')) await caches.delete(k);
+  } catch (_) { /* nothing to clean */ }
+  await UPD.readyToReload();
+  location.replace(location.pathname + '?fresh=' + Date.now());
+}
+
+/* tell the waiting worker to take over; the controllerchange handler reloads. No takeover in 3 s: hard update. */
 function activateWaiting() {
   UPD.set('Reloading…', 'The new version is in');
-  swReg.waiting.postMessage('SKIP_WAITING');
-  setTimeout(() => UPD.readyToReload().then(() => location.reload()), 3000);
+  const w = swReg.waiting;
+  w.postMessage('SKIP_WAITING');
+  setTimeout(() => { if (w.state !== 'activated' && w.state !== 'activating') hardUpdate(); else UPD.readyToReload().then(() => location.reload()); }, 3000);
 }
 
 export async function applyUpdate() {
@@ -91,6 +104,9 @@ export async function applyUpdate() {
     if (!swReg.waiting && swReg.installing) { UPD.set('Downloading the new version…', 'Keep the app open'); await waitForWaiting(20000); }
     if (swReg.waiting) return activateWaiting();
   }
+  // no worker came out of it: if the server has a newer version than this page, do not reload the same old copy
+  const v = await remoteVersion();
+  if (v && v !== V.APP_VERSION) return hardUpdate();
   UPD.set('Reloading…');
   await UPD.readyToReload();
   location.reload();
