@@ -1,6 +1,6 @@
 // Offline cache. VERSION below must equal /VERSION and APP_VERSION in js/views.js (test/pwa.test.js checks it).
 // A new version installs in the background and waits; the app shows "New version" and sends SKIP_WAITING on tap.
-const VERSION = '0.70.1';
+const VERSION = '0.70.2';
 const CACHE = 'piano-' + VERSION;
 const FILES = [
   'css/style.css',
@@ -156,8 +156,26 @@ const FILES = [
 ];
 const url = (p) => new URL(p, self.registration.scope).href;
 
+// Install must not fail on one slow or lost file (150 files on a phone connection): a failed install never reaches
+// "waiting", and the app then looks stuck on the old version forever. Few at a time, each with a timeout and one retry;
+// only the core files must arrive. Any other file that is missing is simply fetched from the network when needed.
+const CORE = ['./', 'index.html', 'js/app.js', 'css/style.css'];
+const grab = async (c, f) => {
+  for (let i = 0; i < 2; i++) {
+    try {
+      const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 20000);
+      const r = await fetch(url(f), { cache: 'reload', signal: ac.signal });
+      clearTimeout(tm);
+      if (!r.ok) throw new Error(f);
+      return await c.put(url(f), r);
+    } catch (e) { if (i) { if (CORE.includes(f)) throw e; } }
+  }
+};
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => Promise.all(FILES.map((f) => fetch(url(f), { cache: 'reload' }).then((r) => { if (!r.ok) throw new Error(f); return c.put(url(f), r); })))));
+  e.waitUntil(caches.open(CACHE).then(async (c) => {
+    const q = FILES.slice();
+    await Promise.all(Array.from({ length: 6 }, async () => { for (let f; (f = q.shift());) await grab(c, f); }));
+  }));
 });
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith('piano-') && k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
