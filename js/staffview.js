@@ -66,8 +66,10 @@ export function notePieces(a, z, B) {
 //      mode 'learn'|'recall'|'rhythm', show: 'all' | Set(note) (Recall: what was played), past: Set(note), curT,
 //      wrong { m, h, t } (the key played, drawn red on hand h's staff at onset t, default curT), wrongs [{ t, m, h, k }] (more red heads; k = nth at t), hint: Set(note), bad: Set(note),
 //      marks: Map(note -> 'ok'|'early'|'late'|'miss'|'short'), ph (true = each system carries a hidden playhead line),
-//      eye (true = every shown note also gets its letter + octave as a hidden overlay `.eyl`, shown by CSS while the eye button is held) }
+//      eye (true = every shown note also gets its letter + octave as a hidden overlay `.eyl`, shown by CSS while the eye button is held),
+//      fitH, rows (play frame: the stage height in px and its rows; a range that fits them is drawn big enough to fill it) }
 // Returns { systems: [{ html, first, last, tFrom, tTo, xAt(t) }], bps, scale }; xAt gives the playhead x in the svg.
+const FIT = new Map(); // play frame: range + size -> the scale that fills the stage (0 = the usual one)
 export function songStaff(o) {
   const song = o.song, bs = o.bars, ks = keyAlts(song.keyName);
   let scale = o.widthPx < 600 ? 1.1 : o.widthPx < 1100 ? 1.28 : 1.4;
@@ -134,25 +136,52 @@ export function songStaff(o) {
   const fitsW0 = (grp) => head(grp[0].tsig) + grp.reduce((a, x, i) => a + x.nat + (i && x.tsig ? TSW : 0), 0);
   // wide screens: a bigger staff, up to 8 bars on a line
   if (o.widthPx >= 1100) { const nat8 = fitsW0(barInfo.slice(0, 8).map((x, i) => (i ? x : { ...x, tsig: true }))); scale = Math.max(1.4, Math.min(2, o.widthPx / (nat8 * 1.25))); }
-  const Wu = Math.max(200, Math.floor(o.widthPx / scale));
   // bars per line: the largest of n, 8, 4, 2, 1 that fits most lines; a line that does not fit is split
   const nb = barInfo.length;
-  const fitsW = (grp) => fitsW0(grp) <= Wu;
-  let bps = 1;
-  for (const c of [...new Set([Math.min(nb, 8), 8, 4, 2, 1])].filter((c) => c <= Math.max(1, nb)).sort((a, b) => b - a)) {
-    let n = 0, ok = 0;
-    for (let i = 0; i < nb; i += c) { n++; if (fitsW(barInfo.slice(i, i + c))) ok++; }
-    if (ok === n || (c <= 4 && ok >= 0.75 * n)) { bps = c; break; }
+  const group = (Wu, mb = 8) => { // mb: at most this many bars on a line
+    const fitsW = (grp) => fitsW0(grp) <= Wu;
+    let bps = 1;
+    for (const c of [...new Set([Math.min(nb, mb), 8, 4, 2, 1])].filter((c) => c <= Math.max(1, nb) && c <= mb).sort((a, b) => b - a)) {
+      let n = 0, ok = 0;
+      for (let i = 0; i < nb; i += c) { n++; if (fitsW(barInfo.slice(i, i + c))) ok++; }
+      if (ok === n || (c <= 4 && ok >= 0.75 * n)) { bps = c; break; }
+    }
+    const systems = [];
+    for (let i = 0; i < nb; i += bps) {
+      const grp = barInfo.slice(i, i + bps);
+      if (fitsW(grp) || grp.length === 1) { systems.push(grp); continue; }
+      let cur = [];
+      for (const bi of grp) { if (cur.length && !fitsW([...cur, bi])) { systems.push(cur); cur = []; } cur.push(bi); }
+      if (cur.length) systems.push(cur);
+    }
+    return { Wu, bps, systems };
+  };
+  const draw = (L) => L.systems.map((grp, si) => drawSystem(o, grp, ks, head(grp[0].tsig), L.Wu, sig, L.bps, si, named));
+  let lay = group(Math.max(200, Math.floor(o.widthPx / scale)));
+  // Play frame (0.70.4, Viktor 2026-12-20 "Это что нахуй за поле серое снизу?"): a short range on one line left half of the
+  // stage empty. When the whole range fits in the frame's rows (o.rows lines in o.fitH px), the staff is made as big as the
+  // stage allows and fills its height: a bigger line, or the range on two lines. Cached per range and size (not per note).
+  if (o.fitH > 80 && lay.systems.length <= (o.rows || 2)) {
+    const ck = [song.id, o.from, o.to, o.hands, o.widthPx, o.fitH, o.rows, o.guides, o.fingers, o.lhChords, !!o.chords, o.mode].join('|');
+    let fs = FIT.get(ck);
+    if (fs == null) {
+      const rows = o.rows || 2, htOf = (sys) => Math.max(...sys.map((q) => +((q.html.match(/viewBox="0 0 [\d.]+ ([\d.]+)"/) || [])[1] || 1)));
+      const best = new Map(); // lines -> the biggest scale that lays the range on that many lines
+      for (let s2 = 2.4; s2 >= scale - 1e-6; s2 -= 0.1) { const L = group(Math.max(200, Math.floor(o.widthPx / s2))); const n = L.systems.length; if (n <= rows && !best.has(n)) best.set(n, s2); }
+      let pick = null;
+      for (const [n, s2] of best) {
+        const ht = htOf(draw(group(Math.max(200, Math.floor(o.widthPx / s2))))), e = Math.min(s2, o.fitH / (n * ht)), fill = (n * ht * e) / o.fitH;
+        const c = { s: e, fill, ok: fill >= 0.8, n };
+        if (!pick || (c.ok && (!pick.ok || c.s > pick.s)) || (!c.ok && !pick.ok && c.fill > pick.fill)) pick = c;
+      }
+      // the scale the height allows could lay the bars on fewer lines: keep the measured count (at most nb / n bars a line)
+      fs = pick && pick.s > scale ? { s: pick.s, mb: Math.ceil(nb / pick.n) } : 0;
+      if (FIT.size > 200) FIT.clear();
+      FIT.set(ck, fs);
+    }
+    if (fs) { scale = fs.s; lay = group(Math.max(200, Math.floor(o.widthPx / scale)), fs.mb); }
   }
-  const systems = [];
-  for (let i = 0; i < nb; i += bps) {
-    const grp = barInfo.slice(i, i + bps);
-    if (fitsW(grp) || grp.length === 1) { systems.push(grp); continue; }
-    let cur = [];
-    for (const bi of grp) { if (cur.length && !fitsW([...cur, bi])) { systems.push(cur); cur = []; } cur.push(bi); }
-    if (cur.length) systems.push(cur);
-  }
-  return { systems: systems.map((grp, si) => drawSystem(o, grp, ks, head(grp[0].tsig), Wu, sig, bps, si, named)), bps, scale };
+  return { systems: draw(lay), bps: lay.bps, scale };
 }
 
 function drawSystem(o, grp, ks, H, Wu, sig, bps, si, named) {

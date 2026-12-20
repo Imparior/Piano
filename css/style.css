@@ -1294,7 +1294,8 @@ button.chip{height:44px}.lhx{min-height:44px}
 .rsheet>#sres>*,.rsheet>#snext>*{margin:0}
 .rsheet .rshide{position:sticky;top:0;align-self:flex-end;margin-bottom:-36px;z-index:1}
 .rsheet .rsbar{display:flex;align-items:center;gap:8px}
-.fstage .rsshow{position:absolute;right:10px;bottom:8px;z-index:5}
+.fline .rsshow{flex:none;height:26px;min-height:26px;padding:0 10px;font-size:13px}
+.fline .rsshow.new{border-color:var(--acc);color:var(--acc)}
 .fline{flex:none;height:30px;display:flex;align-items:center;gap:10px;padding:0 6px;font-size:13.5px;white-space:nowrap;overflow:hidden}
 .fline .fb{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .fline #eyeLine{flex:0 4 auto;min-width:0;max-width:45%;overflow:hidden;text-overflow:ellipsis;text-align:right}
