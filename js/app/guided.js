@@ -122,7 +122,7 @@ function gdNextBlock() {
 
 function gdBlock(b) {
   const song = gdSong();
-  G.blk = b; G.n++; G.steps = E.blockSteps(b, song); G.si = 0; G.tries = []; G.btries = []; G.bms = 0; G.more = false; G.offer = null; G.timeUp = false; G.paused = false;
+  G.blk = b; G.n++; G.steps = E.blockSteps(b, song); G.si = 0; G.tries = []; G.btries = []; G.bms = 0; G.more = false; G.offer = null; G.note = null; G.timeUp = false; G.paused = false;
   if (G.n > G.of) G.of = G.n;
   gdStepOpen();
 }
@@ -133,7 +133,7 @@ const gdStep = () => (G && G.steps ? G.steps[G.si] : null);
 function gdStepOpen() {
   const s = gdStep(), song = gdSong();
   if (!s || !song) return;
-  G.pend = false; G.tries = []; G.offer = null; G.timeUp = false;
+  G.pend = false; G.tries = []; G.offer = null; G.note = null; G.timeUp = false;
   const mode = ['notes', 'recall', 'rhythm', 'perf'].includes(s.mode) ? s.mode : 'notes';
   // the tempo of a step: Rhythm "in time" at his start tempo (85 % of his own on these bars, tempo.js; was 60 % of the written
   // = 50.4 bpm, audit F1) or the tempo block's own; every other step plays at his own tempo, and it is his again when the
@@ -205,23 +205,25 @@ function gdWatch() {
     if (e.ab || e.help) { G.okSeen = okNow; continue; }
     // other bars than the step's (0.62.3: moved by hand in Setup) count for nothing here; the step stays what the card says
     if (e.e && e.e.range && e.e.range !== s.from + '-' + s.to && !s.seam && !s.win) { G.okSeen = okNow; continue; }
-    let ok = okNow > G.okSeen;
+    let ok = okNow > G.okSeen, note = '';
+    const cleanRun = ok;
     G.okSeen = okNow;
     // a seam step: a clean run that stopped at the seam (or stumbled on its first step) does not count (audit P1-1)
     if (ok && s.seam != null && e.e) {
       let c = null;
       try { c = E.runCrossing(e.e, gdSong(), s.seam); } catch (err) { addLog('guide seam: ' + err.message); }
-      if (c && c.ok === false) { ok = false; toast(c.stop ? `A stop before bar ${s.seam + 1} · not counted: play across it without a pause` : `Bar ${s.seam + 1} did not start clean · play across it again`); }
+      if (c && c.ok === false) { ok = false; note = `Your last run was clean, but it did not count for this step: ` + (c.hold ? `the eye was held at bar ${s.seam + 1}` : c.stop ? `a pause before bar ${s.seam + 1}` : `a wrong first key at bar ${s.seam + 1}`) + '. Play across it without stopping.'; toast(c.stop ? `A stop before bar ${s.seam + 1} · not counted: play across it without a pause` : `Bar ${s.seam + 1} did not start clean · play across it again`); }
     }
-    fresh.push({ ok });
+    fresh.push({ ok, note, cleanRun });
   }
   G.seen = runs; G.okSeen = (P.cleans || 0) - G.c0;
-  for (const f of fresh) { if (G.pend || G.over) break; gdTry(f.ok); }
+  for (const f of fresh) { if (G.pend || G.over) break; gdTry(f.ok, f.note, f.cleanRun); }
 }
 
-function gdTry(ok) {
+function gdTry(ok, note = '', cleanRun = false) {
   const s = gdStep();
-  G.tries.push({ ok }); G.btries.push({ ok });
+  G.note = note || null;
+  G.tries.push({ ok, nc: !!note && cleanRun }); G.btries.push({ ok });
   if (G.sesRun) { G.sesRun.tally.n++; if (ok) G.sesRun.tally.ok++; }
   const r = E.stepAfter(G.blk, s, G.tries, { elapsedMin: G.bms / 60000, more: G.more, btries: G.btries });
   if (r.act === 'pass') { gdPass(); return; }
@@ -234,7 +236,7 @@ function gdTry(ok) {
 // The step is done: the next one opens after the run's result was on screen a moment.
 function gdPass(manual = false) {
   G.si++;
-  G.offer = null;
+  G.offer = null; G.note = null;
   if (G.si >= G.steps.length) { gdBlockEnd('done', true); return; }
   const n = gdStep();
   toast('Step done · next: ' + n.title);
@@ -306,7 +308,7 @@ function gdOffer(kind) {
 export function gdInfo() {
   if (!gdOn() || !S.sp || S.sp.gdId !== G.id || !G.blk) return null;
   const s = gdStep(), L = E.gBlockLine(G.blk);
-  return { title: L.title, bars: G.blk.kind === 'seam' ? L.sub : E.barsLabel(G.blk.from, G.blk.to), why: G.blk.why, steps: G.steps, si: G.si, step: s, row: E.cleanRow(G.tries), offer: G.offer, timeUp: G.timeUp, paused: G.paused, n: G.n, of: G.of, breakClock: G.breakAt ? gdBreakClock() : '' };
+  return { title: L.title, bars: G.blk.kind === 'seam' ? L.sub : E.barsLabel(G.blk.from, G.blk.to), why: G.blk.why, steps: G.steps, si: G.si, step: s, row: E.cleanRow(G.tries), note: G.note || '', nc: G.tries.slice(-3).some((t) => t.nc), offer: G.offer, timeUp: G.timeUp, paused: G.paused, n: G.n, of: G.of, breakClock: G.breakAt ? gdBreakClock() : '' };
 }
 
 function gdPaint() {
