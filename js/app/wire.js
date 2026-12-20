@@ -135,7 +135,7 @@ document.addEventListener('click', async (e) => {
       if (S.fsetup && v === 'progress') { const pp = $('satw'); if (pp && pp.scrollIntoView) pp.scrollIntoView({ block: 'start' }); }
       break;
     }
-    case 'rshide': { const r = $('rsheet'), b = $('rsShow'); if (r) { const min = r.classList.toggle('min'); if (b) b.hidden = !min; } break; } // the result sheet folds to a small Results button
+    case 'rshide': { const r = $('rsheet'), b = $('rsShow'); if (r) { const min = r.classList.toggle('min'); if (b) { b.classList.remove('new'); b.setAttribute('aria-expanded', String(!min)); } } break; } // the result sheet folds to a small Results button
     case 'why': whyClick(); break;
     case 'why-close': whyClose(); break;
     case 'why-next': whyStep(1); break;

@@ -216,15 +216,26 @@ function seamFn(P) { // (bar, hands = the screen's hands) -> the seam record
   return (bar, h = P.hands) => E.seamOf(P.smM, bar, h);
 }
 
-// Play frame (0.62.0): new results open the result sheet again if he folded it
-function rsFold() { const r = $('rsheet'), b = $('rsShow'); if (r && !r.classList.contains('min')) { r.classList.add('min'); if (b) b.hidden = false; } }
-function rsOpen() { const r = $('rsheet'), b = $('rsShow'); if (r && r.classList.contains('min')) { r.classList.remove('min'); if (b) b.hidden = true; } }
+// Play frame: the result sheet never rises by itself (0.70.4, Viktor 2026-12-20, the empty grey field under the staff after a
+// try). New results only light the small Results button in the status line; the sheet opens when he taps it.
+function rsSync(fresh) {
+  const r = $('rsheet'), b = $('rsShow');
+  if (!r || !b) return;
+  const has = !!($('sres').innerHTML || $('snext').innerHTML);
+  if (fresh || !has) r.classList.add('min');
+  b.classList.toggle('new', has && (fresh || b.classList.contains('new')));
+  if (b.hidden === has) b.hidden = !has;
+  b.setAttribute('aria-expanded', String(!r.classList.contains('min')));
+}
 
 // Play frame, staff page turn "Lines swap" (mockup variant A, 2026-12-16): two fixed rows, line i sits in row i % 2.
 // The line being read and the next one are shown; when he enters the lower line the upper one fades to the line after
 // it, so the line he reads never moves. With the screen piano on there is one row (the current line) above the keys.
+// the stage the staff fills (0.70.4): its height and rows, so a short range is drawn big enough to fill it (staffview)
+function frameRows1(box) { return !!box.closest('.kbon') && !$('kbblk').hidden; }
+function frameFit(box) { return box.closest('.frame') ? { fitH: box.clientHeight, rows: frameRows1(box) ? 1 : 2 } : {}; }
 function frameRows(box, svgs, k) {
-  const n = svgs.length, one = !!box.closest('.kbon') && !$('kbblk').hidden;
+  const n = svgs.length, one = frameRows1(box) || n === 1; // one line only: it gets the whole stage (no empty half)
   box.classList.toggle('one', one);
   svgs.forEach((g, i) => {
     if (!g.hasAttribute('preserveAspectRatio')) g.setAttribute('preserveAspectRatio', 'xMinYMid meet');
@@ -289,8 +300,8 @@ export function paintSong() {
     const wrongs = wkG ? wkG.flatMap((g, i) => g.played.slice(0, 2).map((m, k) => ({ t: g.t, m, h: g.h, k, sel: i === P.wkSel }))) : null;
     const fd = mode === 'recall' ? fadeId() : 'off', fo = E.fadeOf(fd); // Recall help level (thread F): what the staff shows while the try is on
     const fshow = fd === 'off' || !live ? null : fo.notes === 'all' ? 'all' : new Set([...E.firstOnsets(s, bs, P.from, P.to, P.hands, P.win), ...played]);
-    const o = { song: s, bars: bs, label: (m) => E.songLabel(s, m), from: P.from, to: P.to, hands: P.hands, win: P.win, widthPx: box.clientWidth || 360, names: false, eye: true, fingers: (mode === 'notes' && fing) || (fd !== 'off' && fo.fingers && fing), guides: c.guides !== false, chords: s.base && scored(s) ? E.harmSegs(s) : null, lhChords: lhC, mode: mode === 'recall' ? 'recall' : mode === 'rhythm' ? 'rhythm' : 'learn', ph: true, fedit: mode === 'notes' && fing && !lhC, fsel: P.fsel ? new Set(P.fsel.ns) : null, curT, wrong, show: fshow || (live ? played : 'all'), past: mode === 'rhythm' || (mode === 'recall' && !live) ? new Set() : played, hint, bad: wkG && !tm ? new Set(wkG.map((g) => g.n)) : (mode === 'recall' && P.rev) || (mode === 'notes' && P.live) ? P.bad : null, marks: mode === 'rhythm' ? marks : null, wrongs };
-    const key = [s.id, P.from, P.to, P.hands, P.win ? P.win.join('-') : '', o.widthPx, mode, fd, o.names, o.fingers, o.guides, lhC, ST.fpRev, P.fsel ? P.fsel.k : '', curT, wrong ? wrong.m + wrong.h + wrong.t : '', live, P.rev, [...played].map((n) => s.notes.indexOf(n)).join('.'), [...hint].length && P.hint, P.rev || (mode === 'notes' && P.live) ? P.bad.size : 0, [...marks.values()].join(''), wrongs ? wrongs.map((q) => q.t + ':' + q.m + (q.sel ? '*' : '')).join(',') : ''].join('|');
+    const o = { song: s, bars: bs, label: (m) => E.songLabel(s, m), from: P.from, to: P.to, hands: P.hands, win: P.win, widthPx: box.clientWidth || 360, ...frameFit(box), names: false, eye: true, fingers: (mode === 'notes' && fing) || (fd !== 'off' && fo.fingers && fing), guides: c.guides !== false, chords: s.base && scored(s) ? E.harmSegs(s) : null, lhChords: lhC, mode: mode === 'recall' ? 'recall' : mode === 'rhythm' ? 'rhythm' : 'learn', ph: true, fedit: mode === 'notes' && fing && !lhC, fsel: P.fsel ? new Set(P.fsel.ns) : null, curT, wrong, show: fshow || (live ? played : 'all'), past: mode === 'rhythm' || (mode === 'recall' && !live) ? new Set() : played, hint, bad: wkG && !tm ? new Set(wkG.map((g) => g.n)) : (mode === 'recall' && P.rev) || (mode === 'notes' && P.live) ? P.bad : null, marks: mode === 'rhythm' ? marks : null, wrongs };
+    const key = [s.id, P.from, P.to, P.hands, P.win ? P.win.join('-') : '', o.widthPx, o.fitH, o.rows, mode, fd, o.names, o.fingers, o.guides, lhC, ST.fpRev, P.fsel ? P.fsel.k : '', curT, wrong ? wrong.m + wrong.h + wrong.t : '', live, P.rev, [...played].map((n) => s.notes.indexOf(n)).join('.'), [...hint].length && P.hint, P.rev || (mode === 'notes' && P.live) ? P.bad.size : 0, [...marks.values()].join(''), wrongs ? wrongs.map((q) => q.t + ':' + q.m + (q.sel ? '*' : '')).join(',') : ''].join('|');
     if (!ST.stfC || ST.stfC.k !== key) ST.stfC = { k: key, r: STF.songStaff(o), si: -1 };
     html = `<div class="stbox${ST.stfC.r.systems.length > 2 ? ' many' : ''}">${ST.stfC.r.systems.map((q) => q.html).join('')}</div>`;
     stf = { t: phT != null ? phT : P.playT, cur: curT };
@@ -374,7 +385,7 @@ export function paintSong() {
       if (sc && P && (running(P) || (P.live && P.keys.length)) && (r.bottom > vb || r.top < cr.top)) sc.scrollTop += r.bottom > vb ? Math.min(r.bottom - vb + 8, r.top - cr.top - 8) : r.top - cr.top - 8;
     }
     if (si >= 0) { ST.stfC.si = si; box.dataset.si = String(si); if (box._stf) box._stf.si = si; }
-    if (box.closest('.frame')) frameRows(box, svgs, si >= 0 ? si : Math.max(0, ST.stfC.si));
+    if (box.closest('.frame')) frameRows(box, svgs, si >= 0 ? si : !tm && P.steps.length && P.idx >= P.steps.length ? 0 : Math.max(0, ST.stfC.si)); // a finished Learn try starts again at the first line
   } else {
     box.innerHTML = html + ovl;
     box.dataset.sk = ''; box._stf = null;
@@ -459,6 +470,7 @@ export function paintSong() {
       : P.snap != null && !P.pm ? `First note ${Math.abs(P.snap)} ms ${P.snap > 0 ? 'before' : 'after'} a click: placed on it.` : mode === 'perf' ? 'Keep going: nothing stops.' : 'Keep going, the line does not wait.';
   } else if (!txt) txt = mode === 'recall' ? (P.help ? 'Hint used in this run: it does not count.' : P.idx ? 'Keep going.' : 'Start with the first note when ready.') : cur && P.idx === 0 && !P.rn ? (sv === 'staff' ? startLineStaff(cur) : startLine(cur)) : ' ';
   if (rtOwns(P)) { txt = P.rtFb || ' '; cls = P.rtFbc || ''; } // Rhythm Trainer Listen / See / Tap (0.67.0): their own line
+  if (txt && $('rsheet')) txt = txt.replace('list below', 'list in Results'); // play frame: the list waits behind Results
   f.className = 'fb ' + cls;
   f.textContent = txt;
   $('sst').textContent = P.rn ? 'Runs ' + P.rn : '';
@@ -481,8 +493,8 @@ export function paintSong() {
   if (ms) { const mh = SV.metroSrc(metroSrcInfo()); if (ms.dataset.k !== mh) { ms.dataset.k = mh; ms.innerHTML = mh; } }
   // result block and the Next card
   const rs = $('sres'), rbase = (tm && P.rs === 'done' ? P.res : !tm && P.lres && (P.keys === P.lresK || !P.keys.length) ? P.lres : ''), rk = rbase + wkCardHtml(P);
-  // 0.70.3 (Viktor 2026-12-19, Fold): only the Wrong keys card must not pop a sheet over the staff; the red line says it, the card waits behind Results
-  if (rs.dataset.k !== rk) { rs.dataset.k = rk; rs.innerHTML = rk; if (rbase) rsOpen(); else if (rk) rsFold(); }
+  // 0.70.3/0.70.4 (Viktor 2026-12-19/20, Fold): no sheet pops over the staff after a try; the cards wait behind Results
+  if (rs.dataset.k !== rk) { rs.dataset.k = rk; rs.innerHTML = rk; rsSync(!!rk); }
   { // attempts of this bucket (0.45.0): nothing while a run is live
     const aw = $('satw'), live = running(P) || (P.live && P.keys.length), last = (ST.prog.log || [])[(ST.prog.log || []).length - 1];
     if (aw) {
@@ -497,7 +509,7 @@ export function paintSong() {
   } else if (pw && !scored(s) && pw.innerHTML) { pw.dataset.k = ''; pw.innerHTML = ''; }
   const nxh = P.nx && P.nx.kind === 'lhnext' ? `<div class="nextc"><p class="cap" style="margin:0">Next</p><div class="h2">Next left hand · ${hesc(E.patName(s, P.nx.pat))}</div><div class="why">${hesc(P.nx.why)}</div><div class="btns"><button class="btn pri" data-act="sg" data-x="lhgo" data-id="${hesc(s.base)}" data-v="${P.nx.pat}">Try ${hesc(E.patName(s, P.nx.pat))}</button><button class="btn" data-act="song-restart">Stay with ${hesc(E.patName(s, s.pat))}</button></div></div>` : P.nx ? (P.nx.kind === 'back' ? `<div class="nextc"><p class="cap" style="margin:0">Next</p><div class="h2">Back to ${hesc(SV.barsText(P.nx.from, P.nx.to).toLowerCase())}</div><div class="why">${hesc(P.nx.why)}</div><div class="btns"><button class="btn pri" data-act="song-unloop">Back to ${hesc(SV.barsText(P.nx.from, P.nx.to).toLowerCase())}</button><button class="btn" data-act="song-restart">Loop again</button></div></div>` : SV.nextCard(P.nx, 'Again ' + SV.barsText(P.from, P.to).toLowerCase())) : '';
   const nx = $('snext');
-  if (nx.dataset.k !== nxh) { nx.dataset.k = nxh; nx.innerHTML = nxh; if (nxh) { if (rbase || !wkOn(P)) rsOpen(); else rsFold(); } /* no auto-scroll to the Next card (Viktor 2026-12-15) */ }
+  if (nx.dataset.k !== nxh) { nx.dataset.k = nxh; nx.innerHTML = nxh; rsSync(!!nxh); /* no auto-scroll to the Next card (Viktor 2026-12-15) */ }
   // keyboard: hidden while Performance runs; Learn lights the next keys in hand colours with fingers; Recall only a Hint
   const kbb = $('kbblk'), hideKb = kbOff() || (mode === 'perf' && (running(P) || armed(P)));
   if (kbb.hidden !== hideKb) kbb.hidden = hideKb;
