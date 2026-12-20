@@ -85,6 +85,8 @@ for (const W of process.env.W ? [+process.env.W] : [412, 882]) {
   ok(s.lrev && s.idx >= s.n, 'the run with wrong keys stays on screen: ' + JSON.stringify(s));
   ok(/^3 wrong keys on 3 notes \(red, list below\) · play the first note to go again/.test(await text('#sfb')), 'after-run line: ' + (await text('#sfb')));
   ok(!(await count('#sres .wk .wkr')) && /Wrong keys · 3 on 3 notes/.test(await text('#sres .wk')), 'Wrong keys card is folded after a try (one line)');
+  // 0.70.3 (Viktor 2026-12-19): the folded card alone never raises the result sheet over the staff; Results brings it
+  if (await page.isVisible('#rsShow')) { ok(!(await page.isVisible('#rsheet')), 'only Wrong keys: the result sheet stays folded'); await shot('02b-wk-folded'); await page.click('#rsShow'); await sleep(200); }
   await page.click('#sres [data-x=wkopen][data-v="1"]').catch(() => {}); await sleep(100);
   ok((await count('#sres .wk .wkr')) === 3 && /Wrong keys · 3 on 3 notes/.test(await text('#sres .wk')), 'Wrong keys card: one row per note');
   ok(/Bar 21 · note \d/.test(await text('#sres .wkr')) && /you played/.test(await text('#sres .wkr')), 'row: bar, note number, key played: ' + (await text('#sres .wkr')));

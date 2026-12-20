@@ -217,6 +217,7 @@ function seamFn(P) { // (bar, hands = the screen's hands) -> the seam record
 }
 
 // Play frame (0.62.0): new results open the result sheet again if he folded it
+function rsFold() { const r = $('rsheet'), b = $('rsShow'); if (r && !r.classList.contains('min')) { r.classList.add('min'); if (b) b.hidden = false; } }
 function rsOpen() { const r = $('rsheet'), b = $('rsShow'); if (r && r.classList.contains('min')) { r.classList.remove('min'); if (b) b.hidden = true; } }
 
 // Play frame, staff page turn "Lines swap" (mockup variant A, 2026-12-16): two fixed rows, line i sits in row i % 2.
@@ -479,8 +480,9 @@ export function paintSong() {
   const ms = $('msrc');
   if (ms) { const mh = SV.metroSrc(metroSrcInfo()); if (ms.dataset.k !== mh) { ms.dataset.k = mh; ms.innerHTML = mh; } }
   // result block and the Next card
-  const rs = $('sres'), rk = (tm && P.rs === 'done' ? P.res : !tm && P.lres && (P.keys === P.lresK || !P.keys.length) ? P.lres : '') + wkCardHtml(P);
-  if (rs.dataset.k !== rk) { rs.dataset.k = rk; rs.innerHTML = rk; if (rk) rsOpen(); }
+  const rs = $('sres'), rbase = (tm && P.rs === 'done' ? P.res : !tm && P.lres && (P.keys === P.lresK || !P.keys.length) ? P.lres : ''), rk = rbase + wkCardHtml(P);
+  // 0.70.3 (Viktor 2026-12-19, Fold): only the Wrong keys card must not pop a sheet over the staff; the red line says it, the card waits behind Results
+  if (rs.dataset.k !== rk) { rs.dataset.k = rk; rs.innerHTML = rk; if (rbase) rsOpen(); else if (rk) rsFold(); }
   { // attempts of this bucket (0.45.0): nothing while a run is live
     const aw = $('satw'), live = running(P) || (P.live && P.keys.length), last = (ST.prog.log || [])[(ST.prog.log || []).length - 1];
     if (aw) {
@@ -495,7 +497,7 @@ export function paintSong() {
   } else if (pw && !scored(s) && pw.innerHTML) { pw.dataset.k = ''; pw.innerHTML = ''; }
   const nxh = P.nx && P.nx.kind === 'lhnext' ? `<div class="nextc"><p class="cap" style="margin:0">Next</p><div class="h2">Next left hand · ${hesc(E.patName(s, P.nx.pat))}</div><div class="why">${hesc(P.nx.why)}</div><div class="btns"><button class="btn pri" data-act="sg" data-x="lhgo" data-id="${hesc(s.base)}" data-v="${P.nx.pat}">Try ${hesc(E.patName(s, P.nx.pat))}</button><button class="btn" data-act="song-restart">Stay with ${hesc(E.patName(s, s.pat))}</button></div></div>` : P.nx ? (P.nx.kind === 'back' ? `<div class="nextc"><p class="cap" style="margin:0">Next</p><div class="h2">Back to ${hesc(SV.barsText(P.nx.from, P.nx.to).toLowerCase())}</div><div class="why">${hesc(P.nx.why)}</div><div class="btns"><button class="btn pri" data-act="song-unloop">Back to ${hesc(SV.barsText(P.nx.from, P.nx.to).toLowerCase())}</button><button class="btn" data-act="song-restart">Loop again</button></div></div>` : SV.nextCard(P.nx, 'Again ' + SV.barsText(P.from, P.to).toLowerCase())) : '';
   const nx = $('snext');
-  if (nx.dataset.k !== nxh) { nx.dataset.k = nxh; nx.innerHTML = nxh; if (nxh) rsOpen(); /* no auto-scroll to the Next card (Viktor 2026-12-15) */ }
+  if (nx.dataset.k !== nxh) { nx.dataset.k = nxh; nx.innerHTML = nxh; if (nxh) { if (rbase || !wkOn(P)) rsOpen(); else rsFold(); } /* no auto-scroll to the Next card (Viktor 2026-12-15) */ }
   // keyboard: hidden while Performance runs; Learn lights the next keys in hand colours with fingers; Recall only a Hint
   const kbb = $('kbblk'), hideKb = kbOff() || (mode === 'perf' && (running(P) || armed(P)));
   if (kbb.hidden !== hideKb) kbb.hidden = hideKb;

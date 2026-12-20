@@ -111,6 +111,16 @@ for (const [W, H] of sizes) {
   ok(!(await page.isVisible('#rsheet')) && (await page.isVisible('#rsShow')), 'Hide folds it to a Results button');
   await page.click('#rsShow'); await sleep(300);
   ok(await page.isVisible('#rsheet'), 'Results opens it again');
+  // 0.70.3 (Viktor 2026-12-19, Fold): a try with wrong keys must not raise the result sheet over the staff; Results has the card
+  await page.evaluate(() => __piano.setRange(0, 4)); await sleep(500);
+  await page.evaluate(() => { const P = __piano.state().sp; const m = P.steps[P.idx].notes[0].m; __fake.on(m + 1); __fake.off(m + 1); }); await sleep(80);
+  for (let k = 0; k < 40; k++) if (!(await step())) break;
+  await sleep(700);
+  ok((await page.evaluate(() => document.querySelectorAll('#sres .wk').length)) === 1, 'wrong keys: the card exists');
+  ok(!(await page.isVisible('#rsheet')) && (await page.isVisible('#rsShow')), 'wrong keys only: no sheet over the staff, Results button instead');
+  await shot('wrongkeys');
+  await page.click('#rsShow'); await sleep(300);
+  ok(await page.isVisible('#rsheet #sres .wk'), 'Results shows the Wrong keys card');
   // the eye is in the dock
   ok(await page.isVisible('#ctl #eyeBtn') || (await page.evaluate(() => __piano.state().sp && document.querySelector('#eyebar').hidden)), 'eye button in the dock');
   // a drill: no tab bar
