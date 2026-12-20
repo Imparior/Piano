@@ -106,18 +106,23 @@ export function deviceName(ua = '', maxTouch = 0, platform = '') {
 
 /* ---------- GitHub ---------- */
 const API = 'https://api.github.com';
+export const CALL_MS = 30000; // one GitHub request at most 30 s
 export function ghRepo({ token, repo = SYNC_REPO, branch = SYNC_BRANCH, fetch: f = globalThis.fetch, api = API }) {
   const call = async (method, path, body = null, raw = false) => {
     let res;
+    // a request that never answers (Android drops the network in the background) must not hold "Syncing…" forever
+    const ac = typeof AbortController === 'function' ? new AbortController() : null;
+    const tm = ac ? setTimeout(() => ac.abort(), CALL_MS) : null;
     try {
       res = await f(api + '/repos/' + repo + path, {
         method,
         headers: { Authorization: 'Bearer ' + token, Accept: raw ? 'application/vnd.github.raw+json' : 'application/vnd.github+json', ...(body ? { 'Content-Type': 'application/json' } : {}) },
         body: body ? JSON.stringify(body) : undefined,
         cache: 'no-store',
+        ...(ac ? { signal: ac.signal } : {}),
       });
-    } catch (e) { throw new SyncError('offline', 'No connection to GitHub'); }
-    if (res.ok) return raw ? res.text() : res.json();
+      if (res.ok) return await (raw ? res.text() : res.json());
+    } catch (e) { throw new SyncError('offline', 'No connection to GitHub'); } finally { if (tm) clearTimeout(tm); }
     let msg = '';
     try { msg = (await res.json()).message || ''; } catch (_) { /* no body */ }
     const s = res.status;
