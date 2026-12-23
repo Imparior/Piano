@@ -36,6 +36,8 @@ Personal piano trainer: find a note, find an interval, play a chord, learn songs
 ## Develop
     python3 -m http.server 8123      # any static server; ES modules need http, not file://
     npm test                         # engine unit tests (node --test)
+    node tools/gate.mjs              # before a merge: unit + main browser tests, ends red if any is red
+    node tools/replay-matcher.mjs    # his stored keys through the old and new answer matcher
     node e2e/round.mjs               # full rounds in headless Chromium with a fake MIDI piano (needs playwright)
     node e2e/hints.mjs               # every hint, error text and sheet message of 0.7.0
     node e2e/read.mjs                # Read notes with no piano (phone size; W=360 H=640 etc.)
