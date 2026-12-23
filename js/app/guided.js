@@ -1,7 +1,7 @@
 // js/app/guided.js: Guided learning.. Split out of js/app.js (0.60.1), no behaviour change.
 import * as E from '../engine/index.js';
 import * as GV from '../guideview.js';
-import { $, S, cfg, findSong, histReady, saveCfg, saveData, songLog, toast } from './store.js';
+import { $, S, cfg, findSong, histKey, histReady, saveCfg, saveData, songLog, toast } from './store.js';
 import { ST } from './state.js';
 import { tzNow } from './today.js';
 import { addLog } from './hub.js';
@@ -55,6 +55,23 @@ export function gdNextLine(s) {
     return { title: L.title + ' · ' + L.sub, why: b.why || '' };
   } catch (err) { addLog('guide: ' + err.message); return null; }
 }
+
+// What the planner would open now, for a line that promises it (Today's piece row and card, z30): the first block in
+// words and bars. null = nothing to plan. Reading a piece's history takes a quarter of a second on a slow phone, and Home
+// is painted often: the reading is kept until a try is added, a block is finished or a minute passes.
+let fc = { key: '' };
+export function gdForecast(id, minutes, type) {
+  try {
+    const now = Date.now(), key = [id, histKey(), JSON.stringify((ST.data.guide || {})[id] || {}).length, Math.floor(now / 60000)].join();
+    if (fc.key !== key) fc = { key, ctx: gdCtx(id) };
+    const b = E.guideNext(fc.ctx, { minutes, type, now, start: now, done: [] });
+    if (!b) return null;
+    const L = E.gBlockLine(b);
+    return { from: b.from, to: b.to, title: L.title, sub: L.sub, why: L.why };
+  } catch (err) { addLog('guide: ' + err.message); return null; }
+}
+
+export const gdKept = () => ({ minutes: gdCfg().len, type: gdCfg().type });
 
 // The start screen of a piece (song screen "Start Learning", Songs list, Today's piece card).
 function gdOpen(id) {

@@ -131,16 +131,19 @@ export function openSong(id, ph, hands, o = {}) {
 }
 
 
-// Performance plays a section (the step piece.js offers, else the bars that were open) or the whole piece, with the final
+// Performance plays a section (the bars that were open; 0.75.0: the step piece.js offers elsewhere is one more choice,
+// `stp`, it no longer replaces them) or the whole piece, with the final
 // hands, or the hand picked in Performance on this visit (P.perfH, 0.25.4). A one-hand run is stored under that hand:
 // it never counts as the piece's both-hands Performance step (piece.js asks for finalHands).
 export function perfRange(P) {
   const s = P.song, n = E.bars(s).length, fin = finH(s);
   if (!P.pre) P.pre = { from: P.from, to: P.to, hands: P.hands };
   const st = E.nextStep(s, PV(s), Date.now(), { mode: 'p', tzMin: tzNow() });
-  P.sec = st && !(st.from === 0 && st.to === n) ? { from: st.from, to: st.to } : { from: P.pre.from, to: P.pre.to };
-  // the step is the whole piece (0.23.0: Open in Performance then played the bars of the Learn screen, bars 1-4)
-  if ((P.sec.from === 0 && P.sec.to === n) || (st && st.from === 0 && st.to === n)) P.perfAll = true;
+  const whole = (x) => !!x && x.from === 0 && x.to === n, step = st && !whole(st) ? { from: st.from, to: st.to } : null;
+  P.sec = whole(P.pre) ? step || { from: 0, to: n } : { from: P.pre.from, to: P.pre.to };
+  P.stp = step && (step.from !== P.sec.from || step.to !== P.sec.to) ? step : null;
+  // the whole piece was open, or the step is the whole piece (0.23.0: Open in Performance then played bars 1-4)
+  if (whole(P.pre) || whole(st)) P.perfAll = true;
   const r = P.perfAll ? { from: 0, to: n } : P.sec;
   Object.assign(P, { from: r.from, to: r.to, hands: P.perfH || fin });
 }

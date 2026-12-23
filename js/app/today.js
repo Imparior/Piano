@@ -4,7 +4,7 @@ import { ST } from './state.js';
 import { S, allSongs, cfg, findSong, histKey, planSongs, realSongs, saveCfg, saveData, songLog, toast } from './store.js';
 import { addLog, pm, pmFree } from './hub.js';
 import { srOwn, srPoolOf, srStart } from './staffcourse.js';
-import { G, gdAct, gdCan, gdOn, gdStart, gdStop } from './guided.js';
+import { G, gdAct, gdCan, gdForecast, gdKept, gdOn, gdStart, gdStop } from './guided.js';
 import { hRound, startRound } from './trainer.js';
 import { beatStart, beatStop } from './harmony.js';
 import { rhyStop, rpStart } from './drills.js';
@@ -95,6 +95,17 @@ export function todayPlan() {
 
 const skillsIn = (ses) => ses.parts.flatMap((p) => (p.skill ? [p.skill] : (p.items || []).map((x) => x.skill)));
 
+const lowFirst = (s) => s.charAt(0).toLowerCase() + s.slice(1);
+const songShort = (songs, id) => ((songs.find((x) => x.id === id) || { title: '' }).title).split(' (')[0].split(' · ')[0];
+// The plan row of a piece block that runs the planner's sitting (not the old ladder).
+const plannedRow = (row, part, songs, f) => ({ ...row, title: songShort(songs, part.song) + ', ' + E.barsText(f.from, f.to), text: f.title + ' · ' + f.sub, why: f.why });
+
+// The newest practice outside lessons, when it is newer than the last lesson: the Home card shows it.
+const since = (days, last, now, tz) => {
+  const p = days[0];
+  return p && (!last || p.t > Math.max(last.end || 0, last.t + (last.ms || 0)) + 60000) ? { ...E.practiceSum(p), when: E.whenText(p.t, now, tz) } : null;
+};
+
 export function todayInfo() {
   syncSk();
   const now = Date.now(), tz = tzNow(), songs = planSongs(), on = S.ses.on;
@@ -103,12 +114,28 @@ export function todayInfo() {
   const hist = on ? (ST.data.lessons || []).filter((x) => !(x && x.course === 2 && x.t === S.ses.t0)) : ST.data.lessons || [];
   const kind = E.dayKind({ data: on ? { ...ST.data, lessons: hist } : ST.data, prog: ST.prog, now, tzMin: tz, songs });
   const last = E.lastSession(hist);
+  const rows = on ? S.ses.blocks : E.planRows(ses, { songs, data: ST.data });
+  let title = E.planTitle(ses, kind.kind, songs), card = E.pieceCard(ses, { songs, prog: planProg() });
+  // z30: the piece block and Start Learning are the planner's sittings, so the headline, the row and the card name what
+  // it opens now, not the bars of the old ladder
+  const at = ses.parts.findIndex((p) => p.part === 'piece' && p.ladder), part = ses.parts[at];
+  if (part && !on) {
+    const f = gdForecast(part.song, part.min || 10, 'song');
+    if (f) {
+      rows[at] = plannedRow(rows[at], part, songs, f);
+      if (kind.kind !== 'first' && kind.kind !== 'brk') title = songShort(songs, part.song) + ' ' + E.barsText(f.from, f.to);
+    }
+  }
+  if (card && card.lesson) {
+    const c = gdKept(), f = gdForecast(card.song, c.minutes, c.type);
+    if (f) card = { ...card, step: 'Next lesson: ' + lowFirst(f.title) + ', ' + lowFirst(f.sub), why: f.why, from: f.from, to: f.to };
+  }
   return {
     ses: S.ses, plan: ses, kind, len: sesLen(),
-    rows: on ? S.ses.blocks : E.planRows(ses, { songs, data: ST.data }),
-    title: E.planTitle(ses, kind.kind, songs),
-    piece: (() => { const c = E.pieceCard(ses, { songs, prog: planProg() }); return c && { ...c, main: !!mainPiece() && mainPiece().id === c.song }; })(),
-    last, lastWhen: last ? E.whenText(last.t, now, tz) : '',
+    rows,
+    title,
+    piece: card && { ...card, main: !!mainPiece() && mainPiece().id === card.song },
+    last, lastWhen: last ? E.whenText(last.t, now, tz) : '', practice: since(practiced(hist, allSongs(), tz), last, now, tz),
     tracks: E.nextPerTrack(ST.data, { songs, now, tzMin: tz, inSession: skillsIn(ses) }),
     songsIn: realSongs().filter((s) => ST.prog.songs[s.id]).length,
   };
@@ -128,7 +155,8 @@ export function skillInfo(id) {
   return { s, track: E.trackTitle(s.track), stepTitle: E.MAP_STEPS[s.step - 1], ladder: E.skillLadder(ST.data, s, { now, tzMin: tz }), series: E.seriesText(s), opens: E.opensOf(s).map((x) => x.title), can: !!E.drillFor(s, SES_DRILLS) };
 }
 
-export function histInfo() { return { days: E.historyDays(ST.data.lessons || [], { now: Date.now(), tzMin: tzNow() }) }; }
+const practiced = (hist, songs, tz) => E.practiceOutside({ lessons: hist, sessions: ST.data.sessions || [], guide: ST.data.guide || {}, log: songLog() }, { songs, tzMin: tz });
+export function histInfo() { const tz = tzNow(); return { days: E.historyDays(ST.data.lessons || [], { now: Date.now(), tzMin: tz, practice: practiced(ST.data.lessons || [], allSongs(), tz) }) }; }
 
 
 // Starts one run of a block (or, without a session, a drill on its own).
@@ -181,7 +209,11 @@ function setBlocks(parts, from) {
     // 0.52.0: the piece block is a Guided Learning sitting of its minutes (one planner for Songs and Today); the ladder
     // stays for a piece the planner has nothing for now
     // the old piece-only lesson (no button since 0.54.0, kept for its tests) keeps its ladder
-    if (!(S.ses.gen && S.ses.gen.kind === 'piece') && gdCan(b.p.song, b.min || b.p.min || 10)) { b.runs = [{ type: 'guide', song: b.p.song, min: b.min || b.p.min || 10 }]; b.gdr = true; continue; }
+    if (!(S.ses.gen && S.ses.gen.kind === 'piece') && gdCan(b.p.song, b.min || b.p.min || 10)) {
+      const min = b.min || b.p.min || 10, f = gdForecast(b.p.song, min, 'song');
+      if (f) Object.assign(b, plannedRow(b, b.p, songs, f));
+      b.runs = [{ type: 'guide', song: b.p.song, min }]; b.gdr = true; continue;
+    }
     b.lad = { L: b.p.ladder, st: E.ladderStart(), pend: false }; const r = ladRunObj(b); b.runs = r ? [r] : [];
   }
   S.ses.blocks.splice(from, S.ses.blocks.length - from, ...made);

@@ -284,7 +284,14 @@ const rtBelow = (x) => (x.rt ? `<div class="rtline" id="rtline">${x.rt.line}</di
 const RT_GEAR = '<button class="btn sq ghost mtgear" data-act="mt-open" aria-label="Metronome settings" title="Metronome settings: tempo, tap tempo, sound, subdivisions, count-in">⚙</button>'; // the trainer always clicks: its stages keep the metronome sheet (stage C) without the switch
 const rtCls = (x) => (x.rt ? ' rt-' + x.rt.st + (x.rt.own ? ' rt-own' : '') : '');
 
-// Song screen. x: { mode, scored (not a warm-up or drill), model, sec: { from, to } (Performance section), perfAll, view, lat }
+// Performance: which bars. The open bars stay (z25); a step the piece offers elsewhere is one more choice, not a swap.
+function scopeSeg(x) {
+  const on = x.perfAll ? 'all' : x.stp && x.stpOn ? 'step' : 'sec';
+  const opts = [['sec', x.sec ? barsText(x.sec.from, x.sec.to) : 'Section'], ...(x.stp ? [['step', 'Next: ' + barsText(x.stp.from, x.stp.to).toLowerCase()]] : []), ['all', 'Whole piece']];
+  return `<div class="seg">${opts.map(([v, l]) => `<button aria-pressed="${v === on}" data-act="sg" data-x="scope" data-v="${v}">${l}</button>`).join('')}</div>`;
+}
+
+// Song screen. x: { mode, scored (not a warm-up or drill), model, sec: { from, to } (Performance section), stp (the step piece.js offers elsewhere), stpOn, perfAll, view, lat }
 export function vSong(S, cfg, chip, x) {
   const P = S.sp, s = P.song, bs = E.bars(s), c = cfg.song, m = x.mode;
   const tempo = c.tempo[s.base || s.id] || x.tempoPct || 60; // x.tempoPct: the piece's start tempo from his own playing (0.69.0)
@@ -316,7 +323,7 @@ export function vSong(S, cfg, chip, x) {
   else if (m === 'recall') ctl = `<button class="btn pri" data-act="sg" data-x="hint" id="hintBtn">Hint</button><button class="btn" data-act="song-listen" id="lsBtn">Listen</button><button class="btn" data-act="song-restart" id="runBtn">Restart</button>${vseg([['blank', 'Blank'], ['staff', 'Staff']], !!(x.mem && x.mem.fade !== 'off'))}<span class="meta">Both count as help: the run is kept but not counted.</span>${x.mem ? memCtl(x.mem) : ''}`;
   else if (m === 'rhythm' && x.rt && x.rt.own) ctl = `<button class="btn pri" data-act="rt" data-x="go" id="runBtn">${x.rt.main}</button>${tempoCtl}${RT_GEAR}${x.rt.st !== 'see' ? vseg([['tl', 'Timeline'], ['staff', 'Staff'], ['blank', 'Blank']]) : ''}${delay}`; // Rhythm Trainer Listen / See / Tap (0.67.0): the trainer's own Start, always with the click
   else if (m === 'rhythm') ctl = `<button class="btn pri" data-act="song-start" id="runBtn">Start</button><button class="btn" data-act="song-listen" id="lsBtn">Listen</button>${tempoCtl}${metroCtl}${stf ? guides : ''}${vseg([['tl', 'Timeline'], ['staff', 'Staff'], ['blank', 'Blank']])}${delay}`;
-  else ctl = `<button class="btn pri" data-act="song-start" id="runBtn">Start</button><div class="seg">${[['sec', x.sec ? barsText(x.sec.from, x.sec.to) : 'Section'], ['all', 'Whole piece']].map(([v, l]) => `<button aria-pressed="${(v === 'all') === !!x.perfAll}" data-act="sg" data-x="scope" data-v="${v}">${l}</button>`).join('')}</div>${tempoCtl}${metroCtl}${delay}`;
+  else ctl = `<button class="btn pri" data-act="song-start" id="runBtn">Start</button>${scopeSeg(x)}${tempoCtl}${metroCtl}${delay}`;
   const mlineHtml = `${x.scored ? (x.stage === 'explore' ? LP.STAGE_LINE.explore : m === 'rhythm' && x.rt && x.rt.on ? '' : LP.MODE_LINE[m]) + (m === 'notes' && stf ? ' Tap a finger number or a note to change the finger.' : '') : (stf && MLINE_STAFF[m]) || MLINE[m]}${x.lh && x.lh.view === 'chords' ? ' <b class="hi">Chord names:</b> the left hand sees only C, G… as in a song book; you build the chord (root position, the lowest key names it).' : ''}`;
   if (x.frame) return songFrameHtml({ S, s, c, m, x, chip, mlineHtml, modeSeg, handSeg, ph, opts, bs, sw, tempo, metroCtl, delay, vseg, stf, guides });
   return `<div class="top"><button class="btn sq" data-go="songs" aria-label="Close">×</button><h1>${esc(s.title)}</h1><button class="btn sq" data-act="why" aria-label="I don't understand" title="I don't understand">?</button>${x.gl ? `<button class="btn pri gltop" data-act="gd" data-x="open" data-v="${esc(s.id)}">Start Learning</button>` : ''}${chip}</div>
@@ -360,7 +367,7 @@ function songFrameHtml(a) {
   const msrc = '<span class="msrc" id="msrc"></span>';
   const open = !!S.fsetup;
   const setupBtn = `<button class="btn" data-act="fsetup" id="setupBtn" aria-expanded="${open}">Setup</button>`;
-  const scope = `<div class="seg">${[['sec', x.sec ? barsText(x.sec.from, x.sec.to) : 'Section'], ['all', 'Whole piece']].map(([v, l]) => `<button aria-pressed="${(v === 'all') === !!x.perfAll}" data-act="sg" data-x="scope" data-v="${v}">${l}</button>`).join('')}</div>`;
+  const scope = scopeSeg(x);
   let dock, set;
   if (m === 'notes') {
     dock = `<button class="btn" data-act="song-restart" id="runBtn">Restart</button><button class="btn" data-act="song-listen" id="lsBtn">Listen</button>${bpmSet}${metro}`;

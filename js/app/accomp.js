@@ -67,7 +67,7 @@ export function usePattern(baseId, pid, o = {}) {
   if (!inPlace) { openSong(v.id, null, o.hands || (P ? P.hands : null), o.from != null ? { from: o.from, to: o.to } : {}); }
   else {
     const keep = { from: P.from, to: P.to, hands: o.hands || P.hands };
-    Object.assign(P, { song: v, nx: null, res: '', fb: '', fbc: '', loop: null, pre: null, sec: null });
+    Object.assign(P, { song: v, nx: null, res: '', fb: '', fbc: '', loop: null, pre: null, sec: null, stp: null });
     if (o.from != null) { keep.from = o.from; keep.to = o.to; }
     if (o.hands) SC().hands = o.hands;
     P.hands = keep.hands;

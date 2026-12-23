@@ -23,7 +23,7 @@ import { lhmOk } from './lhmemory.js';
 import { G, gdInfo } from './guided.js';
 import { metroSrcInfo } from './listen.js';
 import { rtOwns, rtPaint } from './rtrainer.js';
-import { rtBtns, rtEnd, rtKeys, rtePaint, rtTick } from './rtstage.js';
+import { rtBtns, rtEnd, rtKeys, rtePaint, rtTick, runClock } from './rtstage.js';
 
 // Runs while the song screen is open: moves the Rhythm line, schedules clicks, and repaints while a note fills.
 export function songFrame() {
@@ -281,7 +281,10 @@ export function paintSong() {
     const hs = P.hint >= 0 && P.steps[P.hint];
     html = hs ? blank('Hint · next note', hesc(stepNames(hs)), 'The key is lit below until you play it.', '', ' hint') : blank('From memory', SV.barsText(P.from, P.to), SV.HAND_LABEL[P.hands] + ' · ' + P.steps.length + ' steps · no timeline, no marker');
   } else if (mode === 'perf' && running(P)) {
-    const nb = P.to - P.from, cb = Math.max(0, Math.min(nb - 1, barAt(P.T.beatAt(nowT)) - P.from));
+    // without a click the set tempo says nothing about where he is: the counter is on the bar of the last note he hit
+    let at = P.T.beatAt(nowT);
+    if (!runClock(P)) { const k = P.keys.findLast((x) => x[5] === 1 && x[4] != null); at = k ? k[4] : sbars()[P.from].t; }
+    const nb = P.to - P.from, cb = Math.max(0, Math.min(nb - 1, barAt(at) - P.from));
     html = blank('Performance', 'Bar ' + (P.from + cb + 1), 'of ' + nb + (P.from ? ' · bars ' + (P.from + 1) + '–' + P.to : ''), `<div class="pips">${Array.from({ length: nb }, (_, i) => `<i class="${i < cb ? 'on' : i === cb ? 'cur' : ''}"></i>`).join('')}</div>`);
   } else if (mode === 'perf' && P.rs === 'idle' && P.playT == null) {
     const n = bs.length, whole = P.from === 0 && P.to === n, pc = E.pieceCheck(s, PV(s), Date.now(), tzNow());
@@ -495,7 +498,8 @@ export function paintSong() {
   // result block and the Next card
   const rs = $('sres'), rbase = (tm && P.rs === 'done' ? P.res : !tm && P.lres && (P.keys === P.lresK || !P.keys.length) ? P.lres : ''), rk = rbase + wkCardHtml(P);
   // 0.70.3/0.70.4 (Viktor 2026-12-19/20, Fold): no sheet pops over the staff after a try; the cards wait behind Results
-  if (rs.dataset.k !== rk) { rs.dataset.k = rk; rs.innerHTML = rk; rsSync(!!rk); }
+  // only a new result folds the panel away: Show and a tap on a wrong key change the card, not the result
+  if (rs.dataset.k !== rk) { const fresh = !!rk && (rs._base !== rbase || rs._wk !== P.wk); rs.dataset.k = rk; rs.innerHTML = rk; rs._base = rbase; rs._wk = P.wk; rsSync(fresh); }
   { // attempts of this bucket (0.45.0): nothing while a run is live
     const aw = $('satw'), live = running(P) || (P.live && P.keys.length), last = (ST.prog.log || [])[(ST.prog.log || []).length - 1];
     if (aw) {

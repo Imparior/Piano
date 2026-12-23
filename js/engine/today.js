@@ -15,6 +15,7 @@ import { srUnit, srText } from './sread.js';
 import { BASICS, patPassed, randomPattern, piecePatterns } from './patterns.js';
 import { SHIFT_STEPS } from './shifts.js';
 import { ladderRun, ladderStart, ladderLine } from './ladder.js';
+import { gBlockLine } from './guiderun.js';
 import { READP_STEPS } from './read.js';
 import { rcForSkill, rcLearned } from './rcourse.js';
 
@@ -464,8 +465,62 @@ export function whenText(t, now, tzMin = 0) {
   const d = dayOf(now, tzMin) - dayOf(t, tzMin);
   return d <= 0 ? 'today, ' + fmtTime(t, tzMin) : d === 1 ? 'yesterday' : fmtDay(t, tzMin);
 }
-// History: newest day first. Old lessons are the old course.
-export function historyDays(hist = [], { now = 0, tzMin = 0 } = {}) {
+// Practice outside Today's lessons, by day (z31: History ended on the last lesson while he practiced every day in
+// Start Learning and in Songs). sessions = active time (data.sessions), guide = data.guide (Start Learning blocks, kept 14
+// days), log = the song runs. What a lesson itself did is left out: its row is already there.
+// [{ d (day number), t (last moment), ms, blocks, clean: [], bad: [], runs, songs: 'Shchedryk, bars 1–16' }], newest first.
+export function practiceOutside({ lessons = [], sessions = [], guide = {}, log = [] } = {}, { songs = [], tzMin = 0 } = {}) {
+  const les = lessons.filter(isNew).map((l) => ({ a: l.t, b: Math.max(l.end || 0, l.t + (l.ms || 0)), ms: l.ms || 0 }));
+  const inLesson = (t) => les.some((l) => t >= l.a && t <= l.b + 1000);
+  const days = new Map();
+  const day = (t) => { const d = dayOf(t, tzMin); if (!days.has(d)) days.set(d, { d, t: 0, ms: 0, blocks: 0, clean: [], bad: [], runs: 0, by: new Map() }); return days.get(d); };
+  for (const r of log) {
+    if (!r || !Number.isFinite(r.t) || inLesson(r.t)) continue;
+    const o = day(r.t), m = /^(\d+)-(\d+)$/.exec(r.range || '');
+    o.runs++; o.t = Math.max(o.t, r.t);
+    const id = String(r.song || '').split('~')[0], s = o.by.get(id) || { n: 0, from: Infinity, to: 0 };
+    s.n++; if (m) { s.from = Math.min(s.from, +m[1]); s.to = Math.max(s.to, +m[2]); }
+    o.by.set(id, s);
+  }
+  for (const [id, v] of Object.entries(guide || {})) {
+    for (const g of Object.values((v && v.days) || {})) {
+      for (const b of (g && g.blocks) || []) {
+        if (!Number.isFinite(b.t) || inLesson(b.t) || b.kind === 'break') continue;
+        const o = day(b.t), name = gBlockLine(b).title + ' ' + barsText(b.from, b.to);
+        o.blocks++; o.t = Math.max(o.t, b.t);
+        if (b.ok === true) o.clean.push(name); else if (b.ok === false) o.bad.push(name);
+        if (!o.by.has(id)) o.by.set(id, { n: 0, from: b.from, to: b.to });
+      }
+    }
+  }
+  // active time of the day less the lessons' own: drills and free play show up too
+  const time = new Map();
+  for (const x of sessions) if (Number.isFinite(x.a) && x.ms > 0) { const d = dayOf(x.a, tzMin), e = time.get(d) || { ms: 0, b: 0 }; e.ms += x.ms; e.b = Math.max(e.b, x.b || x.a); time.set(d, e); }
+  for (const l of les) { const e = time.get(dayOf(l.a, tzMin)); if (e) e.ms -= l.ms; }
+  for (const [d, e] of time) if (e.ms >= 120000 && !days.has(d)) { const o = day(e.b); o.t = e.b; }
+  return [...days.values()].map((o) => {
+    o.ms = Math.max(0, (time.get(o.d) || { ms: 0 }).ms);
+    o.songs = [...o.by.entries()].sort((a, b) => b[1].n - a[1].n).slice(0, 3).map(([id, s]) => songTitle(songs, songs.some((x) => x.id === id) ? id : id.replace(/-v\d+$/, '')) + (s.to > s.from ? ', ' + barsText(s.from, s.to) : '')).join(' · ');
+    delete o.by;
+    return o;
+  }).sort((a, b) => b.d - a.d);
+}
+
+const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
+const practiceMin = (p) => (p.ms >= 30000 ? Math.max(1, Math.round(p.ms / 60000)) : 0);
+const practiceCount = (p) => [p.blocks ? plural(p.blocks, 'Start Learning block') : '', p.runs ? plural(p.runs, 'run') : ''].filter(Boolean).join(' · ');
+
+// The Home card when he practiced after the last lesson: the same three lines, from that day.
+export function practiceSum(p) {
+  const some = (l) => [...new Set(l)].slice(0, 3).join(', ') + (new Set(l).size > 3 ? ' and ' + (new Set(l).size - 3) + ' more' : '');
+  return {
+    min: practiceMin(p),
+    lines: [['Played', p.songs || 'Drills and free play'], ...(practiceCount(p) ? [['Done', practiceCount(p)]] : []), ...(p.clean.length ? [['Clean', some(p.clean)]] : []), ...(p.bad.length ? [['Not yet', some(p.bad)]] : [])],
+  };
+}
+
+// History: newest day first. Old lessons are the old course. practice = practiceOutside(): rows that open nothing.
+export function historyDays(hist = [], { now = 0, tzMin = 0, practice = [] } = {}) {
   const days = new Map();
   [...hist].map((x, i) => ({ x, i })).filter(({ x }) => x && Number.isFinite(x.t)).sort((a, b) => b.x.t - a.x.t).forEach(({ x, i }) => {
     const d = dayOf(x.t, tzMin);
@@ -474,7 +529,13 @@ export function historyDays(hist = [], { now = 0, tzMin = 0 } = {}) {
     if (isNew(x)) days.get(d).rows.push({ i, t: (x.min || min) + ' min session', m: fmtTime(x.t, tzMin) + ' · ' + (x.sum ? x.sum.good + (x.sum.bad && !/^Nothing/.test(x.sum.bad) ? '; ' + x.sum.bad : '') : min + ' min') });
     else days.get(d).rows.push({ i, old: true, t: 'Lesson ' + x.n + (x.title ? ' · ' + x.title : ''), m: fmtTime(x.t, tzMin) + ' · ' + min + ' min · ' + (x.extra ? 'extra' : x.passed ? 'passed' : x.done === false ? 'ended early' : 'not passed') });
   });
-  return [...days.values()];
+  const label = (d, t) => (d === dayOf(now, tzMin) ? 'Today · ' : d === dayOf(now, tzMin) - 1 ? 'Yesterday · ' : '') + fmtDay(t, tzMin);
+  for (const p of practice) {
+    if (!days.has(p.d)) days.set(p.d, { day: label(p.d, p.t), rows: [] });
+    const min = practiceMin(p);
+    days.get(p.d).rows.push({ plain: true, t: p.songs || 'Drills and free play', m: [min ? min + ' min' : '', practiceCount(p)].filter(Boolean).join(' · ') });
+  }
+  return [...days.entries()].sort((a, b) => b[0] - a[0]).map((x) => x[1]);
 }
 
 // ---------- skill map ----------
