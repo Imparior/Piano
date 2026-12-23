@@ -60,7 +60,7 @@ const REASON = {
   stuck: '15 tries without a clear trend down.',
   seam: 'You stop before this bar in 2 of the last 3 tries.',
   cold: 'The last try after a break did not pass.',
-  trips: 'A stop or a wrong key in 3 of the last 5 times through it.',
+  trips: 'A stop or a wrong key in at least 3 of the last 5 times through it.',
   slipped: 'It was confirmed, then two Perform tries in a row did not pass.',
   hands: 'Each hand alone is steady; together it is not.',
 };
