@@ -106,6 +106,7 @@ export * from './explain.js';
 export * from './memmodes.js';
 export * from './tempo.js';
 export * from './rjudge.js';
+export * from './ownpace.js';
 export * from './clock.js';
 export * from './tap.js';
 export * from './rtstage.js';

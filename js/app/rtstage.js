@@ -10,8 +10,9 @@ import * as RV from '../rtresult.js';
 import { $, S, cfg, held, saveCfg } from './store.js';
 import { ST } from './state.js';
 import * as TR from './transport.js';
-import { abandon, barAt, running, sbars, scored, setRange, smode, songBpm, tempoPct } from './songcore.js';
+import { abandon, barAt, metroWant, running, sbars, scored, setRange, smode, songBpm, tempoPct } from './songcore.js';
 import { pm } from './hub.js';
+import { judgeOf } from './rhythmmode.js';
 import { laneClear, laneMark, laneOn, rstOf as stageOf } from './rtrainer.js';
 
 // The stage of the trainer (stage D keeps it in S.sp.rst; the old Rhythm run is Guided). Only in free Songs practice: a
@@ -54,18 +55,34 @@ export function rtClick(P) {
 }
 // The judge's clock: Alone without the click reads the run at his own tempo.
 export const rtClock = (P) => (rtOn(P) && rstOf(P) === 'alone' && !rtc().helps.click ? false : null);
-// Alone without the click: the run ends when he has played the last notes and let go, or 2.5 s after his last key once the
-// line of the set tempo is over; not when that line ends: at his own tempo he may be slower or faster than it.
+// Is there a beat to judge the run against? Rhythm mode always has one (the moving line) except Alone with its click off;
+// Performance has one only when something clicks (app, piano, or the click under 60 bpm).
+export const runClock = (P) => rtClock(P) ?? (smode() !== 'perf' || !!(P.pm || metroWant() || (P.click && P.click.always)));
+// Without one (Performance without the click, Alone without it) the run ends when he has played the last notes and let go,
+// or a while after his last key once the line of the set tempo is over; not when that line ends: at his own tempo he may
+// be slower or faster than it.
 export function rtEnd(P, t, over) {
-  if (rtClock(P) !== false || !P.keys.length || !P.notes.length) return over;
+  if (runClock(P) || !P.keys.length || !P.notes.length) return over;
   const idle = t - (P.lat || 0) - (P.keys[P.keys.length - 1][0] + P.t0);
-  const end = Math.max(...P.notes.map((n) => n.t)), want = new Set(P.notes.filter((n) => Math.abs(n.t - end) < 1e-6).map((n) => n.m));
-  const tail = P.keys.slice(-(want.size + 2)).map((k) => k[1]);
-  const W = new Set(P.notes.map((n) => Math.round(n.t * 48))).size;
-  let G = 0, prev = -1e9;
-  for (const k of P.keys) { if (k[0] - prev > 60) G++; prev = k[0]; }
-  if (G >= W - 1 && [...want].every((m) => tail.includes(m)) && !held.size && idle > 400) return true; // he played to the end and let go
-  return over && idle > 2500;
+  if (idle <= 400) return false;
+  const r = ownReach(P);
+  if (r.done && !held.size) return true; // he played to the end and let go
+  return over && idle > Math.max(2500, 2 * r.gap * P.bm) && (!held.size || idle > 8000); // a long note ahead: wait for it
+}
+// Where he is by the judge's reading, asked once per new key: done = the last written notes were the last keys he played;
+// gap = beats to the next written notes after the last ones he reached.
+let reach = null;
+function ownReach(P) {
+  if (reach && reach.keys === P.keys && reach.n === P.keys.length) return reach;
+  reach = { keys: P.keys, n: P.keys.length, done: false, gap: 0 }; // a judge that breaks: the run still ends by the idle rule
+  let O;
+  try { O = judgeOf(P).onsets; } catch (_) { return reach; } // the run's end reports it (rhythmmode endPass)
+  const last = O[O.length - 1];
+  const at = O.reduce((a, o, i) => (o.at != null ? i : a), -1);
+  const hits = last && last.hits ? Object.values(last.hits) : [];
+  const done = !!hits.length && !last.missed.length && !last.wrong.length && O.filter((o) => o.at != null).length * 2 >= O.length && Math.max(...hits.map((k) => k.i)) >= P.keys.length - hits.length - 1;
+  Object.assign(reach, { done, gap: at >= 0 && at + 1 < O.length ? O[at + 1].t - O[at].t : 0 });
+  return reach;
 }
 // count-in bars: one after a Learning stop
 export const rtCin = (P) => (P.rtCin1 ? 1 : 'auto');

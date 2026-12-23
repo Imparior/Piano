@@ -25,6 +25,7 @@
 
 import { bars, sliceNotes, steps as songSteps, winNotes } from './song.js';
 import { runBars } from './songprogress.js';
+import { atOwnPace, pitchErrs } from './ownpace.js';
 
 // All rules in one place: printed in the export (W2-D) and tuned after the first week of real data. Not verified on
 // the FP-10 yet.
@@ -246,6 +247,7 @@ export function learnEvents(e, ctx = {}) {
 //   noHintShare (steps accepted without letters / reached; null when names unknown), prepMed (median prep of steps
 //   played without the eye) }
 export function readAttempt(e, ctx = {}) {
+  e = atOwnPace(e, ctx.song); // a run without a click stored before 0.74.0 is judged again as it is read; the row stays
   const r = parseRange(e.range) || [0, 0];
   const kind = attemptKind(e), shown = attemptShown(e);
   const arr = e.arr || ctx.arr || (ctx.song ? songHash(ctx.song) : null); // a run without a hash was played on the arrangement it is read with
@@ -301,6 +303,9 @@ export function readAttempt(e, ctx = {}) {
     A.coord = (e.pf && e.pf.syncOut) ?? e.coord ?? 0; // W1-B: onsets where the hands were more than the tolerance apart
     if (e.sc && e.sc.pace && A.tempo) A.pace = Math.round(e.sc.pace * A.tempo * 10) / 1000;
     if (bs) { const rbx = runBars(e, bs); if (rbx) for (const b of rbx.bars) A.bars[b] = { p: rbx.errs[b] || 0, h: 0, ok: !rbx.errs[b] }; }
+    // bad: a stop or a wrong key in the bar (a note only early, late or let go early is neither): a bad time through it
+    // for the honest word of the bar (0.74.0, as a Learn crossing; a right key played off its time is not a wrong key)
+    if (bs && ctx.song) { const w = pitchErrs(e, bs, ctx.song); for (const i of is) if ((i.stop || i.what === 'wrong') && A.bars[i.bar]) A.bars[i.bar].bad = true; for (const b of Object.keys(w)) if (w[b] && A.bars[b]) A.bars[b].bad = true; }
     A.clean = A.done && A.pass === true;
   }
   progressFields(A, e, ctx);

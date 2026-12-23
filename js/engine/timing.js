@@ -137,6 +137,8 @@ export function createTiming({ notes, beatMs, t0, fromBeat = 0, ...o } = {}) {
       kgStep(t);
       return out;
     },
+    // The result set from outside: a run judged at his own pace (ownpace.js) puts its verdicts on the states itself.
+    load(list, n) { presses.length = 0; presses.push(...list); extra = n; },
     // How much of the note has been held, 0..1 (for the fill on the note block).
     fill(s, t) {
       if (s.press === null) return 0;
