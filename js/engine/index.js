@@ -110,3 +110,4 @@ export * from './clock.js';
 export * from './tap.js';
 export * from './rtstage.js';
 export * from './rtplan.js';
+export * from './errlog.js';
