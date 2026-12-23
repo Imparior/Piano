@@ -16,7 +16,8 @@
 //   slip   1-2 semitones from a key of this step;  other  anything else.   Wrong notes = slip + other.
 // Per event: wrong presses, retries (each new try after a wrong key, or after all keys of the event were lifted),
 // hesitation (the gap before the event over 2.5 x the run's own pace per written beat and at least 700 ms).
-// Problem event = an event with a wrong note, an ahead key or a retry. A clean Learn attempt = finished, no problem
+//   left   notes of the step nobody played while the player went on (run field lo).
+// Problem event = an event with a wrong note, an ahead key, a retry or a note left out. A clean Learn attempt = finished, no problem
 // event, no hesitation. Perform attempts are read from the graded result (rhythm issues, extra keys, pass, stops);
 // hand sync and chord spread come from W1-B (perform.js perfFields, stored as e.pf: sync, spread, syncOut) when the run has them.
 //
@@ -184,6 +185,8 @@ export function learnEvents(e, ctx = {}) {
     if (p.cls === 'right') x.acc = ms;
     if (p.cls !== 'echo' && p.cls !== 'graze' && x.first == null) x.first = ms;
   }
+  // notes left out while the player went on (run field lo, 0.71.0): a mistake of that step, not a wrong note
+  for (const [b, ids] of e.lo || []) { const x = ev.get(rb48(b)); if (x) { x.left = ids.length; for (const id of ids) if (!x.miss.includes(id)) x.miss.push(id); } }
   // retries: each new try after a wrong key (slip, other, ahead), or after every key of the event was up
   for (const x of ev.values()) {
     let tries = 0, bad = false, upAt = -Infinity, rights = [];
@@ -214,7 +217,7 @@ export function learnEvents(e, ctx = {}) {
   if (done.length >= MASTERY.hes.minEvents && gaps.length >= 3 && pr != null) {
     for (const g of gaps) if (g.dt >= MASTERY.hes.minMs && g.dt >= MASTERY.hes.ratio * pr * g.db) g.x.hes = Math.round(g.dt - pr * g.db);
   }
-  for (const x of ev.values()) x.problem = x.wrong > 0 || x.ahead > 0 || x.retries > 0;
+  for (const x of ev.values()) x.problem = x.wrong > 0 || x.ahead > 0 || x.retries > 0 || x.left > 0;
   // real pace: written beats over the time taken, as a share of the original tempo
   let pace = null;
   const orig = ctx.song && ctx.song.bpm ? ctx.song.bpm : e.bpm && e.tempo ? (e.bpm * 100) / e.tempo : null;

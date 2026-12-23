@@ -199,6 +199,7 @@ export function unloop() {
     if (l.mode === 'perf' && l.pre) P.pre = l.pre; // the bars that were open before Performance
     return;
   }
+  abandon('switched'); // before the hands change
   if (l.hands) { SC().hands = P.hands = l.hands; saveCfg(); }
   if (l.tempo && timed() && tempoPct(P.song) !== l.tempo) { setTempo(P.song, l.tempo); saveCfg(); }
   setRange(l.from, l.to, null, l.win || null);

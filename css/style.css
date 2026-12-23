@@ -867,7 +867,7 @@ b.neg,.neg{color:var(--neg)}
 /* 0.28.0 after a run on the staff: the missed note keeps its hand colour with a red ring; the solid red head is the key played */
 .staff.song .nt.bad{color:var(--rh)}
 .staff.song .nt.l.bad{color:var(--lh)}
-.staff.song .nt.bad .nh{stroke:var(--neg);stroke-width:2.2;paint-order:stroke}
+.staff.song .nt.bad .nh.bad{stroke:var(--neg);stroke-width:2.2;paint-order:stroke}
 .staff.song .stem.bad{stroke:var(--rh)}
 .staff.song .stem.l.bad{stroke:var(--lh)}
 .staff.song .beam.bad{fill:var(--rh)}

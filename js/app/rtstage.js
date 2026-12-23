@@ -247,7 +247,7 @@ export function rteAct(x, v, restart) {
   const P = S.sp;
   if (!P) return;
   const c = rtc();
-  if (x === 'along') { rtSave({ along: v }); P.hands = E.alongUser(v); P.rtLv = 0; restart(); return; }
+  if (x === 'along') { abandon('switched'); rtSave({ along: v }); P.hands = E.alongUser(v); P.rtLv = 0; restart(); return; }
   if (x === 'fade') { rtSave({ fade: !c.fade }); P.rtLv = 0; return; }
   if (x === 'err') { rtSave({ err: { ...c.err, [rstOf(P)]: v } }); restart(); return; }
   if (x === 'help') { rtSave({ helps: { ...c.helps, [v]: !c.helps[v] } }); restart(); return; }

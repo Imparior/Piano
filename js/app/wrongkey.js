@@ -11,10 +11,10 @@ import { ST } from './state.js';
 // After a run: P.wk = { groups, extras } (wrongkeys.js), one group per note with the keys played for it; P.wkSel = the
 // card row whose keys light the keyboard. Pills on the timeline name the keys; Performance keeps its blank box.
 // 0.40.3: the pill starts with ✗ so it never reads like a note to play (Viktor 2026-12-13 took "B♭3" on the chord for a key to press)
-export const wkPill = (g) => { const two = g.played.slice(0, 2); return '✗ ' + two.map(nm).join(' ') + (g.count > two.length ? ' ×' + g.count : ''); };
+export const wkPill = (g) => { if (g.left) return '✗ left out'; const two = g.played.slice(0, 2); return '✗ ' + two.map(nm).join(' ') + (g.count > two.length ? ' ×' + g.count : ''); };
 
 export function wkMake(P) {
-  P.wk = timed() ? E.pairExtras(P.T.states, P.keys, { t0: P.t0, beatMs: P.bm }) : { groups: E.wrongGroups(P.keys, P.steps), extras: [] };
+  P.wk = timed() ? E.pairExtras(P.T.states, P.keys, { t0: P.t0, beatMs: P.bm }) : { groups: E.wrongGroups(P.keys, P.steps, P.lo), extras: [] };
   P.wkSel = 0; P.wkOpen = false; // folded after every try: the screen does not jump (2026-12-15)
   return P.wk;
 }
@@ -24,7 +24,7 @@ export const wkOn = (P) => !!(P.wk && (P.wk.groups.length || P.wk.extras.length)
 export function wkCardHtml(P) {
   if (!wkOn(P)) return '';
   const G = P.wk.groups, X = P.wk.extras, bs = sbars();
-  const rows = G.map((g) => ({ bar: barAt(g.t), no: E.noteInBar(P.song.notes, bs, g.n), h: g.h, want: nm(g.want), played: g.played.map(nm), count: g.count, far: g.played.length === 1 ? E.howFar(g.played[0], g.want, nm).short : 'different keys' }));
+  const rows = G.map((g) => ({ bar: barAt(g.t), no: E.noteInBar(P.song.notes, bs, g.n), h: g.h, want: nm(g.want), played: g.played.map(nm), count: g.count, left: !!g.left, far: g.left ? '' : g.played.length === 1 ? E.howFar(g.played[0], g.want, nm).short : 'different keys' }));
   const extra = !X.length ? '' : X.length <= 3 ? 'Extra: ' + X.map((x) => nm(x.m) + (x.beat != null ? ' in bar ' + (barAt(x.beat) + 1) : '')).join(', ') : X.length + ' extra keys (no note was due there)';
   return SV.wkCard({ rows, keys: G.reduce((a, g) => a + g.count, 0), notes: G.length, sel: P.wkSel, open: !!P.wkOpen, both: P.hands === 'B', loop: G.length && P.to - P.from > 1 && smode() !== 'rhythm' ? E.worstBar(G, barAt) : null, extra }); // Rhythm has its own Loop bar button
 }

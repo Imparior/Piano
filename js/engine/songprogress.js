@@ -197,6 +197,8 @@ const runEntry = (songId, key, res, now) => ({
   ...(res.names ? { names: res.names } : {}),
   ...(res.drill ? { drill: { bar: res.drill.bar, lv: res.drill.lv, spot: res.drill.spot } } : {}), // 0.45.0: a trouble spot drill try
   ...(res.hints ? { hints: res.hints } : {}),
+  // 0.71.0: Learn / Recall: notes left out while the player went on (matcher.js `left`): [[step beat, [midi, ..], new mistakes 0|1], ..]
+  ...(res.lo && res.lo.length ? { lo: res.lo } : {}),
   ...(res.pf ? { pf: res.pf } : {}),
   ...(res.ped && res.ped.length ? { ped: res.ped } : {}),
 });
@@ -269,6 +271,7 @@ export function runBars(e, barList) {
     if (beatMs) for (const k of e.keys || []) if (k[5] === 0 && k[4] == null) got += add(barIndex(barList, barList[from].t + k[0] / beatMs));
   } else {
     for (const k of e.keys || []) if (k[5] === 0 && k[4] != null) got += add(barIndex(barList, k[4]));
+    for (const x of e.lo || []) if (x[2]) got += add(barIndex(barList, x[0]), x[2]); // notes left out
     for (const i of e.rhythm || []) if (i && i.type && i.beat != null) got += add(barIndex(barList, i.beat)); // before 0.5.0: hold check
   }
   const stop = e.ab ? Math.max(from, Math.min(to - 1, e.bar ?? from)) : to - 1;

@@ -51,13 +51,31 @@ function add(map, n, m) {
 }
 
 // Learn / Recall: one group per note that got a wrong key: { t, h, n, want, played: [midi, in order], count }.
-export function wrongGroups(keys, steps) {
-  const map = new Map();
+// The note is the nearest one he never played in that step, then the nearest one he had not played yet when the wrong key
+// came; one note per wrong key while there are enough. A note played right never gets the row of its neighbour (check S2-5, 2026-12-21).
+// left = the run field lo [[beat, [midi], mistakes]]: notes left out, groups with left: true, no keys and count 0.
+export function wrongGroups(keys, steps, left = []) {
+  const map = new Map(), by = new Map();
   for (const k of keys || []) {
-    if (k[5] !== 0 || k[4] == null) continue;
+    if (k[4] == null || (k[5] !== 0 && k[5] !== 1)) continue;
     const st = steps.find((s) => Math.abs(s.t - k[4]) < EPS);
     if (!st || !st.notes.length) continue;
-    add(map, nearestNote(st.notes, k[1]), k[1]);
+    if (!by.has(st)) by.set(st, []);
+    by.get(st).push(k);
+  }
+  for (const [st, ks] of by) {
+    const never = st.notes.filter((n) => !ks.some((k) => k[5] === 1 && k[1] === n.m)), done = new Set(), used = new Map(); // note -> the wrong key it has
+    for (const k of ks) {
+      if (k[5] === 1) { done.add(k[1]); continue; }
+      const wait = st.notes.filter((n) => !done.has(n.m)), free = (l) => l.filter((n) => !used.has(n) || used.get(n) === k[1]);
+      const n = nearestNote([free(never), free(wait), never, wait, st.notes].find((l) => l.length), k[1]);
+      if (!used.has(n)) used.set(n, k[1]);
+      add(map, n, k[1]);
+    }
+  }
+  for (const [beat, ids] of left || []) {
+    const st = steps.find((s) => Math.abs(s.t - beat) < EPS);
+    for (const n of st ? st.notes : []) if (ids.includes(n.m) && !map.has(n)) map.set(n, { t: n.t, h: n.h, n, want: n.m, played: [], count: 0, left: true });
   }
   return [...map.values()].sort(byTime);
 }
@@ -100,14 +118,14 @@ export function noteInBar(notes, bars, n) {
 // The bar with the most wrong keys (the card's Loop button): barOf(t) -> bar index.
 export function worstBar(groups, barOf) {
   const by = new Map();
-  for (const g of groups) { const b = barOf(g.t); by.set(b, (by.get(b) || 0) + g.count); }
+  for (const g of groups) { const b = barOf(g.t); by.set(b, (by.get(b) || 0) + (g.count || 1)); }
   let best = null;
   for (const [b, c] of by) if (best === null || c > by.get(best) || (c === by.get(best) && b < best)) best = b;
   return best;
 }
 
-// "4 wrong keys on 3 notes"
+// "4 wrong keys on 3 notes", "1 note left out", "1 wrong key on 1 note, 2 notes left out"
 export const wrongCount = (groups) => {
-  const k = groups.reduce((s, g) => s + g.count, 0), n = groups.length;
-  return `${k} wrong ${k === 1 ? 'key' : 'keys'} on ${n} ${n === 1 ? 'note' : 'notes'}`;
+  const w = groups.filter((g) => !g.left), k = w.reduce((s, g) => s + g.count, 0), n = w.length, l = groups.length - n;
+  return [n ? `${k} wrong ${k === 1 ? 'key' : 'keys'} on ${n} ${n === 1 ? 'note' : 'notes'}` : '', l ? `${l} ${l === 1 ? 'note' : 'notes'} left out` : ''].filter(Boolean).join(', ');
 };
