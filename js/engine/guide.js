@@ -111,6 +111,11 @@ function dayBlocks(ctx, sit) {
   return [...((d && d.blocks) || []), ...((sit && sit.done) || [])];
 }
 const same = (x, y) => x.kind === y.kind && x.from === y.from && x.to === y.to;
+// New material and Go on of the same bars are one piece of work (a started "new" block comes back as "Go on")
+const isWork = (b) => b.kind === 'new' || b.kind === 'learn';
+const sameWork = (x, y) => same(x, y) || (isWork(x) && isWork(y) && x.from === y.from && x.to === y.to);
+// the block was worked on: done, or its time was up (it did not end clean, and is offered again in a later sitting)
+const worked = (b) => b.end === 'done' || b.end === 'time';
 
 // The wrong key reaction per mode (Viktor's answer to question 3, 2026-12-16: wait on the first passes of a new fragment
 // and in Memory; move on in practice; Perform strict time).
@@ -133,12 +138,6 @@ export function guideCandidates(ctx, sit = {}) {
   const push = (b) => { if (W[b.kind] > 0 || b.kind === 'unfinished') out.push({ hands: ctx.fin, minutes: GUIDE.est[b.kind], ...b, score: Math.round((W[b.kind] || 10) * (b.u ?? 1) * 100) / 100, wrongKey: wrongKeyRule({ kind: b.kind, mode: b.mode, stage: b.kind === 'new' ? 'explore' : 'practice' }) }); };
   // a cold check failed today blocks new material (repairs first)
   const coldFailed = blocks.some((b) => b.kind === 'cold' && b.ok === false) || ctx.frags.some((p) => p.f.flags.memory && firstToday(ctx, memRuns, p) === false);
-  // unfinished blocks of today (left, or ended by choice) come first
-  for (const b of blocks.filter((x) => x.end && x.end !== 'done' && x.end !== 'skip' && x.kind !== 'break')) {
-    if (blocks.some((y) => same(y, b) && y.end === 'done' && (y.t || 0) >= (b.t || 0))) continue;
-    if ((sit.done || []).some((y) => same(y, b))) continue;
-    push({ kind: b.kind, from: b.from, to: b.to, hands: b.hands || ctx.fin, mode: b.mode || 'learn', u: 2, unfinished: true, why: `Go on with ${label(b.from, b.to)}: left unfinished earlier today.` });
-  }
   for (const p of ctx.frags) {
     const f = p.f;
     // cold: memorized on an earlier day, not played today
@@ -203,36 +202,38 @@ export function guideCandidates(ctx, sit = {}) {
       push({ kind: 'lh', from: p.from, to: p.to, hands: 'L', mode: 'memory', u: p.L.memory == null ? 0.8 : 1 - p.L.memory, why: `Left hand order in ${label(p.from, p.to)}: it changes ${changes(ctx.pat.L, p)} times, the right hand ${changes(ctx.pat.R, p)}.` });
     }
   }
-  // going on: fragments started and not memorized yet, in piece order (practice of known notes, never capped)
+  // going on: fragments started and not memorized yet, in piece order (practice of known notes, never capped). The first
+  // learnMax come first; every other started one gets its turn after all other work, while there is time (big check z21)
   const inWork = ctx.frags.filter((p) => p.f.shown !== 'not-started' && shownRank(p.f.shown) < shownRank('memorized'));
-  const started = inWork.slice(0, GUIDE.learnMax);
   // its own New material or Go on block went done within the hour (this sitting or an earlier one today): not again now
   // (the first with-notes runs of New material are Explore and count for nothing; asking the same steps again at once
   // is the repetition of 2026-12-10; audit P2-2)
-  const workedNow = (p) => blocks.some((b) => (b.kind === 'new' || b.kind === 'learn') && overlaps(b, p.from, p.to) && b.end === 'done' && now - (b.t || 0) < GUIDE.cleanHourMin * MIN);
-  started.forEach((p, k) => {
+  const workedNow = (p) => blocks.some((b) => (b.kind === 'new' || b.kind === 'learn') && overlaps(b, p.from, p.to) && worked(b) && now - (b.t || 0) < GUIDE.cleanHourMin * MIN);
+  inWork.forEach((p, k) => {
     if (workedNow(p)) return;
+    const first = k < GUIDE.learnMax;
     const steps = newSteps(ctx, p);
+    if (!first && !steps.length) return;
     // notes learned and the bars not touched today: the block opens from memory, and that first try is the cold one
     // Memorized needs (facets.js), so the planner puts it before anything that plays these bars (audit P0-1)
-    const memFirst = !!steps.length && steps[0].id === 'memory' && !touchedToday(p.from, p.to);
-    push({ kind: 'learn', from: p.from, to: p.to, mode: 'learn', u: 1.1 - k * 0.15, steps, ...(memFirst ? { memFirst: true } : {}), why: memFirst ? `${cap(label(p.from, p.to))}: the notes are learned, now from memory before anything else.` : `Go on with ${label(p.from, p.to)}: ${SHOWN_NAME[p.f.shown].toLowerCase()} now.` });
+    const memFirst = first && !!steps.length && steps[0].id === 'memory' && !touchedToday(p.from, p.to);
+    push({ kind: 'learn', from: p.from, to: p.to, mode: 'learn', u: first ? 1.1 - k * 0.15 : 0.1 - (k - GUIDE.learnMax) / 1000, steps, ...(memFirst ? { memFirst: true } : {}), why: memFirst ? `${cap(label(p.from, p.to))}: the notes are learned, now from memory before anything else.` : `Go on with ${label(p.from, p.to)}: ${SHOWN_NAME[p.f.shown].toLowerCase()} now.` });
   });
   // rhythm (stage W3-F, Viktor 2026-12-18 section 8): a memorized fragment whose own judged Rhythm runs are weak (notes known, rhythm
   // bad) gets a Rhythm Trainer block (Listen, Tap, Guided at his start tempo), once a day; when the trouble is the move into a bar,
   // a Transition block instead. Never on a fragment still in New material / Go on (new notes and a new rhythm are never mixed).
-  const rhyDone = (p) => blocks.some((b) => b.kind === 'rhythm' && overlaps(b, p.from, p.to) && b.end === 'done');
+  const rhyDone = (p) => blocks.some((b) => b.kind === 'rhythm' && overlaps(b, p.from, p.to) && worked(b));
   const rhythmHere = new Set();
   for (const p of GUIDE.rhythm ? ctx.frags : []) {
     if (shownRank(p.f.shown) < shownRank('memorized') || p.f.flags.rhythm || rhythmHere.size >= 2) continue;
-    if (blocks.some((b) => (b.kind === 'new' || b.kind === 'learn') && overlaps(b, p.from, p.to) && b.end === 'done')) continue;
+    if (blocks.some((b) => (b.kind === 'new' || b.kind === 'learn') && overlaps(b, p.from, p.to) && worked(b))) continue;
     const key = p.from + '-' + p.to;
     ctx.rhy = ctx.rhy || new Map();
     if (!ctx.rhy.has(key)) ctx.rhy.set(key, rhythmNeed(ctx.log, ctx.song, p.from, p.to, ctx.bs, { now: ctx.now }));
     const need = ctx.rhy.get(key);
     if (need.state === 'moves') {
       const rec = seamOf(ctx.F.seams, need.moves.bar, ctx.fin);
-      if (rec && rec.bar > 0 && !out.some((c) => c.kind === 'seam' && c.bar === rec.bar) && !blocks.some((b) => b.kind === 'seam' && b.bar === rec.bar && b.end === 'done')) {
+      if (rec && rec.bar > 0 && !out.some((c) => c.kind === 'seam' && c.bar === rec.bar) && !blocks.some((b) => b.kind === 'seam' && b.bar === rec.bar && worked(b))) {
         seamPush(rec, 1.15, `the click loses you going into it in ${need.moves.n} of ${need.moves.of} slips`);
       }
       continue;
@@ -255,7 +256,7 @@ export function guideCandidates(ctx, sit = {}) {
   // tempo: memorized fragments not yet in time at the written tempo on 2 days, the first two in piece order, once a day
   const tempoDue = ctx.frags.filter((p) => shownRank(p.f.shown) >= shownRank('memorized') && !(p.f.flags.rhythm && p.f.flags.tempoDays)).slice(0, 2);
   tempoDue.forEach((p, k) => {
-    if (blocks.some((b) => b.kind === 'tempo' && b.from === p.from && b.to === p.to && b.end === 'done' && b.ok !== false)) return;
+    if (blocks.some((b) => b.kind === 'tempo' && b.from === p.from && b.to === p.to && worked(b) && b.ok !== false)) return;
     if (rhythmHere.has(p.from + '-' + p.to) || rhyDone(p)) return; // the Rhythm block works on this one now
     // the first tempo is his own (85 % of his tempo on these bars, read from his Learn and Recall runs), never 60 % of the
     // written one (50.4 bpm on Shchedryk: too slow to feel the beat, audit F1)
@@ -269,7 +270,35 @@ export function guideCandidates(ctx, sit = {}) {
   if (next && !coldFailed && inWork.length < GUIDE.learnMax && (startedToday.size < GUIDE.newPerDay || startedToday.has(next.from + '-' + next.to))) {
     push({ kind: 'new', from: next.from, to: next.to, mode: 'learn', fresh: true, u: 1, steps: newSteps(ctx, next), understand: understandLines(ctx.song, next.from, next.to, ctx.bs), why: `New: ${label(next.from, next.to)} (${next.name}).` });
   }
+  unfinished(ctx, sit, blocks, out, push, W);
   return { list: out, coldFailed, type };
+}
+
+// Unfinished blocks of today (left, ended by choice, or the time was up) come first in a later sitting. A later done or
+// skipped block of the same work closes them.
+function unfinished(ctx, sit, blocks, out, push, W) {
+  for (const b of blocks.filter((x) => x.end && x.end !== 'done' && x.end !== 'skip' && x.kind !== 'break')) {
+    if (blocks.some((y) => sameWork(y, b) && (y.end === 'done' || y.end === 'skip') && (y.t || 0) >= (b.t || 0))) continue;
+    if ((sit.done || []).some((y) => sameWork(y, b)) || out.some((c) => c.unfinished && sameWork(c, b))) continue;
+    const why = `Go on with ${label(b.from, b.to)}: ${b.end === 'time' ? 'the time was up before all its steps were played' : 'left unfinished earlier today'}.`;
+    const i = out.findIndex((c) => sameWork(c, b));
+    const p = isWork(b) && ctx.frags.find((x) => x.from === b.from && x.to === b.to);
+    if (p) {
+      // the steps come from what he can do now, so the played ones are not asked again; Listen and Understand only
+      // while he has not played a try of the block
+      const steps = newSteps(ctx, p).filter((s) => !(b.tries > 0 && (s.id === 'listen' || s.id === 'understand')));
+      if (!steps.some((s) => s.id !== 'listen' && s.id !== 'understand')) continue;
+      const fresh = p.f.shown === 'not-started';
+      if (i >= 0) out.splice(i, 1);
+      push({ kind: fresh ? 'new' : 'learn', from: p.from, to: p.to, mode: 'learn', u: 2, unfinished: true, steps, ...(fresh ? { fresh: true, understand: understandLines(ctx.song, p.from, p.to, ctx.bs) } : {}), why });
+    } else if (i >= 0) {
+      // the planner still asks for it: its own block (a seam keeps its ladder), put first
+      out[i] = { ...out[i], unfinished: true, u: 2, score: (W[out[i].kind] || 10) * 2, why };
+    } else if (!(b.end === 'time' && ['seam', 'join', 'lh'].includes(b.kind))) {
+      // (a time-up seam, join or left-hand block the planner no longer asks for is not needed any more)
+      push({ kind: b.kind, from: b.from, to: b.to, hands: b.hands || ctx.fin, mode: b.mode || 'learn', u: 2, unfinished: true, why });
+    }
+  }
 }
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
 // "12 min ago", "3 h ago" (audit P2-10 c: "1202 min ago")
@@ -403,12 +432,15 @@ function finish(b) {
   const { u, ...rest } = b;
   return rest;
 }
-// The control try: the newest fragment worked on in this sitting, from memory once.
+// The control try: the newest fragment worked on in this sitting, once. From memory only when its notes are learned,
+// else with the notes (big check F5: L5-4, z19; his Dec 10 rule, nothing from memory that was not learned).
 function controlBlock(ctx, done) {
   const last = [...done].reverse().find((d) => ['new', 'learn', 'seam', 'recheck', 'join', 'lh', 'tempo', 'rhythm'].includes(d.kind));
   if (!last) return null;
   const p = ctx.frags.find((x) => last.to > x.from && last.from < x.to && (last.kind !== 'seam' || x.from <= last.from)) || { from: last.from, to: last.to };
-  return { kind: 'control', from: p.from, to: p.to, hands: ctx.fin, mode: 'memory', once: true, minutes: GUIDE.est.control, score: 0, why: `${cap(label(p.from, p.to))} from memory, once, to end the sitting.`, wrongKey: wrongKeyRule({ kind: 'control' }) };
+  const mem = !!ctx.F.fragment(p.from, p.to, ctx.fin).flags.notes;
+  const why = mem ? `${cap(label(p.from, p.to))} from memory, once, to end the sitting.` : `${cap(label(p.from, p.to))} with the notes, once, to end the sitting: from memory comes when the notes are learned.`;
+  return { kind: 'control', from: p.from, to: p.to, hands: ctx.fin, mode: mem ? 'memory' : 'learn', once: true, minutes: GUIDE.est.control, score: 0, why, wrongKey: wrongKeyRule({ kind: 'control' }) };
 }
 
 // The forecast of a sitting: guideNext again and again, each block assumed done in its minutes.
