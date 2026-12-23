@@ -33,6 +33,7 @@ export function runStops(e, bs) {
     if (k[5] !== 1) continue;
     if (!first.has(beat) || first.get(beat) > k[0]) first.set(beat, k[0]);
   }
+  for (const x of e.lo || []) wrong.add(Math.round(x[0] * 48) / 48); // a note left out is a mistake too
   const st = [...first.entries()].sort((a, b) => a[0] - b[0]);
   if (st.length < 4) return null;
   const gaps = [];

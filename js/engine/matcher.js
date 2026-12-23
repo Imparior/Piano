@@ -34,7 +34,23 @@
 //    but it also stands for the nearest note of the step not covered yet (`fill`) and never blocks while held. When every
 //    note of the step is covered, by right or wrong keys, the step is over: the wrong result carries `adv` = the step /
 //    done result. A key of a note just filled by a wrong key, pressed again within FIX_MS before any other key, is the
-//    player fixing it: { type: 'fix' }, neither right nor wrong, and the run goes on from the next step.
+//    player fixing it: { type: 'fix' }, neither right nor wrong, and the run goes on from the next step. When the note a
+//    wrong key stands for is played in the same strike after all, the wrong key stands for the nearest note still open:
+//    the result says `moved` = { midi, from, to }.
+//  - Left behind (moveOn; one slip must not break the run, Viktor's yes 2026-12-23): a note left out used to hold the run on
+//    its chord while the player went on, and every right key after it was wrong. Keys at most SAME_MS apart, none twice,
+//    are one strike. Two ways to go on, both close the steps the player has left:
+//     1. leave: a key that is not in this chord but in the next one, when an earlier strike had a right key of this chord.
+//        The whole strike counts in the next chord, unless one of its keys belongs to this chord only: then the key is a
+//        slip inside the chord, as before.
+//     2. jump: `alt` follows a second reading of the keys, one step ahead. It begins with a wrong key that belongs to the
+//        next step (a step skipped, or only a slip onto that key) and with a chord struck again that is also the next
+//        chord. As long as both readings hold, the run stays where it is; a key only the reading ahead can explain
+//        moves the run there.
+//    The key is judged in the step it belongs to, and its result carries `left` = { from, to, miss: [{ index, ids }], errs }:
+//    the steps from..to-1 are closed, ids = notes nobody played, errs = the new mistakes in it: 1, or 0 when a wrong key was
+//    already counted for them. A key in a chord both steps share belongs to the step that waits. For FIX_MS after a leave
+//    the notes of the closed chord, played late, are 'fix'.
 //
 // Results of press/release: { type: 'ok'|'wrong'|'step'|'done'|'ghost'|'neutral'|'release'|'ignored'|'echo'|'fix', errs, ... }
 //   wrong carries midi and id (what was pressed, for confusion stats) and reason ('note' | 'bass');
@@ -46,6 +62,9 @@ import { pcOf } from './theory.js';
 
 export const ECHO_MS = 1500;
 export const FIX_MS = 1500;
+export const SAME_MS = 150; // keys at most this far apart are one strike
+export const ON_MS = 2000; // a longer wait before a key: the player looks for a key or corrects, and did not simply play on
+export const REDO_MS = 5000; // a chord with a wrong or a missing key, played again to put it right, is no new mistake for this long
 
 export function createMatcher({ windowMs = 250, echoMs = 0, moveOn = false } = {}) {
   let steps = [];
@@ -60,7 +79,13 @@ export function createMatcher({ windowMs = 250, echoMs = 0, moveOn = false } = {
   let lastGood = null;
   let trace = [];
   let filled = new Set(); // moveOn: ids of this step covered by a wrong key
-  let fix = null; // moveOn: { ids, t } the notes the previous step lost to wrong keys
+  let fix = null; // moveOn: { ids, lost, t } the step before had a wrong or a missing key: its ids, and those lost to wrong keys
+  let strike = []; // moveOn: [{ id, midi, t, ok }] the keys of the strike going on; ok = right in this step
+  let got = new Set(); // moveOn: ids of this step played right in earlier strikes
+  let slips = 0; // moveOn: wrong keys counted in this step
+  let swap = null; // moveOn: { m, id } the wrong key of this strike and the note it stands for
+  let slow = false; // moveOn: the player waited longer than ON_MS before this key
+  let alt = null; // moveOn: { from, i, got, miss } the reading one step ahead: where it began, its step, the ids played there, a mistake not counted yet
   let echo = null; // { ids: Set of the accepted chord's ids, t: acceptance, first, ft: its first key again and when, conf }
   const MAX_TRACE = 64;
   const note = (t, m, v, r) => {
@@ -81,6 +106,10 @@ export function createMatcher({ windowMs = 250, echoMs = 0, moveOn = false } = {
     recent = [];
     bassErr = false;
     filled = new Set();
+    got = new Set();
+    slips = 0;
+    swap = null;
+    for (const k of strike) k.ok = false;
   }
 
   function check(now) {
@@ -104,7 +133,7 @@ export function createMatcher({ windowMs = 250, echoMs = 0, moveOn = false } = {
     if (si < steps.length - 1) {
       const index = si;
       const was = new Set(step.ids);
-      fix = filled.size ? { ids: new Set(filled), t: now } : null;
+      fix = filled.size ? { ids: new Set(step.ids), lost: new Set(filled), t: now } : null;
       begin(si + 1, [...ghost, ...held.keys()], lastGood === null ? [] : [lastGood]);
       echo = echoMs > 0 && was.size > 1 ? { ids: was, t: now, first: null, ft: 0, conf: false } : null;
       // with keep, the next step can already be complete (both notes of an interval are down)
@@ -126,14 +155,75 @@ export function createMatcher({ windowMs = 250, echoMs = 0, moveOn = false } = {
     return best;
   }
 
+  // Close the steps before step `to` and judge the key there, with the keys of its strike (`using`: the ids played there).
+  function goTo(to, using, miss, add, m, id, t) {
+    const from = si, ids = step.ids;
+    const down = new Set([...ghost, ...held.keys()]);
+    const mine = strike.filter((k) => k.midi !== m && using.has(k.id) && t - k.t <= windowMs);
+    errs += add;
+    begin(to, [...down].filter((k) => !mine.some((x) => x.midi === k)));
+    for (const x of using) if (x !== id && !mine.some((k) => k.id === x)) got.add(x);
+    for (const k of mine) { k.ok = true; recent.push({ id: k.id, midi: k.midi, t: k.t }); if (down.has(k.midi)) held.set(k.midi, 'good'); }
+    echo = null;
+    fix = null;
+    const r = right(m, id, t);
+    return { r: { ...r, left: { from, to, miss: miss.filter((x) => x.ids.length), errs: add } }, ids };
+  }
+
+  const openNow = () => step.ids.filter((x) => !got.has(x) && !filled.has(x) && !strike.some((k) => k.ok && k.id === x));
+
+  // The reading ahead takes the key: true when it still holds.
+  function altTakes(id) {
+    const ids = steps[alt.i].ids, next = steps[alt.i + 1];
+    if (ids.includes(id) && !alt.got.has(id)) { alt.got.add(id); return true; }
+    if (next && !next.derive && next.ids.includes(id) && ids.every((x) => alt.got.has(x))) { alt.i++; alt.got = new Set([id]); return true; }
+    return false;
+  }
+
+  // "Left behind": the result of a key that belongs to a later step, or null when the key is judged in this one.
+  function goOn(m, id, t) {
+    const last = strike[strike.length - 1];
+    if (last && (t - last.t > SAME_MS || strike.some((k) => k.id === id))) { for (const k of strike) if (k.ok) got.add(k.id); strike = []; swap = null; }
+    strike.push({ id, midi: m, t, ok: false });
+    slow = !!last && t - last.t > ON_MS;
+    if (alt && (slow || !altTakes(id))) alt = null;
+    const next = steps[si + 1];
+    if (!next || next.derive || step.neutral.includes(id)) return null;
+    if (step.ids.includes(id)) {
+      // the chord is struck again and the keys are in the next one too: a new try, or the player is one step ahead
+      const now = strike.map((k) => k.id);
+      if (!alt && got.size && openNow().length && now.every((x) => next.ids.includes(x))) alt = { from: si, i: si + 1, got: new Set(now), miss: { index: si, ids: openNow() } };
+      return null;
+    }
+    if (fix && fix.lost.has(id) && t - fix.t <= FIX_MS) return null; // a note just lost to a wrong key, played again: the fix comes first
+    if (alt && alt.i > si && !(echo && echo.ids.has(id) && t - echo.t <= echoMs)) {
+      const a = alt;
+      alt = null;
+      return goTo(a.i, a.got, [a.miss || { index: si, ids: a.from === si ? openNow() : [] }], a.miss && !slips ? 1 : 0, m, id, t).r;
+    }
+    // the first key of what could have been the last chord struck again was a plain wrong key: it stands for the one open note
+    if (echo && echo.first != null && !echo.conf && next.ids.includes(id) && openNow().length === 1 && !(echo.ids.has(id) && echo.first !== m && t - echo.ft <= windowMs)) return goTo(si + 1, new Set(), [], 0, m, id, t).r;
+    if (got.size && next.ids.includes(id) && strike.every((k) => !k.ok || next.ids.includes(k.id))) {
+      for (const k of strike) k.ok = false;
+      const open = openNow(), add = open.length && !slips ? 1 : 0;
+      const { r, ids } = goTo(si + 1, new Set(strike.map((k) => k.id).filter((x) => next.ids.includes(x))), [{ index: si, ids: open }], add, m, id, t);
+      alt = null;
+      if (!done) fix = { ids: new Set(r.type === 'ok' ? ids : [...ids, id]), lost: new Set(), t };
+      return r;
+    }
+    return null;
+  }
+
   function pressInner(m, t) {
     if (!step || done) return { type: 'ignored', errs };
     if (ghost.has(m)) return { type: 'ghost', errs };
     const id = idOf(m);
+    if (moveOn) { const on = goOn(m, id, t); if (on) return on; }
     if (fix) {
       const f = fix;
       fix = null; // any other key ends the window
-      if (f.ids.has(id) && !step.ids.includes(id) && !step.neutral.includes(id) && t - f.t <= FIX_MS) { held.set(m, 'neutral'); return { type: 'fix', midi: m, errs }; }
+      const inTime = f.lost.has(id) && t - f.t <= FIX_MS, again = f.ids.size > 1 && f.ids.has(id) && t - f.t <= REDO_MS;
+      if ((inTime || again) && !step.ids.includes(id) && !step.neutral.includes(id)) { held.set(m, 'neutral'); if (f.ids.size > 1) fix = f; return { type: 'fix', midi: m, errs }; }
     }
     let cand = false; // the first key of a possible echo: judged wrong, but it fills nothing until it is known
     if (echo) {
@@ -143,6 +233,8 @@ export function createMatcher({ windowMs = 250, echoMs = 0, moveOn = false } = {
         if (e.first != null && e.first !== m && t - e.ft <= windowMs) {
           e.conf = true;
           errs--;
+          slips = Math.max(0, slips - 1);
+          if (alt && !alt.miss) alt.miss = { index: si, ids: step.ids.slice() }; // that wrong key was the mistake of the reading ahead
           held.delete(e.first);
           return { type: 'echo', midi: m, undo: e.first, errs };
         }
@@ -157,18 +249,35 @@ export function createMatcher({ windowMs = 250, echoMs = 0, moveOn = false } = {
     if (!step.ids.includes(id)) {
       held.set(m, 'bad');
       errs++;
+      slips++;
       const r = { type: 'wrong', reason: 'note', midi: m, id, errs };
+      const next = steps[si + 1];
+      if (moveOn && !alt && !slow && next && !next.derive && next.ids.includes(id)) alt = { from: si, i: si + 1, got: new Set(strike.map((k) => k.id).filter((x) => next.ids.includes(x))), miss: null };
       if (moveOn && !cand) {
         const fill = nearestOpen(m, t);
-        if (fill != null) { filled.add(fill); r.fill = fill; const adv = check(t); if (adv && (adv.type === 'step' || adv.type === 'done')) r.adv = adv; }
+        if (fill != null) { filled.add(fill); swap = { m, id: fill }; r.fill = fill; const adv = check(t); if (adv && (adv.type === 'step' || adv.type === 'done')) r.adv = adv; }
       }
       return r;
     }
+    return right(m, id, t);
+  }
+
+  function right(m, id, t) {
     held.set(m, 'good');
     lastGood = m;
     recent = recent.filter((r) => t - r.t <= windowMs);
     recent.push({ id, midi: m, t });
-    return check(t) || { type: 'ok', midi: m, errs };
+    if (!moveOn) return check(t) || { type: 'ok', midi: m, errs };
+    const k = strike[strike.length - 1];
+    if (k) k.ok = true;
+    let moved = null;
+    if (swap && swap.id === id) {
+      const to = nearestOpen(swap.m, t);
+      if (to != null) { filled.delete(id); filled.add(to); moved = { midi: swap.m, from: id, to }; }
+      swap = null;
+    }
+    const r = check(t) || { type: 'ok', midi: m, errs };
+    return moved ? { ...r, moved } : r;
   }
 
   function releaseInner(m, t) {
@@ -190,6 +299,9 @@ export function createMatcher({ windowMs = 250, echoMs = 0, moveOn = false } = {
       echo = null;
       fix = null;
       done = false;
+      strike = [];
+      slow = false;
+      alt = null;
       begin(0, heldNow);
     },
     // Start a single step (same as a task with one step).

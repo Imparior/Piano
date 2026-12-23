@@ -15,7 +15,7 @@ import { gdAct } from './guided.js';
 import { hAct, hintTask } from './harmony.js';
 import { whyClick, whyClose, whyExample, whyLang, whyPlay, whyStep } from './explain.js';
 import { addLog, copyText, midi, pm, pmGo, qDown } from './hub.js';
-import { SC, armed, finH, openSong, running, sbars, setBpm, setRange, setTempo, smode, songBpm, tempoPct, timed, unloop } from './songcore.js';
+import { SC, abandon, armed, finH, openSong, running, sbars, setBpm, setRange, setTempo, smode, songBpm, tempoPct, timed, unloop } from './songcore.js';
 import { listenHelp, setStage, songAct, songMode } from './songact.js';
 import { joinMove, joinPick } from './joinhands.js';
 import { rhythmStart } from './rhythmmode.js';
@@ -169,7 +169,8 @@ document.addEventListener('click', async (e) => {
     case 'song-tempo-to': if (S.sp && +v > 0) { setBpm(S.sp.song, +v); S.sp.offer = null; tempoChanged(); } break; // a tempo offer after a run (tempo.js), taken by one tap
     case 'song-tempo-up': setTempo(S.sp.song, Math.min(100, Math.round(tempoPct(S.sp.song)) + 10)); saveCfg(); S.sp.rclean = 0; S.sp.fb = ''; S.sp.fbc = ''; show('song'); break;
     case 'song-all': setRange(0, sbars().length); break;
-    case 'song-hands': // in Performance (0.25.4) the pick holds for Performance on this visit; leaving it brings back the hands that were open
+    case 'song-hands': abandon('switched'); // the broken-off try is stored under the hands it was played with (before they change)
+      // in Performance (0.25.4) the pick holds for Performance on this visit; leaving it brings back the hands that were open
       if (smode() === 'perf' && !S.sp.song.scale) { S.sp.perfH = v === finH(S.sp.song) ? null : v; S.sp.hands = v; setRange(S.sp.from, S.sp.to); break; }
       SC().hands = S.sp.hands = v; if (S.sp.song.scale) S.sp.song.fin = v; saveCfg(); setRange(S.sp.from, S.sp.to); break;
     case 'song-listen': if (ST.listen) stopListen(); else { if (running(S.sp) || armed(S.sp)) startRun(); listenHelp(); startListen(); } paintSong(); break;
@@ -178,7 +179,7 @@ document.addEventListener('click', async (e) => {
     case 'jn-pick': joinPick(v); break;
     case 'song-restart': joinMove(S.sp); S.sp.fb = ''; S.sp.fbc = ''; startRun(); paintSong(); break;
     case 'song-metro': SC().metro = !SC().metro; saveCfg(); t.setAttribute('aria-checked', SC().metro); if (!timed()) metro(SC().metro); else if (armed(S.sp)) { rhythmStart(); paintSong(); } break;
-    case 'song-next': { const n = S.sp.next, p = S.sp.song.phrases[n.phrase]; SC().hands = S.sp.hands = n.hands; saveCfg(); setRange(p.from, p.to); break; }
+    case 'song-next': { abandon('switched'); const n = S.sp.next, p = S.sp.song.phrases[n.phrase]; SC().hands = S.sp.hands = n.hands; saveCfg(); setRange(p.from, p.to); break; }
     case 'song-import': pickMidiFile(); break;
     case 'imp-hand': S.imp.title = $('impTitle').value; S.imp.assign[t.dataset.t] = v; paintSheet(); break;
     case 'imp-max': S.imp.title = $('impTitle').value; S.imp.max = +v; paintSheet(); break;

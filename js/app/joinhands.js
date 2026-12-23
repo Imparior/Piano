@@ -4,7 +4,7 @@ import * as SV from '../songview.js';
 import { S, saveCfg } from './store.js';
 import { midi } from './hub.js';
 import { audio, stopListen } from './listen.js';
-import { SC, beatMsOf, sbars, setRange, timed } from './songcore.js';
+import { SC, abandon, beatMsOf, sbars, setRange, timed } from './songcore.js';
 import { ST } from './state.js';
 import { paintSong } from './songpaint.js';
 
@@ -97,6 +97,7 @@ export function joinPick(id) {
   const base = P.jn ? P.jn.base : { from: P.from, to: P.to };
   const seq = E.joinSeq(P.song, base.from, base.to, step.unit || 'whole', sbars());
   if (!seq.length) { P.fb = 'No notes in these bars'; P.fbc = 'warn'; return; }
+  abandon('switched'); // before the hands change: the broken-off try keeps its own
   SC().hands = P.hands = step.hands;
   saveCfg();
   P.join = step.join;

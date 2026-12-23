@@ -297,7 +297,8 @@ function drawSystem(o, grp, ks, H, Wu, sig, bps, si, named) {
       const hollow = G.d >= 2 - EPS, whole = G.d >= 4 - EPS;
       const goff = off || outWin(G.t); // 0.42.0: notes outside the beat window are drawn dimmed, like the other hand
       const cls = (xn) => ['nt', h === 'R' ? 'r' : 'l', goff ? 'off' : '', o.past && o.past.has(xn.k) ? 'past' : '', o.hint && o.hint.has(xn.k) && !(o.past && o.past.has(xn.k)) ? 'hint' : '', o.bad && o.bad.has(xn.k) ? 'bad' : '', o.marks && o.marks.get(xn.k) ? 'j-' + o.marks.get(xn.k) : ''].filter(Boolean).join(' ');
-      const gcls = cls(vis[0]);
+      // the ring of a wrong or missing key sits on its own head only, never on the whole chord; the group's class says there is one
+      const badN = (xn) => !!(o.bad && o.bad.has(xn.k)), low = cls(vis[0]), gcls = vis.some(badN) && !badN(vis[0]) ? low + ' bad' : low;
       const parts = [];
       // heads with seconds offset
       let prevSt = null, prevShift = false;
@@ -318,8 +319,8 @@ function drawSystem(o, grp, ks, H, Wu, sig, bps, si, named) {
         else { if (xn.st >= 0) for (let l = 0; l <= xn.st; l += 2) led.push(l); if (xn.st <= -12) for (let l = -12; l >= xn.st; l -= 2) led.push(l); }
         for (const l of led) parts.push(`<line class="sl led" x1="${hd.x - 11}" x2="${hd.x + 11}" y1="${yS(l)}" y2="${yS(l)}"/>`);
         if (xn.acc) parts.push(`<text class="acc na" x="${xc - 17}" y="${hd.y + (xn.acc === '♭' ? 4 : 5)}">${xn.acc}</text>`);
-        if (o.lhChords && h === 'L') parts.push(`<path class="nh sl2" d="M${hd.x - 7} ${hd.y + 6} L${hd.x - 2} ${hd.y - 6} L${hd.x + 7} ${hd.y - 6} L${hd.x + 2} ${hd.y + 6} Z"/>`);
-        else parts.push(`<ellipse class="nh${hollow ? ' o' : ''}" cx="${hd.x}" cy="${hd.y}" rx="7.2" ry="5.2" transform="rotate(-20 ${hd.x} ${hd.y})"/>`);
+        if (o.lhChords && h === 'L') parts.push(`<path class="nh sl2${vis.some(badN) ? ' bad' : ''}" d="M${hd.x - 7} ${hd.y + 6} L${hd.x - 2} ${hd.y - 6} L${hd.x + 7} ${hd.y - 6} L${hd.x + 2} ${hd.y + 6} Z"/>`);
+        else parts.push(`<ellipse class="nh${hollow ? ' o' : ''}${badN(xn) ? ' bad' : ''}" cx="${hd.x}" cy="${hd.y}" rx="7.2" ry="5.2" transform="rotate(-20 ${hd.x} ${hd.y})"/>`);
         // dot
         if ([6, 3, 1.5, 0.75].some((v) => Math.abs(G.d - v) < EPS)) parts.push(`<circle class="nh" cx="${hd.x + 12}" cy="${hd.y - (xn.st % 2 === 0 ? 5 : 0)}" r="1.9"/>`);
         ext(hd.y - 7); ext(hd.y + 7);

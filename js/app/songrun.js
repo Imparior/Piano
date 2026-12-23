@@ -21,7 +21,7 @@ import { runStart, sesBlockDone, tzNow } from './today.js';
 import { ladBlock, paintSesStrip } from './ladder.js';
 import { rtTag, rtWin } from './rtstage.js';
 
-export const runRes = (P) => ({ ...rtTag(P), ...(P.win ? { win: P.win } : {}), ...(P.join ? { join: P.join } : {}), ...(S.ses.on || !scored(P.song) ? {} : { stage: stageNow(P) }), hands: P.hands, mode: smode(), src: S.ses.on ? 'lesson' : P.gd ? 'guide' : 'free', ...(P.gd ? { g: P.gd } : {}), hide: !!SC().hide, metro: !!SC().metro, loop: !!P.loop, ...(P.drill ? { drill: { bar: P.drill.spot.bar, lv: P.drill.lv, spot: P.drill.spot.kind } } : {}), ...(P.off ? { off: 1 } : {}), ...(smode() === 'recall' && P.help ? { hint: 1 } : {}), ...(smode() === 'recall' && (fadeId() !== 'off' || P.mst) ? { mem: { fade: fadeId(), ...(P.mst ? { start: P.mst.k, bar: P.mst.bar } : {}) } } : {}), ...(timed() && P.lat ? { lat: P.lat } : {}), tempo: tempoPct(P.song), bpm: Math.round((P.song.bpm * tempoPct(P.song)) / 10) / 10, solidStreak: cfg.song.solid, keys: P.keys, ...eyeSeal(P), ...(P.pm ? { pm: { rtt: P.pmRtt, snap: P.snap ?? null } } : {}) });
+export const runRes = (P) => ({ ...rtTag(P), ...(P.win ? { win: P.win } : {}), ...(P.join ? { join: P.join } : {}), ...(S.ses.on || !scored(P.song) ? {} : { stage: stageNow(P) }), hands: P.hands, mode: smode(), src: S.ses.on ? 'lesson' : P.gd ? 'guide' : 'free', ...(P.gd ? { g: P.gd } : {}), ...(P.lo && P.lo.length ? { lo: P.lo } : {}), hide: !!SC().hide, metro: !!SC().metro, loop: !!P.loop, ...(P.drill ? { drill: { bar: P.drill.spot.bar, lv: P.drill.lv, spot: P.drill.spot.kind } } : {}), ...(P.off ? { off: 1 } : {}), ...(smode() === 'recall' && P.help ? { hint: 1 } : {}), ...(smode() === 'recall' && (fadeId() !== 'off' || P.mst) ? { mem: { fade: fadeId(), ...(P.mst ? { start: P.mst.k, bar: P.mst.bar } : {}) } } : {}), ...(timed() && P.lat ? { lat: P.lat } : {}), tempo: tempoPct(P.song), bpm: Math.round((P.song.bpm * tempoPct(P.song)) / 10) / 10, solidStreak: cfg.song.solid, keys: P.keys, ...eyeSeal(P), ...(P.pm ? { pm: { rtt: P.pmRtt, snap: P.snap ?? null } } : {}) });
 
 
 // keepPm: the next Rhythm run starts right away (Start, a bar loop), so the piano's metronome may keep going
@@ -52,7 +52,7 @@ export function startRun(keepPm, skip) {
   P.m.startTask({ steps: P.steps.length ? P.steps.map((x) => ({ ids: x.ids, exact: true })) : [{ ids: [], exact: true }] }, [...held.keys()].filter((k) => k !== skip));
   P.off = offBlock(P);
   clearTimeout(P.cnt);
-  Object.assign(P, { ped: [], pedRes: null, chg: null, eN: 0, eIdx: -1, st: new Map(), rs: 'idle', T: null, click: null, gr: null, job: null, cinEnd: null, kq: null, goNext: false, idx: 0, errs: 0, missed: [], t0: 0, eyeRows: [], keys: [], down: new Map(), extra: new Set(), wrongT: null, wrongM: null, wrongH: null, wrongN: null, wk: null, wkSel: 0, lrev: false, live: false, bad: new Set(), hint: -1, help: false, rev: false, snap: null, lat: 0, fbc: P.fbc === 'ok' ? 'ok' : '', fb: P.steps.length ? (P.fbc === 'ok' ? P.fb : '') : 'No ' + SV.HAND_LABEL[P.hands] + ' notes in these bars' });
+  Object.assign(P, { ped: [], pedRes: null, chg: null, eN: 0, eIdx: -1, st: new Map(), rs: 'idle', T: null, click: null, gr: null, job: null, cinEnd: null, kq: null, goNext: false, idx: 0, errs: 0, missed: [], t0: 0, eyeRows: [], keys: [], lo: [], down: new Map(), extra: new Set(), wrongT: null, wrongM: null, wrongH: null, wrongN: null, wk: null, wkSel: 0, lrev: false, live: false, bad: new Set(), hint: -1, help: false, rev: false, snap: null, lat: 0, fbc: P.fbc === 'ok' ? 'ok' : '', fb: P.steps.length ? (P.fbc === 'ok' ? P.fb : '') : 'No ' + SV.HAND_LABEL[P.hands] + ' notes in these bars' });
   if (!timed()) P.res = '';
   // Recall: Listen played while the review of the last run was up, so this run is help as well (0.23.0)
   if (P.heard && smode() === 'recall' && P.steps.length) { P.help = true; P.fb = 'Listen counts as help: this run is kept but does not count.'; P.fbc = 'warn'; }
@@ -135,6 +135,37 @@ function sesHold(P) {
 }
 
 
+// 0.71.0 (one slip must not break the run): the matcher closed the steps the player has left. Their notes nobody played stay
+// red like a wrong key's note and go into the run as `lo`; the app's hand and the Hint move on with him.
+function leftOut(P, L) {
+  for (const x of L.miss) {
+    const st = P.steps[x.index], ns = st.notes.filter((n) => x.ids.includes(n.m));
+    ns.forEach((n) => P.bad.add(n));
+    if (L.errs) P.missed.push(...ns.map((n) => n.m));
+    P.lo.push([st.t, x.ids, L.errs]);
+  }
+  P.errs += L.errs;
+  for (let i = L.from; i < L.to; i++) appStep(P, i);
+  P.idx = L.to;
+  if (P.hint >= 0 && P.hint < P.idx) P.hint = -1;
+  P.wrongT = null; P.wrongM = null; P.wrongH = null; P.wrongN = null;
+}
+
+const leftText = (L) => {
+  const one = L.miss.reduce((a, x) => a + x.ids.length, 0) === 1;
+  return (one ? 'One note was left out' : 'Notes were left out') + (smode() === 'recall' ? '. Play on; the list after the run shows ' + (one ? 'it.' : 'them.') : ' (red). Play on.');
+};
+
+// the note a wrong key was put on is played after all: the wrong key belongs to the chord's other note
+function wrongMoved(P, st, mv) {
+  const from = st.notes.find((n) => n.m === mv.from), to = st.notes.find((n) => n.m === mv.to);
+  if (!from || !to) return;
+  P.bad.delete(from); P.bad.add(to);
+  const i = P.missed.lastIndexOf(mv.from);
+  if (i >= 0) P.missed[i] = mv.to;
+  if (P.wrongN === from) { P.wrongN = to; P.wrongH = to.h; }
+}
+
 export function songKey(m, on, t, vel = 64) {
   const P = S.sp;
   if (!P) return;
@@ -154,9 +185,10 @@ export function songKey(m, on, t, vel = 64) {
   else if (on && !timed() && !P.live && P.t0 && !P.m.done && P.steps.length) { P.fb = ''; P.fbc = ''; startRun(false, m); }
   if (timed()) rhythmKey(m, on, t, vel);
   else if (P.steps.length && !P.m.done) {
-    const st = P.steps[P.idx];
+    let st = P.steps[P.idx];
     const r = on ? P.m.press(m, t, vel) : P.m.release(m, t);
     if (on && !P.t0 && r.type !== 'ghost') { P.t0 = t; P.live = true; }
+    if (r.left) { leftOut(P, r.left); st = P.steps[P.idx]; } // the run went on with the player: this key belongs to a later step
     // raw key log with velocity, for dynamics and timing analysis later
     if (on && P.t0) {
       P.down.set(m, P.keys.length);
@@ -176,6 +208,7 @@ export function songKey(m, on, t, vel = 64) {
       const n = st.notes.find((x) => x.m === m);
       if (n) P.st.set(n, { press: t, rel: null }); // the note block starts to fill
     }
+    if (r.moved) wrongMoved(P, st, r.moved);
     if (r.type === 'wrong') {
       // 0.40.3 (Viktor 2026-12-13): a wrong key no longer holds the run. It is counted and stays red, and it stands for
       // the note it missed (r.fill); once every note of the step has a key, right or wrong, the run goes on (r.adv).
@@ -208,6 +241,7 @@ export function songKey(m, on, t, vel = 64) {
       const cf = P.fbc === 'bad' ? E.chordFeedback(st.notes, [...held.keys()], E.segAt(E.harmSegs(P.song), st.t), P.song.flats, E.spellOf(P.song)) : null;
       if (cf && cf.kind !== 'partial') P.fb = cf.text; else chordNudgeSong(P);
     }
+    if (r.left && r.left.errs && P.live) { P.fb = leftText(r.left); P.fbc = 'bad'; P.resKeep = 0; }
   }
   if (!on) for (const [n, s] of P.st) if (n.m === m && s.press != null && s.rel == null && !P.T) s.rel = t;
   // hold time of a logged key; keys released after the run ended update the stored run
