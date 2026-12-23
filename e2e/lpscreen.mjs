@@ -59,11 +59,11 @@ for (const W of process.env.W ? [+process.env.W] : [412, 840, 1280]) {
   const cells = await page.$$eval('#stripw .mgrid .mc', (a) => a.map((e) => ({ c: e.className, mark: e.querySelector('i') ? e.querySelector('i').className : '' })));
   ok(cells.length === 69, W + ': open map has a cell per bar: ' + cells.length);
   ok(cells[0].mark === 'ring' && cells[5].mark === 'dot', W + ': bars 1-4 kept after a break (ring), 5-8 confirmed (dot): ' + cells[0].mark + ' ' + cells[5].mark);
-  ok(/\bok\b/.test(cells[10].c) && /\bnew\b/.test(cells[40].c) && /\blrn\b|\batt\b/.test(cells[18].c), W + ': bar 11 steady, 41 not started, 19 learning or attention: ' + [cells[10].c, cells[40].c, cells[18].c].join(' | '));
-  ok(/steady/.test(await text('#stripw .maph')) && /confirmed by Perform/.test(await text('#stripw .maph')), W + ': map summary: ' + (await text('#stripw .maph')));
+  ok(/\bw-notes\b/.test(cells[10].c) && /\bw-not-started\b/.test(cells[40].c) && /\bw-(learning|attention)\b/.test(cells[18].c), W + ': bar 11 notes learned, 41 not started, 19 learning or attention: ' + [cells[10].c, cells[40].c, cells[18].c].join(' | '));
+  ok(/notes learned/.test(await text('#stripw .maph')) && /confirmed by Perform/.test(await text('#stripw .maph')), W + ': map summary: ' + (await text('#stripw .maph')));
   ok(/^\S/.test(await text('#path .spill')), W + ': status pill on the phrase: ' + (await text('#path .spill')));
   await shot('n1-learn-map');
-  const att = cells.findIndex((c) => /\batt\b/.test(c.c));
+  const att = cells.findIndex((c) => /\bw-attention\b/.test(c.c));
   const tap = att >= 0 ? att : 18;
   await page.click(`#stripw .mc[data-v="${tap}"]`); await sleep(250);
   ok(/Bar \d+ · /.test(await text('#stripw .mline2 .t')) && !!(await page.$('#stripw .mline2 [data-x=mgo]')), W + ': a tap on bar ' + (tap + 1) + ' says why with one button: ' + (await text('#stripw .mline2')));

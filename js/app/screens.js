@@ -20,6 +20,7 @@ import { drillInfo, rhyMount, rhyPause } from './drills.js';
 import { lhTm, lhmModel, lhmMount } from './lhmemory.js';
 import { cal, calSheetHtml, calStop, songPerfLine, stageNow } from './songact.js';
 import { rtInfo } from './rtrainer.js';
+import { songWords } from './songpaint.js';
 import { metroSheetFor, sheetLeave } from './metrosheet.js';
 import { chordSheetHtml, lhBase, lhInfo, patStates, songLhLine } from './accomp.js';
 import { PV, SC, abandon, kbOff, latMs, memInfo, mountSong, nxSlot, scored, smode, sview, tempoPct } from './songcore.js';
@@ -86,7 +87,7 @@ const BODY = {
   play: () => V.vPlay(S),
   progress: () => V.vProgress(S, ST.data, cfg),
   settings: () => V.vSettings(S, cfg),
-  songs: () => SV.vSongs(S, realSongs().map((s) => findSong(s.id)), { main: (s) => !!mainPiece() && mainPiece().id === (s.base || s.id), model: (s) => E.stripModel(s, PV(s)), next: (s) => E.nextStep(s, PV(s), Date.now(), { tzMin: tzNow() }), perf: songPerfLine, lh: songLhLine, gl: (s) => scored(s) && !s.warm, gnext: gdNextLine }),
+  songs: () => SV.vSongs(S, realSongs().map((s) => findSong(s.id)), { main: (s) => !!mainPiece() && mainPiece().id === (s.base || s.id), model: (s) => E.stripModel(s, PV(s)), words: (s) => songWords(s), next: (s) => E.nextStep(s, PV(s), Date.now(), { tzMin: tzNow() }), perf: songPerfLine, lh: songLhLine, gl: (s) => scored(s) && !s.warm, gnext: gdNextLine }),
   song: () => { S.pianoClick = pianoClick(); const P = S.sp; return SV.vSong(S, { ...cfg, song: SC() }, V.chip(S.midi), { mode: smode(), stage: stageNow(P), scored: scored(P.song), model: scored(P.song) ? E.stripModel(P.song, PV(P.song)) : null, lh: lhInfo(P.song), sec: P.sec, perfAll: P.perfAll, view: sview(), lat: latMs(), ladder: ladInfo(), guide: gdInfo(), guideHtml: gdInfo() ? GV.guideCard(gdInfo()) : '', gl: scored(P.song) && !P.song.warm && !S.ses.on && !gdOn(), mapOpen: !!cfg.song.map, kbCan: V.midiOk(S.midi), kbOff: kbOff(), mem: memInfo(P), nxp: nxSlot(P), frame: V.frameOn(), rt: rtInfo(P), tempoPct: tempoPct(P.song) }); },
   hsum: () => HV.vHSum(S.hsum, E.H_BUILD),
   beat: () => HV.vBeat(S.beat, V.chip(S.midi)),
@@ -198,7 +199,7 @@ export function paintSheet() {
   if (S.sheet !== 'songpat' && ST.listen && ST.listen.pat) stopListen(); // the picker's Listen ends with its sheet
   const bg = (h) => `<div class="sheetbg" data-act="sheet" data-v="" data-bg><div class="sheet">${h}</div></div>`;
   if (S.sheet === 'why' && S.why) { whyPaint(); return; }
-  if (S.sheet === 'songbar' && S.sp && S.barInfo) { $('sheet').innerHTML = bg(SV.barSheet(S.sp.song, S.barInfo)); return; }
+  if (S.sheet === 'songbar' && S.sp && S.barInfo) { $('sheet').innerHTML = bg(SV.barSheet(S.sp.song, S.barInfo, songWords(S.sp.song))); return; }
   if (S.sheet === 'gdmore' && gdOn()) { $('sheet').innerHTML = bg(GV.moreSheet({ clock: GV.sitClock(G), paused: G.paused })); return; }
   if (S.sheet === 'gdwhy' && gdOn()) { $('sheet').innerHTML = bg(GV.whySheet(gdWhyInfo())); return; }
   if (S.sheet === 'songcal' && cal) { $('sheet').innerHTML = bg(calSheetHtml()); return; }

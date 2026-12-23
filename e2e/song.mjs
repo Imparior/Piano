@@ -56,7 +56,7 @@ ok((await page.textContent('#modeSeg [aria-pressed=true]')) === 'Explore', 'a ne
 await page.click('#axLearn'); await sleep(200); // Practice: the runs below count for the level
 ok((await page.textContent('#modeSeg [aria-pressed=true]')) === 'Practice', 'Practice on his pick');
 ok(!(await page.$('#hb')) && !(await page.$('[data-act=song-rhythm]')), 'no separate hold bar row and no Rhythm on/off button');
-ok((await page.textContent('#path')) === 'New', 'status pill (0.40.0) shows New before any try: ' + (await page.textContent('#path')));
+ok((await page.textContent('#path')) === 'Not started', 'status pill shows Not started before any try (0.73.0 words): ' + (await page.textContent('#path')));
 let s = await sp();
 ok(s && s.from === 0 && s.to === 4 && s.hands === 'R' && s.n === 16, 'phrase 1 right hand: 16 steps');
 ok((await page.$$eval('#tl .nb', (a) => a.length)) === 16, 'timeline shows 16 note blocks (bars 1-4: right hand alone)');
@@ -295,7 +295,7 @@ ok(abl && abl.bar === 4 && abl.loop === true, 'stopped run is logged as abandone
 for (let k = 0; k < 3; k++) { r = await playRhythm([[0, 0, 1350], [1, 0, 1350], [2, 0, 1350], [3, 0, 1350]]); await sleep(r.wait + 6500); }
 r = await rs();
 ok(r.fbc === 'ok' && r.fb === 'Pass · ' + FEW, 'three passed Rhythm runs in a row: ' + r.fb);
-ok(/Verified|Retained/.test(await page.textContent('#path')), 'left hand: Rhythm passes at 100 % confirm bars 5-8 (status pill): ' + (await page.textContent('#path')));
+ok(/confirmed by Perform|kept after a break/.test(await page.textContent('#path')), 'left hand: Rhythm passes at 100 % confirm bars 5-8 (status pill): ' + (await page.textContent('#path')));
 ok(!(await page.textContent('#sumBtns')).includes('Tempo'), 'no faster tempo is offered at 100 %');
 await shot('12-rhythm-solid');
 const ses = await page.evaluate(() => window.__piano.data().sessions);

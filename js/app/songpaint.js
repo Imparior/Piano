@@ -77,6 +77,33 @@ export function mst(s) {
   return mstC;
 }
 
+// The facets behind the status words (barword.js): the same list and left hand memory asks as the map above, read once per
+// new run and piece. Every screen that names a bar takes its word from here (Songs list, song screen, Start Learning).
+const facC = new Map();
+export function facetsOf(s) {
+  const k = histKey(), lhm = ((((ST.data.lhm || {}).s || {})[s.id]) || {}).log, ck = k + ':' + (lhm ? lhm.length : 0) + ':' + tzNow();
+  const hit = facC.get(s.id);
+  if (hit && hit.k === ck) return hit.F;
+  const log = songLog(), bs = E.bars(s);
+  const read = (all) => {
+    let list = E.readSong(log, s, { id: s.id, barList: bs, all });
+    if (s.base && s.base !== s.id) list = list.concat(E.readSong(log, s, { id: s.base, barList: bs, all }).filter((a) => a.hands === 'R')).sort((a, b) => a.t - b.t);
+    return list;
+  };
+  const F = E.sameTask(E.barFacets(read(false), s, { barList: bs, log, tz: tzNow(), lhm, touched: read(true) }));
+  facC.set(s.id, { k: ck, F });
+  return F;
+}
+// { R, L, B: [word per bar, null = no notes], marks: { R, L, B } }
+export function songWords(s) {
+  const F = facetsOf(s), out = { marks: {} };
+  for (const h of ['R', 'L', 'B']) {
+    out[h] = F.bars.map((b) => E.wordOf(b[h]));
+    out.marks[h] = F.bars.map((b, i) => E.wordMark(F, i, h));
+  }
+  return out;
+}
+
 export const curShown = () => (LP.AXIS[smode()] || LP.AXIS.notes)[1];
 
 export const learnModeOf = (shown) => (shown ? 'notes' : 'recall');
@@ -150,7 +177,8 @@ function mapHtml(P, open) {
   const s = P.song, c = mst(s), n = sbars().length, sw = $('stripw');
   const wd = (sw && sw.clientWidth) || 360;
   const dsp = open && P.mapSel != null ? dspotsOf(P).find((x) => x.bar === P.mapSel) : null;
-  return LP.mapBox({ dr: dsp ? dsp.i : null, n, st: Array.from({ length: n }, (_, b) => barStOf(c, b, P.hands)), from: P.from, to: P.to, hands: P.hands, open, sel: P.mapSel ?? null, cur: { shown: curShown() }, cols: n <= 16 ? n : wd < 560 ? 16 : 23 });
+  const W = songWords(s);
+  return LP.mapBox({ dr: dsp ? dsp.i : null, n, st: Array.from({ length: n }, (_, b) => barStOf(c, b, P.hands)), w: W[P.hands], marks: W.marks[P.hands], from: P.from, to: P.to, hands: P.hands, open, sel: P.mapSel ?? null, cur: { shown: curShown() }, cols: n <= 16 ? n : wd < 560 ? 16 : 23 });
 }
 
 // After a Learn try: this try against its bucket (same bars, hands, Learn, notes shown or not)
@@ -195,11 +223,11 @@ function panelHtml(P) {
     const T = E.trouble(c.list, s, { hands: P.hands, status: c.status, barList: sb });
     const inR = (b) => b >= P.from && b < P.to;
     for (const x of dspotsOf(P).slice(0, 3)) spots.push({ t: x.title + '.', d: x.why, dr: x.i });
-    for (const b of T.together.filter(inR).slice(0, 1)) spots.push({ t: `Bar ${b + 1}, both hands.`, d: 'Each hand alone is steady; together it is not.', go: { mode: lm, from: b, to: b + 1, hands: 'R' }, a: `Bar ${b + 1}, hands apart` });
-    for (const b of T.solved.filter(inR).slice(0, 1)) spots.push({ t: `Bar ${b + 1}.`, d: 'Was hard in the first 5 tries, steady now.' });
+    for (const b of T.together.filter(inR).slice(0, 1)) spots.push({ t: `Bar ${b + 1}, both hands.`, d: 'Each hand alone is clean; together it is not.', go: { mode: lm, from: b, to: b + 1, hands: 'R' }, a: `Bar ${b + 1}, hands apart` });
+    for (const b of T.solved.filter(inR).slice(0, 1)) spots.push({ t: `Bar ${b + 1}.`, d: 'Was hard in the first 5 tries, clean now.' });
   }
   return LP.progressPanel({
-    open: !!cfg.song.pp, from: P.from, to: P.to, hands: P.hands, kind, bs, frag: c.status.fragment(P.from, P.to, P.hands), low: lowBar(c, P.from, P.to, P.hands), conf,
+    open: !!cfg.song.pp, from: P.from, to: P.to, hands: P.hands, kind, bs, frag: c.status.fragment(P.from, P.to, P.hands), word: E.rangeWord(facetsOf(s), P.from, P.to, P.hands), mark: E.rangeMark(facetsOf(s), P.from, P.to, P.hands), low: lowBar(c, P.from, P.to, P.hands), conf,
     trend: fin.slice(-30).map((a) => ({ p: a.problem, cold: a.gapH != null && a.gapH >= E.MASTERY.gap.coldH })),
     facts: kind === 'learn' ? LP.factsHtml(LP.bucketFacts(bs)) : '', ret: E.retention(bk), spots: spots.slice(0, 5), kinds: fin.length ? E.classCounts(fin.slice(-5)) : null,
   });
@@ -425,7 +453,7 @@ export function paintSong() {
   }
   // status of this range (0.40.0): the lowest bar's status, orange when a bar needs attention. Replaces the chips
   // Learn n/2, Recall n/2, Rhythm, Performance (the piece's next step still follows them: piece.js nextStep)
-  const path = scored(s) ? LP.statusPill(mst(s).status.fragment(P.from, P.to, P.hands)) : '';
+  const path = scored(s) ? LP.statusPill(E.rangeWord(facetsOf(s), P.from, P.to, P.hands), E.rangeMark(facetsOf(s), P.from, P.to, P.hands)) : '';
   const pe = $('path');
   if (pe.dataset.k !== path) { pe.dataset.k = path; pe.innerHTML = path; }
   // the trouble spot drill panel (0.45.0)
