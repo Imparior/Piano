@@ -200,6 +200,7 @@ const runEntry = (songId, key, res, now) => ({
   ...(res.sc ? { sc: res.sc } : {}),
   // Rhythm Trainer W1 B: the fair judge's numbers (rjudge.js) { v: 1, j: { clk, own, on, pl, n, w, m, x, hit, st, stab, pace, bpm, sync, late, behind } }
   ...(res.rt ? { rt: res.rt } : {}),
+  ...(res.own ? { own: 1 } : {}), // 0.74.0: rows judged at his own pace (no click), ownpace.js
   ...(res.lat ? { lat: res.lat } : {}),
   ...(res.src ? { src: res.src } : {}),
   ...(res.end ? { end: res.end } : {}),

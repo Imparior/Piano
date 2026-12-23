@@ -1,13 +1,13 @@
 // js/app/guided.js: Guided learning.. Split out of js/app.js (0.60.1), no behaviour change.
 import * as E from '../engine/index.js';
 import * as GV from '../guideview.js';
-import { $, S, cfg, findSong, histReady, saveCfg, saveData, songLog, toast } from './store.js';
+import { $, S, cfg, findSong, histKey, histReady, saveCfg, saveData, songLog, toast } from './store.js';
 import { ST } from './state.js';
 import { tzNow } from './today.js';
 import { addLog } from './hub.js';
 import { go, paintSheet, show } from './screens.js';
 import { abandon, openSong, setTempo, tempoPct } from './songcore.js';
-import { paintSong } from './songpaint.js';
+import { facetsOf, paintSong, songWords } from './songpaint.js';
 import { audio, startListen, stopListen } from './listen.js';
 import { rtAct } from './rtrainer.js';
 import { repaint } from './update.js';
@@ -56,6 +56,23 @@ export function gdNextLine(s) {
   } catch (err) { addLog('guide: ' + err.message); return null; }
 }
 
+// What the planner would open now, for a line that promises it (Today's piece row and card, z30): the first block in
+// words and bars. null = nothing to plan. Reading a piece's history takes a quarter of a second on a slow phone, and Home
+// is painted often: the reading is kept until a try is added, a block is finished or a minute passes.
+let fc = { key: '' };
+export function gdForecast(id, minutes, type) {
+  try {
+    const now = Date.now(), key = [id, histKey(), JSON.stringify((ST.data.guide || {})[id] || {}).length, Math.floor(now / 60000)].join();
+    if (fc.key !== key) fc = { key, ctx: gdCtx(id) };
+    const b = E.guideNext(fc.ctx, { minutes, type, now, start: now, done: [] });
+    if (!b) return null;
+    const L = E.gBlockLine(b);
+    return { from: b.from, to: b.to, title: L.title, sub: L.sub, why: L.why };
+  } catch (err) { addLog('guide: ' + err.message); return null; }
+}
+
+export const gdKept = () => ({ minutes: gdCfg().len, type: gdCfg().type });
+
 // The start screen of a piece (song screen "Start Learning", Songs list, Today's piece card).
 function gdOpen(id) {
   const s = findSong(id || (S.sp && S.sp.song.id));
@@ -63,6 +80,18 @@ function gdOpen(id) {
   S.gdId = s.id;
   S.gdBar = null;
   go('guide');
+}
+
+// The bar map and the bar detail name a bar with the word every screen uses (barword.js).
+function gdBars(s, ctx, open) {
+  const W = songWords(s), fin = ctx.fin;
+  return ctx.bs.map((_, b) => ({ word: W[fin][b] || 'not-started', mark: W.marks[fin][b] || '', seam: open.has(b) }));
+}
+function gdDetail(s, ctx, sel) {
+  const d = E.barDetail(ctx, sel), w = d && songWords(s)[d.hands][d.bar];
+  if (w) d.name = E.WORD_NAME[w];
+  if (w === 'attention') d.reasons = facetsOf(s).bars[d.bar][d.hands].reasons; // why it says so, as on the song map
+  return d;
 }
 
 // The bar the piece map shows detail for: his tap, else the weakest started one.
@@ -84,7 +113,7 @@ export function gdStartInfo() {
   }
   const fin = ctx.fin, open = new Set();
   for (const [, r] of ctx.F.seams) if (r.hands === fin && r.state === 'open' && r.bar > 0) open.add(r.bar - 1);
-  const bars = ctx.bs.map((_, b) => ({ shown: (ctx.F.bars[b] && ctx.F.bars[b][fin] && ctx.F.bars[b][fin].shown) || 'not-started', seam: open.has(b) }));
+  const bars = gdBars(s, ctx, open);
   const day = ((((ST.data.guide || {})[s.id] || {}).days) || {})[ctx.today];
   const dayBlocks = (day && day.blocks) || [];
   let prev = null;
@@ -94,7 +123,7 @@ export function gdStartInfo() {
     prev = { title: 'Another sitting today', text: `Earlier today: ${dayBlocks.length} ${dayBlocks.length === 1 ? 'block' : 'blocks'}, ${min} min${clean.length ? '; clean: ' + clean.slice(0, 3).join(', ') : ''}. What went clean within the hour is not asked again.` };
   }
   const sel = gdSel(ctx);
-  const detail = E.barDetail(ctx, sel);
+  const detail = gdDetail(s, ctx, sel);
   return { title: s.title, bars, sel, detail, len: c.len, type: c.type, rows, total, forecast, prev, empty, live: live ? { clock: GV.sitClock(G), now: G.blk ? E.gBlockLine(G.blk).title + ' · ' + E.barsLabel(G.blk.from, G.blk.to) : '' } : null };
 }
 
@@ -382,9 +411,10 @@ export function gdDoneInfo() {
     const before = E.guideContext(s, log.filter((e) => e && e.t < start), { now: Date.now(), tz: tzNow(), guide: g.guide0 || {}, lhm: (((((ST.data.lhm || {}).s || {})[g.song]) || {}).log || []).filter((e) => e && e.t < start) });
     const after = gdCtx(g.song);
     changes = E.sittingChanges(before, after, { ranges });
-    bars = after.bs.map((_, b) => ({ shown: (after.F.bars[b] && after.F.bars[b][after.fin] && after.F.bars[b][after.fin].shown) || 'not-started', seam: false }));
-    for (const [, r] of after.F.seams) if (r.hands === after.fin && r.state === 'open' && r.bar > 0) bars[r.bar - 1].seam = true;
-    sel = gdSel(after); detail = E.barDetail(after, sel);
+    const open = new Set();
+    for (const [, r] of after.F.seams) if (r.hands === after.fin && r.state === 'open' && r.bar > 0) open.add(r.bar - 1);
+    bars = gdBars(s, after, open);
+    sel = gdSel(after); detail = gdDetail(s, after, sel);
   } catch (err) { addLog('guide summary: ' + err.message); }
   return { title: s ? s.title : 'Sitting', min: Math.max(1, Math.round(g.ms / 60000)), rows: E.sitRows(g.done), changes, bars, sel, detail, next, ended: !!g.ended };
 }

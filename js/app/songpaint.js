@@ -23,7 +23,7 @@ import { lhmOk } from './lhmemory.js';
 import { G, gdInfo } from './guided.js';
 import { metroSrcInfo } from './listen.js';
 import { rtOwns, rtPaint } from './rtrainer.js';
-import { rtBtns, rtEnd, rtKeys, rtePaint, rtTick } from './rtstage.js';
+import { rtBtns, rtEnd, rtKeys, rtePaint, rtTick, runClock } from './rtstage.js';
 
 // Runs while the song screen is open: moves the Rhythm line, schedules clicks, and repaints while a note fills.
 export function songFrame() {
@@ -75,6 +75,33 @@ export function mst(s) {
   for (const h of ['R', 'L', 'B']) for (let b = 0; b < bs.length; b++) rest[h][b] = !E.sliceNotes(s, b, b + 1, h, bs).length;
   mstC = { k, list, status: E.songStatus(list, s, { barList: bs }), rest };
   return mstC;
+}
+
+// The facets behind the status words (barword.js): the same list and left hand memory asks as the map above, read once per
+// new run and piece. Every screen that names a bar takes its word from here (Songs list, song screen, Start Learning).
+const facC = new Map();
+export function facetsOf(s) {
+  const k = histKey(), lhm = ((((ST.data.lhm || {}).s || {})[s.id]) || {}).log, ck = k + ':' + (lhm ? lhm.length : 0) + ':' + tzNow();
+  const hit = facC.get(s.id);
+  if (hit && hit.k === ck) return hit.F;
+  const log = songLog(), bs = E.bars(s);
+  const read = (all) => {
+    let list = E.readSong(log, s, { id: s.id, barList: bs, all });
+    if (s.base && s.base !== s.id) list = list.concat(E.readSong(log, s, { id: s.base, barList: bs, all }).filter((a) => a.hands === 'R')).sort((a, b) => a.t - b.t);
+    return list;
+  };
+  const F = E.sameTask(E.barFacets(read(false), s, { barList: bs, log, tz: tzNow(), lhm, touched: read(true) }));
+  facC.set(s.id, { k: ck, F });
+  return F;
+}
+// { R, L, B: [word per bar, null = no notes], marks: { R, L, B } }
+export function songWords(s) {
+  const F = facetsOf(s), out = { marks: {} };
+  for (const h of ['R', 'L', 'B']) {
+    out[h] = F.bars.map((b) => E.wordOf(b[h]));
+    out.marks[h] = F.bars.map((b, i) => E.wordMark(F, i, h));
+  }
+  return out;
 }
 
 export const curShown = () => (LP.AXIS[smode()] || LP.AXIS.notes)[1];
@@ -150,7 +177,8 @@ function mapHtml(P, open) {
   const s = P.song, c = mst(s), n = sbars().length, sw = $('stripw');
   const wd = (sw && sw.clientWidth) || 360;
   const dsp = open && P.mapSel != null ? dspotsOf(P).find((x) => x.bar === P.mapSel) : null;
-  return LP.mapBox({ dr: dsp ? dsp.i : null, n, st: Array.from({ length: n }, (_, b) => barStOf(c, b, P.hands)), from: P.from, to: P.to, hands: P.hands, open, sel: P.mapSel ?? null, cur: { shown: curShown() }, cols: n <= 16 ? n : wd < 560 ? 16 : 23 });
+  const W = songWords(s);
+  return LP.mapBox({ dr: dsp ? dsp.i : null, n, st: Array.from({ length: n }, (_, b) => barStOf(c, b, P.hands)), w: W[P.hands], marks: W.marks[P.hands], from: P.from, to: P.to, hands: P.hands, open, sel: P.mapSel ?? null, cur: { shown: curShown() }, cols: n <= 16 ? n : wd < 560 ? 16 : 23 });
 }
 
 // After a Learn try: this try against its bucket (same bars, hands, Learn, notes shown or not)
@@ -195,11 +223,11 @@ function panelHtml(P) {
     const T = E.trouble(c.list, s, { hands: P.hands, status: c.status, barList: sb });
     const inR = (b) => b >= P.from && b < P.to;
     for (const x of dspotsOf(P).slice(0, 3)) spots.push({ t: x.title + '.', d: x.why, dr: x.i });
-    for (const b of T.together.filter(inR).slice(0, 1)) spots.push({ t: `Bar ${b + 1}, both hands.`, d: 'Each hand alone is steady; together it is not.', go: { mode: lm, from: b, to: b + 1, hands: 'R' }, a: `Bar ${b + 1}, hands apart` });
-    for (const b of T.solved.filter(inR).slice(0, 1)) spots.push({ t: `Bar ${b + 1}.`, d: 'Was hard in the first 5 tries, steady now.' });
+    for (const b of T.together.filter(inR).slice(0, 1)) spots.push({ t: `Bar ${b + 1}, both hands.`, d: 'Each hand alone is clean; together it is not.', go: { mode: lm, from: b, to: b + 1, hands: 'R' }, a: `Bar ${b + 1}, hands apart` });
+    for (const b of T.solved.filter(inR).slice(0, 1)) spots.push({ t: `Bar ${b + 1}.`, d: 'Was hard in the first 5 tries, clean now.' });
   }
   return LP.progressPanel({
-    open: !!cfg.song.pp, from: P.from, to: P.to, hands: P.hands, kind, bs, frag: c.status.fragment(P.from, P.to, P.hands), low: lowBar(c, P.from, P.to, P.hands), conf,
+    open: !!cfg.song.pp, from: P.from, to: P.to, hands: P.hands, kind, bs, frag: c.status.fragment(P.from, P.to, P.hands), word: E.rangeWord(facetsOf(s), P.from, P.to, P.hands), mark: E.rangeMark(facetsOf(s), P.from, P.to, P.hands), low: lowBar(c, P.from, P.to, P.hands), conf,
     trend: fin.slice(-30).map((a) => ({ p: a.problem, cold: a.gapH != null && a.gapH >= E.MASTERY.gap.coldH })),
     facts: kind === 'learn' ? LP.factsHtml(LP.bucketFacts(bs)) : '', ret: E.retention(bk), spots: spots.slice(0, 5), kinds: fin.length ? E.classCounts(fin.slice(-5)) : null,
   });
@@ -281,7 +309,10 @@ export function paintSong() {
     const hs = P.hint >= 0 && P.steps[P.hint];
     html = hs ? blank('Hint · next note', hesc(stepNames(hs)), 'The key is lit below until you play it.', '', ' hint') : blank('From memory', SV.barsText(P.from, P.to), SV.HAND_LABEL[P.hands] + ' · ' + P.steps.length + ' steps · no timeline, no marker');
   } else if (mode === 'perf' && running(P)) {
-    const nb = P.to - P.from, cb = Math.max(0, Math.min(nb - 1, barAt(P.T.beatAt(nowT)) - P.from));
+    // without a click the set tempo says nothing about where he is: the counter is on the bar of the last note he hit
+    let at = P.T.beatAt(nowT);
+    if (!runClock(P)) { const k = P.keys.findLast((x) => x[5] === 1 && x[4] != null); at = k ? k[4] : sbars()[P.from].t; }
+    const nb = P.to - P.from, cb = Math.max(0, Math.min(nb - 1, barAt(at) - P.from));
     html = blank('Performance', 'Bar ' + (P.from + cb + 1), 'of ' + nb + (P.from ? ' · bars ' + (P.from + 1) + '–' + P.to : ''), `<div class="pips">${Array.from({ length: nb }, (_, i) => `<i class="${i < cb ? 'on' : i === cb ? 'cur' : ''}"></i>`).join('')}</div>`);
   } else if (mode === 'perf' && P.rs === 'idle' && P.playT == null) {
     const n = bs.length, whole = P.from === 0 && P.to === n, pc = E.pieceCheck(s, PV(s), Date.now(), tzNow());
@@ -425,7 +456,7 @@ export function paintSong() {
   }
   // status of this range (0.40.0): the lowest bar's status, orange when a bar needs attention. Replaces the chips
   // Learn n/2, Recall n/2, Rhythm, Performance (the piece's next step still follows them: piece.js nextStep)
-  const path = scored(s) ? LP.statusPill(mst(s).status.fragment(P.from, P.to, P.hands)) : '';
+  const path = scored(s) ? LP.statusPill(E.rangeWord(facetsOf(s), P.from, P.to, P.hands), E.rangeMark(facetsOf(s), P.from, P.to, P.hands)) : '';
   const pe = $('path');
   if (pe.dataset.k !== path) { pe.dataset.k = path; pe.innerHTML = path; }
   // the trouble spot drill panel (0.45.0)
@@ -495,7 +526,8 @@ export function paintSong() {
   // result block and the Next card
   const rs = $('sres'), rbase = (tm && P.rs === 'done' ? P.res : !tm && P.lres && (P.keys === P.lresK || !P.keys.length) ? P.lres : ''), rk = rbase + wkCardHtml(P);
   // 0.70.3/0.70.4 (Viktor 2026-12-19/20, Fold): no sheet pops over the staff after a try; the cards wait behind Results
-  if (rs.dataset.k !== rk) { rs.dataset.k = rk; rs.innerHTML = rk; rsSync(!!rk); }
+  // only a new result folds the panel away: Show and a tap on a wrong key change the card, not the result
+  if (rs.dataset.k !== rk) { const fresh = !!rk && (rs._base !== rbase || rs._wk !== P.wk); rs.dataset.k = rk; rs.innerHTML = rk; rs._base = rbase; rs._wk = P.wk; rsSync(fresh); }
   { // attempts of this bucket (0.45.0): nothing while a run is live
     const aw = $('satw'), live = running(P) || (P.live && P.keys.length), last = (ST.prog.log || [])[(ST.prog.log || []).length - 1];
     if (aw) {

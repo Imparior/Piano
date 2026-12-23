@@ -39,6 +39,7 @@
 //   eyelog.js     the eye button's hint log (0.44.0): rows of holds per run, pure
 //   sync.js       backup to the private repository Piano-Data (track S1): per-device files, one commit per sync, pull + merge
 //   seams.js      seam records per bar boundary and hands: stops, wrong first steps, restarts, alone vs inside a run (0.51.0)
+//   barword.js    one set of status words for a bar on every screen (0.73.0): word of a bar or range, mark, counts
 //   facets.js     bar facets and the seven shown statuses (Not started .. Performance ready), four plain measures, advice
 //   needs.js      what a fragment asks (notes, range, positions, intervals, repeats, shifts, rhythm) and Understand lines
 //   guide.js      Guided Learning planner: blocks of a sitting from history, block by block, in-block rule, day memory
@@ -99,6 +100,7 @@ export * from './guidemap.js';
 export * from './sync.js';
 export * from './seams.js';
 export * from './facets.js';
+export * from './barword.js';
 export * from './needs.js';
 export * from './guide.js';
 export * from './guiderun.js';
@@ -106,6 +108,7 @@ export * from './explain.js';
 export * from './memmodes.js';
 export * from './tempo.js';
 export * from './rjudge.js';
+export * from './ownpace.js';
 export * from './clock.js';
 export * from './tap.js';
 export * from './rtstage.js';

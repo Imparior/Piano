@@ -200,7 +200,7 @@ export function songAct(x, v, t) {
     case 'rstart': SC().rstart = v; saveCfg(); show('song'); return;
     case 'guides': { const k = x, on = SC().guides === false; SC()[k] = on; saveCfg(); t.setAttribute('aria-checked', on); ST.dirty = true; paintSong(); return; }
     case 'howto': S.sheet = 'songhow'; paintSheet(); return;
-    case 'scope': { const n = sbars().length; P.perfAll = v === 'all'; const r = P.perfAll ? { from: 0, to: n } : P.sec || { from: P.from, to: P.to }; setRange(r.from, r.to); return; }
+    case 'scope': { const n = sbars().length; P.perfAll = v === 'all'; const r = P.perfAll ? { from: 0, to: n } : (v === 'step' ? P.stp : P.sec) || { from: P.from, to: P.to }; setRange(r.from, r.to); return; }
     case 'map': cfg.song.map = !cfg.song.map; saveCfg(); paintSong(); return;
     case 'ladopen': cfg.song.ladOpen = !cfg.song.ladOpen; saveCfg(); paintSong(); return; // lesson card: all steps + the whole why (0.40.4)
     case 'lesctl': cfg.song.lesCtl = !cfg.song.lesCtl; saveCfg(); paintSong(); return; // lesson: show mode / bars / hands (0.40.4)
@@ -307,7 +307,7 @@ export function triHtml(P) {
   if (!S.ses.on && kind === 'learn') {
     const fr = c.status.fragment(P.from, P.to, P.hands);
     if (st === 'explore' && bk.some((a) => a.done)) offer = { text: 'Full pass done. Practice counts every try for your level; nothing is locked.', btn: 'Go to Practice', stage: 'practice' };
-    else if (st === 'practice' && fr && (fr.status === 'consistent' || fr.status === 'ready')) offer = { text: 'Steady in Practice. Perform is worth a try; nothing is locked.', btn: 'Try Perform', stage: 'perform' };
+    else if (st === 'practice' && fr && (fr.status === 'consistent' || fr.status === 'ready')) offer = { text: 'Clean in Practice. Perform is worth a try; nothing is locked.', btn: 'Try Perform', stage: 'perform' };
   }
   return LP.attemptsBlock({ win: bs.window, sel: P.triSel ?? null, insights: ins, offer, hands: P.hands });
 }

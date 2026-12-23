@@ -27,6 +27,7 @@
 //   connected (2 clean crossings in runs of 4+ bars, not open) | settled (connected, and the clean long crossings come
 //   from 2 sittings or more: the Connected status of a bar needs this).
 
+import { pitchErrs } from './ownpace.js';
 import { bars } from './song.js';
 import { MASTERY } from './attempts.js';
 import { sittings, readSong } from './mastery.js';
@@ -98,48 +99,6 @@ function crossing(a, b, bs, raw, song) {
   return null;
 }
 
-// Wrong and missed keys per bar of a Perform / Rhythm run (raw log entry). Timing issues (early, late, short, lost) are left
-// out, and so is a key played off its time: an extra key (no expected note) whose pitch is written in that bar or a bar
-// next to it, and a 'miss' whose pitch was played as such an extra key there (his 2026-12-17 Perform runs of bars 1-8: 20
-// of 43 keys outside the time window, every one the right pitch). What is left is a wrong or missing key. Cached per entry.
-const PE = new WeakMap();
-function pitchErrs(e, bs, song) {
-  if (PE.has(e)) return PE.get(e);
-  const out = {};
-  const from = Number(String(e.range || '').split('-')[0]);
-  const hands = e.hands === 'R' || e.hands === 'L' ? e.hands : null;
-  const barOf = (beat) => { let bi = -1; for (let j = 0; j < bs.length; j++) if (bs[j].t <= beat + EPS) bi = j; else break; return bi; };
-  const written = new Map(); // bar -> Set of pitches
-  for (const n of (song && song.notes) || []) {
-    if (hands && n.h !== hands) continue;
-    const bi = barOf(n.t);
-    if (!written.has(bi)) written.set(bi, new Set());
-    written.get(bi).add(n.m);
-  }
-  const near = (bi, m) => [bi - 1, bi, bi + 1].some((x) => written.has(x) && written.get(x).has(m));
-  const offTime = new Map(); // bar -> [pitch] of right-pitch keys played off their time
-  const beatMs = e.bpm ? 60000 / e.bpm : 0;
-  if (beatMs && Number.isInteger(from) && bs[from]) {
-    for (const k of e.keys || []) {
-      if (!(k && k[5] === 0 && k[4] == null)) continue;
-      const bi = barOf(bs[from].t + k[0] / beatMs);
-      if (bi < 0) continue;
-      if (!song || !near(bi, k[1])) out[bi] = (out[bi] || 0) + 1;
-      else { if (!offTime.has(bi)) offTime.set(bi, []); offTime.get(bi).push(k[1]); }
-    }
-  }
-  for (const i of e.rhythm || []) {
-    if (!(i && i.what === 'miss' && i.bar != null)) continue;
-    let hit = false;
-    for (const x of [i.bar, i.bar - 1, i.bar + 1]) {
-      const l = offTime.get(x), j = l ? l.indexOf(i.m) : -1;
-      if (j >= 0) { l.splice(j, 1); hit = true; break; }
-    }
-    if (!hit) out[i.bar] = (out[i.bar] || 0) + 1;
-  }
-  PE.set(e, out);
-  return out;
-}
 
 // Results of one bar inside runs of a given size: { n, ok }.
 const side = () => ({ n: 0, ok: 0 });

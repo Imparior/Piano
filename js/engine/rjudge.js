@@ -85,7 +85,9 @@ export function judgeRun(o) {
   for (let i = 0; i < n; i++) {
     for (let j = 0; j < m; j++) {
       const pc = pitchCost(i, j);
-      let best = i * c.miss + j * c.extra + pc + timeCost(i, j, -1, -1), bp = -1;
+      // without a click nothing says where the first key belongs: of equal readings take the one that starts earliest (in a
+      // repeating figure, bars 17-19 played so far would otherwise read as bars 18-20 and the run would look finished)
+      let best = i * (c.miss + (clock ? 0 : 1e-6)) + j * c.extra + pc + timeCost(i, j, -1, -1), bp = -1;
       for (let pi = Math.max(0, i - c.look); pi < i; pi++) {
         for (let pj = Math.max(0, j - c.look); pj < j; pj++) {
           const prev = M[pi][pj];
@@ -126,9 +128,10 @@ export function judgeRun(o) {
   const endBeat = Math.max(...(o.notes || []).map((x) => x.t + x.d));
   const okEnd = Math.max(c.okMin, c.ok * bm0);
   out.after = 0;
+  out.afterKeys = [];
   for (let j = 0; j < m; j++) {
     if (used[j]) continue;
-    if (lastI >= 0 && j > match[lastI] && K[j].t >= K[match[lastI]].t + (endBeat - W[lastI].t) * bm0 * (clock ? 1 : 0.8) - okEnd) { out.after += K[j].keys.length; continue; }
+    if (lastI >= 0 && j > match[lastI] && K[j].t >= K[match[lastI]].t + (endBeat - W[lastI].t) * bm0 * (clock ? 1 : 0.8) - okEnd) { out.after += K[j].keys.length; out.afterKeys.push(...K[j].keys); continue; }
     for (const x of K[j].keys) out.extra.push({ t: Math.round(x.t - t0), m: x.m });
   }
 
@@ -216,6 +219,9 @@ export function judgeRun(o) {
     if (clock && Math.abs(atOf(i) - expAt(i) - off) <= okWin) onClick++;
     // notes
     const byM = new Map(); for (const x of ks) if (!byM.has(x.m)) byM.set(x.m, x);
+    // which key was which note, and the right keys struck again: ownpace.js builds the key rows from them
+    row.hits = {}; row.dups = [];
+    for (const x of ks) if (row.notes.includes(x.m)) { if (byM.get(x.m) === x) row.hits[x.m] = x; else row.dups.push(x); }
     if (tap) { row.right = row.notes.slice(); right += ns.length; }
     else {
       const miss = [], ext = new Set([...byM.keys()].filter((p) => !ns.some((x) => x.n.m === p)));

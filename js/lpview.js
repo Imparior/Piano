@@ -46,27 +46,26 @@ export const MODE_LINE = {
 };
 
 /* ---------- bar map ---------- */
-// The colour of one bar: s-new grey, s-learn blue, s-ok green; att = orange (needs attention, a flag on any stage);
-// mark: dot = confirmed by Perform, ring = kept after a break.
-export function barLook(x) {
-  if (!x) return { cls: 'rest', word: 'no notes for this hand' };
-  const c = E.STATUS_COLOR[x.status];
-  const cls = x.attention ? 'att' : c === 'grey' ? 'new' : c === 'blue' ? 'lrn' : 'ok';
-  const word = x.attention ? 'needs attention' : x.status === 'new' ? 'not started' : c === 'blue' ? 'learning' : x.status === 'retained' ? 'kept after a break' : x.status === 'verified' ? 'confirmed by Perform' : 'steady';
-  return { cls, word, mark: x.status === 'retained' ? 'ring' : x.status === 'verified' ? 'dot' : '' };
+// The look of one bar: its word and colour (barword.js, the same on every screen), a dot = confirmed by Perform, a ring =
+// kept after a break. x = mastery status of the bar (null = no notes for this hand), w = its word.
+export function barLook(x, w, mark = '') {
+  if (!x || !w) return { cls: 'rest', word: 'no notes for this hand', mark: '' };
+  return { cls: 'w-' + w, word: E.WORD_NAME[w], mark };
 }
-const REASON = {
+// What the dot and the ring mean, under a bar map (both screens).
+export const markLegend = (marks) => [['dot', 'Confirmed by Perform'], ['ring', 'Kept after a break']].filter(([m]) => marks.includes(m)).map(([m, l]) => `<span class="mkl"><b class="${m}"></b>${l}</span>`).join('');
+export const REASON = {
   worse: 'The last 5 tries had more trouble spots than the 5 before.',
   stuck: '15 tries without a clear trend down.',
   seam: 'You stop before this bar in 2 of the last 3 tries.',
   cold: 'The last try after a break did not pass.',
   trips: 'A stop or a wrong key in at least 3 of the last 5 times through it.',
   slipped: 'It was confirmed, then two Perform tries in a row did not pass.',
-  hands: 'Each hand alone is steady; together it is not.',
+  hands: 'Each hand alone is clean; together it is not.',
 };
 // What a tap on a bar offers: one line why, one button. { title, why, btn, go: { mode, from, to } }
-export function barOffer(bar, x, n, cur) {
-  const lk = barLook(x), learnMode = cur.shown ? 'notes' : 'recall', perfMode = cur.shown ? 'rhythm' : 'perf';
+export function barOffer(bar, x, n, cur, w) {
+  const lk = barLook(x, w), learnMode = cur.shown ? 'notes' : 'recall', perfMode = cur.shown ? 'rhythm' : 'perf';
   const title = 'Bar ' + (bar + 1) + ' · ' + lk.word;
   if (!x) return { title, why: 'This hand does not play in this bar.', btn: null };
   if (x.attention) {
@@ -74,22 +73,21 @@ export function barOffer(bar, x, n, cur) {
     return { title, why: why || x.why, btn: r.to - r.from > 1 ? 'Practice ' + barsText(r.from, r.to).toLowerCase() : 'Practice this bar', go: { mode: learnMode, ...r } };
   }
   const one = { from: bar, to: Math.min(n, bar + 1) };
-  if (x.status === 'new') return { title, why: 'No tries yet.', btn: 'Start here', go: { mode: 'notes', ...one } };
+  if (x.status === 'new') return { title, why: w === 'not-started' ? 'No tries yet.' : 'Only first looks so far, no finished try.', btn: 'Start here', go: { mode: 'notes', ...one } };
   if (E.STATUS_COLOR[x.status] === 'blue') return { title, why: x.why + ' Next: ' + lc(x.next), btn: 'Practice this bar', go: { mode: learnMode, ...one } };
-  if (x.status === 'consistent' || x.status === 'ready') return { title, why: 'Steady in Learn: ' + x.why.replace(/\.$/, '') + '. Not confirmed in Perform yet.', btn: 'Check in Perform', go: { mode: perfMode, ...one } };
+  if (x.status === 'consistent' || x.status === 'ready') return { title, why: 'Clean in Learn: ' + x.why.replace(/\.$/, '') + '. Not confirmed in Perform yet.', btn: 'Check in Perform', go: { mode: perfMode, ...one } };
   return { title, why: x.why + (x.mem ? ' Also from memory.' : ''), btn: 'Check again', go: { mode: perfMode, ...one } };
 }
 const lc = (s) => s[0].toLowerCase() + s.slice(1);
 
-// o: { n bars, st: [status per bar for the hands shown, null = rest], from, to, hands, open, sel (bar or null), cur: { shown },
+// o: { n bars, st: [status per bar for the hands shown, null = rest], w: [word per bar], marks: [mark per bar], from, to, hands, open, sel (bar or null), cur: { shown },
 //      cols (cells per row) }
 export function mapBox(o) {
-  const looks = o.st.map(barLook);
-  const real = looks.filter((l) => l.cls !== 'rest');
-  const steady = real.filter((l) => l.cls === 'ok').length, conf = o.st.filter((x) => x && !x.attention && (x.status === 'verified' || x.status === 'retained')).length;
-  const att = real.filter((l) => l.cls === 'att').length, lrn = real.filter((l) => l.cls === 'lrn').length;
+  const looks = o.st.map((x, b) => barLook(x, o.w[b], o.marks[b]));
+  const words = looks.map((l, b) => (l.cls === 'rest' ? null : o.w[b]));
+  const conf = looks.filter((l) => l.mark).length;
   const where = o.from != null ? barsText(o.from, o.to) + ' of ' + o.n : o.n + ' bars';
-  const parts = [steady + ' steady', conf ? conf + ' confirmed by Perform' : '', lrn ? lrn + ' learning' : '', att ? att + (att === 1 ? ' needs attention' : ' need attention') : ''].filter(Boolean);
+  const parts = [E.wordSummary(words) || 'not started', conf ? conf + ' confirmed by Perform' : ''].filter(Boolean);
   const sum = `<span class="mapw">${where}</span><span class="meta">${parts.join(' · ')}</span>`;
   const inR = (b) => o.from != null && b >= o.from && b < o.to;
   if (!o.open) {
@@ -97,10 +95,10 @@ export function mapBox(o) {
     return `<button class="mapfold" data-act="sg" data-x="map" aria-expanded="false"><span class="maph"><b>Map</b>${sum}<span class="sp"></span><span class="chev" aria-hidden="true">▾</span></span>${mini}</button>`;
   }
   const cells = looks.map((l, b) => `<button class="mc ${l.cls}${inR(b) ? ' in' : ''}${o.sel === b ? ' sel' : ''}" data-act="sg" data-x="mbar" data-v="${b}" aria-label="Bar ${b + 1}, ${esc(l.word)}"${o.sel === b ? ' aria-pressed="true"' : ''}><span>${b + 1}</span>${l.mark ? `<i class="${l.mark}"></i>` : ''}</button>`).join('');
-  const lg = [['new', 'Not started'], ['lrn', 'Learning'], ['att', 'Needs attention'], ['ok', 'Steady'], ['ok dot', 'Confirmed by Perform'], ['ok ring', 'Kept after a break']].map(([c, l]) => { const [k, m] = c.split(' '); return `<span><i class="mc ${k}">${m ? `<i class="${m}"></i>` : ''}</i>${l}</span>`; }).join('');
+  const lg = E.WORDS.filter((w) => words.includes(w)).map((w) => `<span><i class="mc w-${w}"></i>${esc(E.WORD_NAME[w])}</span>`).join('') + markLegend(looks.map((l) => l.mark));
   let line = '';
   if (o.sel != null && o.sel < o.n) {
-    const f = barOffer(o.sel, o.st[o.sel], o.n, o.cur);
+    const f = barOffer(o.sel, o.st[o.sel], o.n, o.cur, o.w[o.sel]);
     line = `<div class="mline2"><div class="mtx"><div class="t">${esc(f.title)}</div><div class="meta">${esc(f.why)}</div></div><div class="btns">${f.btn ? `<button class="btn pri" data-act="sg" data-x="mgo" data-v="${f.go.mode}:${f.go.from}:${f.go.to}">${esc(f.btn)}</button>` : ''}${o.dr != null ? `<button class="btn" data-act="sg" data-x="dgo" data-v="${o.dr}">Practice this spot</button>` : ''}<button class="btn" data-act="sg" data-x="bar" data-v="${o.sel}">Details</button></div></div>`;
   }
   return `<div class="maph"><b>Map</b>${sum}<span class="sp"></span><button class="btn ghost sm" data-act="sg" data-x="map" aria-expanded="true">Hide map</button></div>
@@ -109,10 +107,9 @@ export function mapBox(o) {
 }
 
 /* ---------- status pill (phrase header) ---------- */
-export function statusPill(f) {
-  if (!f) return '';
-  const c = f.attention ? 'att' : E.STATUS_COLOR[f.status] === 'grey' ? 'new' : E.STATUS_COLOR[f.status] === 'blue' ? 'lrn' : 'ok';
-  return `<span class="spill ${c}" title="${f.attention ? 'Needs attention' : ''}">${esc(E.STATUS_NAME[f.status])}${f.attention ? ' · needs attention' : ''}</span>`;
+export function statusPill(w, mark = '') {
+  if (!w) return '';
+  return `<span class="spill w-${w}">${esc(E.WORD_NAME[w] + (mark ? ' · ' + E.MARK_NAME[mark] : ''))}</span>`;
 }
 
 /* ---------- result after a Learn try ---------- */
@@ -165,7 +162,7 @@ export function performResult(r) {
 }
 
 /* ---------- Progress panel ---------- */
-// r: { open, from, to, hands, kind 'learn'|'perform', fin (finished attempts of the bucket), bs, frag (fragment status),
+// r: { open, from, to, hands, kind 'learn'|'perform', fin (finished attempts of the bucket), bs, frag (fragment status), word (its word, barword.js),
 //      low (status of its lowest bar), conf (confirmed tempo or null), trend: [{ p, cold }], ret (retention or null),
 //      spots: [{ t, d, go: { mode, from, to }, a }], kinds (classCounts of the last 5) }
 export function progressPanel(r) {
@@ -174,11 +171,11 @@ export function progressPanel(r) {
   const head = `<button class="pph" data-act="sg" data-x="pp" aria-expanded="${!!r.open}"><b>Progress</b><span class="meta">${esc(barsText(r.from, r.to).toLowerCase() + ' · ' + HANDS[r.hands].toLowerCase() + ' · ' + (r.kind === 'learn' ? 'Learn' : 'Perform') + ' · ' + hint)}</span><span class="chev" aria-hidden="true">${r.open ? 'Hide' : 'Show'}</span></button>`;
   if (!r.open) return `<div class="blk ppan" id="ppan">${head}</div>`;
   const cap = (t) => `<p class="cap">${t}</p>`;
-  const st = r.frag ? E.STATUS_NAME[r.frag.status] : 'New';
+  const st = E.WORD_NAME[r.word || 'not-started'] + (r.mark ? ' · ' + E.MARK_NAME[r.mark] : '');
   let trendTxt = '';
   if (bs.cmp && r.kind === 'learn') trendTxt = bs.last.problem < bs.first.problem ? ` Trouble spots fell from ${fmt(bs.first.problem)} to ${fmt(bs.last.problem)} a try.` : bs.last.problem > bs.first.problem ? ` Trouble spots rose from ${fmt(bs.first.problem)} to ${fmt(bs.last.problem)} a try.` : ` About ${fmt(bs.last.problem)} trouble spots a try, as at the start.`;
   else if (!bs.enough) trendTxt = ` Not enough tries to compare yet: ${bs.have} of ${bs.need} finished.`;
-  const att = r.frag && r.frag.attention ? `<div class="meta warn">Needs attention: ${esc(r.frag.reasons.map((k) => REASON[k]).filter(Boolean).join(' '))}</div>` : '';
+  const att = r.frag && r.frag.attention ? `<div class="meta warn">Why: ${esc(r.frag.reasons.map((k) => REASON[k]).filter(Boolean).join(' '))}</div>` : '';
   const status = `<div>${cap('Status')}<div class="ptx"><b>${esc(st)}.</b>${esc(trendTxt)}</div><div class="meta">Next: ${esc(r.low ? r.low.next : 'Play it once in Learn.')} Statuses only suggest: nothing is locked.</div>${att}</div>`;
   const kp = [
     ['Tries', bs.attempts], ['Finished / stopped', bs.completed + ' / ' + bs.abandoned], ['Active time', bs.activeMs ? msTxt(bs.activeMs) : '—'],

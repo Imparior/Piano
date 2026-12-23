@@ -7,7 +7,7 @@ import * as KV from './keysview.js';
 import * as SRV from './sreadview.js';
 import * as BK from './backup.js';
 
-export const APP_VERSION = '0.72.1';
+export const APP_VERSION = '0.75.0';
 export const KIND_LABEL = { feel: 'Notes by feel', note: 'Notes', interval: 'Intervals', chord: 'Chords', build: 'Build a chord', weak: 'Weak points', mix: 'Mixed drills', again: 'Repeat of missed', read: 'Read notes', staff: 'Play from the staff', keys: 'Keyboard step by step', pat: 'Rhythm pattern', shift: 'Shifts', readp: 'Read notes on the piano', check: 'Notes · 1 min check' };
 const I = {
   home: '<path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>',
@@ -164,7 +164,10 @@ export function vHome(S, d, cfg, T) {
       <div class="bstrip" style="grid-template-columns:repeat(${P.marks.length},1fr)" aria-label="Bars 1 to ${P.marks.length}">${P.marks.map((x, i) => `<i class="${x}${i === P.from ? ' now' : ''}"></i>`).join('')}</div><div class="meta">${esc(P.line)}</div>
       <div class="btns" style="margin-top:12px">${on ? '' : `<button class="btn pri" data-act="gd" data-x="open" data-v="${esc(P.song)}">Start Learning</button>`}${P.lesson ? '' : `<button class="btn" data-act="piece-go">Continue the piece</button>`}<button class="btn" data-go="songs">Change piece</button></div>
       <div class="meta" style="margin-top:8px">${on ? 'The session in progress has this piece.' : 'Only the piece: a plan from your last tries, 5 minutes to no limit.'}</div></div>`;
-  const last = T.last && T.last.sum
+  const lines = (L) => L.map(([c, t]) => `<div class="sumrow"><small>${c}</small>${esc(t)}</div>`).join('');
+  const last = T.practice
+    ? `<div class="blk"><p class="cap">Last practice · ${esc(T.practice.when)}${T.practice.min ? ', ' + T.practice.min + ' min' : ''}</p>${lines(T.practice.lines)}<div class="btns" style="margin-top:10px"><button class="btn" data-go="history">History</button></div></div>`
+    : T.last && T.last.sum
     ? `<div class="blk"><p class="cap">Last session · ${esc(T.lastWhen)}, ${T.last.min} min</p>${sumLines(T.last.sum)}<div class="btns" style="margin-top:10px"><button class="btn" data-go="history">History</button></div></div>`
     : `<div class="blk"><p class="cap">Last session</p><div class="meta">Nothing yet. After a session, three lines here say what worked, what not yet, and where the next one starts.</div>${(d.lessons || []).length ? '<div class="btns" style="margin-top:10px"><button class="btn" data-go="history">History</button></div>' : ''}</div>`;
   const map = `<div class="blk"><p class="cap">Skills · next in each track</p>${T.tracks.map((t) => `<button class="trow" data-act="map" data-v="${t.id}"><div class="g"><div class="t">${esc(t.title)}</div><div class="meta">${esc(t.text)}</div></div><span class="chev">›</span></button>`).join('')}<div class="btns" style="margin-top:10px"><button class="btn" data-act="map">Skill map</button><button class="btn" data-go="history">History</button></div></div>`;
@@ -204,7 +207,7 @@ export function vSkillSheet(x) {
 
 // History: map sessions and the old numbered lessons (marked Old course), newest first.
 export function vHistory(S, H) {
-  return top('History', back(), '') + `<div class="scroll">${H.days.length ? `<div class="grid g2">${H.days.map((d) => `<div class="blk"><p class="cap">${esc(d.day)}</p>${d.rows.map((r) => `<button class="hrow" data-act="${r.old ? 'hist-old' : 'hist-ses'}" data-v="${r.i}"><div class="g"><div class="t">${esc(r.t)}${r.old ? '<span class="oldc">Old course</span>' : ''}</div><div class="meta">${esc(r.m)}</div></div><span class="chev">›</span></button>`).join('')}</div>`).join('')}</div>` : '<div class="blk"><div class="empty">No sessions yet.</div></div>'}
+  return top('History', back(), '') + `<div class="scroll">${H.days.length ? `<div class="grid g2">${H.days.map((d) => `<div class="blk"><p class="cap">${esc(d.day)}</p>${d.rows.map((r) => r.plain ? `<div class="hrow"><div class="g"><div class="t">${esc(r.t)}</div><div class="meta">${esc(r.m)}</div></div></div>` : `<button class="hrow" data-act="${r.old ? 'hist-old' : 'hist-ses'}" data-v="${r.i}"><div class="g"><div class="t">${esc(r.t)}${r.old ? '<span class="oldc">Old course</span>' : ''}</div><div class="meta">${esc(r.m)}</div></div><span class="chev">›</span></button>`).join('')}</div>`).join('')}</div>` : '<div class="blk"><div class="empty">No sessions yet.</div></div>'}
    <div class="meta" style="padding:0 4px">Lessons of the old 24-lesson course stay here as they were. Their pass marks do not decide any skill: the map uses your attempts.</div></div>`;
 }
 export function vOldSheet(rec, title) {

@@ -2,6 +2,7 @@
 // Pure HTML from what app.js gives: the start screen (map, length, type, the forecast, Start Learning), the sitting card
 // on the song screen (block, steps, count, offer, More), the More sheet, the "I don't understand" sheet and the summary.
 import * as E from './engine/index.js';
+import { REASON, markLegend } from './lpview.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const DOT = { cold: '#f1f1f2', recheck: '#f1f1f2', control: '#f1f1f2', seam: '#fb9393', lh: '#86aef0', join: '#ecc65f', learn: '#e3ad86', new: '#e3ad86', keep: '#8ccaa8', tempo: '#8ccaa8', break: '#6c6f78' };
@@ -9,13 +10,13 @@ export const lenLabel = (n) => (n == null ? '∞' : String(n));
 const clock = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 export const sitClock = (g) => clock(g.ms) + (g.minutes == null ? '' : ' of ' + g.minutes + ' min');
 
-// The bar map: one cell per bar, colour = the seven shown statuses, a red edge = a seam he stops at into the next bar.
-// Tap a bar: its detail below (barDetail). sel = the bar shown (0-based) or null.
+// The bar map: one cell per bar, colour = its status word (barword.js, the same on every screen), a red edge = a seam he
+// stops at into the next bar. Tap a bar: its detail below (barDetail). sel = the bar shown (0-based) or null.
 function barMap(bars, sel = null) {
-  const seen = new Set(bars.map((b) => b.shown));
-  const legend = E.SHOWN.filter((s) => seen.has(s)).map((s) => `<span><i class="gs${E.SHOWN.indexOf(s)}"></i>${esc(E.SHOWN_NAME[s])}</span>`).join('');
-  return `<div class="gmap" aria-label="Bars 1 to ${bars.length}">${bars.map((b, i) => `<i class="gs${E.SHOWN.indexOf(b.shown)}${b.seam ? ' seam' : ''}${i === sel ? ' sel' : ''}" role="button" tabindex="0" aria-pressed="${i === sel}" data-act="gd" data-x="mapbar" data-v="${i}" title="Bar ${i + 1}: ${esc(E.SHOWN_NAME[b.shown])}">${i + 1}</i>`).join('')}</div>
-    <div class="glegend">${legend}${bars.some((b) => b.seam) ? '<span><i class="gseam"></i>Seam you stop at</span>' : ''}</div>`;
+  const seen = new Set(bars.map((b) => b.word)), marks = markLegend(bars.map((b) => b.mark));
+  const legend = E.WORDS.filter((w) => seen.has(w)).map((w) => `<span><i class="w-${w}"></i>${esc(E.WORD_NAME[w])}</span>`).join('');
+  return `<div class="gmap" aria-label="Bars 1 to ${bars.length}">${bars.map((b, i) => `<i class="w-${b.word}${b.seam ? ' seam' : ''}${i === sel ? ' sel' : ''}" role="button" tabindex="0" aria-pressed="${i === sel}" data-act="gd" data-x="mapbar" data-v="${i}" title="Bar ${i + 1}: ${esc(E.WORD_NAME[b.word])}">${i + 1}${b.mark ? `<b class="${b.mark}"></b>` : ''}</i>`).join('')}</div>
+    <div class="glegend">${legend}${bars.some((b) => b.seam) ? '<span><i class="gseam"></i>Seam you stop at</span>' : ''}</div>${marks ? `<div class="mklg">${marks}</div>` : ''}`;
 }
 
 // One bar: the shown name, the four plain measures, the two seams and one sentence of advice. d = E.barDetail().
@@ -23,12 +24,15 @@ export function barBlock(d) {
   if (!d) return '';
   const m = d.rows.map((r) => `<div class="gm"><span class="gml">${esc(r.label)}</span><span class="gmb"><i class="${r.level}" style="width:${r.pct == null ? 0 : Math.max(4, r.pct)}%"></i></span><span class="meta gmv">${esc(r.text)}</span></div>`).join('');
   const sm = d.seams.map((q) => `<span>${esc(q.label)}</span><span>${esc(q.text)}</span>`).join('');
-  return `<div class="blk" id="gbar"><p class="cap">${esc(d.title)} · ${esc(d.name)}</p>${m}
+  const why = (d.reasons || []).map((k) => REASON[k]).filter(Boolean).join(' ');
+  return `<div class="blk" id="gbar"><p class="cap">${esc(d.title)} · ${esc(d.name)}</p>${why ? `<p class="meta gwhy">${esc(why)}</p>` : ''}${m}
     ${sm ? `<div class="kv gseams">${sm}</div>` : ''}
     <div class="sumrow gnext"><small>Next for ${esc(d.range)}</small>${esc(d.advice)}</div></div>`;
 }
 
-const row = (b) => `<div class="row"><i class="gdot" style="background:${DOT[b.kind] || '#6c6f78'}"></i><div class="g"><div class="t">${esc(b.title)}</div><div class="meta">${esc(b.sub)}</div></div><span class="meta num min">${b.min ? b.min + ' min' : ''}</span></div>`;
+// the blocks of one try take seconds (his three cold checks: 55 s), not the 2 minutes the planner books for them (z30)
+const mins = (b) => (['cold', 'recheck', 'control'].includes(b.kind) ? '<1 min' : b.min ? b.min + ' min' : '');
+const row = (b) => `<div class="row"><i class="gdot" style="background:${DOT[b.kind] || '#6c6f78'}"></i><div class="g"><div class="t">${esc(b.title)}</div><div class="meta">${esc(b.sub)}</div></div><span class="meta num min">${mins(b)}</span></div>`;
 
 // x = { title, bars, len, type, rows, total, forecast, prev, live, chip, empty }
 export function vGuideStart(x) {

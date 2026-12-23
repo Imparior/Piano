@@ -11,7 +11,8 @@
 
 import { bars } from './song.js';
 import { finalHands } from './songprogress.js';
-import { barFacets, plainMeasures, advice, shownRank, SHOWN_NAME, FACETS } from './facets.js';
+import { barFacets, plainMeasures, advice, shownRank, FACETS } from './facets.js';
+import { WORD_NAME, barFacet, wordOf } from './barword.js';
 import { fragments } from './guide.js';
 
 export const MEASURES = [
@@ -81,19 +82,20 @@ export function barDetail(ctx, bar, hands = ctx.fin) {
 // o = { ranges: [[from, to)] the blocks he played, max }. Rows: names that went up, seams that got connected, what is still open.
 export function sittingChanges(before, after, o = {}) {
   const max = o.max || 4, fin = after.fin, rows = [];
-  const at = (c, b) => (c && c.F.bars[b] && c.F.bars[b][fin]) || null;
+  const at = (c, b) => (c && c.F.bars[b] && barFacet(c.F, b, fin)) || null;
   const ups = [];
   after.bs.forEach((_, b) => {
     const a = at(after, b), z = at(before, b);
     if (!a) return;
-    const was = z ? z.shown : 'not-started';
-    if (shownRank(a.shown) > shownRank(was)) ups.push({ b, was, now: a.shown });
+    // the words of the bar maps (barword.js): a bar that needs attention now is a warning below, never a step up
+    const was = z ? wordOf(z) : 'not-started';
+    if (!a.attention && (shownRank(a.shown) > shownRank(z ? z.shown : 'not-started') || was === 'attention')) ups.push({ b, was, now: a.shown });
   });
   // contiguous bars with the same step make one row
   for (let i = 0; i < ups.length;) {
     let j = i;
     while (j + 1 < ups.length && ups[j + 1].b === ups[j].b + 1 && ups[j + 1].was === ups[i].was && ups[j + 1].now === ups[i].now) j++;
-    rows.push({ title: `${cap(label(ups[i].b, ups[j].b + 1))}: ${SHOWN_NAME[ups[i].now]}`, sub: `Was: ${SHOWN_NAME[ups[i].was]}`, mark: 'ok', rank: 1 });
+    rows.push({ title: `${cap(label(ups[i].b, ups[j].b + 1))}: ${WORD_NAME[ups[i].now]}`, sub: `Was: ${WORD_NAME[ups[i].was]}`, mark: 'ok', rank: 1 });
     i = j + 1;
   }
   // seams that became connected in this sitting

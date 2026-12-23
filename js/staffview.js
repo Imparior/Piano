@@ -267,14 +267,18 @@ function drawSystem(o, grp, ks, H, Wu, sig, bps, si, named) {
     const beamOf = new Map();
     // the beat an onset is in: a quarter, a dotted quarter in 6/8 and 12/8 (eighths beam in threes there)
     const beatOf = (t) => { const bi = grp.find((q) => t >= q.B.t - EPS && t < q.B.t + q.B.len - EPS) || grp[0]; return bi.b * 64 + Math.floor((t - bi.B.t) / E.beatLen(bi.B) + EPS); };
+    // triplets of a simple metre (imported files): eighths are beamed in threes and carry a 3, quarters carry a 3
+    const barOf = (t) => grp.find((q) => t >= q.B.t - EPS && t < q.B.t + q.B.len - EPS) || grp[0];
+    const trip = (G) => (Math.abs(G.d - 1 / 3) < 0.02 || Math.abs(G.d - 2 / 3) < 0.02) && E.beatLen(barOf(G.t).B) < 1 + EPS;
+    const eighth = (G) => Math.abs(G.d - 0.5) < EPS || (G.d < 0.5 && trip(G));
     for (let i = 0; i < groups.length; i++) {
       const G = groups[i];
-      if (Math.abs(G.d - 0.5) > EPS || beamOf.has(i) || G.v2) continue;
+      if (!eighth(G) || beamOf.has(i) || G.v2) continue;
       const run = [i];
       for (let j = i + 1; j < groups.length; j++) {
         const Q = groups[j];
         if (Q.v2) continue;
-        if (Math.abs(Q.d - 0.5) > EPS || beatOf(Q.t) !== beatOf(G.t) || Math.abs(Q.t - (groups[run[run.length - 1]].t + 0.5)) > EPS) break;
+        if (!eighth(Q) || Math.abs(Q.d - G.d) > 0.02 || beatOf(Q.t) !== beatOf(G.t) || Math.abs(Q.t - (groups[run[run.length - 1]].t + G.d)) > 0.02) break;
         run.push(j);
       }
       if (run.length > 1) run.forEach((j) => beamOf.set(j, run));
@@ -339,7 +343,7 @@ function drawSystem(o, grp, ks, H, Wu, sig, bps, si, named) {
       if (!beam && stemEnd && G.d < 0.5 + EPS && !whole) {
         const { sx, yTip } = stemEnd, fl = (y) => (dir === 'u' ? `<path class="flag" d="M${sx} ${y} c1,7 10,9 9,20 c3,-9 -4,-13 -9,-15 z"/>` : `<path class="flag" d="M${sx} ${y} c1,-7 10,-9 9,-20 c3,9 -4,13 -9,15 z"/>`);
         parts.push(fl(yTip));
-        if (G.d < 0.5 - EPS) parts.push(fl(yTip + (dir === 'u' ? 7 : -7))); // a sixteenth (or shorter): two flags
+        if (G.d < 0.5 - EPS && !trip(G)) parts.push(fl(yTip + (dir === 'u' ? 7 : -7))); // a sixteenth (or shorter): two flags
       }
       if (/\bhint\b/.test(gcls)) { const top = heads.reduce((a, q) => (q.y < a.y ? q : a), heads[0]); parts.push(`<text class="hl" x="${top.x + 11}" y="${top.y - 8}">${escS(vis.map((q) => o.label(q.n.m)).join(' '))}</text>`); ext(top.y - 18); }
       g.push(`<g class="${gcls}" data-t="${G.t}">${parts.join('')}</g>`);
@@ -369,6 +373,26 @@ function drawSystem(o, grp, ks, H, Wu, sig, bps, si, named) {
       const cl = (g.find((e) => e.includes(`data-t="${groups[s.i].t}"`)) || '').match(/class="([^"]+)"/);
       g.push(`<line class="stem ${cl ? cl[1] : ''}" x1="${s.sx}" x2="${s.sx}" y1="${s.y0}" y2="${s.yTip}"/>`);
       ext(s.yTip);
+    }
+    // the 3 of a triplet, past the stems' tips (stems of one triplet share it)
+    const trips = new Map();
+    for (const s of stems) {
+      const G = groups[s.i];
+      if (!trip(G)) continue;
+      const bi = barOf(G.t), k = bi.b + ':' + Math.floor((G.t - bi.B.t) / (3 * G.d) + 0.02) + ':' + Math.round(G.d * 3);
+      if (!trips.has(k)) trips.set(k, []);
+      trips.get(k).push(s);
+    }
+    for (const run of trips.values()) {
+      const up = run[0].dir === 'u', tip = up ? Math.min(...run.map((q) => q.yTip)) : Math.max(...run.map((q) => q.yTip)), y = up ? tip - 4 : tip + 14;
+      g.push(`<text class="tup" x="${(run[0].sx + run[run.length - 1].sx) / 2}" y="${y}">3</text>`);
+      ext(y - 10); ext(y + 2);
+    }
+    // the second half of a tie whose note began on the line above: a short arc into the line's first column
+    for (const [xn, hd] of headAt) {
+      if (!xn.tie || Math.abs(xn.t - grp[0].B.t) > EPS) continue;
+      const s1 = hd.dir === 'd' ? -1 : 1, yy = hd.y + s1 * 6;
+      g.push(`<path class="tie ${h === 'R' ? 'r' : 'l'}" d="M${hd.x - 22} ${yy} Q${hd.x - 15} ${yy + s1 * 6} ${hd.x - 8} ${yy}"/>`);
     }
     // ties: from a piece to the next piece of the same note (to the line's end when that one is on the next line)
     for (const [xn, hd] of headAt) {

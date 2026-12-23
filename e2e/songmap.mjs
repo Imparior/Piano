@@ -40,7 +40,7 @@ for (const W of process.env.W ? [+process.env.W] : [412, 840, 1280]) {
   const f = await box('#stripw');
   ok(f.h <= 64, W + ': folded map is one line + thin map: ' + f.h + ' px');
   const t = await page.textContent('#stripw');
-  ok(/Bars 17–20 of 69/.test(t) && /\d+ steady/.test(t), W + ': folded map says where and how much: ' + t.replace(/\s+/g, ' ').trim());
+  ok(/Bars 17–20 of 69/.test(t) && /\d+ (notes learned|learning|connected|needs? attention)|not started/.test(t), W + ': folded map says where and how much: ' + t.replace(/\s+/g, ' ').trim());
   ok((await box('#stripw .smap')).w >= f.w - 40, W + ': thin map spans the block');
   ok((await page.$$('#stripw .smap i')).length === 69 && (await page.$$('#stripw .smap i.in')).length === 4, W + ': thin map has 69 bars, 4 marked as open');
   await shot('m1-folded');

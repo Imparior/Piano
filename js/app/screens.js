@@ -20,6 +20,7 @@ import { drillInfo, rhyMount, rhyPause } from './drills.js';
 import { lhTm, lhmModel, lhmMount } from './lhmemory.js';
 import { cal, calSheetHtml, calStop, songPerfLine, stageNow } from './songact.js';
 import { rtInfo } from './rtrainer.js';
+import { songWords } from './songpaint.js';
 import { metroSheetFor, sheetLeave } from './metrosheet.js';
 import { chordSheetHtml, lhBase, lhInfo, patStates, songLhLine } from './accomp.js';
 import { PV, SC, abandon, kbOff, latMs, memInfo, mountSong, nxSlot, scored, smode, sview, tempoPct } from './songcore.js';
@@ -40,7 +41,7 @@ import { fitKb, nextTask, paintTrain } from './trainer.js';
 import { rp2Kb, rp2Next, rp2Paint } from './readpiano.js';
 import { srIntroPaint, srKbRange, srMountKb, srNextTask, srPaint } from './staffcourse.js';
 import { kcKb, kcNextTask, kcPaint } from './keycourse.js';
-import { whyPaint } from './explain.js';
+import { whyClose, whyPaint } from './explain.js';
 import { rtSheetHtml } from './rtstage.js';
 
 /* ---------- screens ---------- */
@@ -86,8 +87,8 @@ const BODY = {
   play: () => V.vPlay(S),
   progress: () => V.vProgress(S, ST.data, cfg),
   settings: () => V.vSettings(S, cfg),
-  songs: () => SV.vSongs(S, realSongs().map((s) => findSong(s.id)), { main: (s) => !!mainPiece() && mainPiece().id === (s.base || s.id), model: (s) => E.stripModel(s, PV(s)), next: (s) => E.nextStep(s, PV(s), Date.now(), { tzMin: tzNow() }), perf: songPerfLine, lh: songLhLine, gl: (s) => scored(s) && !s.warm, gnext: gdNextLine }),
-  song: () => { S.pianoClick = pianoClick(); const P = S.sp; return SV.vSong(S, { ...cfg, song: SC() }, V.chip(S.midi), { mode: smode(), stage: stageNow(P), scored: scored(P.song), model: scored(P.song) ? E.stripModel(P.song, PV(P.song)) : null, lh: lhInfo(P.song), sec: P.sec, perfAll: P.perfAll, view: sview(), lat: latMs(), ladder: ladInfo(), guide: gdInfo(), guideHtml: gdInfo() ? GV.guideCard(gdInfo()) : '', gl: scored(P.song) && !P.song.warm && !S.ses.on && !gdOn(), mapOpen: !!cfg.song.map, kbCan: V.midiOk(S.midi), kbOff: kbOff(), mem: memInfo(P), nxp: nxSlot(P), frame: V.frameOn(), rt: rtInfo(P), tempoPct: tempoPct(P.song) }); },
+  songs: () => SV.vSongs(S, realSongs().map((s) => findSong(s.id)), { main: (s) => !!mainPiece() && mainPiece().id === (s.base || s.id), model: (s) => E.stripModel(s, PV(s)), words: (s) => songWords(s), next: (s) => E.nextStep(s, PV(s), Date.now(), { tzMin: tzNow() }), perf: songPerfLine, lh: songLhLine, gl: (s) => scored(s) && !s.warm, gnext: gdNextLine }),
+  song: () => { S.pianoClick = pianoClick(); const P = S.sp; return SV.vSong(S, { ...cfg, song: SC() }, V.chip(S.midi), { mode: smode(), stage: stageNow(P), scored: scored(P.song), model: scored(P.song) ? E.stripModel(P.song, PV(P.song)) : null, lh: lhInfo(P.song), sec: P.sec, stp: P.stp, stpOn: !!P.stp && P.from === P.stp.from && P.to === P.stp.to, perfAll: P.perfAll, view: sview(), lat: latMs(), ladder: ladInfo(), guide: gdInfo(), guideHtml: gdInfo() ? GV.guideCard(gdInfo()) : '', gl: scored(P.song) && !P.song.warm && !S.ses.on && !gdOn(), mapOpen: !!cfg.song.map, kbCan: V.midiOk(S.midi), kbOff: kbOff(), mem: memInfo(P), nxp: nxSlot(P), frame: V.frameOn(), rt: rtInfo(P), tempoPct: tempoPct(P.song) }); },
   hsum: () => HV.vHSum(S.hsum, E.H_BUILD),
   beat: () => HV.vBeat(S.beat, V.chip(S.midi)),
   bsum: () => HV.vBeatSum(S.bsum, E.H_RULES.beat),
@@ -178,14 +179,35 @@ export function show(name) {
 let goHash = ''; // the hash go() asked for last: any other hash change is Back / Forward
 
 export function go(name) {
-  S.sheet = null;
+  S.sheet = null; S.why = null; // a help card left open would block every later ?
   if (location.hash === '#/' + name) show(name); else { goHash = '#/' + name; location.hash = goHash; }
 }
 
-// Back (browser, Android) changes the hash without go(): a sheet that was open belongs to the screen he left and
-// closes. The session's own sheets stay: they wait for an answer.
+// Back (browser, Android) changes the hash without go(). With something lying on the screen (a sheet, the Results
+// panel, Setup) it closes that only: the screen he was on stays as it was (history.forward returns to its entry; a
+// pushed one would be skipped by the next Back). The session's own sheets are not closed: they wait for an answer.
+let stay = ''; // the hash Back is being undone to
+
+function closeOnTop() {
+  if (S.sheet) {
+    if (['lesnext', 'early', 'stepback', 'prereq'].includes(S.sheet)) return false;
+    if (S.why) whyClose(); else { S.sheet = null; paintSheet(); }
+    return true;
+  }
+  if (S.screen !== 'song') return false;
+  const r = $('rsheet'), f = $('fsetup');
+  if (r && !r.classList.contains('min')) { r.classList.add('min'); const b = $('rsShow'); if (b) b.setAttribute('aria-expanded', 'false'); return true; }
+  if (S.fsetup && f) { S.fsetup = false; f.classList.remove('open'); const b = $('setupBtn'); if (b) b.setAttribute('aria-expanded', 'false'); return true; }
+  return false;
+}
+
 window.addEventListener('hashchange', () => {
-  if (location.hash !== goHash && S.sheet && !['lesnext', 'early', 'stepback', 'prereq'].includes(S.sheet)) S.sheet = null;
+  if (stay) { const h = stay; stay = ''; if (location.hash === h) return; }
+  if (location.hash !== goHash && closeOnTop()) {
+    stay = goHash = '#/' + S.screen;
+    history.forward();
+    return;
+  }
   show(location.hash.replace('#/', '') || 'home');
 });
 
@@ -198,7 +220,7 @@ export function paintSheet() {
   if (S.sheet !== 'songpat' && ST.listen && ST.listen.pat) stopListen(); // the picker's Listen ends with its sheet
   const bg = (h) => `<div class="sheetbg" data-act="sheet" data-v="" data-bg><div class="sheet">${h}</div></div>`;
   if (S.sheet === 'why' && S.why) { whyPaint(); return; }
-  if (S.sheet === 'songbar' && S.sp && S.barInfo) { $('sheet').innerHTML = bg(SV.barSheet(S.sp.song, S.barInfo)); return; }
+  if (S.sheet === 'songbar' && S.sp && S.barInfo) { $('sheet').innerHTML = bg(SV.barSheet(S.sp.song, S.barInfo, songWords(S.sp.song))); return; }
   if (S.sheet === 'gdmore' && gdOn()) { $('sheet').innerHTML = bg(GV.moreSheet({ clock: GV.sitClock(G), paused: G.paused })); return; }
   if (S.sheet === 'gdwhy' && gdOn()) { $('sheet').innerHTML = bg(GV.whySheet(gdWhyInfo())); return; }
   if (S.sheet === 'songcal' && cal) { $('sheet').innerHTML = bg(calSheetHtml()); return; }

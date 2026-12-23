@@ -48,7 +48,7 @@ const text = (sel) => page.$eval(sel, (e) => e.textContent).catch(() => '');
 
 // ---------- Songs list ----------
 ok((await page.$$('.strip.sm')).length >= 4, 'every song card has a small bar strip');
-ok(/Right hand: 11 patterns in 69 bars/.test(await text('.blk')), 'Shchedryk card: 11 right-hand patterns in 69 bars');
+ok(/Right hand \(11 patterns in 69 bars\)/.test(await text('.blk')), 'Shchedryk card: 11 right-hand patterns in 69 bars');
 // 0.61.0 (audit P2-8): one advice on the card, the block Start Learning plays first; Continue keeps the old next step
 ok(/Next · Start Learning/.test(await text('.cardnx')) && /New material/.test(await text('.cardnx .t')), 'one advice on the card: Start Learning, new material: ' + (await text('.cardnx')));
 ok(/Bar 1/.test(await page.$eval('[data-act=sg][data-x=go]', (e) => e.title)), 'Continue keeps the old next step (Learn bar 1) in its title');
@@ -65,7 +65,7 @@ ok(!!(await page.$('#stripw .mapfold')) && !(await page.$('#stripw .strip')), 'm
 await page.click('#stripw .mapfold');
 await sleep(200);
 ok((await page.$$('#stripw .mgrid button.mc')).length >= 48, 'bar map on the song screen with tappable bars (0.40.0)');
-ok(/^(New|Exploring|Learning)/.test(await text('#path')), 'status pill (0.40.0): ' + (await text('#path')));
+ok(/^(Not started|Learning)/.test(await text('#path')), 'status pill (0.40.0): ' + (await text('#path')));
 await playRun();
 await sleep(1500);
 await playRun();
