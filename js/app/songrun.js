@@ -52,7 +52,7 @@ export function startRun(keepPm, skip) {
   P.m.startTask({ steps: P.steps.length ? P.steps.map((x) => ({ ids: x.ids, exact: true })) : [{ ids: [], exact: true }] }, [...held.keys()].filter((k) => k !== skip));
   P.off = offBlock(P);
   clearTimeout(P.cnt);
-  Object.assign(P, { ped: [], pedRes: null, chg: null, eN: 0, eIdx: -1, st: new Map(), rs: 'idle', T: null, click: null, gr: null, job: null, cinEnd: null, kq: null, goNext: false, idx: 0, errs: 0, missed: [], t0: 0, eyeRows: [], keys: [], lo: [], down: new Map(), extra: new Set(), wrongT: null, wrongM: null, wrongH: null, wrongN: null, wk: null, wkSel: 0, lrev: false, live: false, bad: new Set(), hint: -1, help: false, rev: false, snap: null, lat: 0, fbc: P.fbc === 'ok' ? 'ok' : '', fb: P.steps.length ? (P.fbc === 'ok' ? P.fb : '') : 'No ' + SV.HAND_LABEL[P.hands] + ' notes in these bars' });
+  Object.assign(P, { ped: [], pedRes: null, chg: null, eN: 0, eIdx: -1, st: new Map(), rs: 'idle', T: null, click: null, gr: null, job: null, cinEnd: null, kq: null, goNext: false, idx: 0, errs: 0, missed: [], t0: 0, eyeRows: [], keys: [], lo: [], wr: [], down: new Map(), extra: new Set(), wrongT: null, wrongM: null, wrongH: null, wrongN: null, wk: null, wkSel: 0, lrev: false, live: false, bad: new Set(), hint: -1, help: false, rev: false, snap: null, lat: 0, fbc: P.fbc === 'ok' ? 'ok' : '', fb: P.steps.length ? (P.fbc === 'ok' ? P.fb : '') : 'No ' + SV.HAND_LABEL[P.hands] + ' notes in these bars' });
   if (!timed()) P.res = '';
   // Recall: Listen played while the review of the last run was up, so this run is help as well (0.23.0)
   if (P.heard && smode() === 'recall' && P.steps.length) { P.help = true; P.fb = 'Listen counts as help: this run is kept but does not count.'; P.fbc = 'warn'; }
@@ -161,9 +161,32 @@ function wrongMoved(P, st, mv) {
   const from = st.notes.find((n) => n.m === mv.from), to = st.notes.find((n) => n.m === mv.to);
   if (!from || !to) return;
   P.bad.delete(from); P.bad.add(to);
+  for (const w of P.wr) if (w.note === from) { w.note = to; w.miss = mv.to; }
   const i = P.missed.lastIndexOf(mv.from);
   if (i >= 0) P.missed[i] = mv.to;
   if (P.wrongN === from) { P.wrongN = to; P.wrongH = to.h; }
+}
+
+// 0.71.1 (going back after a slip): the player plays an earlier part again, and the keys judged against the step that waits
+// were no mistakes. Their rows count for nothing (2), as the rest of the way back does; the red goes.
+function takeBack(P, list) {
+  for (const u of list) {
+    let i = P.keys.length - 1;
+    while (i >= 0 && !(P.keys[i][1] === u.midi && P.keys[i][5] === (u.wrong ? 0 : 1))) i--;
+    if (i < 0) continue;
+    const row = P.keys[i];
+    row[5] = 2;
+    if (!u.wrong) { const st = P.steps.find((x) => x.t === row[4]), n = st && st.notes.find((x) => x.m === u.midi); if (n) P.st.delete(n); continue; }
+    P.errs = Math.max(0, P.errs - 1);
+    const j = P.wr.findIndex((w) => w.row === row), w = j >= 0 ? P.wr.splice(j, 1)[0] : null;
+    if (!w) continue;
+    const k = P.missed.lastIndexOf(w.miss);
+    if (k >= 0) P.missed.splice(k, 1);
+    if (w.note && !P.wr.some((x) => x.note === w.note)) P.bad.delete(w.note);
+  }
+  P.eN = 0;
+  P.wrongT = null; P.wrongM = null; P.wrongH = null; P.wrongN = null;
+  if (P.fbc === 'bad') { P.fb = ''; P.fbc = ''; }
 }
 
 export function songKey(m, on, t, vel = 64) {
@@ -192,19 +215,21 @@ export function songKey(m, on, t, vel = 64) {
     // raw key log with velocity, for dynamics and timing analysis later
     if (on && P.t0) {
       P.down.set(m, P.keys.length);
-      P.keys.push([Math.round(t - P.t0), m, vel, null, st ? st.t : null, r.type === 'wrong' ? 0 : r.type === 'ghost' || r.type === 'fix' ? 2 : r.type === 'echo' ? 3 : 1]);
+      P.keys.push([Math.round(t - P.t0), m, vel, null, st ? st.t : null, r.type === 'wrong' ? 0 : r.type === 'ghost' || r.type === 'fix' || r.late ? 2 : r.type === 'echo' ? 3 : 1]);
     }
     // the chord just accepted was struck again (0.38.0, matcher echo): the first key of it was judged wrong, take that back
     if (on && r.type === 'echo' && r.undo != null) {
       for (let i = P.keys.length - 1; i >= 0; i--) if (P.keys[i][1] === r.undo && P.keys[i][5] === 0) { P.keys[i][5] = 3; break; }
       P.errs = Math.max(0, P.errs - 1);
       P.missed.pop();
+      P.wr.pop();
       if (P.wrongN) P.bad.delete(P.wrongN);
       if (P.eIdx === P.idx) P.eN = Math.max(0, P.eN - 1);
       P.wrongT = null; P.wrongM = null; P.wrongH = null; P.wrongN = null;
       if (P.fbc === 'bad') { P.fb = ''; P.fbc = ''; }
     }
-    if (on && st && (r.type === 'ok' || r.type === 'step' || r.type === 'done')) {
+    if (on && r.type === 'fix' && r.undo) takeBack(P, r.undo);
+    if (on && st && !r.late && (r.type === 'ok' || r.type === 'step' || r.type === 'done')) {
       const n = st.notes.find((x) => x.m === m);
       if (n) P.st.set(n, { press: t, rel: null }); // the note block starts to fill
     }
@@ -215,6 +240,7 @@ export function songKey(m, on, t, vel = 64) {
       P.errs++;
       const near = (r.fill != null && st.notes.find((n) => n.m === r.fill)) || E.nearestNote(st.notes, m);
       P.missed.push(near ? near.m : st.ids[0]);
+      P.wr.push({ row: P.keys[P.keys.length - 1], note: near, miss: near ? near.m : st.ids[0] });
       if (near) P.bad.add(near); // the note stays red on the timeline / staff for the rest of the run
       P.wrongT = st.t; P.wrongN = near;
       P.wrongM = m; P.wrongH = near ? near.h : 'R'; // the key played stays red until the next right key; the staff draws it at its pitch (0.28.0)

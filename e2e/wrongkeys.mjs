@@ -183,6 +183,17 @@ for (const W of process.env.W ? [+process.env.W] : [412, 882]) {
   const off = await page.evaluate(() => { const P = window.__piano, a = P.prog().log.filter((x) => x.ab).pop(); return a && { hands: a.hands, end: a.end }; });
   ok(!!off && off.hands === 'B', 'the broken-off try is stored under both hands, not the new left: ' + JSON.stringify(off));
 
+  // ---------- Going back after a slip (0.71.1, big check C1-1): left hand missed on 3 chords, then those chords again ----------
+  await open(12, 16, 'B', 'notes', { lview: 'staff' });
+  const hs = await page.evaluate(() => window.__piano.state().sp.steps.map((s) => ({ all: s.ids.slice(), r: s.notes.filter((n) => n.h === 'R').map((n) => n.m) })));
+  for (let i = 0; i < 4; i++) { await press(hs[i].all, 120); await sleep(80); }
+  for (let i = 4; i < 7; i++) { await press(hs[i].r, 120); await sleep(80); }
+  for (let i = 4; i < hs.length; i++) { await press(hs[i].all, 120); await sleep(80); }
+  await sleep(300);
+  const gb = await page.evaluate(() => { const P = window.__piano, s = P.state().sp, e = P.prog().log.filter((x) => !x.ab).pop(); return { idx: s.idx, errs: e.errs, wrong: e.keys.filter((k) => k[5] === 0).length, lo: (e.lo || []).reduce((n, x) => n + x[2], 0), red: s.bad.size }; });
+  ok(gb.idx === hs.length && gb.errs <= 3 && gb.errs === gb.wrong + gb.lo, 'went back 3 chords: the run ends with at most 3 mistakes, all in the stored run: ' + JSON.stringify(gb));
+  await shot('10-went-back');
+
   // ---------- Trainer: the wrong key stays red ----------
   await page.evaluate(() => window.__piano.startRound('note'));
   await sleep(300);

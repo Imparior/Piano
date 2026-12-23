@@ -146,3 +146,68 @@ test('the run field lo: stored, counted in its bar, a problem of its step', () =
   assert.deepEqual(x.map((q) => [q.beat, q.miss]), [[56, [62]]]);
   assert.ok(runStops(e, BS));
 });
+
+// ---- Going back after a slip (0.71.1, big check C1-1) ----
+// plan = [[step index, right hand only], ..]
+function played(from, to, plan, { low = false, dt = 600 } = {}) {
+  const st = ST(from, to, 'B'), M = createMatcher({ windowMs: 250, echoMs: ECHO_MS, moveOn: true });
+  M.startTask({ steps: st.map((s) => ({ ids: s.ids, exact: true })) });
+  let mirror = 0, idx = 0; // what the song screen keeps from the results alone
+  const take = (r) => {
+    if (r.left) { mirror += r.left.errs; idx = r.left.to; }
+    if (r.type === 'wrong') { mirror++; if (r.adv && r.adv.type === 'step') idx = r.adv.index + 1; }
+    if (r.type === 'step') idx = r.index + 1;
+    if (r.type === 'echo' && r.undo != null) mirror--;
+    if (r.type === 'fix' && r.undo) mirror -= r.undo.filter((u) => u.wrong).length;
+    assert.equal(mirror, M.errs);
+    assert.ok(M.errs >= 0);
+    if (!M.done) assert.equal(idx, M.stepIndex);
+  };
+  plan.forEach(([i, rightOnly], q) => {
+    const keys = st[i].notes.filter((n) => !rightOnly || n.h === 'R').map((n) => n.m).sort((a, b) => (low ? a - b : b - a));
+    keys.forEach((k, j) => take(M.press(k, q * dt + j * 10)));
+    keys.forEach((k) => take(M.release(k, q * dt + 400)));
+  });
+  return { errs: M.errs, done: M.done };
+}
+const seq = (a, b, rightOnly = false) => Array.from({ length: Math.max(0, b - a) }, (_, i) => [a + i, rightOnly]);
+
+test('C1-1: left hand missed on 2 or 3 chords, then played again from there: no more mistakes than chords missed (was 9)', () => {
+  for (const [miss, back] of [[2, 2], [3, 3], [3, 2]]) {
+    const n = ST(10, 14, 'B').length, plan = [...seq(0, 8), ...seq(8, 8 + miss, true), ...seq(8 + miss - back, n)];
+    for (const low of [true, false]) {
+      const r = played(10, 14, plan, { low });
+      assert.ok(r.done && r.errs <= miss, `miss ${miss}, back ${back}: ${JSON.stringify(r)}`);
+    }
+  }
+});
+
+test('C1-1 anywhere in bars 9-28: going back up to two chords before the slip never costs a row of mistakes, the run ends', () => {
+  for (const [from, to] of [[8, 12], [12, 16], [16, 20], [20, 24], [24, 28]]) {
+    const st = ST(from, to, 'B'), both = (i) => new Set(st[i].notes.map((x) => x.h)).size === 2;
+    for (let miss = 1; miss <= 3; miss++) for (let at = 1; at + miss <= st.length; at++) {
+      if (!seq(at, at + miss).every(([i]) => both(i))) continue;
+      for (let back = miss; back <= miss + 2 && back <= at + miss; back++) for (const low of [true, false]) {
+        const r = played(from, to, [...seq(0, at), ...seq(at, at + miss, true), ...seq(at + miss - back, st.length)], { low });
+        assert.ok(r.done && r.errs <= miss + 3, `bars ${from + 1}-${to}, step ${at}, miss ${miss}, back ${back}: ${JSON.stringify(r)}`);
+      }
+    }
+  }
+});
+
+test('going back: the keys judged wrong before it was clear are taken back, the way back is neither right nor wrong', () => {
+  const r = run([[48, 70], [50, 69], [52, 70], [53, 67], [55, 65]], [[70], [69], [48, 70], [50, 69], [52, 70], [53, 67], [55, 65]]);
+  assert.deepEqual([r.errs <= 2, r.done], [true, true]);
+  assert.ok(r.types.includes('fix'));
+});
+
+test('no going back: a second real slip after the first stays counted', () => {
+  const st = [[48, 72], [50, 71], [52, 72], [53, 67], [55, 72], [57, 71], [59, 72], [60, 67]];
+  const r = run(st, [[48, 72], [71], [52, 72], [53, 67], [55, 72], [57, 72], [59, 72], [60, 67]]); // left out at 1, C for B at 5
+  assert.deepEqual([r.errs, r.done], [2, true]);
+});
+
+test('one chord of the way back with a single wrong key stays a mistake: it can as well be a slip', () => {
+  const r = run([[48, 72], [48, 71], [48, 72], [48, 67], [50, 65]], [[48, 72], [71], [48, 72], [48, 72], [50, 65]]);
+  assert.deepEqual([r.errs, r.done], [2, true]);
+});
