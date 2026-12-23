@@ -68,6 +68,10 @@ import { cal, songMode } from './app/songact.js';
 import { exportStats, merge, mergeText } from './app/datafile.js';
 import { ST } from './app/state.js';
 import { eyeOff, eyeOn } from './app/eye.js';
+import { watchErrors } from './app/diary.js';
+import { logRaw } from './app/rawrun.js';
+
+watchErrors(); // the error diary (big check F2)
 
 window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); ST.installEv = e; if (S.screen === 'settings') show('settings'); });
 
@@ -78,6 +82,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && sw
 
 window.__piano = { history: songLog, rt: RT, gd: () => G, guideRhythm: (on) => E.guideRhythm(on), gdStart, gdAct, gdInfo, gdTick, joinInfo, joinPick, lhmOpen, lhmInit, lhmAct, eyeHold: () => eyeOn('test'), eyeRelease: () => eyeOff(), srStart, harmony: { hRound, hStep, beatStart, beatEnd, hAct }, kcStart, kcNextTask, rcStart, rcKey, rcAct, rcPos: () => (S.rc ? rcPos(S.rc) : null), rcOff, mvStart, cfStart, sesTick, sesRunDone, sesEnd, syncSk, todayPlan, feelStart, feelNext, rpStart, rpList, rhyKey, shStart, shNext, rp2Start, ckStart, ckFinish, drillAct, state: () => S, goStep, unloop, note, held, prog: () => ST.prog, data: () => ST.data, cfg: () => cfg, E, startRound, nextTask, show, go, openSong, readStart, readNext, readAnswer, paintRead, sesStart, sesGo, sesBlockDone, sesMore, ladMove, ladAct, ladInfo, hintTask, repaint, planProg, stepBack, todayPlan2: () => todayPlan(), skip, listenTask, paintTrain, paintSong, fitKb, setRange, rhythmStart, allSongs, kb: () => ST.kb, cal: () => cal, songMode, arc: () => arc, arcIds, songHistory, exportStats, merge, saveProg }; // handles for the e2e checks
 
+logRaw(); // a run whose judging was cut off last time: its keys go into the history
 show(location.hash.replace('#/', '') || 'home');
 // play frame (0.62.0): turning the Fold (or resizing a window) across landscape / portrait redraws the screen in the other
 // layout; a run that is going on is never cut: the redraw waits for the next screen
@@ -91,7 +96,7 @@ window.__piano.arcReady = arcBoot().then(() => { if (S.screen === 'settings') re
 
 /* ---------- backup to Piano-Data (track S1, backup.js + engine/sync.js) ---------- */
 // The stored texts go as they are; another device's state comes in through the Restore merge (never deletes).
-const BK_KEYS = { data: E.STORAGE_KEY, progress: E.SONG_KEY, songs: LIB_KEY, fingers: E.FINGERS_KEY, settings: SKEY };
+const BK_KEYS = { data: E.STORAGE_KEY, progress: E.SONG_KEY, songs: LIB_KEY, fingers: E.FINGERS_KEY, settings: SKEY, errors: E.ERR_KEY };
 
 S.bk = BK.createBackup({
   arc: () => arc, arcIds, version: V.APP_VERSION, storage: localStorage, toast,
