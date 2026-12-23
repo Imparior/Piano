@@ -103,16 +103,20 @@ export function judgeRun(o) {
   for (let p = end; p >= 0;) { const i = Math.floor(p / m), j = p % m; match[i] = j; used[j] = true; p = back[i][j]; }
   // a played onset split in two (hands apart more than the group window): join it to its neighbour when it holds notes of it
   const joined = new Map(); // j -> extra keys joined from unmatched onsets
+  const into = new Map(); // a joined onset -> the matched onset its keys went to (a chord rolled in three parts or more)
   for (let j = 0; j < m; j++) {
     if (used[j]) continue;
     for (const nj of [j - 1, j + 1]) {
       if (nj < 0 || nj >= m || !used[nj] || Math.abs(K[j].t - K[nj].t) > c.joinBeat * bm0) continue;
-      const i = match.indexOf(nj);
-      const have = new Set([...K[nj].keys, ...(joined.get(nj) || [])].map((x) => x.m));
+      // the neighbour may itself be a joined part: the keys then go where its keys went
+      const to = into.has(nj) ? into.get(nj) : nj;
+      const i = match.indexOf(to);
+      const have = new Set([...K[to].keys, ...(joined.get(to) || [])].map((x) => x.m));
       const A = want(i);
       const helps = tap || K[j].keys.some((x) => A.has(x.m) && !have.has(x.m));
       if (!helps) continue;
-      joined.set(nj, [...(joined.get(nj) || []), ...K[j].keys]);
+      joined.set(to, [...(joined.get(to) || []), ...K[j].keys]);
+      into.set(j, to);
       used[j] = true;
       break;
     }

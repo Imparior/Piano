@@ -13,6 +13,7 @@
 //   state/<dev>/songs.json                    imported songs (piano.songs.lib)
 //   state/<dev>/fingers.json                  own fingering (piano.fingers.v1)
 //   state/<dev>/settings.json                 settings (piano.settings)
+//   errors/<dev>.json                         the error diary (piano.errors); written only, never merged
 //   attempts/YYYY/MM/<dev>-DD.jsonl           song tries played on this device, raw keys, one JSON per line
 //   drills/YYYY/MM/<dev>-DD.jsonl             drill and lesson answers given on this device, one JSON per line
 //   snapshots/YYYY/MM/YYYY-MM-DD-<dev>.json   full copy in the backup file format (Restore reads it), weekly
@@ -63,6 +64,7 @@ export const dayStart = (day, tzMin = null) => {
 };
 export const statePath = (dev, f) => 'state/' + dev + '/' + f + '.json';
 export const devicePath = (dev) => 'devices/' + dev + '.json';
+export const errorsPath = (dev) => 'errors/' + dev + '.json';
 export const dayPath = (kind, dev, day) => kind + '/' + day.slice(0, 4) + '/' + day.slice(5, 7) + '/' + dev + '-' + day.slice(8, 10) + '.jsonl';
 export const snapPath = (dev, day) => 'snapshots/' + day.slice(0, 4) + '/' + day.slice(5, 7) + '/' + day + '-' + dev + '.json';
 // What a path is: { kind: state|device|attempts|drills|snapshot, dev, file?, day? } or null
@@ -150,7 +152,7 @@ export function ghRepo({ token, repo = SYNC_REPO, branch = SYNC_BRANCH, fetch: f
 // ctx = {
 //   gh: ghRepo(...), dev: { id, name }, app: version, now, tzMin (minutes, Date#getTimezoneOffset; null = local),
 //   state: the stored sync state (mutated: seen, drillT, lastSnap, first), arc: archive (ids, all, getKV, setKV),
-//   local(): { data, progress, songs, fingers, settings }  raw stored texts (null where there is none),
+//   local(): { data, progress, songs, fingers, settings, errors }  raw stored texts (null where there is none),
 //   isEmpty(): true when this device has no practice at all (it then takes settings too, and pushes no copy first),
 //   mergeIn({ dev, data, progress, lib, fingers, settings }): merges another device's state like a Restore (objects;
 //     null where unchanged) -> { items, runs } counts,
@@ -158,6 +160,8 @@ export function ghRepo({ token, repo = SYNC_REPO, branch = SYNC_BRANCH, fetch: f
 //   preCopy(): Promise   the full local copy before the first pull of a device that has history,
 //   snapshot(): text of a full copy in the backup file format,
 //   pullOnly: true = do not push (a device restoring into an empty browser still pushes after; this is for tests),
+//   pushOnly: true = send this device's files and merge nothing (leaving the app while a screen is open: nothing
+//     may change under it). Does nothing ({ skipped }) on a device that must read first: new, empty or dropped.
 // }
 // Returns { pulled: { devices, files, items, runs, attempts }, pushed: { files, attempts, answers, commit } }.
 export async function syncOnce(ctx, tries = 3) {
@@ -186,9 +190,10 @@ async function syncTry(ctx) {
   const lost = !!state.first && fKV == null && pKV == null;
   const fdr = new Set((await arc.getKV(SYNC_FDRILL_KV)) || []);
   const empty = !!ctx.isEmpty();
+  if (ctx.pushOnly && (!state.first || empty || lost)) return { pulled, pushed: { files: 0, attempts: 0, answers: 0, commit: null }, skipped: true };
   if (!state.first && !empty && ctx.preCopy) await ctx.preCopy();
   const byDev = new Map();
-  for (const [p, sha] of files) {
+  for (const [p, sha] of ctx.pushOnly ? [] : files) {
     const k = parsePath(p);
     if (!k) continue;
     // this device's own files are only written, never read; but a device that kept its id and lost its practice (the
@@ -264,6 +269,7 @@ async function syncTry(ctx) {
   const out = new Map(); // path -> text
   const loc = ctx.local();
   for (const f of STATE_FILES) if (typeof loc[f] === 'string' && loc[f].length) out.set(statePath(dev.id, f), loc[f]);
+  if (typeof loc.errors === 'string' && loc.errors.length) out.set(errorsPath(dev.id), loc.errors);
   // song tries played here: archived ids no other device sent and not written yet; their whole days are written again
   // (a day file holds every try of that day played here, so a later try of the same day rewrites that one file)
   const ids = await arc.ids();
