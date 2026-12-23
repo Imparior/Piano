@@ -54,6 +54,8 @@ function play({ E, find }, row, moveOn, windowMs) {
   M.startTask({ steps: steps.map((x) => ({ ids: x.ids, exact: true })) }, []);
   const ev = [];
   row.keys.forEach((k, i) => { ev.push([k[0], 1, i]); if (k[3] != null) ev.push([k[0] + k[3], 0, i]); });
+  const end = Math.max(...row.keys.map((k) => k[0]));
+  row.keys.forEach((k, i) => { if (k[3] == null) ev.push([end + 300, 0, i]); }); // keys still down when the run was stored: they came up after it
   ev.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]); // at the same ms the release goes first
   const kinds = [], at = [], missed = [], down = new Map();
   for (const [t, on, i] of ev) {
@@ -64,8 +66,9 @@ function play({ E, find }, row, moveOn, windowMs) {
     const step = M.stepIndex;
     const r = M.press(midi, t, vel);
     at[i] = step;
-    kinds[i] = r.type === 'wrong' ? 0 : r.type === 'ghost' || r.type === 'fix' ? 2 : r.type === 'echo' ? 3 : 1;
+    kinds[i] = r.type === 'wrong' ? 0 : r.type === 'ghost' || r.type === 'fix' || r.late ? 2 : r.type === 'echo' ? 3 : 1;
     if (r.type === 'wrong') missed.push(r.fill ?? null);
+    if (r.type === 'fix' && r.undo) for (const u of r.undo) for (let j = i - 1; j >= 0; j--) if (row.keys[j][1] === u.midi && kinds[j] === (u.wrong ? 0 : 1)) { kinds[j] = 2; if (u.wrong) missed.pop(); break; } // 0.71.1: went back after a slip
     if (r.type === 'echo' && r.undo != null) { for (let j = i - 1; j >= 0; j--) if (row.keys[j][1] === r.undo && kinds[j] === 0) { kinds[j] = 3; break; } missed.pop(); }
   }
   return { song, steps, kinds, at, missed, errs: M.errs, done: M.done, step: M.stepIndex };
