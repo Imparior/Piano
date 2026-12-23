@@ -6,7 +6,7 @@ import * as SV from '../songview.js';
 import * as STF from '../staffview.js';
 import * as GV from '../guideview.js';
 import * as V from '../views.js';
-import { $, S, appEl, cfg, held, saveCfg } from './store.js';
+import { $, S, appEl, cfg, held, histKey, saveCfg, songLog } from './store.js';
 import { ST } from './state.js';
 import { PV, SC, armed, barAt, beatMsOf, fadeId, finH, goStep, hesc, kbOff, running, sbars, scored, smode, songBpm, sview, tempoPct, timed, winText } from './songcore.js';
 import { addLog, pianoClick, pm } from './hub.js';
@@ -65,8 +65,8 @@ function cinOvl(P, t, bs) {
 let mstC = { k: '' };
 
 export function mst(s) {
-  const log = ST.prog.log || [], last = log[log.length - 1];
-  const k = s.id + '|' + log.length + '|' + (last ? last.t + ':' + (last.id || '') : '');
+  const log = songLog();
+  const k = s.id + '|' + histKey();
   if (mstC.k === k) return mstC;
   let list = E.readSong(log, s, { id: s.id });
   if (s.base && s.base !== s.id) list = list.concat(E.readSong(log, s, { id: s.base }).filter((a) => a.hands === 'R')).sort((a, b) => a.t - b.t); // right hand of a pattern variant is kept under the piece
@@ -206,12 +206,13 @@ function panelHtml(P) {
 }
 
 
-// The seam records of the piece for the preview (thread F): read from the run log, again only when it grew.
+// The seam records of the piece for the preview (thread F): read from the history, again only when it changed.
 function seamFn(P) { // (bar, hands = the screen's hands) -> the seam record
-  const k = P.song.id + ':' + P.hands + ':' + ST.prog.log.length;
+  const k = P.song.id + ':' + P.hands + ':' + histKey();
   if (!P.smK || P.smK !== k) {
     P.smK = k; P.smM = null;
-    try { P.smM = E.seamRecords(E.readSong(ST.prog.log, P.song, { barList: sbars() }), P.song, { barList: sbars(), log: ST.prog.log }); } catch (err) { addLog('seams: ' + err.message); }
+    const log = songLog();
+    try { P.smM = E.seamRecords(E.readSong(log, P.song, { barList: sbars() }), P.song, { barList: sbars(), log }); } catch (err) { addLog('seams: ' + err.message); }
   }
   return (bar, h = P.hands) => E.seamOf(P.smM, bar, h);
 }
@@ -415,7 +416,7 @@ export function paintSong() {
   { const cl = $('chln'); if (cl.hidden !== !chordLine) cl.hidden = !chordLine; if (cl.textContent !== chordLine) cl.textContent = chordLine; }
   $('phMeta').textContent = SV.barsText(P.from, P.to).toLowerCase() + ' · ' + SV.HAND_LABEL[P.hands] + (tm ? ' · ' + Math.round(songBpm(s)) + ' bpm (' + Math.round(tempoPct(s)) + ' %)' : '');
   // the strip follows the runs (its bars and levels change only when a run is stored or the range changes)
-  const sw = $('stripw'), sk = scored(s) ? [s.id, P.rn, P.from, P.to, P.hands, (ST.prog.log || []).length, !!cfg.song.map, P.mapSel, curShown(), sw && sw.clientWidth < 560].join() : '';
+  const sw = $('stripw'), sk = scored(s) ? [s.id, P.rn, P.from, P.to, P.hands, histKey(), !!cfg.song.map, P.mapSel, curShown(), sw && sw.clientWidth < 560].join() : '';
   if (sw && sw.dataset.k !== sk) {
     sw.dataset.k = sk; sw.classList.toggle('fold', !cfg.song.map); sw.innerHTML = mapHtml(P, !!cfg.song.map);
     // a long piece (Shchedryk: 69 bars) scrolls in its strip: keep the bars being played in view (0.29.0)
@@ -498,7 +499,7 @@ export function paintSong() {
   { // attempts of this bucket (0.45.0): nothing while a run is live
     const aw = $('satw'), live = running(P) || (P.live && P.keys.length), last = (ST.prog.log || [])[(ST.prog.log || []).length - 1];
     if (aw) {
-      const ak = scored(s) && !live ? [s.id, (ST.prog.log || []).length, last && last.t, P.from, P.to, P.hands, mode, stageNow(P), P.triSel ?? '', Math.round(tempoPct(s))].join() : '';
+      const ak = scored(s) && !live ? [s.id, histKey(), last && last.t, P.from, P.to, P.hands, mode, stageNow(P), P.triSel ?? '', Math.round(tempoPct(s))].join() : '';
       if (aw.dataset.k !== ak) { aw.dataset.k = ak; aw.innerHTML = ak ? triHtml(P) : ''; }
     }
   }

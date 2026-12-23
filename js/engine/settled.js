@@ -13,7 +13,7 @@ const cache = new Map(); // song id -> { sig, set }
 // The set of settled bar numbers of a song, from the attempt log in prog.log.
 export function settledBars(song, prog) {
   const log = (prog && prog.log) || [];
-  const sig = log.length + ':' + ((log[log.length - 1] || {}).t || 0);
+  const sig = ((prog && prog.hrev) || '') + ':' + log.length + ':' + ((log[log.length - 1] || {}).t || 0);
   const hit = cache.get(song.id);
   if (hit && hit.sig === sig && hit.song === song) return hit.set;
   const set = new Set();
