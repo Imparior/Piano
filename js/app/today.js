@@ -1,7 +1,7 @@
 // js/app/today.js: Today: the generated session, block by block (plan, session run, blocks, summary).. Split out of js/app.js (0.60.1), no behaviour change.
 import * as E from '../engine/index.js';
 import { ST } from './state.js';
-import { S, allSongs, cfg, findSong, planSongs, realSongs, saveCfg, saveData, toast } from './store.js';
+import { S, allSongs, cfg, findSong, histKey, planSongs, realSongs, saveCfg, saveData, songLog, toast } from './store.js';
 import { addLog, pm, pmFree } from './hub.js';
 import { srOwn, srPoolOf, srStart } from './staffcourse.js';
 import { G, gdAct, gdCan, gdOn, gdStart, gdStop } from './guided.js';
@@ -59,7 +59,8 @@ export function syncSk(force) {
 // (PV). Without it the plan asked for bar 1 forever while he played another left hand. The skill checks keep
 // E.skillProg (syncSk): the map rows name their arrangement.
 export function planProg() {
-  const base = E.skillProg(ST.prog, planSongs());
+  // the whole history (not only the newest tries of the log): a bar he learned must not come back as new
+  const base = { ...E.skillProg({ ...ST.prog, log: songLog() }, planSongs()), hrev: histKey() };
   let out = base;
   for (const s of realSongs()) {
     if (!E.hasPatterns(s)) continue;
@@ -87,7 +88,7 @@ export const genSession = (min, cold, song, only) => E.buildSession({ data: ST.d
 ST.planCache = null; // the plan on Today stays the same until the data, the length, the left-hand patterns or the day changes
 
 export function todayPlan() {
-  const key = sesLen() + ':' + ST.skSig + ':' + (ST.data.lessons || []).length + ':' + JSON.stringify(cfg.song.lh || {}) + ':' + (ST.prog.log || []).length + ':' + E.dayOf(Date.now(), tzNow()) + ':' + (cfg.mainSong || ''); // a song run, a new day or another main piece plans again
+  const key = sesLen() + ':' + ST.skSig + ':' + (ST.data.lessons || []).length + ':' + JSON.stringify(cfg.song.lh || {}) + ':' + histKey() + ':' + E.dayOf(Date.now(), tzNow()) + ':' + (cfg.mainSong || ''); // a song run, a new day or another main piece plans again
   if (!ST.planCache || ST.planCache.key !== key) ST.planCache = { key, ses: genSession(sesLen()) };
   return ST.planCache.ses;
 }

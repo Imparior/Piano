@@ -156,6 +156,19 @@ export function recordRun(prog, songId, key, res, now = Date.now(), barList = nu
   if (res.keys) pushLog(prog, e);
   return m;
 }
+// Tries the archive holds and the stored progress lost (archive.js lostTries): each is counted as when it was played and
+// put back into the log as it is. barsOf(songId) -> bars of the piece (null = unknown: no per-bar summaries).
+export function restoreTries(prog, tries, barsOf = () => null, solidStreak = 0) {
+  prog.log = prog.log || [];
+  for (const e of tries) {
+    const count = { songs: prog.songs, log: [...prog.log] }; // recordRun / logAbandoned count into songs and log a new row
+    const res = { ...e, solidStreak, missed: e.missed || [] };
+    if (e.ab) logAbandoned(count, e.song, e.range, res, e.t, barsOf(e.song));
+    else recordRun(count, e.song, e.range, res, e.t, barsOf(e.song));
+    pushLog(prog, { ...e });
+  }
+  return tries.length;
+}
 const wholePiece = (key, barList) => !!barList && key === rangeKey(0, barList.length);
 const addPass = (x, tempo) => { const t = Math.round(tempo || 0); x.pt = x.pt || {}; x.pt[t] = (x.pt[t] || 0) + 1; };
 const pushLog = (prog, e) => {

@@ -110,6 +110,26 @@ export function backfillSessions(data, runs = []) {
   return add.length;
 }
 
+// Practice time of tries put back after a crash: the sessions were saved apart from the tries, so only what reaches past
+// them is added. A try that starts soon after the last session ended lengthens it; others form estimated sessions.
+export function recoverTime(data, runs = []) {
+  const sessions = (data.sessions || (data.sessions = []));
+  const rest = [];
+  let added = 0;
+  for (const r of [...runs].sort((x, y) => x.t - y.t)) {
+    if (!Number.isFinite(r.t) || sessions.some((s) => r.t >= s.a && r.t <= s.b)) continue;
+    const start = r.t - Math.min(Math.max(r.ms || 0, 0), MAX_RUN_SPAN);
+    const s = sessions.find((x) => !x.est && r.t > x.b && start - x.b <= SESSION_GAP);
+    if (!s) { rest.push(r); continue; }
+    const add = start - s.b <= ACTIVE_GAP ? r.t - s.b : r.t - start;
+    s.ms += add; added += add; s.b = r.t;
+    if (!r.ab) s.runs = (s.runs || 0) + 1;
+  }
+  const more = estimateSessions({ sessions }, rest);
+  if (more.length) data.sessions = [...sessions, ...more].sort((x, y) => x.a - y.a).slice(-MAX_SESSIONS);
+  return added + more.reduce((n, x) => n + x.ms, 0);
+}
+
 // Local calendar day number of a timestamp. tzMin = Date#getTimezoneOffset() (minutes, UTC - local), or a function
 // t => offset, so a day that began before a clock change (summer time) still lands on the right date.
 export const dayOf = (t, tzMin = 0) => Math.floor((t - (typeof tzMin === 'function' ? tzMin(t) : tzMin) * 60000) / DAY);
