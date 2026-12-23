@@ -166,6 +166,14 @@ function wrongMoved(P, st, mv) {
   if (P.wrongN === from) { P.wrongN = to; P.wrongH = to.h; }
 }
 
+// Big check z01 (0.72.0): after a finished Learn run with a mistake the review stays, and a wrong first key of the next try was
+// dropped without a sign, so that try was stored as clean. It now starts the next try and counts, as after a clean run. Not
+// counted: the rest of the phrase played past the end of the bars (every key is up and the last press is NEXT_TRY_MS old, the
+// pause after which a clean run restarts), and a key of the red notes (he goes over the place he missed).
+const NEXT_TRY_MS = 1300;
+const wrongStart = (P, m, t) => smode() === 'notes' && P.lrev && P.m.done && !P.live && P.steps.length > 0 && !P.missed.includes(m)
+  && [...held.keys()].every((k) => k === m) && t - (P.pressT || 0) >= NEXT_TRY_MS && !sesHold(P);
+
 export function songKey(m, on, t, vel = 64) {
   const P = S.sp;
   if (!P) return;
@@ -181,8 +189,10 @@ export function songKey(m, on, t, vel = 64) {
   // the next run at once and counts: those keys were dropped, and the rest of the phrase was then checked against note 1.
   // The line about the run that just ended stays for a moment (P.resKeep).
   else if (on && smode() === 'notes' && P.m.done && !P.live && P.steps.length && P.steps[0].ids.includes(m) && !sesHold(P)) { const fb = [P.fb, P.fbc]; clearTimeout(P.tm); startRun(false, m); if (t < (P.resKeep || 0)) [P.fb, P.fbc] = fb; }
+  else if (on && wrongStart(P, m, t)) { P.fb = ''; P.fbc = ''; startRun(false, m); }
   // a run that was cut off and logged (a block ended, the page was put away) is not played on: this key starts a new one
   else if (on && !timed() && !P.live && P.t0 && !P.m.done && P.steps.length) { P.fb = ''; P.fbc = ''; startRun(false, m); }
+  if (on) P.pressT = t;
   if (timed()) rhythmKey(m, on, t, vel);
   else if (P.steps.length && !P.m.done) {
     let st = P.steps[P.idx];
@@ -399,7 +409,7 @@ function finishRun(t) {
   // 0.28.0: a run with wrong keys stays on screen (the notes, what was played, the Wrong keys card) until the first note
   // or Restart starts the next one. A clean run restarts by itself as before; so does a session block that moves on.
   if (P.errs && wk.groups.length && !sesHold(P) && !(S.ses.on && S.ses.over)) { P.lrev = true; return; }
-  loopAgain(P, s.warm ? 1800 : 1300);
+  loopAgain(P, s.warm ? 1800 : NEXT_TRY_MS);
 }
 
 
