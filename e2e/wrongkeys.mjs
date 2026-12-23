@@ -165,6 +165,24 @@ for (const W of process.env.W ? [+process.env.W] : [412, 882]) {
   ok(!!(await page.$('#sres .wk [data-x=barloop]')), 'Performance card has Loop (the bar sheet Loop)');
   await shot('07-perf-result');
 
+  // ---------- One slip does not break the run (0.71.0, big check F3): a note left out, then hands changed in the middle ----------
+  await open(16, 20, 'B', 'notes', { lview: 'staff' });
+  const omitAt = await page.evaluate(() => window.__piano.state().sp.steps.findIndex((s, i) => i > 2 && s.ids.length > 1));
+  const steps = await page.evaluate(() => window.__piano.state().sp.steps.map((s) => s.ids.slice()));
+  for (let i = 0; i < steps.length; i++) { await press(i === omitAt ? steps[i].slice(1) : steps[i], 120); await sleep(80); }
+  await sleep(300);
+  ok((await sp()).idx === steps.length, 'one note left out: the run still comes to its end');
+  ok(/^1 note left out/.test(await text('#sfb')), 'the end line: ' + (await text('#sfb')));
+  await page.click('#sres [data-x=wkopen][data-v="1"]').catch(() => {}); await sleep(100);
+  ok((await count('#sres .wk .wkr')) === 1 && /left out/.test(await text('#sres .wk .wkr')), 'one row, left out: ' + (await text('#sres .wk .wkr')));
+  ok((await count('.staff.song .nh.bad')) === 1, 'a red ring on that one note head: ' + (await count('.staff.song .nh.bad')));
+  await shot('09-left-out');
+  await open(16, 20, 'B', 'notes', { lview: 'staff' });
+  for (let i = 0; i < 3; i++) await press(steps[i], 120);
+  await page.click('[data-act="song-hands"][data-v="L"]'); await sleep(300);
+  const off = await page.evaluate(() => { const P = window.__piano, a = P.prog().log.filter((x) => x.ab).pop(); return a && { hands: a.hands, end: a.end }; });
+  ok(!!off && off.hands === 'B', 'the broken-off try is stored under both hands, not the new left: ' + JSON.stringify(off));
+
   // ---------- Trainer: the wrong key stays red ----------
   await page.evaluate(() => window.__piano.startRound('note'));
   await sleep(300);
