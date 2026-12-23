@@ -32,7 +32,7 @@ export function gBlockLine(b) {
   const sub = {
     cold: `${bars} from memory, one try`,
     recheck: `${bars} from memory again, one try`,
-    control: `${bars} from memory, one try`,
+    control: b.mode === 'learn' ? `${bars} with the notes, one try` : `${bars} from memory, one try`,
     seam: b.bar != null ? `Bar ${b.bar} into ${b.bar + 1}${b.lhFirst ? ', left hand first' : ''}` : bars,
     lh: `${bars}: left hand positions in order`,
     join: `${bars}, hands together, slowly`,
@@ -60,6 +60,8 @@ export function blockSteps(block, song, bs = barList(song)) {
   const fin = block.hands || 'B', from = block.from, to = block.to, n = bs.length;
   const k = block.kind;
   if (k === 'break') return [{ id: 'break', title: 'Break', sub: 'A short break', mode: 'break', from, to, hands: fin, need: 0 }];
+  // a control try on bars whose notes are not learned is played with the notes (big check F5, L5-4 / z19: never from memory first)
+  if (k === 'control' && block.mode === 'learn') return [play(block, { id: 'notes', title: STEP_TITLE[fin] || 'Play', sub: barsLabel(from, to) + ' with the notes, one try', from, to, hands: fin, mode: 'notes', need: 1, once: true, wait: true })];
   if (k === 'cold' || k === 'recheck' || k === 'control') return [play(block, { id: 'mem', title: STEP_TITLE.mem, sub: barsLabel(from, to) + ', one try', from, to, hands: fin, mode: 'recall', need: 1, once: true, wait: true })];
   if (k === 'lh') return [play(block, { id: 'L', title: 'Left hand from memory', sub: barsLabel(from, to) + ': positions in order', from, to, hands: 'L', mode: 'recall', need: 3, wait: true })];
   if (k === 'join') return [play(block, { id: 'B', title: STEP_TITLE.B, sub: barsLabel(from, to) + ', slowly, with the notes', from, to, hands: 'B', mode: 'notes', need: 3 })];
@@ -113,7 +115,8 @@ export const cleanRow = (tries) => rowOf(tries, true);
 
 // After a counted run of a step. tries = this step's runs, oldest first ({ ok }); o = { elapsedMin (in the block), more }.
 //   pass: the step's clean runs in a row are reached (the runner opens the next step, or ends the block after the last)
-//   end:  a one-try step (cold, recheck, control), or the block's time is over and the last run was clean
+//   end:  a one-try step (cold, recheck, control), or the block's time is over and the last run was clean (why 'time',
+//         ok null: the steps were not all played, so it is not a clean block; saved as end 'time' and offered again)
 //   offer: three failed in a row (and every three more): one line with one tap each; never a silent change
 export function stepAfter(block, step, tries = [], o = {}) {
   const n = tries.length;
@@ -135,7 +138,7 @@ export function stepAfter(block, step, tries = [], o = {}) {
     const offers = easierOffers(step);
     if (offers.length) return { act: 'offer', offers };
   }
-  if (r.act === 'next' && r.why === 'time') return { act: 'end', ok: true, why: 'time' };
+  if (r.act === 'next' && r.why === 'time') return { act: 'end', ok: null, why: 'time' };
   return r.timeUp ? { act: 'again', timeUp: true } : { act: 'again' };
 }
 
@@ -168,19 +171,25 @@ export function withOffer(steps, si, offer) {
   return { steps: [...steps.slice(0, si), ...add, ...steps.slice(si)], si };
 }
 
-// One finished block in words: Clean / Not yet / Skipped / Ended by choice.
+// One finished block in words: Clean / Time is up / Not yet / Skipped / Ended by choice.
 export function sitLine(rec) {
   if (rec.kind === 'break') return rec.end === 'skip' ? 'Skipped' : 'Done';
   if (rec.end === 'choice') return 'Ended by choice';
   if (rec.end === 'skip') return 'Skipped';
   if (rec.end === 'left') return 'Left unfinished';
+  if (rec.end === 'time') return 'Time is up';
   if (rec.ok === false) return 'Not yet';
   return rec.tries ? 'Clean' : 'Done';
 }
 
 // Rows of a sitting's summary.
 export function sitRows(done = []) {
-  return done.map((d) => ({ ...gBlockLine(d), res: sitLine(d), min: Math.max(0, Math.round((d.ms || 0) / 6000) / 10) }));
+  // left = the steps a time-up block did not pass (guided.js)
+  return done.map((d) => {
+    const line = gBlockLine(d);
+    if (d.left && d.left.length) line.sub += ` · still to do: ${d.left.join(', ')}`;
+    return { ...line, res: sitLine(d), min: Math.max(0, Math.round((d.ms || 0) / 6000) / 10) };
+  });
 }
 
 // The forecast's minutes per block for the start screen (guidePlan rows).

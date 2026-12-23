@@ -18,19 +18,24 @@
 //   learning    3 or more
 //   improving   6 or more, and problem events in the last 3 at most 60 % of the first 3 (or of the 3 before them)
 //   consistent  4 of the last 5 finished Learn attempts clean, the clean ones from at least 2 sittings; clean here means
-//               also without an eye hold (0.43.0; runs before the eye button have names unknown and count as before)
+//               also without an eye hold in this bar (0.43.0, per bar since 0.72.0; runs before the eye button count as before)
 //   ready       consistent, and the real pace of the last 3 clean ones at least 70 % of the original tempo
 //   verified    2 Perform passes of the bar in separate attempts at 90 % tempo or more (at 70-89 %: verified, at: 70);
 //               independent of the Learn stage. "From memory" is a mark (mem), not a condition (Viktor 2026-12-13).
 //   retained    verified, and a cold Perform attempt (12 h+ after the attempt before it) passed 20 h+ after verification
 // Down: after verification two failed Perform attempts in a row, or a failed cold one: back to consistent, attention.
 // A Perform attempt passes a bar when it was finished and none of its issues fell in the bar.
+// An honest word (0.72.0, big check z05, Viktor 2026-12-23): a bar with a stop or a wrong key in 3 of the last 5 times he
+// played through it is not Consistent or better, whatever the finished tries say: Improving, attention 'trips'. Counted for
+// this are broken-off tries too (up to the bar where he broke off, that one only when something went wrong in it: Restart
+// alone is no failed try) and the first tries on a new range (explore). Perform: a pass of the bar is a good time through;
+// a failed one has its own rule (Down) and is not counted twice.
 // Attention (orange, a flag on any stage): last 5 Learn worse than the 5 before by half or more; 15 finished attempts
 // without reaching improving; a stop into the bar in 2 of the last 3 Learn runs that crossed into it; the last cold
 // attempt failed; both hands two stages under each hand alone (when each hand alone is consistent or better);
 // slipped from verified. Statuses recommend only: nothing is locked.
 
-import { MASTERY, readAttempt, mean, songHash } from './attempts.js';
+import { MASTERY, freeIn, readAttempt, mean, songHash } from './attempts.js';
 import { bars } from './song.js';
 import { dayOf } from './session.js';
 
@@ -266,20 +271,29 @@ export function buckets(list) {
   return m;
 }
 
-// The results of one bar and hands, oldest first: [{ a (attempt), kind, p, h, ok, free (no eye hold), cross (the run
+// The results of one bar and hands, oldest first: [{ a (attempt), kind, p, h, ok, free (no eye hold in this bar), cross (the run
 // entered the bar from the bar before) }]. Explore runs only with hist (trouble spots), never for a status.
 function barResults(list, bar, hands, hist = false) {
   const out = [];
   for (const a of list) {
     if (!a.counted || a.hands !== hands || !a.bars[bar] || (!hist && a.stage === 'explore')) continue;
-    out.push({ a, kind: a.kind, p: a.bars[bar].p, h: a.bars[bar].h, ok: a.bars[bar].ok, free: a.free !== false, cross: a.from < bar });
+    out.push({ a, kind: a.kind, p: a.bars[bar].p, h: a.bars[bar].h, ok: a.bars[bar].ok, free: freeIn(a, bar), cross: a.from < bar });
   }
   return out;
 }
 
+// The last times through a bar, newest last: true = a stop or a wrong key in it (rule: An honest word, above).
+function lastTimes(list, bar, hands) {
+  const out = [];
+  for (const x of barResults(list, bar, hands, true)) {
+    if (x.kind === 'learn') { if (!x.a.empty) out.push(!x.ok); } else if (x.kind === 'perform' && x.a.done && !x.p) out.push(false);
+  }
+  return out.slice(-MASTERY.trips.of);
+}
+
 // Status of one bar and hands. Returns { status, at (verified band: 90 | 70), mem (a pass from memory), attention: bool,
 // reasons: [code], learn: finished Learn results, passes, why (one line for the panel), next (the rule for the next status) }.
-// reasons: worse | stuck | seam | cold | slipped (hands is added by songStatus).
+// reasons: worse | stuck | seam | cold | slipped | trips (hands is added by songStatus).
 export function barStatus(list, bar, hands) {
   const R = barResults(list, bar, hands);
   const L = R.filter((x) => x.kind === 'learn' && x.a.done);
@@ -339,6 +353,9 @@ export function barStatus(list, bar, hands) {
   let status = st;
   if (verified) status = retained ? 'retained' : 'verified';
   else if (slipped && rank(status) < rank('consistent')) status = 'consistent';
+  const times = lastTimes(list, bar, hands), bad = times.filter(Boolean).length;
+  const trips = bad >= MASTERY.trips.bad && rank(status) >= rank('consistent');
+  if (trips) { status = 'improving'; verified = 0; retained = 0; }
   // attention
   if (slipped) reasons.push('slipped');
   if (worse) reasons.push('worse');
@@ -347,9 +364,10 @@ export function barStatus(list, bar, hands) {
   const crossed = R.filter((x) => x.kind === 'learn' && x.cross).slice(-A.seamOf);
   if (crossed.filter((x) => x.h > 0).length >= A.seamNeed) reasons.push('seam');
   if (lastCold === false) reasons.push('cold');
-  const why = verified ? `Passed in Perform ${verified === 90 ? 'at 90 % or more' : 'at 70-89 %'}${retained ? ', and again after ' + retH + ' h' : ''}.`
+  if (trips) reasons.push('trips');
+  const why = trips ? `${bad} of the last ${times.length} times through it had a stop or a wrong key.` : verified ? `Passed in Perform ${verified === 90 ? 'at 90 % or more' : 'at 70-89 %'}${retained ? ', and again after ' + retH + ' h' : ''}.`
     : `${L.length} finished in Learn, ${cleanLast.length} of the last ${last5.length} clean.`;
-  return { status, at: verified || null, mem, retH: retained ? retH : null, attention: reasons.length > 0, reasons, learn: L.length, passes: pass.full, why, next: nextRule(status, { L, last5, cleanLast, pass, verified }) };
+  return { status, at: verified || null, mem, retH: retained ? retH : null, attention: reasons.length > 0, reasons, learn: L.length, passes: pass.full, why, next: trips ? `Play through it without a stop or a wrong key: at least ${MASTERY.trips.of - MASTERY.trips.bad + 1} of the last ${MASTERY.trips.of} times (now ${times.length - bad}).` : nextRule(status, { L, last5, cleanLast, pass, verified }) };
 }
 
 function nextRule(status, { L, cleanLast, pass, verified }) {
