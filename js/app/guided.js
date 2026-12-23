@@ -7,7 +7,7 @@ import { tzNow } from './today.js';
 import { addLog } from './hub.js';
 import { go, paintSheet, show } from './screens.js';
 import { abandon, openSong, setTempo, tempoPct } from './songcore.js';
-import { paintSong } from './songpaint.js';
+import { facetsOf, paintSong, songWords } from './songpaint.js';
 import { audio, startListen, stopListen } from './listen.js';
 import { rtAct } from './rtrainer.js';
 import { repaint } from './update.js';
@@ -65,6 +65,18 @@ function gdOpen(id) {
   go('guide');
 }
 
+// The bar map and the bar detail name a bar with the word every screen uses (barword.js).
+function gdBars(s, ctx, open) {
+  const W = songWords(s), fin = ctx.fin;
+  return ctx.bs.map((_, b) => ({ word: W[fin][b] || 'not-started', mark: W.marks[fin][b] || '', seam: open.has(b) }));
+}
+function gdDetail(s, ctx, sel) {
+  const d = E.barDetail(ctx, sel), w = d && songWords(s)[d.hands][d.bar];
+  if (w) d.name = E.WORD_NAME[w];
+  if (w === 'attention') d.reasons = facetsOf(s).bars[d.bar][d.hands].reasons; // why it says so, as on the song map
+  return d;
+}
+
 // The bar the piece map shows detail for: his tap, else the weakest started one.
 function gdSel(ctx) {
   const b = S.gdBar;
@@ -84,7 +96,7 @@ export function gdStartInfo() {
   }
   const fin = ctx.fin, open = new Set();
   for (const [, r] of ctx.F.seams) if (r.hands === fin && r.state === 'open' && r.bar > 0) open.add(r.bar - 1);
-  const bars = ctx.bs.map((_, b) => ({ shown: (ctx.F.bars[b] && ctx.F.bars[b][fin] && ctx.F.bars[b][fin].shown) || 'not-started', seam: open.has(b) }));
+  const bars = gdBars(s, ctx, open);
   const day = ((((ST.data.guide || {})[s.id] || {}).days) || {})[ctx.today];
   const dayBlocks = (day && day.blocks) || [];
   let prev = null;
@@ -94,7 +106,7 @@ export function gdStartInfo() {
     prev = { title: 'Another sitting today', text: `Earlier today: ${dayBlocks.length} ${dayBlocks.length === 1 ? 'block' : 'blocks'}, ${min} min${clean.length ? '; clean: ' + clean.slice(0, 3).join(', ') : ''}. What went clean within the hour is not asked again.` };
   }
   const sel = gdSel(ctx);
-  const detail = E.barDetail(ctx, sel);
+  const detail = gdDetail(s, ctx, sel);
   return { title: s.title, bars, sel, detail, len: c.len, type: c.type, rows, total, forecast, prev, empty, live: live ? { clock: GV.sitClock(G), now: G.blk ? E.gBlockLine(G.blk).title + ' · ' + E.barsLabel(G.blk.from, G.blk.to) : '' } : null };
 }
 
@@ -382,9 +394,10 @@ export function gdDoneInfo() {
     const before = E.guideContext(s, log.filter((e) => e && e.t < start), { now: Date.now(), tz: tzNow(), guide: g.guide0 || {}, lhm: (((((ST.data.lhm || {}).s || {})[g.song]) || {}).log || []).filter((e) => e && e.t < start) });
     const after = gdCtx(g.song);
     changes = E.sittingChanges(before, after, { ranges });
-    bars = after.bs.map((_, b) => ({ shown: (after.F.bars[b] && after.F.bars[b][after.fin] && after.F.bars[b][after.fin].shown) || 'not-started', seam: false }));
-    for (const [, r] of after.F.seams) if (r.hands === after.fin && r.state === 'open' && r.bar > 0) bars[r.bar - 1].seam = true;
-    sel = gdSel(after); detail = E.barDetail(after, sel);
+    const open = new Set();
+    for (const [, r] of after.F.seams) if (r.hands === after.fin && r.state === 'open' && r.bar > 0) open.add(r.bar - 1);
+    bars = gdBars(s, after, open);
+    sel = gdSel(after); detail = gdDetail(s, after, sel);
   } catch (err) { addLog('guide summary: ' + err.message); }
   return { title: s ? s.title : 'Sitting', min: Math.max(1, Math.round(g.ms / 60000)), rows: E.sitRows(g.done), changes, bars, sel, detail, next, ended: !!g.ended };
 }

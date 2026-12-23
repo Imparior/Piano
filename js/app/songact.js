@@ -307,7 +307,7 @@ export function triHtml(P) {
   if (!S.ses.on && kind === 'learn') {
     const fr = c.status.fragment(P.from, P.to, P.hands);
     if (st === 'explore' && bk.some((a) => a.done)) offer = { text: 'Full pass done. Practice counts every try for your level; nothing is locked.', btn: 'Go to Practice', stage: 'practice' };
-    else if (st === 'practice' && fr && (fr.status === 'consistent' || fr.status === 'ready')) offer = { text: 'Steady in Practice. Perform is worth a try; nothing is locked.', btn: 'Try Perform', stage: 'perform' };
+    else if (st === 'practice' && fr && (fr.status === 'consistent' || fr.status === 'ready')) offer = { text: 'Clean in Practice. Perform is worth a try; nothing is locked.', btn: 'Try Perform', stage: 'perform' };
   }
   return LP.attemptsBlock({ win: bs.window, sel: P.triSel ?? null, insights: ins, offer, hands: P.hands });
 }

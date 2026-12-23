@@ -212,30 +212,31 @@ export const MLINE_STAFF = {
 };
 export const barsText = (from, to) => (to - from === 1 ? 'Bar ' + (from + 1) : 'Bars ' + (from + 1) + '–' + to);
 
-// The per-bar strip. model = E.stripModel(song, prog). o: { sm (small: no letters, not tappable), from, to, hands }
+// The per-bar strip. model = E.stripModel(song, prog). o: { words (songWords: a status word per bar and hand, barword.js),
+// sm (small: no letters, not tappable), from, to, hands }
 export function strip(model, o = {}) {
   const sm = !!o.sm, n = model.n, cols = `grid-template-columns:repeat(${n},minmax(${sm ? 0 : 10}px,1fr))`; // sm: the Songs card fits any width (audit P2-7)
   const rows = [['R', 'Right'], ['L', 'Left'], ['B', 'Both']].filter(([h]) => h !== 'B' || model.fin === 'B').filter(([h]) => h === 'B' || model.count[h].bars).map(([h, l]) => `<div class="sr"><span class="sl">${l}</span><div class="cells" style="${cols}">${model.rows[h].map((c, b) => {
     const inr = !sm && o.from != null && b >= o.from && b < o.to && (o.hands === 'B' || o.hands === h);
-    const cls = ['c', c.lv < 0 ? 'rest' : 'l' + c.lv, inr ? 'in' : '', c.rep && !sm ? 'rep' : ''].filter(Boolean).join(' ');
+    const cls = ['c', c.lv < 0 ? 'rest' : 'w-' + (o.words[h][b] || 'not-started'), inr ? 'in' : '', c.rep && !sm ? 'rep' : ''].filter(Boolean).join(' ');
     return sm ? `<i class="${cls}"></i>` : `<button class="${cls}" data-act="sg" data-x="bar" data-v="${b}" title="Bar ${b + 1}${c.p ? ' · pattern ' + c.p : ''}">${h === 'B' ? '' : c.p}</button>`;
   }).join('')}</div></div>`).join('');
   const bn = sm ? '' : `<div class="sr"><span></span><div class="bn" style="${cols}">${Array.from({ length: n }, (_, b) => `<span>${b % 4 === 0 ? b + 1 : ''}</span>`).join('')}</div></div>`;
   return `<div class="strip${sm ? ' sm' : ''}">${rows}${bn}</div>`;
 }
-// Song screen map (0.36.0, Viktor 2026-12-13 "дох места занимает"): folded by default to one line, where you are and how
-// much is learned, with a thin one-row map of the bars (the both-hands row, or the one hand of a one-hand piece). Tap opens
-// the full strip (rows per hand, pattern letters, tap a bar); "Hide map" folds it again. Remembered: cfg.song.map.
-export function stripBox(model, o = {}, open = false) {
-  const n = model.n, h = model.fin, row = model.rows[h].filter((c) => c.lv >= 0), tot = row.length;
-  const known = row.filter((c) => c.lv >= 1).length, mem = row.filter((c) => c.lv >= 2).length;
-  const where = o.from != null ? barsText(o.from, o.to) + ' of ' + n : n + ' bars';
-  const sum = `<span class="mapw">${where}</span><span class="meta">${known} of ${tot} with notes · ${mem} from memory</span>`;
-  if (open) return `<div class="maph"><b>Map</b>${sum}<span class="sp"></span><button class="btn ghost sm" data-act="sg" data-x="map" aria-expanded="true">Hide map</button></div>${strip(model, o)}`;
-  const mini = `<div class="smap" style="grid-template-columns:repeat(${n},1fr)">${model.rows[h].map((c, b) => `<i class="${c.lv < 0 ? 'rest' : 'l' + c.lv}${o.from != null && b >= o.from && b < o.to ? ' in' : ''}"></i>`).join('')}</div>`;
-  return `<button class="mapfold" data-act="sg" data-x="map" aria-expanded="false"><span class="maph"><b>Map</b>${sum}<span class="sp"></span><span class="chev" aria-hidden="true">▾</span></span>${mini}</button>`;
+// Under the small strip of a Songs card: how many bars carry each word per hand, and what each colour means.
+function stripWords(md, W) {
+  const rows = [['R', 'Right hand'], ['L', 'Left hand'], ['B', 'Both hands']].filter(([h]) => (h === 'B' ? md.fin === 'B' : md.count[h].bars));
+  const seen = new Set();
+  const lines = rows.map(([h, l]) => {
+    const words = md.rows[h].map((c, b) => (c.lv < 0 ? null : W[h][b] || 'not-started'));
+    words.forEach((w) => w && seen.add(w));
+    const pat = h === 'B' ? '' : ` (${md.count[h].patterns} ${md.count[h].patterns === 1 ? 'pattern' : 'patterns'} in ${md.count[h].bars} bars)`;
+    return `<div>${l}${pat}: ${E.wordSummary(words) || 'not started'}</div>`;
+  }).join('');
+  const lg = E.WORDS.filter((w) => seen.has(w)).map((w) => `<span><i class="w-${w}"></i>${esc(E.WORD_NAME[w])}</span>`).join('');
+  return `<div class="meta" style="margin-top:8px">${lines}</div><div class="glegend">${lg}</div>`;
 }
-const stripLegend = () => `<div class="slg">${E.STRIP_LEVELS.map((l, i) => `<span><i class="l${i}"></i>${l}</span>`).join('')}<span class="meta">Letter = pattern; same letter = same bar, learned once</span></div>`;
 
 // A next step (piece.js nextStep) in words: { cap, title, btn }
 export function stepWords(st) {
@@ -247,12 +248,12 @@ export function stepWords(st) {
 }
 
 // Songs list: per piece the strip, patterns per hand, the next step with its reason, Performance status.
-// x: { model(song), next(song) -> step or null, perf(song) -> text }
+// x: { model(song), words(song), next(song) -> step or null, perf(song) -> text }
 export function vSongs(S, songs, x) {
   const rows = songs.map((s) => {
     const bs = E.bars(s), sig = s.sigs[0], md = x.model(s), nx = x.next(s);
     const meta = [s.composer, s.keyName, sig.num + '/' + sig.den, bs.length + ' bars', Math.round(s.bpm) + ' bpm'].filter(Boolean).join(' · ');
-    const pc = ['R', 'L'].filter((h) => md.count[h].bars).map((h) => { const c = md.count[h]; return `${h === 'R' ? 'Right' : 'Left'} hand: ${c.patterns} ${c.patterns === 1 ? 'pattern' : 'patterns'} in ${c.bars} bars, ${c.known} known${c.memory ? ', ' + c.memory + ' from memory' : ''}`; }).join(' · ');
+    const W = x.words(s);
     const w = nx && stepWords(nx), lh = x.lh ? x.lh(s) : null;
     // Guided Learning (0.61.0, audit P2-8): one advice per card, the block Start Learning plays first; the old next step
     // and its Continue stay for pieces Start Learning does not cover
@@ -262,8 +263,8 @@ export function vSongs(S, songs, x) {
     const isMain = x.main && x.main(s);
     const mainBtn = `<button class="btn${isMain ? '' : ' ghost'} sm mainbtn" data-act="sg" data-x="main" data-id="${esc(s.base || s.id)}" aria-pressed="${!!isMain}" title="${isMain ? 'Lessons follow this piece. Tap to go back to the piece played last.' : 'Lessons follow this piece'}">${isMain ? '★ Main piece' : '☆ Make main'}</button>`;
     return `<div class="blk"><div class="h2" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">${esc(s.title)}${mainBtn}</div><div class="meta" style="margin:2px 0 12px">${esc(meta)}</div>
-      ${strip(md, { sm: 1 })}
-      <div class="meta" style="margin-top:8px">${esc(pc)}</div>
+      ${strip(md, { sm: 1, words: W })}
+      ${stripWords(md, W)}
       ${lh ? `<div class="meta" style="margin-top:4px">${lh.line}</div>` : ''}
       ${lh && lh.next ? lh.next : card}
       <div class="btns" style="margin-top:12px">${x.gl && x.gl(s) ? `<button class="btn pri" data-act="gd" data-x="open" data-v="${esc(s.id)}">Start Learning</button>` : ''}${nx ? `<button class="btn${gl ? ' ghost' : ' pri'}"${gl ? ` title="${esc(stepWords(nx).title)}"` : ''} data-act="sg" data-x="go" data-id="${esc(s.id)}" data-mode="${nx.mode}" data-from="${nx.from}" data-to="${nx.to}" data-hands="${nx.hands}"${nx.tempo ? ` data-tempo="${nx.tempo}"` : ''}${nx.kind === 'loop' ? ' data-loop="1"' : ''}>Continue</button>` : ''}<button class="btn${nx || (lh && lh.next) ? '' : ' pri'}" data-act="song-open" data-id="${esc(s.id)}" data-ph="0">Open</button>${lh ? `<button class="btn" data-act="sg" data-x="lhlist" data-id="${esc(s.id)}">Left hand…</button>` : ''}</div>
@@ -271,7 +272,7 @@ export function vSongs(S, songs, x) {
   }).join('');
   return `<div class="top"><h1>Songs</h1><button class="btn" data-act="song-import">Import MIDI</button></div>
   <div class="scroll"><div class="grid g2"><div class="grid">${rows}</div>
-  <div class="grid"><div class="blk"><p class="cap">How it works</p><div class="meta">Each piece has four modes. <b class="hi">Learn</b>: the timeline shows notes and fingers, the next note waits. <b class="hi">Recall</b>: the same from memory; a Hint shows one note, and a run with a Hint does not count. <b class="hi">Rhythm</b>: the line moves; on the beat, lengths and tempo are graded. <b class="hi">Performance</b>: play through, nothing helps or waits.<br><br>Bars that are the same are one pattern: learned once, counted everywhere. A piece is learned when the first Performance try of the day passes twice: the next day and 4 or more days later.</div>${stripLegend()}</div>
+  <div class="grid"><div class="blk"><p class="cap">How it works</p><div class="meta">Each piece has four modes. <b class="hi">Learn</b>: the timeline shows notes and fingers, the next note waits. <b class="hi">Recall</b>: the same from memory; a Hint shows one note, and a run with a Hint does not count. <b class="hi">Rhythm</b>: the line moves; on the beat, lengths and tempo are graded. <b class="hi">Performance</b>: play through, nothing helps or waits.<br><br>Bars that are the same are one pattern (same letter): learned once. The word of a bar comes from your tries of that bar. A piece is learned when the first Performance try of the day passes twice: the next day and 4 or more days later.</div></div>
   <div class="blk"><p class="cap">Left hand</p><div class="meta">Every piece keeps one melody and can take several left-hand patterns: Bass note, Root and fifth, Chord on beat 1, Chord on 1 and 3, Broken chord, Alberti, and Waltz in 3/4. Chords are in root position: the lowest key is the chord's name.<br><br>The right hand's progress is kept for every pattern. Left hand and both hands start fresh with a new pattern, but bars that are the same are learned once.<br><br>The app offers the next pattern when the piece passes Performance with the current one. A pattern ahead of your skill map is never locked: it adds a short drill before the piece.</div></div>
   <div class="blk"><p class="cap">Old songs</p><div class="meta">“Ode to Joy · chords” and “Jingle Bells · broken chords” are left-hand patterns of their pieces now. Their old runs stay in History. Left-hand bars start fresh: the chords changed from close position (F = C F A) to root position (F = F A C).</div></div>
   <div class="blk"><p class="cap">Import</p><div class="meta">A standard MIDI file (.mid). You choose which track is the right and the left hand; phrases are suggested from bars and rests.</div></div></div></div></div>`;
@@ -440,8 +441,8 @@ export function nextCard(st, againLabel) {
 }
 
 // Bar sheet: per hand the pattern, the bars that share it, its level; both hands per mode; Loop.
-export function barSheet(song, info) {
-  const LVC = ['', 'lv1', 'lv1', 'lv2'];
+export function barSheet(song, info, words) {
+  const chip = (h) => { const w = words[h][info.bar] || 'not-started'; return `<span class="lvchip w-${w}">${esc(E.WORD_NAME[w])}</span>`; };
   const notes = (h) => song.notes.filter((n) => n.h === h && n.t >= E.bars(song)[info.bar].t - 1e-6 && n.t < E.bars(song)[info.bar].t + E.bars(song)[info.bar].len - 1e-6).sort((a, b) => a.t - b.t).map((n) => E.songLabel(song, n.m)).join(' ');
   const ranges = (arr) => { const out = []; let s = arr[0], p = arr[0]; for (const b of arr.slice(1).concat([null])) { if (b === p + 1) { p = b; continue; } out.push(s === p ? `${s + 1}` : `${s + 1}–${p + 1}`); s = p = b; } return out.join(', '); };
   const row = (h) => {
@@ -450,10 +451,10 @@ export function barSheet(song, info) {
     const others = x.bars.filter((b) => b !== info.bar);
     const pn = h === 'L' && song.pat ? ' · ' + E.patName(song, song.pat) : '';
     const chs = h === 'L' && song.lhp ? E.harmSegs(song).filter((c) => c.bar === info.bar).map((c) => c.c).filter((c, i, a) => a.indexOf(c) === i).join(' then ') + ' · ' : '';
-    return `<div class="row"><div class="g"><div class="t"><span class="hand ${h === 'R' ? 'r' : 'l'}">${h === 'R' ? 'Right' : 'Left'}${esc(pn)} · ${esc(x.p)}</span> <span class="meta">${esc(chs + notes(h))}</span></div><div class="meta">${others.length ? `Same as ${others.length === 1 ? 'bar' : 'bars'} ${ranges(others)}: progress is shared (${x.bars.length} bars)` : 'Only in this bar'}${h === 'R' && song.base ? ' · kept for every left-hand pattern' : ''}</div></div><span class="lvchip ${LVC[x.lv]}">${E.STRIP_LEVELS[x.lv]}</span></div>`;
+    return `<div class="row"><div class="g"><div class="t"><span class="hand ${h === 'R' ? 'r' : 'l'}">${h === 'R' ? 'Right' : 'Left'}${esc(pn)} · ${esc(x.p)}</span> <span class="meta">${esc(chs + notes(h))}</span></div><div class="meta">${others.length ? `Same as ${others.length === 1 ? 'bar' : 'bars'} ${ranges(others)}: progress is shared (${x.bars.length} bars)` : 'Only in this bar'}${h === 'R' && song.base ? ' · kept for every left-hand pattern' : ''}</div></div>${chip(h)}</div>`;
   };
   const md = (k, l) => { const v = info.modes[k]; return l + ' ' + (v ? v.clean + '/' + v.runs : '—'); };
-  const both = info.both === 'B' ? `<div class="row"><div class="g"><div class="t"><span class="hand b">Both</span></div><div class="meta">Clean runs: ${[md('n', 'Learn'), md('c', 'Recall'), md('r', 'Rhythm'), md('p', 'Performance')].join(' · ')}</div></div><span class="lvchip ${LVC[Math.max(0, info.lvB)]}">${E.STRIP_LEVELS[Math.max(0, info.lvB)]}</span></div>` : `<div class="row"><div class="g"><div class="meta">Clean runs: ${[md('n', 'Learn'), md('c', 'Recall'), md('r', 'Rhythm'), md('p', 'Performance')].join(' · ')}</div></div></div>`;
+  const both = info.both === 'B' ? `<div class="row"><div class="g"><div class="t"><span class="hand b">Both</span></div><div class="meta">Clean runs: ${[md('n', 'Learn'), md('c', 'Recall'), md('r', 'Rhythm'), md('p', 'Performance')].join(' · ')}</div></div>${chip('B')}</div>` : `<div class="row"><div class="g"><div class="meta">Clean runs: ${[md('n', 'Learn'), md('c', 'Recall'), md('r', 'Rhythm'), md('p', 'Performance')].join(' · ')}</div></div></div>`;
   const from = Math.max(0, info.bar - 1), to = Math.max(from + 2, info.bar + 1);
   return `<div class="h2">Bar ${info.bar + 1}</div><div class="blk flush">${row('R')}${row('L')}${both}</div>
    <p class="meta" style="margin:0">Per bar, per hand, per mode the app keeps runs, clean runs, errors and the last time. They survive when old runs are trimmed.</p>

@@ -114,6 +114,7 @@ const FILES = [
   'js/engine/sync.js',
   'js/engine/seams.js',
   'js/engine/facets.js',
+  'js/engine/barword.js',
   'js/engine/needs.js',
   'js/engine/guide.js',
   'js/engine/breakwatch.js',
