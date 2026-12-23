@@ -29,7 +29,8 @@
 // played through it is not Consistent or better, whatever the finished tries say: Improving, attention 'trips'. Counted for
 // this are broken-off tries too (up to the bar where he broke off, that one only when something went wrong in it: Restart
 // alone is no failed try) and the first tries on a new range (explore). Perform: a pass of the bar is a good time through;
-// a failed one has its own rule (Down) and is not counted twice.
+// a finished one with a stop or a wrong key in the bar is a bad one (0.74.0: before that, runs without the click were
+// judged wrong and did not count); early, late or let go alone is neither.
 // Attention (orange, a flag on any stage): last 5 Learn worse than the 5 before by half or more; 15 finished attempts
 // without reaching improving; a stop into the bar in 2 of the last 3 Learn runs that crossed into it; the last cold
 // attempt failed; both hands two stages under each hand alone (when each hand alone is consistent or better);
@@ -277,7 +278,7 @@ function barResults(list, bar, hands, hist = false) {
   const out = [];
   for (const a of list) {
     if (!a.counted || a.hands !== hands || !a.bars[bar] || (!hist && a.stage === 'explore')) continue;
-    out.push({ a, kind: a.kind, p: a.bars[bar].p, h: a.bars[bar].h, ok: a.bars[bar].ok, free: freeIn(a, bar), cross: a.from < bar });
+    out.push({ a, kind: a.kind, p: a.bars[bar].p, bad: !!a.bars[bar].bad, h: a.bars[bar].h, ok: a.bars[bar].ok, free: freeIn(a, bar), cross: a.from < bar });
   }
   return out;
 }
@@ -286,7 +287,8 @@ function barResults(list, bar, hands, hist = false) {
 function lastTimes(list, bar, hands) {
   const out = [];
   for (const x of barResults(list, bar, hands, true)) {
-    if (x.kind === 'learn') { if (!x.a.empty) out.push(!x.ok); } else if (x.kind === 'perform' && x.a.done && !x.p) out.push(false);
+    if (x.kind === 'learn') { if (!x.a.empty) out.push(!x.ok); }
+    else if (x.kind === 'perform' && x.a.done && (!x.p || x.bad)) out.push(x.bad); // timing slips alone: neither
   }
   return out.slice(-MASTERY.trips.of);
 }

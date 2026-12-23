@@ -17,7 +17,7 @@ import { lhResult } from './accomp.js';
 import { ladBlock } from './ladder.js';
 import { noteError } from './diary.js';
 import { dropRaw, keepRaw, logRaw } from './rawrun.js';
-import { rtAfter, rtArm, rtBar, rtCin, rtClick, rtClock, rtGoFrom, rtKeyMark, rtPlay, rtPrep, rtTag } from './rtstage.js';
+import { rtAfter, rtArm, rtBar, rtCin, rtClick, rtGoFrom, rtKeyMark, rtPlay, rtPrep, rtTag, runClock } from './rtstage.js';
 
 // The tempo control shows the tempo in force (after the app raised it: warm-ups, the Rhythm ladder).
 export function tempoShow(s) {
@@ -38,7 +38,8 @@ export function tempoShow(s) {
 export const clickSrc = () => (smode() === 'rhythm' ? (cfg.metro && cfg.metro.src === 'piano' && pianoClick() ? 'piano' : 'phone') : pianoClick() ? 'piano' : 'phone');
 
 const runEnd = (P, bs) => (P.win ? Math.max(P.win[1], ...P.notes.map((n) => n.t + n.d)) : P.to >= bs.length ? bs[bs.length - 1].t + bs[bs.length - 1].len : bs[P.to].t);
-const seamless = (P) => !!P.loop && !P.win;
+// a loop runs on at the bar line only with a beat; without the click the next pass waits for his first note
+const seamless = (P) => !!P.loop && !P.win && runClock(P);
 
 export function rhythmStart() {
   const P = S.sp;
@@ -259,9 +260,25 @@ function perfRes(P, r) {
 // (the moving line); Performance has one only when something clicks (app, piano, or the click under 60 bpm).
 export function judgeOf(P) {
   const bs = sbars(), b0 = bs[P.rb ?? P.from];
-  const rc = rtClock(P); // Alone without the click: his own tempo
-  const clock = rc != null ? rc : smode() !== 'perf' || !!(P.pm || metroWant() || (P.click && P.click.always));
-  return E.judgeRun({ notes: P.notes, keys: P.keys.map((k) => ({ t: k[0] + P.t0, m: k[1], hold: k[3] })), beatMs: P.bm, t0: P.t0, fromBeat: b0.t, clock, bars: bs });
+  return E.judgeRun({ notes: P.notes, keys: judgeKeys(P), beatMs: P.bm, t0: P.t0, fromBeat: b0.t, clock: runClock(P), bars: bs });
+}
+const judgeKeys = (P) => P.keys.map((k, i) => ({ t: k[0] + P.t0, m: k[1], hold: k[3], i })).filter((k) => P.keys[k.i][5] !== 2);
+
+// No click (0.74.0, big check F6): the key rows, the marks on the notes and the wrong-key list are the judge's, at his own
+// pace; what timing.js held to the set tempo is replaced. cut: the run was broken off. null = there was a click.
+export function ownPace(P, J, cut = false) {
+  if (J.clock || !J.numbers) return null;
+  const own = E.ownTiming(J, { notes: P.notes, keys: judgeKeys(P), t0: P.t0, fromBeat: sbars()[P.rb ?? P.from].t, cut });
+  P.T = own.T;
+  P.st = new Map(own.T.states.map((x) => [x.n, x]));
+  own.rows.forEach(([beat, ok], i) => { P.keys[i][4] = beat; P.keys[i][5] = ok; });
+  P.extra = new Set();
+  return own;
+}
+
+// A run broken off without a click: judged the same way. A judge that breaks leaves the run as timing.js saw it.
+export function ownPaceCut(P) {
+  try { return ownPace(P, judgeOf(P), true); } catch (err) { noteError(err); return null; }
 }
 
 // The judge's numbers as stored in the run (field rt, plan "Data"): small, enough to rebuild the result later
@@ -318,6 +335,21 @@ function endPass(t) {
   }
 }
 
+// The piano went away in the middle of a timed run (cable out, Bluetooth lost): the run ends here. It counts toward
+// nothing: the notes he could not send are not his mistakes. His keys are kept.
+export function pianoGone() {
+  const P = S.sp;
+  if (S.screen !== 'song' || !P || !P.live || !timed()) return;
+  P.live = false;
+  const kept = P.keys.length ? logRaw(keepRaw(pidOf(P), E.rangeKey(P.from, P.to), { ...runRes(P), end: 'unjudged', bar: P.from, step: 0, steps: P.notes.length, errs: 0, ms: Math.round(Math.max(0, performance.now() - P.t0)) })) : false;
+  if (P.job) { TR.stop(P.job); P.job = null; }
+  if (P.pm) { P.pm = false; pm.stop(); }
+  startRun();
+  P.fb = 'The piano disconnected, so this run stops here and is not judged.' + (kept ? ' Your keys are saved.' : '') + ' Connect it and press Start.';
+  P.fbc = 'warn';
+  paintSong();
+}
+
 // Judging broke: the run stays in the history without a result
 function passLost(raw) {
   const P = S.sp;
@@ -330,11 +362,12 @@ function passLost(raw) {
 function passDone(t, sum, runNow, key, at, saved) {
   const P = S.sp, s = P.song, perf = smode() === 'perf';
   const J = judgeOf(P), N = J.numbers;
+  const own = ownPace(P, J), bm = own ? own.bm : P.bm; // the measures below read note lengths and timing at the same pace
   const wk = wkMake(P), wkWhere = wk.groups.slice(0, 2).map((g) => `Bar ${barAt(g.t) + 1}, note ${E.noteInBar(s.notes, sbars(), g.n)}: you played ${g.played.map(nm).join(', ')} for ${nm(g.want)}.`).join(' ');
   const tag = rtTag(P); // the trainer's stage, Learning / Performance, Along level, Alone helps (W2-E); before the fade moves
-  const sc = E.rhythmScore(P.T, { beatMs: P.bm });
+  const sc = E.rhythmScore(P.T, { beatMs: bm });
   // the Perform measures for Rhythm too (0.40.0: Rhythm = Perform with the notes shown); Rhythm keeps its own pass rule
-  const ps = E.perfScore(P.T, { beatMs: P.bm, presses: P.keys.map((k) => k[0] + P.t0), end: t - (P.lat || 0), barOf: (n) => barAt(n.t), ped: P.ped || [] });
+  const ps = E.perfScore(P.T, { beatMs: bm, presses: P.keys.map((k) => k[0] + P.t0), end: t - (P.lat || 0), barOf: (n) => barAt(n.t), ped: P.ped || [] });
   const pass = perf ? J.passPerf : J.passRhythm;
   const lhr = lhResult(P); // left hand (0.20.0): chord changes on time, Balance, Pedal
   P.chg = lhr.chg;
@@ -342,7 +375,7 @@ function passDone(t, sum, runNow, key, at, saved) {
   const nx = N.notes ? N.notes.extra : J.extra.length, nmiss = N.notes ? N.notes.missed + N.notes.wrong : 0;
   const pace = N.pace, tw = pace == null || N.rhy.own ? sc.tempo : pace > 1.05 ? 'rushing' : pace < 0.95 ? 'dragging' : 'steady';
   const scs = { on: N.rhy.on, total: N.rhy.total, missed: nmiss, extra: nx, long: N.hold.judged, short: N.hold.short, tempo: tw, pace: pace ?? sc.pace, u: 'onset' };
-  const ms = E.recordRun(ST.prog, pidOf(P), key, { ...runNow, errs: J.issues.length + nx, extra: nx, rhythm: J.issues, dev: P.T.states.map((x) => (x.j && x.j !== 'miss' ? x.d : null)), ms: Math.round(t - P.t0), missed: [...new Set(J.issues.filter((i) => i.what === 'miss' || i.what === 'wrong').map((i) => i.m))], pass, sc: scs, ...(perf ? { stops: J.stops.length, notes: N.notes ? N.notes.share : 1 } : {}), pf: ps.fields, rt: { ...rtOf(J, P.job ? TR.clockInfo(P.job) : null), ...(tag.ts ? { st: tag.ts.s, err: tag.ts.e } : {}) }, ...(P.ped && P.ped.length ? { ped: P.ped.map((e) => [Math.round(e.t - P.t0), e.down ? 1 : 0]) } : {}) }, at, sbars(), { song: P.song });
+  const ms = E.recordRun(ST.prog, pidOf(P), key, { ...runNow, errs: J.issues.length + nx, extra: nx, rhythm: J.issues, dev: P.T.states.map((x) => (x.j && x.j !== 'miss' ? x.d : null)), ms: Math.round(t - P.t0), missed: [...new Set(J.issues.filter((i) => i.what === 'miss' || i.what === 'wrong').map((i) => i.m))], pass, sc: scs, ...(perf ? { stops: J.stops.length, notes: N.notes ? N.notes.share : 1 } : {}), pf: ps.fields, ...(own ? { own: 1 } : {}), rt: { ...rtOf(J, P.job ? TR.clockInfo(P.job) : null), ...(tag.ts ? { st: tag.ts.s, err: tag.ts.e } : {}) }, ...(P.ped && P.ped.length ? { ped: P.ped.map((e) => [Math.round(e.t - P.t0), e.down ? 1 : 0]) } : {}) }, at, sbars(), { song: P.song });
   saveProg();
   saved();
   touch('run');

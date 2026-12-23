@@ -12,6 +12,7 @@ import { SC, abandon, armed, running, timed } from './songcore.js';
 import { metro, metroOn, metroPiano, metroTm } from './listen.js';
 import { paintSong } from './songpaint.js';
 import { songPedal } from './accomp.js';
+import { pianoGone } from './rhythmmode.js';
 import { whyKey } from './explain.js';
 import { trainKey } from './trainer.js';
 import { songKey, startRun } from './songrun.js';
@@ -97,7 +98,7 @@ export const midi = createMidi({
     // comes, and a key left "down" swallows its next press and blocks the right answer as a wrong key)
     const was = S.midi && S.midi.inputId, gone = was && (m.inputId !== was || !(m.inputs || []).some((x) => x.id === was && x.connected !== false));
     S.midi = m;
-    if (gone) [...held].filter(([, h]) => h.src === 'midi').forEach(([k]) => note(k, false, 'midi'));
+    if (gone) { [...held].filter(([, h]) => h.src === 'midi').forEach(([k]) => note(k, false, 'midi')); pianoGone(); }
     pmLink(m);
     if (['home', 'connect', 'settings'].includes(S.screen)) show(S.screen); else updateChips();
   },
