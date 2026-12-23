@@ -99,7 +99,8 @@ export const tempoBand = (tempo) => (tempo >= MASTERY.bands.full ? 'full' : temp
 export const BAND_PCT = { lo: 0, mid: MASTERY.bands.mid, full: MASTERY.bands.full };
 
 // An attempt stays out of every comparison: Hint or Listen, a lesson teaching step, a legacy run.
-export const counted = (e) => !!e && !e.hint && e.src !== 'teach' && attemptKind(e) !== 'legacy';
+// end 'unjudged' (big check F2): a run the judge could not read; its keys are kept, it says nothing about him
+export const counted = (e) => !!e && !e.hint && e.src !== 'teach' && e.end !== 'unjudged' && attemptKind(e) !== 'legacy';
 export const completed = (e) => !!e && !e.ab;
 
 // win (thread R: a beat window inside the bars) and join (thread F: the app sounded one hand) are appended only when set,

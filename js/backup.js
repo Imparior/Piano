@@ -3,12 +3,13 @@
 //
 // When it syncs: at start, every 5 minutes while the app is open on a screen where nothing runs, a few seconds after
 // a sitting or a run ends (a screen where something runs is left), when the connection comes back, and when the app
-// goes to the background. Never while a run, drill or round is going (BUSY screens): practice never waits for GitHub.
+// goes to the background. With a song or drill screen open (BUSY) only that last one happens, and it only sends:
+// nothing of another device is merged under an open screen. hub.js has by then stopped what ran on a clock.
 // Offline or failed: everything stays saved on the device and goes with the next sync.
 import * as E from './engine/index.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const EVERY = 5 * 60000, AFTER = 4000, MIN_GAP = 60000;
+const EVERY = 5 * 60000, AFTER = 4000, LEAVE_GAP = 5000;
 const PHASE = {
   off: ['Saved locally', 'var(--mut)'],
   idle: ['Saved locally', 'var(--mut)'],
@@ -32,7 +33,7 @@ export function createBackup(h) {
     save();
   }
   const B = { phase: 'off', token: null, ready: false, busy: false, err: '', last: null, pend: { att: 0, ans: 0 }, sets: null };
-  let timer = 0, wasBusy = false;
+  let timer = 0, wasBusy = false, again = false;
 
   const set = (phase, err = '') => { B.phase = phase; B.err = err; paintMark(); h.onChange && h.onChange(); };
   // the mark: dot (+ text in the sidebar) and the Settings tab's dot, changed in place (no repaint of a running screen)
@@ -67,7 +68,9 @@ export function createBackup(h) {
     setInterval(() => tick('timer'), 30000);
     addEventListener('online', () => later(1000, 'online'));
     addEventListener('offline', () => { if (B.token) set('offline'); });
-    document.addEventListener('visibilitychange', () => { if (document.hidden) tick('hidden', MIN_GAP); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) leave(); });
+    // the page goes away in the middle of a sync: its lock must not hold up the next start
+    addEventListener('pagehide', () => { if (B.busy) { try { ls.removeItem('piano.sync.lock'); } catch (_) { /* */ } } });
   }
   function later(ms, why) { clearTimeout(timer); timer = setTimeout(() => tick(why, 0), ms); }
   // called by the app on every screen change: a sitting or run that just ended syncs a few seconds later
@@ -77,14 +80,21 @@ export function createBackup(h) {
     wasBusy = busy;
     paintMark();
   }
-  function tick(why, gap = EVERY) {
+  // The app goes to the background: send what waits, from any screen. A sync already on its way may have read the
+  // files before the last run was saved: one more follows it.
+  function leave() {
+    if (B.busy) { again = true; return; }
+    tick('hidden', LEAVE_GAP, true);
+  }
+  function tick(why, gap = EVERY, leaving = false) {
     if (!B.token || B.busy || B.phase === 'auth') return;
-    if (h.busy()) return; // a run, drill or round is going (also when the app goes to the background in the middle of one)
+    const open = h.busy();
+    if (open && !leaving) return; // a run, drill or round is going: practice never waits for GitHub
     if (typeof navigator !== 'undefined' && navigator.onLine === false) { if (B.phase !== 'offline') set('offline'); return; }
     if (Date.now() - (st.lastTry || 0) < gap) return;
-    run(why);
+    run(why, open);
   }
-  async function run(why = 'now') {
+  async function run(why = 'now', pushOnly = false) {
     const arc = h.arc();
     if (!arc || !B.token || B.busy) return null;
     // one window at a time: another window of the app that is syncing right now has the lock for 2 minutes
@@ -97,10 +107,11 @@ export function createBackup(h) {
     try {
       const gh = E.ghRepo({ token: B.token, repo: h.repo || E.SYNC_REPO, branch: h.branch || E.SYNC_BRANCH, fetch: h.fetch });
       res = await E.syncOnce({
-        gh, dev: st.dev, app: h.version, now: Date.now(), tzMin: null, state: st, arc, ua: navigator.userAgent.slice(0, 160),
+        gh, dev: st.dev, app: h.version, now: Date.now(), tzMin: null, state: st, arc, pushOnly, ua: navigator.userAgent.slice(0, 160),
         local: h.local, isEmpty: h.isEmpty, mergeIn: h.mergeIn, mergeAttempts: h.mergeAttempts, snapshot: h.snapshot,
         preCopy: h.preCopy, // the app's automatic copy (0.50.3, last 5 in the archive) before the first pull of a device
       });
+      if (res.skipped) { set('idle'); return res; }
       st.lastOk = Date.now(); st.err = ''; st.lastRes = { t: st.lastOk, why, pulled: res.pulled, pushed: { files: res.pushed.files, attempts: res.pushed.attempts, answers: res.pushed.answers } };
       if (res.pushed.commit) st.lastPush = st.lastOk;
       save();
@@ -116,6 +127,7 @@ export function createBackup(h) {
     } finally {
       B.busy = false;
       try { ls.removeItem('piano.sync.lock'); } catch (_) { /* */ }
+      if (again) { again = false; if (typeof document !== 'undefined' && document.hidden) setTimeout(() => tick('hidden', 0, true), 0); }
     }
     return res;
   }
