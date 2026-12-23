@@ -13,6 +13,8 @@
 //   archive.getMany(ids)     -> entries of those ids that it holds (backup sync: the days of new tries)
 //   archive.ids()            -> Set of ids;  archive.count();  archive.del(ids);  archive.getKV(k) / setKV(k, v)
 //   historyOf(archived, log) the full history: archive and log joined by id, the log's fields win, raw keys restored
+//   liveHistory()            the same history kept in memory for the screens that judge bars (map, lessons, joins)
+//   lostTries(archived, log, foreign) tries the archive holds and the stored text lost (the app was killed before the save)
 //
 // Database piano.archive v1: store `attempts` (keyPath id, indexes t and song), store `kv` (backups of whole texts).
 
@@ -54,6 +56,56 @@ export function historyOf(archived = [], log = []) {
 
 // Log entries the archive does not have yet (by id). have = Set of archived ids.
 export const pendingFor = (log, have) => (log || []).filter((e) => e && !have.has(attemptId(e)));
+
+// The history the screens read (map, lessons, joins): the archived attempts, read once, joined with the phone log. The log
+// keeps only the newest MAX_RUNS tries and thins their raw keys, so a screen that reads the log alone forgets bars he knows.
+// read(log) returns the same array until something changes (add, drop, touch, or the log got longer), oldest first. A log
+// entry that still has its keys is returned as itself (later changes to it are seen); a thinned one gets its keys back.
+export function liveHistory() {
+  const rows = new Map(); // id -> archived copy
+  const joined = new WeakMap(); // thinned log entry -> { a, x }
+  let rev = 0, last = null;
+  const touch = () => { rev++; };
+  const copy = (e) => ({ ...e, id: attemptId(e) });
+  return {
+    get rev() { return rev; },
+    get size() { return rows.size; },
+    // Copies are taken when called (thinLog later replaces e.keys, the copy keeps the old array).
+    add(entries) { for (const e of entries || []) if (e) { const x = copy(e); rows.set(x.id, mergeArc(rows.get(x.id), x)); } touch(); },
+    // The first read of the archive: what was added while it was being read is the newer copy and wins.
+    load(entries) { for (const e of entries || []) if (e) { const x = copy(e), now = rows.get(x.id); rows.set(x.id, now ? mergeArc(x, now) : x); } touch(); },
+    drop(ids) { for (const id of ids || []) rows.delete(id); touch(); },
+    touch,
+    read(log = []) {
+      if (!rows.size) return log;
+      if (last && last.log === log && last.n === log.length && last.end === log[log.length - 1] && last.rev === rev) return last.list;
+      const seen = new Set(), list = [];
+      for (const e of log) {
+        if (!e) continue;
+        const id = attemptId(e), a = rows.get(id);
+        seen.add(id);
+        if (hasKeys(e) || !hasKeys(a)) { list.push(e); continue; }
+        let j = joined.get(e);
+        if (!j || j.a !== a) joined.set(e, (j = { a, x: mergeArc(a, { ...e, id }) }));
+        list.push(j.x);
+      }
+      for (const [id, a] of rows) if (!seen.has(id)) list.push(a);
+      list.sort((x, y) => (x.t || 0) - (y.t || 0));
+      last = { log, n: log.length, end: log[log.length - 1], rev, list };
+      return list;
+    },
+  };
+}
+
+// localStorage reaches the disk later than the archive: after a crash or a dead battery the app starts from an older text.
+// The lost tries are those the archive holds, newer than the newest own try of that text, that are not in it. foreign = ids
+// of tries pulled from another device (they arrive with that device's progress, not through this).
+export function lostTries(archived, log, foreign = new Set()) {
+  const have = new Set();
+  let newest = 0;
+  for (const e of log || []) if (e) { const id = attemptId(e); have.add(id); if (!foreign.has(id)) newest = Math.max(newest, e.t || 0); }
+  return (archived || []).filter((e) => e && (e.t || 0) > newest && !have.has(attemptId(e)) && !foreign.has(attemptId(e))).sort((a, b) => (a.t || 0) - (b.t || 0));
+}
 
 // In memory, for tests. Same interface as the IndexedDB archive.
 export function memoryArchive() {

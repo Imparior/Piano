@@ -145,6 +145,7 @@ export const saveProg = () => {
   if (!merged) { toast('Another window of the app saved progress and it could not be read: nothing was saved here'); return; }
   if (!E.saveProgress(localStorage, ST.prog, arcKept)) toast('Storage is full: progress was not saved'); else ST.stale = false;
   archivePending();
+  hist.touch(); // a new try, or old ones thinned or merged: the readers join the history again
 };
 
 /* ---------- attempt archive (0.39.0, plan "Learn vs Perform" W2-D) ----------
@@ -156,6 +157,18 @@ export let arc = null; // archive handle, null while opening or when this browse
 export const arcIds = new Set(); // ids of the attempts the archive holds
 
 export const arcInfo = { state: 'opening', n: 0, persisted: null, mig: null };
+
+/* One reader for the map, the lessons and the joins: the archive (read once) joined with the phone log, so a bar he learned
+   stays learned after its tries left the log. Until the archive is read, the log alone. Never written back to storage. */
+export const hist = E.liveHistory();
+export const songLog = () => hist.read(ST.prog.log || []);
+export const histKey = () => { const l = ST.prog.log || [], e = l[l.length - 1]; return hist.rev + ':' + l.length + (e ? ':' + e.t : ''); };
+let histDone = null;
+export const histReady = new Promise((r) => { histDone = r; });
+export let histLoaded = false;
+const histRead = () => { if (histLoaded) return; histLoaded = true; histDone(); };
+// Every write to the archive (new tries, restore, sync, undo) also reaches the history in memory.
+const keepHist = (a) => a && { ...a, put: (list) => { hist.add(list); return a.put(list); }, del: (ids) => { hist.drop(ids); return a.del(ids); } };
 
 function arcKept(e) { return !!arc && arcIds.has(E.attemptId(e)); }
 
@@ -185,9 +198,27 @@ export async function snapshot(why, raw) {
   } catch (_) { return false; }
 }
 
+// The app was killed before the last save reached the disk: the tries the archive holds come back into the log, the
+// counters and the practice time. bootLog = the log as it was at start (a try played while this runs must not hide them).
+async function takeBack(rows, bootLog) {
+  const foreign = new Set((await arc.getKV(E.SYNC_FOREIGN_KV)) || []);
+  const have = new Set((ST.prog.log || []).map((e) => E.attemptId(e)));
+  const lost = E.lostTries(rows, bootLog, foreign).filter((e) => !have.has(E.attemptId(e)));
+  if (!lost.length) return 0;
+  E.restoreTries(ST.prog, lost, barsOf, cfg.song.solid);
+  ST.prog.log.sort((a, b) => (a.t || 0) - (b.t || 0));
+  saveProg();
+  if (E.recoverTime(ST.data, lost)) saveData();
+  return lost.length;
+}
+
 export async function arcBoot() {
-  try { arc = await E.openArchive(); } catch (_) { arc = null; }
-  if (!arc) { arcInfo.state = 'none'; return; }
+  const bootLog = [...(ST.prog.log || [])];
+  try { arc = keepHist(await E.openArchive()); } catch (_) { arc = null; }
+  if (!arc) { arcInfo.state = 'none'; histRead(); return; }
+  let rows = null;
+  try { rows = await arc.all(); hist.load(rows); } catch (_) { /* the screens go on with the log alone */ }
+  histRead();
   try {
     const was = await arc.getKV('piano.snap.ver');
     if (was !== V.APP_VERSION) { if (await snapshot('before the first start of ' + V.APP_VERSION, bootRaw)) await arc.setKV('piano.snap.ver', V.APP_VERSION); }
@@ -216,6 +247,8 @@ export async function arcBoot() {
       arcInfo.mig = ST.prog.m3;
       saveProg();
     } else archivePending();
+    // a first start with the archive has nothing to give back (bootLog was just copied into it)
+    if (rows) { try { arcInfo.back = await takeBack(rows, bootLog); } catch (err) { console.warn('take back', err); } }
     arcInfo.n = await arc.count();
     arcInfo.state = 'on';
   } catch (_) { arcInfo.state = 'error'; }

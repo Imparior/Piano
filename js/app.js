@@ -57,7 +57,7 @@ import { rp2Start } from './app/readpiano.js';
 import { ckFinish, ckStart } from './app/minutecheck.js';
 import { armed, goStep, openSong, running, setRange, unloop } from './app/songcore.js';
 import { midi, note } from './app/hub.js';
-import { $, LIB_KEY, S, SKEY, allSongs, appEl, arc, arcBoot, arcIds, arcInfo, cfg, findSong, held, saveProg, snapshot, songHistory, toast } from './app/store.js';
+import { $, LIB_KEY, S, SKEY, allSongs, appEl, arc, arcBoot, arcIds, arcInfo, cfg, findSong, held, hist, histReady, songLog, saveProg, snapshot, songHistory, toast } from './app/store.js';
 import { go, show } from './app/screens.js';
 import { paintRead, readAnswer, readNext, readStart } from './app/readnotes.js';
 import { checkUpdate, initSW, repaint, swReg } from './app/update.js';
@@ -80,7 +80,7 @@ window.addEventListener('appinstalled', () => { ST.installEv = null; toast('Inst
 document.addEventListener('visibilitychange', () => { if (!document.hidden && swReg) swReg.update().catch(() => {}); });
 
 
-window.__piano = { rt: RT, gd: () => G, guideRhythm: (on) => E.guideRhythm(on), gdStart, gdAct, gdInfo, gdTick, joinInfo, joinPick, lhmOpen, lhmInit, lhmAct, eyeHold: () => eyeOn('test'), eyeRelease: () => eyeOff(), srStart, harmony: { hRound, hStep, beatStart, beatEnd, hAct }, kcStart, kcNextTask, rcStart, rcKey, rcAct, rcPos: () => (S.rc ? rcPos(S.rc) : null), rcOff, mvStart, cfStart, sesTick, sesRunDone, sesEnd, syncSk, todayPlan, feelStart, feelNext, rpStart, rpList, rhyKey, shStart, shNext, rp2Start, ckStart, ckFinish, drillAct, state: () => S, goStep, unloop, note, held, prog: () => ST.prog, data: () => ST.data, cfg: () => cfg, E, startRound, nextTask, show, go, openSong, readStart, readNext, readAnswer, paintRead, sesStart, sesGo, sesBlockDone, sesMore, ladMove, ladAct, ladInfo, hintTask, repaint, planProg, stepBack, todayPlan2: () => todayPlan(), skip, listenTask, paintTrain, paintSong, fitKb, setRange, rhythmStart, allSongs, kb: () => ST.kb, cal: () => cal, songMode, arc: () => arc, arcIds, songHistory, exportStats, merge, saveProg }; // handles for the e2e checks
+window.__piano = { history: songLog, rt: RT, gd: () => G, guideRhythm: (on) => E.guideRhythm(on), gdStart, gdAct, gdInfo, gdTick, joinInfo, joinPick, lhmOpen, lhmInit, lhmAct, eyeHold: () => eyeOn('test'), eyeRelease: () => eyeOff(), srStart, harmony: { hRound, hStep, beatStart, beatEnd, hAct }, kcStart, kcNextTask, rcStart, rcKey, rcAct, rcPos: () => (S.rc ? rcPos(S.rc) : null), rcOff, mvStart, cfStart, sesTick, sesRunDone, sesEnd, syncSk, todayPlan, feelStart, feelNext, rpStart, rpList, rhyKey, shStart, shNext, rp2Start, ckStart, ckFinish, drillAct, state: () => S, goStep, unloop, note, held, prog: () => ST.prog, data: () => ST.data, cfg: () => cfg, E, startRound, nextTask, show, go, openSong, readStart, readNext, readAnswer, paintRead, sesStart, sesGo, sesBlockDone, sesMore, ladMove, ladAct, ladInfo, hintTask, repaint, planProg, stepBack, todayPlan2: () => todayPlan(), skip, listenTask, paintTrain, paintSong, fitKb, setRange, rhythmStart, allSongs, kb: () => ST.kb, cal: () => cal, songMode, arc: () => arc, arcIds, songHistory, exportStats, merge, saveProg }; // handles for the e2e checks
 
 logRaw(); // a run whose judging was cut off last time: its keys go into the history
 show(location.hash.replace('#/', '') || 'home');
@@ -89,7 +89,10 @@ show(location.hash.replace('#/', '') || 'home');
 document.documentElement.classList.toggle('fr', V.frameOn()); // CSS of the frame layout (rail, compact strip) hangs on this class
 if (typeof matchMedia === 'function') matchMedia(V.FRAME_Q).addEventListener('change', () => { document.documentElement.classList.toggle('fr', V.frameOn()); if (S.screen === 'song' && S.sp && (running(S.sp) || armed(S.sp) || (S.sp.live && S.sp.keys && S.sp.keys.length))) return; show(S.screen); });
 
-window.__piano.arcReady = arcBoot().then(() => { if (S.screen === 'settings') repaint(); });
+// the history is read after the first screen is up: show what it knows, and again when tries were taken back after a crash
+const showHistory = () => { if (hist.size && !BUSY.includes(S.screen) && !S.sheet) show(S.screen); };
+histReady.then(showHistory);
+window.__piano.arcReady = arcBoot().then(() => { if (S.screen === 'settings') repaint(); else if (arcInfo.back) showHistory(); });
 
 /* ---------- backup to Piano-Data (track S1, backup.js + engine/sync.js) ---------- */
 // The stored texts go as they are; another device's state comes in through the Restore merge (never deletes).

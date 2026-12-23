@@ -1,7 +1,7 @@
 // js/app/accomp.js: Left hand accompaniment patterns.. Split out of js/app.js (0.60.1), no behaviour change.
 import * as E from '../engine/index.js';
 import * as SV from '../songview.js';
-import { S, allSongs, cfg, fpOn, held, saveCfg, toast } from './store.js';
+import { S, allSongs, cfg, fpOn, held, saveCfg, songLog, toast } from './store.js';
 import { PV, SC, abandon, armed, barAt, hesc, openSong, perfRange, running, sbars, scored, setRange, smode, tempoPct, timed } from './songcore.js';
 import { tzNow } from './today.js';
 import { ST } from './state.js';
@@ -19,7 +19,7 @@ const patVariant = (base, pid) => fpOn(E.withPattern(base, pid));
 
 export const patLearned = (base) => (pid) => { const v = patVariant(base, pid); return E.pieceCheck(v, PV(v), Date.now(), tzNow()).learned; };
 
-export const patStarted = (base) => (pid) => { const v = patVariant(base, pid); return (ST.prog.log || []).some((e) => e.song === v.id && e.hands !== 'R' && !e.hint); };
+export const patStarted = (base) => (pid) => { const v = patVariant(base, pid); return songLog().some((e) => e.song === v.id && e.hands !== 'R' && !e.hint); };
 
 export function patStates(s) {
   const base = lhBase(s);

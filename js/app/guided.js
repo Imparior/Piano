@@ -1,7 +1,7 @@
 // js/app/guided.js: Guided learning.. Split out of js/app.js (0.60.1), no behaviour change.
 import * as E from '../engine/index.js';
 import * as GV from '../guideview.js';
-import { $, S, cfg, findSong, saveCfg, saveData, toast } from './store.js';
+import { $, S, cfg, findSong, histReady, saveCfg, saveData, songLog, toast } from './store.js';
 import { ST } from './state.js';
 import { tzNow } from './today.js';
 import { addLog } from './hub.js';
@@ -36,7 +36,7 @@ const gdCfg = () => cfg.guide || (cfg.guide = { len: 30, type: 'normal' });
 
 function gdCtx(id, guide) {
   const song = findSong(id);
-  return E.guideContext(song, ST.prog.log || [], { now: Date.now(), tz: tzNow(), guide: guide || ((ST.data.guide || {})[id]) || {}, lhm: ((((ST.data.lhm || {}).s || {})[id]) || {}).log, rt: ST.data.rt || {} }); // lhm: the left hand memory asks feed the memory measure (thread F); rt: the Rhythm Trainer's counters (Rhythm blocks, W3-F)
+  return E.guideContext(song, songLog(), { now: Date.now(), tz: tzNow(), guide: guide || ((ST.data.guide || {})[id]) || {}, lhm: ((((ST.data.lhm || {}).s || {})[id]) || {}).log, rt: ST.data.rt || {} }); // lhm: the left hand memory asks feed the memory measure (thread F); rt: the Rhythm Trainer's counters (Rhythm blocks, W3-F)
 }
 
 // The planner has a block for this piece now (a session's piece block runs a sitting only then).
@@ -138,7 +138,7 @@ function gdStepOpen() {
   // the tempo of a step: Rhythm "in time" at his start tempo (85 % of his own on these bars, tempo.js; was 60 % of the written
   // = 50.4 bpm, audit F1) or the tempo block's own; every other step plays at his own tempo, and it is his again when the
   // sitting ends (audit P2-1, P1-3)
-  const want = mode === 'rhythm' ? (s.tempo || E.startPct(ST.prog.log || [], song, s.from, s.to, E.bars(song)).pct) : G.tempo0;
+  const want = mode === 'rhythm' ? (s.tempo || E.startPct(songLog(), song, s.from, s.to, E.bars(song)).pct) : G.tempo0;
   if (want && tempoPct(song) !== want) { setTempo(song, want); saveCfg(); }
   openSong(song.id, null, s.hands, { from: s.from, to: s.to, mode, hide: false, metro: mode === 'rhythm', win: s.win || null, wait: !!s.wait, ...(s.rt ? { rtst: s.rt } : {}) }); // Keep going: the clock never stops (W1 B); a Rhythm block's Listen / Tap steps open on the trainer's own stage (W3-F)
   const P = S.sp;
@@ -326,8 +326,8 @@ export function gdAct(x, v) {
     case 'free': if (gdOn() && !G.sesRun) gdStop('choice', true); openSong(S.gdId, 0); return;
     case 'len': gdCfg().len = v === '' ? null : +v; saveCfg(); show('guide'); return;
     case 'type': gdCfg().type = v; saveCfg(); show('guide'); return;
-    case 'start': gdStart(S.gdId, { minutes: gdCfg().len, type: gdCfg().type }); return;
-    case 'ten': gdStart((S.gdDone && S.gdDone.song) || S.gdId, { minutes: 10, type: gdCfg().type }); return;
+    case 'start': histReady.then(() => gdStart(S.gdId, { minutes: gdCfg().len, type: gdCfg().type })); return; // no plan before the history is read
+    case 'ten': histReady.then(() => gdStart((S.gdDone && S.gdDone.song) || S.gdId, { minutes: 10, type: gdCfg().type })); return;
     case 'resume': if (gdOn()) { if (G.blk) gdStepOpen(); else { const nb = gdNextBlock(); if (nb) gdBlock(nb); else gdFinish(false); } } return;
     case 'finish': S.sheet = null; paintSheet(); gdStop('choice'); return;
   }
@@ -369,7 +369,7 @@ export function gdDoneInfo() {
   try { const nb = E.guideNext(gdCtx(g.song), { minutes: 30, type: g.type, now: Date.now(), start: Date.now(), done: [] }); if (nb) { const L = E.gBlockLine(nb); next = L.title + ': ' + L.sub.toLowerCase(); } } catch (err) { addLog('guide: ' + err.message); }
   let changes = [], bars = [], sel = null, detail = null;
   try {
-    const log = ST.prog.log || [], start = g.t0 || Date.now();
+    const log = songLog(), start = g.t0 || Date.now();
     const ranges = g.done.filter((d) => d.kind !== 'break').map((d) => [d.from, d.to]);
     const before = E.guideContext(s, log.filter((e) => e && e.t < start), { now: Date.now(), tz: tzNow(), guide: g.guide0 || {}, lhm: (((((ST.data.lhm || {}).s || {})[g.song]) || {}).log || []).filter((e) => e && e.t < start) });
     const after = gdCtx(g.song);
