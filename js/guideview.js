@@ -30,7 +30,9 @@ export function barBlock(d) {
     <div class="sumrow gnext"><small>Next for ${esc(d.range)}</small>${esc(d.advice)}</div></div>`;
 }
 
-const row = (b) => `<div class="row"><i class="gdot" style="background:${DOT[b.kind] || '#6c6f78'}"></i><div class="g"><div class="t">${esc(b.title)}</div><div class="meta">${esc(b.sub)}</div></div><span class="meta num min">${b.min ? b.min + ' min' : ''}</span></div>`;
+// the blocks of one try take seconds (his three cold checks: 55 s), not the 2 minutes the planner books for them (z30)
+const mins = (b) => (['cold', 'recheck', 'control'].includes(b.kind) ? '<1 min' : b.min ? b.min + ' min' : '');
+const row = (b) => `<div class="row"><i class="gdot" style="background:${DOT[b.kind] || '#6c6f78'}"></i><div class="g"><div class="t">${esc(b.title)}</div><div class="meta">${esc(b.sub)}</div></div><span class="meta num min">${mins(b)}</span></div>`;
 
 // x = { title, bars, len, type, rows, total, forecast, prev, live, chip, empty }
 export function vGuideStart(x) {

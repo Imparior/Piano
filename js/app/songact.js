@@ -200,7 +200,7 @@ export function songAct(x, v, t) {
     case 'rstart': SC().rstart = v; saveCfg(); show('song'); return;
     case 'guides': { const k = x, on = SC().guides === false; SC()[k] = on; saveCfg(); t.setAttribute('aria-checked', on); ST.dirty = true; paintSong(); return; }
     case 'howto': S.sheet = 'songhow'; paintSheet(); return;
-    case 'scope': { const n = sbars().length; P.perfAll = v === 'all'; const r = P.perfAll ? { from: 0, to: n } : P.sec || { from: P.from, to: P.to }; setRange(r.from, r.to); return; }
+    case 'scope': { const n = sbars().length; P.perfAll = v === 'all'; const r = P.perfAll ? { from: 0, to: n } : (v === 'step' ? P.stp : P.sec) || { from: P.from, to: P.to }; setRange(r.from, r.to); return; }
     case 'map': cfg.song.map = !cfg.song.map; saveCfg(); paintSong(); return;
     case 'ladopen': cfg.song.ladOpen = !cfg.song.ladOpen; saveCfg(); paintSong(); return; // lesson card: all steps + the whole why (0.40.4)
     case 'lesctl': cfg.song.lesCtl = !cfg.song.lesCtl; saveCfg(); paintSong(); return; // lesson: show mode / bars / hands (0.40.4)

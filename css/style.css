@@ -1,6 +1,6 @@
 /* Look: brain Look 3.0 tokens (Graphite only: the light theme was dropped in 0.6.0), Inter Tight. Blocks without borders, glass only on floating layer. */
 :root,[data-pal="graphite"]{
-  --bg:#1d1e22;--blk:#28292e;--blk2:#34363c;--ink:#f1f1f2;--mut:#aeb1ba;--dim:#6c6f78;
+  --bg:#1d1e22;--blk:#28292e;--blk2:#34363c;--ink:#f1f1f2;--mut:#aeb1ba;--dim:#94979f;
   --line:rgba(255,255,255,.07);--line2:rgba(255,255,255,.14);
   --acc:#e3ad86;--accfill:#e3ad86;--accink:#2b1c10;--accsoft:rgba(227,173,134,.14);
   --pos:#8ccaa8;--neg:#fb9393;--warn:#ecc65f;--sel:#f1f1f2;--selink:#111214;
@@ -79,6 +79,7 @@ select{background:var(--blk2);border:0;border-radius:10px;height:36px;padding:0 
 .code,textarea.code{font:400 12px/1.5 ui-monospace,Menlo,Consolas,monospace;background:var(--blk2);border:0;border-radius:10px;padding:10px;color:var(--mut);max-height:150px;overflow:auto;white-space:pre-wrap;word-break:break-all;-webkit-user-select:text;user-select:text;width:100%}
 textarea.code{height:110px;resize:none;color:var(--ink)}
 .sw{width:42px;height:26px;border-radius:13px;background:var(--blk2);position:relative;border:0;flex:none;transition:background .2s}
+.sw::before{content:"";position:absolute;inset:-9px -1px}
 .sw::after{content:"";position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:50%;background:var(--ink);transition:transform .25s cubic-bezier(.34,1.5,.64,1)}
 .sw[aria-checked="true"]{background:var(--accfill)}
 .sw[aria-checked="true"]::after{transform:translateX(16px);background:var(--accink)}
@@ -730,6 +731,7 @@ textarea.code{height:110px;resize:none;color:var(--ink)}
 .staff.song .sl.bl{stroke-width:1.3}
 .staff.song .acc{font:500 17px 'Inter Tight',sans-serif;text-anchor:middle;fill:var(--ink)}
 .staff.song .tsg{font:700 21px 'Inter Tight',sans-serif;fill:var(--ink);text-anchor:middle}
+.staff.song .tup{font:italic 700 12px 'Inter Tight',sans-serif;fill:var(--ink);text-anchor:middle}
 .staff.song .bno{font:500 10px 'Inter Tight',sans-serif;fill:var(--dim)}
 .staff.song .chn2{font:600 12px 'Inter Tight',sans-serif;fill:var(--mut)}
 .staff.song .chl{font:600 12px 'Inter Tight',sans-serif;fill:var(--lh)}
@@ -981,6 +983,7 @@ svg.rcst .cn.on{font-size:17px;font-weight:600;fill:var(--accink)}
 .stripw.fold{padding:0;overflow:visible}
 .mapfold{all:unset;box-sizing:border-box;display:flex;flex-direction:column;gap:6px;width:100%;padding:8px 12px;cursor:pointer;border-radius:18px}
 .mapfold:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.mapfold{position:relative;z-index:1}.mapfold::after{content:"";position:absolute;inset:-10px 0}
 .maph{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;font-size:13px}
 .maph b{font-weight:600;font-size:13px}
 .maph .mapw{color:var(--ink);font-variant-numeric:tabular-nums}
@@ -1247,6 +1250,7 @@ button.chip{height:44px}.lhx{min-height:44px}
 .ftop #handSeg{flex:none}
 .ftop #handSeg button{height:32px;padding:0 12px}
 .frame>.stripw{flex:none;padding:3px 2px 4px;background:none}
+.frame>.stripw.fold{padding-top:10px} /* room for the 44 px touch area of the Map line: the frame clips above it */
 .frame>.stripw.fold .maph{display:none}
 .frame>.stripw:not(.fold){position:absolute;left:10px;right:10px;top:2px;z-index:6;max-height:62%;overflow:auto;background:var(--blk);border-radius:16px;padding:10px 12px;box-shadow:0 10px 30px rgba(0,0,0,.5)}
 .frame>#ladc:empty,.frame>#drillbox:empty{display:none}
@@ -1287,17 +1291,18 @@ button.chip{height:44px}.lhx{min-height:44px}
 .rsheet .rsbar{display:flex;align-items:center;gap:8px}
 .fline .rsshow{flex:none;height:26px;min-height:26px;padding:0 10px;font-size:13px}
 .fline .rsshow.new{border-color:var(--acc);color:var(--acc)}
-.fline{flex:none;height:30px;display:flex;align-items:center;gap:10px;padding:0 6px;font-size:13.5px;white-space:nowrap;overflow:hidden}
-.fline .fb{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
-.fline #eyeLine{flex:0 4 auto;min-width:0;max-width:45%;overflow:hidden;text-overflow:ellipsis;text-align:right}
-.fline .btns{display:flex;gap:6px}.fline .btns .btn{height:28px;padding:0 10px;font-size:13px}
+.fline{flex:none;height:34px;display:flex;align-items:center;gap:10px;padding:0 6px;font-size:13.5px;line-height:16px;overflow:hidden}
+.fline .fb{flex:1 1 auto;min-width:0;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+.fline #eyeLine:empty{display:none}.fline #eyeLine{flex:0 1 auto;min-width:190px;max-width:34%;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;text-align:right}
+.fline #sst{flex:none;white-space:nowrap}.fline .btn{white-space:nowrap}
+.fline .btns{display:flex;flex:none;flex-wrap:nowrap;gap:6px}.fline .btns .btn{height:28px;padding:0 10px;font-size:13px}
 .dock{flex:none;height:56px;display:flex;align-items:center;gap:6px;flex-wrap:nowrap;padding:0;margin:0;overflow-x:auto;overflow-y:hidden}
 .dock>.btn,.dock .seg{flex:none;height:44px}
 .dock .seg button{height:38px}
 .dock .sp{flex:1}
 .dock .bpmset{display:inline-flex;align-items:center;gap:4px;background:var(--blk);border-radius:12px;height:44px;padding:0 4px;flex:none}
 .dock .bpmset .btn.sq{width:36px;height:36px}
-.dock .bpmset input{width:52px;text-align:center}
+.dock .bpmset input{width:52px;text-align:center;box-sizing:border-box;height:44px;border:solid transparent;border-width:11px 0;background-clip:padding-box}
 .dock .metro{flex:none;display:inline-flex;align-items:center;gap:8px}
 .dock .eyebar{display:inline-flex;margin:0;padding:0;background:none}
 .dock .eyebar[hidden]{display:none}
@@ -1377,7 +1382,8 @@ button.chip{height:44px}.lhx{min-height:44px}
 .ms-dots i{width:12px;height:12px;border-radius:50%;background:var(--blk2)}
 .ms-dots i.on{background:var(--accfill)}
 .ms-listen{color:var(--acc)}
-.mtgear{width:30px;height:30px;font-size:16px;margin-left:6px;padding:0}
+.mtgear{width:30px;height:30px;font-size:16px;margin-left:6px;padding:0;position:relative}
+.mtgear::after{content:"";position:absolute;inset:-7px}
 @media (min-width:700px) and (orientation:landscape){
   .sheetbg:has(.ms){align-items:stretch;justify-content:flex-end}
   .sheetbg:has(.ms) .sheet{max-width:400px;width:400px;border-radius:20px 0 0 20px;height:100%;overflow:hidden}
@@ -1437,7 +1443,7 @@ button.chip{height:44px}.lhx{min-height:44px}
 .frame .rtline{flex:none;margin:4px 2px 0}
 .frame .rtpad{flex:none;height:48px}
 .songsc.frame.rt-own .fline{height:auto;min-height:30px;white-space:normal}
-.songsc.frame.rt-own .fline .fb{white-space:normal}
+.songsc.frame.rt-own .fline .fb{white-space:normal;-webkit-line-clamp:3}
 /* Rhythm Trainer Along / Guided / Alone + result (0.68.0, plan 2026-12-18 W2-E) */
 .rtl{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:4px 0}
 .rtl .meta{flex:1 1 220px}
