@@ -46,6 +46,7 @@ export const MASTERY = {
   verify: { passes: 2, full: 90, low: 70 },
   retainH: 20,
   attention: { worse: 1.5, worseMin: 1, stuck: 15, seamNeed: 2, seamOf: 3, dropFails: 2 },
+  trips: { of: 5, bad: 3 }, // 0.72.0: 3 of the last 5 times through a bar with a stop or a wrong key: not Consistent or better
   timing: { ms: 80, beat: 0.15 }, // perform: early / late beyond max(80 ms, 15 % of a beat) (timing.js judges it)
   coord: { ms: 60, beat: 0.1 }, // perform: notes written together, hands more than max(60 ms, 10 % of a beat) apart
   spreadOk: 50, // chord spread up to 50 ms is normal, never an error
@@ -232,7 +233,7 @@ export function learnEvents(e, ctx = {}) {
 // One attempt, read. ctx = { song (the piece or pattern variant the run was played on), barList? }.
 // Returns A = { t, id, song, range, from, to, hands, mode, kind, shown, band, tempo, bucket, counted, done, clean, approx,
 //   ms, pace, gapMed, problem, wrong, retries, hes, hesMs, ahead, echo, graze, missed, extra, timing, short, stops, coord,
-//   sync, spread, pass, events, bars: { [bar]: { p problems, h hesitation ms or 0, ok } },
+//   sync, spread, pass, events, bars: { [bar]: { p problems, h hesitation ms or 0, ok, eye? (letters were open in this bar) } },
 //   0.43.0 progression (thread A of the practice upgrade):
 //   stage explore|practice|perform, stageInferred (no stored stage: readSong decides explore vs practice), lvl (counts
 //   for level, status and streak: counted and not explore), end done|stopped|restarted|left|switched,
@@ -241,7 +242,7 @@ export function learnEvents(e, ctx = {}) {
 //   or end 'choice': the sitting ended by his choice, 0.51.0),
 //   stopErr (a wrong key within the last 2 presses before the stop), names hold|unknown (letters only while the eye was
 //   held | not recorded), hints (stored rows or null), hintN, hintMs, hintSteps (steps accepted while the eye was open),
-//   hintAfter [{ dt ms from release to the next press, right }], free (no eye hold: a clean one counts for Consistent+),
+//   hintAfter [{ dt ms from release to the next press, right }], free (no eye hold in the whole run; one bar of it: freeIn(A, bar)),
 //   noHintShare (steps accepted without letters / reached; null when names unknown), prepMed (median prep of steps
 //   played without the eye) }
 export function readAttempt(e, ctx = {}) {
@@ -351,8 +352,14 @@ function progressFields(A, e, ctx) {
     if (k) A.hintAfter.push({ dt: k[0] - b, right: k[5] === 1 || k[5] === 3, m: k[1] });
   }
   if (A.names !== 'unknown' && A.reached) A.noHintShare = Math.round(((A.reached - Math.min(A.reached, A.hintSteps)) / A.reached) * 1000) / 1000;
+  // 0.72.0 (big check z03): a hold counts in the bar it was opened in and in every bar played while it was open, not in the whole run
+  const bs = ctx.barList || (ctx.song ? bars(ctx.song) : null);
+  for (const h of H) if (Array.isArray(h) && h[1] > 0 && A.bars[h[2]]) A.bars[h[2]].eye = 1;
+  if (bs && open.length) for (const k of rows) { if (k[4] == null || !inHold(k[0])) continue; const b = A.bars[barIdx(bs, k[4])]; if (b) b.eye = 1; }
   A.lvl = A.counted && A.stage !== 'explore';
 }
+// One bar of a read attempt was played without the letters open in it.
+export const freeIn = (A, bar) => !(A && A.bars && A.bars[bar] && A.bars[bar].eye);
 
 // Ids: new attempts get time + random suffix; older runs are keyed by time + range + hands (merge by that, as today).
 export const newAttemptId = (t, rnd = Math.random) => t.toString(36) + '-' + Math.floor(rnd() * 46656).toString(36).padStart(3, '0');

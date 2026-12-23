@@ -194,6 +194,30 @@ for (const W of process.env.W ? [+process.env.W] : [412, 882]) {
   ok(gb.idx === hs.length && gb.errs <= 3 && gb.errs === gb.wrong + gb.lo, 'went back 3 chords: the run ends with at most 3 mistakes, all in the stored run: ' + JSON.stringify(gb));
   await shot('10-went-back');
 
+  // ---------- 0.72.0: a wrong first key after a try with a mistake ----------
+  await open(16, 20, 'R', 'notes', { lview: 'staff' });
+  const last = () => page.evaluate(() => { const e = window.__piano.prog().log.slice(-1)[0]; return { t: e.t, errs: e.errs, ab: !!e.ab }; });
+  const all = await page.evaluate(() => window.__piano.state().sp.steps.map((s) => s.ids));
+  const missAt = all.findIndex((ids, i) => i > 1 && !ids.some((m) => all[0].includes(m)));
+  await playRun({ [missAt]: { keys: [up1(all[missAt][0])] } });
+  const r1 = await last(), red = await page.evaluate(() => window.__piano.state().sp.missed[0]);
+  const badFirst = [1, 2, 3].map((d) => all[0][0] - d).find((m) => m !== red && !all[0].includes(m));
+  for (const m of [84, 86, 88]) { await press([m], 120); await sleep(300); } // the phrase goes on past the bars
+  let q = await sp();
+  ok(r1.errs === 1 && q.lrev && !q.live, 'keys played on past the end start nothing, the review stays: ' + JSON.stringify(q));
+  await sleep(1500);
+  await press([red]);
+  q = await sp();
+  ok(q.lrev && !q.live, 'the red note tried on its own starts nothing');
+  await sleep(1500);
+  await press([badFirst]);
+  q = await sp();
+  ok(q.live && !q.lrev && /played|not/i.test(q.fb), 'after the pause a wrong first key starts the next try and is told: ' + q.fb);
+  await press(all[0]);
+  await playRun({});
+  const r2 = await last();
+  ok(r2.t !== r1.t && r2.errs === 1 && !r2.ab, 'that try is stored with 1 mistake, not as clean: ' + JSON.stringify(r2));
+
   // ---------- Trainer: the wrong key stays red ----------
   await page.evaluate(() => window.__piano.startRound('note'));
   await sleep(300);

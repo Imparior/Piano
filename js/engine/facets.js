@@ -10,7 +10,8 @@
 //   connected    memorized, and both seams settled (seams.js: 2 clean crossings in runs of 4+ bars, over 2 sittings)
 //   rhythm       Rhythm stable: 2 passes in time in runs of 4+ bars, steady tempo, no Keep Going loss in the bar, on 2 days
 //                (Viktor 2026-12-16 "Я ж сказал доделать все" on the audit's question: never from one sitting)
-//   ready        Performance ready: connected, rhythm stable, passes at 90 % of the written tempo or more on 2 days
+//   ready        Performance ready: connected, rhythm stable, passes at 90 % of the written tempo or more on 2 days, and
+//                no 'trips' (0.72.0: 3 of the last 5 times through the bar with a stop or a wrong key, mastery.js)
 // So "Performance ready" from Learn runs alone (mastery.js ready) is shown as "Notes learned" here.
 // Helper exercises (run fields lhm, seam drills of a beat window, trouble drills, Join hands) never lift the notes
 // status on their own: they are views of the real notes. lhm runs feed the left hand memory facet only.
@@ -84,12 +85,12 @@ function facet(R, bar, hands, st, sIn, sOut, ends, tz, touched, lhmR = []) {
   const known = R.filter((r) => r.a.names !== 'unknown');
   const mem0 = R.filter((r) => r.a.shown === 0 && r.a.done && (!r.helper || (r.e && r.e.lhm && hands === 'L')));
   const mem = hands === 'L' && lhmR.length ? [...mem0, ...lhmR].sort((x, y) => x.a.t - y.a.t) : mem0;
-  const memOk = (r) => r.x.ok && r.a.free !== false;
+  const memOk = (r) => r.x.ok && !r.x.eye; // an eye hold counts in its own bar (0.72.0)
   const perf = R.filter((r) => r.a.kind === 'perform' && !r.helper && runLen(r.a) >= SEAM.long);
   const perfOk = (r) => r.x.ok && steadyRun(r) && !lostIn(r, bar);
   const v = {
     notes: share(learnShown.slice(-FACETS.notesOf), (r) => r.x.ok, FACETS.notesNeed),
-    independence: share(known.slice(-FACETS.indOf), (r) => r.a.free !== false, FACETS.indNeed),
+    independence: share(known.slice(-FACETS.indOf), (r) => !r.x.eye, FACETS.indNeed),
     memory: share(mem.slice(-FACETS.memOf), memOk, FACETS.memNeed),
     steadiness: share(perf.slice(-FACETS.rhyOf).filter((r) => r.e && r.e.pf && r.e.pf.stab != null), steadyRun, FACETS.rhyNeed),
     rhythm: share(perf.slice(-FACETS.rhyOf), perfOk, FACETS.rhyNeed),
@@ -117,8 +118,9 @@ function facet(R, bar, hands, st, sIn, sOut, ends, tz, touched, lhmR = []) {
   const rhythm = passes.length >= FACETS.rhyPass && rhyDays.size >= FACETS.rhyDays && lastPerf.filter(perfOk).length >= Math.min(2, lastPerf.length);
   const readyDays = new Set(passes.filter((r) => r.a.tempo >= FACETS.readyTempo).map((r) => dayOf(r.a.t, tz)));
   const tempoDays = readyDays.size >= FACETS.readyDays;
-  const ready = connected && rhythm && tempoDays;
-  const flags = { notes, memory, connected, rhythm, tempoDays, ready };
+  const trips = (st.reasons || []).includes('trips'); // 3 of the last 5 times through it went wrong (mastery.js, 0.72.0): never Performance ready
+  const ready = connected && rhythm && tempoDays && !trips;
+  const flags = { notes, memory, connected, rhythm, tempoDays, trips, ready };
   let shown = touched || R.length ? 'learning' : 'not-started';
   if (shown === 'learning' && notes) { shown = 'notes'; if (memory) { shown = 'memorized'; if (connected) { shown = 'connected'; if (rhythm) { shown = 'rhythm'; if (ready) shown = 'ready'; } } } }
   return {
@@ -129,7 +131,7 @@ function facet(R, bar, hands, st, sIn, sOut, ends, tz, touched, lhmR = []) {
   };
 }
 
-function nextShown(shown, { memClean, sIn, sOut, ends, passes, readyDays, rhyDays }) {
+function nextShown(shown, { st, memClean, sIn, sOut, ends, passes, readyDays, rhyDays }) {
   switch (shown) {
     case 'not-started': return 'Play it once with the notes.';
     case 'learning': return 'Clean tries with the notes, without the eye, over two sittings.';
@@ -142,7 +144,7 @@ function nextShown(shown, { memClean, sIn, sOut, ends, passes, readyDays, rhyDay
       const more = Math.max(0, FACETS.rhyPass - passes.length);
       return more ? `${more} more ${more === 1 ? 'pass' : 'passes'} in time in a run of ${SEAM.long} bars or more, steady tempo, on ${FACETS.rhyDays} days.` : `Passes in time on one more day (now ${rhyDays.size} of ${FACETS.rhyDays}).`;
     }
-    case 'rhythm': return `Passes at ${FACETS.readyTempo} % of the tempo or faster on ${FACETS.readyDays} days (now ${readyDays.size}).`;
+    case 'rhythm': return readyDays.size >= FACETS.readyDays && (st.reasons || []).includes('trips') ? st.next : `Passes at ${FACETS.readyTempo} % of the tempo or faster on ${FACETS.readyDays} days (now ${readyDays.size}).`;
     default: return 'Keep it: play it now and then.';
   }
 }
@@ -189,7 +191,8 @@ function fragmentOf(out, seams, from, to, hands, sounds) {
   const innerOk = inner.every((s) => s.state === 'settled');
   const all = (k) => xs.every((x) => x.f.flags[k]);
   const flags = { notes: all('notes'), memory: all('memory'), connected: all('memory') && innerOk, rhythm: all('rhythm'), tempoDays: all('tempoDays'), ready: false };
-  flags.ready = flags.connected && flags.rhythm && flags.tempoDays;
+  flags.trips = xs.some((x) => x.f.flags.trips);
+  flags.ready = flags.connected && flags.rhythm && flags.tempoDays && !flags.trips;
   const started = xs.some((x) => x.f.shown !== 'not-started');
   let shown = started ? 'learning' : 'not-started';
   if (started && flags.notes) { shown = 'notes'; if (flags.memory) { shown = 'memorized'; if (flags.connected) { shown = 'connected'; if (flags.rhythm) { shown = 'rhythm'; if (flags.ready) shown = 'ready'; } } } }

@@ -227,7 +227,7 @@ function gdTry(ok, note = '', cleanRun = false) {
   if (G.sesRun) { G.sesRun.tally.n++; if (ok) G.sesRun.tally.ok++; }
   const r = E.stepAfter(G.blk, s, G.tries, { elapsedMin: G.bms / 60000, more: G.more, btries: G.btries });
   if (r.act === 'pass') { gdPass(); return; }
-  if (r.act === 'end') { gdBlockEnd('done', r.ok); return; }
+  if (r.act === 'end') { gdBlockEnd(r.why === 'time' ? 'time' : 'done', r.ok); return; }
   if (r.act === 'offer') G.offer = r.offers;
   G.timeUp = !!r.timeUp;
   gdPaint();
@@ -256,16 +256,19 @@ function gdBlockEnd(end, ok) {
   const song = gdSong(), b = G.blk;
   if (!b || !song) return;
   const minutes = Math.round((G.bms / 60000) * 10) / 10;
-  G.done.push({ ...b, end, ok, tries: G.btries.length, ms: G.bms, t: Date.now(), atMin: Math.round(G.ms / 60000) });
+  // time up: the end screen names the steps not passed (they come back in a later sitting)
+  const left = end === 'time' ? G.steps.slice(G.si).filter((s) => !['listen', 'understand'].includes(s.mode)).map((s) => s.title) : null;
+  G.done.push({ ...b, end, ok, tries: G.btries.length, ms: G.bms, t: Date.now(), atMin: Math.round(G.ms / 60000), ...(left ? { left } : {}) });
   ST.data.guide = ST.data.guide || {};
   ST.data.guide[song.id] = E.guideRecord(ST.data.guide[song.id], b, { end, ok, tries: G.btries.length, minutes }, Date.now(), tzNow());
   saveData();
   G.blk = null;
   if (end === 'choice') { gdFinish(true); return; }
   const nb = gdNextBlock();
-  if (!nb) { gdMove(() => gdFinish(false), end === 'done' ? GD_HOLD : 0); return; }
-  toast((end === 'skip' ? 'Skipped' : ok === false ? 'Block done' : 'Block done') + ' · next: ' + E.gBlockLine(nb).title);
-  gdMove(() => gdBlock(nb), end === 'done' ? GD_HOLD : 0);
+  const hold = end === 'done' || end === 'time' ? GD_HOLD : 0;
+  if (!nb) { gdMove(() => gdFinish(false), hold); return; }
+  toast((end === 'skip' ? 'Skipped' : end === 'time' ? 'Time is up' : 'Block done') + ' · next: ' + E.gBlockLine(nb).title);
+  gdMove(() => gdBlock(nb), hold);
 }
 
 // His own tempo of the piece back (a Rhythm step sets its own).
@@ -338,7 +341,12 @@ export function gdAct(x, v) {
     case 'add': if (G.minutes != null) { G.minutes += +v; toast(`+${v} min · ${G.minutes} min now`); } else toast('No limit: nothing to add'); S.sheet = null; paintSheet(); gdPaint(); return;
     case 'easier': { S.sheet = null; paintSheet(); const o = E.easierOffers(s); if (o.length) gdOffer(o[0]); else toast('This is already the easiest step'); return; }
     case 'skiprhythm': // 0.61.1: leave the Rhythm step as it is, no try counted, nothing marked learned
-    case 'harder': S.sheet = null; paintSheet(); if (S.sp && S.sp.live) abandon('switched'); gdPass(true); return;
+    case 'harder': S.sheet = null; paintSheet();
+      if (x === 'harder' && s && s.once) { toast('One try is the hardest step here'); return; } // never passed without playing it (z19)
+      if (S.sp && S.sp.live) abandon('switched');
+      // leaving the last step with no clean try on it is not a passed block
+      if (G.blk && G.si === G.steps.length - 1 && !E.cleanRow(G.tries)) gdBlockEnd('skip', null); else gdPass(true);
+      return;
     case 'skip': S.sheet = null; paintSheet(); if (S.sp && S.sp.live) abandon('switched'); if (G.blk) gdBlockEnd('skip', null); return;
     case 'again': if (s && !s.once) { s.need = Math.max(s.need || 1, E.cleanRow(G.tries)) + 2; G.more = true; toast(`Two more clean runs here · ${s.need} in a row`); } S.sheet = null; paintSheet(); gdPaint(); return;
     case 'why': { S.sheet = null; paintSheet(); let c = null; if (s && !['listen', 'understand', 'break'].includes(s.mode)) { try { c = whyCtx(); } catch (_) { c = null; } } if (c && c.id) whyClick(); else { S.sheet = 'gdwhy'; paintSheet(); } return; } // Listen / Understand explain themselves (audit P2-4: the explain layer read the song screen's Learn) // the explain layer of thread D first, the bars in words when it has nothing

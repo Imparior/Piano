@@ -70,7 +70,7 @@ export function guideCard(g) {
   else if (s.rt === 'listen') body = `<div class="gsub">The app plays these bars once, with the click and the count. Notes light up where they sit on the clicks.</div><div class="btns gbtns"><button class="btn" data-act="gd" data-x="skiprhythm">Skip rhythm</button></div>`;
   else {
     const need = Math.max(1, s.need || 1);
-    body = `<div class="gcount">${s.once ? 'One try, from memory' : s.rt === 'tap' ? `Clean taps in a row: ${g.row} of ${need}` : `Clean in a row: ${g.row} of ${need}`}${g.timeUp ? ' · <span class="warn">time is up: the next clean try ends this block</span>' : ''}</div>`;
+    body = `<div class="gcount">${s.once ? (s.mode === 'recall' ? 'One try, from memory' : 'One try, with the notes') : s.rt === 'tap' ? `Clean taps in a row: ${g.row} of ${need}` : `Clean in a row: ${g.row} of ${need}`}${g.timeUp ? ' · <span class="warn">time is up: the next clean try ends this block</span>' : ''}</div>`;
     if (s.mode === 'rhythm') body += `<div class="btns gbtns"><button class="btn" data-act="gd" data-x="skiprhythm">Skip rhythm</button></div>`;
     if (g.note) body += `<div class="gwhy warn">${esc(g.note)}</div>`;
     if (g.offer && g.offer.length) body += `<div class="goffer"><span>${g.nc ? 'Three tries not counted. An easier step?' : 'Three tries not clean. An easier step?'}</span><div class="chips">${g.offer.map((o) => `<button class="chip" data-act="gd" data-x="offer" data-v="${o}">${esc(E.OFFER_TITLE[o])}</button>`).join('')}<button class="chip" data-act="gd" data-x="nooffer">Keep trying</button></div></div>`;
