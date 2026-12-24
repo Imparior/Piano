@@ -12,6 +12,7 @@
 //   align.js    Flow (0.77.0): score following by order and pitch, whole run and live, no clock needed
 //   flow.js     Flow (0.77.0): timing at his own tempo (pauses, bar lines, hands, key release), score numbers, one tip
 //   flowrun.js  Flow (0.80.0): one Free Flow pass: live place, how it ends, the run row
+//   replay.js   Flow (0.82.0): his pass and the written notes as timed events to play back
 //   flowstats.js  Flow history (0.79.0): a stored try read again, numbers per bar line, bar and piece, weak list
 //   rhythm.js   0.2.x hold and rest check for wait mode (kept; Rhythm mode uses timing.js)
 //   timing.js   Rhythm mode: real-time verdict per note (ok, early, late, miss), hold judged at release
@@ -122,3 +123,4 @@ export * from './align.js';
 export * from './flow.js';
 export * from './flowrun.js';
 export * from './flowstats.js';
+export * from './replay.js';

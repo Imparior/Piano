@@ -1495,6 +1495,9 @@ button.chip{height:44px}.lhx{min-height:44px}
 .flow .dock .btn[aria-pressed="true"]{background:var(--accsoft);color:var(--acc)}
 .staff.song .col.fcur{pointer-events:none}
 .staff.song .gh{visibility:hidden}
+.flcmpbar,.flcmpmore{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;padding:0 4px 4px}
+.flcmpbar .seg button,.flcmpmore .seg button{min-height:44px}
+@media (max-width:500px){.flow .dock:has(#flCmp:not([hidden])) #setupBtn{display:none}} /* the title opens Setup too */
 .flres:empty{display:none}
 .flres{flex:none;padding-top:8px}
 .flcard{padding:12px 14px;border-radius:16px;display:flex;align-items:center;gap:14px}

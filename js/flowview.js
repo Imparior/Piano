@@ -6,8 +6,10 @@
 //   flowRibbon(r)    the pieces drawn under the staff (staffview.js o.ribbon): one per move to the next note
 //   flowNext(res, o) the one recommendation: { k, tip, label?, go? } (go: { from, to, strict })
 //   flowSheet(m)     the panel of a tapped piece, or of Details ('' = none)
-// m = flowModel (js/app/flowmode.js): { live, wait, loop, res, show, note, recall, empty, from, to, hands, sel, hist }
-// res = { r (analyse), errs, from, to (bar indices), bar, end, mode, bars (song.js bars), next, t? (a stored try: its time) }
+// m = flowModel (js/app/flowmode.js): { live, wait, loop, res, show, note, recall, empty, from, to, hands, sel, hist,
+//     cmp (Compare is open: { what, span, more, out, part }), playing, piano (one is connected), own, tgt (bpm), sure }
+// res = { r (analyse), errs, from, to (bar indices), bar, end, mode, bars (song.js bars), next, hands, keys, ped (the pass as
+//         it was played, for Compare), t? (a stored try: its time) }
 import * as E from './engine/index.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -61,6 +63,7 @@ export function flowLine(m) {
   const b = (t, x = '') => `<b class="hi">${t}</b>${x ? ' ' + x : ''}`;
   if (m.empty) return 'No ' + HAND[m.hands] + ' notes in these bars.';
   if (m.live) return b('Playing.', 'The cursor goes where your hands are.');
+  if (m.cmp) return cmpLine(m);
   if (m.wait === 'go') return b('Go.', 'It starts with your first note, at any bar.');
   if (m.note) return esc(m.note);
   if (m.wait === 'after' && m.res) {
@@ -105,8 +108,34 @@ export function flowNext(res, { goodRuns = 0, habitual = null, nBars = 0 } = {})
   return wide > to ? { k: x.k, tip: 'Next: play a longer part.', label: `Play bars ${from + 1}–${wide}`, go: { from, to: wide } } : { k: x.k, tip: 'Next: play it again another day to keep it.' };
 }
 
+/* ---------- Compare (F5) ---------- */
+const WHAT = [['mine', 'Mine'], ['own', 'Correct'], ['tgt', 'At target'], ['both', 'Both in turn']];
+
+// The words under the staff: what sounds, and how to hear the difference
+function cmpLine(m) {
+  const c = m.cmp, r = m.res.r, g = c.span != null ? r.gaps[c.span] : null;
+  const here = g ? gapName(g, m.res.bars) + ' · ' : '';
+  const own = m.sure ? `your tempo, ${m.own} bpm` : `${m.own} bpm, the tempo set for the song`;
+  const [name, what] = {
+    mine: ['My playing', 'exactly as recorded, pauses and all'],
+    own: ['Correct', `at ${own}, without pauses`],
+    tgt: [`Correct, ${m.tgt} bpm`, 'the tempo of the song'],
+    both: m.playing && c.part != null ? (c.part ? ['Now: correct', `at ${own}`] : ['Now: yours', 'as you played it']) : ['Mine, then correct', 'the same notes, one after the other'],
+    over: ['Together', `yours${m.piano && c.out !== 'phone' ? ' on the piano' : ''}, the correct one soft on the phone. Hear it run ahead where you wait`],
+  }[c.what];
+  return `<b class="hi">${esc(here + name)}.</b> ${esc(what[0].toUpperCase() + what.slice(1))}.`;
+}
+
+function cmpBar(m) {
+  const c = m.cmp, btn = (act, v, t, on) => `<button data-act="flow" data-v="${act}${v ? ':' + v : ''}" aria-pressed="${on}">${t}</button>`;
+  const more = c.more ? `<div class="flcmpmore"><div class="seg">${btn('what', 'over', 'Together', c.what === 'over')}</div>${m.piano ? `<span class="meta">Sound</span><div class="seg">${btn('out', 'piano', 'Piano', c.out !== 'phone')}${btn('out', 'phone', 'Phone', c.out === 'phone')}</div>` : ''}</div>` : '';
+  const whole = c.span != null ? '<button class="btn sm ghost" data-act="flow" data-v="whole">Whole pass</button>' : '';
+  return `${LEGEND}<div class="flcmpbar"><div class="seg" role="group" aria-label="What to hear">${WHAT.map(([k, t]) => btn('what', k, t, c.what === k)).join('')}</div>${whole}</div>${more}`;
+}
+
 export function flowResult(m) {
   if (m.live || !m.show || !m.res) return '';
+  if (m.cmp) return cmpBar(m);
   const q = flowSum(m.res), x = m.res.next;
   const btn = x && x.label ? `<button class="btn pri" data-act="flow" data-v="rec">${x.label}</button>` : '';
   return `${LEGEND}<div class="blk flcard"><div><div class="h2">${esc(q.title)}</div><div class="meta">${esc(q.sub)}</div>${x ? `<div class="fltip">${esc(x.tip)}</div>` : ''}</div>${btn}</div><div class="flnums">${q.nums.map(([v, l]) => `<span class="meta"><b class="num">${v}</b> ${l}</span>`).join('')}<button class="btn sm ghost" data-act="flow" data-v="more" aria-expanded="${m.sel === 'more'}">Details</button></div>`;
@@ -152,7 +181,7 @@ function gapSheet(m) {
     ['Silence before the next key', g.gap == null ? 'unknown' : g.gap > 0 ? ms(g.gap) : 'none'],
     ...(g.unmoved ? [['A key held too long', 'yes']] : []), ...(g.short ? [['A key let go early', 'yes']] : []), ...(g.pedal ? [['Pedal held over it', 'yes']] : []),
   ]);
-  return `${head(gapName(g, res.bars))}<p>${esc(words(g, r))}</p>${line && res.stored ? tries(m.hist) : ''}<div class="flacts">${go}</div><details><summary>Technical</summary>${tech}<p class="meta">The silence alone is not a mistake: a short, detached note played on time stays green.</p></details>`;
+  return `${head(gapName(g, res.bars))}<p>${esc(words(g, r))}</p>${line && res.stored ? tries(m.hist) : ''}<div class="flacts">${go}${res.keys && res.keys.length && E.gapSpan(r, m.sel) ? '<button class="btn" data-act="flow" data-v="listen">Listen</button><button class="btn" data-act="flow" data-v="compare">Compare</button>' : ''}</div><details><summary>Technical</summary>${tech}<p class="meta">The silence alone is not a mistake: a short, detached note played on time stays green.</p></details>`;
 }
 
 // The longest run of bars without a pause (a gap that was not measured breaks it)
@@ -190,7 +219,7 @@ function moreSheet(m) {
 }
 
 export function flowSheet(m) {
-  if (m.live || !m.show || !m.res || m.sel == null) return '';
+  if (m.live || !m.show || !m.res || m.sel == null || m.cmp) return '';
   return m.sel === 'more' ? moreSheet(m) : gapSheet(m);
 }
 
@@ -216,7 +245,7 @@ export function flowFrame(a) {
    <div class="flres" id="sres"></div><div id="snext" hidden></div>
    <div class="flsheet" id="flsheet" role="dialog" aria-label="Timing details" hidden></div>
    <div class="fline"><span class="fb" id="sfb">&nbsp;</span><span class="meta num" id="sst"></span><span class="btns" id="sumBtns"></span></div>
-   <div class="dock ctl" id="ctl"><button class="btn" data-act="flow" data-v="loop" id="flLoop" aria-pressed="false">Loop off</button><span class="eyebar" id="eyebar"><button class="eyebtn" id="eyeBtn" data-eye aria-label="Hold to see the note letters" title="Hold to see the note letters (on a computer: hold the \` key)">${EYE}</button></span><button class="btn" data-act="fsetup" id="setupBtn" aria-expanded="${open}">Setup</button><span class="sp"></span><button class="btn pri" data-act="flow" data-v="go" id="runBtn">Play</button></div>
+   <div class="dock ctl" id="ctl"><button class="btn" data-act="flow" data-v="loop" id="flLoop" aria-pressed="false">Loop off</button><span class="eyebar" id="eyebar"><button class="eyebtn" id="eyeBtn" data-eye aria-label="Hold to see the note letters" title="Hold to see the note letters (on a computer: hold the \` key)">${EYE}</button></span><button class="btn" data-act="fsetup" id="setupBtn" aria-expanded="${open}">Setup</button><button class="btn" data-act="flow" data-v="cmpmore" id="flMore" aria-expanded="false" hidden>More</button><span class="sp"></span><button class="btn" data-act="flow" data-v="cmp" id="flCmp" hidden>Compare</button><button class="btn" data-act="flow" data-v="cmpoff" id="flBack" hidden>Back</button><button class="btn pri" data-act="flow" data-v="go" id="runBtn">Play</button></div>
    ${setup}
   </div>`;
 }

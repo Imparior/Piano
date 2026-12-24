@@ -1,4 +1,4 @@
-// js/app/flowmode.js: Free Flow on the song screen (stages F3, F4). He plays at his own tempo, the cursor goes where his hands
+// js/app/flowmode.js: Free Flow on the song screen (stages F3 to F5). He plays at his own tempo, the cursor goes where his hands
 // are, nothing waits and nothing is red while he plays; the result comes after the pass (js/engine/flowrun.js), every pass
 // is a stored try of its own (mode notes | recall, field fl).
 //
@@ -8,6 +8,7 @@
 //            res, resK, show    the last result, the bars it belongs to, whether its card is open
 //            sel, hist          the tapped move under the staff (its index in res.r.gaps) or 'more'; its earlier tries
 //            back               { from, to, at } the bars to go back to after "Practice 17 → 18" (shown while on `at`)
+//            cmp                Compare is open (F5): what sounds (js/app/replay.js), null = the result as it is
 //            buf, keyT, bm }    keys that did not start a pass, the last key's time, ms per beat for the next pass
 import * as E from '../engine/index.js';
 import { S, cfg, held, saveCfg, saveProg, songLog } from './store.js';
@@ -21,6 +22,7 @@ import { eyeOff, eyeRowsOf } from './eye.js';
 import { breakFeed, touch } from './hub.js';
 import { dropRaw, keepRaw, logRaw } from './rawrun.js';
 import { songMode } from './songact.js';
+import { comparePlay, compareStop, ownBm, pianoOut, playing, targetBm } from './replay.js';
 import { paintSong } from './songpaint.js';
 import { noteError } from './diary.js';
 import { show } from './screens.js';
@@ -47,14 +49,14 @@ const resKey = (P) => [P.song.id, P.from, P.to, P.hands, smode()].join();
 // The screen (or its bars, hands, mode) is new: any key starts. The last result stays only for the same bars.
 export function flowReady(P) {
   const old = P.flow || {}, k = resKey(P), same = !!old.res && old.resK === k;
-  P.flow = { pass: null, wait: same ? 'after' : 'open', last: old.last || null, res: same ? old.res : null, resK: k, show: same && old.show, buf: [], keyT: old.keyT || 0, bm: same ? old.bm : 0, note: '', sel: same ? old.sel ?? null : null, hist: same ? old.hist : null, back: old.back || null };
+  P.flow = { pass: null, wait: same ? 'after' : 'open', last: old.last || null, res: same ? old.res : null, resK: k, show: same && old.show, buf: [], keyT: old.keyT || 0, bm: same ? old.bm : 0, note: '', sel: same ? old.sel ?? null : null, hist: same ? old.hist : null, back: old.back || null, cmp: same && old.cmp ? { ...old.cmp, at: null, lit: null, part: null } : null };
   P.idx = 0;
 }
 
 /* ---------- a pass ---------- */
 function begin(P, t) {
   const F = P.flow;
-  Object.assign(F, { pass: E.createPass({ notes: P.notes, bars: sbars(), from: P.from, to: P.to, bm: F.bm || beatMsOf(P.song) }), mode: smode(), hands: P.hands, note: '', sel: null, hist: null });
+  Object.assign(F, { pass: E.createPass({ notes: P.notes, bars: sbars(), from: P.from, to: P.to, bm: F.bm || beatMsOf(P.song) }), mode: smode(), hands: P.hands, note: '', sel: null, hist: null, cmp: null });
   Object.assign(P, { live: true, t0: t, keys: F.pass.keys, lo: [], help: false, eyeRows: P.eyeRows || [] });
 }
 
@@ -72,6 +74,7 @@ export function flowKey(P, m, on, t, vel) {
     for (const p of [F.last, F.pass]) { const k = p && p.release(m, t); if (k && k.row) { k.row[3] = k.hold; saveSoon(); } }
     return; // letting a key go moves nothing on the sheet (the keys are painted with the next frame)
   }
+  compareStop(); // he plays: what sounds is stopped
   const quiet = t - F.keyT;
   F.keyT = t;
   let how = '';
@@ -132,13 +135,14 @@ export function finish(P, why = null, quiet = false) {
     noteError(err);
     if (!stored && raw) logRaw(raw);
   }
+  const { ped } = pedalRows(P); // read before reset() lets the try go
   reset();
   if (x) {
     const { r } = x;
     if (r.conf !== 'low' && r.bm) F.bm = r.bm;
-    F.res = asResult(P, { r, errs: x.errs, missed: x.missed.length, from: x.from, to: P.to, bar: x.bar, end: why, mode, stored });
+    F.res = asResult(P, { r, errs: x.errs, missed: x.missed.length, from: x.from, to: P.to, bar: x.bar, end: why, mode, stored, hands: P.hands, keys: x.rows, ped });
     F.resK = resKey(P);
-    F.sel = null; F.hist = null;
+    F.sel = null; F.hist = null; F.cmp = null;
     F.show = !cfg.flow.loop || !!why;
   } else F.note = stored ? '' : 'The app could not judge this pass. Your keys are saved.';
   F.wait = 'after';
@@ -210,6 +214,7 @@ function showTry(id) {
   if (!P || P.o || P.gd || S.ses.on) return;
   const row = songLog().find((e) => e && E.attemptId(e) === id), r = row && E.flowOfRow(row, P.song);
   if (!r || !r.evs.length) return;
+  compareStop();
   if (P.flow && P.flow.pass) finish(P, 'switched', true);
   const mode = E.attemptShown(row) ? 'notes' : 'recall', [from, to] = row.range.split('-').map(Number);
   if (smode() !== mode) songMode(mode);
@@ -219,13 +224,25 @@ function showTry(id) {
   if (!F) return;
   let reach = from;
   while (reach + 1 < to && sbars()[reach + 1].t <= (r.reach ?? r.from) + 1e-6) reach++;
-  F.res = asResult(P, { r, errs: row.errs || 0, missed: (row.missed || []).length, from, to, bar: reach, end: row.ab ? row.end || 'left' : null, mode, stored: true, t: row.t });
-  Object.assign(F, { resK: resKey(P), show: true, wait: 'after', sel: null, hist: null, note: '' });
+  F.res = asResult(P, { r, errs: row.errs || 0, missed: (row.missed || []).length, from, to, bar: reach, end: row.ab ? row.end || 'left' : null, mode, stored: true, t: row.t, hands: row.hands, keys: row.keys, ped: row.ped });
+  Object.assign(F, { resK: resKey(P), show: true, wait: 'after', sel: null, hist: null, note: '', cmp: null });
   S.fsetup = false;
   const panel = document.getElementById('fsetup');
   if (panel) panel.classList.remove('open');
   ST.dirty = true;
   paintSong();
+}
+
+/* ---------- Compare (F5) ---------- */
+let lastWhat = 'mine';
+// span = a move of the result (null = the whole pass); play = it starts at once
+function openCompare(P, { span = null, what = lastWhat, play = false } = {}) {
+  const F = P.flow;
+  if (!F.res || F.pass) return;
+  compareStop();
+  F.cmp = { what, span, more: what === 'over', out: (F.cmp && F.cmp.out) || null, at: null, lit: null, part: null };
+  F.sel = null; F.show = true; F.wait = 'after';
+  if (play) comparePlay(P);
 }
 
 /* ---------- the buttons ---------- */
@@ -234,24 +251,37 @@ export function flowAct(x) {
   if (act === 'show') { showTry(arg); return; } // from Progress: Flow may still be off
   const F = P && P.flow;
   if (!F || !flowOn()) return;
-  if (act === 'gap' || act === 'more') {
+  const C = F.cmp;
+  if (act === 'cmp') openCompare(P);
+  else if (act === 'listen' && typeof F.sel === 'number') openCompare(P, { span: F.sel, what: 'own', play: true });
+  else if (act === 'compare' && typeof F.sel === 'number') openCompare(P, { span: F.sel, what: 'both', play: true });
+  else if (act === 'what' && C) { C.what = arg; if (arg !== 'over') lastWhat = arg; comparePlay(P); }
+  else if (act === 'cmpmore' && C) C.more = !C.more;
+  else if (act === 'out' && C) { C.out = arg === 'phone' ? 'phone' : null; if (playing()) comparePlay(P); }
+  else if (act === 'whole' && C) { C.span = null; if (playing()) comparePlay(P); }
+  else if (act === 'cmpoff') { compareStop(); F.cmp = null; }
+  else if (act === 'gap' || act === 'more') {
+    compareStop();
     const sel = act === 'more' ? 'more' : +arg;
     F.sel = F.sel === sel ? null : sel;
     F.hist = null;
     if (typeof F.sel === 'number') loadHist(P, F.sel);
   } else if (act === 'close') F.sel = null;
+  else if (act === 'go' && C) { if (playing()) compareStop(); else comparePlay(P); }
   else if (act === 'rec') {
     const g = F.res && F.res.next && F.res.next.go;
     if (!g) return;
+    compareStop();
     if (g.strict) goStep({ mode: 'notes', from: g.from, to: g.to, hands: P.hands }); else practise(P, g.from, g.to);
     return;
   } else if (act === 'gp') {
     const g = F.res && F.res.r.gaps[F.sel];
+    compareStop();
     if (g) practise(P, g.line && g.bar > g.fromBar ? g.fromBar : g.bar, g.bar + 1);
     return;
-  } else if (act === 'back') { const b = F.back; F.back = null; if (b) setRange(b.from, b.to); return; }
+  } else if (act === 'back') { compareStop(); const b = F.back; F.back = null; if (b) setRange(b.from, b.to); return; }
   else if (act === 'loop') { cfg.flow.loop = !cfg.flow.loop; saveCfg(); if (cfg.flow.loop) F.show = false; }
-  else if (act === 'res') F.show = !F.show;
+  else if (act === 'res') { compareStop(); F.cmp = null; F.show = !F.show; }
   else if (F.pass) finish(P, 'stopped');
   else if (F.wait === 'go') { F.wait = F.res ? 'after' : 'open'; F.show = !!F.res; }
   else { F.wait = 'go'; F.show = false; F.note = ''; F.sel = null; P.fb = ''; }
@@ -277,12 +307,14 @@ export function flowView(P, eyeHeld) {
   const T = (i) => (P.steps.length ? P.steps[Math.max(0, Math.min(P.steps.length - 1, i))].t : null);
   if (res) {
     const g = res.r.gaps.filter((q) => q.kind === 'pause' || q.kind === 'stop').sort((a, b) => b.ex - a.ex)[0];
-    return { at: null, shown: null, look: g ? g.to : T(0), rib: { id: res.id, pieces: flowRibbon(res.r) }, sel: F.sel };
+    const c = F.cmp, on = !!c && playing(), one = c && c.span != null ? res.r.gaps[c.span] : null;
+    // while something sounds (F5) the cursor follows it and the sounding keys light
+    return { at: on ? c.at : null, shown: null, look: on && c.at != null ? c.at : one ? one.to : g ? g.to : T(0), rib: { id: res.id, pieces: flowRibbon(res.r) }, sel: c ? c.span : F.sel, lit: on ? c.lit : null };
   }
   const at = p ? T(p.at) : T(0);
   return { at, look: at, shown: smode() !== 'recall' || eyeHeld ? null : p && p.reach >= 0 ? T(p.reach) : -Infinity };
 }
 
-export const flowModel = (P) => { const F = P.flow || {}; return { live: !!F.pass, wait: F.wait, loop: !!cfg.flow.loop, res: F.res, show: !!F.show && !F.pass, note: F.note || '', recall: smode() === 'recall', empty: !P.steps.length, from: P.from, to: P.to, hands: P.hands, sel: F.sel ?? null, hist: F.hist }; };
+export const flowModel = (P) => { const F = P.flow || {}, c = F.res && F.show && !F.pass ? F.cmp : null; return { live: !!F.pass, wait: F.wait, loop: !!cfg.flow.loop, res: F.res, show: !!F.show && !F.pass, note: F.note || '', recall: smode() === 'recall', empty: !P.steps.length, from: P.from, to: P.to, hands: P.hands, sel: F.sel ?? null, hist: F.hist, cmp: c, playing: !!c && playing(), piano: pianoOut(), own: c ? Math.round(60000 / ownBm(P, F.res)) : 0, tgt: c ? Math.round(60000 / targetBm(P)) : 0, sure: !!c && F.res.r.conf !== 'low' && !!F.res.r.bm }; };
 // the bars "Back" returns to, while he is still on the bars he was sent to
 export const flowBack = (P) => { const b = P.flow && P.flow.back; return b && !P.flow.pass && b.at[0] === P.from && b.at[1] === P.to ? b : null; };

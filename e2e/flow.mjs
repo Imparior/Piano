@@ -29,7 +29,9 @@ const end = (keys) => Math.max(...keys.map((k) => k[0]));
 
 const init = (o) => {
   const input = { id: 'in1', name: 'Roland FP-10', type: 'input', state: 'connected', onmidimessage: null };
-  const output = { id: 'out1', name: 'Roland FP-10', type: 'output', state: 'connected', send: () => {} };
+  // what the app sends to the piano: [bytes, ms it is due]; with __echo the piano sends it back, as some do
+  const output = { id: 'out1', name: 'Roland FP-10', type: 'output', state: 'connected', send: (d, t) => { const due = t ?? performance.now(); window.__sent.push([Array.from(d), due]); if (window.__echo) setTimeout(() => send(Array.from(d), due + 40), Math.max(0, due + 40 - performance.now())); } };
+  window.__sent = [];
   const access = { inputs: new Map([['in1', input]]), outputs: new Map([['out1', output]]), onstatechange: null };
   navigator.requestMIDIAccess = async () => access;
   navigator.permissions.query = async () => ({ state: 'granted' });
@@ -37,7 +39,7 @@ const init = (o) => {
   const at = (t, f) => new Promise((r) => setTimeout(() => { f(); r(); }, Math.max(0, t - performance.now())));
   window.__fake = {
     // the keys carry their planned times, as a real piano's do: a busy test machine does not change the rhythm
-    play(keys) { const t0 = performance.now() + 60; return Promise.all(keys.flatMap(([t, m, hold]) => [at(t0 + t, () => send([0x90, m, 80], t0 + t)), at(t0 + t + hold, () => send([0x80, m, 0], t0 + t + hold))])); },
+    play(keys) { const t0 = performance.now() + 60; return Promise.all(keys.flatMap(([t, m, hold, v = 80]) => [at(t0 + t, () => send([0x90, m, v], t0 + t)), at(t0 + t + hold, () => send([0x80, m, 0], t0 + t + hold))])); },
     unplug() { input.state = 'disconnected'; access.inputs.delete('in1'); if (access.onstatechange) access.onstatechange({ port: input }); },
     hide(on) { Object.defineProperty(document, 'hidden', { configurable: true, get: () => on }); document.dispatchEvent(new Event('visibilitychange')); },
   };
@@ -252,6 +254,72 @@ async function tapped() {
   await p.close();
 }
 
+/* ---------- hear it (F5) ---------- */
+async function hear() {
+  const p = await open(F.from, F.to, { mode: 'recall' });
+  await p.play(F.keys.map(([t, m, h], i) => [t, m, h ?? 300, 40 + (i % 5) * 12])); await p.done(1); await p.sleep(400);
+  const e = last(await p.log());
+  const line = () => p.text('sfb'), run = () => p.text('runBtn');
+  const reset = () => p.page.evaluate(() => { window.__sent.length = 0; });
+  const ons = () => p.page.evaluate(() => window.__sent.filter(([d]) => d[0] === 0x90 && d[2] > 0).map(([d, t]) => [t, d[1], d[2]]));
+  const offs = () => p.page.evaluate(() => window.__sent.filter(([d]) => d[0] === 0x80).map(([d, t]) => [t, d[1]]));
+  const stopped = () => p.page.waitForFunction(() => document.getElementById('runBtn').textContent === 'Play', null, { timeout: 30000 });
+  await p.page.click('#flCmp'); await p.sleep(200);
+  ok(/My playing/.test(await line()) && (await run()) === 'Play' && (await p.page.$('#flLoop:visible')) == null && (await ons()).length === 0, 'Compare opens on Mine, nothing sounds by itself');
+  await reset(); await p.page.evaluate(() => { window.__echo = true; });
+  await p.page.click('.flcmpbar [data-v="what:mine"]'); await p.sleep(1500);
+  const c1 = await p.cursor(); await p.sleep(2500);
+  const c2 = await p.cursor();
+  ok(c1 && c2 && (c1.x !== c2.x || c1.sys !== c2.sys) && (await run()) === 'Stop', 'the cursor follows his playing: ' + JSON.stringify([c1, c2]));
+  await stopped(); await p.sleep(500);
+  const mine = await ons(), k = e.keys;
+  const off = Math.max(...mine.map(([t], i) => Math.abs((t - mine[0][0]) - (k[i][0] - k[0][0]))));
+  ok(mine.length === k.length && mine.every(([, m, v], i) => m === k[i][1] && v === k[i][2]) && off < 1, `mine: ${mine.length}/${k.length} keys, his velocities, ${off.toFixed(2)} ms off the stored times`);
+  const up = await offs();
+  const hold = Math.max(...mine.map(([t, m], i) => { const q = up.find(([u, x]) => x === m && u >= t); return q ? Math.abs(q[0] - t - k[i][3]) : 1e9; }));
+  ok(hold < 2, 'and held as long as he held them (' + hold.toFixed(2) + ' ms)');
+  ok((await p.log()).length === 1 && /bpm|Mine|My playing/.test(await line()), 'what the piano sends back starts no pass');
+  await p.page.evaluate(() => { window.__echo = false; });
+  // the written notes: at the target tempo, then both in turn
+  await reset(); await p.page.click('.flcmpbar [data-v="what:tgt"]'); await stopped(); await p.sleep(300);
+  const t = await ons(), W = E.writtenOnsets(E.sliceNotes(SONG, F.from, F.to, 'B')), span = t[t.length - 1][0] - t[0][0], want = (W[W.length - 1].t - W[0].t) * (60000 / SONG.bpm);
+  ok(t.length === E.sliceNotes(SONG, F.from, F.to, 'B').length && Math.abs(span - want) < 1, `correct at ${SONG.bpm} bpm: ${t.length} notes over ${Math.round(span)} ms`);
+  await reset(); await p.page.click('.flcmpbar [data-v="what:both"]'); await p.sleep(400);
+  ok(/Now: yours/.test(await line()), 'both in turn says whose turn it is');
+  await p.page.waitForFunction(() => /Now: correct/.test(document.getElementById('sfb').textContent), null, { timeout: 20000 });
+  ok(true, 'then the correct one');
+  // Stop: at once, nothing left sounding
+  await p.page.click('#runBtn'); const at = await p.page.evaluate(() => performance.now()); await p.sleep(900);
+  const after = (await ons()).filter(([x]) => x > at + 650), left = await p.page.evaluate(() => { const on = new Map(); for (const [d, t] of [...window.__sent].sort((a, b) => a[1] - b[1])) { if (d[0] === 0x90) on.set(d[1], t); else if (d[0] === 0x80) on.delete(d[1]); } return on.size; });
+  ok((await run()) === 'Play' && !after.length && !left, 'Stop ends it, no note left down: ' + after.length + ' / ' + left);
+  // a key of his stops it
+  await p.page.click('#runBtn'); await p.sleep(500);
+  await p.play([[0, 30, 100]]); await p.sleep(200);
+  ok((await run()) === 'Play' && (await p.log()).length === 1 && await p.page.$('.flcmpbar'), 'a key of his stops it; Compare stays');
+  // Together under More, and the phone instead of the piano
+  await p.page.click('#flMore'); await p.page.click('.flcmpmore [data-v="out:phone"]');
+  await reset(); await p.page.click('.flcmpmore [data-v="what:over"]'); await p.sleep(1200);
+  ok(/Together/.test(await line()) && (await run()) === 'Stop' && !(await ons()).length, 'Together, on the phone: nothing goes to the piano');
+  await p.page.click('#flBack'); await p.sleep(200);
+  ok(!(await p.page.$('.flcmpbar')) && (await run()) === 'Play again' && /You pause/.test(await p.text('sres')), 'Back returns to the result');
+  // one connection, from the card of a pause
+  await p.page.locator('#tl .rib.k-pause').nth(1).click(); await p.sleep(200);
+  await p.page.click('#flsheet [data-v=compare]'); await p.sleep(300);
+  ok(/Bar 18 → 19 · Now: yours/.test(await line()) && (await run()) === 'Stop', 'Compare on a pause plays that connection: ' + await line());
+  await p.page.click('#runBtn'); await reset();
+  await p.page.click('.flcmpmore [data-v="out:piano"]').catch(async () => { await p.page.click('#flMore'); await p.page.click('.flcmpmore [data-v="out:piano"]'); });
+  await p.page.click('.flcmpbar [data-v="what:mine"]'); await stopped(); await p.sleep(300);
+  const seam = await ons();
+  ok(seam.length >= 3 && seam.length < k.length / 2, 'mine of the connection alone: ' + seam.length + ' keys');
+  await p.page.click('.flcmpbar [data-v=whole]'); await p.sleep(200);
+  ok(!(await p.page.$('.flcmpbar [data-v=whole]')) && !/Bar 18/.test(await line()), 'Whole pass widens it');
+  // his first notes leave Compare and start a new pass
+  await p.page.click('#runBtn'); await p.sleep(300);
+  await p.play(part(F.from, F.to, 90)); await p.done(2);
+  ok((await p.log()).length === 2 && !(await p.page.$('.flcmpbar')), 'the first notes start a new pass');
+  await p.close();
+}
+
 async function long() {
   const p = await open(8, 24), keys = part(8, 24, 110, { pause: { 20: 900 } });
   await p.play(keys); await p.done(1); await p.sleep(600);
@@ -260,7 +328,7 @@ async function long() {
   await p.close();
 }
 
-const PARTS = { reference, slow, places, loop, broken, eyeAndStrict, sizes, tapped, long }, pick = (process.env.ONLY || '').split(',').filter(Boolean); // ONLY=slow,loop runs those parts
+const PARTS = { reference, slow, places, loop, broken, eyeAndStrict, sizes, tapped, hear, long }, pick = (process.env.ONLY || '').split(',').filter(Boolean); // ONLY=slow,loop runs those parts
 await Promise.all(Object.keys(PARTS).filter((k) => !pick.length || pick.includes(k)).map((k) => PARTS[k]().catch((e) => ok(false, k + ': ' + e.message.split('\n')[0]))));
 await browser.close();
 console.log(fails ? fails + ' FAILED' : 'all passed');

@@ -154,6 +154,62 @@ export function midiShift() {
   return Math.max(0, Math.min(400, snd - (l.mo || 0)));
 }
 
+// ---------- a take played as it is (0.82.0, Flow "Hear it": engine/replay.js) ----------
+// ms this note or pedal event goes out to the piano: the audio time of the job, on the clock of the page, plus midiShift()
+function sendTime(at, J) { return Math.max(performance.now(), J.perf(at) + midiShift()); }
+
+// His velocities and lengths as they are: a plain tone that holds its level while the key is down (the app's own note
+// dies away, which would hide how long he held it). ring = how long the ear hears it (the pedal).
+function takeTone(at, n) {
+  const a = ST.actx, t = at / 1000, d = Math.max(0.05, n.ring / 1000), osc = a.createOscillator(), g = a.createGain();
+  const peak = (n.soft ? 0.09 : 0.2) * Math.max(0.15, Math.min(1.5, n.vel / 80));
+  osc.type = n.soft ? 'sine' : 'triangle';
+  osc.frequency.value = 440 * Math.pow(2, (n.m - 69) / 12);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(peak, t + 0.012);
+  g.gain.exponentialRampToValueAtTime(peak * 0.55, t + Math.max(0.02, Math.min(d, 0.6)));
+  g.gain.setValueAtTime(peak * 0.55, t + Math.max(0.02, d));
+  g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.06);
+  osc.connect(g).connect(bus()); osc.start(t); osc.stop(t + d + 0.08);
+  job.nodes.push(osc);
+}
+
+function takeEvent(at, ev, J) {
+  if (ev.down != null) { // the pedal (the phone's tones carry it in their ring)
+    const on = sendTime(at, J);
+    if (J.o.out === 'midi' && midi.sendCC(64, ev.down ? 127 : 0, on)) { J.pedal = true; J.lastOn = Math.max(J.lastOn, on); if (J.o.sent) J.o.sent({ pedal: ev.down, at: on }); }
+    return;
+  }
+  if (J.o.out === 'midi' && !ev.phone) {
+    const on = sendTime(at, J), v = Math.max(1, Math.min(127, Math.round(ev.vel)));
+    if (midi.sendAt(ev.m, on, on + ev.dur, v)) { J.held.push([ev.m, on + ev.dur]); J.lastOn = Math.max(J.lastOn, on); if (J.o.sent) J.o.sent({ m: ev.m, at: on }); return; }
+  }
+  takeTone(at, ev);
+}
+
+// take: { notes: [{ at, m, dur, ring, vel, soft?, phone? }], pedal: [{ at, down }], ms } (ms from its start).
+// o: out ('phone' | 'midi'), lead (ms before it starts), alive(), sent({ m | pedal, at }) after each message to the piano,
+// onEnd. One job like any other: it replaces the one that runs, stop() cuts it. J.t0 = performance.now() of its start.
+export function playTake(take, o) {
+  stop();
+  const a = audio();
+  sync(true);
+  const map = E.tempoMap(a.currentTime * 1000 + (o.lead ?? 120), 1000, 0); // one "beat" = one second
+  const events = [...take.pedal.map((p) => ({ b: p.at / 1000, ev: p, ord: 0 })), ...take.notes.map((n) => ({ b: n.at / 1000, ev: n, ord: 1 }))].map((e) => ({ ...e, kind: 'take' }));
+  const total = (take.ms + midiShift() + 300) / 1000; // the piano's messages go out later than the clock, and the tail
+  const seq = E.createSeq({ map, region: { lens: [total], loop: false, passes: 1 }, gen: (pass) => (pass < 0 ? [] : events) });
+  job = { o, map, seq, ci: { beats: 0 }, lens: [total], total, b0: 0, nodes: [], held: [], bus: null, busCtx: null, last: null, endAt: map.timeOf(total), sub: 1, compound: false, lastOn: 0, pedal: false };
+  const J = job;
+  J.off = link.off() ?? 0;
+  J.perf = (aMs) => aMs + J.off;
+  J.audio = (pMs) => pMs - J.off;
+  J.at = () => J.perf(map.timeOf(0));
+  place(J);
+  timerOn();
+  pump();
+  return J;
+}
+
 // ---------- the pump (each Worker tick) ----------
 function pump() {
   const J = job;
@@ -177,7 +233,8 @@ function pump() {
   if (ps !== J.ps) { if (J.ps != null && !J.o.onLost) relink(J, true); J.ps = ps; }
   const now = ctxMs();
   for (const e of J.seq.step(now, AHEAD)) {
-    if (e.kind === 'note') note(e.at, e, J.o);
+    if (e.kind === 'take') takeEvent(e.at, e.ev, J);
+    else if (e.kind === 'note') note(e.at, e, J.o);
     else if (!J.o.click || J.o.click(e)) click(e.at, e, J.o);
     J.last = e;
     if (J.first == null) J.first = e.at;
@@ -280,8 +337,11 @@ export function stop(which = null) {
   for (const n of J.nodes) { try { n.onended = null; n.stop(); } catch (_) { /* not started or over */ } }
   const now = performance.now();
   const ms = new Set(J.held.filter(([, off]) => off > now - 5).map(([m]) => m));
+  const pedal = () => { if (J.pedal) midi.sendCC(64, 0); };
+  pedal();
   for (const m of ms) midi.sendOff(m); // the timed note off may still be pending; this one goes now
-  if (ms.size) setTimeout(() => { for (const m of ms) midi.sendOff(m); }, AHEAD + 60); // and after the pending note ons
+  // and after the pending note ons (a take's may lie the sound delay further ahead)
+  if (ms.size || J.pedal) setTimeout(() => { for (const m of ms) midi.sendOff(m); pedal(); }, Math.max(AHEAD, (J.lastOn || 0) - now) + 60);
 }
 
 export const current = () => job;

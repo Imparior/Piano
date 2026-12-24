@@ -566,8 +566,14 @@ export function paintSong() {
   const rb = $('runBtn');
   if (tm && !rtOwns(P)) { const tx = running(P) || armed(P) ? 'Stop' : 'Start'; if (rb.textContent !== tx) { rb.textContent = tx; rb.classList.toggle('pri', tx === 'Start'); } }
   if (fl) {
-    const go = flm.live || flm.wait === 'go', tx = go ? 'Stop' : flm.show ? 'Play again' : 'Play', lb = $('flLoop');
+    const c = flm.cmp, go = c ? flm.playing : flm.live || flm.wait === 'go', tx = go ? 'Stop' : !c && flm.show ? 'Play again' : 'Play', lb = $('flLoop');
     if (rb.textContent !== tx) rb.textContent = tx;
+    // Compare (F5): the dock keeps the eye, More, Back and Play
+    const hide = (id, h) => { const e = $(id); if (e && e.hidden !== h) e.hidden = h; };
+    hide('flLoop', !!c); hide('setupBtn', !!c); hide('flCmp', !!c || !flm.show || !flm.res || !(flm.res.keys || []).length);
+    hide('flMore', !c); hide('flBack', !c);
+    const mb = $('flMore');
+    if (mb && c && mb.getAttribute('aria-expanded') !== String(!!c.more)) mb.setAttribute('aria-expanded', String(!!c.more));
     if (lb && lb.getAttribute('aria-pressed') !== String(flm.loop)) { lb.setAttribute('aria-pressed', String(flm.loop)); lb.textContent = flm.loop ? 'Loop on' : 'Loop off'; }
   }
   const hb = $('hintBtn');
@@ -609,14 +615,14 @@ export function paintSong() {
   const o = {}, labels = {}, fingers = {};
   let tgt = [];
   if (P.playT != null) tgt = P.notes.filter((n) => n.t <= P.playT && P.playT < n.t + n.d && (!P.rtJob || !P.rtJob.lh || P.rtJob.lh === 'B' || n.h === P.rtJob.lh)); // Listen of one hand (0.67.0): that hand lights
-  else if (fl) tgt = cur && eye.on ? cur.notes : [];
+  else if (fl) tgt = flv.lit || (cur && eye.on ? cur.notes : []); // flv.lit: what a take sounds (F5)
   else if (mode === 'recall') tgt = P.hint >= 0 && P.steps[P.hint] ? P.steps[P.hint].notes : [];
   else if (mode === 'notes') tgt = cur && eye.on ? cur.notes : []; // the next key lights only while the eye is held (0.44.0, Viktor 2026-12-14)
   else if (mode === 'rhythm' && rtKeys(P, phT)) tgt = rtKeys(P, phT); // the trainer's key hints: one beat ahead, no letters (W2-E)
   else if (mode === 'rhythm' && eye.on && c.view !== 'blank') tgt = phT != null && P.rs === 'run' ? P.notes.filter((n) => n.t <= phT + 0.05 && phT < n.t + n.d) : P.rs === 'done' || !P.steps.length ? [] : P.steps[0].notes;
-  const lbl = eye.on || mode === 'recall'; // letters on the screen piano: a Hint in Recall, or while the eye is held
+  const lbl = eye.on || (mode === 'recall' && !fl); // letters on the screen piano: a Hint in Recall, or while the eye is held
   if (s.base && cfg.song.lhv === 'chords' && (mode === 'notes' || mode === 'rhythm')) tgt = tgt.filter((n) => n.h === 'R'); // song-book view: you build the chord
-  for (const n of tgt) { o[n.m] = n.h === 'R' ? 'rh' : 'lh'; if (lbl) labels[n.m] = E.songLabel(s, n.m).replace(/\d+$/, ''); if (E.fOf(n) && mode === 'notes' && fing) fingers[n.m] = String(E.fOf(n)); }
+  for (const n of tgt) { o[n.m] = n.wrong ? 'bad' : n.h === 'R' ? 'rh' : n.h === 'L' ? 'lh' : 'held'; if (lbl) labels[n.m] = E.songLabel(s, n.m).replace(/\d+$/, ''); if (E.fOf(n) && mode === 'notes' && fing) fingers[n.m] = String(E.fOf(n)); }
   held.forEach((_, k) => { if (!o[k]) o[k] = 'held'; });
   if (tm) {
     for (const [n, x] of P.st) if (x.press != null && x.rel == null && held.has(n.m)) o[n.m] = n.h === 'R' ? 'rh2' : 'lh2';
