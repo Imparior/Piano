@@ -216,7 +216,7 @@ const runEntry = (songId, key, res, now) => ({
   ...(res.lo && res.lo.length ? { lo: res.lo } : {}),
   ...(res.pf ? { pf: res.pf } : {}),
   ...(res.ped && res.ped.length ? { ped: res.ped } : {}),
-  // 0.78.0: did the app wait for the right key ('wait') or go on with the player ('on')
+  // 0.79.0: did the app wait for the right key ('wait') or go on with the player ('on')
   ...(res.ctx ? { ctx: res.ctx } : {}),
 });
 
@@ -260,7 +260,7 @@ export function winStreak(prog, songId, key, win, hands, mode) {
   const x = { streak, best: streak, runs: streak, clean: streak };
   return { win: 1, n: x, c: x, r: x, p: x };
 }
-// The fields that need the piece: the schema 3 attempt fields, then the Flow tag of the keys (0.78.0). A try is stored even
+// The fields that need the piece: the schema 3 attempt fields, then the Flow tag of the keys (0.79.0). A try is stored even
 // when its analysis fails.
 function pieceFields(log, e, ctx, barList) {
   Object.assign(e, attemptFields(log, e, { ...ctx, barList }));

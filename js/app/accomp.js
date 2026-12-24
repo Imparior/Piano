@@ -122,7 +122,7 @@ export function lhResult(P) {
 }
 
 // The pedal (CC64) from the piano: kept for the run that is going, on the run's clock. Rhythm / Performance while the run
-// is armed or running; Learn and Recall (0.78.0) from the start of the try (before its first key) until it ends.
+// is armed or running; Learn and Recall (0.79.0) from the start of the try (before its first key) until it ends.
 let pedalDown = false;
 export function songPedal(down, t) {
   pedalDown = down;

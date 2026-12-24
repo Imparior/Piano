@@ -11,7 +11,7 @@
 //   songprogress.js  song practice progress per bar range and hand, what to practice next
 //   align.js    Flow (0.77.0): score following by order and pitch, whole run and live, no clock needed
 //   flow.js     Flow (0.77.0): timing at his own tempo (pauses, bar lines, hands, key release), score numbers, one tip
-//   flowstats.js  Flow history (0.78.0): a stored try read again, numbers per bar line, bar and piece, weak list
+//   flowstats.js  Flow history (0.79.0): a stored try read again, numbers per bar line, bar and piece, weak list
 //   rhythm.js   0.2.x hold and rest check for wait mode (kept; Rhythm mode uses timing.js)
 //   timing.js   Rhythm mode: real-time verdict per note (ok, early, late, miss), hold judged at release
 //   perform.js  Perform measures: hands together, chord keys together, tempo stability, pedal-aware lengths, tolerances by tempo

@@ -1,4 +1,4 @@
-// Flow history (0.78.0) in a real browser: 600 stored tries without Flow fields are read in a worker, the main thread is
+// Flow history (0.79.0) in a real browser: 600 stored tries without Flow fields are read in a worker, the main thread is
 // never held for a frame, the records stay in the archive (second start computes nothing), a new Learn run stores fl,
 // ctx and ped, and the export carries the summary. Old rows stay as they were.
 // Run: python3 -m http.server 8123 & node e2e/flowhist.mjs

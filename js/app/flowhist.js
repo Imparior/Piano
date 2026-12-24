@@ -1,4 +1,4 @@
-// js/app/flowhist.js: the Flow record of every stored try (0.78.0, engine flowstats.js). Old tries are read again from
+// js/app/flowhist.js: the Flow record of every stored try (0.79.0, engine flowstats.js). Old tries are read again from
 // their raw keys, never rewritten: the records live apart, in the archive (IndexedDB kv 'flow:<engine v>:<try id>'), and
 // are computed once, newest first, in a worker, only while nothing is being played. Without IndexedDB they are computed
 // again in each session; without a worker, in small slices between frames.

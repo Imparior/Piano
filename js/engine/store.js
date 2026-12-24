@@ -224,7 +224,7 @@ export function mergeData(local, incoming) {
   if (rtap) data.rtap = rtap;
   const guide = mergeGuide(local.guide, inc.guide); // Guided Learning sittings per piece (0.59.0)
   if (guide) data.guide = guide;
-  const flow = mergeFlow(local.flow, inc.flow); // Flow: trainer steps per bar line, hints put off (0.78.0)
+  const flow = mergeFlow(local.flow, inc.flow); // Flow: trainer steps per bar line, hints put off (0.79.0)
   if (flow) data.flow = flow;
   for (const k of Object.keys(inc)) if (!KNOWN.has(k) && !MERGED.has(k) && data[k] === undefined) data[k] = inc[k]; // fields of a newer version
   return { data, added, updated, kept };
