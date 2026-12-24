@@ -130,6 +130,7 @@ export function flowTransitions(recs, opts = {}) {
       lastClean: clean ? clean.t : null, cleanShare: two(1 - xs.filter((v) => v.halt).length / xs.length), cleanRow: tail.length,
       weak: five.filter((v) => v.halt).length >= c.weakPauses && median(five.map((v) => v.exb)) >= c.weakBeat,
       smooth, context: !!inRun && !inRun.halt, stable: smooth && new Set(tail.map((v) => dayOf(v.t, opts.tzMin))).size >= c.stableDays,
+      recent: recent.length, halts: recent.filter((v) => v.halt).length, pause: median(recent.filter((v) => v.halt).map((v) => v.ex)), // of the last 8
       score: Math.round((med || 0) * share), bands,
     };
   });

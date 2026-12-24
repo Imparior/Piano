@@ -30,7 +30,7 @@ test('a short try shows its pauses only', () => {
 
 test('one recommendation, with the bars to practise', () => {
   const res = (r) => ({ r, from: 16, to: 20 });
-  assert.deepEqual(flowNext(res(play(600)), { nBars: BARS.length }).go, { from: 17, to: 19 });
+  assert.deepEqual(flowNext(res(play(600)), { nBars: BARS.length }).go, { from: 17, to: 19, at: BARS[18].t }); // at: the trainer opens on that note (F8)
   const even = flowNext(res(play()), { nBars: BARS.length });
   assert.equal(even.k, 'longer');
   assert.deepEqual(even.go, { from: 16, to: 24 });

@@ -24,6 +24,7 @@ import { G, gdInfo } from './guided.js';
 import { metroSrcInfo } from './listen.js';
 import { rtOwns, rtPaint } from './rtrainer.js';
 import { flowBack, flowModel, flowTick, flowView } from './flowmode.js';
+import { trainHead, trainList, trainTitle } from '../flowtrainview.js';
 import { countPaint, countsOf, guideFrame } from './flowguide.js';
 import * as FLV from '../flowview.js';
 import { rtBtns, rtEnd, rtKeys, rtePaint, rtTick, runClock } from './rtstage.js';
@@ -489,7 +490,7 @@ export function paintSong() {
     chordLine = chordText(P, ci);
   }
   { const cl = $('chln'); if (cl.hidden !== !chordLine) cl.hidden = !chordLine; if (cl.textContent !== chordLine) cl.textContent = chordLine; }
-  if (fl) { $('phName').textContent = SV.barsText(P.from, P.to); $('phMeta').textContent = '· ' + FLV.flowMeta(flm); }
+  if (fl) { $('phName').textContent = flm.tr ? trainTitle(flm.tr) : SV.barsText(P.from, P.to); $('phMeta').textContent = '· ' + FLV.flowMeta(flm); }
   else $('phMeta').textContent = SV.barsText(P.from, P.to).toLowerCase() + ' · ' + SV.HAND_LABEL[P.hands] + (tm ? ' · ' + Math.round(songBpm(s)) + ' bpm (' + Math.round(tempoPct(s)) + ' %)' : '');
   // the strip follows the runs (its bars and levels change only when a run is stored or the range changes)
   const sw = $('stripw'), sk = scored(s) ? [s.id, P.rn, P.from, P.to, P.hands, histKey(), !!cfg.song.map, P.mapSel, curShown(), sw && sw.clientWidth < 560].join() : '';
@@ -561,7 +562,7 @@ export function paintSong() {
   }
   if (fl && flowBack(P)) { const q = flowBack(P); bt.push(`<button class="btn" data-act="flow" data-v="back">Back to ${SV.barsText(q.from, q.to).toLowerCase()}</button>`); }
   if (P.loop && P.loop.from != null) bt.push('<button class="btn" data-act="song-unloop">Back to ' + (P.loop.win ? winText(P.loop.win) : SV.barsText(P.loop.from, P.loop.to).toLowerCase()) + '</button>');
-  else if (P.win) bt.push('<button class="btn" data-act="song-nowin">Whole ' + SV.barsText(P.from, P.to).toLowerCase() + '</button>'); // 0.42.0: leave the beat window
+  else if (P.win && !(fl && flm.tr)) bt.push('<button class="btn" data-act="song-nowin">Whole ' + SV.barsText(P.from, P.to).toLowerCase() + '</button>'); // 0.42.0: leave the beat window
   const sbn = $('sumBtns'), want = bt.join('');
   if (sbn.dataset.k !== want) { sbn.dataset.k = want; sbn.innerHTML = want; }
   const rb = $('runBtn');
@@ -575,7 +576,8 @@ export function paintSong() {
     hide('flMore', !c); hide('flBack', !c);
     // Guided: while the click runs only Stop and the eye are left
     const running = !!flm.run;
-    if (flm.guided) {
+    if (flm.tr) paintTrain(flm, running);
+    else if (flm.guided) {
       hide('flLoop', !!c || running); hide('setupBtn', !!c || running); hide('flTempo', !!c || running); hide('flGuide', !!c || running);
       const tb = $('flTempo'), tx2 = flm.tempo.bpm + ' bpm';
       if (tb && tb.textContent !== tx2) tb.textContent = tx2;
@@ -658,4 +660,29 @@ export function paintSong() {
   const fgl = $('fleg'), showFl = mode === 'notes' && fing && tgt.some((n) => E.fOf(n));
   if (fgl.hidden === showFl) fgl.hidden = !showFl;
   rtPaint(P); // the rhythm lane under the staff (0.67.0)
+}
+
+// The Transition Trainer (F8): the list or the steps above the staff, and which buttons of its dock are there
+function paintTrain(m, running) {
+  const t = m.tr, one = !!t.spot, frame = document.querySelector('.frame.flow');
+  const fill = (id, on, html) => { const e = $(id); if (!e) return; if (e.hidden === on) e.hidden = !on; if (on && e.dataset.k !== html) { const y = e.scrollTop; e.dataset.k = html; e.innerHTML = html; e.scrollTop = y; } };
+  const show = (id, on) => { const e = $(id); if (e && e.hidden === on) e.hidden = !on; };
+  const text = (id, tx) => { const e = $(id); if (e && e.textContent !== tx) e.textContent = tx; };
+  if (frame) frame.classList.toggle('trlist', !one);
+  fill('fltr', !one, one ? '' : trainList(t));
+  fill('fltrh', one, one ? trainHead(t) : '');
+  const small = one && t.step <= 5, idle = one && !running;
+  show('trList', idle); show('trCtx', idle && small); show('trLead', idle && small); show('trListen', idle); show('trSkip', idle && t.step < 7);
+  show('setupBtn', !one); // on a connection the title opens Setup, the dock has no room show('eyebar', one && !$('eyebar').hidden);
+  show('trBack', t.result && !running);
+  show('trBpm', idle && t.click);
+  show('runBtn', one && t.click);
+  text('trCtx', one ? `Context: ${t.beats} ${t.beats === 1 ? 'beat' : 'beats'}` : '');
+  text('trLead', one ? `Lead-in: ${t.lead} ${t.lead === 1 ? 'bar' : 'bars'}` : '');
+  text('trListen', one && t.listening ? 'Stop' : 'Listen');
+  text('trBpmN', one && t.click ? t.bpm + ' bpm' : '');
+  text('trBack', `Back to bars ${t.from + 1}–${t.to}`);
+  text('runBtn', running ? 'Stop' : 'Start');
+  const cr = $('flcount'), count = one && t.click;
+  if (cr) { if (cr.hidden === count) cr.hidden = !count; if (count && !running) countPaint(S.sp); }
 }

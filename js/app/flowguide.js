@@ -19,11 +19,16 @@ import { pianoClick, pm, pmGo } from './hub.js';
 import { pianoOut, remember } from './replay.js';
 import { guidedBegin, guidedDone } from './flowmode.js';
 import { paintSong } from './songpaint.js';
+import { clickStep, trainOn, trainTempo } from './flowtrain.js';
 
-export const guided = () => cfg.flow.mode === 'guided';
-export const guideCfg = () => ({ ...E.GUIDE_DEF, ...(cfg.flow.guide || {}) });
+// Guided, or a step of the Transition Trainer that is played on a click (its own tempo and click, fixed)
+export const guided = () => cfg.flow.mode === 'guided' || !!clickStep();
+export function guideCfg() {
+  const G = { ...E.GUIDE_DEF, ...(cfg.flow.guide || {}) }, step = clickStep();
+  return step ? { ...G, click: true, accent: step === 'metro' && G.accent, eighth: false, piano: false, cin: 1 } : G;
+}
 // the tempo behaviour (F7): adaptive unless he chose fixed; suggestions on, raising by itself off; how strict
-export const tempoCfg = () => ({ mode: cfg.flow.tempoMode === 'fixed' ? 'fixed' : 'adaptive', suggest: cfg.flow.suggest !== false, raise: !!cfg.flow.raise, tol: E.FLOW_TOL[cfg.flow.tol] ? cfg.flow.tol : 'normal' });
+export const tempoCfg = () => ({ mode: cfg.flow.tempoMode === 'fixed' || clickStep() ? 'fixed' : 'adaptive', suggest: cfg.flow.suggest !== false && !trainOn(), raise: !!cfg.flow.raise && !trainOn(), tol: E.FLOW_TOL[cfg.flow.tol] ? cfg.flow.tol : 'normal' });
 export const clickPiano = () => cfg.metro.src === 'piano' && pianoClick();
 export function guideSet(ch) { cfg.flow.guide = { ...guideCfg(), ...ch }; saveCfg(); }
 
@@ -31,6 +36,7 @@ export function guideSet(ch) { cfg.flow.guide = { ...guideCfg(), ...ch }; saveCf
 let tc = { k: '' };
 // { bpm (what the click will do), own (of his recent tries, 0 = none), start (the suggestion), saved }
 export function tempoInfo(P) {
+  if (clickStep()) return trainTempo(P);
   const id = tid(P.song), saved = (cfg.flow.bpm || {})[id] || 0, log = songLog();
   const k = [id, P.song.id, P.hands, P.from, P.to, saved, log.length, log.length && log[log.length - 1].t].join();
   if (tc.k === k) return tc.v;
@@ -69,7 +75,7 @@ export function guidedStart(P) {
   const lens = bs.slice(P.from, P.to).map((b) => b.len);
   const g = {
     src: piano ? 'piano' : 'phone', J: null, mpb, bpm: Math.round(60000 / mpb), lat: E.runLatency(cfg.lat, piano ? 'piano' : 'phone', S.latGuess),
-    b0: bs[P.from].t, total: lens.reduce((a, b) => a + b, 0), bar: lens[0], loop: !!cfg.flow.loop, k: 0, kq: [],
+    b0: bs[P.from].t, total: lens.reduce((a, b) => a + b, 0), bar: lens[0], loop: !!cfg.flow.loop || !!clickStep(), k: 0, kq: [],
     first: new Set(P.steps[0].ids), counts: countsOf(P), over: false, lost: false, shown: '',
     // the piano's click keeps its tempo: only the phone's can follow him
     adapt: !piano && tempoCfg().mode === 'adaptive', set: Math.round(60000 / mpb), start: Math.round(60000 / mpb), votes: [], had: 0, line: 0,

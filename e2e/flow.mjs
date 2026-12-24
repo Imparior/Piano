@@ -257,9 +257,9 @@ async function tapped() {
   await p.page.click('#flsheet [data-v=close]');
   ok((await p.text('sres')).includes('Practice 18 → 19'), 'the one recommendation is the longest pause');
   await p.page.click('#sres [data-v=rec]'); await p.sleep(200);
-  ok((await p.text('phName')) === 'Bars 18–19' && await p.page.$('#flLoop') && /Start when you want/.test(await p.text('sfb')), 'Practice takes the two bars, still in Flow: ' + (await p.text('phName')));
-  await p.page.click('[data-act=flow][data-v=back]'); await p.sleep(200);
-  ok((await p.text('phName')) === 'Bars 17–20' && !(await p.page.$('[data-act=flow][data-v=back]')), 'and Back returns');
+  ok((await p.text('phName')) === 'Bar 18 → 19' && /1\. Listen/.test(await p.text('fltrh')), 'Practice opens the Transition Trainer on that pause (F8): ' + (await p.text('phName')));
+  await p.page.click('#trBack'); await p.sleep(300);
+  ok((await p.text('phName')) === 'Bars 17–20' && (await p.page.isVisible('#sres .flcard')), 'and Back returns to the result');
   // an old try, from Progress: in the Flow screen's Setup, and on the strict screen under the staff
   for (const where of ['flow', 'strict']) {
     if (where === 'flow') await p.page.click('#setupBtn');
