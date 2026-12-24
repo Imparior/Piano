@@ -90,7 +90,7 @@ export function analyse(o) {
   const barOf = (t) => { let b = 0; while (b + 1 < bars.length && bars[b + 1].t <= t + EPS) b++; return b; };
 
   // match twice: by pitch alone for a first tempo, then with it
-  let K = struck(keys, setBm, c), path = align(W, K, null, c, bars);
+  let K = struck(keys, setBm, c), path = align(W, K, null, c, bars, click);
   const tempoOfPath = (P) => {
     const g = [];
     for (let k = 1; k < P.length; k++) if (P[k][0] === P[k - 1][0] + 1) g.push({ db: W[P[k][0]].t - W[P[k - 1][0]].t, dt: K[P[k][1]].t - K[P[k - 1][1]].t });
@@ -98,7 +98,7 @@ export function analyse(o) {
   };
   const first = tempoOfPath(path);
   K = struck(keys, first || setBm, c);
-  path = align(W, K, first || setBm, c, bars);
+  path = align(W, K, first || setBm, c, bars, click);
   const own = tempoOfPath(path) || first, bm = own || setBm;
 
   // a chord struck in parts: the unmatched part joins its neighbour

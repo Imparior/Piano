@@ -69,14 +69,15 @@ export const outGuess = () => (ST.actx ? Math.round(((ST.actx.outputLatency || 0
 const LVL_VOL = [0.35, 0.27, 0.2, 0.09];
 const BEEP_HZ = [1600, 1300, 1000, 1400];
 const VOX = {};
-let voxLoading = null;
+let voxLoading = null, voxReady = false;
+export const voiceReady = () => voxReady;
 const WORDS = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'and', 'e', 'a', 'trip', 'let'];
 export function loadVoice() {
   if (voxLoading) return voxLoading;
   const a = audio();
   voxLoading = Promise.all(WORDS.map(async (w) => {
     try { const r = await fetch('sounds/c-' + w + '.wav'), buf = await r.arrayBuffer(); VOX[w] = await new Promise((ok, no) => a.decodeAudioData(buf, ok, no)); } catch (_) { /* that word is a click */ }
-  }));
+  })).then(() => { voxReady = true; });
   return voxLoading;
 }
 // the word for a click: beat k (0-based) of the bar, or its subdivision part p of `parts`
@@ -98,7 +99,7 @@ function bus() {
 function click(at, e, o) {
   const a = ST.actx, m = cfg.metro || {}, vol = m.vol || {};
   let lv = Math.max(0, Math.min(3, e.lvl | 0));
-  if (lv === 0 && m.accent === false) lv = 2; // the metronome sheet's Accent switch: beat 1 sounds like any beat
+  if (lv === 0 && (o.accent ?? m.accent) === false) lv = 2; // the metronome sheet's Accent switch: beat 1 sounds like any beat
   const gain = LVL_VOL[lv] * (lv === 3 ? vol.sub ?? 0.6 : vol.click ?? 1);
   if (gain <= 0) return;
   const t = at / 1000, out = bus();
@@ -126,6 +127,16 @@ function click(at, e, o) {
   job.nodes.push(osc);
 }
 
+// A counted word on its own, beside the click (Guided Flow: o.word(e) names it or gives null)
+function say(at, w) {
+  const a = ST.actx, buf = VOX[w];
+  if (!buf) return;
+  const src = a.createBufferSource(), g = a.createGain();
+  src.buffer = buf; g.gain.value = Math.min(1.5, ((cfg.metro && cfg.metro.vol) || {}).voice ?? 1) * (w === 'and' || w === 'a' ? 0.9 : 1.4);
+  src.connect(g).connect(bus()); src.start(at / 1000);
+  job.nodes.push(src);
+}
+
 function note(at, e, o) {
   const n = e.n, mpb = job.map.mpb(e.ub), dur = Math.max(60, n.d * mpb * 0.95);
   const vol = (cfg.metro && cfg.metro.vol) || {}, hv = n.h === 'L' ? vol.lh ?? 1 : vol.rh ?? 1;
@@ -135,7 +146,7 @@ function note(at, e, o) {
     // 0.70.0 (stage G P1 4): the phone's click is heard the sound delay after its audio time; the piano sounds its MIDI
     // out delay after the send. So a note goes out at perf(at) + sound delay - piano delay, and sits on the click he hears.
     const on = Math.max(performance.now(), job.perf(at) + midiShift());
-    if (midi.sendAt(n.m, on, on + dur, Math.max(1, Math.min(127, Math.round(70 * v))))) { job.held.push([n.m, on + dur]); return; }
+    if (midi.sendAt(n.m, on, on + dur, Math.max(1, Math.min(127, Math.round(70 * v))))) { job.held.push([n.m, on + dur]); if (o.sent) o.sent({ m: n.m, at: on }); return; }
   }
   const a = ST.actx, t = at / 1000, d = dur / 1000, osc = a.createOscillator(), g = a.createGain();
   osc.type = 'triangle';
@@ -235,7 +246,11 @@ function pump() {
   for (const e of J.seq.step(now, AHEAD)) {
     if (e.kind === 'take') takeEvent(e.at, e.ev, J);
     else if (e.kind === 'note') note(e.at, e, J.o);
-    else if (!J.o.click || J.o.click(e)) click(e.at, e, J.o);
+    else {
+      if (!J.o.click || J.o.click(e)) click(e.at, e, J.o);
+      const w = J.o.word && J.o.word(e);
+      if (w) say(e.at, w);
+    }
     J.last = e;
     if (J.first == null) J.first = e.at;
   }
@@ -314,7 +329,7 @@ export function play(o) {
     compound: E.metreOf(bs[from]).compound };
   job.o.compound = job.compound;
   job.endAt = o.loop ? Infinity : map.timeOf(Math.max(total, lastNote)) + 50;
-  if ((o.sound || (cfg.metro && cfg.metro.sound)) === 'voice') loadVoice();
+  if ((o.sound || (cfg.metro && cfg.metro.sound)) === 'voice' || o.word) loadVoice();
   const J = job;
   // the job keeps the link it started with: its judge and its drawing stay on one mapping (a new read moves by a few ms)
   J.off = link.off() ?? 0;

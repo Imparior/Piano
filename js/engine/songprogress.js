@@ -218,6 +218,8 @@ const runEntry = (songId, key, res, now) => ({
   ...(res.ped && res.ped.length ? { ped: res.ped } : {}),
   // 0.79.0: did the app wait for the right key ('wait') or go on with the player ('on')
   ...(res.ctx ? { ctx: res.ctx } : {}),
+  // 0.83.0: the click of a Guided Flow pass { points: [[beat, ms from the first key], x2], lat (sound delay, ms) }
+  ...(res.clk ? { clk: res.clk } : {}),
 });
 
 // A run that was not finished: restarted, stopped, or the screen was left. res = recordRun's res plus { bar, step, steps, errs }

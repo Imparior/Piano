@@ -91,10 +91,10 @@ export function createPass({ notes, bars, from, to, bm = 700 }) {
 // again later (went back) | 3 a right note struck once more], lo = notes nobody played, errs = extra keys + notes missed.
 // He may have started at a later bar: the row then covers the bars from there on (range from-to of the row), so the bars
 // he left out are neither passed nor failed. cut = broken off: what follows the last note reached is not missed.
-export function passResult({ W, notes, keys, bars, from, to, bm, t0, cut = false, ped = [], eye = [] }) {
+export function passResult({ W, notes, keys, bars, from, to, bm, t0, cut = false, ped = [], eye = [], grid = null }) {
   if (!keys.length) return null;
   const K = keys.map((k) => ({ t: k.t - t0, m: k.m, hold: k.hold, src: k }));
-  const read = (ns) => analyse({ notes: ns, keys: K, bars, setBm: bm, cut, ped, eye });
+  const read = (ns) => analyse({ notes: ns, keys: K, bars, setBm: bm, cut, ped, eye, grid }); // grid = the click (Guided)
   const barOf = (t) => { let b = 0; while (b + 1 < bars.length && bars[b + 1].t <= t + 1e-6) b++; return b; };
   let r = read(notes), first = from;
   if (!r.evs.length) return null;

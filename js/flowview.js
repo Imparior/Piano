@@ -1,13 +1,15 @@
-// The Flow screen (stages F3, F4): layout, the line of words and the result of a pass. Pure string builders, no DOM.
+// The Flow screen (stages F3, F4, F6): layout, the line of words and the result of a pass. Pure string builders, no DOM.
 //   flowFrame(a)     the whole screen; the same ids as the other song layouts, so the painters do not care
 //   flowLine(m)      the words under the staff, HTML
 //   flowResult(m)    the result card and its numbers, HTML ('' while there is nothing to show)
 //   flowSum(res)     { title, sub, nums } of a result, plain text
 //   flowRibbon(r)    the pieces drawn under the staff (staffview.js o.ribbon): one per move to the next note
 //   flowNext(res, o) the one recommendation: { k, tip, label?, go? } (go: { from, to, strict })
-//   flowSheet(m)     the panel of a tapped piece, or of Details ('' = none)
+//   flowSheet(m)     the panel of a tapped piece, of Details, of Tempo or of Guide ('' = none)
 // m = flowModel (js/app/flowmode.js): { live, wait, loop, res, show, note, recall, empty, from, to, hands, sel, hist,
-//     cmp (Compare is open: { what, span, more, out, part }), playing, piano (one is connected), own, tgt (bpm), sure }
+//     cmp (Compare is open: { what, span, more, out, part }), playing, piano (one is connected), own, tgt (bpm), sure,
+//     guided, and then: run (the click goes on: { cin, piano, waiting }, null), tempo { bpm, own, start, saved },
+//     guide (flowguide.js GUIDE_DEF), lat { ms, guess }, canPiano, clickPiano }
 // res = { r (analyse), errs, from, to (bar indices), bar, end, mode, bars (song.js bars), next, hands, keys, ped (the pass as
 //         it was played, for Compare), t? (a stored try: its time) }
 import * as E from './engine/index.js';
@@ -20,7 +22,7 @@ const and = (a) => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' an
 const s = (n, one, many = one + 's') => n + ' ' + (n === 1 ? one : many);
 
 export const FLOW_LINE = 'Flow: play at your own tempo, start at any bar, go back when you like. Nothing waits and nothing stops you; what went well and where you paused is shown after the pass.';
-export const flowMeta = (m) => HAND[m.hands] + (m.recall ? ' · from memory' : ' · notes on the sheet');
+export const flowMeta = (m) => HAND[m.hands] + (m.recall ? ' · from memory' : ' · notes on the sheet') + (m.guided ? ' · ' + m.tempo.bpm + ' bpm' : '');
 
 const halted = (g) => g.kind === 'pause' || g.kind === 'stop';
 
@@ -34,7 +36,9 @@ function pauses(r) {
 export function flowSum(res) {
   const { r } = res, n = r.n, p = pauses(r), sure = r.conf !== 'low';
   const wrong = n.total - n.right, notes = !wrong && !n.extra ? 'All notes are right' : and([wrong ? s(wrong, 'note') + ' missed' : '', n.extra ? s(n.extra, 'extra key') : ''].filter(Boolean));
-  const tempo = sure && r.bpm ? 'your own tempo is ' + Math.round(r.bpm) + ' bpm' : '';
+  const g = res.guide; // Guided: judged against the click
+  const tempo = g ? 'the click was ' + g.bpm + ' bpm' : sure && r.bpm ? 'your own tempo is ' + Math.round(r.bpm) + ' bpm' : '';
+  const off = g && sure && !p.n && !n.backs && n.beatOff != null && Math.abs(n.beatOff) > Math.max(80, 9000 / g.bpm) ? n.beatOff : 0;
   const back = n.backs ? 'ou went back ' + (n.backs === 1 ? 'once' : n.backs + ' times') : '';
   let title;
   const all = n.lines[1] > 1 && n.lines[0] === 0;
@@ -47,6 +51,7 @@ export function flowSum(res) {
   const cut = res.end ? (res.bar + 1 < res.to ? 'You stopped in bar ' + (res.bar + 1) + '. ' : 'You stopped before the end. ') : '';
   const sub = cut + notes + (tempo ? (/^All/.test(notes) ? ' and ' : ', ') + tempo : '') + '.'
     + (p.n ? ` About ${sec(p.each)} is lost ${p.n === 1 ? 'there' : 'each time'}.` : '')
+    + (off ? ` You play about ${Math.round(Math.abs(off) / 10) * 10} ms ${off > 0 ? 'behind' : 'ahead of'} the click.` : '')
     + (back && (p.n || !sure) ? ` Y${back}.` : '')
     + (sure ? '' : ' Too short to measure the rhythm.');
   const nums = [];
@@ -55,15 +60,26 @@ export function flowSum(res) {
   if (sure && n.cont != null) nums.push([pct(n.cont), 'no stopping']);
   if (sure && n.lines[1]) nums.push([n.lines[0] + ' of ' + n.lines[1], n.lines[1] === 1 ? 'bar line smooth' : 'bar lines smooth']);
   if (sure && n.sync != null) nums.push([pct(n.sync), 'hands together']);
-  if (sure && r.bpm) nums.push([String(Math.round(r.bpm)), 'bpm, your tempo']);
+  if (g) nums.push([String(g.bpm), 'bpm, the click']);
+  else if (sure && r.bpm) nums.push([String(Math.round(r.bpm)), 'bpm, your tempo']);
   return { title, sub, nums };
 }
 
 export function flowLine(m) {
   const b = (t, x = '') => `<b class="hi">${t}</b>${x ? ' ' + x : ''}`;
   if (m.empty) return 'No ' + HAND[m.hands] + ' notes in these bars.';
+  if (m.guided && m.run) {
+    if (m.run.waiting) return b('The piano is clicking.', 'Come in on any click: your first note sets the line.');
+    if (m.run.cin) return b('Count-in.', 'Come in on the next ONE.');
+    return b('Playing.', 'The click goes on. Lose a beat and just come in again.');
+  }
   if (m.live) return b('Playing.', 'The cursor goes where your hands are.');
   if (m.cmp) return cmpLine(m);
+  if (m.guided) {
+    if (m.note) return esc(m.note);
+    if (m.res && m.show) return m.res.t ? b('A try of ' + esc(when(m.res.t)) + '.', 'Press Play to play it on the click.') : 'Press Play to go again.';
+    return b('Guided, fixed tempo.', `The click stays at ${m.tempo.bpm} bpm and never waits. ${m.clickPiano && m.guide.click ? 'The piano clicks: come in on any click.' : (m.guide.cin === 2 ? 'Two bars' : 'One bar') + ' of count-in, then play.'}`);
+  }
   if (m.wait === 'go') return b('Go.', 'It starts with your first note, at any bar.');
   if (m.note) return esc(m.note);
   if (m.wait === 'after' && m.res) {
@@ -103,7 +119,8 @@ export function flowNext(res, { goodRuns = 0, habitual = null, nBars = 0 } = {})
   }
   if (x.k === 'rhythm') return { k: x.k, tip: 'Next: play it again a little slower, and give long notes their full time.' };
   if (x.k === 'hands') return { k: x.k, tip: x.ms > 0 ? 'Next: your left hand comes a little late. Think of both hands landing together.' : 'Next: your right hand comes a little late. Think of both hands landing together.' };
-  if (x.k === 'tempo') return { k: x.k, tip: `Next: ${goodRuns} even tries in a row. Try it about 5 bpm faster${r.bpm ? ', near ' + Math.round(r.bpm + 5) : ''}.` };
+  const now = res.guide ? res.guide.bpm : r.bpm;
+  if (x.k === 'tempo') return { k: x.k, tip: `Next: ${goodRuns} even tries in a row. Try it about 5 bpm faster${now ? ', near ' + Math.round(now + 5) : ''}.` };
   const wide = Math.min(nBars, to + Math.max(2, to - from));
   return wide > to ? { k: x.k, tip: 'Next: play a longer part.', label: `Play bars ${from + 1}–${wide}`, go: { from, to: wide } } : { k: x.k, tip: 'Next: play it again another day to keep it.' };
 }
@@ -115,7 +132,7 @@ const WHAT = [['mine', 'Mine'], ['own', 'Correct'], ['tgt', 'At target'], ['both
 function cmpLine(m) {
   const c = m.cmp, r = m.res.r, g = c.span != null ? r.gaps[c.span] : null;
   const here = g ? gapName(g, m.res.bars) + ' · ' : '';
-  const own = m.sure ? `your tempo, ${m.own} bpm` : `${m.own} bpm, the tempo set for the song`;
+  const own = m.res.guide ? `the click’s tempo, ${m.own} bpm` : m.sure ? `your tempo, ${m.own} bpm` : `${m.own} bpm, the tempo set for the song`;
   const [name, what] = {
     mine: ['My playing', 'exactly as recorded, pauses and all'],
     own: ['Correct', `at ${own}, without pauses`],
@@ -218,34 +235,62 @@ function moreSheet(m) {
   return `${head('Details')}${dl(main)}<p class="meta">Rhythm looks only at notes between pauses, so a pause is counted once, under “no stopping”.</p><details><summary>Technical</summary>${tech}</details>`;
 }
 
+/* ---------- Tempo and Guide (F6) ---------- */
+const act = (v, t, cls = 'btn', extra = '') => `<button class="${cls}" data-act="flow" data-v="${v}"${extra}>${t}</button>`;
+const row = (t, x) => `<div class="flrow"><span>${t}</span>${x}</div>`;
+const tog = (k, t, on, off = false) => row(t, `<button class="sw" role="switch" aria-checked="${!!on}" aria-label="${t}" data-act="flow" data-v="gs:${k}"${off ? ' disabled' : ''}></button>`);
+const seg = (name, list, cur, off = false) => `<div class="seg">${list.map(([v, t]) => act(name + ':' + v, t, '', ` aria-pressed="${String(v) === String(cur)}"${off ? ' disabled' : ''}`)).join('')}</div>`;
+
+function tempoSheet(m) {
+  const { tempo, lat } = m;
+  const step = (d, t) => act('bpm:' + d, t, 'btn sq', ` aria-label="${d < 0 ? -d + ' bpm slower' : d + ' bpm faster'}"`);
+  const set = (v, t, sub) => `<div class="flrow"><span>${t}<span class="meta">${sub}</span></span>${act('bpm:' + v, 'Set')}</div>`;
+  return `${head('Tempo')}<div class="flbpm">${step(-5, '−5')}${step(-1, '−')}<b class="num" id="flBpm">${tempo.bpm}</b><span class="meta">bpm</span>${step(1, '+')}${step(5, '+5')}</div>
+  ${tempo.saved && tempo.saved !== tempo.start ? set('start', 'Suggested: ' + tempo.start + ' bpm', tempo.own ? 'A bit under your own tempo' : 'A comfortable start') : ''}
+  ${tempo.own && tempo.own !== tempo.bpm ? set('own', 'My tempo: ' + tempo.own + ' bpm', 'From your recent tries') : ''}
+  <p class="meta">Fixed: the click never changes and never waits for you.</p>
+  <div class="flrow"><span>Sound delay<span class="meta">${lat.ms} ms${lat.guess ? ', a guess' : ''}</span></span><button class="btn" data-act="sg" data-x="cal">Calibrate</button></div>`;
+}
+
+function guideSheet(m) {
+  const G = m.guide, piano = m.clickPiano && G.click;
+  return `${head('Guide')}${tog('click', 'Click', G.click)}${tog('accent', 'Accent on ONE', G.accent, piano)}${tog('eighth', 'Eighth notes', G.eighth, piano)}${tog('voice', 'Count aloud', G.voice, piano)}${tog('piano', 'Soft piano guide', G.piano)}
+  ${G.piano ? row('It plays', seg('hand', [['R', 'Right'], ['L', 'Left'], ['B', 'Both']], G.hand)) + row('How loud', seg('vol', [[0.25, 'Quiet'], [0.4, 'Soft'], [0.7, 'Loud']], G.vol)) : ''}
+  <details><summary>More</summary>${row('Count-in', seg('cin', [[1, '1 bar'], [2, '2 bars']], G.cin, piano))}${tog('beats', 'Beat on the sheet', G.beats)}${m.canPiano ? row('Click from', seg('src', [['phone', 'Phone'], ['piano', 'Piano']], m.clickPiano ? 'piano' : 'phone')) : ''}${piano ? '<p class="meta">The piano’s own click gives the beats only: accent, eighths, counting and count-in need the phone’s click.</p>' : ''}</details>`;
+}
+
 export function flowSheet(m) {
-  if (m.live || !m.show || !m.res || m.sel == null || m.cmp) return '';
+  if (m.live || m.cmp || m.sel == null) return '';
+  if (m.sel === 'tempo' || m.sel === 'guide') return !m.guided ? '' : m.sel === 'tempo' ? tempoSheet(m) : guideSheet(m);
+  if (!m.show || !m.res) return '';
   return m.sel === 'more' ? moreSheet(m) : gapSheet(m);
 }
 
 const EYE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
 
-// a: what songview's play frame gets ({ S, s, c, x, chip, modeSeg, handSeg, ph, opts, bs, sw, guides, lhBar })
+// a: what songview's play frame gets ({ S, s, c, x, chip, modeSeg, handSeg, rangeCtl, sw, guides, lh, guided })
 export function flowFrame(a) {
-  const { S, s: song, c, x, chip, modeSeg, handSeg, rangeCtl, sw, guides, lh } = a, open = !!S.fsetup;
+  const { S, s: song, c, x, chip, modeSeg, handSeg, rangeCtl, sw, guides, lh, guided = false } = a, open = !!S.fsetup;
+  const kind = `<div class="seg" id="flMode" role="group" aria-label="Free or with a click">${[['free', 'Free Flow'], ['guided', 'Guided']].map(([v, t]) => `<button data-act="flow" data-v="mode:${v}" aria-pressed="${(v === 'guided') === guided}">${t}</button>`).join('')}</div>`;
   const box = (t, h) => `<div class="fsec"><p class="cap">${t}</p>${h}</div>`;
   const setup = `<aside class="fsetup${open ? ' open' : ''}" id="fsetup" aria-label="Setup"><div class="fshead"><b>Setup</b><span class="sp"></span><button class="btn sq" data-act="fsetup" aria-label="Close setup">×</button></div><div class="fsbody">
     ${box('Stage', `<div class="srow">${modeSeg}</div><div class="mline">${FLOW_LINE}</div>`)}
+    ${box('Hands', `<div class="srow">${handSeg}</div>`)}
     ${box('Bars', `<div class="srow">${rangeCtl}</div><div class="path" id="path"></div>`)}
     ${box('View', `<div class="frow">${sw('sg', c.fingers !== false, 'Fingers', ' data-x="fingers"')}${guides}${sw('sg', !x.kbOff, 'Screen piano', ' data-x="kb"')}</div><button class="btn ghost sm" data-act="sg" data-x="howto" id="howBtn">How to read</button><div class="meta fleg" id="fleg" hidden></div>`)}
     ${lh ? box('Left hand', lh) : ''}
     ${x.gl ? box('Lesson', `<button class="btn" data-act="gd" data-x="open" data-v="${esc(song.id)}">Start Learning</button>`) : ''}
     ${box('Progress', '<div id="satw"></div><div id="ppw"></div>')}
   </div></aside>`;
-  return `<div class="top ftop fltop"><button class="btn sq" data-go="songs" aria-label="Close">×</button><button class="ftt" data-act="fsetup" aria-label="Bars, hands and view"><h1>${esc(song.title)}</h1><span class="fst"><b id="phName"></b><span class="meta" id="phMeta"></span><span class="meta" aria-hidden="true">▾</span></span></button>${handSeg}<button class="btn sq" data-act="why" aria-label="I don't understand" title="I don't understand">?</button>${chip}</div>
+  return `<div class="top ftop fltop"><button class="btn sq" data-go="songs" aria-label="Close">×</button><button class="ftt" data-act="fsetup" aria-label="Bars, hands and view"><h1>${esc(song.title)}</h1><span class="fst"><b id="phName"></b><span class="meta" id="phMeta"></span><span class="meta" aria-hidden="true">▾</span></span></button>${kind}<button class="btn sq" data-act="why" aria-label="I don't understand" title="I don't understand">?</button>${chip}</div>
   <div class="scroll songsc frame flow${x.kbOff ? '' : ' kbon'}">
-   <div class="fstage tlw" id="fstage"><div class="chln" id="chln" hidden></div><div class="tlbox" id="tl"></div><div id="fpan"></div>
+   <div class="fstage tlw" id="fstage">${guided ? '<div class="flcount" id="flcount" aria-hidden="true"></div>' : ''}<div class="chln" id="chln" hidden></div><div class="tlbox" id="tl"></div><div id="fpan"></div>
     <div class="blk kbblk" id="kbblk"${x.kbOff ? ' hidden' : ''}><div class="kbtop" id="kbTop" hidden></div><div class="kb" id="kbw"></div></div><button class="kbshow" id="kbShow" hidden></button>
    </div>
    <div class="flres" id="sres"></div><div id="snext" hidden></div>
    <div class="flsheet" id="flsheet" role="dialog" aria-label="Timing details" hidden></div>
    <div class="fline"><span class="fb" id="sfb">&nbsp;</span><span class="meta num" id="sst"></span><span class="btns" id="sumBtns"></span></div>
-   <div class="dock ctl" id="ctl"><button class="btn" data-act="flow" data-v="loop" id="flLoop" aria-pressed="false">Loop off</button><span class="eyebar" id="eyebar"><button class="eyebtn" id="eyeBtn" data-eye aria-label="Hold to see the note letters" title="Hold to see the note letters (on a computer: hold the \` key)">${EYE}</button></span><button class="btn" data-act="fsetup" id="setupBtn" aria-expanded="${open}">Setup</button><button class="btn" data-act="flow" data-v="cmpmore" id="flMore" aria-expanded="false" hidden>More</button><span class="sp"></span><button class="btn" data-act="flow" data-v="cmp" id="flCmp" hidden>Compare</button><button class="btn" data-act="flow" data-v="cmpoff" id="flBack" hidden>Back</button><button class="btn pri" data-act="flow" data-v="go" id="runBtn">Play</button></div>
+   <div class="dock ctl" id="ctl">${guided ? '<button class="btn num" data-act="flow" data-v="sheet:tempo" id="flTempo">Tempo</button><button class="btn" data-act="flow" data-v="sheet:guide" id="flGuide">Guide</button>' : ''}<button class="btn" data-act="flow" data-v="loop" id="flLoop" aria-pressed="false">Loop off</button><span class="eyebar" id="eyebar"><button class="eyebtn" id="eyeBtn" data-eye aria-label="Hold to see the note letters" title="Hold to see the note letters (on a computer: hold the \` key)">${EYE}</button></span><button class="btn" data-act="fsetup" id="setupBtn" aria-expanded="${open}">Setup</button><button class="btn" data-act="flow" data-v="cmpmore" id="flMore" aria-expanded="false" hidden>More</button><span class="sp"></span><button class="btn" data-act="flow" data-v="cmp" id="flCmp" hidden>Compare</button><button class="btn" data-act="flow" data-v="cmpoff" id="flBack" hidden>Back</button><button class="btn pri" data-act="flow" data-v="go" id="runBtn">Play</button></div>
    ${setup}
   </div>`;
 }

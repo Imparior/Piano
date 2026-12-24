@@ -1,6 +1,8 @@
 // Free Flow (0.80.0, stage F3) in a real browser with a MIDI piano: the reference try gives its known numbers on the screen,
 // slow playing, pauses, going back, a bar left out, a later start, the loop, Stop, the cable, the app put away, the eye from
-// memory; the strict modes stay as they were. Every part has its own page, they run side by side.
+// memory; the strict modes stay as they were. Guided (0.83.0, stage F6): the click on the audio clock, two bars sat out, the
+// loop, the count-in, the piano's own click, the soft piano guide, Stop and the app put away. Every part has its own page,
+// they run side by side.
 // Run: python3 -m http.server 8123 & node e2e/flow.mjs
 import { createRequire } from 'module';
 import fs from 'fs';
@@ -30,7 +32,22 @@ const end = (keys) => Math.max(...keys.map((k) => k[0]));
 const init = (o) => {
   const input = { id: 'in1', name: 'Roland FP-10', type: 'input', state: 'connected', onmidimessage: null };
   // what the app sends to the piano: [bytes, ms it is due]; with __echo the piano sends it back, as some do
-  const output = { id: 'out1', name: 'Roland FP-10', type: 'output', state: 'connected', send: (d, t) => { const due = t ?? performance.now(); window.__sent.push([Array.from(d), due]); if (window.__echo) setTimeout(() => send(Array.from(d), due + 40), Math.max(0, due + 40 - performance.now())); } };
+  const output = { id: 'out1', name: 'Roland FP-10', type: 'output', state: 'connected', send: (d, t) => { const due = t ?? performance.now(); window.__sent.push([Array.from(d), due]); if (d[0] === 0xf0) setTimeout(() => sysex([...d]), 20); if (window.__echo) setTimeout(() => send(Array.from(d), due + 40), Math.max(0, due + 40 - performance.now())); } };
+  // the piano's metronome (only the messages the app uses, as e2e/pmall.mjs)
+  const P = { on: false, bpm: 0 };
+  const sum = (b) => (0x80 - (b.reduce((a, x) => a + x, 0) % 0x80)) & 0x7f;
+  const dt1 = (addr, data) => [0xf0, 0x41, 0x10, 0, 0, 0, 0x28, 0x12, ...addr, ...data, sum([...addr, ...data]), 0xf7];
+  const sysex = (d) => {
+    if (d[1] === 0x7e && d[3] === 0x06 && d[4] === 0x01) return send([0xf0, 0x7e, 0x10, 0x06, 0x02, 0x41, 0x19, 0x03, 0x00, 0x00, 0x10, 0x01, 0x00, 0x00, 0xf7]);
+    if (d[1] !== 0x41 || d[6] !== 0x28) return;
+    const a = d.slice(8, 12).map((x) => x.toString(16).padStart(2, '0')).join(''), data = d.slice(12, -2);
+    if (d[7] === 0x12) { if (a === '01000509') { P.on = !P.on; send(dt1([1, 0, 1, 0x0f], [P.on ? 1 : 0])); } if (a === '01000309') P.bpm = data[0] * 128 + data[1]; }
+    if (d[7] === 0x11 && a === '01000100') { const b = new Array(0x40).fill(0); b[0x0f] = P.on ? 1 : 0; b[0x08] = P.bpm >> 7; b[0x09] = P.bpm & 0x7f; send(dt1([1, 0, 1, 0], b)); }
+  };
+  window.__pm = P;
+  // every sound the app starts on the audio clock: [time (s), 'click' | 'word', Hz]
+  window.__snd = [];
+  for (const [C, kind] of [[OscillatorNode, 'click'], [AudioBufferSourceNode, 'word']]) { const st = C.prototype.start; C.prototype.start = function (t) { window.__snd.push([t, kind, this.frequency ? this.frequency.value : 0]); return st.call(this, t); }; }
   window.__sent = [];
   const access = { inputs: new Map([['in1', input]]), outputs: new Map([['out1', output]]), onstatechange: null };
   navigator.requestMIDIAccess = async () => access;
@@ -43,13 +60,13 @@ const init = (o) => {
     unplug() { input.state = 'disconnected'; access.inputs.delete('in1'); if (access.onstatechange) access.onstatechange({ port: input }); },
     hide(on) { Object.defineProperty(document, 'hidden', { configurable: true, get: () => on }); document.dispatchEvent(new Event('visibilitychange')); },
   };
-  if (!localStorage.getItem('piano.settings')) localStorage.setItem('piano.settings', JSON.stringify({ song: { mode: o.mode, hands: 'B', kbOff: true, sv: 1, sv2: 1, shch2: 1 } }));
+  if (!localStorage.getItem('piano.settings')) localStorage.setItem('piano.settings', JSON.stringify({ song: { mode: o.mode, hands: 'B', kbOff: true, sv: 1, sv2: 1, shch2: 1 }, ...(o.cfg || {}) }));
 };
 
 const browser = await chromium.launch();
-async function open(from, to, { mode = 'notes', w = 882, h = 740, flow = true } = {}) {
+async function open(from, to, { mode = 'notes', w = 882, h = 740, flow = true, cfg = null } = {}) {
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: true, colorScheme: 'dark', serviceWorkers: 'block' });
-  await ctx.addInitScript(init, { mode });
+  await ctx.addInitScript(init, { mode, cfg });
   const page = await ctx.newPage(), errors = [];
   page.setDefaultTimeout(8000);
   page.on('pageerror', (e) => errors.push(e.message));
@@ -328,7 +345,130 @@ async function long() {
   await p.close();
 }
 
-const PARTS = { reference, slow, places, loop, broken, eyeAndStrict, sizes, tapped, hear, long }, pick = (process.env.ONLY || '').split(',').filter(Boolean); // ONLY=slow,loop runs those parts
+/* ---------- Guided, fixed tempo (F6) ---------- */
+// keys [[ms after beat 0 of the click, midi, hold]] played on the click of the job that runs
+const onClick = (p, keys) => p.page.evaluate((k) => { const t0 = window.__tr.current().t0 - performance.now() - 60; return __fake.play(k.map(([t, m, h]) => [t0 + t, m, h])); }, keys);
+const job = (p) => p.page.evaluate(() => { const J = window.__tr.current(); return J && { t0: J.t0, at0: J.map.timeOf(0), mpb: J.map.mpb(0), cin: J.ci.bars, sub: J.sub }; });
+async function guidedOpen(o = {}) {
+  const p = await open(16, 20, o);
+  await p.page.click('[data-v="mode:guided"]');
+  await p.sleep(200);
+  return p;
+}
+const BPM = { flow: { on: false, mode: 'free', loop: false, bpm: { shchedryk: 90 } } };
+
+async function guided() {
+  const p = await guidedOpen();
+  ok(/Guided, fixed tempo/.test(await p.text('sfb')) && (await p.text('flTempo')) === '64 bpm' && (await p.text('flcount')) === 'ONETWO-andTHREE', 'Guided opens with the tempo and the count of bar 17: ' + await p.text('flcount'));
+  ok(await p.page.evaluate(() => [...document.querySelectorAll('#tl .bt')].slice(0, 4).map((e) => e.textContent).join(' ') === '1 2 and 3'), 'the count stands under the notes');
+  await p.page.click('#flTempo'); await p.page.click('#flsheet [data-v="bpm:5"]'); await p.page.click('#flsheet [data-v="bpm:5"]'); await p.page.click('#flsheet [data-v="bpm:1"]');
+  ok((await p.text('flBpm')) === '75' && (await p.page.evaluate(() => JSON.parse(localStorage.getItem('piano.settings')).flow.bpm.shchedryk)) === 75, 'the tempo is set and kept: 75');
+  await p.page.click('#flGuide');
+  const sw = await p.page.evaluate(() => [...document.querySelectorAll('#flsheet .sw')].map((e) => e.getAttribute('aria-label') + ':' + e.getAttribute('aria-checked')));
+  ok(sw.slice(0, 5).join() === 'Click:true,Accent on ONE:true,Eighth notes:true,Count aloud:true,Soft piano guide:false', 'the guide: ' + sw);
+  await p.page.click('#flsheet [data-v=close]');
+  await p.page.evaluate(() => { window.__snd.length = 0; });
+  await p.page.click('#runBtn');
+  const J = await job(p), mpb = 60000 / 75;
+  ok(J && J.cin === 1 && Math.abs(J.mpb - mpb) < 0.01 && J.sub === 2, 'one bar of count-in, then the click at 75: ' + JSON.stringify(J));
+  ok(/Count-in/.test(await p.text('sfb')) && (await p.text('runBtn')) === 'Stop' && !(await p.page.$('#flTempo:visible')), 'while it runs only Stop and the eye');
+  await p.play([[0, 67, 100]]); // a key in the count-in is not the start of the pass
+  // bar 17 on the click, two bars sat out, bar 20 on the click
+  const bm = mpb, all = part(16, 20, 75), b = (i) => (BARS[i].t - BARS[16].t) * bm;
+  const keys = all.filter(([t]) => t < b(17) - 1 || t >= b(19) - 1);
+  const run = onClick(p, keys);
+  await p.sleep(Math.max(0, J.t0 - (await p.page.evaluate(() => performance.now()))) + 5 * bm);
+  ok((await job(p)) && (await job(p)).at0 === J.at0 && (await p.page.evaluate(() => [...document.querySelectorAll('#flcount .on')].length)) === 1, 'in the silence the click goes on, the same one, and the beat is lit');
+  await run; await p.done(1); await p.sleep(400);
+  const l = await p.log(), e = last(l), missed = E.sliceNotes(SONG, 17, 19, 'B').length;
+  ok(l.length === 1 && e.range === '16-20' && !e.ab && e.errs === missed && e.metro === true && e.bpm === 75 && e.fl.c === 'guided' && e.clk && e.clk.points.length === 2, 'one try of all four bars, the sat out notes missed: ' + JSON.stringify([e.errs, e.ab, e.bpm, e.fl]));
+  ok(e.keys.every((k) => k[5] === 1) && e.keys.some((k) => k[4] >= BARS[19].t), 'his return is read at bar 20');
+  const res = await p.text('sres');
+  ok(/the click was 75 bpm/.test(res) && /75 bpm, the click/.test(res) && !/behind|ahead of/.test(res), 'the result names the click: ' + res.slice(40, 200));
+  ok((await job(p)) === null && (await p.text('runBtn')) === 'Play again', 'at the end of the bars the click stops');
+  // every click on the audio clock, to the millisecond: 3 count-in beats + eighths, then 4 bars of them
+  const snd = await p.page.evaluate(() => window.__snd.filter((x) => x[1] === 'click').map((x) => x[0]));
+  const off = Math.max(...snd.map((t) => { const u = (t * 1000 - J.at0) / (mpb / 2); return Math.abs(u - Math.round(u)) * (mpb / 2); }));
+  ok(snd.length === 30 && off < 1, `${snd.length} clicks, ${off.toFixed(3)} ms off the grid`);
+  const words = await p.page.evaluate(() => window.__snd.filter((x) => x[1] === 'word').length);
+  ok(words === 3 + 4 * 4, 'the count says "and" only where a note is: ' + words + ' words');
+  // Listen: the correct one at the click's tempo
+  await p.page.click('#flCmp'); await p.page.click('.flcmpbar [data-v="what:own"]');
+  ok(/the click’s tempo, 75 bpm/.test(await p.text('sfb')), 'Correct plays at the click’s tempo: ' + await p.text('sfb'));
+  await p.page.click('#runBtn'); await p.page.click('#flBack');
+  // back to Free Flow: as it was
+  await p.page.click('[data-v="mode:free"]'); await p.sleep(200);
+  ok(!(await p.page.$('#flTempo')) && !(await p.page.$('#flcount')) && (await p.page.$('#flMode')), 'Free Flow has no tempo and no count');
+  await p.close();
+}
+
+async function gloop() {
+  const p = await guidedOpen({ cfg: { flow: { ...BPM.flow, loop: true } } });
+  await p.page.click('#runBtn');
+  const J = await job(p), mpb = J.mpb, len = 12 * mpb;
+  const one = part(16, 20, 90), two = one.map(([t, m, h]) => [t + len - (t === 0 ? 40 : 0), m, h]); // the next pass's first chord a touch early
+  await onClick(p, [...one, ...two]);
+  await p.done(2); await p.sleep(300);
+  const l = await p.log();
+  ok(l.length === 2 && l.every((e) => e.range === '16-20' && e.errs === 0 && !e.ab && e.loop === true), 'two passes without a gap, both clean: ' + JSON.stringify(l.map((e) => [e.range, e.errs, e.ab])));
+  ok((await job(p)).at0 === J.at0, 'the same click all along');
+  const t = Math.abs(l[1].clk.points[0][1]);
+  ok(t < 80, 'the second pass is counted from its own first beat: ' + t);
+  await p.page.click('#runBtn'); await p.sleep(200);
+  ok((await job(p)) === null && (await p.log()).length === 2 && /Play/.test(await p.text('runBtn')), 'Stop: the click stops, no empty pass is stored');
+  await p.close();
+}
+
+async function gpiano() {
+  const p = await guidedOpen({ cfg: { pianoMetro: true, metro: { src: 'piano' }, ...BPM } });
+  await p.sleep(500);
+  await p.page.evaluate(() => { window.__snd.length = 0; });
+  await p.page.click('#runBtn'); await p.sleep(900);
+  ok((await p.page.evaluate(() => __pm.on && __pm.bpm === 90)) && /piano is clicking/.test(await p.text('sfb')) && (await job(p)) === null, 'the piano clicks at 90 and the app waits for his key');
+  await p.play(part(16, 20, 90)); await p.done(1); await p.sleep(400);
+  const e = last(await p.log());
+  ok(e.range === '16-20' && e.errs === 0 && !e.ab && e.fl.c === 'guided' && e.fl.co === 1 && e.clk.points.length === 2, 'his pass on the piano’s click: ' + JSON.stringify([e.errs, e.fl]));
+  ok((await p.page.evaluate(() => window.__snd.length)) === 0 && !(await p.page.evaluate(() => __pm.on)), 'the phone never clicked; the piano stopped with the pass');
+  await p.close();
+}
+
+async function gguide() {
+  const p = await guidedOpen({ cfg: { flow: { ...BPM.flow, guide: { piano: true, hand: 'L', click: false, voice: false } } } });
+  await p.page.evaluate(() => { window.__echo = true; window.__sent.length = 0; window.__snd.length = 0; });
+  await p.page.click('#runBtn');
+  const J = await job(p), R = part(16, 20, 90, { hands: 'R' });
+  await onClick(p, R); await p.sleep(2500);
+  const ons = await p.page.evaluate(() => window.__sent.filter(([d]) => d[0] === 0x90 && d[2] > 0).map(([d]) => [d[1], d[2]]));
+  const left = E.sliceNotes(SONG, 16, 20, 'L');
+  ok(ons.length === left.length && ons.every(([m, v]) => left.some((n) => n.m === m) && v < 45), `the piano plays the left hand softly: ${ons.length} of ${left.length}`);
+  const snd = await p.page.evaluate(() => window.__snd.length);
+  ok(snd === 3 && J.cin === 1, 'click off: only the count-in clicks: ' + snd);
+  const e = last(await p.log());
+  ok(e && e.keys.length === R.length, 'what the piano sends back is not his playing: ' + (e && e.keys.length) + ' / ' + R.length);
+  await p.close();
+}
+
+async function gstop() {
+  const p = await guidedOpen({ cfg: BPM });
+  await p.page.click('#runBtn'); await p.sleep(400);
+  await p.page.click('#runBtn'); await p.sleep(200);
+  ok((await job(p)) === null && (await p.log()).length === 0 && (await p.text('runBtn')) === 'Play', 'Stop in the count-in stores nothing');
+  await p.page.click('#runBtn');
+  const run = onClick(p, part(16, 18, 90)); await run; await p.page.click('#runBtn'); await p.sleep(200);
+  let e = last(await p.log());
+  ok(e && e.ab === 1 && e.end === 'stopped' && e.errs === 0 && e.clk, 'Stop half way: kept as left there, nothing missed: ' + JSON.stringify([e.ab, e.end, e.errs]));
+  await p.page.click('#runBtn');
+  await onClick(p, part(16, 18, 90)); await p.page.evaluate(() => __fake.hide(true)); await p.sleep(200);
+  e = last(await p.log());
+  ok((await p.log()).length === 2 && e.end === 'left' && (await job(p)) === null, 'the app put away: the click stops, the pass is kept');
+  await p.page.evaluate(() => __fake.hide(false));
+  await p.page.click('#runBtn'); await p.sleep(300);
+  await p.page.click('.fltop [data-go=songs]'); await p.sleep(400);
+  ok((await job(p)) === null, 'leaving the song stops the click');
+  await p.close();
+}
+
+const PARTS = { reference, slow, places, loop, broken, eyeAndStrict, sizes, tapped, hear, long, guided, gloop, gpiano, gguide, gstop }, pick = (process.env.ONLY || '').split(',').filter(Boolean); // ONLY=slow,loop runs those parts
 await Promise.all(Object.keys(PARTS).filter((k) => !pick.length || pick.includes(k)).map((k) => PARTS[k]().catch((e) => ok(false, k + ': ' + e.message.split('\n')[0]))));
 await browser.close();
 console.log(fails ? fails + ' FAILED' : 'all passed');

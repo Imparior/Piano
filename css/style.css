@@ -1489,7 +1489,8 @@ button.chip{height:44px}.lhx{min-height:44px}
 .fltop .ftt{border:0;background:none;padding:0;text-align:left;align-items:stretch}
 .fltop .ftt h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .fltop{height:56px}
-.fltop #handSeg{align-self:center}
+.fltop #flMode{align-self:center}
+.fltop #flMode button{white-space:nowrap}
 .flow .stbox>svg.staff.song[data-row]{border-left-color:transparent}
 .flow .dock{gap:8px}
 .flow .dock .btn[aria-pressed="true"]{background:var(--accsoft);color:var(--acc)}
@@ -1497,7 +1498,25 @@ button.chip{height:44px}.lhx{min-height:44px}
 .staff.song .gh{visibility:hidden}
 .flcmpbar,.flcmpmore{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;padding:0 4px 4px}
 .flcmpbar .seg button,.flcmpmore .seg button{min-height:44px}
-@media (max-width:500px){.flow .dock:has(#flCmp:not([hidden])) #setupBtn{display:none}} /* the title opens Setup too */
+@media (max-width:500px){.flow .dock:has(#flCmp:not([hidden])) #setupBtn,.flow .dock:has(#flTempo) #setupBtn{display:none}} /* the title opens Setup too */
+/* Guided (F6): the count above the sheet, the beat under the notes, the Tempo and Guide panels */
+@media (max-width:500px){.flow .dock:has(#flTempo){flex-wrap:wrap;height:auto;row-gap:8px;overflow:visible}} /* two more buttons: a second row */
+@media (max-width:500px){.flow .dock:has(#flTempo) #runBtn{margin-left:auto}}
+.flcount{display:flex;justify-content:center;gap:clamp(14px,5vw,34px);padding:2px 8px 4px;font-size:20px;font-weight:700;color:var(--dim);flex:none}
+.flcount[hidden]{display:none}
+.flcount .on{color:var(--acc)}
+.staff.song .bt{font-size:11px;font-weight:600;text-anchor:middle;fill:var(--dim)}
+.staff.song .bt.sub{font-size:9px}
+.staff.song .bt.on{fill:var(--acc);font-weight:700}
+.flrow{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:48px;font-size:14px;font-weight:600}
+.flrow>span:first-child{display:flex;flex-direction:column}
+.flrow .meta{font-weight:400}
+.flrow .seg button{min-height:44px}
+.flsheet .sw[aria-checked="false"]{background:var(--line)}
+.flsheet .sw:disabled{opacity:.4}
+.flbpm{display:flex;align-items:center;justify-content:center;gap:8px;margin:12px 0}
+.flbpm b{font-size:40px;font-weight:700;min-width:72px;text-align:right}
+.flbpm .btn{min-width:48px;min-height:48px}
 .flres:empty{display:none}
 .flres{flex:none;padding-top:8px}
 .flcard{padding:12px 14px;border-radius:16px;display:flex;align-items:center;gap:14px}
@@ -1544,8 +1563,8 @@ button.chip{height:44px}.lhx{min-height:44px}
 .fsec .path:empty{display:none}
 @media (max-width:699px){
   .fltop{height:auto;flex-wrap:wrap;padding:6px 10px 8px}
-  .fltop #handSeg{order:9;flex:1 0 100%;display:flex}
-  .fltop #handSeg button{flex:1}
+  .fltop #flMode{order:9;flex:1 0 100%;display:flex}
+  .fltop #flMode button{flex:1}
   .flnums{gap:2px 14px}
   .flnums b{font-size:17px}
   .flcard{flex-wrap:wrap;gap:8px}

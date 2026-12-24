@@ -15,6 +15,9 @@
 export const ALIGN = {
   groupMin: 60, group: 0.1, // one struck chord (as rjudge.js)
   miss: 1, extra: 0.8, pitch: 0.6, time: 0.5, timeCap: 1.2, look: 8, back: 1.6, backBeats: 6,
+  // With a click (Guided, 0.83.0): a jump forward that lands on the click and takes the written time was a silence he
+  // counted through, not a slip of the matching: each onset left out costs `clickMiss`, and the jump may be longer than `look`.
+  clickMiss: 0.1, clickOn: 0.3,
   tail: 2, // after a free start at a later bar, at most this many unplayed onsets count against an end place
   startBias: 1e-3, // among equal start places the earliest
 };
@@ -97,7 +100,8 @@ function startCosts(want, K, c, heads) {
 
 // Written onsets W, struck groups K -> the path [[i, j], ...] in played order; unmatched j are extra keys. i may step back
 // at most backBeats (he went back and played it again). beatMs null: pitches only (first pass, before a tempo is known).
-export function align(W, K, beatMs, c = ALIGN, bars = null) {
+// click: { at(beat) -> ms on the keys' clock, beat(beat) -> ms per beat } when one sounded.
+export function align(W, K, beatMs, c = ALIGN, bars = null, click = null) {
   const n = W.length, m = K.length;
   if (!n || !m) return [];
   const want = pitches(W), got = K.map((k) => new Set(k.keys.map((x) => x.m)));
@@ -107,18 +111,22 @@ export function align(W, K, beatMs, c = ALIGN, bars = null) {
     return s ? c.pitch * (1 - s / Math.max(want[i].size, got[j].size)) : c.pitch * 1.5;
   };
   const { cost: start, free } = startCosts(want, K, c, barHeads(W, bars));
+  const off = click ? (i, j) => Math.abs(K[j].t - click.at(W[i].t)) / click.beat(W[i].t) : null;
   const tail = free ? c.tail : n; // with a free later start, a repeat further on must not win by ending later
   const M = Array.from({ length: m }, () => new Float64Array(n)), B = Array.from({ length: m }, () => new Int32Array(n).fill(-1));
   for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) {
     const p = pc(i, j);
     let best = start[i] + j * c.extra + p, from = -1;
+    const onClick = !!off && off(i, j) <= c.clickOn;
     for (let pj = Math.max(0, j - c.look); pj < j; pj++) {
       const skip = (j - pj - 1) * c.extra;
-      for (let pi = Math.max(0, i - c.look); pi < n; pi++) {
+      for (let pi = Math.max(0, i - (onClick ? n : c.look)); pi < n; pi++) {
         if (pi >= i && W[pi].t - W[i].t > c.backBeats) break;
         const fwd = pi < i;
         const late = fwd && beatMs ? c.time * Math.min(c.timeCap, Math.max(0, Math.abs((K[j].t - K[pj].t) / beatMs - (W[i].t - W[pi].t)) - 0.25)) : 0;
-        const v = M[pj][pi] + skip + p + (fwd ? (i - pi - 1) * c.miss : c.back) + late;
+        const counted = onClick && i - pi > 2 && Math.abs(K[j].t - K[pj].t - (click.at(W[i].t) - click.at(W[pi].t))) <= c.clickOn * click.beat(W[i].t);
+        if (i - pi > c.look && !counted) continue;
+        const v = M[pj][pi] + skip + p + (fwd ? (i - pi - 1) * (counted ? c.clickMiss : c.miss) : c.back) + late;
         if (v < best - 1e-9) { best = v; from = pj * n + pi; }
       }
     }

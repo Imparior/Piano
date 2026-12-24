@@ -43,6 +43,7 @@ export function flowOfRow(e, song, barList = null) {
   const keys = e.keys.filter(Boolean).map((k) => ({ t: k[0], m: k[1], hold: k[3] }));
   return analyse({
     notes, keys, bars: bs, cut: !!e.ab, wait: waited(e),
+    grid: e.clk || null, // a Guided Flow pass was played on a click (0.83.0): read against it again
     setBm: e.bpm > 0 ? 60000 / e.bpm : 60000 / (((song.bpm || 80) * (e.tempo || 100)) / 100),
     ped: (e.ped || []).map((p) => ({ t: p[0], down: !!p[1] })),
     eye: (e.hints || []).map((h) => [h[0], h[0] + h[1]]),
