@@ -6,7 +6,7 @@
 //   p.press(m, t, vel) -> { at, new, end? }   at = onset his hands are on; new = the place moved
 //                                             end: 'again' | 'past' = the pass was over before this key: the key is NOT part of it
 //                                             ('again' = the first notes of the passage once more, the next pass)
-//   p.release(m, t)
+//   p.release(m, t) -> the key, or null
 //   p.tick(t, down) -> null | 'done' | 'left'  down = how many keys are held now
 //   p.result({ cut, ped, eye })                the run row fields and the analysis; null when nothing of the passage was played
 //
@@ -61,9 +61,10 @@ export function createPass({ notes, bars, from, to, bm = 700 }) {
     },
     release(m, t) {
       const k = down.get(m);
-      if (!k) return;
+      if (!k) return null;
       k.hold = Math.max(0, Math.round(t - k.t));
       down.delete(m);
+      return k; // k.row = its row in the result, when that is made already
     },
     tick(t, held = 0) {
       if (!keys.length) return null;

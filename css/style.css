@@ -1485,3 +1485,28 @@ button.chip{height:44px}.lhx{min-height:44px}
 .mkl b{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--ink);box-sizing:border-box}
 .mkl b.ring{width:8px;height:8px;background:none;border:1.5px solid var(--ink)}
 .gwhy{margin:-4px 0 8px;color:var(--w-attention)}
+/* ---------- Flow (F3): the play frame at every size; on a phone and upright the hands get a row of their own ---------- */
+.fltop .ftt{border:0;background:none;padding:0;text-align:left;align-items:stretch}
+.fltop .ftt h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fltop{height:56px}
+.fltop #handSeg{align-self:center}
+.flow .stbox>svg.staff.song[data-row]{border-left-color:transparent}
+.flow .dock{gap:8px}
+.flow .dock .btn[aria-pressed="true"]{background:var(--accsoft);color:var(--acc)}
+.staff.song .col.fcur{pointer-events:none}
+.staff.song .gh{visibility:hidden}
+.flres:empty{display:none}
+.flres{flex:none;padding-top:8px}
+.flcard{padding:12px 14px;border-radius:16px}
+.flcard .h2{font-size:16px}
+.flnums{display:flex;flex-wrap:wrap;gap:4px 20px;padding:10px 4px 2px}
+.flnums b{font-size:19px;font-weight:600;color:var(--ink);letter-spacing:-.01em}
+.flow .fline{height:auto;min-height:34px;padding:4px 6px}
+.fsec .path:empty{display:none}
+@media (max-width:699px){
+  .fltop{height:auto;flex-wrap:wrap;padding:6px 10px 8px}
+  .fltop #handSeg{order:9;flex:1 0 100%;display:flex}
+  .fltop #handSeg button{flex:1}
+  .flnums{gap:2px 14px}
+  .flnums b{font-size:17px}
+}

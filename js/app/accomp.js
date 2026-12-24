@@ -2,7 +2,7 @@
 import * as E from '../engine/index.js';
 import * as SV from '../songview.js';
 import { S, allSongs, cfg, fpOn, held, saveCfg, songLog, toast } from './store.js';
-import { PV, SC, abandon, armed, barAt, hesc, openSong, perfRange, running, sbars, scored, setRange, smode, tempoPct, timed } from './songcore.js';
+import { PV, SC, abandon, armed, barAt, flowOff, hesc, openSong, perfRange, running, sbars, scored, setRange, smode, tempoPct, timed } from './songcore.js';
 import { tzNow } from './today.js';
 import { ST } from './state.js';
 import { audio, stopListen, tone } from './listen.js';
@@ -62,7 +62,7 @@ export function usePattern(baseId, pid, o = {}) {
   if (st && st.st === 'ahead') { (cfg.song.lhAhead = cfg.song.lhAhead || {})[baseId] = { pat: pid, need: st.need, t: Date.now() }; } else if (cfg.song.lhAhead) delete cfg.song.lhAhead[baseId];
   const P = S.sp, v = patVariant(base, pid), inPlace = !(o.open || !P || S.screen !== 'song');
   // the mode goes to the settings in force: the open song's own (a session block keeps the player's Songs mode as it is)
-  if (o.mode) { const c = inPlace ? SC() : cfg.song; c.mode = o.mode; if (o.mode === 'notes') c.hide = false; }
+  if (o.mode) { const c = inPlace ? SC() : cfg.song; c.mode = o.mode; if (c === cfg.song) flowOff(); if (o.mode === 'notes') c.hide = false; }
   saveCfg();
   if (!inPlace) { openSong(v.id, null, o.hands || (P ? P.hands : null), o.from != null ? { from: o.from, to: o.to } : {}); }
   else {

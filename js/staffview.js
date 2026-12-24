@@ -67,6 +67,8 @@ export function notePieces(a, z, B) {
 //      wrong { m, h, t } (the key played, drawn red on hand h's staff at onset t, default curT), wrongs [{ t, m, h, k }] (more red heads; k = nth at t), hint: Set(note), bad: Set(note),
 //      marks: Map(note -> 'ok'|'early'|'late'|'miss'|'short'), ph (true = each system carries a hidden playhead line),
 //      eye (true = every shown note also gets its letter + octave as a hidden overlay `.eyl`, shown by CSS while the eye button is held),
+//      ghost (Set of notes kept in the layout but not seen: from memory in Flow, so the staff does not move as notes come out),
+//      cursor (the Flow cursor, moved by the app with colAt),
 //      fitH, rows (play frame: the stage height in px and its rows; a range that fits them is drawn big enough to fill it) }
 // Returns { systems: [{ html, first, last, tFrom, tTo, xAt(t) }], bps, scale }; xAt gives the playhead x in the svg.
 const FIT = new Map(); // play frame: range + size -> the scale that fills the stage (0 = the usual one)
@@ -287,6 +289,7 @@ function drawSystem(o, grp, ks, H, Wu, sig, bps, si, named) {
     const rows = { name: [], fing: [], mark: [] };
     const stems = [];
     const headAt = new Map(); // piece -> its head { x, y }: ties are drawn after every head is placed
+    const ghT = (t) => (o.ghost && groups.some((G) => Math.abs(G.t - t) < EPS && G.ns.some((q) => o.ghost.has(q.k))) ? ' gh' : '');
     const eyeT = []; // o.eye (0.44.0): the note letters of the eye button, drawn hidden over the staff, shown while the eye is held
     groups.forEach((G, i) => {
       let vis = G.ns.filter(shown);
@@ -300,7 +303,7 @@ function drawSystem(o, grp, ks, H, Wu, sig, bps, si, named) {
       const beam = beamOf.get(i), dir = G.v2 ? 'd' : G.v1 ? 'u' : beam ? dirOf(beam) : dirOf([i]);
       const hollow = G.d >= 2 - EPS, whole = G.d >= 4 - EPS;
       const goff = off || outWin(G.t); // 0.42.0: notes outside the beat window are drawn dimmed, like the other hand
-      const cls = (xn) => ['nt', h === 'R' ? 'r' : 'l', goff ? 'off' : '', o.past && o.past.has(xn.k) ? 'past' : '', o.hint && o.hint.has(xn.k) && !(o.past && o.past.has(xn.k)) ? 'hint' : '', o.bad && o.bad.has(xn.k) ? 'bad' : '', o.marks && o.marks.get(xn.k) ? 'j-' + o.marks.get(xn.k) : ''].filter(Boolean).join(' ');
+      const cls = (xn) => ['nt', h === 'R' ? 'r' : 'l', o.ghost && o.ghost.has(xn.k) ? 'gh' : '', goff ? 'off' : '', o.past && o.past.has(xn.k) ? 'past' : '', o.hint && o.hint.has(xn.k) && !(o.past && o.past.has(xn.k)) ? 'hint' : '', o.bad && o.bad.has(xn.k) ? 'bad' : '', o.marks && o.marks.get(xn.k) ? 'j-' + o.marks.get(xn.k) : ''].filter(Boolean).join(' ');
       // the ring of a wrong or missing key sits on its own head only, never on the whole chord; the group's class says there is one
       const badN = (xn) => !!(o.bad && o.bad.has(xn.k)), low = cls(vis[0]), gcls = vis.some(badN) && !badN(vis[0]) ? low + ' bad' : low;
       const parts = [];
@@ -365,7 +368,7 @@ function drawSystem(o, grp, ks, H, Wu, sig, bps, si, named) {
         const tip = s.dir === 'u' ? Math.min(...run.map((q) => q.yTip)) : Math.max(...run.map((q) => q.yTip));
         run.forEach((q) => { q.yTip = tip; });
         const a = run[0], z = run[run.length - 1];
-        const cl = (g.find((e) => e.includes(`data-t="${groups[a.i].t}"`)) || '').match(/class="([^"]+)"/);
+        const cl = (g.find((e) => e.includes(`data-t="${groups[(o.ghost ? z : a).i].t}"`)) || '').match(/class="([^"]+)"/);
         g.push(`<path class="beam ${cl ? cl[1] : ''}" d="M${a.sx - 0.7} ${tip} L${z.sx + 0.7} ${tip} L${z.sx + 0.7} ${tip + (s.dir === 'u' ? 5 : -5)} L${a.sx - 0.7} ${tip + (s.dir === 'u' ? 5 : -5)} Z"/>`);
       }
     }
@@ -385,14 +388,14 @@ function drawSystem(o, grp, ks, H, Wu, sig, bps, si, named) {
     }
     for (const run of trips.values()) {
       const up = run[0].dir === 'u', tip = up ? Math.min(...run.map((q) => q.yTip)) : Math.max(...run.map((q) => q.yTip)), y = up ? tip - 4 : tip + 14;
-      g.push(`<text class="tup" x="${(run[0].sx + run[run.length - 1].sx) / 2}" y="${y}">3</text>`);
+      g.push(`<text class="tup${ghT(groups[run[0].i].t)}" x="${(run[0].sx + run[run.length - 1].sx) / 2}" y="${y}">3</text>`);
       ext(y - 10); ext(y + 2);
     }
     // the second half of a tie whose note began on the line above: a short arc into the line's first column
     for (const [xn, hd] of headAt) {
       if (!xn.tie || Math.abs(xn.t - grp[0].B.t) > EPS) continue;
       const s1 = hd.dir === 'd' ? -1 : 1, yy = hd.y + s1 * 6;
-      g.push(`<path class="tie ${h === 'R' ? 'r' : 'l'}" d="M${hd.x - 22} ${yy} Q${hd.x - 15} ${yy + s1 * 6} ${hd.x - 8} ${yy}"/>`);
+      g.push(`<path class="tie ${h === 'R' ? 'r' : 'l'}${o.ghost && o.ghost.has(xn.k) ? ' gh' : ''}" d="M${hd.x - 22} ${yy} Q${hd.x - 15} ${yy + s1 * 6} ${hd.x - 8} ${yy}"/>`);
     }
     // ties: from a piece to the next piece of the same note (to the line's end when that one is on the next line)
     for (const [xn, hd] of headAt) {
@@ -400,10 +403,10 @@ function drawSystem(o, grp, ks, H, Wu, sig, bps, si, named) {
       const nx = [...headAt.entries()].find(([q]) => q.k === xn.k && Math.abs(q.t - (xn.t + xn.d)) < EPS);
       const x1 = hd.x + 8, x2 = nx ? nx[1].x - 8 : endX - 2, s1 = hd.dir === 'd' ? -1 : 1; // the tie bends away from the stem
       const yy = hd.y + s1 * 6, cy = yy + s1 * 7;
-      g.push(`<path class="tie ${h === 'R' ? 'r' : 'l'}" d="M${x1} ${yy} Q${(x1 + x2) / 2} ${cy} ${x2} ${yy}"/>`);
+      g.push(`<path class="tie ${h === 'R' ? 'r' : 'l'}${o.ghost && o.ghost.has(xn.k) ? ' gh' : ''}" d="M${x1} ${yy} Q${(x1 + x2) / 2} ${cy} ${x2} ${yy}"/>`);
     }
     // rests
-    if (o.show === 'all' || o.restsAlways) for (const bi of grp) for (const r of bi.rests.filter((q) => q.h === h)) {
+    if ((o.show === 'all' && !o.ghost) || o.restsAlways) for (const bi of grp) for (const r of bi.rests.filter((q) => q.h === h)) {
       const rx = r.whole ? (tX(bi.B.t) + (bi === grp[grp.length - 1] ? endX : barX[grp.indexOf(bi) + 1]) ) / 2 - 6 : tX(r.t);
       const oc = off || outWin(r.t) ? ' off' : '';
       if ([3, 1.5].some((v) => Math.abs(r.d - v) < EPS) && !r.whole) g.push(`<circle class="rest${oc}" cx="${rx + 10}" cy="${r.d >= 2 ? 13 : 15}" r="1.9"/>`); // a dotted rest (compound bars)
@@ -464,6 +467,8 @@ function drawSystem(o, grp, ks, H, Wu, sig, bps, si, named) {
       out.push(`<rect class="col" x="${x0}" y="${topRow + 4}" width="${Math.max(26, x1 - x0)}" height="${Ht - topRow - 8}" rx="8"/>`);
     }
   }
+  // the Flow cursor (F3): the same column, moved by the app without redrawing the staff (colAt)
+  if (o.cursor) out.push(`<rect class="col fcur" x="0" y="${topRow + 4}" width="26" height="${Ht - topRow - 8}" rx="8" visibility="hidden"/>`);
   // brace-like hand bars at the left, in hand colours (the hand label)
   const lx = o.guides ? 22 : 4;
   out.push(`<line class="hbar r${handOff('R') ? ' off' : ''}" x1="${lx - 2.5}" x2="${lx - 2.5}" y1="${TT}" y2="${TT + 40}"/><line class="hbar l${handOff('L') ? ' off' : ''}" x1="${lx - 2.5}" x2="${lx - 2.5}" y1="${BT}" y2="${BT + 40}"/>`);
@@ -474,7 +479,7 @@ function drawSystem(o, grp, ks, H, Wu, sig, bps, si, named) {
     out.push(`<line class="sl bl" x1="${bx}" x2="${bx}" y1="${TT}" y2="${BT + 40}"/>`);
     out.push(`<text class="bno${o.hlBar === bi.b ? ' on' : ''}" x="${barX[i] + (i === 0 ? H - barX[0] + 2 : 4)}" y="${topRow}">${bi.b + 1}</text>`);
   });
-  if (hasChords && !o.lhChords && (o.show === 'all' || o.chordsAlways)) {
+  if (hasChords && !o.lhChords && ((o.show === 'all' && !o.ghost) || o.chordsAlways)) {
     let prev = null;
     for (const c of o.chords) {
       const bi = grp.find((q) => c.t >= q.B.t - EPS && c.t < q.B.t + q.B.len - EPS);
@@ -533,8 +538,10 @@ function drawSystem(o, grp, ks, H, Wu, sig, bps, si, named) {
   // playhead (Rhythm line, Listen): hidden here, moved by the app every frame without redrawing the staff (xAt)
   if (o.ph) out.push(`<line class="ph" x1="0" x2="0" y1="${TT - 14}" y2="${BT + 54}" visibility="hidden"/>`);
   out.push('</svg>');
+  const cols = o.cursor ? [...X.keys()].sort((a, b) => a - b) : null;
+  const colAt = (t) => { const nx = cols.find((q) => q > Math.round(t * 48)), x0 = tX(t) - 13; return { x: x0, w: Math.max(26, Math.min((nx != null ? X.get(nx) : endX) - 13, endX - 2) - x0) }; };
   const tFrom = grp[0].B.t, tTo = grp[grp.length - 1].B.t + grp[grp.length - 1].B.len;
-  return { html: out.join(''), taps, first: grp[0].b, last: grp[grp.length - 1].b, tFrom, tTo, xAt: (t) => tX(Math.max(tFrom, Math.min(t, tTo - EPS))) - 8 };
+  return { html: out.join(''), taps, first: grp[0].b, last: grp[grp.length - 1].b, tFrom, tTo, xAt: (t) => tX(Math.max(tFrom, Math.min(t, tTo - EPS))) - 8, colAt };
 }
 
 // "How to read" sheet (staff view only): two staves two hands; where octave 4 is (G4 / F3 / C4 and a keyboard, mounted

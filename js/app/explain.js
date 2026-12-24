@@ -4,7 +4,7 @@ import * as XV from '../explainview.js';
 import { buildKeyboard, attachPointers } from '../keyboard.js';
 import { ST } from './state.js';
 import { $, S, saveData, toast } from './store.js';
-import { smode } from './songcore.js';
+import { flowOn, smode } from './songcore.js';
 import { paintSheet } from './screens.js';
 import { feelPause } from './byfeel.js';
 import { rhyPause } from './drills.js';
@@ -24,7 +24,7 @@ const gateOn = () => !(navigator.webdriver && !/[?&]explain=1/.test(location.sea
 
 export function whyCtx() {
   if (S.screen === 'train') { const R = S.round; return R && R.task && !R.check && !R.done ? { id: E.typeOf(R.task), task: R.task } : null; }
-  const id = E.screenType(S.screen, S.screen === 'song' ? smode() : undefined);
+  const id = E.screenType(S.screen, S.screen === 'song' ? (flowOn() ? 'flow' : smode()) : undefined);
   return id ? { id, task: null } : null;
 }
 
@@ -55,7 +55,7 @@ export function whyClick() {
   const D = { feel: S.feel, rhy: S.rr, shift: S.sh, moves: S.mv, chfeel: S.cf }[S.screen];
   if (D && !D.started) { toast('Tap ? once the exercise has started'); return; }
   // 0.55.0 (thread G): the song screen and the rhythm course are timed by the music, not paused: ? opens between runs only
-  if (S.screen === 'song' && S.sp && !['idle', 'done'].includes(S.sp.rs)) { toast('Tap ? before you start or after the run'); return; }
+  if (S.screen === 'song' && S.sp && (!['idle', 'done'].includes(S.sp.rs) || (S.sp.flow && S.sp.flow.pass))) { toast('Tap ? before you start or after the run'); return; }
   if (S.screen === 'rcx' && S.rc && ['run', 'wake'].includes(S.rc.st)) { toast('Tap ? before you start or after the run'); return; }
   ({ feel: feelPause, rhy: rhyPause, shift: shPause, moves: mvPause, chfeel: cfPause }[S.screen] || (() => {}))();
   whyOpen({ ...c, user: true });

@@ -15,6 +15,7 @@ import { gdAct } from './guided.js';
 import { hAct, hintTask } from './harmony.js';
 import { whyClick, whyClose, whyExample, whyLang, whyPlay, whyStep } from './explain.js';
 import { addLog, copyText, midi, pm, pmGo, qDown } from './hub.js';
+import { flowAct } from './flowmode.js';
 import { SC, abandon, armed, finH, openSong, running, sbars, setBpm, setRange, setTempo, smode, songBpm, tempoPct, timed, unloop } from './songcore.js';
 import { listenHelp, setStage, songAct, songMode } from './songact.js';
 import { joinMove, joinPick } from './joinhands.js';
@@ -158,6 +159,7 @@ document.addEventListener('click', async (e) => {
     case 'song-ph': { const p = S.sp.song.phrases[+v]; setRange(p.from, p.to); break; }
     case 'song-mode': songMode(v); break;
     case 'song-stage': setStage(v); break;
+    case 'flow': flowAct(v); break; // Free Flow (F3): Play / Stop, Loop, Result
     case 'sg': songAct(t.dataset.x, v, t); break;
     case 'rt': rtAct(t.dataset.x, v, t); break; // Rhythm Trainer chips, Listen / See / Tap (0.67.0)
     case 'rte': rteAct(t.dataset.x, v, (go) => { if (go) rhythmStart(); else if (running(S.sp) || armed(S.sp)) startRun(); }); paintSong(); paintSheet(); break; // Rhythm Trainer Along / Guided / Alone (W2-E)
