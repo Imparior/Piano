@@ -38,7 +38,7 @@
 // first, nothing that went clean within the hour is asked again, what was memorized in the morning gets its recheck in
 // the evening, new fragments are limited per day (never the practice itself). Ending early is stored as end 'choice'.
 
-import { bars, suggestPhrases } from './song.js';
+import { bars, sliceNotes, suggestPhrases } from './song.js';
 import { readSong } from './mastery.js';
 import { barFacets, shownRank, SHOWN_NAME } from './facets.js';
 import { seamOf, SEAM_OK } from './seams.js';
@@ -48,20 +48,22 @@ import { dayOf } from './session.js';
 import { understandLines } from './needs.js';
 import { startPct, tempoUp } from './tempo.js';
 import { rhythmNeed, rtBlockSteps, rtKey, rtMinutes } from './rtplan.js';
+import { FLOW_KINDS, connectionBlock, dueConnections, flowSitNext, spotIdOf } from './flowsit.js';
 
 export const GUIDE = {
   lengths: [5, 10, 15, 20, 30, 45, 60, null], // null = no limit
-  types: ['normal', 'light', 'song'],
-  est: { cold: 2, recheck: 2, seam: 5, lh: 5, join: 6, learn: 6, new: 8, tempo: 3, rhythm: 3, control: 2, break: 3 }, // minutes per block
+  types: ['normal', 'flow', 'light', 'song'],
+  est: { cold: 2, recheck: 2, seam: 5, lh: 5, join: 6, learn: 6, new: 8, tempo: 3, rhythm: 3, control: 2, break: 3, flow: 2 }, // minutes per block
   weights: {
     // tempo and rhythm 0: Viktor 2026-12-18 "Я не хочу чтобы ритм предлагало, убери его из обязательных" (no Rhythm or
     // Tempo block, no rhythm step in Go on; the Rhythm Trainer stays in Songs). GUIDE.rhythm turns the whole path back on.
-    normal: { cold: 10, recheck: 0, seam: 8, join: 7, lh: 6, learn: 6, new: 5, tempo: 0, rhythm: 0 },
-    light: { cold: 10, recheck: 0, seam: 6, join: 3, lh: 5, learn: 3, new: 0, tempo: 0, rhythm: 0 }, // known material only, nothing new
-    song: { cold: 10, recheck: 0, seam: 8, join: 7, lh: 6, learn: 6, new: 5, tempo: 0, rhythm: 0 }, // as Normal, no general drills
+    // flow = one short connection (flowsit.js, 0.87.0), a review block; the Flow sitting type is planned in flowsit.js
+    normal: { cold: 10, recheck: 0, seam: 8, join: 7, lh: 6, learn: 6, new: 5, tempo: 0, rhythm: 0, flow: 9 },
+    light: { cold: 10, recheck: 0, seam: 6, join: 3, lh: 5, learn: 3, new: 0, tempo: 0, rhythm: 0, flow: 0 }, // known material only, nothing new
+    song: { cold: 10, recheck: 0, seam: 8, join: 7, lh: 6, learn: 6, new: 5, tempo: 0, rhythm: 0, flow: 9 }, // as Normal, no general drills
   },
   rhythm: false, // rhythm work in lessons (Rhythm / Tempo blocks, the rhythm step, the click-slip Transition block): off since 0.70.1
-  general: { normal: 2, light: 1, song: 0 }, // general (non-piece) blocks a Today sitting may add with a main piece
+  general: { normal: 2, flow: 0, light: 1, song: 0 }, // general (non-piece) blocks a Today sitting may add with a main piece
   reviewEvery: 15, reviewNoLimit: 2, // old bars: one review try per started 15 minutes of the sitting, while there is something new to learn
   control: false, // the control try at the end of a sitting (the bars just played, once more)
   learnMax: 3, // fragments started and not clean yet that the planner goes on with (in piece order); new material waits while this many are in work
@@ -126,7 +128,11 @@ export function guideContext(song, log, o = {}) {
   });
   const today = dayOf(now, tz);
   const todayRuns = list.filter((a) => dayOf(a.t, tz) === today);
-  return { song, bs, fin, two, list, F, frags, now, tz, today, todayRuns, log: log || [], guide: o.guide || {}, rt: o.rt || {}, pat: { R: two || fin === 'R' ? patterns(song, 'R', bs) : null, L: two || fin === 'L' ? patterns(song, 'L', bs) : null } };
+  // notes passed: clean once, or the status says so (a bar without notes is passed too). Flow asks only for these.
+  const sounding = new Set(sliceNotes(song, 0, bs.length, fin, bs).map((n) => barAt(n.t)));
+  function barAt(t) { let b = 0; while (b + 1 < bs.length && bs[b + 1].t <= t + 1e-6) b++; return b; }
+  const known = (b) => !sounding.has(b) || clean[fin].has(b) || !!(F.bars[b] && F.bars[b][fin] && shownRank(F.bars[b][fin].shown) >= shownRank('notes'));
+  return { song, bs, fin, two, list, F, frags, now, tz, today, todayRuns, known, flow: o.flow || null, log: log || [], guide: o.guide || {}, rt: o.rt || {}, pat: { R: two || fin === 'R' ? patterns(song, 'R', bs) : null, L: two || fin === 'L' ? patterns(song, 'L', bs) : null } };
 }
 
 const overlaps = (a, from, to) => a.from < to && a.to > from;
@@ -135,7 +141,7 @@ function dayBlocks(ctx, sit) {
   const d = ((ctx.guide && ctx.guide.days) || {})[ctx.today];
   return [...((d && d.blocks) || []), ...((sit && sit.done) || [])];
 }
-const same = (x, y) => x.kind === y.kind && x.from === y.from && x.to === y.to;
+const same = (x, y) => x.kind === y.kind && x.from === y.from && x.to === y.to && spotIdOf(x) === spotIdOf(y);
 // New material and Go on of the same bars are one piece of work (a started "new" block comes back as "Go on")
 const isWork = (b) => b.kind === 'new' || b.kind === 'learn';
 const sameWork = (x, y) => same(x, y) || (isWork(x) && isWork(y) && x.from === y.from && x.to === y.to);
@@ -154,7 +160,7 @@ export function wrongKeyRule({ kind = null, mode = 'learn', stage = 'practice' }
 // Every candidate block of this moment, scored. Not ordered.
 export function guideCandidates(ctx, sit = {}) {
   const type = GUIDE.types.includes(sit.type) ? sit.type : 'normal';
-  const W = GUIDE.weights[type];
+  const W = GUIDE.weights[type] || GUIDE.weights.normal; // the Flow type has no weights: flowsit.js plans it
   const out = [];
   const blocks = dayBlocks(ctx, sit);
   const now = sit.now ?? ctx.now;
@@ -296,6 +302,12 @@ export function guideCandidates(ctx, sit = {}) {
   if (next && inWork.length < GUIDE.learnMax && (startedToday.size < GUIDE.newPerDay || startedToday.has(next.from + '-' + next.to))) {
     push({ kind: 'new', from: next.from, to: next.to, mode: 'learn', fresh: true, u: 1, steps: newSteps(ctx, next), understand: understandLines(ctx.song, next.from, next.to, ctx.bs), why: `New: ${label(next.from, next.to)} (${next.name}).` });
   }
+  // one short connection (Flow history), never more than one per started 15 minutes; Not now on its hint keeps it away too
+  const flows = ((sit && sit.done) || []).filter((b) => b.kind === 'flow').length;
+  if (W.flow > 0 && flows < reviewCap(sit.minutes === undefined ? 30 : sit.minutes) && !(ctx.flow && ctx.flow.off > now)) {
+    const c = dueConnections(ctx, sit)[0];
+    if (c) push({ ...connectionBlock(ctx, c), mode: 'learn', u: 1 });
+  }
   unfinished(ctx, sit, blocks, out, push, W);
   return { list: out, type };
 }
@@ -303,7 +315,7 @@ export function guideCandidates(ctx, sit = {}) {
 // Unfinished blocks of today (left, ended by choice, or the time was up) come first in a later sitting. A later done or
 // skipped block of the same work closes them.
 function unfinished(ctx, sit, blocks, out, push, W) {
-  for (const b of blocks.filter((x) => x.end && x.end !== 'done' && x.end !== 'skip' && x.kind !== 'break')) {
+  for (const b of blocks.filter((x) => x.end && x.end !== 'done' && x.end !== 'skip' && x.kind !== 'break' && !FLOW_KINDS.includes(x.kind))) { // a Flow block is planned anew, never carried over
     if (blocks.some((y) => sameWork(y, b) && (y.end === 'done' || y.end === 'skip') && (y.t || 0) >= (b.t || 0))) continue;
     if ((sit.done || []).some((y) => sameWork(y, b)) || out.some((c) => c.unfinished && sameWork(c, b))) continue;
     const why = `Go on with ${label(b.from, b.to)}: ${b.end === 'time' ? 'the time was up before all its steps were played' : 'left unfinished earlier today'}.`;
@@ -400,7 +412,7 @@ function newSteps(ctx, p) {
 
 const elapsedMin = (sit) => Math.max(0, ((sit.now ?? 0) - (sit.start ?? sit.now ?? 0)) / MIN);
 // Review = old bars asked again (one try each). Forward = Go on / New material / Join hands on bars not clean yet.
-export const REVIEW = ['cold', 'recheck', 'seam', 'lh', 'tempo', 'rhythm'];
+export const REVIEW = ['cold', 'recheck', 'seam', 'lh', 'tempo', 'rhythm', 'flow'];
 export const reviewCap = (minutes) => (minutes == null ? GUIDE.reviewNoLimit : Math.max(1, Math.ceil(minutes / GUIDE.reviewEvery)));
 // The blocks to pick from: while there is something forward to do, review stops at its cap. Light is review by design.
 function withCap(list, done, minutes, type) {
@@ -415,6 +427,11 @@ export function guideNext(ctx, sit = {}) {
   const done = sit.done || [];
   const el = elapsedMin(sit);
   const left = minutes == null ? Infinity : minutes - el;
+  if (sit.type === 'flow') {
+    const b = flowSitNext(ctx, { ...sit, minutes });
+    if (!b) return null;
+    return breakDue(ctx, done, minutes, el, left) || { ...b, wrongKey: 'move' };
+  }
   const { list, type } = guideCandidates(ctx, sit);
   const notDone = list.filter((c) => !done.some((d) => same(d, c) && d.kind !== 'recheck'));
   const withCtl = GUIDE.control && minutes != null && minutes >= GUIDE.controlFrom;
@@ -431,15 +448,21 @@ export function guideNext(ctx, sit = {}) {
     if (withCtl && !ctlDone && ctl && left >= 1) return finish({ ...ctl, minutes: Math.max(1, Math.min(GUIDE.est.control, Math.floor(left))) }, ctx);
     return null;
   }
-  // a break between blocks in long sittings (offered, never forced)
-  if ((minutes == null || minutes >= GUIDE.breakFrom) && done.length) {
-    const lastBreak = [...done].reverse().find((d) => d.kind === 'break');
-    const since = el - (lastBreak ? lastBreak.atMin || 0 : 0);
-    if (done[done.length - 1].kind !== 'break' && since >= GUIDE.breakEvery && left - reserve > GUIDE.est.break + GUIDE.minBlock) {
-      return { kind: 'break', from: 0, to: 0, hands: ctx.fin, minutes: GUIDE.est.break, offer: true, atMin: Math.round(el), why: 'A short break: stand up, stretch, then go on.', score: 0, wrongKey: null };
-    }
-  }
-  const pool = withCap(notDone, done, minutes, type);
+  const rest = breakDue(ctx, done, minutes, el, left - reserve);
+  if (rest) return rest;
+  // a connection never comes before new material: only once this sitting has had its new block (when one is due) and
+  // some forward work (when there is any)
+  const fwd = (x) => x.kind === 'new' || x.kind === 'learn' || x.kind === 'join';
+  const late = (done.some((d) => d.kind === 'new') || !notDone.some((c) => c.kind === 'new')) && (done.some(fwd) || !notDone.some(fwd));
+  // and never in place of new bars: not where its minutes would cost the sitting a new block
+  const fits = (t) => (t < GUIDE.minBlock ? 0 : Math.floor((t - GUIDE.minBlock) / GUIDE.est.new) + 1); // new blocks in t minutes
+  const costs = minutes != null && notDone.some((c) => c.kind === 'new') && fits(left - reserve - GUIDE.est.flow) < fits(left - reserve);
+  // where 2 or more reviews fit (16 minutes and up), one of them is held for the connection: cold checks alone would
+  // fill them all, and he would never meet the place where he pauses
+  const cap = reviewCap(minutes);
+  const held = !costs && cap >= 2 && !done.some((d) => d.kind === 'flow') && done.filter((d) => d.review).length >= cap - 1 && notDone.some((c) => c.kind === 'flow');
+  const open = held ? notDone.filter((c) => !c.review || c.kind === 'flow') : notDone;
+  const pool = withCap(late && !costs ? open : open.filter((c) => c.kind !== 'flow'), done, minutes, type);
   // cold tries first in a sitting (never right after their own practice); unfinished ones before all
   const early = done.every((d) => d.kind === 'cold' || d.kind === 'break');
   let c = pick(pool.filter((x) => x.unfinished)) || (early ? pick(pool.filter((x) => x.kind === 'cold')) : null) || pick(pool);
@@ -451,6 +474,14 @@ export function guideNext(ctx, sit = {}) {
   if (minutes != null) m = Math.min(m, left - reserve);
   m = Math.max(GUIDE.minBlock, Math.floor(m * 2) / 2);
   return finish({ ...c, minutes: m });
+}
+// a break between blocks in long sittings (offered, never forced)
+function breakDue(ctx, done, minutes, el, left) {
+  if (!((minutes == null || minutes >= GUIDE.breakFrom) && done.length)) return null;
+  const lastBreak = [...done].reverse().find((d) => d.kind === 'break');
+  const since = el - (lastBreak ? lastBreak.atMin || 0 : 0);
+  if (done[done.length - 1].kind === 'break' || since < GUIDE.breakEvery || left <= GUIDE.est.break + GUIDE.minBlock) return null;
+  return { kind: 'break', from: 0, to: 0, hands: ctx.fin, minutes: GUIDE.est.break, offer: true, atMin: Math.round(el), why: 'A short break: stand up, stretch, then go on.', score: 0, wrongKey: null };
 }
 const pick = (xs) => xs.reduce((b, x) => (!b || x.score > b.score ? x : b), null);
 function finish(b) {
@@ -521,7 +552,7 @@ export function guideRecord(guide = {}, block, res = {}, now = 0, tz = 0) {
   const day = dayOf(now, tz);
   const days = {};
   for (const [k, v] of Object.entries((guide && guide.days) || {})) if (+k > day - 14) days[k] = v;
-  const rec = { kind: block.kind, from: block.from, to: block.to, hands: block.hands, mode: block.mode, t: now, end: res.end || 'done', ok: res.ok ?? null, tries: res.tries || 0, minutes: res.minutes ?? block.minutes, ...(block.fresh ? { fresh: 1 } : {}), ...(block.tempo ? { tempo: block.tempo } : {}), ...(block.bpm ? { bpm: block.bpm } : {}) };
+  const rec = { kind: block.kind, from: block.from, to: block.to, hands: block.hands, mode: block.mode, t: now, end: res.end || 'done', ok: res.ok ?? null, tries: res.tries || 0, minutes: res.minutes ?? block.minutes, ...(block.fresh ? { fresh: 1 } : {}), ...(block.tempo ? { tempo: block.tempo } : {}), ...(block.bpm ? { bpm: block.bpm } : {}), ...(spotIdOf(block) ? { spot: spotIdOf(block) } : {}) };
   days[day] = { blocks: [...((days[day] && days[day].blocks) || []), rec] };
   return { ...(guide || {}), days, last: now };
 }

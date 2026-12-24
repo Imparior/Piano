@@ -19,7 +19,7 @@ import { show } from './screens.js';
 import { noteError } from './diary.js';
 import { flowStop } from './flowmode.js';
 
-export const trainOn = () => cfg.flow.mode === 'trans' && flowOn();
+export const trainOn = () => cfg.flow.mode === 'trans' && flowOn() && !S.sp.gflow; // a Start Learning step is not the trainer
 const spotted = () => (trainOn() && S.sp.trn && S.sp.trn.spot ? S.sp.trn : null);
 const written = (P) => P.song.bpm || 80;
 const allNotes = (P) => E.sliceNotes(P.song, 0, sbars().length, P.hands);
@@ -123,7 +123,7 @@ function close(P) {
 // The screen was built again (flowReady): other hands or bars chosen in Setup meanwhile close the connection
 export function trainSync(P) {
   const T = P.trn;
-  if (cfg.flow.mode !== 'trans') return;
+  if (cfg.flow.mode !== 'trans' || P.gflow) return;
   if (!T) { P.trn = fresh(P, keepPrev(P, 'free')); load(P); return; }
   if (T.hands !== P.hands) {
     T.hands = P.hands;
@@ -155,33 +155,17 @@ async function load(P) {
   ST.dirty = true;
   paintSong();
 }
-// -> { weak, done } for these hands; the pause hint of Progress (app/flowprog.js) takes the same list
+// -> { weak (engine flowWeakSpots, the known ones first), done } for these hands; the pause hint of Progress (app/flowprog.js) takes the same list
 export function trainList(P, recs, hands) {
   const bs = sbars(), notes = E.sliceNotes(P.song, 0, bs.length, hands), arr = E.songHash(P.song), saved = table(), head = `${pidOf({ song: P.song, hands })}|${hands}|`;
-  // notes on the sheet and from memory together: a connection that stops him is the same one
-  const mine = recs.filter((r) => r && !r.skip && r.song === P.song.id && r.hands === hands && r.arr === arr).map((r) => ({ ...r, mem: 0 }));
   // passed = the notes of the bar went clean once (as the Start Learning planner reads it), or its status says more than Learning
   const F = facetsOf(P.song), clean = E.passed(E.readSong(songLog(), P.song, { barList: bs }), E.finalHands(P.song))[hands] || new Set();
   const known = (b) => { const w = E.wordOf(E.barFacet(F, b, hands)); return clean.has(b) || (!!w && w !== 'not-started' && w !== 'learning'); };
-  const item = (spot, more) => {
-    const id = E.spotId(bs, spot), rec = saved[head + id] || null;
-    return { id, at: spot.at, spot, rec, passed: known(spot.fromBar) && known(spot.bar), ...more };
-  };
-  const weak = [], seen = new Set();
-  for (const g of E.flowTransitions(mine, { tzMin: new Date().getTimezoneOffset() })) {
-    if (!g.weak) continue;
-    const spot = E.spotOfBar(bs, notes, g.to - 1);
-    if (!spot || spot.fromBar !== g.from - 1) continue;
-    weak.push(item(spot, { halts: g.halts, of: g.recent, pause: g.pause, score: g.score }));
-  }
   const rows = songLog().filter((e) => e && e.song === P.song.id && e.hands === hands);
-  for (const q of E.insideSpots(rows, bs)) {
-    if (!notes.some((n) => Math.abs(n.t - q.at) < 0.02)) continue;
-    const spot = E.spotAt(bs, notes, notes.find((n) => Math.abs(n.t - q.at) < 0.02).t);
-    if (!spot.line) weak.push(item(spot, { halts: q.halts, of: q.of, pause: q.extra, score: Math.round((q.extra * q.halts) / q.of) }));
-  }
+  const weak = E.flowWeakSpots({ bs, notes, recs, rows, song: P.song.id, hands, arr, tzMin: new Date().getTimezoneOffset() })
+    .map((w) => ({ ...w, rec: saved[head + w.id] || null, passed: known(w.spot.fromBar) && known(w.spot.bar) }));
   weak.sort((a, b) => (b.passed ? 1 : 0) - (a.passed ? 1 : 0) || b.score - a.score);
-  for (const w of weak) seen.add(w.id);
+  const seen = new Set(weak.map((w) => w.id));
   // connections he worked on that are not weak any more: what became of them
   const done = [];
   for (const [key, rec] of Object.entries(saved)) {
@@ -206,6 +190,14 @@ export function trainDone(P, x, { why = null, click = false } = {}) {
   T.msg = j;
   T.last = { ...x.r, conf: 'fair' }; // every move of a small window is worth seeing on the ribbon
   T.n++;
+}
+// A connection tried in Start Learning (played freely, judged as step 3 "Without the pause") counts here too: a good one
+// moves an earlier step up to it, a bad one is noted only when he is on that step.
+export function lessonTry(P, spot, good) {
+  if (good == null) return;
+  const key = E.spotKey(sbars(), pidOf(P), P.hands, spot), rec = table()[key] || E.newRec(Date.now());
+  if (rec.step > 3 || (rec.step < 3 && !good)) return;
+  put({ [key]: E.addTry(rec.step < 3 ? E.toStep(rec, 3, Date.now()) : rec, good, Date.now(), day(Date.now())) });
 }
 // a longer pass (any Flow run, and step 7 here) tells whether the connections he trained still hold inside the piece
 export function trainContext(P, x) {

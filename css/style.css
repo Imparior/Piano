@@ -1265,6 +1265,7 @@ button.chip{height:44px}.lhx{min-height:44px}
 .frame #gdc .gwhy{display:none}
 .frame #gdc .gsay{font-size:15px}
 .frame #gdc .gsub{font-size:12.5px}
+.frame #gdc .gmsg{flex:1 1 100%;font-size:14px}
 .frame #gdc .gbtns .btn{height:32px}
 .frame>#drillbox{flex:none;margin-bottom:4px}
 .frame>#drillbox>*{padding:6px 12px}

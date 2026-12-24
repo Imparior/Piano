@@ -15,16 +15,26 @@
 
 import { blockStep, GUIDE } from './guide.js';
 import { rtBlockSteps } from './rtplan.js';
+import { FLOWSIT, spotIdOf } from './flowsit.js';
 import { seamWindow, bars as barList, sliceNotes } from './song.js';
 
-export const KIND_TITLE = { cold: 'Cold check', recheck: 'Recheck', seam: 'Transitions', lh: 'Left hand order', join: 'Join hands', learn: 'Go on', new: 'New material', tempo: 'Tempo', rhythm: 'Rhythm', control: 'Control', break: 'Break' };
+export const KIND_TITLE = { cold: 'Cold check', recheck: 'Recheck', seam: 'Transitions', lh: 'Left hand order', join: 'Join hands', learn: 'Go on', new: 'New material', tempo: 'Tempo', rhythm: 'Rhythm', control: 'Control', break: 'Break', flow: 'Connection', flowknown: 'Known part', flowlisten: 'Listen and play', flowlong: 'Longer part', flowplay: 'Play freely' };
 export const STEP_TITLE = { listen: 'Listen', rtlisten: 'Listen', rttap: 'Tap', rtguided: 'Play with the click', understand: 'Understand', R: 'Right hand', L: 'Left hand', B: 'Both hands', memory: 'Memory', rhythm: 'Rhythm', connect: 'Connect', mem: 'From memory', play: 'Play', jump: 'Jump' };
-export const TYPES = [['normal', 'Normal', 'A short look back, then new bars.'], ['light', 'Light', 'Tired: play what you know, nothing new.'], ['song', 'Song only', 'Only this piece, no general drills.']];
+export const TYPES = [['normal', 'Normal', 'A short look back, then new bars.'], ['flow', 'Flow', 'Play without stopping: the connections where you pause, in bars you already know.'], ['light', 'Light', 'Tired: play what you know, nothing new.'], ['song', 'Song only', 'Only this piece, no general drills.']];
 export const OFFER_TITLE = { smaller: 'Smaller piece', letters: 'With notes', hands: 'Hands apart' };
 const HAND_WORD = { R: 'right hand', L: 'left hand', B: 'both hands' };
 
 export const barsLabel = (from, to) => (to - from === 1 ? `Bar ${from + 1}` : `Bars ${from + 1}-${to}`);
 const low = (s) => s[0].toLowerCase() + s.slice(1);
+
+// "Bar 17 into 18" | "Into beat 2 of bar 17", from a block's spot or the stored spot id ('16>17' | '17@2')
+export function spotWords(b) {
+  const id = spotIdOf(b) || '';
+  let m = /^(\d+)>(\d+)$/.exec(id);
+  if (m) return `Bar ${m[1]} into ${m[2]}`;
+  m = /^(\d+)@([\d.]+)$/.exec(id);
+  return m ? `Into beat ${m[2]} of bar ${m[1]}` : barsLabel(b.from, b.to);
+}
 
 // The two lines of a block in a list (start screen, summary, the card on the song screen).
 export function gBlockLine(b) {
@@ -41,6 +51,11 @@ export function gBlockLine(b) {
     tempo: b.bpm ? `${bars} in time at ${b.bpm} bpm` : b.tempo ? `${bars} in time at ${b.tempo} %` : `${bars} in time with the click`,
     rhythm: `${bars}: listen, tap the rhythm, then play it with the click${b.bpm ? ` at ${b.bpm} bpm` : ''}`,
     break: 'Stand up, stretch, then go on',
+    flow: `${spotWords(b)}, without stopping`,
+    flowknown: `${bars} ${b.mode === 'memory' ? 'from memory' : 'with the notes'}, one try`,
+    flowlisten: `${bars}: listen, then play`,
+    flowlong: `${bars} in one go`,
+    flowplay: `${bars}, as you like`,
   }[b.kind] || bars;
   return { title: KIND_TITLE[b.kind] || b.kind, sub, why: b.why || '' };
 }
@@ -60,6 +75,13 @@ export function blockSteps(block, song, bs = barList(song)) {
   // a control try on bars whose notes are not learned is played with the notes (big check F5, L5-4 / z19: never from memory first)
   if (k === 'control' && block.mode === 'learn') return [play(block, { id: 'notes', title: STEP_TITLE[fin] || 'Play', sub: barsLabel(from, to) + ' with the notes, one try', from, to, hands: fin, mode: 'notes', need: 1, once: true, wait: true })];
   if (k === 'cold' || k === 'recheck' || k === 'control') return [play(block, { id: 'mem', title: STEP_TITLE.mem, sub: barsLabel(from, to) + ', one try', from, to, hands: fin, mode: 'recall', need: 1, once: true, wait: true })];
+  // Flow steps (flowsit.js): mode 'flow' = one Free Flow pass on the song screen, nothing waits
+  const flow = (o) => ({ need: 1, stage: 'practice', hands: fin, from, to, mode: 'flow', wait: false, ...o });
+  if (k === 'flow') return [flow({ id: 'join', title: 'Across', sub: `${spotWords(block)}: play it without stopping`, win: block.win || null, spot: block.spot })];
+  if (k === 'flowknown') return [flow({ id: 'known', title: block.mode === 'memory' ? STEP_TITLE.mem : 'With notes', sub: barsLabel(from, to) + ', one try', recall: block.mode === 'memory', once: true })];
+  if (k === 'flowlisten') return [{ id: 'listen', title: STEP_TITLE.listen, sub: barsLabel(from, to) + ', as written', from, to, hands: fin, mode: 'listen', need: 0 }, flow({ id: 'play', title: STEP_TITLE.play, sub: barsLabel(from, to) + ', straight through', once: true })];
+  if (k === 'flowlong') return [flow({ id: 'long', title: 'Longer part', sub: barsLabel(from, to) + ' in one go', once: true })];
+  if (k === 'flowplay') return [flow({ id: 'free', title: 'Play freely', sub: barsLabel(from, to) + ', as you like', once: true, free: true })];
   if (k === 'lh') return [play(block, { id: 'L', title: 'Left hand from memory', sub: barsLabel(from, to) + ': positions in order', from, to, hands: 'L', mode: 'recall', wait: true, once: !!block.once })];
   if (k === 'join') return [play(block, { id: 'B', title: STEP_TITLE.B, sub: barsLabel(from, to) + ', slowly, with the notes', from, to, hands: 'B', mode: 'notes' })];
   if (k === 'tempo') return [play(block, { id: 'rhythm', title: 'In time', sub: barsLabel(from, to) + (block.bpm ? ` in time at ${block.bpm} bpm` : block.tempo ? ` in time at ${block.tempo} %` : ' in time with the click'), from, to, hands: fin, mode: 'rhythm', need: GUIDE.tempo.per, tempo: block.tempo || null })];
@@ -121,6 +143,11 @@ export function stepAfter(block, step, tries = [], o = {}) {
   const n = tries.length;
   if (!n) return { act: 'again' };
   if (step.once) return { act: 'end', ok: !!tries[n - 1].ok };
+  // a connection: one good try passes it; after FLOWSIT.tries, or when the time is up, it waits for another day
+  if (step.mode === 'flow') {
+    if (cleanRow(tries) >= Math.max(1, step.need || 0)) return { act: 'end', ok: true, why: 'clean' };
+    return n >= FLOWSIT.tries || (o.elapsedMin != null && !o.more && o.elapsedMin >= block.minutes) ? { act: 'end', ok: false, why: 'enough' } : { act: 'again' };
+  }
   // 0.70.1 (Viktor 2026-12-18, a Transition block on bars he plays: "Непонятно что оно и так выходит?"): a Transition block
   // whose first two tries were both clean ends there (o.btries = every try of the block, oldest first).
   const bt = o.btries || tries;
@@ -141,7 +168,7 @@ export function stepAfter(block, step, tries = [], o = {}) {
 
 // What is easier than this step: a smaller piece (2+ bars), the notes back (from memory / in time), hands apart (both).
 export function easierOffers(step) {
-  if (!step || ['listen', 'understand', 'break'].includes(step.mode)) return [];
+  if (!step || ['listen', 'understand', 'break', 'flow'].includes(step.mode)) return []; // Flow: Skip is the only way out
   if (step.rt && step.rt !== 'guided') return step.to - step.from >= 2 && !step.win ? ['smaller'] : []; // Listen / Tap: nothing but a smaller piece is easier
   const out = [];
   if (step.to - step.from >= 2 && !step.win) out.push('smaller');
@@ -174,6 +201,7 @@ export function sitLine(rec) {
   if (rec.end === 'choice') return 'Ended by choice';
   if (rec.end === 'skip') return 'Skipped';
   if (rec.end === 'left') return 'Left unfinished';
+  if (rec.note) return rec.note; // a Flow block says what the pass showed
   if (rec.end === 'time') return 'Time is up';
   if (rec.ok === false) return 'Not yet';
   return rec.tries ? 'Clean' : 'Done';

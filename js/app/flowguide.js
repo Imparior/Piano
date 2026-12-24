@@ -22,7 +22,7 @@ import { paintSong } from './songpaint.js';
 import { clickStep, trainOn, trainTempo } from './flowtrain.js';
 
 // Guided, or a step of the Transition Trainer that is played on a click (its own tempo and click, fixed)
-export const guided = () => cfg.flow.mode === 'guided' || !!clickStep();
+export const guided = () => !(S.sp && S.sp.gflow) && (cfg.flow.mode === 'guided' || !!clickStep()); // Start Learning plays Flow free
 export function guideCfg() {
   const G = { ...E.GUIDE_DEF, ...(cfg.flow.guide || {}) }, step = clickStep();
   return step ? { ...G, click: true, accent: step === 'metro' && G.accent, eighth: false, piano: false, cin: 1 } : G;

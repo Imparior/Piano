@@ -563,7 +563,7 @@ export function paintSong() {
   }
   if (fl && flowBack(P)) { const q = flowBack(P); bt.push(`<button class="btn" data-act="flow" data-v="back">Back to ${SV.barsText(q.from, q.to).toLowerCase()}</button>`); }
   if (P.loop && P.loop.from != null) bt.push('<button class="btn" data-act="song-unloop">Back to ' + (P.loop.win ? winText(P.loop.win) : SV.barsText(P.loop.from, P.loop.to).toLowerCase()) + '</button>');
-  else if (P.win && !(fl && flm.tr)) bt.push('<button class="btn" data-act="song-nowin">Whole ' + SV.barsText(P.from, P.to).toLowerCase() + '</button>'); // 0.42.0: leave the beat window
+  else if (P.win && !(fl && flm.tr) && !P.gflow) bt.push('<button class="btn" data-act="song-nowin">Whole ' + SV.barsText(P.from, P.to).toLowerCase() + '</button>'); // 0.42.0: leave the beat window
   const sbn = $('sumBtns'), want = bt.join('');
   if (sbn.dataset.k !== want) { sbn.dataset.k = want; sbn.innerHTML = want; }
   const rb = $('runBtn');

@@ -70,6 +70,7 @@ export function flowLine(m) {
   const b = (t, x = '') => `<b class="hi">${t}</b>${x ? ' ' + x : ''}`;
   if (m.tr) return trainLine(m);
   if (m.empty) return 'No ' + HAND[m.hands] + ' notes in these bars.';
+  if (m.sit) return m.live ? b('Playing.', 'The cursor goes where your hands are.') : m.note ? esc(m.note) : b('Start on the first note.', 'Nothing waits and nothing stops you.');
   if (m.guided && m.run) {
     if (m.run.waiting) return b('The piano is clicking.', 'Come in on any click: your first note sets the line.');
     if (m.run.cin) return b('Count-in.', 'Come in on the next ONE.');
@@ -285,7 +286,8 @@ const EYE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10
 
 // a: what songview's play frame gets ({ S, s, c, x, chip, modeSeg, handSeg, rangeCtl, sw, guides, lh, guided })
 export function flowFrame(a) {
-  const { S, s: song, c, x, chip, modeSeg, handSeg, rangeCtl, sw, guides, lh, guided = false, trans = false } = a, open = !!S.fsetup;
+  // sit = a Flow step of Start Learning (stage F10): the sitting card above the sheet; no Setup, mode switch or Loop
+  const { S, s: song, c, x, chip, modeSeg, handSeg, rangeCtl, sw, guides, lh, guided = false, trans = false, sit = false } = a, open = !!S.fsetup && !sit;
   const kind = `<div class="seg" id="flMode" role="group" aria-label="Free or with a click">${[['free', 'Free Flow'], ['guided', 'Guided'], ['trans', 'Transitions']].map(([v, t]) => `<button data-act="flow" data-v="mode:${v}" aria-pressed="${v === (trans ? 'trans' : guided ? 'guided' : 'free')}">${t}</button>`).join('')}</div>`;
   const box = (t, h) => `<div class="fsec"><p class="cap">${t}</p>${h}</div>`;
   const setup = `<aside class="fsetup${open ? ' open' : ''}" id="fsetup" aria-label="Setup"><div class="fshead"><b>Setup</b><span class="sp"></span><button class="btn sq" data-act="fsetup" aria-label="Close setup">×</button></div><div class="fsbody">
@@ -300,15 +302,16 @@ export function flowFrame(a) {
   </div></aside>`;
   const eyeBar = `<span class="eyebar" id="eyebar"><button class="eyebtn" id="eyeBtn" data-eye aria-label="Hold to see the note letters" title="Hold to see the note letters (on a computer: hold the \` key)">${EYE}</button></span>`;
   const setupBtn = `<button class="btn" data-act="fsetup" id="setupBtn" aria-expanded="${open}">Setup</button>`;
-  return `<div class="top ftop fltop"><button class="btn sq" data-go="songs" aria-label="Close">×</button><button class="ftt" data-act="fsetup" aria-label="Bars, hands and view"><h1>${esc(song.title)}</h1><span class="fst"><b id="phName"></b><span class="meta" id="phMeta"></span><span class="meta" aria-hidden="true">▾</span></span></button>${kind}<button class="btn sq" data-act="why" aria-label="I don't understand" title="I don't understand">?</button>${chip}</div>
-  <div class="scroll songsc frame flow${x.kbOff ? '' : ' kbon'}">
-   <div class="fstage tlw" id="fstage">${trans ? '<div class="fltr" id="fltr" hidden></div><div class="fltrh" id="fltrh" hidden></div>' : ''}${guided || trans ? '<div class="flcount" id="flcount" aria-hidden="true"></div>' : ''}<div class="chln" id="chln" hidden></div><div class="tlbox" id="tl"></div><div id="fpan"></div>
+  const name = `<h1>${esc(song.title)}</h1><span class="fst"><b id="phName"></b><span class="meta" id="phMeta"></span>${sit ? '' : '<span class="meta" aria-hidden="true">▾</span>'}</span>`;
+  return `<div class="top ftop fltop"><button class="btn sq" data-go="songs" aria-label="Close">×</button>${sit ? `<div class="ftt">${name}</div>` : `<button class="ftt" data-act="fsetup" aria-label="Bars, hands and view">${name}</button>${kind}`}<button class="btn sq" data-act="why" aria-label="I don't understand" title="I don't understand">?</button>${chip}</div>
+  <div class="scroll songsc frame flow${sit ? ' sit' : ''}${x.kbOff ? '' : ' kbon'}">
+   ${sit ? '<div id="ladc"></div>' : ''}<div class="fstage tlw" id="fstage">${trans ? '<div class="fltr" id="fltr" hidden></div><div class="fltrh" id="fltrh" hidden></div>' : ''}${guided || trans ? '<div class="flcount" id="flcount" aria-hidden="true"></div>' : ''}<div class="chln" id="chln" hidden></div><div class="tlbox" id="tl"></div><div id="fpan"></div>
     <div class="blk kbblk" id="kbblk"${x.kbOff ? ' hidden' : ''}><div class="kbtop" id="kbTop" hidden></div><div class="kb" id="kbw"></div></div><button class="kbshow" id="kbShow" hidden></button>
    </div>
    <div class="flres" id="sres"></div><div id="snext" hidden></div>
    <div class="flsheet" id="flsheet" role="dialog" aria-label="Timing details" hidden></div>
    <div class="fline"><span class="fb" id="sfb">&nbsp;</span><span class="meta num" id="sst"></span><span class="btns" id="sumBtns"></span></div>
-   <div class="dock ctl" id="ctl">${trans ? trainDock(setupBtn) : `${guided ? '<button class="btn num" data-act="flow" data-v="sheet:tempo" id="flTempo">Tempo</button><button class="btn" data-act="flow" data-v="sheet:guide" id="flGuide">Guide</button>' : ''}<button class="btn" data-act="flow" data-v="loop" id="flLoop" aria-pressed="false">Loop off</button>${eyeBar}${setupBtn}<button class="btn" data-act="flow" data-v="cmpmore" id="flMore" aria-expanded="false" hidden>More</button><span class="sp"></span><button class="btn" data-act="flow" data-v="cmp" id="flCmp" hidden>Compare</button><button class="btn" data-act="flow" data-v="cmpoff" id="flBack" hidden>Back</button><button class="btn pri" data-act="flow" data-v="go" id="runBtn">Play</button>`}</div>
+   <div class="dock ctl" id="ctl">${trans ? trainDock(setupBtn) : sit ? `${eyeBar}<span class="sp"></span><button class="btn pri" data-act="flow" data-v="go" id="runBtn">Play</button>` : `${guided ? '<button class="btn num" data-act="flow" data-v="sheet:tempo" id="flTempo">Tempo</button><button class="btn" data-act="flow" data-v="sheet:guide" id="flGuide">Guide</button>' : ''}<button class="btn" data-act="flow" data-v="loop" id="flLoop" aria-pressed="false">Loop off</button>${eyeBar}${setupBtn}<button class="btn" data-act="flow" data-v="cmpmore" id="flMore" aria-expanded="false" hidden>More</button><span class="sp"></span><button class="btn" data-act="flow" data-v="cmp" id="flCmp" hidden>Compare</button><button class="btn" data-act="flow" data-v="cmpoff" id="flBack" hidden>Back</button><button class="btn pri" data-act="flow" data-v="go" id="runBtn">Play</button>`}</div>
    ${setup}
   </div>`;
 }

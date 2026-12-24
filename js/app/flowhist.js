@@ -104,6 +104,9 @@ export function flowKick(ms = WAIT_MS) {
   tm = setTimeout(() => { if (busy()) flowKick(); else start(); }, ms);
 }
 
+// The records already computed, without waiting (the lesson planner).
+export const flowKnown = () => songLog().filter(has).map((e) => records.get(E.attemptId(e))).filter(Boolean);
+
 // Every record of the tries the history has now, the missing ones computed first. For screens that show them and export.
 export async function flowRecords() {
   wanted++;

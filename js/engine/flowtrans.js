@@ -10,6 +10,7 @@
 // Steps are suggested, never forced: three good tries in a row suggest the next one, a slip never sends him back.
 import { beatLen, clipWin, barsEnd } from './song.js';
 import { FLOW } from './flow.js';
+import { flowTransitions } from './flowstats.js';
 
 export const TRAIN = {
   steps: [
@@ -166,6 +167,27 @@ export function insideSpots(rows, bs) {
     if (hit.length >= TRAIN.weakPauses) out.push({ at, halts: hit.length, of: over.length, extra: Math.round(median(hit.map((h) => h[1]))) });
   }
   return out;
+}
+
+// The weak connections of one piece for these hands, worst first: the trainer's list and Start Learning's (flowsit.js).
+// recs = the Flow records of the history (flowstats.flowRec), rows = the piece's stored tries of these hands, oldest
+// first, song = its id, arr = the arrangement's hash (older arrangements never count).
+// -> [{ id '16>17' | '17@2', at, spot, halts, of (the last tries it was crossed in), pause (ms), score }]
+export function flowWeakSpots({ bs, notes, recs, rows, song, hands, arr, tzMin = 0 }) {
+  // notes on the sheet and from memory together: a connection that stops him is the same one
+  const mine = recs.filter((r) => r && !r.skip && r.song === song && r.hands === hands && r.arr === arr).map((r) => ({ ...r, mem: 0 }));
+  const out = [];
+  for (const g of flowTransitions(mine, { tzMin })) {
+    if (!g.weak) continue;
+    const spot = spotOfBar(bs, notes, g.to - 1);
+    if (spot && spot.fromBar === g.from - 1) out.push({ id: spotId(bs, spot), at: spot.at, spot, halts: g.halts, of: g.recent, pause: g.pause, score: g.score });
+  }
+  for (const q of insideSpots(rows, bs)) {
+    const n = notes.find((x) => Math.abs(x.t - q.at) < 0.02);
+    const spot = n && spotAt(bs, notes, n.t);
+    if (spot && !spot.line) out.push({ id: spotId(bs, spot), at: spot.at, spot, halts: q.halts, of: q.of, pause: q.extra, score: Math.round((q.extra * q.halts) / q.of) });
+  }
+  return out.sort((a, b) => b.score - a.score);
 }
 
 // The click for steps 4 and 5: what he chose, else from his own tempo (bpm), else slower than written
