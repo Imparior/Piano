@@ -5,7 +5,6 @@ import assert from 'node:assert/strict';
 import { pieceLesson, ladderRun, ladderAfter, ladderStart, startRange, ladderLine, frontBar, FRONT } from '../js/engine/ladder.js';
 import { pieceFacts } from '../js/engine/piece.js';
 import { stopsAt, runStops, STOP } from '../js/engine/transitions.js';
-import { piecePatterns } from '../js/engine/patterns.js';
 import { bars, sliceNotes, steps } from '../js/engine/song.js';
 import { recordRun, emptyProgress, rangeKey, retireOldShchedryk } from '../js/engine/songprogress.js';
 import { buildSession } from '../js/engine/generator.js';
@@ -48,8 +47,8 @@ function runLesson(prog, L, pat, t) {
     let r = ladderRun(L, st);
     if (r.step === 'start') r = { ...r, ...startRange(S, prog, L) };
     runs.push(r);
-    if (r.mode === 'key') pat[r.pat.id] = { bpm: 60, best: 60 };
-    else if (r.mode !== 'listen') play(prog, S, r, { t: t + n });
+    assert.notEqual(r.mode, 'key', 'no rhythm exercise on one key (0.78.0)');
+    if (r.mode !== 'listen') play(prog, S, r, { t: t + n });
     st = ladderAfter(L, st, { ok: true }, pieceFacts(S, prog)).st;
   }
   return runs;
@@ -62,7 +61,7 @@ test('he learns bars 17–20 with the notes while bars 1–2 are not from memory
   assert.equal(L.kind, 'front');
   assert.deepEqual([L.focus.from, L.focus.to], [16, 20]);
   assert.equal(L.goal, 'Today: bars 17–20 with notes, joined to 15–16');
-  assert.equal(ladderLine(L), 'Listen, review 1–2, join 11–14, new bars with notes, join 15–20, rhythm on one key');
+  assert.equal(ladderLine(L), 'Listen, review 1–2, join 11–14, new bars with notes, join 15–20, right hand in rhythm');
   const [listen, review, join, nw, through, rhythm] = L.steps;
   assert.deepEqual([listen.mode, listen.from, listen.to], ['listen', 14, 20]);
   // review: what he passed, once with the notes, then from memory (the engine's memory step)
@@ -74,38 +73,30 @@ test('he learns bars 17–20 with the notes while bars 1–2 are not from memory
   assert.deepEqual(nw.seq, ['R', 'L', 'B']);
   assert.deepEqual([nw.mode, nw.from, nw.to], ['n', 16, 20]);
   assert.deepEqual([through.id, through.mode, through.from, through.to, !!through.hide], ['through', 'n', 14, 20, true]);
-  // rhythm: the first phrase he knows (bars 1–4, right hand alone) on one key first
-  assert.deepEqual([rhythm.mode, rhythm.from, rhythm.to, rhythm.hands, rhythm.max], ['key', 0, 4, 'R', FRONT.rhythmMax]);
-  assert.equal(rhythm.pat.name, 'Quarter, 2 eighths, quarter');
+  // rhythm: the first phrase he knows (bars 1–4, right hand alone), on the piece itself, never a separate exercise
+  assert.deepEqual([rhythm.mode, rhythm.from, rhythm.to, rhythm.hands, rhythm.max], ['r', 0, 4, 'R', FRONT.rhythmMax]);
   // no step of it is from memory before a run with the notes
   const runs = runLesson(prog, L, {}, T0 + 1000);
   assert.deepEqual(runs.slice(0, 3).map((r) => r.mode + (r.sub || '')), ['listen', 'nwarm', 'c']);
   assert.deepEqual(runs.filter((r) => r.step === 'new').map((r) => r.hands), ['R', 'R', 'L', 'L', 'B', 'B']);
 });
 
-test('the rhythm part goes key, right hand in rhythm, left hand in rhythm (where it moves), both hands slowly; a clean Learn run is no proof of rhythm', () => {
+test('the rhythm part goes right hand in rhythm, left hand in rhythm (where it moves), both hands slowly, never on one key; a clean Learn run is no proof of rhythm', () => {
   const prog = viktor();
-  const p14 = piecePatterns(S).find((p) => (p.at['Right hand'] || []).includes(0));
-  const pat = { [p14.id]: { bpm: 60, best: 60 } };
-  let L = pieceLesson(S, prog, { now: T0 + 100, pat });
-  let r = L.steps.find((s) => s.id === 'rhythm');
+  const part = (t) => pieceLesson(S, prog, { now: T0 + t, pat: {} }).steps.find((s) => s.id === 'rhythm');
+  let r = part(100);
   assert.deepEqual([r.mode, r.from, r.to, r.hands, r.tempo], ['r', 0, 4, 'R', 60]); // bars 1–4: right hand only plays
   play(prog, S, { from: 0, to: 4, hands: 'R', mode: 'r', tempo: 60 }, { t: T0 + 200 });
-  L = pieceLesson(S, prog, { now: T0 + 300, pat });
-  r = L.steps.find((s) => s.id === 'rhythm');
-  // bars 5–8: the right hand's rhythm passed already (the same motif); the walking left hand's rhythm on one key first
-  assert.deepEqual([r.mode, r.from, r.to, r.hands], ['key', 4, 8, 'L']);
-  for (const p of piecePatterns(S)) pat[p.id] = { bpm: 60, best: 60 };
-  L = pieceLesson(S, prog, { now: T0 + 400, pat });
-  r = L.steps.find((s) => s.id === 'rhythm');
-  assert.deepEqual([r.mode, r.hands, r.title], ['r', 'R', 'Right hand in rhythm']);
+  // bars 5–8: the right hand in rhythm there; the left hand holds one note a bar, so no left-hand part alone
+  r = part(300);
+  assert.deepEqual([r.mode, r.from, r.to, r.hands, r.title], ['r', 4, 8, 'R', 'Right hand in rhythm']);
   play(prog, S, { from: 4, to: 8, hands: 'R', mode: 'r', tempo: 60 }, { t: T0 + 500 });
-  // the left hand holds one note a bar there: no left-hand part alone, both hands slowly
-  r = pieceLesson(S, prog, { now: T0 + 600, pat }).steps.find((s) => s.id === 'rhythm');
+  // both hands slowly
+  r = part(600);
   assert.deepEqual([r.mode, r.hands, r.tempo, r.title], ['r', 'B', 60, 'Both hands in rhythm, slowly']);
   play(prog, S, { from: 4, to: 8, hands: 'B', mode: 'r', tempo: 60 }, { t: T0 + 700 });
   // the next phrase he knows: bars 9–12
-  r = pieceLesson(S, prog, { now: T0 + 800, pat }).steps.find((s) => s.id === 'rhythm');
+  r = part(800);
   assert.deepEqual([r.mode, r.from, r.hands], ['r', 8, 'R']);
 });
 
@@ -170,7 +161,7 @@ test('lesson after lesson from his state: the new bars move on, repeats (bars 37
     seen.push(L.kind + ':' + L.focus.from + '-' + L.focus.to);
     const runs = runLesson(prog, L, pat, T0 + 10000 * k + 1);
     const firstPlay = runs.find((r) => r.mode !== 'listen');
-    assert.ok(firstPlay.mode === 'n' || firstPlay.mode === 'key', 'lesson ' + k + ' opens with ' + firstPlay.mode);
+    assert.equal(firstPlay.mode, 'n', 'lesson ' + k + ' opens with ' + firstPlay.mode);
   }
   assert.deepEqual(seen.slice(0, 7), ['front:16-20', 'front:20-24', 'front:24-28', 'front:28-32', 'front:32-36', 'front:64-68', 'front:68-69']);
   assert.equal(frontBar(S, prog), -1);

@@ -297,12 +297,15 @@ test('always 180 ms late (reacting to the click): no rhythm skill becomes Practi
   const w = walk(() => 180);
   for (const id of RH) assert.equal(w[id].practiced, false, id);
 });
-test('a session always has a Rhythm block, also when the map has other needs', () => {
-  for (const min of [10, 20, 30]) {
+test('no session plans a rhythm exercise (0.78.0, Viktor 2026-12-24: they are optional), also for a new learner', () => {
+  for (const min of E.SESSION_LENGTHS) {
     const s = E.buildSession({ data: E.emptyData(), prog: E.emptyProgress(), songs: SONGS.filter((x) => !x.warm && !x.drill), minutes: min, now: T0, drills: E.DRILLS_ALL });
-    const rh = s.parts.filter((p) => p.part === 'tech' && p.track === 'rh');
-    assert.ok(rh.length >= 1, min + ' ' + JSON.stringify(s.parts.map((p) => [p.part, p.skill, p.min])));
-    assert.equal(rh[0].drill.kind, 'rcourse');
+    assert.ok(!s.parts.some((p) => p.track === 'rh' || (p.items || []).some((x) => x.skill.startsWith('rh.'))), min + ' ' + JSON.stringify(s.parts.map((p) => [p.part, p.skill, p.min])));
     assert.equal(s.parts.reduce((a, p) => a + p.min, 0), min);
   }
+  // Today's card points at no rhythm row either; the skill map keeps the track
+  assert.ok(!E.nextPerTrack(E.emptyData(), { songs: SONGS, now: T0 }).some((t) => t.id === 'rh'));
+  assert.ok(E.skillMap(E.emptyData(), { songs: SONGS, now: T0, all: true }).some((t) => t.id === 'rh'));
+  // and no other row of the map waits for one
+  for (const k of E.SKILLS) if (k.track !== 'rh') for (const n of k.needs) assert.ok(!E.isOptional(E.skillOf(n)), k.id + ' needs ' + n);
 });

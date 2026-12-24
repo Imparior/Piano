@@ -6,12 +6,11 @@
 //
 // pieceLesson(song, prog, { now, tzMin, step, pat }) -> { song, goal, focus: { from, to }, phrase, kind, steps } | null
 //   kind front (0.30.0): the lesson from the first bar not learned with the notes (see frontLesson below); pat = data.pat
-//   (Rhythm patterns progress) adds the rhythm part of known bars
+//   (given by the app) adds the in-rhythm part of known bars
 //   steps: [{ id, mode, from, to, hands, need, row, any, warm, seq, title, sub, why }]
 //     id    listen | remind | new | memory | join | step (an engine step: joint, pair, section, piece, check, rhythm) | start
 //           | through (front lesson: known bars into the new ones) | rhythm (the rhythm part; max = its own try limit)
-//     mode  listen (the app plays the bars, nothing counts) | n Learn | c Recall | r Rhythm | p Performance | key (the
-//           bars' rhythm on one key: a Rhythm patterns run of `pat`, a piecePatterns entry)
+//     mode  listen (the app plays the bars, nothing counts) | n Learn | c Recall | r Rhythm | p Performance
 //     need  clean runs that pass the step (row: in a row); any: any run passes (one run, result shown)
 //     warm  first one run with the notes (mode n), any result, then the step's own mode (Remind)
 //     seq   hands in order for a Learn step (a busy bar: one hand, the other, then together), need clean in a row each
@@ -22,7 +21,6 @@
 
 import { bars } from './song.js';
 import { nextStep, pieceFacts } from './piece.js';
-import { piecePatterns, patPassed } from './patterns.js';
 import { stopsAt } from './transitions.js';
 
 export const LESSON = {
@@ -197,10 +195,10 @@ function engineLesson(song, X, st, total) {
 //   new        the new bars untimed: right hand alone, left hand alone (each only when it is busy there and not learned
 //              alone yet), then together, two clean in a row each
 //   through    the last two known bars and the new ones in one run, with the notes: the new group joined to the old
-//   rhythm     the first phrase he knows with the notes whose rhythm is not there yet, one part per lesson: its bar
-//              rhythm on one key (Rhythm patterns), right hand in rhythm, left hand in rhythm, both hands slowly
-//              (60 %). A clean run that waits for the notes is no proof of rhythm. Up to RHYTHM_MAX runs, then the
-//              lesson ends without it (it comes back next time).
+//   rhythm     the first phrase he knows with the notes whose rhythm is not there yet, one part per lesson: right hand
+//              in rhythm, left hand in rhythm, both hands slowly (60 %). A clean run that waits for the notes is no
+//              proof of rhythm. Up to RHYTHM_MAX runs, then the lesson ends without it (it comes back next time). The
+//              bar rhythm on one key that came first (0.30.0) is gone: separate rhythm exercises are optional (0.78.0).
 export const FRONT = { newMax: 4, lead: 2, seam: 2, rhythmTempo: 60, rhythmMax: 4 };
 
 // Bars he can play with the notes: clean twice in a row in Learn, or the same bar (both hands) learned elsewhere.
@@ -235,9 +233,8 @@ function seamToJoin(song, prog, X, upTo) {
 
 // The rhythm part due: the first phrase before `upTo` with every bar known with the notes whose rhythm parts are not
 // all passed. pat = data.pat (Rhythm patterns progress). Returns a step or null.
-function rhythmStep(song, X, upTo, known, pat) {
+function rhythmStep(song, X, upTo, known) {
   const F = X.F;
-  let pats = null;
   for (const p of F.phrases) {
     if (p.to > upTo) break;
     let all = true;
@@ -248,19 +245,7 @@ function rhythmStep(song, X, upTo, known, pat) {
     const one = hs.length === 1 ? hs[0] : null;
     const both = one || F.fin;
     if (X.rhythmPassed(p.from, p.to, both)) continue; // the phrase in rhythm with all its hands: done here (speed is the Rhythm ladder's)
-    // 1 the bar rhythm on one key: the first rhythm of these bars (right hand first) that has not passed
-    pats = pats || piecePatterns(song);
-    for (const h of hs) {
-      const hn = h === 'R' ? 'Right hand' : 'Left hand';
-      for (let b = p.from; b < p.to; b++) {
-        const pp = pats.find((x) => (x.at[hn] || []).includes(b));
-        if (!pp || (pat && patPassed({ pat }, pp.id))) continue;
-        if (!pat) break; // no rhythm progress given: skip the one-key part
-        return { id: 'rhythm', mode: 'key', pat: pp, from: p.from, to: p.to, hands: h, need: 1, max: FRONT.rhythmMax, title: 'Rhythm on one key', sub: pp.name.toLowerCase() + ' (' + HAND[h] + ', ' + ladBars(p.from, p.to) + ')',
-          why: 'Any one key, with the click: the rhythm of ' + ladBars(p.from, p.to) + ' before the notes in rhythm. Count 1 2 3, play ahead of the click, not after it.' };
-      }
-    }
-    // 2 each hand in rhythm, 3 both hands slowly
+    // 1 each hand in rhythm, 2 both hands slowly
     const seq = one ? [one] : [...hs.filter((h) => { for (let b = p.from; b < p.to; b++) if (F.busy(b, h)) return true; return false; }), F.fin];
     for (const h of seq) {
       if (X.rhythmPassed(p.from, p.to, h)) continue;
@@ -274,11 +259,11 @@ function rhythmStep(song, X, upTo, known, pat) {
 }
 
 // The rhythm part in the usual lesson too (before From the start), for bars before `upTo` that he knows with the notes.
-// Only when the caller gives the Rhythm patterns progress (pat = data.pat; the app always does): the engine's own
-// tests of the 0.26.0 order run without it.
+// Only when the caller gives pat (= data.pat; the app always does): the engine's own tests of the 0.26.0 order run
+// without it.
 function addRhythm(song, X, steps, upTo, pat) {
   if (!pat) return;
-  const rs = rhythmStep(song, X, upTo, notesKnown(X), pat);
+  const rs = rhythmStep(song, X, upTo, notesKnown(X));
   if (rs) steps.push(rs);
 }
 
@@ -328,7 +313,7 @@ function frontLesson(song, prog, X, st, total, pat) {
   // through: the new bars joined to the known ones
   if (lead < N.from) steps.push({ id: 'through', mode: 'n', from: lead, to: N.to, hands: F.fin, need: 1, hide: true, title: 'Join old and new', sub: ladBars(lead, N.to) + ' with notes',
     why: 'The bars you know run into the new ones, no stop at bar ' + P1(N.from) + '. Key names hidden, the keys still light up.' });
-  const rs = rhythmStep(song, X, N.from, known, pat);
+  const rs = rhythmStep(song, X, N.from, known);
   if (rs) steps.push(rs);
   const goal = 'Today: ' + ladBars(N.from, N.to) + ' with notes' + (lead < N.from ? ', joined to ' + nums(lead, N.from) : '');
   const why = (fb > 0 ? cap(ladBars(0, fb)) + ' you play with the notes; ' : '') + nums(N.from, N.to) + ' are new';

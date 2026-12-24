@@ -71,11 +71,11 @@ test('map: Reading blocks nothing, steps do not gate each other, the old course 
   assert.equal(step('ha.close'), 5); // inversions last, and nothing trains them yet
   assert.equal(skillOf('ha.close').check.type, 'later');
   // the dependencies named in the plan
-  assert.deepEqual(skillOf('co.longbass').needs, ['kb.cpos', 'rh.quarters']);
+  assert.deepEqual(skillOf('co.longbass').needs, ['kb.cpos']); // no rhythm row is a prerequisite (0.78.0)
   assert.ok(skillOf('ha.triad').needs.includes('ha.skip'));
-  for (const n of ['rh.pulse', 'kb.shifts.bass', 'ha.name.major:C', 'ha.name.major:G']) assert.ok(skillOf('ha.change.C-G').needs.includes(n), n);
+  for (const n of ['kb.shifts.bass', 'ha.name.major:C', 'ha.name.major:G']) assert.ok(skillOf('ha.change.C-G').needs.includes(n), n);
   assert.ok(skillOf('co.chord1').needs.includes('co.longbass') && skillOf('co.chord1').needs.some((n) => n.startsWith('ha.change.')));
-  assert.ok(skillOf('ha.broken').needs.includes('rh.eighths'));
+  assert.ok(!skillOf('ha.broken').needs.includes('rh.eighths'));
   // a step 2 skill can open while step 1 skills of the same track are not done: only its own prerequisites count
   const data = { skills: { 'kb.landmarks': { s: 'P' }, 'kb.white': { s: 'P' } } };
   assert.ok(skillReady(data, skillOf('kb.black.10')));

@@ -1,5 +1,6 @@
 // Daily lessons from all courses (0.34.0, Viktor 2026-12-12, sections 5, 6 and 9 of "teach from absolute zero"):
-// lengths 15 / 20 / 30 / 45 / 60 (10 kept), sections in his order, staff and rhythm in every lesson, a check without
+// lengths 15 / 20 / 30 / 45 / 60 (10 kept), sections in his order, the staff in every lesson (no rhythm block since
+// 0.78.0: separate rhythm exercises are optional), a check without
 // help, the piece lesson as the music; skills judged apart; no dead ends; old records still read. Synthetic learners only.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -16,6 +17,7 @@ const MODE = { notes: 'n', rhythm: 'r', recall: 'c', perf: 'p' };
 const sum = (s) => s.parts.reduce((a, p) => a + p.min, 0);
 const plan = (data, prog, minutes, o = {}) => E.buildSession({ data, prog, songs: SONGS, minutes, now: o.now || T0, drills: ALL, ...o });
 const sec = (s, k) => s.parts.find((p) => p.part === 'tech' && p.sec === k);
+const noRhythm = (s) => s.parts.every((p) => p.track !== 'rh' && !(p.items || []).some((x) => x.skill.startsWith('rh.')) && !(p.ladder && p.ladder.steps.some((x) => x.mode === 'key')));
 const seeded = (n) => () => ((n = (n * 16807) % 2147483647) / 2147483647);
 
 // a song run as the app records it (progress schema 2: per-bar summaries + the log)
@@ -43,7 +45,7 @@ function uneven({ more = true } = {}) {
   return { data, prog, t };
 }
 
-test('every length adds up and has the lesson\'s parts: review, keys, staff, rhythm, check, the piece', () => {
+test('every length adds up and has the lesson\'s parts: review, keys, staff, check, the piece', () => {
   const learners = { 'brand new': { data: E.emptyData(), prog: E.emptyProgress() }, uneven: uneven() };
   for (const [who, L] of Object.entries(learners)) for (const m of [10, ...LENGTHS]) {
     const s = plan(L.data, L.prog, m, { now: T0 + 2 * H });
@@ -52,38 +54,38 @@ test('every length adds up and has the lesson\'s parts: review, keys, staff, rhy
     assert.equal(sum(s), m, what);
     assert.ok(s.parts.every((p) => p.min >= 1), what);
     assert.ok(sec(s, 'read') && sec(s, 'read').track === 'rd', 'staff in every lesson: ' + what);
-    assert.ok(sec(s, 'rhythm') && sec(s, 'rhythm').track === 'rh', 'rhythm in every lesson: ' + what);
+    assert.ok(noRhythm(s), 'no rhythm exercise: ' + what);
     assert.ok(sec(s, 'notes'), 'the keys block: ' + what);
     if (m >= 15) assert.ok(s.parts.some((p) => p.part === 'check' && p.items.length), 'a check without help: ' + what);
     const last = s.parts[s.parts.length - 1];
     assert.ok(last.part === 'piece' && last.ladder && last.ladder.steps.length, 'the piece lesson is the music: ' + what);
     // one button: every block can run (runs from its part), nothing to pick
     for (const p of s.parts) assert.ok(E.partRuns(p, { data: L.data, songs: SONGS, prog: L.prog }).length > 0, 'no runs for ' + p.part + ' ' + (p.skill || '') + ': ' + what);
-    // the order of his example: review, keys, staff, rhythm, hands, check, piece
-    const RANK = ['cold', 'notes', 'read', 'rhythm', 'hands', 'check', 'piece'];
+    // the order of his example: review, keys, staff, hands, check, piece
+    const RANK = ['cold', 'notes', 'read', 'hands', 'check', 'piece'];
     const order = s.parts.map((p) => (p.part === 'tech' ? p.sec : p.part));
     assert.deepEqual(order, [...order].sort((a, b) => RANK.indexOf(a) - RANK.indexOf(b)), what);
     // longer lessons give every part more time, never less
     if (m > 15) { const shorter = plan(L.data, L.prog, LENGTHS[LENGTHS.indexOf(m) - 1], { now: T0 + 2 * H }); assert.ok(last.min >= shorter.parts[shorter.parts.length - 1].min, 'piece minutes grow: ' + what); }
   }
-  // Viktor's 30-minute example: 3 warm-up, 5 notes (4 + the 1-minute check), 5 staff, 5 rhythm, 3 hands, 9 the piece
-  assert.deepEqual(E.SESSION_PARTS[30], { warm: 3, notes: 4, read: 5, rhythm: 5, hands: 3, check: 1, piece: 9 });
+  // Viktor's 30-minute example (3 warm-up, 5 notes = 4 + the 1-minute check, 5 staff, 3 hands) with his 5 rhythm
+  // minutes given to the piece (0.78.0)
+  assert.deepEqual(E.SESSION_PARTS[30], { warm: 3, notes: 4, read: 5, hands: 3, check: 1, piece: 14 });
   for (const m of LENGTHS) assert.ok(E.SESSION_LENGTHS.includes(m));
   assert.ok(E.SESSION_LENGTHS.includes(10), 'the quick 10 min of earlier versions still works');
 });
 
-test('a brand-new learner: keys from the black key groups, the staff from C4, rhythm from the pulse, the first line of a piece', () => {
+test('a brand-new learner: keys from the black key groups, the staff from C4, no rhythm exercise, the first line of a piece', () => {
   const s = plan(E.emptyData(), E.emptyProgress(), 20);
   assert.ok(!s.parts.some((p) => p.part === 'cold'), 'nothing to review yet');
   assert.equal(sec(s, 'notes').skill, 'kb.grp');
   assert.equal(sec(s, 'read').skill, 'rd.tr.c4');
-  assert.equal(sec(s, 'rhythm').skill, 'rh.pulse');
+  assert.ok(noRhythm(s));
   assert.equal(sec(s, 'read').drill.kind, 'sread', 'the Staff course explains first (intro cards, then help that fades)');
-  assert.equal(sec(s, 'rhythm').drill.kind, 'rcourse', 'the rhythm course starts with listening and repeating');
   assert.equal(sec(s, 'notes').drill.kind, 'keys', 'the keyboard course shows each key first');
   // new material comes with its explanation: these blocks are marked New on Today
   const rows = E.planRows(s, { songs: SONGS, data: {} });
-  assert.deepEqual(rows.filter((r) => r.part === 'tech').map((r) => r.role), ['New', 'New', 'New']);
+  assert.deepEqual(rows.filter((r) => r.part === 'tech').map((r) => r.role), ['New', 'New']);
   assert.equal(rows.find((r) => r.part === 'check').tag, 'Check');
   // the warm-up minutes go to the keys block when there is nothing to review: the lesson starts on the keyboard
   assert.equal(sec(s, 'notes').min, E.SESSION_PARTS[20].notes + E.SESSION_PARTS[20].warm);
@@ -103,12 +105,12 @@ test('an uneven learner like Viktor: Shchedryk from memory opens nothing on the 
   for (const m of LENGTHS) {
     const s = plan(data, prog, m, { now: t + D });
     const what = m + ' min: ' + JSON.stringify(s.parts.map((p) => [p.part, p.sec, p.skill, p.min]));
-    // the staff and rhythm start at the start, and get more time than the keys he already finds
+    // the staff starts at the start, and never gets less time than the keys he already finds
     assert.equal(sec(s, 'read').skill, 'rd.tr.c4', what);
-    assert.equal(sec(s, 'rhythm').skill, 'rh.pulse', what);
+    assert.ok(noRhythm(s), what);
     const keys = sec(s, 'notes') ? sec(s, 'notes').min : 0;
-    assert.ok(sec(s, 'read').min + sec(s, 'rhythm').min > keys, what);
-    if (m >= 20) assert.ok(sec(s, 'read').min >= E.SESSION_PARTS[m].read && Math.max(sec(s, 'read').min, sec(s, 'rhythm').min) > E.SESSION_PARTS[m].rhythm - 1, what);
+    assert.ok(sec(s, 'read').min >= keys, what);
+    if (m >= 20) assert.ok(sec(s, 'read').min >= E.SESSION_PARTS[m].read, what);
     // the piece goes on where he is: the lesson's new bars start after what he plays from memory
     const piece = s.parts[s.parts.length - 1];
     assert.equal(piece.song, 'shchedryk', what);
@@ -128,11 +130,11 @@ test('success in one track never opens hard tasks in another: prerequisites stay
   const seen = new Map();
   for (const a of E.SKILL_AREAS) for (const id of a.ids) { assert.ok(E.skillOf(id), id); assert.ok(!seen.has(id), id + ' in ' + seen.get(id) + ' and ' + a.id); seen.set(id, a.id); }
   assert.equal(E.SKILL_AREAS.length, 12);
-  // everything Practiced except Reading and Rhythm: the session still starts both at their first step
+  // everything Practiced except Reading and Rhythm: the session starts Reading at its first step and leaves Rhythm to him
   const data = { skills: Object.fromEntries(E.SKILLS.filter((k) => k.track !== 'rd' && k.track !== 'rh').map((k) => [k.id, { s: 'P', p: T0 - D, ok: 0, d: E.dayOf(T0 - D, 0), t: T0 - D }])) };
   const s = plan(data, E.emptyProgress(), 30);
   assert.equal(sec(s, 'read').skill, 'rd.tr.c4');
-  assert.equal(sec(s, 'rhythm').skill, 'rh.pulse');
+  assert.ok(noRhythm(s));
 });
 
 test('hinted work is never mastery: keys, staff and rhythm course entries with help count for nothing', () => {
@@ -155,20 +157,11 @@ test('hinted work is never mastery: keys, staff and rhythm course entries with h
   assert.ok(E.isPracticed(own, 'rd.tr.c4'));
 });
 
-test('never new bars, new keys and a new rhythm at once: a lesson with new bars repeats learned rhythms', () => {
-  // rhythm course: the pulse is learned, quarters are next (a new exercise)
+test('never new bars and new keys past the limit', () => {
   const base = uneven({ more: false }); // bars 13-16 not played yet: today's lesson brings them
-  const data = base.data;
-  data.rc = { seeded: 1, ex: { pulse: { step: 3, bpm: 60, n: 4, pass: 4, fail: 0, learned: T0 - 2 * D, t: T0 - 2 * D } }, intro: {} };
-  const s = plan(data, base.prog, 30, { now: base.t + D });
+  const s = plan(base.data, base.prog, 30, { now: base.t + D });
   const piece = s.parts[s.parts.length - 1];
   assert.ok(piece.ladder.steps.some((x) => x.id === 'new'), 'the piece lesson has new bars: ' + piece.ladder.steps.map((x) => x.id));
-  const rh = sec(s, 'rhythm');
-  if (rh.src !== 'piece') {
-    assert.ok(rh.calm, 'the rhythm block is calm');
-    const runs = E.partRuns(rh, { data, songs: SONGS, prog: base.prog });
-    assert.ok(runs.every((r) => r.type !== 'rc' || r.pick === 'review' || r.check), JSON.stringify(runs));
-  }
   // new keys, chords or hand skills (not started) never come more than NEW_MAX a lesson, the new bars counted
   for (const m of LENGTHS) for (const L of [{ data: E.emptyData(), prog: E.emptyProgress() }, base]) {
     const x = plan(L.data, L.prog, m, { now: base.t + D });
@@ -178,7 +171,7 @@ test('never new bars, new keys and a new rhythm at once: a lesson with new bars 
   }
 });
 
-test('no dead ends: random states of the map always give a lesson that runs, with staff and rhythm', () => {
+test('no dead ends: random states of the map always give a lesson that runs, with the staff and no rhythm exercise', () => {
   const rnd = seeded(7);
   for (let k = 0; k < 120; k++) {
     const data = { ...E.emptyData(), skills: {} };
@@ -187,7 +180,7 @@ test('no dead ends: random states of the map always give a lesson that runs, wit
     const s = plan(data, E.emptyProgress(), m);
     const what = 'state ' + k + ', ' + m + ' min: ' + JSON.stringify(s.parts.map((p) => [p.part, p.sec, p.skill, p.min]));
     assert.equal(sum(s), m, what);
-    assert.ok(sec(s, 'read') && sec(s, 'rhythm'), what);
+    assert.ok(sec(s, 'read') && noRhythm(s), what);
     assert.ok(s.parts.some((p) => p.part === 'piece'), what);
     for (const p of s.parts) assert.ok(p.min >= 1 && E.partRuns(p, { data, songs: SONGS, prog: E.emptyProgress() }).length > 0, what);
   }
@@ -197,15 +190,15 @@ test('no dead ends: random states of the map always give a lesson that runs, wit
   assert.equal(sec(plan(data, E.emptyProgress(), 20), 'read').skill, 'rd.tr.fg');
 });
 
-test('three lessons a day: the staff and rhythm courses go on, other technique never twice', () => {
+test('three lessons a day: the staff course goes on, other technique never twice', () => {
   const L = uneven();
   const hist = [];
   let now = L.t + D;
   const seen = new Set();
   for (const m of [20, 30, 15]) {
     const s = plan({ ...L.data, lessons: hist }, L.prog, m, { now, history: hist });
-    assert.ok(sec(s, 'read') && sec(s, 'rhythm'), m + ': ' + JSON.stringify(s.parts.map((p) => [p.sec, p.skill])));
-    for (const p of s.parts.filter((x) => x.part === 'tech' && x.src !== 'daily' && x.src !== 'rhythm' && x.src !== 'piece')) { assert.ok(!seen.has(p.skill), p.skill + ' twice today'); seen.add(p.skill); }
+    assert.ok(sec(s, 'read') && noRhythm(s), m + ': ' + JSON.stringify(s.parts.map((p) => [p.sec, p.skill])));
+    for (const p of s.parts.filter((x) => x.part === 'tech' && x.src !== 'daily' && x.src !== 'piece')) { assert.ok(!seen.has(p.skill), p.skill + ' twice today'); seen.add(p.skill); }
     hist.push(E.sessionRecord(s, s.parts.map((p) => ({ ms: p.min * 60000, n: 4, ok: 3 })), now + 30 * 60000));
     now += 2 * H;
   }
@@ -223,7 +216,7 @@ test('old data keeps working: records of 0.19-0.33, a stored 10-minute length, t
   const s = plan(data, L.prog, 30, { now: L.t + D });
   const rec = E.sessionRecord(s, s.parts.map((p) => ({ ms: p.min * 60000, n: 5, ok: 4 })), L.t + D + 1800000);
   assert.ok(rec.blocks.some((b) => b.id === 'check' && b.skills.length));
-  assert.ok(rec.blocks.filter((b) => b.id === 'tech').every((b) => ['notes', 'read', 'rhythm', 'hands'].includes(b.sec)));
+  assert.ok(rec.blocks.filter((b) => b.id === 'tech').every((b) => ['notes', 'read', 'hands'].includes(b.sec)));
   const rows = E.recordRows(rec, SONGS);
   assert.ok(rows.some((r) => r.title === 'Check without help'));
   const days = E.historyDays([...data.lessons, rec], { now: L.t + D + 2 * H });
