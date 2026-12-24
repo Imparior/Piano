@@ -16,7 +16,7 @@ const OUT = path.join(os.tmpdir(), 'piano-gate');
 const PORT = +(process.env.PORT || 9900), WORKERS = +(process.env.WORKERS || 4), LIMIT = 600e3;
 const BROWSER = ['song', 'front', 'wrongkeys', 'clock', 'rtlane', 'guided', 'staff', 'fold', 'stagefix', 'memmodes', 'recallrun', 'today',
   'guidebars', 'archive', 'backupaudit', 'staffpatch', 'winrange', 'backup', 'read', 'hands', 'attempts', 'songbpm', 'lesson',
-  'mainpiece', 'eye', 'skiprhythm', 'strips', 'breakoffer', 'w0fixes', 'nothinglost', 'pwa', 'forget', 'ownpace', 'words', 'screens'];
+  'mainpiece', 'eye', 'skiprhythm', 'strips', 'breakoffer', 'w0fixes', 'nothinglost', 'pwa', 'forget', 'ownpace', 'words', 'screens', 'flowhist'];
 const ENV = { guidebars: { W: '1000', H: '720' }, eye: { W: '882' }, strips: { W: '882' } };
 
 const want = process.argv.slice(2);

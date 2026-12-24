@@ -72,7 +72,7 @@ const EXPORT_ONLY = new Set(['format', 'version', 'exportedAt', 'fields', 'engin
 const ITEM_DERIVED = new Set(['label', 'kind', 'accuracy', 'indAccuracy', 'mastery', 'weight']);
 const KNOWN = new Set(['v', 'items', 'rounds', 'log', 'sessions', 'lessons', 'feel', 'est', 'mig', 'cut']);
 // merged field by field on Restore (mergeData); on load they are kept as they are, like every field clean() does not know
-const MERGED = new Set(['skills', 'harmony', 'pat', 'shift', 'readp', 'sread', 'rc', 'kc', 'explain', 'lhm', 'guide', 'rt', 'rtap']);
+const MERGED = new Set(['skills', 'harmony', 'pat', 'shift', 'readp', 'sread', 'rc', 'kc', 'explain', 'lhm', 'guide', 'rt', 'rtap', 'flow']);
 
 // Known fields checked, unknown fields kept, junk and anything like "__proto__" dropped. The schema version stays as it came.
 function clean(o) {
@@ -224,6 +224,8 @@ export function mergeData(local, incoming) {
   if (rtap) data.rtap = rtap;
   const guide = mergeGuide(local.guide, inc.guide); // Guided Learning sittings per piece (0.59.0)
   if (guide) data.guide = guide;
+  const flow = mergeFlow(local.flow, inc.flow); // Flow: trainer steps per bar line, hints put off (0.78.0)
+  if (flow) data.flow = flow;
   for (const k of Object.keys(inc)) if (!KNOWN.has(k) && !MERGED.has(k) && data[k] === undefined) data[k] = inc[k]; // fields of a newer version
   return { data, added, updated, kept };
 }
@@ -234,6 +236,21 @@ function mergeTable(a, b, pick) {
   if (!isObj(a) || !isObj(b)) return isObj(a) ? a : isObj(b) ? b : null;
   const out = { ...a };
   for (const [k, y] of Object.entries(b)) { if (BAD.has(k)) continue; out[k] = k in a ? pick(a[k], y) : y; }
+  return out;
+}
+// Flow: s["piece|hands|16>17"] = { step, t, w, ok: [days], ctx }: the record of the later time wins, the days with a good
+// try of both are kept. off[key] = until when a hint is put off: the later one.
+export function mergeFlow(a, b) {
+  if (!isObj(a) || !isObj(b)) return isObj(a) ? a : isObj(b) ? b : null;
+  const out = { ...b, ...a };
+  const rec = (x, y) => {
+    if (!isObj(x) || !isObj(y)) return isObj(x) ? x : y;
+    const w = num(y.t) > num(x.t) ? y : x, ok = [...new Set([...(Array.isArray(x.ok) ? x.ok : []), ...(Array.isArray(y.ok) ? y.ok : [])])].sort();
+    return ok.length ? { ...w, ok } : w;
+  };
+  const s = mergeTable(a.s, b.s, rec), off = mergeTable(a.off, b.off, (x, y) => (num(y) > num(x) ? y : x));
+  if (s) out.s = s;
+  if (off) out.off = off;
   return out;
 }
 // Rhythm patterns: per pattern the record with more runs (the same count: the later last run).

@@ -8,6 +8,7 @@ import { go, mountKb, show } from './screens.js';
 import { tzNow } from './today.js';
 import { metro, metroOn, stopListen } from './listen.js';
 import { runRes, startRun } from './songrun.js';
+import { pedalRows } from './accomp.js';
 import { paintSong, songFrame } from './songpaint.js';
 import { ownPaceCut } from './rhythmmode.js';
 import { runClock } from './rtstage.js';
@@ -240,7 +241,7 @@ export function abandon(why = 'stopped') {
   if (P.T && !own) P.T.tick(now - (P.lat || 0)); // notes the line has passed are missed
   const sum = own ? { issues: own.issues, extra: own.T.extra } : P.T ? P.T.summary((n) => barAt(n.t)) : null; // Rhythm / Performance: the notes judged so far
   const errs = P.errs + (sum ? sum.issues.length + sum.extra : 0);
-  E.logAbandoned(ST.prog, pidOf(P), E.rangeKey(P.from, P.to), { ...runRes(P), end: why, bar: barAt(beat), step, steps: tm ? P.notes.length : P.steps.length, errs, ms: Math.round(Math.max(0, now - P.t0)), ...(sum ? { rhythm: sum.issues } : {}), ...(own ? { own: 1 } : {}) }, Date.now(), sbars(), { song: P.song });
+  E.logAbandoned(ST.prog, pidOf(P), E.rangeKey(P.from, P.to), { ...runRes(P), ...(tm ? {} : pedalRows(P)), end: why, bar: barAt(beat), step, steps: tm ? P.notes.length : P.steps.length, errs, ms: Math.round(Math.max(0, now - P.t0)), ...(sum ? { rhythm: sum.issues } : {}), ...(own ? { own: 1 } : {}) }, Date.now(), sbars(), { song: P.song });
   if (errs && !(smode() === 'recall' && P.help)) { P.rn++; if (!P.off) { P.runs++; (P.rlog || (P.rlog = [])).push({ help: false, ab: 1 }); } P.recent.push({ mode: MODE_CODE[smode()], from: P.from, to: P.to, hands: P.hands, ok: false, tempo: tempoPct(P.song) }); } // a run broken off after a mistake is a failed attempt
   if (errs && P.drill) P.drill = { ...P.drill, row: 0 }; // a try broken off after a mistake is not clean: the row starts again
   saveProg();

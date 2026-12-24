@@ -16,12 +16,12 @@ import { rhythmKey, tempoShow } from './rhythmmode.js';
 import { rtKey, rtOwns, rtStop } from './rtrainer.js';
 import { drillTurn, learnRes, paintSong } from './songpaint.js';
 import { wkMake, wrongLearnText } from './wrongkey.js';
-import { chordNudgeSong, lhBase, patLearned } from './accomp.js';
+import { chordNudgeSong, lhBase, patLearned, pedalRows, pedalSeed } from './accomp.js';
 import { runStart, sesBlockDone, tzNow } from './today.js';
 import { ladBlock, paintSesStrip } from './ladder.js';
 import { rtTag, rtWin } from './rtstage.js';
 
-export const runRes = (P) => ({ ...rtTag(P), ...(P.win ? { win: P.win } : {}), ...(P.join ? { join: P.join } : {}), ...(S.ses.on || !scored(P.song) ? {} : { stage: stageNow(P) }), hands: P.hands, mode: smode(), src: S.ses.on ? 'lesson' : P.gd ? 'guide' : 'free', ...(P.gd ? { g: P.gd } : {}), ...(P.lo && P.lo.length ? { lo: P.lo } : {}), hide: !!SC().hide, metro: !!SC().metro, loop: !!P.loop, ...(P.drill ? { drill: { bar: P.drill.spot.bar, lv: P.drill.lv, spot: P.drill.spot.kind } } : {}), ...(P.off ? { off: 1 } : {}), ...(smode() === 'recall' && P.help ? { hint: 1 } : {}), ...(smode() === 'recall' && (fadeId() !== 'off' || P.mst) ? { mem: { fade: fadeId(), ...(P.mst ? { start: P.mst.k, bar: P.mst.bar } : {}) } } : {}), ...(timed() && P.lat ? { lat: P.lat } : {}), tempo: tempoPct(P.song), bpm: Math.round((P.song.bpm * tempoPct(P.song)) / 10) / 10, solidStreak: cfg.song.solid, keys: P.keys, ...eyeSeal(P), ...(P.pm ? { pm: { rtt: P.pmRtt, snap: P.snap ?? null } } : {}) });
+export const runRes = (P) => ({ ...rtTag(P), ctx: P.o && P.o.wait ? 'wait' : 'on', ...(P.win ? { win: P.win } : {}), ...(P.join ? { join: P.join } : {}), ...(S.ses.on || !scored(P.song) ? {} : { stage: stageNow(P) }), hands: P.hands, mode: smode(), src: S.ses.on ? 'lesson' : P.gd ? 'guide' : 'free', ...(P.gd ? { g: P.gd } : {}), ...(P.lo && P.lo.length ? { lo: P.lo } : {}), hide: !!SC().hide, metro: !!SC().metro, loop: !!P.loop, ...(P.drill ? { drill: { bar: P.drill.spot.bar, lv: P.drill.lv, spot: P.drill.spot.kind } } : {}), ...(P.off ? { off: 1 } : {}), ...(smode() === 'recall' && P.help ? { hint: 1 } : {}), ...(smode() === 'recall' && (fadeId() !== 'off' || P.mst) ? { mem: { fade: fadeId(), ...(P.mst ? { start: P.mst.k, bar: P.mst.bar } : {}) } } : {}), ...(timed() && P.lat ? { lat: P.lat } : {}), tempo: tempoPct(P.song), bpm: Math.round((P.song.bpm * tempoPct(P.song)) / 10) / 10, solidStreak: cfg.song.solid, keys: P.keys, ...eyeSeal(P), ...(P.pm ? { pm: { rtt: P.pmRtt, snap: P.snap ?? null } } : {}) });
 
 
 // keepPm: the next Rhythm run starts right away (Start, a bar loop), so the piano's metronome may keep going
@@ -53,7 +53,7 @@ export function startRun(keepPm, skip) {
   P.off = offBlock(P);
   clearTimeout(P.cnt);
   Object.assign(P, { ped: [], pedRes: null, chg: null, eN: 0, eIdx: -1, st: new Map(), rs: 'idle', T: null, click: null, gr: null, job: null, cinEnd: null, kq: null, goNext: false, idx: 0, errs: 0, missed: [], t0: 0, eyeRows: [], keys: [], lo: [], wr: [], down: new Map(), extra: new Set(), wrongT: null, wrongM: null, wrongH: null, wrongN: null, wk: null, wkSel: 0, lrev: false, live: false, bad: new Set(), hint: -1, help: false, rev: false, snap: null, lat: 0, fbc: P.fbc === 'ok' ? 'ok' : '', fb: P.steps.length ? (P.fbc === 'ok' ? P.fb : '') : 'No ' + SV.HAND_LABEL[P.hands] + ' notes in these bars' });
-  if (!timed()) P.res = '';
+  if (!timed()) { P.res = ''; pedalSeed(P); }
   // Recall: Listen played while the review of the last run was up, so this run is help as well (0.23.0)
   if (P.heard && smode() === 'recall' && P.steps.length) { P.help = true; P.fb = 'Listen counts as help: this run is kept but does not count.'; P.fbc = 'warn'; }
   if (P.heard && smode() === 'recall') P.hinted = true;
@@ -400,7 +400,7 @@ function finishRun(t) {
   // His own tap on Explore wins.
   const exEnd = mode === 'notes' && scored(s) && !S.ses.on && !P.gd && !P.drill && !P.join && stageNow(P) === 'explore' && !stagePickOf(P);
   if (exEnd) { P.stageAuto = 'practice'; for (const [id, on] of [['axExplore', 'false'], ['axLearn', 'true']]) { const b = $(id); if (b) b.setAttribute('aria-pressed', on); } }
-  const st = E.recordRun(ST.prog, pidOf(P), key, { ...runRes(P), errs: P.errs, ms: Math.round(t - (P.t0 || t)), missed: [...new Set(P.missed)] }, Date.now(), sbars(), { song: P.song });
+  const st = E.recordRun(ST.prog, pidOf(P), key, { ...runRes(P), ...pedalRows(P), errs: P.errs, ms: Math.round(t - (P.t0 || t)), missed: [...new Set(P.missed)] }, Date.now(), sbars(), { song: P.song });
   saveProg();
   breakFeed({ ok: !P.errs });
   P.lres = ''; P.lresK = P.keys; // no result card after a Learn try (Viktor 2026-12-18); details live in Progress

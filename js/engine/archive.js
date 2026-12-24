@@ -12,6 +12,7 @@
 //   archive.all({ since, until, song }) -> entries, oldest first (until exclusive)
 //   archive.getMany(ids)     -> entries of those ids that it holds (backup sync: the days of new tries)
 //   archive.ids()            -> Set of ids;  archive.count();  archive.del(ids);  archive.getKV(k) / setKV(k, v)
+//   archive.scanKV(prefix)   -> [[key, value]] of the kv pairs whose key starts with prefix;  setKVs([[k, v], ...])
 //   historyOf(archived, log) the full history: archive and log joined by id, the log's fields win, raw keys restored
 //   liveHistory()            the same history kept in memory for the screens that judge bars (map, lessons, joins)
 //   lostTries(archived, log, foreign) tries the archive holds and the stored text lost (the app was killed before the save)
@@ -130,6 +131,8 @@ export function memoryArchive() {
     async del(ids) { let n = 0; for (const id of ids || []) if (m.delete(id)) n++; return n; },
     async getKV(k) { return kv.has(k) ? kv.get(k) : null; },
     async setKV(k, v) { kv.set(k, v); return true; },
+    async scanKV(prefix) { return [...kv].filter(([k]) => k.startsWith(prefix)); },
+    async setKVs(pairs) { for (const [k, v] of pairs || []) kv.set(k, v); return true; },
   };
 }
 
@@ -194,5 +197,11 @@ function idbArchive(db, KR) {
     async del(ids) { const { tx, s } = st('readwrite'); let n = 0; for (const id of ids || []) { s.delete(id); n++; } await done(tx); return n; },
     async getKV(k) { const { s } = st('readonly', ARC_KV); const v = await req(s.get(k)); return v == null ? null : v; },
     async setKV(k, v) { const { tx, s } = st('readwrite', ARC_KV); s.put(v, k); await done(tx); return true; },
+    async scanKV(prefix) {
+      const { s } = st('readonly', ARC_KV), range = KR ? KR.bound(prefix, prefix + '\uffff') : null;
+      const [keys, vals] = await Promise.all([req(s.getAllKeys(range)), req(s.getAll(range))]);
+      return keys.map((k, i) => [k, vals[i]]).filter(([k]) => String(k).startsWith(prefix));
+    },
+    async setKVs(pairs) { const { tx, s } = st('readwrite', ARC_KV); for (const [k, v] of pairs || []) s.put(v, k); await done(tx); return true; },
   };
 }
