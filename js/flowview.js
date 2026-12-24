@@ -13,6 +13,7 @@
 // res = { r (analyse), errs, from, to (bar indices), bar, end, mode, bars (song.js bars), next, hands, keys, ped (the pass as
 //         it was played, for Compare), t? (a stored try: its time) }
 import * as E from './engine/index.js';
+import { trainCard, trainDock, trainLine, trainMeta } from './flowtrainview.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const HAND = { R: 'right hand', L: 'left hand', B: 'both hands' };
@@ -22,7 +23,7 @@ const and = (a) => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' an
 const s = (n, one, many = one + 's') => n + ' ' + (n === 1 ? one : many);
 
 export const FLOW_LINE = 'Flow: play at your own tempo, start at any bar, go back when you like. Nothing waits and nothing stops you; what went well and where you paused is shown after the pass.';
-export const flowMeta = (m) => HAND[m.hands] + (m.recall ? ' · from memory' : ' · notes on the sheet') + (m.guided ? ' · ' + m.tempo.bpm + ' bpm' : '');
+export const flowMeta = (m) => m.tr ? trainMeta(m.tr) : HAND[m.hands] + (m.recall ? ' · from memory' : ' · notes on the sheet') + (m.guided ? ' · ' + m.tempo.bpm + ' bpm' : '');
 
 const halted = (g) => g.kind === 'pause' || g.kind === 'stop';
 
@@ -67,6 +68,7 @@ export function flowSum(res) {
 
 export function flowLine(m) {
   const b = (t, x = '') => `<b class="hi">${t}</b>${x ? ' ' + x : ''}`;
+  if (m.tr) return trainLine(m);
   if (m.empty) return 'No ' + HAND[m.hands] + ' notes in these bars.';
   if (m.guided && m.run) {
     if (m.run.waiting) return b('The piano is clicking.', 'Come in on any click: your first note sets the line.');
@@ -122,8 +124,8 @@ export function flowNext(res, { goodRuns = 0, habitual = null, nBars = 0, offer 
   }
   if (x.k === 'notes') return { k: x.k, tip: 'Next: get the notes of these bars first.', label: 'Practice these bars', go: { from, to, strict: true } };
   if (x.k === 'pause') {
-    if (x.line && x.to > x.from) return { k: x.k, tip: `Next: connect bars ${x.from + 1} and ${x.to + 1}. Look at the next hand position before the bar ends.`, label: `Practice ${x.from + 1} → ${x.to + 1}`, go: { from: x.from, to: x.to + 1 } };
-    return { k: x.k, tip: `Next: play bar ${x.to + 1} on its own until it flows.`, label: `Practice bar ${x.to + 1}`, go: { from: x.to, to: x.to + 1 } };
+    if (x.line && x.to > x.from) return { k: x.k, tip: `Next: connect bars ${x.from + 1} and ${x.to + 1}. Look at the next hand position before the bar ends.`, label: `Practice ${x.from + 1} → ${x.to + 1}`, go: { from: x.from, to: x.to + 1, at: x.beat } };
+    return { k: x.k, tip: `Next: play bar ${x.to + 1} on its own until it flows.`, label: `Practice bar ${x.to + 1}`, go: { from: x.to, to: x.to + 1, at: x.beat } };
   }
   if (x.k === 'rhythm') return { k: x.k, tip: 'Next: play it again a little slower, and give long notes their full time.' };
   if (x.k === 'hands') return { k: x.k, tip: x.ms > 0 ? 'Next: your left hand comes a little late. Think of both hands landing together.' : 'Next: your right hand comes a little late. Think of both hands landing together.' };
@@ -159,6 +161,7 @@ function cmpBar(m) {
 }
 
 export function flowResult(m) {
+  if (m.tr) return trainCard(m); // the Transition Trainer (F8)
   if (m.live || !m.show || !m.res) return '';
   if (m.cmp) return cmpBar(m);
   const q = flowSum(m.res), x = m.res.next;
@@ -272,7 +275,7 @@ function guideSheet(m) {
 }
 
 export function flowSheet(m) {
-  if (m.live || m.cmp || m.sel == null) return '';
+  if (m.live || m.cmp || m.tr || m.sel == null) return '';
   if (m.sel === 'tempo' || m.sel === 'guide') return !m.guided ? '' : m.sel === 'tempo' ? tempoSheet(m) : guideSheet(m);
   if (!m.show || !m.res) return '';
   return m.sel === 'more' ? moreSheet(m) : gapSheet(m);
@@ -282,8 +285,8 @@ const EYE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10
 
 // a: what songview's play frame gets ({ S, s, c, x, chip, modeSeg, handSeg, rangeCtl, sw, guides, lh, guided })
 export function flowFrame(a) {
-  const { S, s: song, c, x, chip, modeSeg, handSeg, rangeCtl, sw, guides, lh, guided = false } = a, open = !!S.fsetup;
-  const kind = `<div class="seg" id="flMode" role="group" aria-label="Free or with a click">${[['free', 'Free Flow'], ['guided', 'Guided']].map(([v, t]) => `<button data-act="flow" data-v="mode:${v}" aria-pressed="${(v === 'guided') === guided}">${t}</button>`).join('')}</div>`;
+  const { S, s: song, c, x, chip, modeSeg, handSeg, rangeCtl, sw, guides, lh, guided = false, trans = false } = a, open = !!S.fsetup;
+  const kind = `<div class="seg" id="flMode" role="group" aria-label="Free or with a click">${[['free', 'Free Flow'], ['guided', 'Guided'], ['trans', 'Transitions']].map(([v, t]) => `<button data-act="flow" data-v="mode:${v}" aria-pressed="${v === (trans ? 'trans' : guided ? 'guided' : 'free')}">${t}</button>`).join('')}</div>`;
   const box = (t, h) => `<div class="fsec"><p class="cap">${t}</p>${h}</div>`;
   const setup = `<aside class="fsetup${open ? ' open' : ''}" id="fsetup" aria-label="Setup"><div class="fshead"><b>Setup</b><span class="sp"></span><button class="btn sq" data-act="fsetup" aria-label="Close setup">×</button></div><div class="fsbody">
     ${box('Stage', `<div class="srow">${modeSeg}</div><div class="mline">${FLOW_LINE}</div>`)}
@@ -294,15 +297,17 @@ export function flowFrame(a) {
     ${x.gl ? box('Lesson', `<button class="btn" data-act="gd" data-x="open" data-v="${esc(song.id)}">Start Learning</button>`) : ''}
     ${box('Progress', '<div id="satw"></div><div id="ppw"></div>')}
   </div></aside>`;
+  const eyeBar = `<span class="eyebar" id="eyebar"><button class="eyebtn" id="eyeBtn" data-eye aria-label="Hold to see the note letters" title="Hold to see the note letters (on a computer: hold the \` key)">${EYE}</button></span>`;
+  const setupBtn = `<button class="btn" data-act="fsetup" id="setupBtn" aria-expanded="${open}">Setup</button>`;
   return `<div class="top ftop fltop"><button class="btn sq" data-go="songs" aria-label="Close">×</button><button class="ftt" data-act="fsetup" aria-label="Bars, hands and view"><h1>${esc(song.title)}</h1><span class="fst"><b id="phName"></b><span class="meta" id="phMeta"></span><span class="meta" aria-hidden="true">▾</span></span></button>${kind}<button class="btn sq" data-act="why" aria-label="I don't understand" title="I don't understand">?</button>${chip}</div>
   <div class="scroll songsc frame flow${x.kbOff ? '' : ' kbon'}">
-   <div class="fstage tlw" id="fstage">${guided ? '<div class="flcount" id="flcount" aria-hidden="true"></div>' : ''}<div class="chln" id="chln" hidden></div><div class="tlbox" id="tl"></div><div id="fpan"></div>
+   <div class="fstage tlw" id="fstage">${trans ? '<div class="fltr" id="fltr" hidden></div><div class="fltrh" id="fltrh" hidden></div>' : ''}${guided || trans ? '<div class="flcount" id="flcount" aria-hidden="true"></div>' : ''}<div class="chln" id="chln" hidden></div><div class="tlbox" id="tl"></div><div id="fpan"></div>
     <div class="blk kbblk" id="kbblk"${x.kbOff ? ' hidden' : ''}><div class="kbtop" id="kbTop" hidden></div><div class="kb" id="kbw"></div></div><button class="kbshow" id="kbShow" hidden></button>
    </div>
    <div class="flres" id="sres"></div><div id="snext" hidden></div>
    <div class="flsheet" id="flsheet" role="dialog" aria-label="Timing details" hidden></div>
    <div class="fline"><span class="fb" id="sfb">&nbsp;</span><span class="meta num" id="sst"></span><span class="btns" id="sumBtns"></span></div>
-   <div class="dock ctl" id="ctl">${guided ? '<button class="btn num" data-act="flow" data-v="sheet:tempo" id="flTempo">Tempo</button><button class="btn" data-act="flow" data-v="sheet:guide" id="flGuide">Guide</button>' : ''}<button class="btn" data-act="flow" data-v="loop" id="flLoop" aria-pressed="false">Loop off</button><span class="eyebar" id="eyebar"><button class="eyebtn" id="eyeBtn" data-eye aria-label="Hold to see the note letters" title="Hold to see the note letters (on a computer: hold the \` key)">${EYE}</button></span><button class="btn" data-act="fsetup" id="setupBtn" aria-expanded="${open}">Setup</button><button class="btn" data-act="flow" data-v="cmpmore" id="flMore" aria-expanded="false" hidden>More</button><span class="sp"></span><button class="btn" data-act="flow" data-v="cmp" id="flCmp" hidden>Compare</button><button class="btn" data-act="flow" data-v="cmpoff" id="flBack" hidden>Back</button><button class="btn pri" data-act="flow" data-v="go" id="runBtn">Play</button></div>
+   <div class="dock ctl" id="ctl">${trans ? trainDock(eyeBar, setupBtn) : `${guided ? '<button class="btn num" data-act="flow" data-v="sheet:tempo" id="flTempo">Tempo</button><button class="btn" data-act="flow" data-v="sheet:guide" id="flGuide">Guide</button>' : ''}<button class="btn" data-act="flow" data-v="loop" id="flLoop" aria-pressed="false">Loop off</button>${eyeBar}${setupBtn}<button class="btn" data-act="flow" data-v="cmpmore" id="flMore" aria-expanded="false" hidden>More</button><span class="sp"></span><button class="btn" data-act="flow" data-v="cmp" id="flCmp" hidden>Compare</button><button class="btn" data-act="flow" data-v="cmpoff" id="flBack" hidden>Back</button><button class="btn pri" data-act="flow" data-v="go" id="runBtn">Play</button>`}</div>
    ${setup}
   </div>`;
 }

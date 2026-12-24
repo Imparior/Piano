@@ -62,25 +62,39 @@ export function comparePlay(P) {
   const F = P.flow, res = F && F.res, cmp = F && F.cmp;
   if (!res || !cmp) return;
   const t = takeOf(P, res, cmp);
-  if (!t.notes.length) { toast('Nothing to play here.'); return; }
-  const out = pianoOut() && cmp.out !== 'phone' ? 'midi' : 'phone';
+  takeStart(P, t, {
+    out: cmp.out,
+    onBegin: () => Object.assign(cmp, { at: t.marks.length ? t.marks[0][1] : null, lit: [], part: t.parts ? 0 : null }),
+    onFrame: (at, lit, part) => Object.assign(cmp, { at, lit, part }),
+  });
+}
+
+// Play a take on the one clock, the cursor following it (Compare; the trainer's Listen): onFrame(beat, sounding notes,
+// which half of "both in turn") when something changes, onEnd() when it played to the end.
+export function takeStart(P, t, { out: want = null, onBegin = null, onFrame, onEnd = null } = {}) {
+  const F = P.flow;
+  stopListen();
+  if (!t.notes.length) { toast('Nothing to play here.'); return false; }
+  const out = pianoOut() && want !== 'phone' ? 'midi' : 'phone';
   try { audio(); } catch (_) { /* the clock is the sound context */ }
-  if (!ST.actx) { toast('No sound output available'); return; }
+  if (!ST.actx) { toast('No sound output available'); return false; }
   metroDrop();
   const J = TR.playTake(t, { out, lead: 120, sent: remember, alive: () => S.screen === 'song' && S.sp === P && P.flow === F });
   ST.listen = { tms: [], raf: 0, job: J, replay: true };
-  Object.assign(cmp, { at: t.marks.length ? t.marks[0][1] : null, lit: [], part: t.parts ? 0 : null });
+  if (onBegin) onBegin();
   let was = '';
   const frame = () => {
     if (!ST.listen || ST.listen.job !== J) return;
-    if (!TR.running(J)) { stopListen(); paintSong(); return; }
+    if (!TR.running(J)) { stopListen(); if (onEnd) onEnd(); ST.dirty = true; paintSong(); return; }
     const ms = performance.now() - latMs().ms - J.t0; // what is heard now
     const at = E.beatAtMs(t.marks, ms), lit = ms < 0 ? [] : E.soundingAt(t.notes, ms), part = t.parts ? (ms >= t.parts[1] ? 1 : 0) : null;
     const sig = [at, part, ...lit.map((n) => n.m)].join();
-    if (sig !== was || ST.dirty) { was = sig; Object.assign(cmp, { at, lit, part }); paintSong(); }
+    if (sig !== was || ST.dirty) { was = sig; onFrame(at, lit, part); paintSong(); }
     ST.listen.raf = requestAnimationFrame(frame);
   };
   ST.listen.raf = requestAnimationFrame(frame);
+  if (!onBegin) onFrame(t.marks.length ? t.marks[0][1] : null, []);
   ST.dirty = true;
   paintSong();
+  return true;
 }

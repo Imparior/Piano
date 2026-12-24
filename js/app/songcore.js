@@ -1,5 +1,6 @@
 // js/app/songcore.js: Songs: shared song helpers, open a song, ranges and steps, mount the song screen.. Split out of js/app.js (0.60.1), no behaviour change.
 import * as SV from '../songview.js';
+import { trainLeave } from './flowtrain.js';
 import * as E from '../engine/index.js';
 import * as V from '../views.js';
 import { ST } from './state.js';
@@ -78,7 +79,7 @@ export const smode = () => { const m = SC().mode, P = S.sp; if (P && !scored(P.s
 // Free Flow (stage F3, cfg.flow.on): his own tempo, the sheet follows him, nothing waits. A way to play Learn's two sides
 // (Notes | From memory) in free practice; a lesson, a session block and Start Learning keep their own steps.
 export const flowOn = () => { const P = S.sp, m = P && smode(); return !!P && !!cfg.flow.on && !P.o && !P.gd && !S.ses.on && scored(P.song) && (m === 'notes' || m === 'recall'); };
-export const flowOff = () => { if (cfg.flow.on) { cfg.flow.on = false; if (S.sp) S.sp.flow = null; } }; // the caller saves; a pass that is going must be ended before
+export const flowOff = () => { if (cfg.flow.on) { cfg.flow.on = false; if (S.sp) { trainLeave(S.sp); S.sp.flow = null; } } }; // the caller saves; a pass that is going must be ended before
 
 export const timed = () => smode() === 'rhythm' || smode() === 'perf'; // the line moves (timing.js); else the next note waits (matcher)
 
