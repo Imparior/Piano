@@ -20,7 +20,7 @@ export function spotName(bars, s) {
 }
 
 export const trainTitle = (t) => (t.spot ? spotName(t.bars, t.spot) : 'Transitions');
-export const trainMeta = (t) => HAND[t.hands] + (t.recall ? ' · from memory' : '');
+export const trainMeta = (t) => HAND[t.hands];
 
 /* ---------- the list ---------- */
 const ctxText = (rec) => (rec && rec.ctx && rec.ctx.length ? `In the piece: ${rec.ctx.filter(Boolean).length} of ${rec.ctx.length} without a pause` : '');
@@ -49,6 +49,7 @@ function partText(t) {
   const { k, spot, range } = t;
   if (k === 'longer') return `Bars ${range.from + 1} and ${range.to} whole`;
   if (k === 'piece') return `Bars ${range.from + 1}–${range.to}`;
+  if (spot.line && spot.prev < spot.at - t.beats * E.beatLen(t.bars[spot.fromBar]) - 1e-6) return `From the last note of bar ${spot.fromBar + 1}, first ${nBeats(t.beats)} of bar ${spot.bar + 1}`;
   if (t.lead) return `From bar ${range.from + 1}, to ${nBeats(t.beats)} after the connection`;
   return spot.line ? `Last ${nBeats(t.beats)} of bar ${spot.fromBar + 1}, first ${nBeats(t.beats)} of bar ${spot.bar + 1}` : `${nBeats(t.beats)} before and after, in bar ${spot.bar + 1}`;
 }
@@ -101,6 +102,6 @@ export function trainCard(m) {
 }
 
 /* ---------- the dock ---------- */
-export function trainDock(eye, setup) {
-  return `${act('list', 'List', 'btn', ' id="trList"')}${act('ctx', 'Context', 'btn', ' id="trCtx"')}${act('lead', 'Lead-in', 'btn', ' id="trLead"')}${act('listen', 'Listen', 'btn', ' id="trListen"')}${act('skip', 'Skip step', 'btn', ' id="trSkip"')}${eye}${setup}<span class="sp"></span><button class="btn" data-act="flow" data-v="trback" id="trBack" hidden>Back</button><span class="fltrbpm" id="trBpm" hidden>${act('bpm:-4', '−', 'btn sq', ' aria-label="Slower click"')}<b class="num" id="trBpmN"></b>${act('bpm:4', '+', 'btn sq', ' aria-label="Faster click"')}</span><button class="btn pri" data-act="flow" data-v="go" id="runBtn">Start</button>`;
+export function trainDock(setup) {
+  return `${act('list', 'List', 'btn', ' id="trList"')}${act('ctx', 'Context', 'btn', ' id="trCtx"')}${act('lead', 'Lead-in', 'btn', ' id="trLead"')}${act('listen', 'Listen', 'btn', ' id="trListen"')}${act('skip', 'Skip step', 'btn', ' id="trSkip"')}${setup}<span class="sp"></span><button class="btn" data-act="flow" data-v="trback" id="trBack" hidden>Back</button><span class="fltrbpm" id="trBpm" hidden>${act('bpm:-4', '−', 'btn sq', ' aria-label="Slower click"')}<b class="num" id="trBpmN"></b>${act('bpm:4', '+', 'btn sq', ' aria-label="Faster click"')}</span><button class="btn pri" data-act="flow" data-v="go" id="runBtn">Start</button>`;
 }

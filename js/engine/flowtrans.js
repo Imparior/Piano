@@ -2,7 +2,7 @@
 // then put back into it. Pure: no DOM, no clock.
 //
 // A spot is the note the move arrives at: { at (song beat), bar (its bar, 0-based), fromBar (the bar of the note before),
-// line (it crosses a bar line) }. Its key in data.flow.s is pid|hands|'16>17' (bar line) or pid|hands|'17@2' (inside bar
+// line (it crosses a bar line), prev (the beat of the note before) }. Its key in data.flow.s is pid|hands|'16>17' (bar line) or pid|hands|'17@2' (inside bar
 // 17, beat 2), bar numbers from 1.
 // The record: { step (1..7), t, w (last 5 tries of this step, 1 good | 0), ok (days it flowed), ctx (last 5 times it was
 // played inside a passage of 4+ bars, 1 without a pause | 0), bpm? (the click he chose for steps 4 and 5) }.
@@ -42,7 +42,7 @@ export const stepOf = (n) => TRAIN.steps[Math.max(1, Math.min(TRAIN.steps.length
 export function spotAt(bs, notes, at) {
   const bar = barAt(bs, at), before = notes.filter((n) => n.t < at - EPS).reduce((m, n) => Math.max(m, n.t), -Infinity);
   const fromBar = Number.isFinite(before) ? barAt(bs, before) : bar;
-  return { at, bar, fromBar, line: fromBar !== bar };
+  return { at, bar, fromBar, line: fromBar !== bar, prev: Number.isFinite(before) ? before : at };
 }
 // The move into bar `bar` (0-based): its first note. null when the bar or everything before it is silent.
 export function spotOfBar(bs, notes, bar) {
@@ -77,7 +77,7 @@ export function trainRange(bs, spot, step, { beats = TRAIN.beats, lead = 0 } = {
     return { from, to, win: null };
   }
   const B = bs[spot.bar], A = bs[spot.line ? spot.fromBar : spot.bar], c = Math.max(1, Math.min(TRAIN.beatsMax, beats));
-  let a = Math.max(bs[0].t, spot.at - c * beatLen(A));
+  let a = Math.max(bs[0].t, Math.min(spot.at - c * beatLen(A), spot.prev ?? spot.at)); // a long note before: it is still the start of the move
   const z = Math.min(barsEnd(bs), spot.at + c * beatLen(B));
   if (lead > 0) a = bs[Math.max(0, barAt(bs, a) - (Math.min(TRAIN.leadMax, lead) - 1))].t; // lead-in: from the bar line, or a bar earlier
   const from = barAt(bs, a), to = Math.min(n, barAt(bs, z - 1 / 96) + 1);

@@ -119,7 +119,9 @@ async function steps() {
   await p.page.waitForSelector('#fltr .fltri', { timeout: 15000 });
   ok(/Bar 16 → 17/.test(await p.text('fltr')) && /Pause of about 0\.[6-8] s, in 4 of your last 4/.test(await p.text('fltr')), 'the list names the connection: ' + (await p.page.locator('#fltr .fltri').first().textContent()));
   await shot(p, 'list');
+  await p.page.evaluate(() => window.__piano.songMode('recall')); await p.sleep(200); // from memory: the trainer still shows the notes
   await tr(p, 'open:16>17'); await p.sleep(300);
+  ok((await p.page.locator('#tl .nt:not(.off):not(.gh)').count()) > 6, 'from memory the notes of the connection are on the sheet');
   ok(/1\. Listen/.test(await head(p)) && /Last 2 beats of bar 16, first 2 beats of bar 17/.test(await head(p)), 'it opens at Listen: ' + (await head(p)));
   ok((await p.page.locator('#tl .nt.off').count()) > 0, 'the notes outside the window are dimmed');
   await p.page.click('#trListen'); await p.sleep(500);
@@ -131,7 +133,7 @@ async function steps() {
   await p.play(one()); await p.done(n0 + 1); await settle(p);
   ok((await rec(p)).step === 2 && /Play freely/.test(await head(p)), 'playing takes him to Play freely');
   const row = last(await p.log());
-  ok(row.fl.c === 'trainer' && Array.isArray(row.win) && row.range === '15-17' && !row.errs, 'the try is stored with its beat window: ' + [row.fl.c, row.range, row.win]);
+  ok(row.fl.c === 'trainer' && (row.mode || 'notes') === 'notes' && Array.isArray(row.win) && row.range === '15-17' && !row.errs, 'the try is stored with its beat window: ' + [row.fl.c, row.range, row.win]);
   await p.play([...one(), ...one({ delay: 4000 })]); await p.done(n0 + 3); await settle(p);
   ok((await p.page.locator('.fltrcard').count()) === 1 && /right notes/.test(await p.text('sres')), 'three tries with the right notes suggest the next step');
   await tr(p, 'next'); await p.sleep(300);

@@ -11,7 +11,7 @@
 import * as E from '../engine/index.js';
 import { S, cfg, saveCfg, saveData, songLog } from './store.js';
 import { ST } from './state.js';
-import { SC, flowOn, pidOf, sbars, setRange, smode } from './songcore.js';
+import { flowOn, pidOf, sbars, setRange } from './songcore.js';
 import { facetsOf, paintSong } from './songpaint.js';
 import { flowRecords } from './flowhist.js';
 import { compareStop, playing, takeStart } from './replay.js';
@@ -269,7 +269,7 @@ export function trainPlayed(P) {
 export function trainModel(P) {
   const T = P.trn;
   if (!T) return null;
-  const bs = sbars(), base = { hands: P.hands, recall: smode() === 'recall', bars: bs, result: !!T.prev.result, from: T.prev.from, to: T.prev.to };
+  const bs = sbars(), base = { hands: P.hands, bars: bs, result: !!T.prev.result, from: T.prev.from, to: T.prev.to };
   if (!T.spot) return { ...base, spot: null, list: T.list, all: T.all, pick: T.pick, pickOk: !!E.spotOfBar(bs, allNotes(P), T.pick) };
   const rec = recOf(P), st = E.stepOf(rec.step);
   return {

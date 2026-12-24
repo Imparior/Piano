@@ -673,7 +673,7 @@ function paintTrain(m, running) {
   fill('fltrh', one, one ? trainHead(t) : '');
   const small = one && t.step <= 5, idle = one && !running;
   show('trList', idle); show('trCtx', idle && small); show('trLead', idle && small); show('trListen', idle); show('trSkip', idle && t.step < 7);
-  show('setupBtn', !one); // on a connection the title opens Setup, the dock has no room show('eyebar', one && !$('eyebar').hidden);
+  show('setupBtn', !one); // on a connection the title opens Setup, the dock has no room
   show('trBack', t.result && !running);
   show('trBpm', idle && t.click);
   show('runBtn', one && t.click);
