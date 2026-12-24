@@ -9,6 +9,8 @@
 //   song.js     songs: text format, bars, phrases, practice steps, MIDI import
 //   fingering.js automatic fingering for notes without one (MIDI imports): chord spreads, Viterbi over finger-pair spans
 //   songprogress.js  song practice progress per bar range and hand, what to practice next
+//   align.js    Flow (0.77.0): score following by order and pitch, whole run and live, no clock needed
+//   flow.js     Flow (0.77.0): timing at his own tempo (pauses, bar lines, hands, key release), score numbers, one tip
 //   rhythm.js   0.2.x hold and rest check for wait mode (kept; Rhythm mode uses timing.js)
 //   timing.js   Rhythm mode: real-time verdict per note (ok, early, late, miss), hold judged at release
 //   perform.js  Perform measures: hands together, chord keys together, tempo stability, pedal-aware lengths, tolerances by tempo
@@ -114,3 +116,5 @@ export * from './tap.js';
 export * from './rtstage.js';
 export * from './rtplan.js';
 export * from './errlog.js';
+export * from './align.js';
+export * from './flow.js';
