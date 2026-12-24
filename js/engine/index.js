@@ -16,6 +16,7 @@
 //   flowguide.js  Flow (0.83.0): Guided at a fixed tempo: the count, the start tempo, when a pass on the click ends
 //   flowtempo.js  Flow (0.84.0): Guided adaptive tempo, tempo steps, how strict late and early are
 //   flowtrans.js  Flow (0.85.0): the Transition Trainer: spots, what each of the 7 steps plays and judges, progress
+//   flowsit.js    Flow in Start Learning (0.87.0): the Flow sitting type, one short connection in Normal and Song
 //   flowstats.js  Flow history (0.79.0): a stored try read again, numbers per bar line, bar and piece, weak list
 //   rhythm.js   0.2.x hold and rest check for wait mode (kept; Rhythm mode uses timing.js)
 //   timing.js   Rhythm mode: real-time verdict per note (ok, early, late, miss), hold judged at release
@@ -130,3 +131,4 @@ export * from './replay.js';
 export * from './flowguide.js';
 export * from './flowtempo.js';
 export * from './flowtrans.js';
+export * from './flowsit.js';

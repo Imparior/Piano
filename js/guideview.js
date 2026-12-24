@@ -5,7 +5,7 @@ import * as E from './engine/index.js';
 import { REASON, markLegend } from './lpview.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const DOT = { cold: '#f1f1f2', recheck: '#f1f1f2', control: '#f1f1f2', seam: '#fb9393', lh: '#86aef0', join: '#ecc65f', learn: '#e3ad86', new: '#e3ad86', keep: '#8ccaa8', tempo: '#8ccaa8', break: '#6c6f78' };
+const DOT = { cold: '#f1f1f2', recheck: '#f1f1f2', control: '#f1f1f2', seam: '#fb9393', lh: '#86aef0', join: '#ecc65f', learn: '#e3ad86', new: '#e3ad86', keep: '#8ccaa8', tempo: '#8ccaa8', break: '#6c6f78', flow: '#fb9393', flowknown: '#f1f1f2', flowlisten: '#86aef0', flowlong: '#8ccaa8', flowplay: '#8ccaa8' };
 export const lenLabel = (n) => (n == null ? '∞' : String(n));
 const clock = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 export const sitClock = (g) => clock(g.ms) + (g.minutes == null ? '' : ' of ' + g.minutes + ' min');
@@ -43,7 +43,7 @@ export function vGuideStart(x) {
   const live = x.live;
   const go = live
     ? `<div class="blk gprev"><b>Sitting in progress · ${esc(live.clock)}</b><span class="meta">${esc(live.now)}</span><div class="btns" style="margin-top:10px"><button class="btn" data-act="gd" data-x="finish">Finish now</button><button class="btn pri" data-act="gd" data-x="resume">Resume</button></div></div>`
-    : `<button class="btn pri lg gstart" data-act="gd" data-x="start" ${x.rows.length ? '' : 'disabled'}>Start Learning</button><p class="meta gfoot">The plan changes during the sitting: one clean try moves on, three failed ones bring an easier step to pick.</p>`;
+    : `<button class="btn pri lg gstart" data-act="gd" data-x="start" ${x.rows.length ? '' : 'disabled'}>Start Learning</button><p class="meta gfoot">${x.type === 'flow' ? 'One try moves on. A connection stays until one time across without a pause. You can stop at any moment.' : 'The plan changes during the sitting: one clean try moves on, three failed ones bring an easier step to pick.'}</p>`;
   const plan = x.rows.length
     ? x.rows.map(row).join('') + (x.forecast ? '<div class="meta" style="margin-top:6px">No limit: the next block is chosen when one ends. This is the first half hour.</div>' : '')
     : `<div class="meta">${esc(x.empty || 'Nothing to plan right now.')}</div>`;
@@ -71,6 +71,11 @@ export function guideCard(g) {
   else if (s.mode === 'break') body = g.paused
     ? `<div class="gsay">Break · ${esc(g.breakClock || '')}</div><div class="gsub">Stand up, stretch, shake out the hands.</div><div class="btns gbtns"><button class="btn pri" data-act="gd" data-x="breakdone">Go on</button></div>`
     : `<div class="gsub">${esc(g.why || 'A short break: stand up, stretch, then go on.')}</div><div class="btns gbtns"><button class="btn" data-act="gd" data-x="breakskip">Skip the break</button><button class="btn pri" data-act="gd" data-x="breaktake">Take 3 min</button></div>`;
+  else if (s.mode === 'flow') {
+    // one Flow pass: nothing waits; what it showed stays here until the next one
+    const how = s.spot ? 'One time across without a pause and you move on' : s.free ? 'Play them as you like. Nothing is judged' : 'One time through. Nothing waits and nothing stops you';
+    body = `<div class="gcount">${how}</div>${g.msg ? `<div class="gsay gmsg" id="gmsg" role="status">${esc(g.msg)}</div>` : ''}<div class="btns gbtns">${g.moving ? '<button class="btn pri" data-act="gd" data-x="fnext">Next</button>' : `<button class="btn" data-act="gd" data-x="flisten" id="gflisten">${g.listening ? 'Stop' : 'Listen'}</button><button class="btn" data-act="gd" data-x="skip" id="gfskip">Skip</button>`}</div>`;
+  }
   else if (s.rt === 'listen') body = `<div class="gsub">The app plays these bars once, with the click and the count. Notes light up where they sit on the clicks.</div><div class="btns gbtns"><button class="btn" data-act="gd" data-x="skiprhythm">Skip rhythm</button></div>`;
   else {
     const need = Math.max(1, s.need || 1);

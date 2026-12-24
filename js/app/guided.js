@@ -1,6 +1,7 @@
 // js/app/guided.js: Guided learning.. Split out of js/app.js (0.60.1), no behaviour change.
 import * as E from '../engine/index.js';
 import * as GV from '../guideview.js';
+import { flowSum } from '../flowview.js';
 import { $, S, cfg, findSong, histKey, histReady, saveCfg, saveData, songLog, toast } from './store.js';
 import { ST } from './state.js';
 import { tzNow } from './today.js';
@@ -12,6 +13,9 @@ import { audio, startListen, stopListen } from './listen.js';
 import { rtAct } from './rtrainer.js';
 import { repaint } from './update.js';
 import { whyClick, whyCtx } from './explain.js';
+import { flowKnown, flowRecords } from './flowhist.js';
+import { lessonTry } from './flowtrain.js';
+import { compareStop, playing, takeStart } from './replay.js';
 
 /* ---------- Guided Learning (0.52.0, plan "Guided learning", thread E) ----------
    Viktor 2026-12-16 "Как советуешь. Запускай все": Start Learning replaces the Lesson button; three sitting types
@@ -28,6 +32,10 @@ let gdTm = 0;
 
 const GD_HOLD = 1300;
 
+const FLOW_HOLD = 4000; // after a Flow pass that ends a step: the ribbon and the line stay on screen so long
+
+const HISTORY_WAIT = 3000; // the longest Start waits for the Flow records (computed once, then cached)
+
 const gdSong = () => (G ? findSong(G.song) : null);
 
 export const gdOn = () => !!(G && !G.over);
@@ -36,8 +44,18 @@ const gdCfg = () => cfg.guide || (cfg.guide = { len: 30, type: 'normal' });
 
 function gdCtx(id, guide) {
   const song = findSong(id);
-  return E.guideContext(song, songLog(), { now: Date.now(), tz: tzNow(), guide: guide || ((ST.data.guide || {})[id]) || {}, lhm: ((((ST.data.lhm || {}).s || {})[id]) || {}).log, rt: ST.data.rt || {} }); // lhm: the left hand memory asks feed the memory measure (thread F); rt: the Rhythm Trainer's counters (Rhythm blocks, W3-F)
+  return E.guideContext(song, songLog(), { now: Date.now(), tz: tzNow(), guide: guide || ((ST.data.guide || {})[id]) || {}, lhm: ((((ST.data.lhm || {}).s || {})[id]) || {}).log, rt: ST.data.rt || {}, flow: gdFlow(song) }); // lhm: the left hand memory asks feed the memory measure (thread F); rt: the Rhythm Trainer's counters (Rhythm blocks, W3-F)
 }
+
+// What the planner reads for Flow blocks (flowsit.js): the timing records of the history and the trainer's progress
+function gdFlow(song) {
+  const f = ST.data.flow || {};
+  return { recs: flowKnown(), saved: f.s || {}, off: (f.off || {})[E.progId(song, E.finalHands(song))] || 0, ctx: cfg.flow.ctx, lead: cfg.flow.lead };
+}
+// The records of tries not read yet are computed before a sitting is planned; a slow phone does not keep him waiting
+let flowRead = null;
+const gdRead = () => (flowRead || (flowRead = flowRecords().catch((err) => { addLog('guide flow: ' + err.message); }).finally(() => { flowRead = null; })));
+const gdReady = () => histReady.then(() => Promise.race([gdRead(), new Promise((r) => setTimeout(r, HISTORY_WAIT))]));
 
 // The planner has a block for this piece now (a session's piece block runs a sitting only then).
 export function gdCan(id, minutes) {
@@ -62,7 +80,7 @@ export function gdNextLine(s) {
 let fc = { key: '' };
 export function gdForecast(id, minutes, type) {
   try {
-    const now = Date.now(), key = [id, histKey(), JSON.stringify((ST.data.guide || {})[id] || {}).length, Math.floor(now / 60000)].join();
+    const now = Date.now(), key = [id, histKey(), flowKnown().length, JSON.stringify((ST.data.guide || {})[id] || {}).length, Math.floor(now / 60000)].join();
     if (fc.key !== key) fc = { key, ctx: gdCtx(id) };
     const b = E.guideNext(fc.ctx, { minutes, type, now, start: now, done: [] });
     if (!b) return null;
@@ -104,12 +122,15 @@ export function gdStartInfo() {
   const s = findSong(S.gdId) || (S.sp && S.sp.song);
   if (!s) return null;
   const c = gdCfg(), ctx = gdCtx(s.id);
+  // connections come from the Flow records: when some are still being computed, the plan is drawn again after
+  const known = flowKnown().length;
+  if (S.gdRead !== s.id + known) { S.gdRead = s.id + known; gdReady().then(() => { if (S.screen === 'guide' && flowKnown().length !== known) repaint(); }); }
   const live = gdOn() && G.song === s.id && !G.sesRun ? G : null;
   let rows = [], total = 0, forecast = false, empty = '';
   if (!live) {
     const p = E.guidePlan(ctx, { minutes: c.len, type: c.type, now: Date.now() });
     rows = E.guideRows(p); total = p.total; forecast = p.forecast;
-    if (!rows.length) empty = c.type === 'light' ? 'Light plays only what you know, and nothing is known yet here. Pick Normal.' : 'Nothing is due right now: play freely, or come back later.';
+    if (!rows.length) empty = c.type === 'light' ? 'Light plays only what you know, and nothing is known yet here. Pick Normal.' : c.type === 'flow' ? 'Flow plays only bars you already know, and none are known yet here. Pick Normal.' : 'Nothing is due right now: play freely, or come back later.';
   }
   const fin = ctx.fin, open = new Set();
   for (const [, r] of ctx.F.seams) if (r.hands === fin && r.state === 'open' && r.bar > 0) open.add(r.bar - 1);
@@ -151,7 +172,7 @@ function gdNextBlock() {
 
 function gdBlock(b) {
   const song = gdSong();
-  G.blk = b; G.n++; G.steps = E.blockSteps(b, song); G.si = 0; G.tries = []; G.btries = []; G.bms = 0; G.more = false; G.offer = null; G.timeUp = false; G.paused = false;
+  G.blk = b; G.n++; G.steps = E.blockSteps(b, song); G.si = 0; G.tries = []; G.btries = []; G.bms = 0; G.more = false; G.note = ''; G.offer = null; G.timeUp = false; G.paused = false;
   if (G.n > G.of) G.of = G.n;
   gdStepOpen();
 }
@@ -162,14 +183,16 @@ const gdStep = () => (G && G.steps ? G.steps[G.si] : null);
 function gdStepOpen() {
   const s = gdStep(), song = gdSong();
   if (!s || !song) return;
-  G.pend = false; G.tries = []; G.offer = null; G.timeUp = false;
-  const mode = ['notes', 'recall', 'rhythm', 'perf'].includes(s.mode) ? s.mode : 'notes';
+  G.pend = false; G.tries = []; G.offer = null; G.timeUp = false; G.msg = ''; G.moveFn = null;
+  compareStop();
+  const flow = s.mode === 'flow';
+  const mode = flow ? (s.recall ? 'recall' : 'notes') : ['notes', 'recall', 'rhythm', 'perf'].includes(s.mode) ? s.mode : 'notes';
   // the tempo of a step: Rhythm "in time" at his start tempo (85 % of his own on these bars, tempo.js; was 60 % of the written
   // = 50.4 bpm, audit F1) or the tempo block's own; every other step plays at his own tempo, and it is his again when the
   // sitting ends (audit P2-1, P1-3)
   const want = mode === 'rhythm' ? (s.tempo || E.startPct(songLog(), song, s.from, s.to, E.bars(song)).pct) : G.tempo0;
   if (want && tempoPct(song) !== want) { setTempo(song, want); saveCfg(); }
-  openSong(song.id, null, s.hands, { from: s.from, to: s.to, mode, hide: false, metro: mode === 'rhythm', win: s.win || null, wait: !!s.wait, ...(s.rt ? { rtst: s.rt } : {}) }); // Keep going: the clock never stops (W1 B); a Rhythm block's Listen / Tap steps open on the trainer's own stage (W3-F)
+  openSong(song.id, null, s.hands, { from: s.from, to: s.to, mode, hide: false, metro: mode === 'rhythm', win: s.win || null, wait: !!s.wait, ...(s.rt ? { rtst: s.rt } : {}), ...(flow ? { gflow: { spot: s.spot || null, last: null, n: 0, play: null } } : {}) }); // Keep going: the clock never stops (W1 B); a Rhythm block's Listen / Tap steps open on the trainer's own stage (W3-F)
   const P = S.sp;
   if (!P) return;
   if (s.rt === 'listen') P.rtOnce = true; // Listen plays the bars through once, the step is done when it ends
@@ -225,7 +248,7 @@ const gdBreakClock = () => { const ms = Math.max(0, 3 * 60000 - (Date.now() - G.
 // New counted runs of the step's song screen (as sesWatch reads a lesson run: Restart and Hint runs count neither way).
 function gdWatch() {
   const P = S.sp, s = gdStep();
-  if (!P || !s || G.pend || G.paused || (s.rt && s.rt !== 'guided') || ['listen', 'understand', 'break'].includes(s.mode)) { if (P && s) { G.seen = (P.runs || 0) - G.r0; G.okSeen = (P.cleans || 0) - G.c0; } return; }
+  if (!P || !s || G.pend || G.paused || (s.rt && s.rt !== 'guided') || ['listen', 'understand', 'break', 'flow'].includes(s.mode)) { if (P && s) { G.seen = (P.runs || 0) - G.r0; G.okSeen = (P.cleans || 0) - G.c0; } return; }
   const runs = (P.runs || 0) - G.r0;
   const fresh = [];
   for (let k = G.seen; k < runs; k++) {
@@ -256,6 +279,48 @@ function gdTry(ok) {
   gdPaint();
 }
 
+// A Flow pass of the step ended (flowmode.finish; broken off = why: it counts neither way, as a Restart).
+export function gdFlowRun(P, x, { why = null } = {}) {
+  const s = gdStep();
+  if (!gdOn() || !s || s.mode !== 'flow' || G.pend || G.paused || P.gdId !== G.id || why) return;
+  let ok, msg, note;
+  if (s.spot) { // one connection: judged by the Transition Trainer's own rule, step "Without the pause"
+    const own = E.guideTempo({ log: songLog(), song: P.song.id, hands: P.hands, written: P.song.bpm || 80 }).own;
+    const j = E.judgeTry(3, x, s.spot, { ref: 60000 / (own || E.TRAIN.slowStart * (P.song.bpm || 80)) });
+    if (j.good == null) { G.msg = 'That one could not be measured. Play it again.'; gdPaint(); return; }
+    lessonTry(P, s.spot, j.good);
+    ok = j.good;
+    msg = j.good ? 'Across without a pause.' : j.why === 'notes' ? 'A wrong or missed note. Again from the first note.' : j.kind === 'pause' || j.kind === 'stop' ? `A pause of +${(j.ex / 1000).toFixed(1)} s at the connection. Again from the first note.` : 'A pause elsewhere in these notes. Again from the first note.';
+    note = ok ? 'No pause' : 'Still a pause or a slip';
+  } else {
+    const res = { r: x.r, errs: x.errs, missed: x.missed.length, from: x.from, to: P.to, bar: x.bar, end: null, mode: s.recall ? 'recall' : 'notes' };
+    const pauses = x.r.gaps.filter((g) => g.kind === 'pause' || g.kind === 'stop').length;
+    ok = !pauses && !x.errs;
+    note = [pauses ? `${pauses} ${pauses === 1 ? 'pause' : 'pauses'}` : x.r.conf !== 'low' ? 'No pauses' : 'Played', x.errs ? `${x.errs} wrong` : ''].filter(Boolean).join(', ');
+    msg = flowSum(res).title + '.';
+  }
+  G.note = note; G.msg = msg; G.tries.push({ ok }); G.btries.push({ ok });
+  if (G.sesRun) { G.sesRun.tally.n++; if (ok) G.sesRun.tally.ok++; }
+  const r = E.stepAfter(G.blk, s, G.tries, { elapsedMin: G.bms / 60000, more: G.more, btries: G.btries });
+  if (r.act === 'again') { gdPaint(); return; }
+  // the result stays in view a moment, then the sitting goes on (Next skips the wait)
+  G.moveFn = () => (r.act === 'pass' ? gdPass(true) : gdBlockEnd('done', r.ok, 0));
+  gdMove(G.moveFn, FLOW_HOLD);
+}
+
+function gdFlowListen() {
+  const s = gdStep(), P = S.sp;
+  if (!s || s.mode !== 'flow' || !P || !P.gflow || !P.flow || P.flow.pass) return;
+  if (playing()) { compareStop(); P.gflow.play = null; gdPaint(); return; }
+  const bs = E.bars(P.song), own = E.guideTempo({ log: songLog(), song: P.song.id, hands: P.hands, written: P.song.bpm || 80 }).own;
+  const bm = 60000 / Math.round(own || E.TRAIN.slowStart * (P.song.bpm || 80));
+  takeStart(P, E.refTake({ notes: P.notes, bm, from: P.win ? P.win[0] : bs[P.from].t }), {
+    onFrame: (at, lit) => { if (P.gflow) P.gflow.play = { at, lit }; },
+    onEnd: () => { if (P.gflow) P.gflow.play = null; gdPaint(); },
+  });
+  gdPaint();
+}
+
 // The step is done: the next one opens after the run's result was on screen a moment.
 function gdPass(manual = false) {
   G.si++;
@@ -275,20 +340,21 @@ function gdMove(fn, ms) {
 }
 
 // A block ends: stored for the day (guideRecord), then the planner picks the next one.
-function gdBlockEnd(end, ok) {
+function gdBlockEnd(end, ok, hold0 = GD_HOLD) {
   const song = gdSong(), b = G.blk;
   if (!b || !song) return;
   const minutes = Math.round((G.bms / 60000) * 10) / 10;
   // time up: the end screen names the steps not passed (they come back in a later sitting)
   const left = end === 'time' ? G.steps.slice(G.si).filter((s) => !['listen', 'understand'].includes(s.mode)).map((s) => s.title) : null;
-  G.done.push({ ...b, end, ok, tries: G.btries.length, ms: G.bms, t: Date.now(), atMin: Math.round(G.ms / 60000), ...(left ? { left } : {}) });
+  const note = end === 'done' && E.FLOW_KINDS.includes(b.kind) ? G.note : '';
+  G.done.push({ ...b, end, ok, tries: G.btries.length, ms: G.bms, t: Date.now(), atMin: Math.round(G.ms / 60000), ...(left ? { left } : {}), ...(note ? { note } : {}) });
   ST.data.guide = ST.data.guide || {};
   ST.data.guide[song.id] = E.guideRecord(ST.data.guide[song.id], b, { end, ok, tries: G.btries.length, minutes }, Date.now(), tzNow());
   saveData();
   G.blk = null;
   if (end === 'choice') { gdFinish(true); return; }
   const nb = gdNextBlock();
-  const hold = end === 'done' || end === 'time' ? GD_HOLD : 0;
+  const hold = end === 'done' || end === 'time' ? hold0 : 0;
   if (!nb) { gdMove(() => gdFinish(false), hold); return; }
   toast((end === 'skip' ? 'Skipped' : end === 'time' ? 'Time is up' : 'Block done') + ' · next: ' + E.gBlockLine(nb).title);
   gdMove(() => gdBlock(nb), hold);
@@ -305,7 +371,8 @@ function gdFinish(byChoice) {
   G.over = true; G.ended = !!byChoice; G.endT = Date.now();
   gdTempoBack();
   clearInterval(gdTm); clearTimeout(G.moveTm);
-  if (S.sp && S.sp.gdId === G.id) { S.sp.gdId = null; S.sp.gd = null; S.sp.gstage = null; }
+  compareStop();
+  if (S.sp && S.sp.gdId === G.id) { S.sp.gdId = null; S.sp.gd = null; S.sp.gstage = null; S.sp.gflow = null; }
   if (S.sheet === 'gdmore' || S.sheet === 'gdwhy') S.sheet = null;
   if (G.sesRun || G.quiet) { paintSheet(); return; } // the session moves on (sesWatch sees the sitting over)
   S.gdDone = G;
@@ -334,7 +401,7 @@ function gdOffer(kind) {
 export function gdInfo() {
   if (!gdOn() || !S.sp || S.sp.gdId !== G.id || !G.blk) return null;
   const s = gdStep(), L = E.gBlockLine(G.blk);
-  return { title: L.title, bars: G.blk.kind === 'seam' ? L.sub : E.barsLabel(G.blk.from, G.blk.to), why: G.blk.why, steps: G.steps, si: G.si, step: s, row: E.cleanRow(G.tries), offer: G.offer, timeUp: G.timeUp, paused: G.paused, n: G.n, of: G.of, breakClock: G.breakAt ? gdBreakClock() : '' };
+  return { title: L.title, bars: G.blk.kind === 'seam' ? L.sub : E.barsLabel(G.blk.from, G.blk.to), why: G.blk.why, steps: G.steps, si: G.si, step: s, row: E.cleanRow(G.tries), offer: G.offer, timeUp: G.timeUp, paused: G.paused, n: G.n, of: G.of, breakClock: G.breakAt ? gdBreakClock() : '', msg: G.msg, moving: !!(G.pend && G.moveFn), listening: playing() && !!(S.sp.gflow && S.sp.gflow.play) };
 }
 
 function gdPaint() {
@@ -352,8 +419,8 @@ export function gdAct(x, v) {
     case 'free': if (gdOn() && !G.sesRun) gdStop('choice', true); openSong(S.gdId, 0); return;
     case 'len': gdCfg().len = v === '' ? null : +v; saveCfg(); show('guide'); return;
     case 'type': gdCfg().type = v; saveCfg(); show('guide'); return;
-    case 'start': histReady.then(() => gdStart(S.gdId, { minutes: gdCfg().len, type: gdCfg().type })); return; // no plan before the history is read
-    case 'ten': histReady.then(() => gdStart((S.gdDone && S.gdDone.song) || S.gdId, { minutes: 10, type: gdCfg().type })); return;
+    case 'start': gdReady().then(() => gdStart(S.gdId, { minutes: gdCfg().len, type: gdCfg().type })); return; // no plan before the history is read
+    case 'ten': gdReady().then(() => gdStart((S.gdDone && S.gdDone.song) || S.gdId, { minutes: 10, type: gdCfg().type })); return;
     case 'resume': if (gdOn()) { if (G.blk) gdStepOpen(); else { const nb = gdNextBlock(); if (nb) gdBlock(nb); else gdFinish(false); } } return;
     case 'finish': S.sheet = null; paintSheet(); gdStop('choice'); return;
   }
@@ -377,6 +444,8 @@ export function gdAct(x, v) {
     case 'nooffer': G.offer = null; gdPaint(); return;
     case 'got': stopListen(); gdPass(true); return;
     case 'listen': if (s && s.mode === 'listen') gdListen(); return;
+    case 'flisten': gdFlowListen(); return;
+    case 'fnext': if (G.pend && G.moveFn) { clearTimeout(G.moveTm); const fn = G.moveFn; G.moveFn = null; fn(); } return;
     case 'breaktake': G.paused = true; G.breakAt = Date.now(); gdPaint(); return;
     case 'breakdone': G.paused = false; G.breakAt = 0; G.bms = 3 * 60000; gdBlockEnd('done', null); return;
     case 'breakskip': gdBlockEnd('skip', null); return;
@@ -388,7 +457,7 @@ export function gdWhyInfo() {
   const from = s ? s.from : b.from, to = s ? s.to : b.to;
   let lines = [];
   try { lines = E.understandLines(song, from, to); } catch (err) { addLog('guide why: ' + err.message); }
-  const how = { listen: 'Listen: the app plays these bars as written, both hands. Only listen and follow the notes; nothing is judged.', understand: 'Understand: what stays and what changes in these bars, so you know what to look for before you play them.', recall: 'From memory: the notes are hidden. Hint shows one note, and a run with a Hint does not count.', rhythm: 'In time: the line moves on the beat; play each note as the line reaches it.', perf: 'Play through: nothing waits and nothing helps; mistakes are noted, the music goes on.', notes: s && s.wait ? 'With the notes: the next note waits for the right key.' : 'With the notes: a wrong key is marked, the music moves on to the next note.' }[s ? s.mode : 'notes'] || '';
+  const how = { listen: 'Listen: the app plays these bars as written, both hands. Only listen and follow the notes; nothing is judged.', understand: 'Understand: what stays and what changes in these bars, so you know what to look for before you play them.', recall: 'From memory: the notes are hidden. Hint shows one note, and a run with a Hint does not count.', rhythm: 'In time: the line moves on the beat; play each note as the line reaches it.', flow: 'Flow: play at your own tempo. Nothing waits and nothing stops you; the pauses are shown under the notes after the pass.', perf: 'Play through: nothing waits and nothing helps; mistakes are noted, the music goes on.', notes: s && s.wait ? 'With the notes: the next note waits for the right key.' : 'With the notes: a wrong key is marked, the music moves on to the next note.' }[s ? s.mode : 'notes'] || '';
   return { title: (s ? s.title + ' · ' : '') + E.barsLabel(from, to), why: b.why || '', lines: lines.length ? lines : ['These bars have nothing special: play them slowly with the notes first.'], how: s && s.mode === 'rhythm' && s.tempo ? how + ` Tempo ${Math.round((song.bpm * s.tempo) / 100)} bpm (${Math.round(s.tempo)} % of the written ${song.bpm}).` : how };
 }
 

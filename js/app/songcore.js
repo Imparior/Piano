@@ -78,7 +78,8 @@ export const smode = () => { const m = SC().mode, P = S.sp; if (P && !scored(P.s
 
 // Free Flow (stage F3, cfg.flow.on): his own tempo, the sheet follows him, nothing waits. A way to play Learn's two sides
 // (Notes | From memory) in free practice; a lesson, a session block and Start Learning keep their own steps.
-export const flowOn = () => { const P = S.sp, m = P && smode(); return !!P && !!cfg.flow.on && !P.o && !P.gd && !S.ses.on && scored(P.song) && (m === 'notes' || m === 'recall'); };
+// P.gflow = a Flow step of Start Learning (stage F10): Flow is on for that screen whatever his own choice is
+export const flowOn = () => { const P = S.sp, m = P && smode(); return !!P && (!!P.gflow || (!!cfg.flow.on && !P.o && !P.gd && !S.ses.on)) && scored(P.song) && (m === 'notes' || m === 'recall'); };
 export const flowOff = () => { if (cfg.flow.on) { cfg.flow.on = false; if (S.sp) { trainLeave(S.sp); S.sp.flow = null; } } }; // the caller saves; a pass that is going must be ended before
 
 export const timed = () => smode() === 'rhythm' || smode() === 'perf'; // the line moves (timing.js); else the next note waits (matcher)
@@ -126,7 +127,7 @@ export function openSong(id, ph, hands, o = {}) {
   // (S.sp.o), the player's own Songs settings stay as they are. The tempo per song is shared.
   const ov = o.mode ? { ...cfg.song, hands: hands || cfg.song.hands, mode: o.mode, hide: o.hide != null ? !!o.hide : cfg.song.hide, metro: o.metro != null ? !!o.metro : cfg.song.metro, fade: o.fade || 'off', fadeAuto: !!o.fadeAuto, rstart: 'start', ...(o.rtst ? { rtst: o.rtst } : {}) } : null; // a block brings its own memory help (thread F): the player's own Help / Start choices stay out of it
   if (!ov && hands) { cfg.song.hands = hands; saveCfg(); }
-  S.sp = { o: ov, rn: 0, song, from: p.from, to: p.to, hands: (ov || cfg.song).hands, steps: [], notes: [], m: E.createMatcher({ windowMs: cfg.window, echoMs: E.ECHO_MS, moveOn: !o.wait }), idx: 0, errs: 0, missed: [], t0: 0, runs: 0, fb: '', fbc: '', wrongT: null, tm: 0, next: null, playT: null, st: new Map(), rs: 'idle', T: null, loop: o.loop || null, loopRow: 0, rclean: 0, keys: [], wr: [], down: new Map(), extra: new Set(), live: false, recent: [], nx: null, res: '', bad: new Set(), hint: -1, help: false, rev: false, perfAll: false, pre: null, sec: null };
+  S.sp = { o: ov, rn: 0, song, from: p.from, to: p.to, hands: (ov || cfg.song).hands, steps: [], notes: [], m: E.createMatcher({ windowMs: cfg.window, echoMs: E.ECHO_MS, moveOn: !o.wait }), idx: 0, errs: 0, missed: [], t0: 0, runs: 0, fb: '', fbc: '', wrongT: null, tm: 0, next: null, playT: null, st: new Map(), rs: 'idle', T: null, loop: o.loop || null, loopRow: 0, rclean: 0, keys: [], wr: [], down: new Map(), extra: new Set(), live: false, recent: [], nx: null, res: '', bad: new Set(), hint: -1, help: false, rev: false, perfAll: false, pre: null, sec: null, gflow: o.gflow || null };
   S.sp.win = E.clipWin(o.win, S.sp.from, S.sp.to, E.bars(song)); // 0.42.0: a beat window inside the bars (E / F threads pass it)
   if (song.scale) song.fin = S.sp.hands === 'L' ? 'L' : S.sp.hands === 'B' ? 'B' : 'R'; // a scale: one hand at a time (piece.js finalHands)
   // Performance: bars named by the caller (a session block, Today's piece card, Continue) are the bars that open, with
