@@ -3,7 +3,7 @@ import * as E from '../engine/index.js';
 import * as V from '../views.js';
 import { ST } from './state.js';
 import { $, LIB_KEY, S, cfg, read, saveCfg, toast, write } from './store.js';
-import { SC, armed, beatMsOf, latMs, openSong, perBarOf, sbars, smode, songBpm, timed, unitOf, winA } from './songcore.js';
+import { SC, armed, beatMsOf, flowOn, latMs, openSong, perBarOf, sbars, smode, songBpm, timed, unitOf, winA } from './songcore.js';
 import * as TR from './transport.js';
 import { midi, pm, pmFree, pmGo, pmLink } from './hub.js';
 import { paintSong } from './songpaint.js';
@@ -70,6 +70,9 @@ export function startListen(onEnd) {
   if (btn) btn.textContent = 'Stop';
 }
 
+// The clock went to another job (a take played back): the free metronome's handle is dead.
+export const metroDrop = () => { metroTm = null; };
+
 export function stopListen() {
   if (!ST.listen) return;
   const L = ST.listen;
@@ -79,11 +82,12 @@ export function stopListen() {
   ST.listen = null;
   if (L.job) TR.stop(L.job); // its sounds are cut; the AudioContext stays
   else if (ST.actx && ST.actx.state === 'running') { ST.actx.close(); ST.actx = null; } // other screens' tones: cuts notes still scheduled
+  if (L.replay) ST.dirty = true; // Flow's Compare bar shows Play again
   if (S.sp) { S.sp.playT = null; S.sp.cinBeat = null; }
   if (S.sp && S.sp.leadRun) { S.sp.win = S.sp.leadRun; S.sp.leadRun = null; ST.dirty = true; } // the lead-in is over: the window is the run's again
   const btn = $('lsBtn');
   if (btn) btn.textContent = 'Listen';
-  if (L.job && S.screen === 'song' && S.sp && !timed() && SC().metro && !metroTm) metro(true); // Learn: the metronome goes on
+  if (L.job && S.screen === 'song' && S.sp && !timed() && SC().metro && !metroTm && !flowOn()) metro(true); // Learn: the metronome goes on
 }
 
 

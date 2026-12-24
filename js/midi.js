@@ -143,6 +143,12 @@ export function createMidi({ onNote, onChange, onLog, onSysex, onPedal, store })
       if (!out) return false;
       try { out.send([0x90, m, vel], on); out.send([0x80, m, 0], off); return true; } catch (_) { return false; }
     },
+    // A control change at a performance.now() time (CC64, the sustain pedal of a take played back). False when there is no output.
+    sendCC(cc, value, at) {
+      const out = acc && state.outputId && acc.outputs.get(state.outputId);
+      if (!out) return false;
+      try { out.send([0xb0, cc, value], at); return true; } catch (_) { return false; }
+    },
     // Short note out (test sound, Listen). Returns false when there is no output.
     sendNote(m, ms = 500, vel = 90) {
       const out = acc && state.outputId && acc.outputs.get(state.outputId);

@@ -1,6 +1,6 @@
 // Offline cache. VERSION below must equal /VERSION and APP_VERSION in js/views.js (test/pwa.test.js checks it).
 // A new version installs in the background and waits; the app shows "New version" and sends SKIP_WAITING on tap.
-const VERSION = '0.81.0';
+const VERSION = '0.82.0';
 const CACHE = 'piano-' + VERSION;
 const FILES = [
   'css/style.css',
@@ -52,6 +52,7 @@ const FILES = [
   'js/app/wrongkey.js',
   'js/app/flowhist.js',
   'js/app/flowmode.js',
+  'js/app/replay.js',
   'js/app/flowworker.js',
   'js/engine/adaptive.js',
   'js/engine/index.js',
@@ -59,6 +60,7 @@ const FILES = [
   'js/engine/flow.js',
   'js/engine/flowrun.js',
   'js/engine/flowstats.js',
+  'js/engine/replay.js',
   'js/engine/matcher.js',
   'js/engine/midifile.js',
   'js/engine/rhythm.js',
