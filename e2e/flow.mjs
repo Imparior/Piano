@@ -349,13 +349,14 @@ async function long() {
 // keys [[ms after beat 0 of the click, midi, hold]] played on the click of the job that runs
 const onClick = (p, keys) => p.page.evaluate((k) => { const t0 = window.__tr.current().t0 - performance.now() - 60; return __fake.play(k.map(([t, m, h]) => [t0 + t, m, h])); }, keys);
 const job = (p) => p.page.evaluate(() => { const J = window.__tr.current(); return J && { t0: J.t0, at0: J.map.timeOf(0), mpb: J.map.mpb(0), cin: J.ci.bars, sub: J.sub }; });
-async function guidedOpen(o = {}) {
-  const p = await open(16, 20, o);
+const FIXED = { flow: { on: false, mode: 'free', loop: false, tempoMode: 'fixed' } };
+async function guidedOpen(o = {}, from = 16, to = 20) {
+  const p = await open(from, to, { cfg: FIXED, ...o });
   await p.page.click('[data-v="mode:guided"]');
   await p.sleep(200);
   return p;
 }
-const BPM = { flow: { on: false, mode: 'free', loop: false, bpm: { shchedryk: 90 } } };
+const BPM = { flow: { ...FIXED.flow, bpm: { shchedryk: 90 } } };
 
 async function guided() {
   const p = await guidedOpen();
@@ -448,6 +449,75 @@ async function gguide() {
   await p.close();
 }
 
+/* ---------- adaptive tempo and tempo steps (F7) ---------- */
+// keys over the range at `bpm`, each bar `ms(n)` per quarter, `line` ms of waiting before every new bar
+function drift(from, to, msq, line = 0) {
+  const W = E.writtenOnsets(E.sliceNotes(SONG, from, to, 'B')), keys = [];
+  let t = 0;
+  W.forEach((w, i) => {
+    const bar = BARS.findLastIndex((b) => b.t <= w.t + 1e-6);
+    if (i) t += (w.t - W[i - 1].t) * msq(bar - from) + (W[i - 1].t < BARS[bar].t - 1e-6 ? line : 0);
+    for (const n of w.ns) keys.push([Math.round(t), n.m, 150]);
+  });
+  return keys;
+}
+const ADAPT = { flow: { on: false, mode: 'free', loop: false, bpm: { shchedryk: 70 } } };
+
+async function adapt() {
+  const p = await guidedOpen({ cfg: ADAPT }, 16, 24);
+  ok(/Guided, adaptive tempo/.test(await p.text('sfb')), 'adaptive is the way Guided opens: ' + await p.text('sfb'));
+  await p.page.click('#flTempo');
+  ok(await p.page.evaluate(() => document.querySelector('#flsheet [data-v="tm:adaptive"]').getAttribute('aria-pressed') === 'true'), 'the Tempo sheet shows Adaptive');
+  await p.page.click('#flsheet [data-v=close]');
+  await p.page.click('#runBtn');
+  await onClick(p, drift(16, 24, (n) => 60000 / (70 * (1 + 0.1 * Math.min(1, n / 4)))));
+  await p.done(1); await p.sleep(400);
+  let e = last(await p.log()), res = await p.text('sres');
+  ok(e.errs === 0 && !e.ab && e.clk.points.length > 2 && e.clk.set === 70 && e.bpm > 71, 'he speeds up by a tenth: the click follows, one point per change: ' + JSON.stringify([e.errs, e.ab, e.bpm, e.clk.set, e.clk.points.length]));
+  const moved = /the click went from 70 to (\d+) bpm/.exec(res);
+  ok(moved && +moved[1] >= 73 && +moved[1] <= 80 && e.fl.co === 1, 'the result says so: ' + (moved && moved[0]) + ' ' + JSON.stringify(e.fl));
+  // half a second lost before every bar: the click does not slow down
+  await p.page.click('#runBtn');
+  await onClick(p, drift(16, 24, () => 60000 / 70, 500));
+  await p.done(2); await p.sleep(400);
+  e = last(await p.log()); res = await p.text('sres');
+  ok(e.clk.points.length === 2 && e.bpm === 70 && /the click was 70 bpm/.test(res) && /pause/.test(res), 'pauses never slow the click: ' + JSON.stringify([e.bpm, e.clk.points.length]) + ' ' + res.slice(0, 120));
+  await p.close();
+}
+
+async function steps() {
+  const p = await guidedOpen({ cfg: { flow: { ...ADAPT.flow, tempoMode: 'fixed' } } });
+  for (let k = 1; k <= 3; k++) {
+    await p.page.click('#runBtn');
+    await onClick(p, part(16, 20, 70));
+    await p.done(k); await p.sleep(400);
+    if (k < 3) ok(!/Try \d+ bpm/.test(await p.text('sres')), 'no step after ' + k + ' run(s)');
+  }
+  const res = await p.text('sres'), saved = () => p.page.evaluate(() => JSON.parse(localStorage.getItem('piano.settings')).flow.bpm.shchedryk);
+  ok(/Try 74 bpm/.test(res) && (await saved()) === 70, 'three clean runs: a faster click is suggested, not set: ' + res.slice(0, 200));
+  await p.page.click('#sres [data-v=rec]'); await p.sleep(200);
+  ok((await saved()) === 74 && /now 74 bpm/.test(await p.text('sres')) && (await p.text('flTempo')) === '74 bpm', 'taken with one tap');
+  // the sheet: suggestions on, raising off, three ways to be strict
+  await p.page.click('#flTempo'); await p.page.click('#flsheet summary');
+  const sw = await p.page.evaluate(() => [...document.querySelectorAll('#flsheet .sw')].map((x) => x.getAttribute('aria-label') + ':' + x.getAttribute('aria-checked')));
+  ok(sw.join() === 'Suggest a new tempo:true,Raise it without asking:false', 'More: ' + sw);
+  await p.page.click('#flsheet [data-v="raise"]'); await p.page.click('#flsheet [data-v="tol:easy"]');
+  ok(await p.page.evaluate(() => !!document.querySelector('#flsheet details[open]') && JSON.parse(localStorage.getItem('piano.settings')).flow.raise === true && JSON.parse(localStorage.getItem('piano.settings')).flow.tol === 'easy'), 'kept, More stays open');
+  await p.close();
+}
+
+async function raised() { // raising on, in a loop: after three clean passes the click goes up by itself
+  const p = await guidedOpen({ cfg: { flow: { ...ADAPT.flow, tempoMode: 'fixed', raise: true, loop: true } } });
+  await p.page.click('#runBtn');
+  const J = await job(p), len = 12 * J.mpb, one = part(16, 20, 70);
+  await onClick(p, [0, 1, 2].flatMap((k) => one.map(([t, m, h]) => [t + k * len, m, h])));
+  await p.done(3); await p.sleep(1500);
+  const now = await p.page.evaluate(() => { const J2 = window.__tr.current(); return J2 && J2.map.segs.map((s) => Math.round(60000 / s[2])); });
+  ok(now && now[now.length - 1] === 74 && (await p.page.evaluate(() => JSON.parse(localStorage.getItem('piano.settings')).flow.bpm.shchedryk)) === 74, 'the click went up to 74 while it played: ' + now);
+  await p.page.click('#runBtn');
+  await p.close();
+}
+
 async function gstop() {
   const p = await guidedOpen({ cfg: BPM });
   await p.page.click('#runBtn'); await p.sleep(400);
@@ -468,7 +538,7 @@ async function gstop() {
   await p.close();
 }
 
-const PARTS = { reference, slow, places, loop, broken, eyeAndStrict, sizes, tapped, hear, long, guided, gloop, gpiano, gguide, gstop }, pick = (process.env.ONLY || '').split(',').filter(Boolean); // ONLY=slow,loop runs those parts
+const PARTS = { reference, slow, places, loop, broken, eyeAndStrict, sizes, tapped, hear, long, guided, gloop, gpiano, gguide, gstop, adapt, steps, raised }, pick = (process.env.ONLY || '').split(',').filter(Boolean); // ONLY=slow,loop runs those parts
 await Promise.all(Object.keys(PARTS).filter((k) => !pick.length || pick.includes(k)).map((k) => PARTS[k]().catch((e) => ok(false, k + ': ' + e.message.split('\n')[0]))));
 await browser.close();
 console.log(fails ? fails + ' FAILED' : 'all passed');

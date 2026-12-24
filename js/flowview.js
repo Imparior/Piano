@@ -37,7 +37,7 @@ export function flowSum(res) {
   const { r } = res, n = r.n, p = pauses(r), sure = r.conf !== 'low';
   const wrong = n.total - n.right, notes = !wrong && !n.extra ? 'All notes are right' : and([wrong ? s(wrong, 'note') + ' missed' : '', n.extra ? s(n.extra, 'extra key') : ''].filter(Boolean));
   const g = res.guide; // Guided: judged against the click
-  const tempo = g ? 'the click was ' + g.bpm + ' bpm' : sure && r.bpm ? 'your own tempo is ' + Math.round(r.bpm) + ' bpm' : '';
+  const tempo = g ? (g.to !== g.from ? `the click went from ${g.from} to ${g.to} bpm` : 'the click was ' + g.bpm + ' bpm') : sure && r.bpm ? 'your own tempo is ' + Math.round(r.bpm) + ' bpm' : '';
   const off = g && sure && !p.n && !n.backs && n.beatOff != null && Math.abs(n.beatOff) > Math.max(80, 9000 / g.bpm) ? n.beatOff : 0;
   const back = n.backs ? 'ou went back ' + (n.backs === 1 ? 'once' : n.backs + ' times') : '';
   let title;
@@ -71,14 +71,15 @@ export function flowLine(m) {
   if (m.guided && m.run) {
     if (m.run.waiting) return b('The piano is clicking.', 'Come in on any click: your first note sets the line.');
     if (m.run.cin) return b('Count-in.', 'Come in on the next ONE.');
-    return b('Playing.', 'The click goes on. Lose a beat and just come in again.');
+    return b('Playing.', (m.run.adapt ? `${m.run.bpm} bpm. The click follows a gradual change. ` : 'The click goes on. ') + 'Lose a beat and just come in again.');
   }
   if (m.live) return b('Playing.', 'The cursor goes where your hands are.');
   if (m.cmp) return cmpLine(m);
   if (m.guided) {
     if (m.note) return esc(m.note);
     if (m.res && m.show) return m.res.t ? b('A try of ' + esc(when(m.res.t)) + '.', 'Press Play to play it on the click.') : 'Press Play to go again.';
-    return b('Guided, fixed tempo.', `The click stays at ${m.tempo.bpm} bpm and never waits. ${m.clickPiano && m.guide.click ? 'The piano clicks: come in on any click.' : (m.guide.cin === 2 ? 'Two bars' : 'One bar') + ' of count-in, then play.'}`);
+    const fol = m.tcfg.mode === 'adaptive' && !(m.clickPiano && m.guide.click);
+    return b(fol ? 'Guided, adaptive tempo.' : 'Guided, fixed tempo.', `${fol ? `The click starts at ${m.tempo.bpm} bpm and follows a gradual change, not your pauses.` : `The click stays at ${m.tempo.bpm} bpm and never waits.`} ${m.clickPiano && m.guide.click ? 'The piano clicks: come in on any click.' : (m.guide.cin === 2 ? 'Two bars' : 'One bar') + ' of count-in, then play.'}`);
   }
   if (m.wait === 'go') return b('Go.', 'It starts with your first note, at any bar.');
   if (m.note) return esc(m.note);
@@ -109,9 +110,16 @@ const LEGEND = `<div class="flkey" aria-label="Colours of the line under the not
 /* ---------- the one recommendation ---------- */
 // goodRuns = clean, even tries in a row (this one too); habitual = beats where a pause keeps coming back; nBars = the
 // song's length in bars
-export function flowNext(res, { goodRuns = 0, habitual = null, nBars = 0 } = {}) {
-  const { r, from, to } = res, x = E.recommend(r, { goodRuns, habitual });
-  if (!x) return null;
+export function flowNext(res, { goodRuns = 0, habitual = null, nBars = 0, offer = null } = {}) {
+  const { r, from, to } = res, rec = E.recommend(r, { goodRuns, habitual });
+  if (!rec) return null;
+  // Guided (F7): the tempo step from his last runs. A slower click never stands in for the notes or a pause at a bar line.
+  let x = rec;
+  if (res.guide) {
+    if (offer && offer.kind === 'down' && !(rec.k === 'notes' || (rec.k === 'pause' && rec.line))) return { k: 'slower', tip: `Next: two runs in a row broke off the beat. Try the click a little slower, ${offer.to} bpm.`, label: `Try ${offer.to} bpm`, bpm: offer.to };
+    if (offer && offer.kind === 'up' && (rec.k === 'tempo' || rec.k === 'longer')) return { k: 'faster', tip: `Next: three clean runs at ${res.guide.set} bpm. Try ${offer.to} bpm.`, label: `Try ${offer.to} bpm`, bpm: offer.to };
+    if (rec.k === 'tempo') x = { k: 'longer' };
+  }
   if (x.k === 'notes') return { k: x.k, tip: 'Next: get the notes of these bars first.', label: 'Practice these bars', go: { from, to, strict: true } };
   if (x.k === 'pause') {
     if (x.line && x.to > x.from) return { k: x.k, tip: `Next: connect bars ${x.from + 1} and ${x.to + 1}. Look at the next hand position before the bar ends.`, label: `Practice ${x.from + 1} → ${x.to + 1}`, go: { from: x.from, to: x.to + 1 } };
@@ -238,18 +246,22 @@ function moreSheet(m) {
 /* ---------- Tempo and Guide (F6) ---------- */
 const act = (v, t, cls = 'btn', extra = '') => `<button class="${cls}" data-act="flow" data-v="${v}"${extra}>${t}</button>`;
 const row = (t, x) => `<div class="flrow"><span>${t}</span>${x}</div>`;
-const tog = (k, t, on, off = false) => row(t, `<button class="sw" role="switch" aria-checked="${!!on}" aria-label="${t}" data-act="flow" data-v="gs:${k}"${off ? ' disabled' : ''}></button>`);
+const sw = (v, on, label, off = false) => act(v, '', 'sw', ` role="switch" aria-checked="${!!on}" aria-label="${label}"${off ? ' disabled' : ''}`);
+const tog = (k, t, on, off = false) => row(t, sw('gs:' + k, on, t, off));
 const seg = (name, list, cur, off = false) => `<div class="seg">${list.map(([v, t]) => act(name + ':' + v, t, '', ` aria-pressed="${String(v) === String(cur)}"${off ? ' disabled' : ''}`)).join('')}</div>`;
 
 function tempoSheet(m) {
-  const { tempo, lat } = m;
+  const { tempo, lat, tcfg: t } = m, piano = m.clickPiano && m.guide.click;
   const step = (d, t) => act('bpm:' + d, t, 'btn sq', ` aria-label="${d < 0 ? -d + ' bpm slower' : d + ' bpm faster'}"`);
   const set = (v, t, sub) => `<div class="flrow"><span>${t}<span class="meta">${sub}</span></span>${act('bpm:' + v, 'Set')}</div>`;
   return `${head('Tempo')}<div class="flbpm">${step(-5, '−5')}${step(-1, '−')}<b class="num" id="flBpm">${tempo.bpm}</b><span class="meta">bpm</span>${step(1, '+')}${step(5, '+5')}</div>
   ${tempo.saved && tempo.saved !== tempo.start ? set('start', 'Suggested: ' + tempo.start + ' bpm', tempo.own ? 'A bit under your own tempo' : 'A comfortable start') : ''}
   ${tempo.own && tempo.own !== tempo.bpm ? set('own', 'My tempo: ' + tempo.own + ' bpm', 'From your recent tries') : ''}
-  <p class="meta">Fixed: the click never changes and never waits for you.</p>
-  <div class="flrow"><span>Sound delay<span class="meta">${lat.ms} ms${lat.guess ? ', a guess' : ''}</span></span><button class="btn" data-act="sg" data-x="cal">Calibrate</button></div>`;
+  ${row('Beat', seg('tm', [['fixed', 'Fixed'], ['adaptive', 'Adaptive']], piano ? 'fixed' : t.mode, piano))}
+  <p class="meta">${piano ? 'The piano’s own click stays at one tempo. For an adaptive beat, click from the phone (Guide, More).' : t.mode === 'fixed' ? 'Fixed: the click never changes and never waits for you.' : 'Adaptive changes at a bar line, by at most 4 %. A pause does not slow it down.'}</p>
+  <details><summary>More</summary>${row('Suggest a new tempo', sw('sug', t.suggest, 'Suggest a new tempo'))}${row('Raise it without asking', sw('raise', t.raise && t.suggest, 'Raise it without asking', !t.suggest))}
+  ${row('How strict', seg('tol', [['easy', 'Easy'], ['normal', 'Normal'], ['strict', 'Strict']], t.tol))}<p class="meta">How close “in time” is, in Free Flow too. Pauses count the same.</p>
+  <div class="flrow"><span>Sound delay<span class="meta">${lat.ms} ms${lat.guess ? ', a guess' : ''}</span></span><button class="btn" data-act="sg" data-x="cal">Calibrate</button></div></details>`;
 }
 
 function guideSheet(m) {

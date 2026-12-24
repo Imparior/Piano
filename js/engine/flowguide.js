@@ -4,7 +4,8 @@
 //   GUIDE_DEF        what the guide does until he changes it (cfg.flow.guide)
 //   countBars()      the count of each bar as the music has it: "ONE, TWO-and, THREE". A beat is counted always, a part of
 //                    a beat ("and", in 6/8 "and", "a") only where a note of the played hands starts there
-//   guideTempo()     the tempo to start at: his last choice, else 85 % of the tempo of his recent tries
+//   guideTempo()     the tempo to start at: his last choice, else the click of his last Guided try, else 85 % of the tempo
+//                    of his recent tries
 //   guidedPassEnd()  when a pass on the click is over (the click never waits for him)
 import { metreOf } from './clock.js';
 import { startTempo } from './tempo.js';
@@ -59,13 +60,17 @@ export function spokenParts(counts) {
 // -> { bpm, own (bpm of his recent tries or 0), start (the suggestion) }
 export function guideTempo({ log = [], song, hands, written, saved = 0, learn = 0 }) {
   const got = [];
+  let last = null; // his latest try with a tempo
   for (let i = log.length - 1; i >= 0 && got.length < GUIDE_BPM.recent; i--) {
     const e = log[i];
-    if (e && e.song === song && e.hands === hands && e.fl && e.fl.bpm > 0 && e.fl.cf > 0 && (e.fl.c === 'free' || e.fl.c === 'guided')) got.push(e.fl.bpm);
+    if (e && e.song === song && e.hands === hands && e.fl && e.fl.bpm > 0 && e.fl.cf > 0 && (e.fl.c === 'free' || e.fl.c === 'guided')) { got.push(e.fl.bpm); last = last || e; }
   }
   got.sort((a, b) => a - b);
   const own = got.length ? Math.round(got.length % 2 ? got[got.length >> 1] : (got[got.length / 2 - 1] + got[got.length / 2]) / 2) : 0;
-  const start = own ? startTempo(own, written) : learn || startTempo(null, written);
+  // On the click his measured tempo is the click's own: a bit under it would sink with every run, so after a Guided try
+  // the start stays where that click was (faster or slower is the tempo step's job, flowtempo.js)
+  const click = last && last.fl.c === 'guided' ? (last.clk && last.clk.set) || last.bpm : 0;
+  const start = click || (own ? startTempo(own, written) : learn || startTempo(null, written));
   return { bpm: clampBpm(saved || start), own, start: clampBpm(start) };
 }
 export const clampBpm = (b) => Math.max(GUIDE_BPM.min, Math.min(GUIDE_BPM.max, Math.round(b)));

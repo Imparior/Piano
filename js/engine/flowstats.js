@@ -33,7 +33,7 @@ const hashOf = (s) => { if (!hashes.has(s)) hashes.set(s, songHash(s)); return h
 const barsOf = (s) => { if (!barsMemo.has(s)) barsMemo.set(s, bars(s)); return barsMemo.get(s); };
 const has = (e) => !!e && typeof e.range === 'string' && Array.isArray(e.keys) && e.keys.length > 0;
 
-export function flowOfRow(e, song, barList = null) {
+export function flowOfRow(e, song, barList = null, rules = null) {
   if (!has(e) || !song || !Array.isArray(song.notes) || !song.notes.length) return null;
   if (e.arr && e.arr !== hashOf(song)) return null; // another arrangement: never mixed
   const bs = barList || barsOf(song), [a, b] = e.range.split('-').map(Number);
@@ -42,7 +42,7 @@ export function flowOfRow(e, song, barList = null) {
   if (!notes.length) return null;
   const keys = e.keys.filter(Boolean).map((k) => ({ t: k[0], m: k[1], hold: k[3] }));
   return analyse({
-    notes, keys, bars: bs, cut: !!e.ab, wait: waited(e),
+    notes, keys, bars: bs, cut: !!e.ab, wait: waited(e), rules,
     grid: e.clk || null, // a Guided Flow pass was played on a click (0.83.0): read against it again
     setBm: e.bpm > 0 ? 60000 / e.bpm : 60000 / (((song.bpm || 80) * (e.tempo || 100)) / 100),
     ped: (e.ped || []).map((p) => ({ t: p[0], down: !!p[1] })),

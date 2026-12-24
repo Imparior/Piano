@@ -29,7 +29,7 @@ import { paintSong } from './songpaint.js';
 import { noteError } from './diary.js';
 import { show } from './screens.js';
 import { loadVoice } from './transport.js';
-import { guideAt, guideCfg, guideSet, guided, guidedKey, guidedStart, guidedStop, guidedTick, guidedUp, guideRecord, kill, clickPiano, setGuideBpm, tempoInfo } from './flowguide.js';
+import { guideAt, guideCfg, guideSet, guided, guidedKey, guidedRetune, guidedStart, guidedStop, guidedTick, guidedUp, guideRecord, kill, clickPiano, setGuideBpm, tempoCfg, tempoInfo } from './flowguide.js';
 import { latMs } from './songcore.js';
 import { pianoClick } from './hub.js';
 
@@ -129,7 +129,7 @@ export function finish(P, why = null, quiet = false) {
   F.pass = null; F.last = p; F.buf = [];
   P.live = false;
   const reset = () => { P.t0 = 0; P.ped = []; P.eyeRows = []; P.keys = []; P.lo = []; P.help = false; P.idx = 0; pedalSeed(P); };
-  let x = null, stored = false, raw = null, click = 0;
+  let x = null, stored = false, raw = null, click = null;
   try {
     // his keys are kept before anything reads them: what breaks the judge does not lose them
     P.keys = p.keys.map((k) => [Math.round(k.t - p.t0), k.m, k.vel, k.hold, null, 2]);
@@ -138,14 +138,14 @@ export function finish(P, why = null, quiet = false) {
     const of = () => ({ ...runRes(P), ...pedalRows(P), mode, stage: 'practice', metro: false, loop: false, ...(clk ? clk.row : {}) });
     const key = (a) => E.rangeKey(a, P.to);
     raw = keepRaw(pidOf(P), key(P.from), { ...of(), end: 'unjudged', bar: P.from, step: 0, steps: P.steps.length, errs: 0, ms: Math.round(p.keys[p.keys.length - 1].t - p.t0) });
-    x = p.result({ cut: !!why, grid: clk && clk.grid, ped: (P.ped || []).map((e) => ({ t: e.t - p.t0, down: !!e.down })), eye: eyes.map((r) => [r[0], r[0] + r[1]]) });
+    x = p.result({ cut: !!why, grid: clk && clk.grid, ped: (P.ped || []).map((e) => ({ t: e.t - p.t0, down: !!e.down })), eye: eyes.map((r) => [r[0], r[0] + r[1]]), rules: E.tolRules(tempoCfg().tol) });
     if (!x || x.onsets < Math.min(E.FLOW_RUN.minOnsets, p.W.length)) { // a brushed key, not a try of these bars
       dropRaw(); reset();
       ST.dirty = true;
       return;
     }
     P.keys = x.rows; P.lo = x.lo;
-    if (clk) click = clk.bpm;
+    if (clk) click = clk.guide;
     const ctx = { song: P.song, fl: E.flowTag(x.r, clk ? 'guided' : 'free') }, row = { ...of(), errs: x.errs, ms: x.ms, missed: x.missed };
     if (why) E.logAbandoned(ST.prog, pidOf(P), key(x.from), { ...row, end: why, bar: x.bar, step: x.step, steps: x.steps }, raw.t, sbars(), ctx);
     else E.recordRun(ST.prog, pidOf(P), key(x.from), row, raw.t, sbars(), ctx);
@@ -166,7 +166,8 @@ export function finish(P, why = null, quiet = false) {
   if (x) {
     const { r } = x;
     if (r.conf !== 'low' && r.bm && !click) F.bm = r.bm;
-    F.res = asResult(P, { r, errs: x.errs, missed: x.missed.length, from: x.from, to: P.to, bar: x.bar, end: why, mode, stored, hands: P.hands, keys: x.rows, ped, ...(click ? { guide: { bpm: click } } : {}) });
+    F.res = asResult(P, { r, errs: x.errs, missed: x.missed.length, from: x.from, to: P.to, bar: x.bar, end: why, mode, stored, hands: P.hands, keys: x.rows, ped, ...(click ? { guide: click } : {}) });
+    raise(P);
     F.resK = resKey(P);
     F.sel = null; F.hist = null; F.cmp = null;
     F.show = !cfg.flow.loop || !!why;
@@ -187,6 +188,14 @@ function asResult(P, res) {
   return res;
 }
 
+// "Raise it without asking": the suggested faster tempo is taken at once (in a loop, from the next bar line)
+function raise(P) {
+  const F = P.flow, n = F.res && F.res.next;
+  if (!n || n.k !== 'faster' || !tempoCfg().raise) return;
+  guidedRetune(P, n.bpm);
+  F.res.next = { k: 'raised', tip: `The click is now ${n.bpm} bpm: three clean runs at ${F.res.guide.set} bpm.` };
+}
+
 // From his stored tries with these hands: clean, even tries in a row on these bars, and the places where a pause keeps
 // coming back (3 of the last 5 tries that played over it)
 function historyOf(P, res) {
@@ -205,7 +214,13 @@ function historyOf(P, res) {
     const over = rows.filter((e) => { const [a, b] = e.range.split('-').map(Number); return a <= g.fromBar && b > g.bar; }).slice(-5);
     if (over.filter((e) => (e.fl.h || []).some((h) => Math.abs(h[0] - g.to) < 0.03)).length >= 3) habitual.add(g.to);
   }
-  return { goodRuns, habitual };
+  // Guided, a try just played: a faster or slower click from his last runs of these bars (F7)
+  let offer = null;
+  if (res.guide && !res.t && tempoCfg().suggest) {
+    const runs = rows.filter((e) => e.range === key && e.fl.c === 'guided').map((e) => ({ set: (e.clk && e.clk.set) || e.bpm, rh: e.fl.rh, no: e.fl.no, co: e.fl.co, cf: e.fl.cf, halts: !!(e.fl.h || []).length, done: !e.ab }));
+    offer = E.flowTempoOffer(runs, { set: res.guide.set, written: P.song.bpm || 80 });
+  }
+  return { goodRuns, habitual, offer };
 }
 
 // The last 8 tries over the bar line of a tapped move, oldest first: read from the Flow records of the whole history
@@ -238,7 +253,7 @@ function practise(P, from, to) {
 function showTry(id) {
   const P = S.sp;
   if (!P || P.o || P.gd || S.ses.on) return;
-  const row = songLog().find((e) => e && E.attemptId(e) === id), r = row && E.flowOfRow(row, P.song);
+  const row = songLog().find((e) => e && E.attemptId(e) === id), r = row && E.flowOfRow(row, P.song, null, E.tolRules(tempoCfg().tol));
   if (!r || !r.evs.length) return;
   compareStop();
   if (P.flow && (P.flow.pass || P.flow.g)) flowStop(P, 'switched', true);
@@ -250,7 +265,7 @@ function showTry(id) {
   if (!F) return;
   let reach = from;
   while (reach + 1 < to && sbars()[reach + 1].t <= (r.reach ?? r.from) + 1e-6) reach++;
-  F.res = asResult(P, { r, errs: row.errs || 0, missed: (row.missed || []).length, from, to, bar: reach, end: row.ab ? row.end || 'left' : null, mode, stored: true, t: row.t, hands: row.hands, keys: row.keys, ped: row.ped, ...(row.clk ? { guide: { bpm: row.bpm } } : {}) });
+  F.res = asResult(P, { r, errs: row.errs || 0, missed: (row.missed || []).length, from, to, bar: reach, end: row.ab ? row.end || 'left' : null, mode, stored: true, t: row.t, hands: row.hands, keys: row.keys, ped: row.ped, ...(row.clk ? { guide: { bpm: row.bpm, set: row.clk.set || row.bpm, from: row.bpm, to: row.bpm } } : {}) });
   Object.assign(F, { resK: resKey(P), show: true, wait: 'after', sel: null, hist: null, note: '', cmp: null });
   S.fsetup = false;
   const panel = document.getElementById('fsetup');
@@ -295,7 +310,16 @@ export function flowAct(x) {
   } else if (act === 'close') F.sel = null;
   else if (act === 'go' && C) { if (playing()) compareStop(); else comparePlay(P); }
   else if (act === 'rec') {
-    const g = F.res && F.res.next && F.res.next.go;
+    const n = F.res && F.res.next;
+    if (n && n.bpm) { // the suggested tempo: set it, the result stays
+      compareStop();
+      setGuideBpm(P, n.bpm);
+      F.res.next = { k: 'set', tip: `The click is now ${n.bpm} bpm. Press Play.` };
+      ST.dirty = true;
+      paintSong();
+      return;
+    }
+    const g = n && n.go;
     if (!g) return;
     compareStop();
     if (g.strict) goStep({ mode: 'notes', from: g.from, to: g.to, hands: P.hands }); else practise(P, g.from, g.to);
@@ -324,6 +348,10 @@ export function flowAct(x) {
     const info = tempoInfo(P);
     setGuideBpm(P, arg === 'start' ? 0 : arg === 'own' ? info.own : info.bpm + +arg);
   } else if (act === 'gs') { const G = guideCfg(); guideSet({ [arg]: !G[arg] }); }
+  else if (act === 'tm') { cfg.flow.tempoMode = arg === 'fixed' ? 'fixed' : 'adaptive'; saveCfg(); }
+  else if (act === 'sug') { cfg.flow.suggest = !tempoCfg().suggest; saveCfg(); }
+  else if (act === 'raise') { cfg.flow.raise = !tempoCfg().raise; saveCfg(); }
+  else if (act === 'tol') { cfg.flow.tol = arg; saveCfg(); }
   else if (act === 'hand') guideSet({ hand: arg });
   else if (act === 'cin') guideSet({ cin: +arg });
   else if (act === 'vol') guideSet({ vol: +arg });
@@ -353,7 +381,7 @@ export function flowBreak(text = '') {
 function guideModel(P, F) {
   if (!guided()) return { guided: false };
   const g = F.g, at = g ? guideAt(P) : null;
-  return { guided: true, run: g ? { cin: !!at && at.cin, piano: g.src === 'piano', waiting: !g.J } : null, tempo: tempoInfo(P), guide: guideCfg(), lat: latMs(), canPiano: pianoClick(), clickPiano: clickPiano() };
+  return { guided: true, run: g ? { cin: !!at && at.cin, piano: g.src === 'piano', waiting: !g.J, adapt: g.adapt, bpm: g.bpm } : null, tempo: tempoInfo(P), tcfg: tempoCfg(), guide: guideCfg(), lat: latMs(), canPiano: pianoClick(), clickPiano: clickPiano() };
 }
 // what the staff shows: at = the beat under the cursor (null = no cursor), shown = null all notes, or the last beat whose
 // notes are out (from memory); look = the beat whose line is in view
