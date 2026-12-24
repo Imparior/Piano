@@ -23,7 +23,7 @@ import { lhmOk } from './lhmemory.js';
 import { G, gdInfo } from './guided.js';
 import { metroSrcInfo } from './listen.js';
 import { rtOwns, rtPaint } from './rtrainer.js';
-import { flowModel, flowTick, flowView } from './flowmode.js';
+import { flowBack, flowModel, flowTick, flowView } from './flowmode.js';
 import * as FLV from '../flowview.js';
 import { rtBtns, rtEnd, rtKeys, rtePaint, rtTick, runClock } from './rtstage.js';
 
@@ -265,9 +265,14 @@ function rsSync(fresh) {
 // the stage the staff fills (0.70.4): its height and rows, so a short range is drawn big enough to fill it (staffview)
 function frameRows1(box) { return !!box.closest('.kbon') && !$('kbblk').hidden; }
 function frameFit(box) { return box.closest('.frame') ? { fitH: box.clientHeight, rows: frameRows1(box) ? 1 : 2 } : {}; }
-// flat (a Flow result): nothing is being read, two lines in the order of the sheet
+// flat (a Flow result): nothing is being read, two lines in the order of the sheet; a longer range scrolls under the finger
 function frameRows(box, svgs, k, flat = false) {
   const n = svgs.length, one = frameRows1(box) || n === 1; // one line only: it gets the whole stage (no empty half)
+  // a narrow screen: two lines in half a stage each would be too small to tap, so they keep the full width and scroll
+  const scroll = flat && (n > (one ? 1 : 2) || (box.clientWidth < 600 && !one && linesHeight(box, svgs) > box.clientHeight * 1.1));
+  box.classList.toggle('scr', scroll);
+  if (scroll) { scrollRows(box, svgs, k); return; }
+  for (const g of svgs) if (g.style.height) g.style.height = '';
   box.classList.toggle('one', one);
   const a = flat && !one ? Math.min(k, n - 2) : -1;
   svgs.forEach((g, i) => {
@@ -277,6 +282,27 @@ function frameRows(box, svgs, k, flat = false) {
     if (g.dataset.slot !== String(slot)) g.dataset.slot = String(slot);
     if (g.dataset.row !== cls) g.dataset.row = cls;
   });
+}
+
+// the height of the first two lines at the full width of the box
+const widest = (svgs) => Math.max(...[...svgs].map((g) => g.viewBox.baseVal.width));
+const linesHeight = (box, svgs) => [...svgs].slice(0, 2).reduce((a, g) => a + ((box.clientWidth - 5) * g.viewBox.baseVal.height) / widest(svgs), 0);
+// every line of a long result at the full width (never taller than the stage): the box scrolls under the finger, and it
+// opens on the line of the longest pause
+function scrollRows(box, svgs, k) {
+  const wide = widest(svgs), room = box.clientHeight, w = box.clientWidth - 5;
+  for (const g of svgs) {
+    g.setAttribute('preserveAspectRatio', 'xMinYMid meet');
+    const h = Math.round(Math.min(room, (w * g.viewBox.baseVal.height) / wide)) + 'px';
+    if (g.style.height !== h) g.style.height = h;
+    if (g.dataset.row !== 'next') g.dataset.row = 'next';
+    if (g.dataset.slot !== 'all') g.dataset.slot = 'all';
+  }
+  const sb = box.querySelector('.stbox'), at = [k, box.clientWidth, box.clientHeight].join();
+  if (sb && svgs[k] && sb.dataset.at !== at) { // only when the line or the stage changed: his own scrolling stays
+    sb.dataset.at = at;
+    sb.scrollTop = svgs[k].getBoundingClientRect().top - sb.getBoundingClientRect().top + sb.scrollTop - 2;
+  }
 }
 
 export function paintSong() {
@@ -338,8 +364,8 @@ export function paintSong() {
     const wrongs = wkG ? wkG.flatMap((g, i) => g.played.slice(0, 2).map((m, k) => ({ t: g.t, m, h: g.h, k, sel: i === P.wkSel }))) : null;
     const fd = mode === 'recall' ? fadeId() : 'off', fo = E.fadeOf(fd); // Recall help level (thread F): what the staff shows while the try is on
     const fshow = fd === 'off' || !live ? null : fo.notes === 'all' ? 'all' : new Set([...E.firstOnsets(s, bs, P.from, P.to, P.hands, P.win), ...played]);
-    const o = { song: s, bars: bs, label: (m) => E.songLabel(s, m), from: P.from, to: P.to, hands: P.hands, win: P.win, widthPx: box.clientWidth || 360, ...frameFit(box), names: false, eye: true, fingers: ((mode === 'notes' || fl) && fing) || (fd !== 'off' && fo.fingers && fing), guides: c.guides !== false, chords: s.base && scored(s) ? E.harmSegs(s) : null, lhChords: lhC, mode: mode === 'recall' ? 'recall' : mode === 'rhythm' ? 'rhythm' : 'learn', ph: true, cursor: fl, fedit: mode === 'notes' && fing && !lhC, fsel: P.fsel ? new Set(P.fsel.ns) : null, curT, wrong, ghost, show: fl ? 'all' : fshow || (live ? played : 'all'), past: fl || mode === 'rhythm' || (mode === 'recall' && !live) ? new Set() : played, hint, bad: wkG && !tm ? new Set(wkG.map((g) => g.n)) : (mode === 'recall' && P.rev) || (mode === 'notes' && P.live) ? P.bad : null, marks: mode === 'rhythm' ? marks : null, wrongs };
-    const key = [s.id, fl ? 'flow' + (ghost ? ghost.size : '') : '', P.from, P.to, P.hands, P.win ? P.win.join('-') : '', o.widthPx, o.fitH, o.rows, mode, fd, o.names, o.fingers, o.guides, lhC, ST.fpRev, P.fsel ? P.fsel.k : '', curT, wrong ? wrong.m + wrong.h + wrong.t : '', live, P.rev, [...played].map((n) => s.notes.indexOf(n)).join('.'), [...hint].length && P.hint, P.rev || (mode === 'notes' && P.live) ? P.bad.size : 0, [...marks.values()].join(''), wrongs ? wrongs.map((q) => q.t + ':' + q.m + (q.sel ? '*' : '')).join(',') : ''].join('|');
+    const o = { song: s, bars: bs, label: (m) => E.songLabel(s, m), from: P.from, to: P.to, hands: P.hands, win: P.win, widthPx: box.clientWidth || 360, ...frameFit(box), names: false, eye: true, fingers: ((mode === 'notes' || fl) && fing) || (fd !== 'off' && fo.fingers && fing), guides: c.guides !== false, chords: s.base && scored(s) ? E.harmSegs(s) : null, lhChords: lhC, mode: mode === 'recall' ? 'recall' : mode === 'rhythm' ? 'rhythm' : 'learn', ph: true, cursor: fl, fedit: mode === 'notes' && fing && !lhC && !(fl && flv.rib), ribbon: fl && flv.rib ? flv.rib.pieces : null, fsel: P.fsel ? new Set(P.fsel.ns) : null, curT, wrong, ghost, show: fl ? 'all' : fshow || (live ? played : 'all'), past: fl || mode === 'rhythm' || (mode === 'recall' && !live) ? new Set() : played, hint, bad: wkG && !tm ? new Set(wkG.map((g) => g.n)) : (mode === 'recall' && P.rev) || (mode === 'notes' && P.live) ? P.bad : null, marks: mode === 'rhythm' ? marks : null, wrongs };
+    const key = [s.id, fl ? 'flow' + (ghost ? ghost.size : '') + (flv.rib ? ':' + flv.rib.id : '') : '', P.from, P.to, P.hands, P.win ? P.win.join('-') : '', o.widthPx, o.fitH, o.rows, mode, fd, o.names, o.fingers, o.guides, lhC, ST.fpRev, P.fsel ? P.fsel.k : '', curT, wrong ? wrong.m + wrong.h + wrong.t : '', live, P.rev, [...played].map((n) => s.notes.indexOf(n)).join('.'), [...hint].length && P.hint, P.rev || (mode === 'notes' && P.live) ? P.bad.size : 0, [...marks.values()].join(''), wrongs ? wrongs.map((q) => q.t + ':' + q.m + (q.sel ? '*' : '')).join(',') : ''].join('|');
     if (!ST.stfC || ST.stfC.k !== key) ST.stfC = { k: key, r: STF.songStaff(o), si: -1 };
     html = `<div class="stbox${ST.stfC.r.systems.length > 2 ? ' many' : ''}">${ST.stfC.r.systems.map((q) => q.html).join('')}</div>`;
     stf = { t: phT != null ? phT : P.playT, cur: fl ? flv.look : curT };
@@ -421,6 +447,7 @@ export function paintSong() {
       if (c.getAttribute('width') !== w) c.setAttribute('width', w);
       if (c.getAttribute('visibility') !== 'visible') c.setAttribute('visibility', 'visible');
     });
+    if (fl) for (const g of box.querySelectorAll('.rib')) g.classList.toggle('sel', flv.sel != null && g.dataset.i === String(flv.sel)); // the tapped move, without a redraw
     // more than two lines: the box scrolls inside and keeps the line with the current note (or the playhead) in view
     const t = stf.t != null ? stf.t : stf.cur, si = sys.findIndex((q) => inS(q, t)), sb = box.querySelector('.stbox');
     // (an svg has no offsetTop: measure with getBoundingClientRect; 0.29.1, the box never moved before)
@@ -531,6 +558,7 @@ export function paintSong() {
     if (!P.nx && !scored(s)) bt.push('<button class="btn" data-act="song-start">Again</button>'); // scored: the result block has Again
     bt.push(...rtBtns(P)); // the trainer (W2-E): Result, a tempo or help offer, a 2-bar loop
   }
+  if (fl && flowBack(P)) { const q = flowBack(P); bt.push(`<button class="btn" data-act="flow" data-v="back">Back to ${SV.barsText(q.from, q.to).toLowerCase()}</button>`); }
   if (P.loop && P.loop.from != null) bt.push('<button class="btn" data-act="song-unloop">Back to ' + (P.loop.win ? winText(P.loop.win) : SV.barsText(P.loop.from, P.loop.to).toLowerCase()) + '</button>');
   else if (P.win) bt.push('<button class="btn" data-act="song-nowin">Whole ' + SV.barsText(P.from, P.to).toLowerCase() + '</button>'); // 0.42.0: leave the beat window
   const sbn = $('sumBtns'), want = bt.join('');
@@ -551,6 +579,14 @@ export function paintSong() {
   // 0.70.3/0.70.4 (Viktor 2026-12-19/20, Fold): no sheet pops over the staff after a try; the cards wait behind Results
   // only a new result folds the panel away: Show and a tap on a wrong key change the card, not the result
   if (rs.dataset.k !== rk) { const fresh = !!rk && (rs._base !== rbase || rs._wk !== P.wk); rs.dataset.k = rk; rs.innerHTML = rk; rs._base = rbase; rs._wk = P.wk; rsSync(fresh); if (fl) ST.dirty = true; /* the stage changed its height: the staff is fitted again */ }
+  if (fl) { // the panel of a tapped move or of Details (F4)
+    const fs = $('flsheet'), h = FLV.flowSheet(flm);
+    if (fs && fs.dataset.k !== h) {
+      const open = !!fs.querySelector('details[open]') && fs.dataset.sel === String(flm.sel);
+      fs.dataset.k = h; fs.dataset.sel = String(flm.sel); fs.innerHTML = h; fs.hidden = !h;
+      if (open && fs.querySelector('details')) fs.querySelector('details').open = true;
+    }
+  }
   { // attempts of this bucket (0.45.0): nothing while a run is live
     const aw = $('satw'), live = running(P) || (P.live && P.keys.length), last = (ST.prog.log || [])[(ST.prog.log || []).length - 1];
     if (aw) {
