@@ -4,6 +4,7 @@ import * as E from './engine/index.js';
 import * as LP from './lpview.js';
 import * as RV from './rtview.js';
 import * as FLV from './flowview.js';
+import { PED_BTN, PED_FOOT, PED_H, PED_NOTE } from './pedalview.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const EPS = 1 / 48;
@@ -26,8 +27,8 @@ export function timeline(song, o) {
   const W = beats * PX;
   // 0.20.0: o.chords = harmony segments (accomp.js harmSegs) draw a chord lane above the tracks (names where the chord
   // changes; o.late = { t, ms } marks a late change); o.lhChords = the left hand as chord names only (song-book view);
-  // o.pedal = a pedal lane under the tracks (press after each chord, lift at the next), o.pedRes = pedalCheck result.
-  const HEAD0 = 20, CHL = o.chords && o.chords.length ? 22 : 0, TRK = o.blank ? 34 : 66, GAP = 8, PED = o.pedal && o.chords ? 26 : 0;
+  // o.pedal = draws the optional pedal line under the tracks (pedalview.js pedalLane).
+  const HEAD0 = 20, CHL = o.chords && o.chords.length ? 22 : 0, TRK = o.blank ? 34 : 66, GAP = 8, PED = o.pedal ? PED_H : 0;
   const HEAD = HEAD0 + CHL;
   const H = HEAD + TRK * 2 + GAP + PED, HT = H - PED;
   const x = (t) => (t - t0) * PX;
@@ -58,15 +59,8 @@ export function timeline(song, o) {
       prev = c.c;
     }
   }
-  if (PED) { // pedal lane: press just after each chord, lift exactly at the next one
-    const y0 = H - PED + 6, y1 = H - 6, segs = o.chords.filter((c) => c.t >= t0 - EPS && c.t < tEnd - EPS);
-    out.push(`<text class="pedl" x="4" y="${y0 + 3}">Ped.</text>`);
-    segs.forEach((c, i) => {
-      const a = x(c.t) + Math.min(PX * 0.25, 12) + (i === 0 ? 26 : 0), b = x(c.t + c.d) - 2;
-      if (b - 6 > a) out.push(`<path class="ped" d="M${a} ${y0} L${a} ${y1} L${b - 6} ${y1} L${b} ${y0 + 4}"/>`);
-      if (o.pedRes && i > 0 && o.pedRes.blur.includes(c.bar) && c.c !== segs[i - 1].c) out.push(`<rect class="blurx" x="${x(c.t) - 18}" y="${HEAD - 4}" width="36" height="${H - HEAD}" rx="6"/>`);
-    });
-  }
+  // optional pedal practice (0.90.0): the same line the staff draws (pedalview.js), on the timeline's linear beats
+  if (PED) out.push(o.pedal({ lx: 0, endX: W, yP: HT + 4, barX: (() => { const v = bs.filter((q) => q.t >= t0 - EPS && q.t < tEnd - EPS); return [...v.map((q) => x(q.t)), W]; })(), first: o.from, last: o.from + bs.filter((q) => q.t >= t0 - EPS && q.t < tEnd - EPS).length - 1, tFrom: t0, tTo: tEnd, x, pad: 36 }));
   if (o.blank) {
     if (o.phT != null && o.phT >= t0 - EPS) { const px = x(Math.min(o.phT, tEnd)); out.push(`<line class="ph" x1="${px}" x2="${px}" y1="${HEAD - 6}" y2="${HT}"/>`); }
     out.push('</svg>');
@@ -322,15 +316,18 @@ export function vSong(S, cfg, chip, x) {
   const vseg = (opts, hide) => `<div class="seg vseg" id="viewSeg"${hide ? ' hidden' : ''}>${opts.map(([v, l]) => `<button aria-pressed="${x.view === v}" data-act="sg" data-x="view" data-v="${v}">${l}</button>`).join('')}</div>`;
   const stf = x.view === 'staff';
   const guides = sw('sg', c.guides !== false, 'Guides', ' data-x="guides"');
+  // optional pedal practice (0.90.0): x.pedal = on | off, null in a lesson. Off = only this switch in Setup / the row.
+  const pedSw = x.pedal == null ? '' : sw('sg', x.pedal, 'Pedal', ' data-x="pedal"');
   let ctl;
   if (m === 'notes') ctl = `<button class="btn" data-act="song-restart" id="runBtn">Restart</button><button class="btn" data-act="song-listen" id="lsBtn">Listen</button>${vseg([['tl', 'Timeline'], ['staff', 'Staff']])}${sw('sg', c.fingers !== false, 'Fingers', ' data-x="fingers"')}${stf ? guides : ''}${tempoCtl}${metroCtl}`;
   else if (m === 'recall') ctl = `<button class="btn pri" data-act="sg" data-x="hint" id="hintBtn">Hint</button><button class="btn" data-act="song-listen" id="lsBtn">Listen</button><button class="btn" data-act="song-restart" id="runBtn">Restart</button>${vseg([['blank', 'Blank'], ['staff', 'Staff']], !!(x.mem && x.mem.fade !== 'off'))}<span class="meta">Both count as help: the run is kept but not counted.</span>${x.mem ? memCtl(x.mem) : ''}`;
   else if (m === 'rhythm' && x.rt && x.rt.own) ctl = `<button class="btn pri" data-act="rt" data-x="go" id="runBtn">${x.rt.main}</button>${tempoCtl}${RT_GEAR}${x.rt.st !== 'see' ? vseg([['tl', 'Timeline'], ['staff', 'Staff'], ['blank', 'Blank']]) : ''}${delay}`; // Rhythm Trainer Listen / See / Tap (0.67.0): the trainer's own Start, always with the click
   else if (m === 'rhythm') ctl = `<button class="btn pri" data-act="song-start" id="runBtn">Start</button><button class="btn" data-act="song-listen" id="lsBtn">Listen</button>${tempoCtl}${metroCtl}${stf ? guides : ''}${vseg([['tl', 'Timeline'], ['staff', 'Staff'], ['blank', 'Blank']])}${delay}`;
   else ctl = `<button class="btn pri" data-act="song-start" id="runBtn">Start</button>${scopeSeg(x)}${tempoCtl}${metroCtl}${delay}`;
+  if (!x.flow && !x.frame && m !== 'perf') ctl += pedSw; // Performance draws no staff: its screen stays as it was
   const mlineHtml = `${x.scored ? (x.stage === 'explore' ? LP.STAGE_LINE.explore : m === 'rhythm' && x.rt && x.rt.on ? '' : LP.MODE_LINE[m]) + (m === 'notes' && stf ? ' Tap a finger number or a note to change the finger.' : '') : (stf && MLINE_STAFF[m]) || MLINE[m]}${x.lh && x.lh.view === 'chords' ? ' <b class="hi">Chord names:</b> the left hand sees only C, G… as in a song book; you build the chord (root position, the lowest key names it).' : ''}`;
-  if (x.flow) return FLV.flowFrame({ S, s, c, x, chip, modeSeg, handSeg, rangeCtl: rangeCtl.replace(handSeg, ''), sw, guides, lh: x.lh ? lhBar(x.lh) : '', guided: x.guided, trans: x.trans, sit: x.sit });
-  if (x.frame) return songFrameHtml({ S, s, c, m, x, chip, mlineHtml, modeSeg, handSeg, ph, opts, bs, sw, tempo, metroCtl, delay, vseg, stf, guides });
+  if (x.flow) return FLV.flowFrame({ S, s, c, x, pedSw, chip, modeSeg, handSeg, rangeCtl: rangeCtl.replace(handSeg, ''), sw, guides, lh: x.lh ? lhBar(x.lh) : '', guided: x.guided, trans: x.trans, sit: x.sit });
+  if (x.frame) return songFrameHtml({ S, s, c, m, x, pedSw, chip, mlineHtml, modeSeg, handSeg, ph, opts, bs, sw, tempo, metroCtl, delay, vseg, stf, guides });
   return `<div class="top"><button class="btn sq" data-go="songs" aria-label="Close">×</button><h1>${esc(s.title)}</h1><button class="btn sq" data-act="why" aria-label="I don't understand" title="I don't understand">?</button>${x.gl ? `<button class="btn pri gltop" data-act="gd" data-x="open" data-v="${esc(s.id)}">Start Learning</button>` : ''}${chip}</div>
   <div class="scroll songsc${x.guide ? ' inles' : x.ladder ? ' inles' + (x.ladder.ctl ? ' ctlon' : '') : ''}${rtCls(x)}">
    <div class="srow">${modeSeg}${rangeCtl}</div>
@@ -345,7 +342,7 @@ export function vSong(S, cfg, chip, x) {
    <div class="meta fleg" id="fleg" hidden>Fingers: 1 thumb · 2 index · 3 middle · 4 ring · 5 little. Same numbers in both hands.</div>
    
    <div class="ctl" id="ctl">${ctl}</div>
-   <div class="fbline"><span class="fb" id="sfb">&nbsp;</span><span class="sp"></span><span class="meta num" id="sst"></span><span class="btns" id="sumBtns"></span></div>
+   <div class="fbline"><span class="fb" id="sfb">&nbsp;</span><span class="sp"></span>${x.pedal ? PED_FOOT : ''}<span class="meta num" id="sst"></span><span class="btns" id="sumBtns"></span></div>
    ${m === 'rhythm' ? '<div class="legend tlg"><span><b class="mk ok">✓</b> on time</span><span><b class="mk early">←</b> early</span><span><b class="mk late">→</b> late</span><span><b class="mk miss">✕</b> missed</span><span><b class="mk short">⇤</b> released early</span></div>' : ''}
    <div id="sres"></div>
    <div id="satw"></div>
@@ -365,7 +362,7 @@ export function vSong(S, cfg, chip, x) {
 // the Setup side sheet; results and the Next card rise in a sheet over the lower line after a run. Same ids as the
 // scrolling layout, so the painters do not care which one is on screen. Nothing is removed.
 function songFrameHtml(a) {
-  const { S, s, c, m, x, chip, mlineHtml, modeSeg, handSeg, ph, opts, bs, sw, tempo, delay, vseg, stf, guides } = a;
+  const { S, s, c, m, x, chip, mlineHtml, modeSeg, handSeg, ph, opts, bs, sw, tempo, delay, vseg, stf, guides, pedSw } = a;
   const P = S.sp;
   const eye = `<span class="eyebar" id="eyebar"${m === 'perf' || x.view === 'blank' ? ' hidden' : ''}><button class="eyebtn" id="eyeBtn" data-eye aria-label="Hold to see the note letters" title="Hold to see the note letters (on a computer: hold the \` key)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></span>`;
   const bpmSet = `<span class="bpmset meta"><button class="btn sq" data-act="song-bpm" data-v="-5" aria-label="5 bpm slower">−</button><input type="number" class="num" id="tpb" inputmode="numeric" enterkeyhint="done" min="${BPM_MIN}" max="${BPM_MAX}" step="1" value="${Math.round((s.bpm * tempo) / 100)}" data-act="song-bpmv" aria-label="Tempo in bpm"><span>bpm</span><button class="btn sq" data-act="song-bpm" data-v="5" aria-label="5 bpm faster">+</button></span>`;
@@ -399,7 +396,7 @@ function songFrameHtml(a) {
     ${x.scored ? '<div id="fhint"></div>' : ''}
     ${sec('Stage', `<div class="srow">${modeSeg}</div><div class="mline">${mlineHtml}</div>`)}
     ${range ? sec('Bars', `<div class="srow">${range}</div>`) : ''}
-    ${sec('View', `${set}${stf && m !== 'perf' ? '<button class="btn ghost sm" data-act="sg" data-x="howto" id="howBtn">How to read</button>' : ''}<div class="frow">${sw('sg', !x.kbOff, 'Screen piano', ' data-x="kb"')}${x.scored ? sw('sg', x.mapOpen, 'Bar map open', ' data-x="map"') : ''}</div><div class="meta fleg" id="fleg" hidden>Fingers: 1 thumb · 2 index · 3 middle · 4 ring · 5 little. Same numbers in both hands.</div>`)}
+    ${sec('View', `${set}${stf && m !== 'perf' ? '<button class="btn ghost sm" data-act="sg" data-x="howto" id="howBtn">How to read</button>' : ''}<div class="frow">${sw('sg', !x.kbOff, 'Screen piano', ' data-x="kb"')}${x.scored ? sw('sg', x.mapOpen, 'Bar map open', ' data-x="map"') : ''}${pedSw}</div>${x.pedal == null ? '' : PED_NOTE}<div class="meta fleg" id="fleg" hidden>Fingers: 1 thumb · 2 index · 3 middle · 4 ring · 5 little. Same numbers in both hands.</div>`)}
     ${x.lh ? sec('Left hand', lhBar(x.lh)) : ''}
     ${sec('Practice', '<div id="seamw"></div><div id="joinw" class="joinw"></div>')}
     ${x.scored ? sec('Progress', '<div id="satw"></div><div id="ppw"></div><div id="fprog"></div>') : '<div id="satw"></div><div id="ppw"></div>'}
@@ -415,8 +412,8 @@ function songFrameHtml(a) {
     <div class="rsheet min" id="rsheet"><button class="btn ghost sm rshide" data-act="rshide" aria-label="Hide results">Hide</button><div id="sres"></div><div id="snext"></div>${m === 'rhythm' ? '<div class="legend tlg"><span><b class="mk ok">✓</b> on time</span><span><b class="mk early">←</b> early</span><span><b class="mk late">→</b> late</span><span><b class="mk miss">✕</b> missed</span><span><b class="mk short">⇤</b> released early</span></div>' : ''}<div class="rsbar"><span class="sp"></span><button class="btn ghost sm" data-act="fsetup" data-v="progress">Progress</button></div></div>
    </div>
    ${rtBelow(x)}
-   <div class="fline"><span class="fb" id="sfb">&nbsp;</span><span class="meta" id="eyeLine">No letters. Hold the eye to see them; let go and they are gone.</span><span class="meta num" id="sst"></span><span class="btns" id="sumBtns"></span><button class="btn sm rsshow" data-act="rshide" hidden id="rsShow" aria-expanded="false">Results</button></div>
-   <div class="dock ctl" id="ctl">${dock}<span class="sp"></span>${eye}${x.flow === false ? FLOW_BTN : ''}${setupBtn}</div>
+   <div class="fline"><span class="fb" id="sfb">&nbsp;</span><span class="meta" id="eyeLine">No letters. Hold the eye to see them; let go and they are gone.</span>${x.pedal ? PED_FOOT : ''}<span class="meta num" id="sst"></span><span class="btns" id="sumBtns"></span><button class="btn sm rsshow" data-act="rshide" hidden id="rsShow" aria-expanded="false">Results</button></div>
+   <div class="dock ctl" id="ctl">${dock}${x.pedal ? PED_BTN : ''}<span class="sp"></span>${eye}${x.flow === false ? FLOW_BTN : ''}${setupBtn}</div>
    ${setup}
   </div>`;
 }
@@ -601,14 +598,6 @@ export function balanceBlock(b, from, n) {
     <div class="meta">How hard the keys were struck: the median MIDI velocity per hand, 1 to 127.${L ? ` The left hand was louder than the melody in <b class="hi">${L} of ${b.bars.length} bars</b> (yellow). Try the left hand lighter, the melody on top.` : ' The melody was on top in every bar.'}</div>
     <div class="cells" style="grid-template-columns:repeat(${n},1fr)">${cells}</div>
     <div class="meta" style="font-size:12px">From step 5 this becomes a skill: melody louder in 13 of 16 bars, two runs in a row. The FP-10 sends velocity with every key, so nothing else is needed.</div></div>`;
-}
-
-// Pedal (observation): p = accomp.js pedalCheck().
-export function pedalBlock(p) {
-  const body = !p.used ? 'The pedal was not pressed in this run. Press it right after each chord and lift it exactly as the next chord sounds.'
-    : p.blur.length ? `Changed in time at <b class="hi">${p.ok} of ${p.total}</b> chord changes. Held through the change in bar${p.blur.length > 1 ? 's' : ''} ${p.blur.map((x) => x + 1).join(' and ')} (yellow on the timeline): the two chords blurred. Lift exactly as the new chord sounds, press again right after.`
-      : `Changed in time at all ${p.total} chord changes.`;
-  return `<div class="obs"><div class="hd"><b>Pedal</b><span class="stag">Observation, not graded</span><span class="stag">Step 5</span></div><div class="meta">${body}</div><div class="meta" style="font-size:12px">From the piano's pedal signal (CC64). The app sees down or up, not half pedal.</div></div>`;
 }
 
 // Piece lesson (0.26.0): the ladder card above the bars while a session's lesson runs. l = app.js ladInfo():

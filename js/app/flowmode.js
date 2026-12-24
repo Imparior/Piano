@@ -190,7 +190,7 @@ export function finish(P, why = null, quiet = false) {
   } else if (x) {
     const { r } = x;
     if (r.conf !== 'low' && r.bm && !click) F.bm = r.bm;
-    F.res = asResult(P, { r, errs: x.errs, missed: x.missed.length, from: x.from, to: P.to, bar: x.bar, end: why, mode, stored, hands: P.hands, keys: x.rows, ped, ...(click ? { guide: click } : {}) });
+    F.res = asResult(P, { r, errs: x.errs, missed: x.missed.length, from: x.from, to: P.to, bar: x.bar, end: why, mode, stored, hands: P.hands, keys: x.rows, ped, row: { range: E.rangeKey(x.from, P.to), hands: P.hands, mode, keys: x.rows, ped, bpm: click ? click.bpm : undefined }, ...(click ? { guide: click } : {}) });
     raise(P);
     F.resK = resKey(P);
     F.sel = null; F.hist = null; F.cmp = null;
@@ -290,7 +290,7 @@ function showTry(id) {
   if (!F) return;
   let reach = from;
   while (reach + 1 < to && sbars()[reach + 1].t <= (r.reach ?? r.from) + 1e-6) reach++;
-  F.res = asResult(P, { r, errs: row.errs || 0, missed: (row.missed || []).length, from, to, bar: reach, end: row.ab ? row.end || 'left' : null, mode, stored: true, t: row.t, hands: row.hands, keys: row.keys, ped: row.ped, ...(row.clk ? { guide: { bpm: row.bpm, set: row.clk.set || row.bpm, from: row.bpm, to: row.bpm } } : {}) });
+  F.res = asResult(P, { r, errs: row.errs || 0, missed: (row.missed || []).length, from, to, bar: reach, end: row.ab ? row.end || 'left' : null, mode, stored: true, t: row.t, row, hands: row.hands, keys: row.keys, ped: row.ped, ...(row.clk ? { guide: { bpm: row.bpm, set: row.clk.set || row.bpm, from: row.bpm, to: row.bpm } } : {}) });
   Object.assign(F, { resK: resKey(P), show: true, wait: 'after', sel: null, hist: null, note: '', cmp: null });
   S.fsetup = false;
   const panel = document.getElementById('fsetup');

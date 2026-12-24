@@ -1,4 +1,5 @@
 // js/app/accomp.js: Left hand accompaniment patterns.. Split out of js/app.js (0.60.1), no behaviour change.
+import { pedalSignal } from './pedalui.js';
 import * as E from '../engine/index.js';
 import * as SV from '../songview.js';
 import { S, allSongs, cfg, fpOn, held, saveCfg, songLog, toast } from './store.js';
@@ -109,7 +110,7 @@ export function chordNudgeSong(P) {
   }, 450);
 }
 
-// Rhythm / Performance: chord changes on time, Balance and Pedal for the result block.
+// Rhythm / Performance: chord changes on time and Balance for the result block (the pedal: pedalui.js).
 export function lhResult(P) {
   const s = P.song;
   if (!s.base) return { chg: null, html: '' };
@@ -118,7 +119,6 @@ export function lhResult(P) {
   let html = '';
   const bal = P.hands === 'B' ? E.balance(P.keys, P.notes, barAt) : null;
   if (bal) html += SV.balanceBlock(bal, P.from, P.to - P.from);
-  if (cfg.song.pedal) { P.pedRes = E.pedalCheck(P.ped || [], segs, P.t0, P.bm, from, to); html += SV.pedalBlock(P.pedRes); } else P.pedRes = null;
   return { chg: chg && chg.total ? chg : null, html };
 }
 
@@ -127,6 +127,7 @@ export function lhResult(P) {
 let pedalDown = false;
 export function songPedal(down, t) {
   pedalDown = down;
+  pedalSignal(down);
   const P = S.sp;
   if (S.screen !== 'song' || !P || !(timed() ? running(P) || armed(P) : P.live || !P.t0)) return;
   (P.ped = P.ped || []).push({ t: t - (P.lat || 0), down });

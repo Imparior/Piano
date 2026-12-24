@@ -1,4 +1,5 @@
 // js/app/screens.js: Screen router: show / go / unmount, sheets, the on-screen keyboard mount and free play.. Split out of js/app.js (0.60.1), no behaviour change.
+import { pedalLeave, pedalSheetHtml } from './pedalui.js';
 import * as V from '../views.js';
 import * as E from '../engine/index.js';
 import { WARMUPS, CIRCLE } from '../songs/lessonsongs.js';
@@ -88,7 +89,7 @@ const BODY = {
   progress: () => V.vProgress(S, ST.data, cfg),
   settings: () => V.vSettings(S, cfg),
   songs: () => SV.vSongs(S, realSongs().map((s) => findSong(s.id)), { main: (s) => !!mainPiece() && mainPiece().id === (s.base || s.id), model: (s) => E.stripModel(s, PV(s)), words: (s) => songWords(s), next: (s) => E.nextStep(s, PV(s), Date.now(), { tzMin: tzNow() }), perf: songPerfLine, lh: songLhLine, gl: (s) => scored(s) && !s.warm, gnext: gdNextLine }),
-  song: () => { S.pianoClick = pianoClick(); const P = S.sp; return SV.vSong(S, { ...cfg, song: SC() }, V.chip(S.midi), { mode: smode(), stage: stageNow(P), flow: P.gflow ? true : scored(P.song) && !P.o && !P.gd && !S.ses.on ? flowOn() : undefined, sit: !!P.gflow, guided: !P.gflow && cfg.flow.mode === 'guided', trans: !P.gflow && cfg.flow.mode === 'trans', scored: scored(P.song), model: scored(P.song) ? E.stripModel(P.song, PV(P.song)) : null, lh: lhInfo(P.song), sec: P.sec, stp: P.stp, stpOn: !!P.stp && P.from === P.stp.from && P.to === P.stp.to, perfAll: P.perfAll, view: sview(), lat: latMs(), ladder: ladInfo(), guide: gdInfo(), guideHtml: gdInfo() ? GV.guideCard(gdInfo()) : '', gl: scored(P.song) && !P.song.warm && !S.ses.on && !gdOn(), mapOpen: !!cfg.song.map, kbCan: V.midiOk(S.midi), kbOff: kbOff(), mem: memInfo(P), nxp: nxSlot(P), frame: V.frameOn(), rt: rtInfo(P), tempoPct: tempoPct(P.song) }); },
+  song: () => { S.pianoClick = pianoClick(); const P = S.sp; return SV.vSong(S, { ...cfg, song: SC() }, V.chip(S.midi), { pedal: S.ses.on || !P || P.gd || P.gflow ? null : !!cfg.song.pedal, mode: smode(), stage: stageNow(P), flow: P.gflow ? true : scored(P.song) && !P.o && !P.gd && !S.ses.on ? flowOn() : undefined, sit: !!P.gflow, guided: !P.gflow && cfg.flow.mode === 'guided', trans: !P.gflow && cfg.flow.mode === 'trans', scored: scored(P.song), model: scored(P.song) ? E.stripModel(P.song, PV(P.song)) : null, lh: lhInfo(P.song), sec: P.sec, stp: P.stp, stpOn: !!P.stp && P.from === P.stp.from && P.to === P.stp.to, perfAll: P.perfAll, view: sview(), lat: latMs(), ladder: ladInfo(), guide: gdInfo(), guideHtml: gdInfo() ? GV.guideCard(gdInfo()) : '', gl: scored(P.song) && !P.song.warm && !S.ses.on && !gdOn(), mapOpen: !!cfg.song.map, kbCan: V.midiOk(S.midi), kbOff: kbOff(), mem: memInfo(P), nxp: nxSlot(P), frame: V.frameOn(), rt: rtInfo(P), tempoPct: tempoPct(P.song) }); },
   hsum: () => HV.vHSum(S.hsum, E.H_BUILD),
   beat: () => HV.vBeat(S.beat, V.chip(S.midi)),
   bsum: () => HV.vBeatSum(S.bsum, E.H_RULES.beat),
@@ -215,11 +216,13 @@ window.addEventListener('hashchange', () => {
 export function paintSheet() {
   if (S.sheet !== 'songcal' && cal) calStop(); // the delay calibration ends with its sheet
   sheetLeave(); // the metronome sheet's own sound and Find my tempo's listening end with it
+  if (!/^ped/.test(S.sheet || '')) pedalLeave(); // the pedal sheets' sound ends with them
   const msh = metroSheetFor(S.sheet); // metronome, Find my tempo, timing hub (0.66.0)
   if (msh) { $('sheet').innerHTML = `<div class="sheetbg" data-act="sheet" data-v="" data-bg><div class="sheet">${msh}</div></div>`; return; }
   if (S.sheet !== 'songpat' && ST.listen && ST.listen.pat) stopListen(); // the picker's Listen ends with its sheet
   const bg = (h) => `<div class="sheetbg" data-act="sheet" data-v="" data-bg><div class="sheet">${h}</div></div>`;
   if (S.sheet === 'why' && S.why) { whyPaint(); return; }
+  if (/^ped/.test(S.sheet || '') && S.screen === 'song' && S.sp) { const h = pedalSheetHtml(S.sp); if (h) { $('sheet').innerHTML = bg(h); return; } S.sheet = null; }
   if (S.sheet === 'songbar' && S.sp && S.barInfo) { $('sheet').innerHTML = bg(SV.barSheet(S.sp.song, S.barInfo, songWords(S.sp.song))); return; }
   if (S.sheet === 'gdmore' && gdOn()) { $('sheet').innerHTML = bg(GV.moreSheet({ clock: GV.sitClock(G), paused: G.paused })); return; }
   if (S.sheet === 'gdwhy' && gdOn()) { $('sheet').innerHTML = bg(GV.whySheet(gdWhyInfo())); return; }

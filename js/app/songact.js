@@ -1,4 +1,5 @@
 // js/app/songact.js: Song screen actions: calibration, fingering, stages and modes.. Split out of js/app.js (0.60.1), no behaviour change.
+import { pedalAct } from './pedalui.js';
 import * as TR from './transport.js';
 import * as E from '../engine/index.js';
 import * as SV from '../songview.js';
@@ -238,7 +239,7 @@ export function songAct(x, v, t) {
     case 'chords': if (P && P.song.base) { S.sheet = 'songchords'; paintSheet(); } return;
     case 'hpair': beatStart('pair', v.split('>')); return; // Harmony › Chord changes with the pair of a late change
     case 'lhview': cfg.song.lhv = v; saveCfg(); if (P) { P.fb = ''; P.fbc = ''; } show('song'); return;
-    case 'pedal': cfg.song.pedal = !cfg.song.pedal; saveCfg(); t.setAttribute('aria-checked', !!cfg.song.pedal); ST.dirty = true; paintSong(); return;
+    case 'pedal': case 'pedview': case 'pedhow': case 'pedsnd': case 'pedbar': case 'peditem': case 'pedset': case 'pedleft': pedalAct(x, v); return; // optional pedal practice
     case 'msrc': metroSource(v === 'piano'); return; // App click | Piano click
   }
 }

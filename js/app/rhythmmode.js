@@ -111,7 +111,7 @@ function goOn(P, t0, bm, b0) {
 function nextPass(P) {
   const bs = sbars(), b0 = bs[rtBar(P)];
   P.pass = (P.pass || 0) + 1;
-  Object.assign(P, { ped: [], pedRes: null, chg: null, eN: 0, eIdx: -1, keys: [], down: new Map(), extra: new Set(), wk: null, wkSel: 0, snap: null });
+  Object.assign(P, { ped: [], chg: null, eN: 0, eIdx: -1, keys: [], down: new Map(), extra: new Set(), wk: null, wkSel: 0, snap: null });
   TR.relink(P.job, true); // small drift of the sound clock is taken at the pass line (P2 13)
   goOn(P, P.job.at(P.pass), P.bm, b0);
   const from = P.tFirst - Math.max(E.TIMING_DEFAULTS.okMinMs, E.TIMING_DEFAULTS.ok * P.bm) * 2;
@@ -369,13 +369,14 @@ function passDone(t, sum, runNow, key, at, saved) {
   // the Perform measures for Rhythm too (0.40.0: Rhythm = Perform with the notes shown); Rhythm keeps its own pass rule
   const ps = E.perfScore(P.T, { beatMs: bm, presses: P.keys.map((k) => k[0] + P.t0), end: t - (P.lat || 0), barOf: (n) => barAt(n.t), ped: P.ped || [] });
   const pass = perf ? J.passPerf : J.passRhythm;
-  const lhr = lhResult(P); // left hand (0.20.0): chord changes on time, Balance, Pedal
+  const lhr = lhResult(P); // left hand (0.20.0): chord changes on time, Balance
   P.chg = lhr.chg;
   // sc (0.40.0 fields) now from the judge: on / total are onsets (a chord is one), missed / extra are notes
   const nx = N.notes ? N.notes.extra : J.extra.length, nmiss = N.notes ? N.notes.missed + N.notes.wrong : 0;
   const pace = N.pace, tw = pace == null || N.rhy.own ? sc.tempo : pace > 1.05 ? 'rushing' : pace < 0.95 ? 'dragging' : 'steady';
   const scs = { on: N.rhy.on, total: N.rhy.total, missed: nmiss, extra: nx, long: N.hold.judged, short: N.hold.short, tempo: tw, pace: pace ?? sc.pace, u: 'onset' };
   const ms = E.recordRun(ST.prog, pidOf(P), key, { ...runNow, errs: J.issues.length + nx, extra: nx, rhythm: J.issues, dev: P.T.states.map((x) => (x.j && x.j !== 'miss' ? x.d : null)), ms: Math.round(t - P.t0), missed: [...new Set(J.issues.filter((i) => i.what === 'miss' || i.what === 'wrong').map((i) => i.m))], pass, sc: scs, ...(perf ? { stops: J.stops.length, notes: N.notes ? N.notes.share : 1 } : {}), pf: ps.fields, ...(own ? { own: 1 } : {}), rt: { ...rtOf(J, P.job ? TR.clockInfo(P.job) : null), ...(tag.ts ? { st: tag.ts.s, err: tag.ts.e } : {}) }, ...(P.ped && P.ped.length ? { ped: P.ped.map((e) => [Math.round(e.t - P.t0), e.down ? 1 : 0]) } : {}) }, at, sbars(), { song: P.song });
+  P.pdRow = ST.prog.log[ST.prog.log.length - 1]; // the stored try the pedal card reads (0.90.0)
   saveProg();
   saved();
   touch('run');

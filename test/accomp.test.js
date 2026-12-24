@@ -194,17 +194,11 @@ test('Rhythm: chord changes on time, the late one named', () => {
   assert.deepEqual([r.late.bar, r.late.from, r.late.to, r.late.ms], [1, 'C', 'G', 250]);
 });
 
-test('Balance and Pedal observations', () => {
+test('Balance observation', () => {
   const notes = [{ h: 'R', m: 64, t: 0 }, { h: 'L', m: 48, t: 0 }, { h: 'R', m: 65, t: 4 }, { h: 'L', m: 43, t: 4 }];
   const keys = [[0, 64, 60, 0, 0, 1], [0, 48, 90, 0, 0, 1], [4000, 65, 70, 0, 4, 1], [4000, 43, 50, 0, 4, 1]];
   const b = A.balance(keys, notes, (beat) => Math.floor(beat / 4));
   assert.deepEqual([b.rh, b.lh, b.loud, b.bars], [65, 70, [0], [0, 1]]);
-  const segs = [{ c: 'C', t: 0, d: 4, bar: 0 }, { c: 'G', t: 4, d: 4, bar: 1 }, { c: 'C', t: 8, d: 4, bar: 2 }];
-  const held = A.pedalCheck([{ t: 100, down: true }], segs, 0, 500, 0, 12);
-  assert.deepEqual([held.used, held.total, held.ok, held.blur], [true, 2, 0, [1, 2]]);
-  const good = A.pedalCheck([{ t: 100, down: true }, { t: 2005, down: false }, { t: 2100, down: true }, { t: 4010, down: false }, { t: 4120, down: true }], segs, 0, 500, 0, 12);
-  assert.deepEqual([good.ok, good.blur], [2, []]);
-  assert.equal(A.pedalCheck([], segs, 0, 500, 0, 12).used, false);
 });
 
 test('skill map view: pattern runs count under the ids before 0.20.0 (ode2, jingle)', () => {

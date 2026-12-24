@@ -317,24 +317,3 @@ export function balance(keys, notes, barOf) {
   return { rh: median(all.R), lh: median(all.L), bars: barsBoth.map(([b]) => b), loud: barsBoth.filter(([, x]) => median(x.L) > median(x.R)).map(([b]) => b) };
 }
 
-// Pedal (observation, CC64): at every chord change the pedal should come up as the new chord sounds and go down right
-// after. ev = [{ t (ms, same clock as t0), down }]; a change is blurred when the pedal was down just before it and did not
-// come up within `win` of a beat around it. Returns { used, total, ok, blur: [bar] } (used = the pedal was pressed).
-export function pedalCheck(ev, segs, t0, beatMs, fromBeat, toBeat, win = 0.35) {
-  const used = (ev || []).some((e) => e.down);
-  let prev = null, total = 0, ok = 0;
-  const blur = [];
-  const downAt = (t) => { let d = false; for (const e of ev) { if (e.t > t) break; d = e.down; } return d; };
-  for (const s of segs) {
-    if (s.t < fromBeat - EPS || s.t >= toBeat - EPS) { prev = s.c; continue; }
-    const change = prev !== null && s.c !== prev;
-    prev = s.c;
-    if (!change || !used) continue;
-    const at = t0 + (s.t - fromBeat) * beatMs;
-    total++;
-    const before = downAt(at - beatMs * 0.15);
-    const lifted = ev.some((e) => !e.down && e.t >= at - beatMs * 0.25 && e.t <= at + beatMs * win);
-    if (before && !lifted) blur.push(s.bar); else ok++;
-  }
-  return { used, total, ok, blur };
-}
