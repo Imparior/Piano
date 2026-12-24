@@ -3,7 +3,7 @@ import * as TR from './transport.js';
 import * as E from '../engine/index.js';
 import * as SV from '../songview.js';
 import { $, S, cfg, held, saveCfg, saveProg } from './store.js';
-import { MODE_CODE, PV, SC, abandon, beatMsOf, fadeId, finH, memLine, offBlock, pidOf, sbars, scored, setTempo, smode, tempoPct, timed } from './songcore.js';
+import { MODE_CODE, PV, SC, abandon, beatMsOf, fadeId, finH, flowOn, memLine, offBlock, pidOf, sbars, scored, setTempo, smode, tempoPct, timed } from './songcore.js';
 import { cal, calKey, stageNow, stagePickOf } from './songact.js';
 import { fmtKey, fmtOn } from './metrosheet.js';
 import { eyeOff, eyeRowsOf } from './eye.js';
@@ -20,6 +20,7 @@ import { chordNudgeSong, lhBase, patLearned, pedalRows, pedalSeed } from './acco
 import { runStart, sesBlockDone, tzNow } from './today.js';
 import { ladBlock, paintSesStrip } from './ladder.js';
 import { rtTag, rtWin } from './rtstage.js';
+import { flowKey, flowReady } from './flowmode.js';
 
 export const runRes = (P) => ({ ...rtTag(P), ctx: P.o && P.o.wait ? 'wait' : 'on', ...(P.win ? { win: P.win } : {}), ...(P.join ? { join: P.join } : {}), ...(S.ses.on || !scored(P.song) ? {} : { stage: stageNow(P) }), hands: P.hands, mode: smode(), src: S.ses.on ? 'lesson' : P.gd ? 'guide' : 'free', ...(P.gd ? { g: P.gd } : {}), ...(P.lo && P.lo.length ? { lo: P.lo } : {}), hide: !!SC().hide, metro: !!SC().metro, loop: !!P.loop, ...(P.drill ? { drill: { bar: P.drill.spot.bar, lv: P.drill.lv, spot: P.drill.spot.kind } } : {}), ...(P.off ? { off: 1 } : {}), ...(smode() === 'recall' && P.help ? { hint: 1 } : {}), ...(smode() === 'recall' && (fadeId() !== 'off' || P.mst) ? { mem: { fade: fadeId(), ...(P.mst ? { start: P.mst.k, bar: P.mst.bar } : {}) } } : {}), ...(timed() && P.lat ? { lat: P.lat } : {}), tempo: tempoPct(P.song), bpm: Math.round((P.song.bpm * tempoPct(P.song)) / 10) / 10, solidStreak: cfg.song.solid, keys: P.keys, ...eyeSeal(P), ...(P.pm ? { pm: { rtt: P.pmRtt, snap: P.snap ?? null } } : {}) });
 
@@ -62,6 +63,7 @@ export function startRun(keepPm, skip) {
   P.fh = smode() === 'recall' && E.fadeShowsNotes(fadeId()) && P.steps.length > 0;
   if (P.fh) P.help = true;
   ST.dirty = true;
+  if (flowOn()) flowReady(P);
   if (P.mst) memIntro(P);
 }
 
@@ -71,7 +73,7 @@ export function startRun(keepPm, skip) {
 function memStart(P) {
   P.hinted = false;
   const rs = SC().rstart;
-  if (smode() !== 'recall' || (rs !== 'random' && rs !== 'lead') || S.ses.on || P.loop || P.drill || P.join || P.win || P.o) return; // P.o: a lesson or Guided Learning block brings its own bars
+  if (flowOn() || smode() !== 'recall' || (rs !== 'random' && rs !== 'lead') || S.ses.on || P.loop || P.drill || P.join || P.win || P.o) return; // P.o: a lesson or Guided Learning block brings its own bars
   const bar = E.pickStart(P.song, sbars(), P.from, P.to, P.hands, Math.random, P.mstPrev);
   if (bar == null) return;
   P.mstPrev = bar;
@@ -206,6 +208,7 @@ export function songKey(m, on, t, vel = 64) {
   // the block is over and the sheet asks what comes next: keys do not reach the run that was closed (0.23.0)
   if (on && S.ses.on && S.ses.wait && S.sheet === 'lesnext') return;
   ST.dirty = true;
+  if (flowOn()) { flowKey(P, m, on, t, vel); return; } // Free Flow (F3): the sheet follows him, no step waits
   // Recall: after a run its review stays on screen; the next key starts a new run (and counts as its first key)
   if (on && P.rev && smode() === 'recall') { if (!sesHold(P)) { clearTimeout(P.tm); P.fb = ''; P.fbc = ''; startRun(false, m); } }
   // Learn (0.23.0): a finished run restarts by itself after a moment. The first note of the bars played before that starts
@@ -366,7 +369,7 @@ function loopAgain(P, ms) {
 // Each release used to write the whole progress (1.2 MB on his phone) again, two or three times at the end of every try.
 // When the next try is already going, its own save at the end takes them along; leaving the app saves at once.
 let relSave = 0, relDirty = false;
-function saveSoon() {
+export function saveSoon() {
   relDirty = true;
   clearTimeout(relSave);
   relSave = setTimeout(() => { relSave = 0; if (S.sp && S.sp.live) return; relDirty = false; saveProg(); }, 700);

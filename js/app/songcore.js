@@ -12,6 +12,7 @@ import { pedalRows } from './accomp.js';
 import { paintSong, songFrame } from './songpaint.js';
 import { ownPaceCut } from './rhythmmode.js';
 import { runClock } from './rtstage.js';
+import { finish as flowFinish } from './flowmode.js';
 
 /* ---------- songs ---------- */
 // Four modes (0.16.0, redesign stage 2): Learn (cfg mode 'notes': the next note waits), Recall (from memory, the same wait
@@ -74,10 +75,15 @@ export const scored = (s) => (!s.warm || !!s.scale) && !s.drill; // warm-ups and
 
 export const smode = () => { const m = SC().mode, P = S.sp; if (P && !scored(P.song) && (m === 'recall' || m === 'perf')) return 'notes'; return m === 'recall' || m === 'rhythm' || m === 'perf' ? m : 'notes'; };
 
+// Free Flow (stage F3, cfg.flow.on): his own tempo, the sheet follows him, nothing waits. A way to play Learn's two sides
+// (Notes | From memory) in free practice; a lesson, a session block and Start Learning keep their own steps.
+export const flowOn = () => { const P = S.sp, m = P && smode(); return !!P && !!cfg.flow.on && !P.o && !P.gd && !S.ses.on && scored(P.song) && (m === 'notes' || m === 'recall'); };
+export const flowOff = () => { if (cfg.flow.on) { cfg.flow.on = false; if (S.sp) S.sp.flow = null; } }; // the caller saves; a pass that is going must be ended before
+
 export const timed = () => smode() === 'rhythm' || smode() === 'perf'; // the line moves (timing.js); else the next note waits (matcher)
 
 // The box of the song screen per mode (0.26.0): Learn staff | tl, Recall staff | blank, Rhythm staff | tl | blank; Performance 'perf' (blank, unchanged)
-export const sview = () => { const c = SC(), m = smode(); if (m === 'notes') return c.lview === 'tl' ? 'tl' : 'staff'; if (m === 'recall') return fadeId() !== 'off' ? 'staff' : c.cview === 'blank' ? 'blank' : 'staff'; if (m === 'rhythm') return S.sp && S.sp.rtHide && S.sp.rtHide.staff ? 'blank' : c.view === 'blank' || c.view === 'tl' ? c.view : 'staff'; /* Alone without the staff (W2-E) */ return 'perf'; };
+export const sview = () => { const c = SC(), m = smode(); if (flowOn()) return 'staff'; if (m === 'notes') return c.lview === 'tl' ? 'tl' : 'staff'; if (m === 'recall') return fadeId() !== 'off' ? 'staff' : c.cview === 'blank' ? 'blank' : 'staff'; if (m === 'rhythm') return S.sp && S.sp.rtHide && S.sp.rtHide.staff ? 'blank' : c.view === 'blank' || c.view === 'tl' ? c.view : 'staff'; /* Alone without the staff (W2-E) */ return 'perf'; };
 
 export const MODE_CODE = { notes: 'n', recall: 'c', rhythm: 'r', perf: 'p' };
 
@@ -86,9 +92,9 @@ export const MODE_CODE = { notes: 'n', recall: 'c', rhythm: 'r', perf: 'p' };
 // with hint 1 and never counts as from memory. cfg.song.fadeAuto: a clean try moves one level toward None, a failed one back.
 // cfg.song.rstart: 'start' (the first bar) | 'random' (a bar of the range, a window run: logged only) | 'lead' (the same,
 // the app plays the bar before first). The next left-hand position (previewAt) shows in the last beat before a seam.
-export const fadeId = () => { const f = SC().fade; return smode() === 'recall' && E.FADE_IDS.includes(f) ? f : 'off'; };
+export const fadeId = () => { const f = SC().fade; return smode() === 'recall' && !flowOn() && E.FADE_IDS.includes(f) ? f : 'off'; };
 
-export const memInfo = (P) => smode() !== 'recall' || !scored(P.song) || P.o || S.ses.on ? null : { fade: fadeId(), auto: !!SC().fadeAuto, start: ['random', 'lead'].includes(SC().rstart) ? SC().rstart : 'start', canStart: !S.ses.on && !P.o && !P.loop && !P.drill && !P.join && (!P.win || !!P.mst) && E.startBars(P.song, E.bars(P.song), P.from, P.to, P.hands).length > 0, line: memLine() };
+export const memInfo = (P) => smode() !== 'recall' || flowOn() || !scored(P.song) || P.o || S.ses.on ? null : { fade: fadeId(), auto: !!SC().fadeAuto, start: ['random', 'lead'].includes(SC().rstart) ? SC().rstart : 'start', canStart: !S.ses.on && !P.o && !P.loop && !P.drill && !P.join && (!P.win || !!P.mst) && E.startBars(P.song, E.bars(P.song), P.from, P.to, P.hands).length > 0, line: memLine() };
 
 // the slot above the staff for the next left-hand position: only where it can show (Learn and Rhythm on the staff, a left hand to move)
 export const nxSlot = (P) => (smode() === 'notes' || smode() === 'rhythm') && sview() === 'staff' && P.hands !== 'R' && scored(P.song) && P.song.notes.some((n) => n.h === 'L');
@@ -180,6 +186,7 @@ export function goStep(st, loop) {
   // back to the longer bars at that tempo failed them (0.23.0)
   const back = loop || (st.kind === 'loop' ? { from: P.from, to: P.to, hands: P.hands, win: P.win || null, tempo: tempoPct(P.song), ...(was !== mode ? { mode: was, ...(was === 'perf' ? { pre: P.pre } : {}) } : {}) } : null);
   c.mode = mode;
+  if (c === cfg.song) flowOff(); // a step is a strict mode's: Learn waits, Perform keeps the beat
   if (mode === 'perf') {
     P.pre = { from: P.from, to: P.to, hands: P.hands };
     const n = sbars().length;
@@ -219,7 +226,7 @@ export function mountSong(resizeOnly) {
   stopListen();
   mountKb(E.keyRange(E.sliceNotes(P.song, P.from, P.to, 'B')));
   if (!resizeOnly) startRun();
-  if (SC().metro && !timed() && !metroOn()) metro(true);
+  if (SC().metro && !timed() && !metroOn() && !flowOn()) metro(true);
   cancelAnimationFrame(ST.songRaf);
   ST.songRaf = requestAnimationFrame(songFrame);
   paintSong();
@@ -231,6 +238,7 @@ export function mountSong(resizeOnly) {
 // piece), left (the song screen closed, the session moved on, the page went away); stopped when not known.
 export function abandon(why = 'stopped') {
   const P = S.sp;
+  if (P && P.flow && P.flow.pass) { flowFinish(P, why, true); return; }
   if (!P || !P.live) return;
   P.live = false;
   const now = performance.now(), s = P.song, tm = timed();

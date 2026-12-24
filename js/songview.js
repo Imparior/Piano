@@ -3,6 +3,7 @@
 import * as E from './engine/index.js';
 import * as LP from './lpview.js';
 import * as RV from './rtview.js';
+import * as FLV from './flowview.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const EPS = 1 / 48;
@@ -301,7 +302,7 @@ export function vSong(S, cfg, chip, x) {
   // 0.40.0 (plan "Learn vs Perform", W2-E): Learn | Perform and Notes | From memory replace the row of four modes; the
   // four old modes are the four combinations (Learn + Notes = Learn, + From memory = Recall; Perform + Notes = Rhythm,
   // + From memory = Performance). Warm-ups and drills: Learn | Perform with the notes shown.
-  const modeSeg = LP.axisSegs(m, x.scored, x.stage);
+  const modeSeg = LP.axisSegs(m, x.scored, x.stage, x.flow);
   // one hand control for every mode; Performance (0.25.4, Viktor 2026-12-11 "Хуль нельзя одну руку выбрать") has it too
   const handSeg = `<div class="seg" id="handSeg">${HANDS.map(([v, l]) => `<button aria-pressed="${P.hands === v}" data-act="song-hands" data-v="${v}" class="h${v}">${l}</button>`).join('')}</div>`;
   const rangeCtl = m === 'perf' ? handSeg : `<div class="seg" id="phSeg">${ph}<button aria-pressed="${P.from === 0 && P.to === bs.length}" data-act="song-all">All</button></div>
@@ -326,6 +327,7 @@ export function vSong(S, cfg, chip, x) {
   else if (m === 'rhythm') ctl = `<button class="btn pri" data-act="song-start" id="runBtn">Start</button><button class="btn" data-act="song-listen" id="lsBtn">Listen</button>${tempoCtl}${metroCtl}${stf ? guides : ''}${vseg([['tl', 'Timeline'], ['staff', 'Staff'], ['blank', 'Blank']])}${delay}`;
   else ctl = `<button class="btn pri" data-act="song-start" id="runBtn">Start</button>${scopeSeg(x)}${tempoCtl}${metroCtl}${delay}`;
   const mlineHtml = `${x.scored ? (x.stage === 'explore' ? LP.STAGE_LINE.explore : m === 'rhythm' && x.rt && x.rt.on ? '' : LP.MODE_LINE[m]) + (m === 'notes' && stf ? ' Tap a finger number or a note to change the finger.' : '') : (stf && MLINE_STAFF[m]) || MLINE[m]}${x.lh && x.lh.view === 'chords' ? ' <b class="hi">Chord names:</b> the left hand sees only C, G… as in a song book; you build the chord (root position, the lowest key names it).' : ''}`;
+  if (x.flow) return FLV.flowFrame({ S, s, c, x, chip, modeSeg, handSeg, rangeCtl: rangeCtl.replace(handSeg, ''), sw, guides, lh: x.lh ? lhBar(x.lh) : '' });
   if (x.frame) return songFrameHtml({ S, s, c, m, x, chip, mlineHtml, modeSeg, handSeg, ph, opts, bs, sw, tempo, metroCtl, delay, vseg, stf, guides });
   return `<div class="top"><button class="btn sq" data-go="songs" aria-label="Close">×</button><h1>${esc(s.title)}</h1><button class="btn sq" data-act="why" aria-label="I don't understand" title="I don't understand">?</button>${x.gl ? `<button class="btn pri gltop" data-act="gd" data-x="open" data-v="${esc(s.id)}">Start Learning</button>` : ''}${chip}</div>
   <div class="scroll songsc${x.guide ? ' inles' : x.ladder ? ' inles' + (x.ladder.ctl ? ' ctlon' : '') : ''}${rtCls(x)}">

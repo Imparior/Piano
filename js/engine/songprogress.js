@@ -264,6 +264,7 @@ export function winStreak(prog, songId, key, win, hands, mode) {
 // when its analysis fails.
 function pieceFields(log, e, ctx, barList) {
   Object.assign(e, attemptFields(log, e, { ...ctx, barList }));
+  if (ctx.fl) { e.fl = ctx.fl; return; } // a Flow pass (0.80.0) brings the tag of the analysis he saw
   try { const fl = flowField(e, ctx.song, barList); if (fl) e.fl = fl; } catch (_) { /* computed again from the keys later */ }
 }
 const failAbandoned = (m, mode) => {

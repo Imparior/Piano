@@ -13,6 +13,7 @@ import { metro, metroOn, metroPiano, metroTm } from './listen.js';
 import { paintSong } from './songpaint.js';
 import { songPedal } from './accomp.js';
 import { pianoGone } from './rhythmmode.js';
+import { flowBreak } from './flowmode.js';
 import { whyKey } from './explain.js';
 import { trainKey } from './trainer.js';
 import { songKey, startRun } from './songrun.js';
@@ -98,7 +99,7 @@ export const midi = createMidi({
     // comes, and a key left "down" swallows its next press and blocks the right answer as a wrong key)
     const was = S.midi && S.midi.inputId, gone = was && (m.inputId !== was || !(m.inputs || []).some((x) => x.id === was && x.connected !== false));
     S.midi = m;
-    if (gone) { [...held].filter(([, h]) => h.src === 'midi').forEach(([k]) => note(k, false, 'midi')); pianoGone(); }
+    if (gone) { [...held].filter(([, h]) => h.src === 'midi').forEach(([k]) => note(k, false, 'midi')); flowBreak('The piano disconnected, so the pass ended there. Connect it and play again.'); pianoGone(); }
     pmLink(m);
     if (['home', 'connect', 'settings'].includes(S.screen)) show(S.screen); else updateChips();
   },
@@ -219,6 +220,7 @@ document.addEventListener('visibilitychange', () => {
   if (S.screen === 'rcx') rcAbort();
     if (S.screen === 'rcx') rcAbort();
     // Changes on the beat: no pause here, beatLoop starts the round over after a frame gap (BEAT_GAP)
+    flowBreak('You left the app, so the pass ended there.');
     if (S.screen === 'song' && S.sp && (running(S.sp) || armed(S.sp))) { startRun(); paintSong(); }
     away.metro = S.screen === 'song' && metroOn();
     if (away.metro) metro(false); // the app's own click too, not only the piano's

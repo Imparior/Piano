@@ -4,7 +4,7 @@ import * as E from '../engine/index.js';
 import * as SV from '../songview.js';
 import * as LP from '../lpview.js';
 import { $, S, allSongs, cfg, findSong, saveCfg, saveFp, toast } from './store.js';
-import { PV, SC, abandon, armed, finH, goStep, latGuess, latMs, mountSong, openSong, perfRange, running, sbars, scored, setRange, setTempo, smode, sview, tempoPct } from './songcore.js';
+import { PV, SC, abandon, armed, finH, flowOff, flowOn, goStep, latGuess, latMs, mountSong, openSong, perfRange, running, sbars, scored, setRange, setTempo, smode, sview, tempoPct } from './songcore.js';
 import { paintSheet, show } from './screens.js';
 import { memSync, startRun } from './songrun.js';
 import { curShown, drillGo, mst, paintSong } from './songpaint.js';
@@ -14,6 +14,7 @@ import { PM_NONE, pianoClick, pmFree, pmGo, pmGrid } from './hub.js';
 import { tzNow } from './today.js';
 import { ST } from './state.js';
 import { beatStart } from './harmony.js';
+import { flowEnter } from './flowmode.js';
 import { lhBase, listenPattern, patStarted, usePattern } from './accomp.js';
 
 /* Delay calibration (0.16.0; three steps since 0.64.0, plan "Rhythm Trainer" stage W1-A):
@@ -169,6 +170,8 @@ export function songAct(x, v, t) {
       const song = findSong(t.dataset.id), from = +t.dataset.from, to = +t.dataset.to, h = t.dataset.hands;
       if (!song) return;
       cfg.song.mode = { n: 'notes', c: 'recall', r: 'rhythm', p: 'perf' }[t.dataset.mode] || 'notes';
+      if (S.screen === 'song') abandon('switched');
+      flowOff();
       saveCfg();
       // a loop goes back to its phrase with the piece's hands (a loop of one hand alone went back with that hand: 0.23.0)
       const ph = t.dataset.loop ? song.phrases.find((p) => p.from <= from && p.to >= to) : null;
@@ -272,6 +275,7 @@ export function stageNow(P) {
   if (!P || !scored(P.song)) return null;
   const m = smode();
   if (m === 'rhythm' || m === 'perf') return 'perform';
+  if (flowOn()) return 'practice';
   if (P.gstage && m === 'notes') return P.gstage; // a Guided Learning step: Explore on the first passes of a new fragment (0.52.0)
   if (m === 'recall' || S.ses.on) return 'practice';
   if (P.drill || P.join) return 'practice'; // a trouble drill and Join steps are practice, whatever their own bars have (audit F2)
@@ -284,8 +288,11 @@ export function stageNow(P) {
 
 export function setStage(v) {
   const P = S.sp;
+  if (v === 'flow') { flowEnter(); return; }
   if (!P || !scored(P.song) || !['explore', 'practice', 'perform'].includes(v)) return;
-  const shown = curShown(), was = stageNow(P);
+  const flow = flowOn();
+  if (flow) { abandon('switched'); flowOff(); saveCfg(); stagePickSet(P, v === 'explore' ? 'explore' : 'practice'); }
+  const shown = curShown(), was = flow ? '' : stageNow(P);
   const to = v === 'perform' ? (shown ? 'rhythm' : 'perf') : v === 'explore' ? 'notes' : shown ? 'notes' : 'recall';
   if (to !== smode() || was !== v) abandon('switched'); // the broken-off try is stored under the stage it was played in (audit F6)
   if (v !== 'perform') stagePickSet(P, v);

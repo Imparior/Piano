@@ -1,6 +1,6 @@
 // Learn / Perform song screen (0.40.0, plan "Learn vs Perform" stage W2-E, mockup approved by Viktor 2026-12-13 "Да да").
 // Pure string builders over the attempt engine (attempts.js, mastery.js, perform.js): no DOM access.
-//   axisSegs(mode, scored)      Learn | Perform and Notes | From memory: the four old modes are the four combinations
+//   axisSegs(mode, scored, stage, flow)      Learn | Perform and Notes | From memory: the four old modes are the four combinations
 //   mapBox(o)                   the bar map coloured by status (grey, blue, orange, green; dot = confirmed, ring = kept)
 //   learnResult(r)              the short block after every Learn try: this try, first 5 / last 5, hardest spot, streak
 //   performResult(r)            the nine separate numbers after a Perform try, the passes still needed for Confirmed
@@ -24,12 +24,13 @@ export const modeOf = (axis, shown) => (axis === 'learn' ? (shown ? 'notes' : 'r
 // are saved but never count for a level; Practice = Learn (notes or from memory); Perform = the two timed modes. The
 // buttons keep the ids axExplore / axLearn (Practice) / axPerform. Warm-ups and drills keep Learn | Perform.
 export const stageOf = (mode, pick) => (AXIS[mode] || AXIS.notes)[0] === 'perform' ? 'perform' : pick === 'explore' && mode === 'notes' ? 'explore' : 'practice';
-export function axisSegs(mode, scored, stage) {
+// flow (F3): undefined = no Flow here (a lesson, a session block), else whether it is on. Flow plays Learn's two sides at his own tempo.
+export function axisSegs(mode, scored, stage, flow) {
   const [ax, sh] = AXIS[mode] || AXIS.notes;
   const b = (v, on, l, id, act = 'song-mode') => `<button aria-pressed="${on}" data-act="${act}" data-v="${v}"${id ? ` id="${id}"` : ''}>${l}</button>`;
   if (!scored) return `<div class="seg" id="modeSeg">${b(modeOf('learn', 1), ax === 'learn', 'Learn', 'axLearn')}${b(modeOf('perform', 1), ax === 'perform', 'Perform', 'axPerform')}</div>`;
-  const st = stage || stageOf(mode);
-  const a = `<div class="seg" id="modeSeg">${b('explore', st === 'explore', 'Explore', 'axExplore', 'song-stage')}${b('practice', st === 'practice', 'Practice', 'axLearn', 'song-stage')}${b('perform', st === 'perform', 'Perform', 'axPerform', 'song-stage')}</div>`;
+  const st = flow ? 'flow' : stage || stageOf(mode);
+  const a = `<div class="seg" id="modeSeg">${b('explore', st === 'explore', 'Explore', 'axExplore', 'song-stage')}${b('practice', st === 'practice', 'Practice', 'axLearn', 'song-stage')}${flow == null ? '' : b('flow', !!flow, 'Flow', 'axFlow', 'song-stage')}${b('perform', st === 'perform', 'Perform', 'axPerform', 'song-stage')}</div>`;
   if (st === 'explore') return a; // Explore shows the notes: no From memory
   return a + `<div class="seg" id="showSeg">${b(modeOf(ax, 1), sh === 1, 'Notes', 'shNotes')}${b(modeOf(ax, 0), sh === 0, 'From memory', 'shMemory')}</div>`;
 }
