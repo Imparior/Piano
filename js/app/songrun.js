@@ -3,6 +3,7 @@ import * as TR from './transport.js';
 import * as E from '../engine/index.js';
 import * as SV from '../songview.js';
 import { $, S, cfg, held, saveCfg, saveProg } from './store.js';
+import { MODE_LINE } from '../lpview.js';
 import { MODE_CODE, PV, SC, abandon, beatMsOf, fadeId, finH, flowOn, memLine, offBlock, pidOf, sbars, scored, setTempo, smode, tempoPct, timed } from './songcore.js';
 import { cal, calKey, stageNow, stagePickOf } from './songact.js';
 import { fmtKey, fmtOn } from './metrosheet.js';
@@ -402,7 +403,7 @@ function finishRun(t) {
   // The first full pass of a range that opened in Explore ends the automatic Explore: this pass and later ones are Practice (audit F1).
   // His own tap on Explore wins.
   const exEnd = mode === 'notes' && scored(s) && !S.ses.on && !P.gd && !P.drill && !P.join && stageNow(P) === 'explore' && !stagePickOf(P);
-  if (exEnd) { P.stageAuto = 'practice'; for (const [id, on] of [['axExplore', 'false'], ['axLearn', 'true']]) { const b = $(id); if (b) b.setAttribute('aria-pressed', on); } }
+  if (exEnd) { P.stageAuto = 'practice'; for (const [id, on] of [['axExplore', 'false'], ['axLearn', 'true']]) { const b = $(id); if (b) b.setAttribute('aria-pressed', on); } const l = document.querySelector('#fsetup .mline, .songsc > .mline'); if (l) l.textContent = MODE_LINE[smode()]; }
   const st = E.recordRun(ST.prog, pidOf(P), key, { ...runRes(P), ...pedalRows(P), errs: P.errs, ms: Math.round(t - (P.t0 || t)), missed: [...new Set(P.missed)] }, Date.now(), sbars(), { song: P.song });
   saveProg();
   breakFeed({ ok: !P.errs });

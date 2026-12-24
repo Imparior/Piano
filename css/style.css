@@ -1583,7 +1583,9 @@ button.chip{height:44px}.lhx{min-height:44px}
 .fltries span{font-size:11px;font-weight:600;padding:3px 7px;border-radius:7px;background:var(--blk);color:var(--pos)}
 .fltries span.p{color:var(--neg)}
 .flnums{display:flex;flex-wrap:wrap;align-items:center;gap:4px 20px;padding:10px 4px 2px}
-.flnums .btn{margin-left:auto}
+@media (max-width:699px){.flow .dock .flprac{display:none}}
+.flow .dock:has(#flBack:not([hidden])) .flprac{display:none}
+.flcard .flcb{flex:none;display:flex;align-items:center;gap:8px}
 .flnums b{font-size:19px;font-weight:600;color:var(--ink);letter-spacing:-.01em}
 .flow .fline{height:auto;min-height:34px;padding:4px 6px}
 .fsec .path:empty{display:none}

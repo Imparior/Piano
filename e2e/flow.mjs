@@ -358,6 +358,24 @@ async function guidedOpen(o = {}, from = 16, to = 20) {
 }
 const BPM = { flow: { ...FIXED.flow, bpm: { shchedryk: 90 } } };
 
+// He pauses before every bar (his real habit): he falls behind the click, and the pass waits for his last notes instead of
+// calling them missed (0.88.0). Then the same in a loop: each pass is whole.
+async function glate() {
+  const p = await guidedOpen({ cfg: BPM }, 16, 24), pause = Object.fromEntries(BARS.slice(17, 24).map((_, i) => [17 + i, 500])), keys = part(16, 24, 90, { pause });
+  await p.page.click('#runBtn'); await job(p);
+  const run = onClick(p, keys);
+  await run; await p.done(1); await p.sleep(200);
+  let e = last(await p.log());
+  ok(!e.ab && e.errs === 0 && e.keys.length === keys.length && e.fl.no === 1 && e.fl.ln[0] === 0, 'pausing before every bar on the click: no note is lost: ' + JSON.stringify([e.ab, e.errs, e.keys.length, keys.length, e.fl.ln]));
+  ok(/You pause before every new bar/.test(await p.text('sres')) && /Practice \d+ → \d+/.test(await p.text('sres')), 'and the result speaks of the pauses, not of missed notes');
+  await p.bars(16, 18); await p.page.click('#flLoop'); await p.page.click('#runBtn'); await job(p);
+  const one = part(16, 18, 90, { pause: { 17: 600 } }), step = end(one) + 550;
+  await onClick(p, [0, 1].flatMap((i) => one.map(([t, m, h]) => [t + i * step, m, h]))); await p.done(3); await p.sleep(100);
+  const l = (await p.log()).slice(1, 3);
+  ok(l.every((x) => !x.ab && x.errs === 0 && x.range === '16-18'), 'the loop: both late passes are whole: ' + JSON.stringify(l.map((x) => [x.ab, x.errs, x.keys.length])));
+  await p.close();
+}
+
 async function guided() {
   const p = await guidedOpen();
   ok(/Guided, fixed tempo/.test(await p.text('sfb')) && (await p.text('flTempo')) === '64 bpm' && (await p.text('flcount')) === 'ONETWO-andTHREE', 'Guided opens with the tempo and the count of bar 17: ' + await p.text('flcount'));
@@ -538,8 +556,10 @@ async function gstop() {
   await p.close();
 }
 
-const PARTS = { reference, slow, places, loop, broken, eyeAndStrict, sizes, tapped, hear, long, guided, gloop, gpiano, gguide, gstop, adapt, steps, raised }, pick = (process.env.ONLY || '').split(',').filter(Boolean); // ONLY=slow,loop runs those parts
-await Promise.all(Object.keys(PARTS).filter((k) => !pick.length || pick.includes(k)).map((k) => PARTS[k]().catch((e) => ok(false, k + ': ' + e.message.split('\n')[0]))));
+const PARTS = { reference, slow, places, loop, broken, eyeAndStrict, sizes, tapped, hear, long, guided, glate, gloop, gpiano, gguide, gstop, adapt, steps, raised }, pick = (process.env.ONLY || '').split(',').filter(Boolean); // ONLY=slow,loop runs those parts
+// six pages at a time: eighteen at once on a busy machine miss their own clicks
+const todo = Object.keys(PARTS).filter((k) => !pick.length || pick.includes(k));
+await Promise.all(Array.from({ length: 6 }, async () => { for (let k; (k = todo.shift());) await PARTS[k]().catch((e) => ok(false, k + ': ' + e.message.split('\n')[0])); }));
 await browser.close();
 console.log(fails ? fails + ' FAILED' : 'all passed');
 process.exit(fails ? 1 : 0);

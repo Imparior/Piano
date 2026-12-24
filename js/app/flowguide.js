@@ -128,6 +128,8 @@ export function kill(g) {
 
 /* ---------- his keys ---------- */
 const beatNow = (g, t) => TR.beatAt(g.J, t - g.lat); // the beat he heard at `t`, from the first bar (loops count on)
+// the click of the pass that goes on, as align.js reads it: song beat -> ms on the keys' clock
+const clickOf = (g) => ({ at: (b) => g.J.perf(g.J.map.timeOf(g.k * g.total + b - g.b0)) + g.lat, beat: () => g.mpb });
 
 function press(P, m, t, vel, up = null) {
   const F = P.flow, g = F.g;
@@ -149,8 +151,11 @@ export function guidedKey(P, m, t, vel) {
   const beat = beatNow(g, t);
   if (beat < -0.5) return; // in the count-in: he tries a key, the pass has not begun
   const end = (g.k + 1) * g.total;
-  const near = !F.pass || F.pass.done || F.pass.reach >= F.pass.W.length - E.GUIDE_END.near;
-  if (g.loop && near && beat >= end - E.GUIDE_END.early && g.first.has(m)) { g.kq.push({ m, t, vel, up: null }); return; }
+  const p = F.pass, near = !p || p.done || p.reach >= p.W.length - E.GUIDE_END.near;
+  // his last chord is still on its way: one more key of the chord he is striking, or he is behind the click with notes left
+  const kl = p && p.keys[p.keys.length - 1], mine = !!kl && !g.kq.length && (t - kl.t <= Math.max(E.FLOW.groupMin, E.FLOW.group * g.mpb)
+    || (!p.done && beatNow(g, kl.t) - g.k * g.total - (p.W[Math.max(0, p.at)].t - g.b0) > E.GUIDE_END.behind));
+  if (g.loop && near && !mine && beat >= end - E.GUIDE_END.early && g.first.has(m)) { g.kq.push({ m, t, vel, up: null }); return; }
   press(P, m, t, vel);
 }
 // a key of the next pass let go before that pass began
@@ -223,10 +228,12 @@ export function guidedTick(P, t) {
     else if (over >= E.GUIDE_END.over) guidedStop(P, 'left');
     return;
   }
-  // the click knows where he is better than the follower: a player who sat out two bars and came in again is at the end
-  const W = F.pass.W, last = beatNow(g, F.keyT) - g.k * g.total; // beats into this pass of his last key
-  const n = W.length, reach = last >= g.total - g.bar ? n - 1 : F.pass.reach;
-  const how = E.guidedPassEnd({ over, done: F.pass.done || last >= W[n - 1].t - g.b0 - 0.25, reach, n, idle: (t - F.keyT) / g.mpb, held: held.size, bar: g.bar, next: g.kq.length > 0 });
+  if (over < 0) return;
+  // the click has passed the end: is he at the end too (he may have sat out two bars), or still on his way (he pauses
+  // before the bars)? The whole pass, matched with the click, knows both
+  const p = F.pass, n = p.W.length;
+  if (!g.at || g.at.p !== p || g.at.k !== p.keys.length) g.at = { p, k: p.keys.length, ...E.guidedPlace(p.W, p.keys, sbars(), clickOf(g)) };
+  const how = E.guidedPassEnd({ over, done: p.done || g.at.i === n - 1, reach: Math.max(g.at.i, p.done ? n - 1 : 0), n, idle: (t - F.keyT) / g.mpb, held: held.size, bar: g.bar, next: g.kq.length > 0, behind: g.at.behind, rest: g.at.rest, max: g.total });
   if (!how) return;
   if (!g.loop) { guidedStop(P, how === 'left' ? 'left' : null); return; }
   if (g.adapt) g.votes = [...g.votes, ...passVotes(P)];
@@ -236,7 +243,7 @@ export function guidedTick(P, t) {
 }
 function nextPass(P) {
   const g = P.flow.g;
-  g.k++;
+  g.k = Math.max(g.k + 1, Math.floor(beatNow(g, performance.now()) / g.total + 1e-6)); // a late player may end a whole pass after the click
   P.idx = 0;
   for (const q of g.kq.splice(0)) press(P, q.m, q.t, q.vel, q.up);
   ST.dirty = true;

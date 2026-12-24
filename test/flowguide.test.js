@@ -50,6 +50,24 @@ test('a pass on the click ends at its last bar, waits for a late player, never r
   assert.equal(E.guidedPassEnd({ ...o, done: true, reach: 15, held: 2, over: 0.5 }), null); // the last chord is still held
   assert.equal(E.guidedPassEnd({ ...o, reach: 14, over: 0.2, next: true }), 'end'); // the next loop pass has begun
   assert.equal(E.guidedPassEnd({ ...o, over: 3 }), 'left');
+  // behind the click (he paused on the way): he may finish, a bar and more after the end
+  const late = { ...o, behind: 2.5, rest: 1, max: 24 };
+  assert.equal(E.guidedPassEnd({ ...late, over: 4, idle: 1.7 }), null);
+  assert.equal(E.guidedPassEnd({ ...late, over: 6, idle: 4 }), 'left'); // he has stopped
+  assert.equal(E.guidedPassEnd({ ...late, over: 24 }), 'left');
+  assert.equal(E.guidedPassEnd({ ...late, done: true, reach: 15, over: 4 }), 'end');
+});
+
+test('past the end of the click: a player who paused is behind, one who sat out two bars is at the end', () => {
+  const W = E.writtenOnsets(E.sliceNotes(SONG, 16, 20, 'B')), t0 = BARS[16].t, click = { at: (b) => (b - t0) * 1000, beat: () => 1000 };
+  const play = (at, want) => W.filter((w) => want(w.t)).flatMap((w) => w.ns.map((n) => ({ t: at(w.t), m: n.m })));
+  const barOf = (t) => Math.floor((t - t0) / 3 + 1e-6);
+  const paused = E.guidedPlace(W, play((t) => (t - t0) * 1000 + barOf(t) * 700, (t) => t < BARS[19].t + 0.9), BARS, click); // now on beat 1 of bar 20
+  assert.equal(W[paused.i].t, BARS[19].t);
+  assert.ok(Math.abs(paused.behind - 2.1) < 0.05 && paused.rest === 1, JSON.stringify(paused));
+  const out = E.guidedPlace(W, play((t) => (t - t0) * 1000, (t) => barOf(t) === 0 || barOf(t) === 3), BARS, click);
+  assert.equal(out.i, W.length - 1);
+  assert.ok(Math.abs(out.behind) < 0.05);
 });
 
 // bars 17-20 at 60 bpm; the click's times are counted from his first key, as the app stores them (late = how far behind it)

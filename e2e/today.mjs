@@ -104,10 +104,10 @@ ok(/Built from your last/i.test(await text('.blk .cap')), 'normal day: "Built fr
 rows = await page.$$eval('#planRows .prow', (a) => a.map((x) => x.innerText.replace(/\s+/g, ' ')));
 ok(/^Review/i.test(rows[0]) && /first tries, no hints/.test(rows[0]), 'the first block is the review (first tries): ' + rows[0]);
 ok(rows.some((r) => /^Check/i.test(r) && /no hints/.test(r)), 'a check without help comes before the piece (0.34.0): ' + rows.join(' / '));
-ok(rows.some((r) => /^Piece lesson Shchedryk, bars 1–4 Cold check · Bars 1-4 from memory, one try/i.test(r)), 'the piece row names what the planner opens (F7): ' + rows.find((r) => /^Piece/.test(r)));
+ok(rows.some((r) => /^Piece lesson Shchedryk, bars 5–8 New material · Bars 5-8.*First one try of bars 1-4 from memory/i.test(r)), 'the piece row names the new bars, and the one try that comes first (0.88.0): ' + rows.find((r) => /^Piece/.test(r)));
 ok(/Minutes are a guide/.test(await text('.main')) && /10\s*15\s*20\s*30\s*45\s*60 min/.test(await text('.lesgo')), 'lengths 10 15 20 30 45 60, a guide: ' + (await text('.lesgo')));
 const card = await text('#pieceCard');
-ok(/Shchedryk/.test(card) && /Next lesson: cold check, bars 1-4 from memory, one try/.test(card) && /Start Learning/.test(card) && !/Lesson: Shchedryk/.test(card) && /Bars 1–4 with the timeline · 5–69 not started/.test(card), 'piece card: next step and the bars line: ' + card.replace(/\s+/g, ' ').slice(0, 160));
+ok(/Shchedryk/.test(card) && /Next lesson: new material, bars 5-8/.test(card) && /First one try of bars 1-4 from memory/.test(card) && /Start Learning/.test(card) && !/Lesson: Shchedryk/.test(card) && /Bars 1–4 with the timeline · 5–69 not started/.test(card), 'piece card: next step and the bars line: ' + card.replace(/\s+/g, ' ').slice(0, 160));
 ok((await page.$$('#pieceCard .bstrip i')).length === 69 && (await page.$$('#pieceCard .bstrip i.l')).length === 4 && (await page.$$('#pieceCard .bstrip i.now')).length === 1, 'bar strip: 69 bars, 4 clean with the timeline, the next one marked');
 await shot('t03-today');
 // 0.54.0: Start Learning (Guided Learning) replaces the Lesson button: it opens the start screen of the piece
