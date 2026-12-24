@@ -413,7 +413,7 @@ function finishRun(t) {
     else if (P.help) { P.fb = 'Run done with a Hint or Listen · not counted. Play it once more without help'; P.fbc = 'warn'; }
     else if (P.errs) { P.fb = `Run done · ${wn || P.errs + ' wrong ' + (P.errs === 1 ? 'key' : 'keys')} (red, list below) · not clean, play it again`; P.fbc = 'warn'; }
     else if (P.off) { P.fb = 'Clean from memory, but not the bars or hands of this session block · not counted here'; P.fbc = 'warn'; }
-    else { P.fb = `Clean from memory · ${Math.min(2, (st.c && st.c.streak) || 0)} of 2`; P.fbc = 'ok'; }
+    else { P.fb = P.gd ? 'Clean from memory' : `Clean from memory · ${Math.min(2, (st.c && st.c.streak) || 0)} of 2`; P.fbc = 'ok'; } // in Start Learning the block's own line counts, a second counter would contradict it
     if (!P.errs && !P.help && !P.off) P.cleans = (P.cleans || 0) + 1;
     if (!P.help) afterRun(P, !P.errs);
     // the help fades by itself: one clean try one level down, a failed one a level up (a try with a Hint or Listen changes nothing)
@@ -424,7 +424,7 @@ function finishRun(t) {
     if (P.loop && !P.nx) loopAgain(P, 1600);
     return;
   }
-  P.fb = P.errs ? `${wn || P.errs + ' wrong ' + (P.errs === 1 ? 'key' : 'keys')} (red, list below) · play the first note to go again` : `Clean · ${st.n.streak} in a row`;
+  P.fb = P.errs ? `${wn || P.errs + ' wrong ' + (P.errs === 1 ? 'key' : 'keys')} (red, list below) · play the first note to go again` : P.gd ? 'Clean' : `Clean · ${st.n.streak} in a row`;
   if (exEnd) P.fb += ' · Full pass done: now in Practice';
   P.fbc = P.errs ? 'bad' : 'ok';
   P.resKeep = t + 2500;

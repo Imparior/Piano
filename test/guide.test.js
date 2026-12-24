@@ -9,7 +9,7 @@ import { readSong, songStatus, bucketStats } from '../js/engine/mastery.js';
 import { seamRecords, seamOf, seamCoverage } from '../js/engine/seams.js';
 import { barFacets, plainMeasures, advice, shownRank } from '../js/engine/facets.js';
 import { pieceNeeds, understandLines } from '../js/engine/needs.js';
-import { GUIDE, guideContext, guideNext, guidePlan, blockStep, guideRecord, wrongKeyRule, fragments } from '../js/engine/guide.js';
+import { GUIDE, guideContext, guideCandidates, guideNext, guidePlan, blockStep, guideRecord, wrongKeyRule, fragments } from '../js/engine/guide.js';
 
 const BS = bars(SONG), ARR = songHash(SONG), H = 3600000, MIN = 60000, TZ = 300; // Florida time
 const T0 = Date.UTC(2026, 11, 10, 14, 0); // 9 AM ET
@@ -222,26 +222,28 @@ test('planner: a seam stop between learned bars becomes a seam block with its la
 test('planner: weak left-hand order in bars 13-16 brings a left hand block', () => {
   const log = [];
   for (let d = 0; d < 2; d++) for (let k = 0; k < 4; k++) log.push(run(day(d, 0, k * 3), 12, 16, { hands: 'R' }), run(day(d, 1, k * 3), 12, 16, { hands: 'B', wrongAt: 14 }));
+  log.push(run(day(1, 2), 12, 16)); // once clean with both hands: old bars now, so the left hand drill is a review
   const ctx = guideContext(SONG, log, { now: day(2, 10), tz: TZ });
-  const lh = guidePlan(ctx, sit({ start: day(2, 10), now: day(2, 10), minutes: 45 })).blocks.find((b) => b.kind === 'lh');
+  const lh = guideCandidates(ctx, sit({ start: day(2, 10), now: day(2, 10), minutes: 45 })).list.find((b) => b.kind === 'lh');
   assert.ok(lh);
   assert.equal(lh.hands, 'L');
+  assert.ok(lh.once && lh.review, 'a review: one try');
   assert.deepEqual([lh.from, lh.to], [12, 16]);
 });
 
-test('lengths: 5 min one goal, 10 min ends with control, 60 min offers a break and no more new than at 30', () => {
+test('lengths: 5 min one goal, no control try at the end, a longer sitting brings more new bars', () => {
   const log = learned18({ stopAt: 4 });
   const ctx = guideContext(SONG, log, { now: day(2, 1), tz: TZ });
   const p5 = guidePlan(ctx, sit({ minutes: 5, start: day(2, 1), now: day(2, 1) }));
   assert.equal(p5.blocks.length, 1);
   assert.equal(p5.blocks[0].minutes, 5);
   const p10 = guidePlan(ctx, sit({ minutes: 10, start: day(2, 1), now: day(2, 1) }));
-  assert.equal(p10.blocks[p10.blocks.length - 1].kind, 'control');
+  assert.ok(!p10.blocks.some((b) => b.kind === 'control' || b.kind === 'recheck'));
   assert.ok(p10.total <= 10);
   const p60 = guidePlan(guideContext(SONG, [], { now: day(5, 10), tz: TZ }), sit({ minutes: 60 }));
   const p30 = guidePlan(guideContext(SONG, [], { now: day(5, 10), tz: TZ }), sit({ minutes: 30 }));
   const newMin = (p) => p.blocks.filter((b) => b.kind === 'new').reduce((s, b) => s + b.minutes, 0);
-  assert.ok(newMin(p60) <= newMin(p30) + 1e-9 && newMin(p30) <= 15, newMin(p60) + ' / ' + newMin(p30));
+  assert.ok(newMin(p60) > newMin(p30) && newMin(p30) >= 24, newMin(p60) + ' / ' + newMin(p30));
   const pAll = guidePlan(ctx, sit({ minutes: 60, start: day(2, 1), now: day(2, 1) }));
   assert.ok(pAll.total <= 60);
   const pNone = guidePlan(ctx, sit({ minutes: null, start: day(2, 1), now: day(2, 1) }));
@@ -279,13 +281,13 @@ test('random histories never give an empty or a repeated plan', () => {
   }
 });
 
-test('in a block: 3 clean in a row move on, 3 failed bring one offer, a check is one try', () => {
+test('in a block: one clean run moves on, 3 failed bring one offer, a check is one try', () => {
   const b = { kind: 'new', from: 0, to: 4, hands: 'B', mode: 'learn', minutes: 8 };
-  assert.deepEqual(blockStep(b, [{ ok: false }, { ok: true }, { ok: true }, { ok: true }]), { act: 'next', why: 'clean' });
+  assert.deepEqual(blockStep(b, [{ ok: false }, { ok: true }]), { act: 'next', why: 'clean' });
   assert.deepEqual(blockStep(b, [{ ok: true }, { ok: false }, { ok: false }, { ok: false }]), { act: 'offer', offers: ['smaller', 'hands'] });
   assert.deepEqual(blockStep(b, [{ ok: false }, { ok: false }, { ok: false }, { ok: false }]), { act: 'again' });
   assert.equal(blockStep({ ...b, kind: 'cold', mode: 'memory' }, [{ ok: false }]).act, 'next');
-  assert.deepEqual(blockStep(b, [{ ok: true }], { elapsedMin: 9 }), { act: 'next', why: 'time' });
+  assert.deepEqual(blockStep(b, [{ ok: true }], { elapsedMin: 9 }), { act: 'next', why: 'clean' });
   assert.deepEqual(blockStep(b, [{ ok: false }], { elapsedMin: 9 }), { act: 'again', timeUp: true });
 });
 
@@ -310,12 +312,12 @@ test('day memory: an unfinished block comes first; a sitting ended by choice is 
   assert.equal(bucketStats(list.filter((a) => a.bucket === list[0].bucket)).streak, 3);
 });
 
-test('day memory: memorized in the morning is rechecked in the evening; a seam clean within the hour is not asked', () => {
+test('day memory: memorized in the morning is not asked again in the evening; a seam clean within the hour is not asked', () => {
   const log = learned18();
   log.push(run(day(5, 0), 8, 12, { mode: 'recall' })); // bars 9-12 from memory, clean, at 9 AM
   const ctx = guideContext(SONG, log, { now: day(5, 9), tz: TZ });
   const plan = guidePlan(ctx, sit({ start: day(5, 9), now: day(5, 9) }));
-  assert.ok(plan.blocks.some((b) => b.kind === 'recheck' && b.from === 8), plan.blocks.map((b) => b.kind + b.from).join());
+  assert.ok(!plan.blocks.some((b) => b.from === 8 && b.to === 12), plan.blocks.map((b) => b.kind + b.from).join());
   const stop = learned18({ stopAt: 4 });
   stop.push(run(day(2, 1), 0, 8)); // clean across bar 5 at 10 AM
   const c2 = guideContext(SONG, stop, { now: day(2, 1, 30), tz: TZ });
@@ -330,4 +332,26 @@ test('fragments are the phrases of the piece; reading a long history stays fast'
   const ctx = guideContext(SONG, log, { now: day(20, 10), tz: TZ });
   guidePlan(ctx, sit({ start: day(20, 10), now: day(20, 10), minutes: 60 }));
   assert.ok(Date.now() - t < 4000, Date.now() - t + ' ms');
+});
+
+// 0.76.0 (Viktor 2026-12-23 11:33 PM ET: not 3 times in every mode, go on learning): bars that went clean once are not
+// asked for again, never hold new material, and get at most a short review.
+test('bars played clean once are done: the sitting goes to new bars, old ones get one try per 15 minutes', () => {
+  const log = [];
+  for (let f = 0; f < 32; f += 4) log.push(run(day(0, 0, f), f, f + 4)); // bars 1-32, one clean try each, nothing from memory
+  const ctx = guideContext(SONG, log, { now: day(1, 10), tz: TZ });
+  assert.ok(ctx.frags.slice(0, 8).every((p) => p.done));
+  for (const [minutes, cap] of [[5, 0], [15, 1], [30, 2]]) {
+    const blocks = guidePlan(ctx, sit({ minutes, start: day(1, 10), now: day(1, 10) })).blocks;
+    const old = blocks.filter((b) => b.from < 32);
+    assert.ok(old.length <= cap, `${minutes} min: ${old.map((b) => b.kind + b.from)}`);
+    assert.ok(old.every((b) => b.once), 'one try each');
+    const fresh = blocks.filter((b) => b.kind === 'new');
+    assert.equal(fresh[0].from, 32, `${minutes} min: the next new bars`);
+    assert.deepEqual(fresh.map((b) => b.from), fresh.map((_, i) => 32 + 4 * i), 'new bars in piece order, none twice');
+  }
+  // a wrong key on the old bars never takes the place of new material
+  const bad = guideRecord({}, { kind: 'cold', from: 0, to: 4, hands: 'B', mode: 'memory' }, { end: 'done', ok: false }, day(1, 9), TZ);
+  const after = guidePlan(guideContext(SONG, log, { now: day(1, 10), tz: TZ, guide: bad }), sit({ minutes: 15, start: day(1, 10), now: day(1, 10) })).blocks;
+  assert.ok(after.some((b) => b.kind === 'new' && b.from === 32));
 });

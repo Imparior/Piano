@@ -9,9 +9,9 @@
 //   withOffer(steps, si, offer) -> { steps, si }      smaller | letters | hands: easier steps put in front of this one
 //   easierOffers(step) / gBlockLine(block) / sitRows(done) / sitLine(rec)
 //
-// The in-block cadence is guide.js blockStep (3 clean in a row: next; 3 failed in a row and every 3 more: one offer;
-// block time is a guide). A step needs fewer clean runs where the plan says so: a confirming pass 1, a seam level 2
-// ("two clean each, as in Join hands"), a memory step 2 (Memorized = 2 clean free from-memory tries).
+// The in-block cadence is guide.js blockStep (one clean run: next; 3 failed in a row and every 3 more: one offer; block
+// time is a guide). Every step passes on one clean run (Viktor 2026-12-23: no playing the same bars 3 times in every
+// mode). Only the old Tempo block (off) asks for two.
 
 import { blockStep, GUIDE } from './guide.js';
 import { rtBlockSteps } from './rtplan.js';
@@ -19,7 +19,7 @@ import { seamWindow, bars as barList, sliceNotes } from './song.js';
 
 export const KIND_TITLE = { cold: 'Cold check', recheck: 'Recheck', seam: 'Transitions', lh: 'Left hand order', join: 'Join hands', learn: 'Go on', new: 'New material', tempo: 'Tempo', rhythm: 'Rhythm', control: 'Control', break: 'Break' };
 export const STEP_TITLE = { listen: 'Listen', rtlisten: 'Listen', rttap: 'Tap', rtguided: 'Play with the click', understand: 'Understand', R: 'Right hand', L: 'Left hand', B: 'Both hands', memory: 'Memory', rhythm: 'Rhythm', connect: 'Connect', mem: 'From memory', play: 'Play', jump: 'Jump' };
-export const TYPES = [['normal', 'Normal', 'Balanced: repairs first, then new material.'], ['light', 'Light', 'Tired: play what you know, nothing new.'], ['song', 'Song only', 'Only this piece, no general drills.']];
+export const TYPES = [['normal', 'Normal', 'A short look back, then new bars.'], ['light', 'Light', 'Tired: play what you know, nothing new.'], ['song', 'Song only', 'Only this piece, no general drills.']];
 export const OFFER_TITLE = { smaller: 'Smaller piece', letters: 'With notes', hands: 'Hands apart' };
 const HAND_WORD = { R: 'right hand', L: 'left hand', B: 'both hands' };
 
@@ -33,7 +33,7 @@ export function gBlockLine(b) {
     cold: `${bars} from memory, one try`,
     recheck: `${bars} from memory again, one try`,
     control: b.mode === 'learn' ? `${bars} with the notes, one try` : `${bars} from memory, one try`,
-    seam: b.bar != null ? `Bar ${b.bar} into ${b.bar + 1}${b.lhFirst ? ', left hand first' : ''}` : bars,
+    seam: b.bar != null ? `Bar ${b.bar} into ${b.bar + 1}${b.once ? ', one try' : b.lhFirst ? ', left hand first' : ''}` : bars,
     lh: `${bars}: left hand positions in order`,
     join: `${bars}, hands together, slowly`,
     learn: `${bars}, the next steps`,
@@ -45,14 +45,11 @@ export function gBlockLine(b) {
   return { title: KIND_TITLE[b.kind] || b.kind, sub, why: b.why || '' };
 }
 
-// A step with a seam (seam: the bar entered, 0-based) counts a run as clean only when it crossed that seam without a stop,
-// a wrong first step or the eye held there (seams.js runCrossing; audit P1-1: "Clean" while he stopped at the seam).
-//
 // A playing step with the block's wrong-key rule: 'wait' holds on a wrong key (first passes of a new fragment, memory),
 // else the run moves on (0.40.3).
 function play(block, o) {
   const wait = o.wait != null ? o.wait : block.wrongKey === 'wait';
-  return { need: 2, stage: 'practice', hands: block.hands || 'B', ...o, wait: !!wait && o.mode !== 'rhythm' && o.mode !== 'perf' };
+  return { need: 1, stage: 'practice', hands: block.hands || 'B', ...o, wait: !!wait && o.mode !== 'rhythm' && o.mode !== 'perf' };
 }
 
 // The steps of a block.
@@ -63,8 +60,8 @@ export function blockSteps(block, song, bs = barList(song)) {
   // a control try on bars whose notes are not learned is played with the notes (big check F5, L5-4 / z19: never from memory first)
   if (k === 'control' && block.mode === 'learn') return [play(block, { id: 'notes', title: STEP_TITLE[fin] || 'Play', sub: barsLabel(from, to) + ' with the notes, one try', from, to, hands: fin, mode: 'notes', need: 1, once: true, wait: true })];
   if (k === 'cold' || k === 'recheck' || k === 'control') return [play(block, { id: 'mem', title: STEP_TITLE.mem, sub: barsLabel(from, to) + ', one try', from, to, hands: fin, mode: 'recall', need: 1, once: true, wait: true })];
-  if (k === 'lh') return [play(block, { id: 'L', title: 'Left hand from memory', sub: barsLabel(from, to) + ': positions in order', from, to, hands: 'L', mode: 'recall', need: 3, wait: true })];
-  if (k === 'join') return [play(block, { id: 'B', title: STEP_TITLE.B, sub: barsLabel(from, to) + ', slowly, with the notes', from, to, hands: 'B', mode: 'notes', need: 3 })];
+  if (k === 'lh') return [play(block, { id: 'L', title: 'Left hand from memory', sub: barsLabel(from, to) + ': positions in order', from, to, hands: 'L', mode: 'recall', wait: true, once: !!block.once })];
+  if (k === 'join') return [play(block, { id: 'B', title: STEP_TITLE.B, sub: barsLabel(from, to) + ', slowly, with the notes', from, to, hands: 'B', mode: 'notes' })];
   if (k === 'tempo') return [play(block, { id: 'rhythm', title: 'In time', sub: barsLabel(from, to) + (block.bpm ? ` in time at ${block.bpm} bpm` : block.tempo ? ` in time at ${block.tempo} %` : ' in time with the click'), from, to, hands: fin, mode: 'rhythm', need: GUIDE.tempo.per, tempo: block.tempo || null })];
   if (k === 'rhythm') {
     // the Rhythm Trainer for memorized bars (stage W3-F): Listen once, Tap on one key until 2 clean, then the Rhythm run with the click
@@ -81,10 +78,12 @@ export function blockSteps(block, song, bs = barList(song)) {
     const lvl = (x, hands, i) => {
       if (x.win) {
         const w = seamWindow(song, bar, 0, bs);
-        return play(block, { id: 'jump', title: 'Jump', sub: `Last beat of bar ${bar} into the first of bar ${bar + 1}`, from: w.from, to: w.to, win: w.win, hands, mode: 'notes', need: 2, level: i, seam: bar });
+        return play(block, { id: 'jump', title: 'Jump', sub: `Last beat of bar ${bar} into the first of bar ${bar + 1}`, from: w.from, to: w.to, win: w.win, hands, mode: 'notes', level: i, seam: bar });
       }
-      return play(block, { id: 'lv' + i, title: barsLabel(x.from, x.to).replace(/^Bars? /, ''), sub: barsLabel(x.from, x.to) + ', ' + HAND_WORD[hands], from: Math.max(0, x.from), to: Math.min(n, x.to), hands, mode: 'notes', need: 2, level: i, seam: bar });
+      return play(block, { id: 'lv' + i, title: barsLabel(x.from, x.to).replace(/^Bars? /, ''), sub: barsLabel(x.from, x.to) + ', ' + HAND_WORD[hands], from: Math.max(0, x.from), to: Math.min(n, x.to), hands, mode: 'notes', level: i, seam: bar });
     };
+    // a review of an old seam: the two bars around it, one try (no ladder)
+    if (block.once) return [{ ...lvl(lad[1] || { from, to }, fin, 1), once: true, sub: barsLabel((lad[1] || { from }).from, (lad[1] || { to }).to) + ', one try' }];
     if (block.lhFirst && fin === 'B' && lad[1]) out.push({ ...lvl(lad[1], 'L', 1), id: 'lvL', title: 'Left hand', sub: barsLabel(lad[1].from, lad[1].to) + ', left hand first' });
     lad.forEach((x, i) => out.push(lvl(x, fin, i)));
     return out;
@@ -102,12 +101,12 @@ export function blockSteps(block, song, bs = barList(song)) {
   for (const s of list) {
     if (s.id === 'listen') out.push({ id: 'listen', title: STEP_TITLE.listen, sub: barsLabel(from, to) + ', both hands, as written', from, to, hands: fin, mode: 'listen', need: 0 });
     else if (s.id === 'understand') { if (block.understand && block.understand.length) out.push({ id: 'understand', title: STEP_TITLE.understand, sub: 'What stays, what changes', from, to, hands: fin, mode: 'understand', need: 0, lines: block.understand }); }
-    else if (s.id === 'R' || s.id === 'L' || s.id === 'B') out.push(play(block, { id: s.id, ...(s.alone ? { alone: s.alone } : {}), title: STEP_TITLE[s.alone || s.id], sub: barsLabel(from, to) + (s.confirm ? ': one confirming pass, you play it clean elsewhere' : ', with the notes'), from, to, hands: s.id, mode: 'notes', need: s.confirm ? 1 : 3, stage: fresh ? 'explore' : 'practice', wait: fresh }));
-    else if (s.id === 'memory') out.push(play(block, { id: 'memory', title: STEP_TITLE.memory, sub: barsLabel(from, to) + ' from memory', from, to, hands: fin, mode: 'recall', need: 2, wait: true }));
+    else if (s.id === 'R' || s.id === 'L' || s.id === 'B') out.push(play(block, { id: s.id, ...(s.alone ? { alone: s.alone } : {}), title: STEP_TITLE[s.alone || s.id], sub: barsLabel(from, to) + (s.confirm ? ': one confirming pass, you play it clean elsewhere' : ', with the notes'), from, to, hands: s.id, mode: 'notes', stage: fresh ? 'explore' : 'practice', wait: fresh }));
+    else if (s.id === 'memory') out.push(play(block, { id: 'memory', title: STEP_TITLE.memory, sub: barsLabel(from, to) + ' from memory', from, to, hands: fin, mode: 'recall', wait: true }));
     else if (s.id === 'rhythm') out.push(play(block, { id: 'rhythm', title: STEP_TITLE.rhythm, sub: barsLabel(from, to) + ' in time with the click, at your tempo', from, to, hands: fin, mode: 'rhythm', need: 2 }));
-    else if (s.id === 'connect') out.push(play(block, { id: 'connect', title: STEP_TITLE.connect, sub: `Bar ${s.bar} into ${s.bar + 1}: ` + low(barsLabel(s.from, s.to)), from: s.from, to: s.to, hands: fin, mode: 'notes', need: 2, seam: s.bar }));
+    else if (s.id === 'connect') out.push(play(block, { id: 'connect', title: STEP_TITLE.connect, sub: `Bar ${s.bar} into ${s.bar + 1}: ` + low(barsLabel(s.from, s.to)), from: s.from, to: s.to, hands: fin, mode: 'notes', seam: s.bar }));
   }
-  return out.length ? out : [play(block, { id: fin, title: STEP_TITLE[fin] || 'Play', sub: barsLabel(from, to), from, to, hands: fin, mode: 'notes', need: 3 })];
+  return out.length ? out : [play(block, { id: fin, title: STEP_TITLE[fin] || 'Play', sub: barsLabel(from, to), from, to, hands: fin, mode: 'notes' })];
 }
 
 const rowOf = (tries, ok) => { let n = 0; for (let i = tries.length - 1; i >= 0 && !!tries[i].ok === ok; i--) n++; return n; };
@@ -122,14 +121,10 @@ export function stepAfter(block, step, tries = [], o = {}) {
   const n = tries.length;
   if (!n) return { act: 'again' };
   if (step.once) return { act: 'end', ok: !!tries[n - 1].ok };
-  // 0.70.1 (Viktor 2026-12-18, a Transition block on bars he plays: "Непонятно что оно и так выходит?"): a seam step whose
-  // first try crossed clean is passed at once, and a Transition block whose first two tries were both clean ends there
-  // (o.btries = every try of the block, oldest first). The ladder (2 clean in a row per step) is only for a seam that fails.
-  if (step.seam != null && n === 1 && tries[0].ok) {
-    const bt = o.btries || tries;
-    if (block.kind === 'seam' && bt.length >= 2 && bt.every((t) => t.ok)) return { act: 'end', ok: true, why: 'clean' };
-    return { act: 'pass', why: 'first' };
-  }
+  // 0.70.1 (Viktor 2026-12-18, a Transition block on bars he plays: "Непонятно что оно и так выходит?"): a Transition block
+  // whose first two tries were both clean ends there (o.btries = every try of the block, oldest first).
+  const bt = o.btries || tries;
+  if (block.kind === 'seam' && bt.length >= 2 && bt.every((t) => t.ok)) return { act: 'end', ok: true, why: 'clean' };
   if (cleanRow(tries) >= Math.max(1, step.need || 0)) return { act: 'pass' };
   // the cadence of guide.js, read on this step's bars, hands and mode
   const like = { kind: block.kind, from: step.from, to: step.to, hands: step.hands, mode: step.mode === 'recall' ? 'memory' : 'learn', minutes: o.more ? Infinity : block.minutes };
@@ -138,7 +133,9 @@ export function stepAfter(block, step, tries = [], o = {}) {
     const offers = easierOffers(step);
     if (offers.length) return { act: 'offer', offers };
   }
-  if (r.act === 'next' && r.why === 'time') return { act: 'end', ok: null, why: 'time' };
+  // the step wants more clean runs than it has (More: two more) and the block's time is over: a clean one ends it
+  const over = o.elapsedMin != null && o.elapsedMin >= like.minutes;
+  if (r.act === 'next' && over && tries[n - 1].ok) return { act: 'end', ok: null, why: 'time' };
   return r.timeUp ? { act: 'again', timeUp: true } : { act: 'again' };
 }
 
@@ -157,7 +154,7 @@ export function easierOffers(step) {
 export function withOffer(steps, si, offer) {
   const s = steps[si];
   if (!s || !easierOffers(s).includes(offer)) return { steps, si };
-  const aid = (o) => ({ ...s, ...o, aid: offer, once: false, need: 2 });
+  const aid = (o) => ({ ...s, ...o, aid: offer, once: false, need: 1 });
   let add = [];
   if (offer === 'smaller') {
     const mid = s.from + Math.ceil((s.to - s.from) / 2);

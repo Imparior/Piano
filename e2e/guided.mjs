@@ -1,5 +1,5 @@
 // Guided Learning (0.52.0, thread E): Start Learning on the Songs list and Today, the start screen (map, length, type,
-// plan), a sitting on the song screen (Listen, Understand, hands apart with a waiting wrong key, three clean runs move
+// plan), a sitting on the song screen (Listen, Understand, hands apart with a waiting wrong key, one clean run moves
 // on, three failed ones bring an offer), the More sheet (+5, Finish now), the summary, data.guide and run fields g / src.
 // Run: python3 -m http.server 8123 & node e2e/guided.mjs   (SHOTS=dir screenshots, W=width)
 import { createRequire } from 'module';
@@ -124,20 +124,21 @@ await sleep(500);
 g = await gd();
 s = await sp();
 ok(s.from === 0 && s.to === 2, 'smaller piece: bars 1-2 now: ' + JSON.stringify([s.from, s.to]));
-// two clean runs pass the smaller step (aids need 2)
-await playRun(); await playRun();
+// one clean run passes a step (0.76.0): bars 1-2, bars 3-4, then the whole step, then memory
+await playRun();
 await sleep(1600);
 g = await gd();
 s = await sp();
 ok(s.from === 2 && s.to === 4, 'then bars 3-4: ' + JSON.stringify([s.from, s.to, g.steps[g.si]]));
-await playRun(); await playRun();
+await playRun();
 await sleep(1600);
 s = await sp();
 ok(s.from === 0 && s.to === 4 && s.hands === 'B', 'then the whole step again: ' + JSON.stringify([s.from, s.to, s.hands]));
-for (let k = 0; k < 3; k++) await playRun();
+ok(/One clean run and you move on/.test(await text('#gdc') || ''), 'the card says one clean run is enough');
+await playRun();
 await sleep(1600);
 g = await gd(); s = await sp();
-ok(/^memory:recall:B:0-4/.test(g.steps[g.si]), 'three clean runs: next step, from memory: ' + g.steps[g.si]);
+ok(/^memory:recall:B:0-4/.test(g.steps[g.si]), 'one clean run: next step, from memory: ' + g.steps[g.si]);
 if (shots) { await page.evaluate(() => document.querySelectorAll('.scroll').forEach((e) => e.scrollTo(0, 0))); await page.screenshot({ path: shots + '/guide-step-' + W + '.png' }); }
 
 // 3. More: +5 min, I don't understand, Finish now
@@ -174,7 +175,7 @@ if (shots) await page.screenshot({ path: shots + '/guide-map-' + W + '.png' });
 const d = await page.evaluate(() => { const D = window.__piano.data(), g = (D.guide || {}).shchedryk; const days = g && Object.values(g.days); return days && days[0].blocks.map((b) => b.kind + ':' + b.end + ':' + b.tries); });
 ok(d && d.length === 1 && /^new:choice:/.test(d[0]), 'data.guide holds the block, end choice: ' + JSON.stringify(d));
 const L = await page.evaluate(() => window.__piano.prog().log.map((e) => ({ mode: e.mode, g: e.g, src: e.src, hands: e.hands, range: e.range, end: e.end || null, ab: e.ab || 0, stage: e.stage })));
-ok(L.length >= 9 && L.every((e) => e.g === 'new' && e.src === 'guide'), 'runs carry g = new, src = guide: ' + L.length + ' ' + JSON.stringify(L.filter((e) => e.g !== 'new' || e.src !== 'guide')));
+ok(L.length >= 7 && L.every((e) => e.g === 'new' && e.src === 'guide'), 'runs carry g = new, src = guide: ' + L.length + ' ' + JSON.stringify(L.filter((e) => e.g !== 'new' || e.src !== 'guide')));
 ok(L.filter((e) => e.hands === 'B' && e.range === '0-4' && e.mode === 'notes').every((e) => e.stage === 'explore'), 'first passes stored as Explore');
 ok(L.filter((e) => e.hands === 'B' && e.range === '0-4' && e.mode === 'notes' && !e.ab).length >= 4, 'runs of bars 1-4 stored under both hands, the piece\'s own: ' + JSON.stringify(L.map((e) => [e.hands, e.range, e.mode, e.ab])));
 const last = L[L.length - 1];

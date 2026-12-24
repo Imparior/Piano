@@ -111,11 +111,11 @@ test('a seam step passes on a clean first try; two clean first tries end the Tra
   const block = { kind: 'seam', bar: 7, from: 6, to: 8, hands: 'B', lhFirst: true, minutes: 5, wrongKey: 'move', ladder: [{ win: true, from: 6, to: 8 }, { from: 6, to: 8 }, { from: 5, to: 9 }, { from: 4, to: 12 }] };
   const steps = blockSteps(block, SONG, BS);
   assert.ok(steps.length >= 4);
-  assert.deepEqual(stepAfter(block, steps[0], [{ ok: true }], { btries: [{ ok: true }] }), { act: 'pass', why: 'first' });
+  assert.deepEqual(stepAfter(block, steps[0], [{ ok: true }], { btries: [{ ok: true }] }), { act: 'pass' });
   assert.deepEqual(stepAfter(block, steps[1], [{ ok: true }], { btries: [{ ok: true }, { ok: true }] }), { act: 'end', ok: true, why: 'clean' });
-  // a miss first: the ladder as before (2 clean in a row)
+  // a miss first: the ladder, one clean run per step
   assert.equal(stepAfter(block, steps[1], [{ ok: true }], { btries: [{ ok: false }, { ok: true }, { ok: true }] }).act, 'pass');
-  assert.equal(stepAfter(block, steps[1], [{ ok: false }, { ok: true }], { btries: [{ ok: false }, { ok: true }] }).act, 'again');
+  assert.equal(stepAfter(block, steps[1], [{ ok: false }, { ok: true }], { btries: [{ ok: false }, { ok: true }] }).act, 'pass');
   assert.equal(stepAfter(block, steps[1], [{ ok: false }, { ok: true }, { ok: true }], {}).act, 'pass');
 });
 

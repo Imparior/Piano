@@ -60,7 +60,7 @@ ok(front === 16, 'seeded: bars 1–16 learned with the notes, the first bar not 
 await page.evaluate(() => window.__piano.go('home'));
 await sleep(400);
 const card = await page.$eval('#pieceCard', (e) => e.innerText.replace(/\s+/g, ' ')).catch(() => '');
-ok(/Next lesson: go on, bars 1-4, the next steps/.test(card), 'Today\'s piece card names what Start Learning opens (F7): ' + card.slice(0, 140));
+ok(/Next lesson: new material, bars 17-20/.test(card), 'Today\'s piece card names what Start Learning opens (F7): ' + card.slice(0, 140));
 await shot('f01-today');
 await page.evaluate(() => window.__piano.sesStart('piece')); // 0.54.0: no Lesson button (Start Learning); the ladder lesson is started by hand here
 await sleep(600);
