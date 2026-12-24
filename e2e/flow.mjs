@@ -53,7 +53,8 @@ const init = (o) => {
   navigator.requestMIDIAccess = async () => access;
   navigator.permissions.query = async () => ({ state: 'granted' });
   const send = (d, t) => input.onmidimessage && input.onmidimessage({ data: d, timeStamp: t ?? performance.now() });
-  const at = (t, f) => new Promise((r) => setTimeout(() => { f(); r(); }, Math.max(0, t - performance.now())));
+  // never before t: a timer may fire 1 ms early, and the app clamps a key time that lies ahead to now (midi.js when())
+  const at = (t, f) => new Promise((r) => { const go = () => { if (performance.now() < t) return void setTimeout(go, 1); f(); r(); }; setTimeout(go, Math.max(0, t - performance.now())); });
   window.__fake = {
     // the keys carry their planned times, as a real piano's do: a busy test machine does not change the rhythm
     play(keys) { const t0 = performance.now() + 60; return Promise.all(keys.flatMap(([t, m, hold, v = 80]) => [at(t0 + t, () => send([0x90, m, v], t0 + t)), at(t0 + t + hold, () => send([0x80, m, 0], t0 + t + hold))])); },
@@ -284,7 +285,10 @@ async function hear() {
   await p.page.click('#flCmp'); await p.sleep(200);
   ok(/My playing/.test(await line()) && (await run()) === 'Play' && (await p.page.$('#flLoop:visible')) == null && (await ons()).length === 0, 'Compare opens on Mine, nothing sounds by itself');
   await reset(); await p.page.evaluate(() => { window.__echo = true; });
+  // the browser's guess of its sound delay moves while this plays (Chrome: 0 at first, then 32 ms): the piano must not feel it
+  await p.page.evaluate(() => { window.__lat = 0; Object.defineProperty(AudioContext.prototype, 'outputLatency', { configurable: true, get: () => window.__lat }); });
   await p.page.click('.flcmpbar [data-v="what:mine"]'); await p.sleep(1500);
+  await p.page.evaluate(() => { window.__lat = 0.032; });
   const c1 = await p.cursor(); await p.sleep(2500);
   const c2 = await p.cursor();
   ok(c1 && c2 && (c1.x !== c2.x || c1.sys !== c2.sys) && (await run()) === 'Stop', 'the cursor follows his playing: ' + JSON.stringify([c1, c2]));
