@@ -134,12 +134,13 @@ export function finish(P, why = null, quiet = false) {
   if (!p) return;
   if (p.done && why) why = null; // the last notes were already played
   eyeOff(true, true);
-  const eyes = eyeRowsOf(P), mode = F.mode;
+  const tr = trainOn() && P.trn && P.trn.spot;
+  // the trainer always shows the notes (it is the move that is practised), so its tries are never "from memory"
+  const eyes = eyeRowsOf(P), mode = tr ? 'notes' : F.mode;
   F.pass = null; F.last = p; F.buf = [];
   P.live = false;
   const reset = () => { P.t0 = 0; P.ped = []; P.eyeRows = []; P.keys = []; P.lo = []; P.help = false; P.idx = 0; pedalSeed(P); };
   let x = null, stored = false, raw = null, click = null;
-  const tr = trainOn() && P.trn && P.trn.spot;
   try {
     // his keys are kept before anything reads them: what breaks the judge does not lose them
     P.keys = p.keys.map((k) => [Math.round(k.t - p.t0), k.m, k.vel, k.hold, null, 2]);
@@ -413,9 +414,12 @@ export function flowView(P, eyeHeld) {
   const rib = tr ? { rib: { id: tr.n, pieces: tr.last ? flowRibbon(tr.last) : [] } } : {};
   if (F.g) { // Guided: the line goes with the click, not with his hands (from memory the notes still come out under them)
     const g = guideAt(P), sb = g ? g.sb : null;
-    return { at: null, clock: sb, look: sb ?? F.g.b0, shown: smode() !== 'recall' || eyeHeld ? null : p && p.reach >= 0 ? T(p.reach) : -Infinity, ...rib };
+    return { at: null, clock: sb, look: sb ?? F.g.b0, shown: tr || smode() !== 'recall' || eyeHeld ? null : p && p.reach >= 0 ? T(p.reach) : -Infinity, ...rib };
   }
-  if (tr && tr.play) return { at: tr.play.at, look: tr.play.at, shown: null, lit: tr.play.lit, ...rib };
+  if (tr) { // the notes of a connection are always on the sheet, from memory or not
+    const at = tr.play ? tr.play.at : p ? T(p.at) : T(0);
+    return { at, look: at, shown: null, lit: tr.play ? tr.play.lit : null, ...rib };
+  }
   if (res) {
     const g = res.r.gaps.filter((q) => q.kind === 'pause' || q.kind === 'stop').sort((a, b) => b.ex - a.ex)[0];
     const c = F.cmp, on = !!c && playing(), one = c && c.span != null ? res.r.gaps[c.span] : null;

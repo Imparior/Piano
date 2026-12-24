@@ -39,6 +39,13 @@ test('what each step plays', () => {
   assert.deepEqual(E.trainRange(BS, s, 7), { from: 14, to: 18, win: null }); // four bars round them
 });
 
+test('a long note before the line: the window still starts with it, or there is no move to practise', () => {
+  const s = spot(20); // bar 20 is one chord on beat 1
+  const r = E.trainRange(BS, s, 2);
+  assert.ok(r.win[0] <= s.prev + 1e-6 && s.prev < s.at);
+  assert.ok(E.winNotes(E.sliceNotes(SONG, r.from, r.to, 'B'), r.win).some((n) => n.t < s.at - 1e-6));
+});
+
 // the keys of a range of the song played at BM, `more` ms before the note at `at`, `wrong` = one wrong key there
 function pass(step, s, { more = 0, wrong = false, ref = BM, tune = 1, click = false, beats = 2 } = {}) {
   const r = E.trainRange(BS, s, step, { beats }), notes = E.winNotes(E.sliceNotes(SONG, r.from, r.to, 'B'), r.win), W = E.writtenOnsets(notes), keys = [];
