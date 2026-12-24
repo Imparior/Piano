@@ -292,6 +292,10 @@ export function fromMidi(mid, assign, { id, title = 'Imported song', source = 'M
   const tempos = mid.tempos.map((x) => ({ t: q(x.tick / mid.ppq), bpm: Math.round((60000000 / x.us) * 10) / 10 }));
   const sigs = mid.timeSigs.map((x) => ({ t: q(x.tick / mid.ppq), num: x.num, den: x.den }));
   const song = { id: id || 'midi-' + hash(title + uniq.length + (uniq[0] ? uniq[0].m : '')), title, composer: '', source, keyName: '', flats: false, bpm: tempos[0].bpm, tempos, sigs, notes: uniq, phrases: [] };
+  // 0.89.0: the sustain pedal of the file, state changes only: [[beat, 1|0]] (pedal.js pedalFromCC)
+  const cc64 = [];
+  for (const e of mid.pedal || []) if ((cc64.length ? cc64[cc64.length - 1][1] : 0) !== +e.down) cc64.push([q(e.tick / mid.ppq), +e.down]);
+  if (cc64.length) song.cc64 = cc64;
   // start at the first bar that has notes (skip silent lead-in bars)
   song.phrases = suggestPhrases(song).filter((p) => sliceNotes(song, p.from, p.to).length);
   return fingerSong(song); // a MIDI file has no fingers: every note gets a playable one (0.27.1)

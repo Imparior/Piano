@@ -97,7 +97,7 @@ window.__piano.arcReady = arcBoot().then(() => { if (S.screen === 'settings') re
 
 /* ---------- backup to Piano-Data (track S1, backup.js + engine/sync.js) ---------- */
 // The stored texts go as they are; another device's state comes in through the Restore merge (never deletes).
-const BK_KEYS = { data: E.STORAGE_KEY, progress: E.SONG_KEY, songs: LIB_KEY, fingers: E.FINGERS_KEY, settings: SKEY, errors: E.ERR_KEY };
+const BK_KEYS = { data: E.STORAGE_KEY, progress: E.SONG_KEY, songs: LIB_KEY, fingers: E.FINGERS_KEY, pedal: E.PEDAL_KEY, settings: SKEY, errors: E.ERR_KEY };
 
 S.bk = BK.createBackup({
   arc: () => arc, arcIds, version: V.APP_VERSION, storage: localStorage, toast,
@@ -110,7 +110,7 @@ S.bk = BK.createBackup({
   snapshot: () => E.toBackup(ST.data, S.backupExtra()),
   preCopy: () => snapshot('before the first backup sync'),
   mergeIn: async (p) => {
-    const text = JSON.stringify({ ...(p.data && typeof p.data === 'object' ? p.data : E.emptyData()), songs: { progress: p.progress, lib: p.lib, fingers: p.fingers }, settings: p.settings });
+    const text = JSON.stringify({ ...(p.data && typeof p.data === 'object' ? p.data : E.emptyData()), songs: { progress: p.progress, lib: p.lib, fingers: p.fingers, pedal: p.pedal }, settings: p.settings });
     const m = mergeText(text, null, { settings: !!p.settings });
     return m ? { items: m.r.added + m.r.updated, runs: m.runs } : {};
   },

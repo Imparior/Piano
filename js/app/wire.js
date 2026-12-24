@@ -4,7 +4,7 @@ import * as E from '../engine/index.js';
 import { eye, eyeAlive, eyeOff, eyeOn, eyeUp } from './eye.js';
 import { importSong, metro, metroOn, pickMidiFile, pmSet, startListen, stopListen, wakeAudio } from './listen.js';
 import { go, paintPlay, paintSheet, show } from './screens.js';
-import { $, LIB_KEY, S, allSongs, arc, arcIds, cfg, fpOn, getPath, held, replaceCfg, saveCfg, saveData, saveFp, saveProg, setPath, toast, write } from './store.js';
+import { $, LIB_KEY, S, allSongs, arc, arcIds, cfg, fpOn, getPath, held, replaceCfg, saveCfg, saveData, saveFp, savePe, saveProg, setPath, toast, write } from './store.js';
 import { setCfg, tempoChanged } from './events.js';
 import { feelClose, feelDone, feelPause, feelResume, feelStart } from './byfeel.js';
 import { listenTask, nextTask, paintTrain, skip, startRound } from './trainer.js';
@@ -200,7 +200,7 @@ document.addEventListener('click', async (e) => {
     case 'restore-file': pickRestoreFile(); break;
     case 'copyjson': { const el = $('sheetText'); toast((await copyText(el ? el.value : E.toBackup(ST.data, S.backupExtra()))) ? 'Copied ' + Object.keys(ST.data.items).length + ' items, songs and settings' : 'Copy failed'); break; } // 0.39.0: the text shown (it copied the task data only)
     case 'merge': merge(); break;
-    case 'undo-merge': if (S.undo) { const u = S.undo; if (arc && u.arcAdded && u.arcAdded.length) { arc.del(u.arcAdded).catch(() => {}); u.arcAdded.forEach((id) => arcIds.delete(id)); } ST.data = u.data; ST.prog = u.prog; ST.lib = u.lib; if (u.fp) { ST.fp = u.fp; saveFp(); ST.fpRev++; allSongs().forEach(fpOn); if (S.sp) fpOn(S.sp.song); } replaceCfg(u.cfg); S.undo = null; saveData(); saveProg(); write(LIB_KEY, ST.lib); saveCfg(); S.sheet = null; toast('Undone: merge'); show(S.screen); } break;
+    case 'undo-merge': if (S.undo) { const u = S.undo; if (arc && u.arcAdded && u.arcAdded.length) { arc.del(u.arcAdded).catch(() => {}); u.arcAdded.forEach((id) => arcIds.delete(id)); } ST.data = u.data; ST.prog = u.prog; ST.lib = u.lib; if (u.fp) { ST.fp = u.fp; saveFp(); ST.fpRev++; allSongs().forEach(fpOn); if (S.sp) fpOn(S.sp.song); } if (u.pe) { ST.pe = u.pe; savePe(); } replaceCfg(u.cfg); S.undo = null; saveData(); saveProg(); write(LIB_KEY, ST.lib); saveCfg(); S.sheet = null; toast('Undone: merge'); show(S.screen); } break;
     case 'reload': applyUpdate(); break;
     case 'check-update': checkUpdate(true); break;
     case 'install': installApp(); break;

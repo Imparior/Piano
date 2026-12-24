@@ -5,6 +5,7 @@ import { S, allSongs, cfg, fpOn, held, saveCfg, songLog, toast } from './store.j
 import { PV, SC, abandon, armed, barAt, flowOff, hesc, openSong, perfRange, running, sbars, scored, setRange, smode, tempoPct, timed } from './songcore.js';
 import { tzNow } from './today.js';
 import { ST } from './state.js';
+import { noteError } from './diary.js';
 import { audio, stopListen, tone } from './listen.js';
 import { paintSong } from './songpaint.js';
 
@@ -134,3 +135,9 @@ export function songPedal(down, t) {
 export const pedalSeed = (P) => { if (pedalDown) P.ped = [{ t: performance.now(), down: true }]; };
 // The stored field of such a try: [ms from its first key (negative = before it), 1 down | 0 up].
 export const pedalRows = (P) => (P.t0 && P.ped && P.ped.length ? { ped: P.ped.map((e) => [Math.round(e.t - P.t0), e.down ? 1 : 0]) } : {});
+// 0.89.0: the pedal verdict kept on a try that did not wait for the right key, only with pedal practice on (pedal.js).
+// Nothing counts it, and a fault in it must never stop the try from being saved.
+export function pedalPd(P, row) {
+  if (!cfg.song.pedal || !row.ped) return {};
+  try { const pd = E.pedalSummary(E.pedalOfRow(row, P.song, ST.pe)); return pd ? { pd } : {}; } catch (err) { noteError(err); return {}; }
+}

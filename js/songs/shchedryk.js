@@ -173,4 +173,7 @@ export const SHCHEDRYK = makeSong({
 SHCHEDRYK.notes = [...parseTimed(rh, 'R', 3), ...parseTimed(lh, 'L', 3)].sort((a, b) => a.t - b.t || a.m - b.m);
 // G minor with F♯ (bars 25-28): name it F♯, never G♭ (accomp.js spellOf reads song.spell)
 SHCHEDRYK.spell = { 6: 'F♯' };
+// Optional pedal practice (0.89.0, pedal.js): one change per bar line, none where the lines move by step (19-28, 51-60)
+// or the left hand rests (1-4, 34-36). Not in his MIDI file, which has no pedal marks.
+SHCHEDRYK.pedalBars = [[5, 18], [29, 33], [37, 50], [61, 69]];
 export const SHCHEDRYK_TEXT = { rh, lh };

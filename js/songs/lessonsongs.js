@@ -126,6 +126,9 @@ export const WARMUPS = [
 ];
 Object.assign(WARMUPS.find((w) => w.id === 'wu-scale'), { scale: true }); // 0.24.0: the C scale goes the Songs path too (was "Scale song")
 
+// Optional pedal practice (0.89.0): warm-ups whose hands move key by key get no pedal, it would smear them
+for (const w of WARMUPS) if (/^wu-(walk|mirror|skips|hanon|scale)/.test(w.id)) w.pedalBars = [];
+
 /* ---------- drills for the "New" block of a lesson ---------- */
 const dr = (id, title, bpm, rh, lh, sig = [4, 4]) => whole(makeSong({ id: 'dr-' + id, title, composer: 'Drill', source: 'Written for this app', keyName: 'C major', bpm, sig, rh, lh }), { drill: true });
 export const DRILLS = [

@@ -216,6 +216,8 @@ const runEntry = (songId, key, res, now) => ({
   ...(res.lo && res.lo.length ? { lo: res.lo } : {}),
   ...(res.pf ? { pf: res.pf } : {}),
   ...(res.ped && res.ped.length ? { ped: res.ped } : {}),
+  // 0.89.0: the pedal verdict (pedal.js pedalSummary), only with pedal practice on; no status or ladder reads it
+  ...(res.pd ? { pd: res.pd } : {}),
   // 0.79.0: did the app wait for the right key ('wait') or go on with the player ('on')
   ...(res.ctx ? { ctx: res.ctx } : {}),
   // 0.83.0: the click of a Guided Flow pass { points: [[beat, ms from the first key], x2], lat (sound delay, ms) }
