@@ -145,7 +145,7 @@ function note(at, e, o) {
   if (o.out === 'midi') {
     // 0.70.0 (stage G P1 4): the phone's click is heard the sound delay after its audio time; the piano sounds its MIDI
     // out delay after the send. So a note goes out at perf(at) + sound delay - piano delay, and sits on the click he hears.
-    const on = Math.max(performance.now(), job.perf(at) + midiShift());
+    const on = sendTime(at, job);
     if (midi.sendAt(n.m, on, on + dur, Math.max(1, Math.min(127, Math.round(70 * v))))) { job.held.push([n.m, on + dur]); if (o.sent) o.sent({ m: n.m, at: on }); return; }
   }
   const a = ST.actx, t = at / 1000, d = dur / 1000, osc = a.createOscillator(), g = a.createGain();
@@ -160,14 +160,16 @@ function note(at, e, o) {
 
 // ms to add to the send time of a note for the piano: sound delay (calibrated, else the browser's guess) minus the piano's
 // own delay (cfg.lat.mo, the calibration sheet's "Piano notes" line; 0 until set)
-export function midiShift() {
-  const l = cfg.lat || {}, snd = l.ms != null ? l.ms : outGuess();
+export function midiShift(guess = outGuess()) {
+  const l = cfg.lat || {}, snd = l.ms != null ? l.ms : guess;
   return Math.max(0, Math.min(400, snd - (l.mo || 0)));
 }
 
 // ---------- a take played as it is (0.82.0, Flow "Hear it": engine/replay.js) ----------
-// ms this note or pedal event goes out to the piano: the audio time of the job, on the clock of the page, plus midiShift()
-function sendTime(at, J) { return Math.max(performance.now(), J.perf(at) + midiShift()); }
+// ms this note or pedal event goes out to the piano: the audio time of the job, on the clock of the page, plus midiShift().
+// The browser's guess is read once a job, at its first send: it changes under a running job (Chrome says 0 for a new sound
+// context, then 32 ms), and the notes after the change would come out that much late against the ones before.
+function sendTime(at, J) { J.guess ??= outGuess(); return Math.max(performance.now(), J.perf(at) + midiShift(J.guess)); }
 
 // His velocities and lengths as they are: a plain tone that holds its level while the key is down (the app's own note
 // dies away, which would hide how long he held it). ring = how long the ear hears it (the pedal).
