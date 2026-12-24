@@ -1,8 +1,8 @@
 // 0.30.0, Viktor 2026-12-12: "когда щедрика учу в уроках то оно начинало именно с невыученной части и предлагало повторить
 // пройденное, совместить группы тактов если это ещё не сделано". His state (screenshots of 2026-12-12): Shchedryk bars
 // 1–12 learned with the notes in one range, 13–16 apart, 17–20 started, nothing from memory. Lesson: Shchedryk must open
-// on bars 17–20 (Listen 15–20), review bars 1–2, join 11–14, new bars right / left / together, join 15–20, then the
-// rhythm of bars 1–4 on one key (a Rhythm patterns run inside the lesson), and end.
+// on bars 17–20 (Listen 15–20), review bars 1–2, join 11–14, new bars right / left / together, join 15–20, then bars
+// 1–4 in rhythm (on the piece itself; the one-key rhythm pattern is gone since 0.78.0), and end.
 // Fake Web MIDI piano. Run: python3 -m http.server 8123 & node e2e/front.mjs   (SHOTS=dir screenshots, W/H viewport)
 import { createRequire } from 'module';
 const require = createRequire(import.meta.url);
@@ -71,7 +71,7 @@ let L = await lad();
 ok(L.kind === 'front' && L.goal === 'Today: bars 17–20 with notes, joined to 15–16', 'the lesson starts at the unlearned part: ' + L.goal);
 ok(L.run && L.run.listen && L.run.from === 14 && L.run.to === 20, 'first: Listen to bars 15–20 (two known bars lead in): ' + JSON.stringify(L.run));
 const ladc = () => page.$eval('#ladc', (e) => e.innerText.replace(/\s+/g, ' ')).catch(() => '');
-ok(/Review/.test(await ladc()) && /Join/.test(await ladc()) && /New bars/.test(await ladc()) && /Rhythm on one key/.test(await ladc()), 'the ladder card lists review, join, new bars, rhythm: ' + (await ladc()).slice(0, 220));
+ok(/Review/.test(await ladc()) && /Join/.test(await ladc()) && /New bars/.test(await ladc()) && /Right hand in rhythm/.test(await ladc()) && !/one key/.test(await ladc()), 'the ladder card lists review, join, new bars, rhythm: ' + (await ladc()).slice(0, 220));
 await shot('f02-listen');
 await page.click('[data-act=lad][data-v=skip]');
 await sleep(1800);
@@ -97,36 +97,20 @@ await sleep(1800);
   ok(st1.i === st0.i, 'the run of other bars did not move the lesson');
 }
 
-// ---- walk the lesson: every song run played clean; the rhythm part on one key played on the clicks
+// ---- walk the lesson: every run with the notes and from memory played clean; the rhythm part (last) is opened, then skipped
 const seen = [];
-const playPattern = async () => {
-  // every onset of the run at its time on the click grid (bar 1 on the second click), key held 60 % of its length
-  await page.evaluate(() => {
-    const A = window.__piano, D = A.state().rr, ns = A.E.runNotes(D.p);
-    const t0 = D.clickT0 + D.beat, lat = D.lat || 0;
-    for (const n of ns) {
-      const on = t0 + n.t * D.beat + lat, off = on + n.d * D.beat * 0.8;
-      setTimeout(() => __fake.on(60), Math.max(0, on - performance.now()));
-      setTimeout(() => __fake.off(60), Math.max(0, off - performance.now()));
-    }
-  });
-};
 for (let k = 0; k < 40; k++) {
   L = await lad();
   if (!L.run || L.end || L.part !== 'piece') break;
   const tag = L.step + ':' + L.run.mode + ':' + (L.run.from + 1) + '-' + L.run.to + L.run.hands;
   seen.push(tag);
-  if (L.run.type === 'pattern') {
-    ok(await waitFor(async () => (await page.evaluate(() => window.__piano.state().screen)) === 'rhy', 4000), 'the rhythm part opens Rhythm patterns: ' + L.run.pat);
-    await sleep(300);
-    await shot('f05-rhythm-key');
-    await playPattern();
-    const t = await page.evaluate(() => { const D = window.__piano.state().rr; return 60000 / D.bpm * (window.__piano.E.PAT.RUN_BARS * D.p.sig + 3); });
-    await sleep(t);
-    await waitFor(async () => { const x = await lad(); return x.end || x.part !== 'piece' || (x.run && x.run.type !== 'pattern'); }, 8000);
+  await waitFor(async () => { const s = await sp(); return s && s.screen === 'song' && s.from === L.run.from && s.to === L.run.to; }, 4000);
+  if (L.step === 'rhythm') {
+    const s = await sp();
+    ok(s && s.screen === 'song' && s.mode === 'rhythm', 'the rhythm part is the piece itself in Rhythm mode: ' + JSON.stringify(s));
+    await shot('f05-rhythm-bars');
     break;
   }
-  await waitFor(async () => { const s = await sp(); return s && s.screen === 'song' && s.from === L.run.from && s.to === L.run.to; }, 4000);
   if (L.step === 'new' && L.hi === 0 && !seen.some((x) => x.startsWith('new:') && x !== tag)) await shot('f03-new-right');
   if (L.step === 'join') await shot('f04-join');
   await playRun();
@@ -138,11 +122,8 @@ ok(seen.includes('join:notes:11-14B'), 'join: bars 11–14 with the notes (1–1
 const nw = seen.filter((x) => x.startsWith('new:'));
 ok(nw.join(' ') === 'new:notes:17-20R new:notes:17-20R new:notes:17-20L new:notes:17-20L new:notes:17-20B new:notes:17-20B', 'new bars 17–20: right hand, left hand, together, two clean each: ' + nw.join(' '));
 ok(seen.includes('through:notes:15-20B'), 'the new bars joined to 15–16 in one run');
-ok(seen.some((x) => x.startsWith('rhythm:key:1-4R')), 'the rhythm of bars 1–4 on one key, inside the lesson');
-const pat = await page.evaluate(() => { const d = window.__piano.data(); return Object.entries(d.pat || {}).map(([k, v]) => k + ':' + v.best); });
-ok(pat.some((x) => /^shchedryk:/.test(x) && !/:0$/.test(x)), 'the rhythm run on the clicks passed and counts in Rhythm patterns: ' + pat.join(', '));
-L = await lad();
-ok(L.end || L.part !== 'piece', 'the lesson ended after its last step: ' + JSON.stringify(L).slice(0, 160));
+ok(seen.some((x) => x.startsWith('rhythm:rhythm:1-4R')), 'bars 1–4 in rhythm, inside the lesson: ' + seen.join(' '));
+ok(!seen.some((x) => x.includes(':key:')), 'no rhythm exercise on one key');
 await sleep(600);
 await shot('f06-after');
 const after = await page.evaluate(() => { const A = window.__piano; return A.E.frontBar(A.allSongs().find((s) => s.id === 'shchedryk'), A.planProg()); });

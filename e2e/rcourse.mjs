@@ -151,11 +151,11 @@ await page.click('[data-act="rc-step"][data-v="read"]'); await sleep(250);
 ok(await fits(), 'Fold width fits');
 await shot('rc-09-fold');
 
-// ---- Today: a session's rhythm block opens the course at the step it needs
+// ---- Today: no lesson plans a rhythm block (0.78.0, the separate rhythm exercises are optional)
 await page.evaluate(() => { const P = window.__piano; P.rcAct('rc-close'); });
 await sleep(200);
-const ses = await page.evaluate(() => { const P = window.__piano; P.sesStart(10); const b = P.state().ses.blocks.find((x) => x.runs && x.runs.some((r) => r.type === 'rc')); return !!b; });
-ok(ses, 'a 10 min lesson has a rhythm course block');
+const ses = await page.evaluate(() => { const P = window.__piano; P.sesStart(10); return P.state().ses.blocks.some((x) => x.runs && x.runs.some((r) => r.type === 'rc')); });
+ok(!ses, 'a 10 min lesson has no rhythm course block');
 ok(errors.length === 0, 'no page errors ' + errors.slice(0, 3).join(' | '));
 await browser.close();
 process.exit(fails ? 1 : 0);

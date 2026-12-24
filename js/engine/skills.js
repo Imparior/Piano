@@ -138,7 +138,7 @@ const ROWS = [
   ['ha.thirds', 'ha', 2, 'Major and minor third', ['ha.skip'], { type: 'tasks', keys: ['build:third-major', 'build:third-minor', 'int:+4', 'int:+3'], ...SERIES.one, kinds: 2 }, [['build', { what: 'thirds' }], ['intervals', { semis: [4, 3] }]]],
   ...['C', 'F', 'G', 'Am'].map((c) => ['ha.shape.' + CH[c], 'ha', 2, c + ': tones and shape', ['ha.triad'], { type: 'tasks', keys: ['chord:' + CH[c]], ...SERIES.shape }, [['steps', { chord: c, stage: 'shape' }], ['chords', { keys: [CH[c]], stage: 'shape' }]]]),
   ...['C', 'F', 'G', 'Am'].map((c) => ['ha.name.' + CH[c], 'ha', 3, c + ' by name, no help', ['ha.shape.' + CH[c]], { type: 'tasks', keys: ['chord:' + CH[c]], ...SERIES.chord }, [['steps', { chord: c, stage: 'name' }], ['chords', { keys: [CH[c]], stage: 'name' }]]]),
-  ...[['C', 'F'], ['C', 'G'], ['F', 'G'], ['G', 'Am'], ['Am', 'F']].map(([a, b]) => ['ha.change.' + a + '-' + b, 'ha', 3, 'Chord change ' + a + ' ↔ ' + b, ['ha.name.' + CH[a], 'ha.name.' + CH[b], 'rh.pulse', 'kb.shifts.bass'],
+  ...[['C', 'F'], ['C', 'G'], ['F', 'G'], ['G', 'Am'], ['Am', 'F']].map(([a, b]) => ['ha.change.' + a + '-' + b, 'ha', 3, 'Chord change ' + a + ' ↔ ' + b, ['ha.name.' + CH[a], 'ha.name.' + CH[b], 'kb.shifts.bass'],
     { type: 'drill', keys: ['change:' + a + '>' + b, 'change:' + b + '>' + a], all: true, ...SERIES.change }, [['changes', { seq: [a, b] }]]]),
   ['ha.chain.CFGC', 'ha', 3, 'C – F – G – C to the metronome', ['ha.change.C-F', 'ha.change.F-G', 'ha.change.C-G'], { type: 'drill', keys: ['change:C>F>G>C'], ...SERIES.change }, [['changes', { seq: ['C', 'F', 'G', 'C'] }]]],
   ['ha.chain.CGAmF', 'ha', 3, 'C – G – Am – F to the metronome', ['ha.change.C-G', 'ha.change.G-Am', 'ha.change.Am-F', 'ha.change.C-F'], { type: 'drill', keys: ['change:C>G>Am>F'], ...SERIES.change }, [['changes', { seq: ['C', 'G', 'Am', 'F'] }]]],
@@ -148,16 +148,16 @@ const ROWS = [
   ['ha.feel.right', 'ha', 3, 'Chords by feel, right hand', ['ha.feel.basic'], { type: 'drill', keys: ['chfeel:1'], ...SERIES.chfeel }, [['chfeel', { step: 1 }]]],
   ['ha.feel.two', 'ha', 4, 'Chords by feel, left hand over two octaves', ['ha.feel.basic'], { type: 'drill', keys: ['chfeel:2'], ...SERIES.chfeel }, [['chfeel', { step: 2 }]]],
   ['ha.feel.more', 'ha', 4, 'G7, Dm and Em by feel', ['ha.feel.basic', ...['G7', 'Dm', 'Em'].map((x) => 'ha.name.' + CH[x])], { type: 'drill', keys: ['chfeel:3'], ...SERIES.chfeel }, [['chfeel', { step: 3 }]]],
-  ['ha.broken', 'ha', 4, 'Broken chords', ['ha.name.major:C', 'ha.name.major:F', 'ha.name.major:G', 'rh.eighths'], play(['wu-broken']), [song('wu-broken')]],
+  ['ha.broken', 'ha', 4, 'Broken chords', ['ha.name.major:C', 'ha.name.major:F', 'ha.name.major:G'], play(['wu-broken']), [song('wu-broken')]],
   ['ha.alberti', 'ha', 4, 'Alberti bass', ['ha.broken'], play(['wu-alberti']), [song('wu-alberti')]],
-  ['ha.waltz', 'ha', 4, 'Waltz pattern', ['ha.broken', 'rh.34'], play(['wu-waltz']), [song('wu-waltz')]],
+  ['ha.waltz', 'ha', 4, 'Waltz pattern', ['ha.broken'], play(['wu-waltz']), [song('wu-waltz')]],
   ['ha.circle', 'ha', 4, 'Circle Am – Dm – G – C', ['ha.name.minor:A', 'ha.name.minor:D', 'ha.name.major:G', 'ha.name.major:C', 'ha.broken'], play(['wu-circle-0']), [song('wu-circle-0')]],
   ['ha.close', 'ha', 5, 'Close position (inversions)', ['ha.chain.CFGC', 'ha.chain.CGAmF'], LATER, []],
   ['ha.chart', 'ha', 5, 'Playing from a chord chart', ['ha.chain.CGAmF'], LATER, []],
   // ---- Coordination
   ['co.turns', 'co', 1, 'Hands in turn', ['kb.cpos'], play(['wu-harp'], 'B'), [song('wu-harp')]],
   ['co.mirror', 'co', 1, 'Mirror: both hands move apart and back', ['kb.cpos'], play(['wu-mirror'], 'B'), [song('wu-mirror')]],
-  ['co.longbass', 'co', 2, 'A long bass note under the melody', ['kb.cpos', 'rh.quarters'], both('longbass', ['dr-bass']), [song('dr-bass')]],
+  ['co.longbass', 'co', 2, 'A long bass note under the melody', ['kb.cpos'], both('longbass', ['dr-bass']), [song('dr-bass')]],
   ['co.bassbar', 'co', 2, 'The bass changes every bar', ['co.longbass'], both('bassbar', ['dr-bass']), [song('dr-bass')]],
   ['co.chord1', 'co', 3, 'A chord on beat one under the melody', ['co.longbass', 'ha.change.C-F', 'ha.change.C-G'], both('chord1', ['dr-both']), [song('dr-both')]],
   ['co.bass5', 'co', 3, 'Bass with a fifth', ['co.bassbar'], both('bass5'), [['bass5', {}]]],
@@ -216,8 +216,8 @@ const mk = ([id, track, step, title, needs, check, drills, extra]) => ({ id, tra
 export const SKILLS = ROWS.map(mk);
 // The twelve skills Viktor named to be judged apart (2026-12-12, "Раздельно оценивать навыки"): each is a set of rows
 // of the map, every row judged on its own series. Success in one area opens nothing in another: a row's prerequisites
-// are rows of its own track (Harmony and Coordination build on the keys and the pulse, never the other way round),
-// and the piece (Repertoire) needs nothing to be played. Used by the export and the tests.
+// are rows of its own track (Harmony and Coordination build on the keys, never the other way round, and on no rhythm
+// row), and the piece (Repertoire) needs nothing to be played. Used by the export and the tests.
 export const SKILL_AREAS = [
   { id: 'names', title: 'Note names on the keys', ids: ['kb.white', 'kb.black', 'kb.black.10', 'kb.black.3'] },
   { id: 'orient', title: 'Finding your way on the keyboard', ids: ['kb.grp', 'kb.landmarks', 'kb.cpos', 'kb.feel.r4', 'kb.feel.l3', 'kb.feel.two', 'kb.moves.step', 'kb.moves.skip', 'kb.moves.wide', 'kb.groups', 'kb.shifts', 'kb.shifts.bass', 'kb.feel.wide'] },
@@ -240,6 +240,11 @@ export function areaReport(data = {}) {
     return { id: a.id, title: a.title, of: a.ids.length, I: st.filter((x) => x === 'I').length, P: st.filter((x) => x === 'P').length, R: st.filter((x) => x === 'R').length };
   });
 }
+
+// The separate rhythm exercises (the Rhythm track: rhythm course, Rhythm patterns) are his choice (0.78.0, Viktor
+// 2026-12-24: "упражения на ритм отдельные убери в необязательно"): no lesson plans one and no other row waits for one.
+// The rows stay on the map and keep counting what he plays from Practice.
+export const isOptional = (skill) => !!skill && skill.track === 'rh';
 
 const BY_ID = new Map(SKILLS.map((s) => [s.id, s]));
 

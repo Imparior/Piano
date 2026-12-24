@@ -88,7 +88,7 @@ for (const n of [10, 30, 20]) {
   ok(sum === n, n + ' min: the blocks add up to ' + sum);
 }
 ok(/Last session[\s\S]*Nothing yet/i.test(await text('.main')), 'Last session says nothing yet');
-ok((await page.$$('.trow')).length === 6, 'Skills card: the next skill of each of the six tracks');
+ok((await page.$$('.trow')).length === 5, 'Skills card: the next skill of each track, not Rhythm (its exercises are optional, 0.78.0)');
 await shot('t01-first-day');
 await page.click('.trow[data-v=rd]');
 await sleep(300);
