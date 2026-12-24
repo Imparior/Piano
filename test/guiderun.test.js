@@ -20,7 +20,7 @@ test('first sitting on an empty history: new material, listen + understand first
   assert.ok(play.length >= 1);
   for (const s of play) { assert.equal(s.stage, 'explore'); assert.equal(s.wait, true); }
   const mem = st.find((s) => s.id === 'memory');
-  assert.equal(mem.mode, 'recall'); assert.equal(mem.wait, true); assert.equal(mem.need, 2);
+  assert.equal(mem.mode, 'recall'); assert.equal(mem.wait, true); assert.equal(mem.need, 1);
   for (const s of st) { assert.ok(s.from >= 0 && s.to <= BS.length && s.to > s.from, s.id); }
   // bars 1-4: the left hand rests, so no hands-apart steps; the step is the right hand, stored as both hands
   assert.ok(!ids.includes('R') && !ids.includes('L'), ids.join());
@@ -44,30 +44,32 @@ test('one-try blocks end after one run, whatever it was', () => {
   }
 });
 
-test('a step passes after its clean runs in a row; three failed bring one offer; time over + clean ends the block', () => {
+test('a step passes on one clean run; three failed bring one offer; time over while failing is marked', () => {
   const b = { kind: 'join', from: 4, to: 8, hands: 'B', minutes: 6, wrongKey: 'move' };
   const [s] = blockSteps(b, SONG, BS);
-  assert.equal(s.need, 3); assert.equal(s.wait, false);
-  assert.equal(stepAfter(b, s, [{ ok: true }, { ok: true }]).act, 'again');
-  assert.equal(stepAfter(b, s, [{ ok: false }, { ok: true }, { ok: true }, { ok: true }]).act, 'pass');
+  assert.equal(s.need, 1); assert.equal(s.wait, false);
+  assert.equal(stepAfter(b, s, [{ ok: true }]).act, 'pass');
+  assert.equal(stepAfter(b, s, [{ ok: false }, { ok: true }]).act, 'pass');
   const off = stepAfter(b, s, [{ ok: false }, { ok: false }, { ok: false }]);
   assert.equal(off.act, 'offer'); assert.deepEqual(off.offers, ['smaller', 'hands']);
   assert.equal(stepAfter(b, s, [{ ok: false }, { ok: false }, { ok: false }, { ok: false }]).act, 'again');
-  assert.equal(stepAfter(b, s, [{ ok: false }, { ok: true }], { elapsedMin: 7 }).act, 'end');
   const t = stepAfter(b, s, [{ ok: true }, { ok: false }], { elapsedMin: 7 });
   assert.equal(t.act, 'again'); assert.ok(t.timeUp);
-  // Practice this more: the block's time no longer ends it
-  assert.equal(stepAfter(b, s, [{ ok: false }, { ok: true }], { elapsedMin: 7, more: true }).act, 'again');
+  // Practice this more: he asked for two more clean runs, the step waits for them
+  assert.equal(stepAfter(b, { ...s, need: 3 }, [{ ok: false }, { ok: true }], { elapsedMin: 7, more: true }).act, 'again');
 });
 
-test('seam block: the jump is a beat window, levels need two clean each, left hand first when asked', () => {
+test('seam block: the jump is a beat window, one clean run per level, left hand first when asked', () => {
   const b = { kind: 'seam', bar: 12, from: 11, to: 13, hands: 'B', minutes: 5, lhFirst: true, wrongKey: 'move', ladder: [{ win: true, from: 11, to: 13 }, { from: 11, to: 13 }, { from: 10, to: 14 }, { from: 8, to: 16 }] };
   const st = blockSteps(b, SONG, BS);
   assert.equal(st[0].hands, 'L');
   const jump = st.find((s) => s.id === 'jump');
   assert.ok(Array.isArray(jump.win) && jump.win[1] > jump.win[0]);
   assert.equal(jump.win[0] < BS[12].t && jump.win[1] > BS[12].t, true);
-  assert.ok(st.every((s) => s.need === 2));
+  assert.ok(st.every((s) => s.need === 1));
+  // a review of an old seam: the two bars around it, one try
+  const one = blockSteps({ ...b, once: true }, SONG, BS);
+  assert.deepEqual(one.map((s) => [s.from, s.to, s.once]), [[11, 13, true]]);
   assert.equal(st[st.length - 1].from, 8); assert.equal(st[st.length - 1].to, 16);
   assert.ok(!easierOffers(jump).includes('smaller')); // a window is not split
 });

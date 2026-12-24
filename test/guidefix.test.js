@@ -52,13 +52,12 @@ test('bars 1-4 (one hand): notes learned -> the next day opens from memory, befo
   const ctx = ctxAt(log, day(2, 0));
   const f = ctx.frags[0];
   assert.equal(f.f.shown, 'notes');
-  const c = guideCandidates(ctx, { now: day(2, 0) }).list.find((b) => b.kind === 'learn' && b.from === 0);
-  assert.ok(c, 'a Go on block for bars 1-4');
-  assert.equal(c.steps[0].id, 'memory', 'no hands-apart step and no with-notes step first: ' + JSON.stringify(c.steps));
-  assert.ok(!c.steps.some((s) => ['R', 'L', 'B'].includes(s.id)), 'no with-notes step left for learned notes');
-  assert.ok(c.memFirst);
+  const list = guideCandidates(ctx, { now: day(2, 0) }).list;
+  assert.ok(!list.some((b) => b.kind === 'learn' && b.from === 0), 'learned notes: no Go on block, no with-notes step left');
+  const c = list.find((b) => b.kind === 'cold' && b.from === 0);
+  assert.ok(c && c.once, 'one try from memory for bars 1-4');
   const b = guideNext(ctx, { minutes: 20, type: 'normal', now: day(2, 0), start: day(2, 0), done: [] });
-  assert.equal(b.kind, 'learn'); assert.equal(b.from, 0);
+  assert.equal(b.kind, 'cold'); assert.equal(b.from, 0);
   assert.equal(blockSteps(b, SONG)[0].mode, 'recall');
   // two clean tries from memory that day, the first one cold: Memorized
   log.push(run(day(2, 0), 0, 4, { mode: 'recall' }), run(day(2, 0, 2), 0, 4, { mode: 'recall' }));
@@ -69,15 +68,15 @@ test('a two-hand fragment with both-hands notes learned has no hands-apart step 
   const log = [];
   for (let d = 0; d < 2; d++) for (let k = 0; k < 4; k++) log.push(run(day(d, 0, k * 3), 4, 8));
   const ctx = ctxAt(log, day(2, 0));
-  const c = guideCandidates(ctx, { now: day(2, 0) }).list.find((b) => b.kind === 'learn' && b.from === 4);
-  assert.ok(c);
-  assert.deepEqual(c.steps.map((s) => s.id).slice(0, 1), ['memory']);
-  assert.ok(!c.steps.some((s) => s.id === 'R' || s.id === 'L'));
+  const list = guideCandidates(ctx, { now: day(2, 0) }).list;
+  assert.ok(!list.some((b) => b.kind === 'learn' && b.from === 4));
+  assert.ok(list.some((b) => b.kind === 'cold' && b.from === 4 && b.once));
 });
 
 test('no Go on right after its own New material; new material waits while 3 fragments are in work', () => {
   const t = day(0, 0);
-  const log = [run(t, 0, 4, { stage: 'explore' }), run(t + MIN, 0, 4, { stage: 'explore' }), run(t + 2 * MIN, 0, 4, { mode: 'recall' })];
+  // no try went clean yet
+  const log = [run(t, 0, 4, { stage: 'explore' }), run(t + MIN, 0, 4, { stage: 'explore' }), run(t + 2 * MIN, 0, 4, { mode: 'recall' })].map((e) => ({ ...e, keys: [], errs: 2 }));
   const done = [{ kind: 'new', from: 0, to: 4, end: 'done', ok: true, t: t + 3 * MIN, minutes: 8 }];
   const ctx = ctxAt(log, t + 4 * MIN);
   const nb = guideNext(ctx, { minutes: 30, type: 'normal', now: t + 4 * MIN, start: t, done });
@@ -85,8 +84,8 @@ test('no Go on right after its own New material; new material waits while 3 frag
   // an hour later it may come back
   const later = guideCandidates(ctxAt(log, t + 70 * MIN), { now: t + 70 * MIN, done: [] }).list;
   assert.ok(later.some((b) => b.kind === 'learn' && b.from === 0));
-  // three fragments started, none memorized: nothing new
-  const three = [0, 4, 8].map((f, i) => run(t + i * MIN, f, f + 4));
+  // three fragments started, none clean yet: nothing new
+  const three = [0, 4, 8].map((f, i) => ({ ...run(t + i * MIN, f, f + 4), keys: [], errs: 3 }));
   const c3 = guideCandidates(ctxAt(three, day(1, 0)), { now: day(1, 0) }).list;
   assert.ok(!c3.some((b) => b.kind === 'new'), 'no new material with 3 in work');
 });
