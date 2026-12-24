@@ -42,6 +42,7 @@
 // Thresholds are settings, not constants: { solidStreak } (default 3 clean runs in a row).
 
 import { attemptFields, attemptId, attemptKind, attemptShown, gapInfo, readAttempt, eventFields } from './attempts.js';
+import { flowField } from './flowstats.js';
 
 export const SONG_KEY = 'piano.songs.v1';
 export const DEFAULT_THRESHOLDS = { solidStreak: 3 };
@@ -114,7 +115,7 @@ export function recordRun(prog, songId, key, res, now = Date.now(), barList = nu
   // Performance is clean when it passed (res.pass). A run with a Hint or Listen (res.hint) is only logged: it counts nowhere.
   if (res.mode === 'recall' || res.mode === 'perf') {
     const e = { ...runEntry(songId, key, res, now), errs: res.errs, rhythm: res.rhythm || [], ...(res.dev ? { dev: res.dev, extra: res.extra || 0 } : {}) };
-    if (ctx) Object.assign(e, attemptFields(prog.log, e, { ...ctx, barList }));
+    if (ctx) pieceFields(prog.log, e, ctx, barList);
     if (!res.hint) {
       const ok = res.mode === 'perf' ? !!res.pass : clean;
       const k = res.mode === 'perf' ? 'p' : 'c';
@@ -151,7 +152,7 @@ export function recordRun(prog, songId, key, res, now = Date.now(), barList = nu
   m.last = now;
   touchRange(prog, songId, key, now);
   const e = { ...runEntry(songId, key, res, now), errs: res.errs, rhythm: res.rhythm || [], ...(res.dev ? { dev: res.dev, extra: res.extra || 0 } : {}) };
-  if (ctx) Object.assign(e, attemptFields(prog.log, e, { ...ctx, barList }));
+  if (ctx) pieceFields(prog.log, e, ctx, barList);
   if (barList) addBars(prog, e, barList);
   if (res.keys) pushLog(prog, e);
   return m;
@@ -215,6 +216,8 @@ const runEntry = (songId, key, res, now) => ({
   ...(res.lo && res.lo.length ? { lo: res.lo } : {}),
   ...(res.pf ? { pf: res.pf } : {}),
   ...(res.ped && res.ped.length ? { ped: res.ped } : {}),
+  // 0.79.0: did the app wait for the right key ('wait') or go on with the player ('on')
+  ...(res.ctx ? { ctx: res.ctx } : {}),
 });
 
 // A run that was not finished: restarted, stopped, or the screen was left. res = recordRun's res plus { bar, step, steps, errs }
@@ -223,7 +226,7 @@ const runEntry = (songId, key, res, now) => ({
 export function logAbandoned(prog, songId, key, res, now = Date.now(), barList = null, ctx = null) {
   if (res.win) { winRun(prog, songId, key, res, now, barList, ctx, true); return; }
   const e = { ...runEntry(songId, key, res, now), ab: 1, bar: res.bar ?? null, step: res.step || 0, steps: res.steps || 0, errs: res.errs || 0, ...(res.rhythm && res.rhythm.length ? { rhythm: res.rhythm } : {}) };
-  if (ctx) Object.assign(e, attemptFields(prog.log, e, { ...ctx, barList }));
+  if (ctx) pieceFields(prog.log, e, ctx, barList);
   if (e.errs > 0 && !e.hint) {
     const m = rangeStat(prog, songId, key, res.hands);
     failAbandoned(m, e.mode);
@@ -240,7 +243,7 @@ export function logAbandoned(prog, songId, key, res, now = Date.now(), barList =
 // last in the log), so the song screen can say "Clean · 3 in a row" as for bars.
 function winRun(prog, songId, key, res, now, barList, ctx, ab) {
   const e = { ...runEntry(songId, key, res, now), errs: res.errs || 0, ...(ab ? { ab: 1, bar: res.bar ?? null, step: res.step || 0, steps: res.steps || 0 } : {}), ...(res.rhythm && res.rhythm.length ? { rhythm: res.rhythm } : !ab ? { rhythm: res.rhythm || [] } : {}), ...(!ab && res.dev ? { dev: res.dev, extra: res.extra || 0 } : {}) };
-  if (ctx) Object.assign(e, attemptFields(prog.log, e, { ...ctx, barList }));
+  if (ctx) pieceFields(prog.log, e, ctx, barList);
   pushLog(prog, e);
   return winStreak(prog, songId, key, res.win, res.hands, res.mode || 'notes');
 }
@@ -256,6 +259,12 @@ export function winStreak(prog, songId, key, win, hands, mode) {
   }
   const x = { streak, best: streak, runs: streak, clean: streak };
   return { win: 1, n: x, c: x, r: x, p: x };
+}
+// The fields that need the piece: the schema 3 attempt fields, then the Flow tag of the keys (0.79.0). A try is stored even
+// when its analysis fails.
+function pieceFields(log, e, ctx, barList) {
+  Object.assign(e, attemptFields(log, e, { ...ctx, barList }));
+  try { const fl = flowField(e, ctx.song, barList); if (fl) e.fl = fl; } catch (_) { /* computed again from the keys later */ }
 }
 const failAbandoned = (m, mode) => {
   m.ab = (m.ab || 0) + 1;
@@ -522,7 +531,7 @@ export function thinLog(prog, max = SONG_BUDGET, len = JSON.stringify(prog).leng
       const before = JSON.stringify(e).length;
       const ak = !!kept && kept(e);
       e.nk = e.keys.length; e.keys = []; delete e.dev; e.thin = 1;
-      if (ak) e.ak = 1;
+      if (ak) { e.ak = 1; delete e.fl; } // the archive holds the whole try, the Flow tag with it
       len -= before - JSON.stringify(e).length;
       n++;
     }

@@ -121,9 +121,16 @@ export function lhResult(P) {
   return { chg: chg && chg.total ? chg : null, html };
 }
 
-// The pedal (CC64) from the piano: kept for the run that is going (Rhythm / Performance), on the run's clock.
+// The pedal (CC64) from the piano: kept for the run that is going, on the run's clock. Rhythm / Performance while the run
+// is armed or running; Learn and Recall (0.79.0) from the start of the try (before its first key) until it ends.
+let pedalDown = false;
 export function songPedal(down, t) {
+  pedalDown = down;
   const P = S.sp;
-  if (S.screen !== 'song' || !P || !timed() || !(running(P) || armed(P))) return;
+  if (S.screen !== 'song' || !P || !(timed() ? running(P) || armed(P) : P.live || !P.t0)) return;
   (P.ped = P.ped || []).push({ t: t - (P.lat || 0), down });
 }
+// A Learn / Recall try that begins with the pedal already down says so.
+export const pedalSeed = (P) => { if (pedalDown) P.ped = [{ t: performance.now(), down: true }]; };
+// The stored field of such a try: [ms from its first key (negative = before it), 1 down | 0 up].
+export const pedalRows = (P) => (P.t0 && P.ped && P.ped.length ? { ped: P.ped.map((e) => [Math.round(e.t - P.t0), e.down ? 1 : 0]) } : {});

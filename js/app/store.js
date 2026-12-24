@@ -146,6 +146,7 @@ export const saveProg = () => {
   if (!E.saveProgress(localStorage, ST.prog, arcKept)) toast('Storage is full: progress was not saved'); else ST.stale = false;
   archivePending();
   hist.touch(); // a new try, or old ones thinned or merged: the readers join the history again
+  histHooks.forEach((f) => f());
 };
 
 /* ---------- attempt archive (0.39.0, plan "Learn vs Perform" W2-D) ----------
@@ -168,7 +169,9 @@ export const histReady = new Promise((r) => { histDone = r; });
 export let histLoaded = false;
 const histRead = () => { if (histLoaded) return; histLoaded = true; histDone(); };
 // Every write to the archive (new tries, restore, sync, undo) also reaches the history in memory.
-const keepHist = (a) => a && { ...a, put: (list) => { hist.add(list); return a.put(list); }, del: (ids) => { hist.drop(ids); return a.del(ids); } };
+// Called whenever tries are stored or arrive (a run, a Restore, a sync pull): the Flow records catch up.
+export const histHooks = [];
+const keepHist = (a) => a && { ...a, put: (list) => { hist.add(list); histHooks.forEach((f) => f()); return a.put(list); }, del: (ids) => { hist.drop(ids); return a.del(ids); } };
 
 function arcKept(e) { return !!arc && arcIds.has(E.attemptId(e)); }
 
