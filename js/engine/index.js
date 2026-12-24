@@ -14,6 +14,7 @@
 //   flowrun.js  Flow (0.80.0): one Free Flow pass: live place, how it ends, the run row
 //   replay.js   Flow (0.82.0): his pass and the written notes as timed events to play back
 //   flowguide.js  Flow (0.83.0): Guided at a fixed tempo: the count, the start tempo, when a pass on the click ends
+//   flowtempo.js  Flow (0.84.0): Guided adaptive tempo, tempo steps, how strict late and early are
 //   flowstats.js  Flow history (0.79.0): a stored try read again, numbers per bar line, bar and piece, weak list
 //   rhythm.js   0.2.x hold and rest check for wait mode (kept; Rhythm mode uses timing.js)
 //   timing.js   Rhythm mode: real-time verdict per note (ok, early, late, miss), hold judged at release
@@ -126,3 +127,4 @@ export * from './flowrun.js';
 export * from './flowstats.js';
 export * from './replay.js';
 export * from './flowguide.js';
+export * from './flowtempo.js';

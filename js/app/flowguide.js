@@ -22,6 +22,8 @@ import { paintSong } from './songpaint.js';
 
 export const guided = () => cfg.flow.mode === 'guided';
 export const guideCfg = () => ({ ...E.GUIDE_DEF, ...(cfg.flow.guide || {}) });
+// the tempo behaviour (F7): adaptive unless he chose fixed; suggestions on, raising by itself off; how strict
+export const tempoCfg = () => ({ mode: cfg.flow.tempoMode === 'fixed' ? 'fixed' : 'adaptive', suggest: cfg.flow.suggest !== false, raise: !!cfg.flow.raise, tol: E.FLOW_TOL[cfg.flow.tol] ? cfg.flow.tol : 'normal' });
 export const clickPiano = () => cfg.metro.src === 'piano' && pianoClick();
 export function guideSet(ch) { cfg.flow.guide = { ...guideCfg(), ...ch }; saveCfg(); }
 
@@ -69,6 +71,8 @@ export function guidedStart(P) {
     src: piano ? 'piano' : 'phone', J: null, mpb, bpm: Math.round(60000 / mpb), lat: E.runLatency(cfg.lat, piano ? 'piano' : 'phone', S.latGuess),
     b0: bs[P.from].t, total: lens.reduce((a, b) => a + b, 0), bar: lens[0], loop: !!cfg.flow.loop, k: 0, kq: [],
     first: new Set(P.steps[0].ids), counts: countsOf(P), over: false, lost: false, shown: '',
+    // the piano's click keeps its tempo: only the phone's can follow him
+    adapt: !piano && tempoCfg().mode === 'adaptive', set: Math.round(60000 / mpb), start: Math.round(60000 / mpb), votes: [], had: 0, line: 0,
   };
   Object.assign(F, { g, wait: 'go', show: false, sel: null, hist: null, note: '', cmp: null });
   F.keyT = performance.now();
@@ -161,6 +165,43 @@ function place(P, t) {
   ST.dirty = true;
 }
 
+/* ---------- the tempo while it goes (F7) ---------- */
+// what the gaps of the pass being played say about his tempo (flow.js, on the click it hears)
+function passVotes(P) {
+  const F = P.flow, g = F.g, p = F.pass;
+  if (!p || p.keys.length < 4) return [];
+  const rec = guideRecord(P, p.t0);
+  if (!rec || !rec.grid) return [];
+  const bs = sbars(), r = E.analyse({ notes: P.notes, keys: p.keys.map((k) => ({ t: k.t - p.t0, m: k.m, hold: k.hold })), bars: bs, setBm: g.mpb, cut: true, grid: rec.grid });
+  return E.tempoVotes(r.gaps, (q) => g.k * (P.to - P.from) + q.bar - P.from);
+}
+// Just before a bar line is scheduled: the click of the bar that begins there
+function follow(P, t) {
+  const F = P.flow, g = F.g, J = g.J, ahead = TR.AHEAD + TR.TICK;
+  const line = E.nextBarLine(J.lens, TR.beatAt(J, t + ahead + 10), g.loop);
+  if (!isFinite(line) || line <= 0 || line === g.line || (!g.loop && line >= g.total - 1e-6)) return;
+  if (J.map.timeOf(line) - J.audio(t) > ahead + 150) return;
+  g.line = line;
+  const res = E.adaptTempo({ votes: [...g.votes, ...passVotes(P)], had: g.had, bpm: 60000 / g.mpb, start: g.start });
+  g.had = res.had;
+  if (res.why === 'follow') retime(P, 60000 / res.bpm);
+}
+function retime(P, mpb) {
+  const g = P.flow.g;
+  TR.setTempo(mpb, g.J);
+  g.mpb = mpb;
+  g.bpm = Math.round(60000 / mpb);
+  P.flow.bm = mpb;
+}
+// a tempo he took (or let the app raise) while the click goes on: from the next bar line, the new start of the limits
+export function guidedRetune(P, bpm) {
+  setGuideBpm(P, bpm);
+  const g = P.flow && P.flow.g;
+  if (!g || !g.J || g.src !== 'phone') return;
+  g.set = g.start = E.clampBpm(bpm);
+  retime(P, 60000 / g.set);
+}
+
 /* ---------- with the frames ---------- */
 const SILENT = 30000; // a loop nobody plays stops by itself (30 s, or two passes when they are longer)
 
@@ -168,6 +209,7 @@ export function guidedTick(P, t) {
   const F = P.flow, g = F.g;
   if (!g.J) return;
   if (!g.over && !TR.running(g.J)) { guidedStop(P, 'switched'); return; } // another sound took the clock
+  if (g.adapt) follow(P, t);
   const beat = beatNow(g, t), over = beat - (g.k + 1) * g.total;
   if (g.loop && t - F.keyT > Math.max(SILENT, 2 * g.total * g.mpb) && !held.size) { guidedStop(P, 'left'); return; }
   if (!F.pass) {
@@ -181,6 +223,7 @@ export function guidedTick(P, t) {
   const how = E.guidedPassEnd({ over, done: F.pass.done || last >= W[n - 1].t - g.b0 - 0.25, reach, n, idle: (t - F.keyT) / g.mpb, held: held.size, bar: g.bar, next: g.kq.length > 0 });
   if (!how) return;
   if (!g.loop) { guidedStop(P, how === 'left' ? 'left' : null); return; }
+  if (g.adapt) g.votes = [...g.votes, ...passVotes(P)];
   guidedDone(P, how === 'left' ? 'left' : null);
   nextPass(P);
   paintSong();
@@ -199,11 +242,22 @@ function nextPass(P) {
 export function guideRecord(P, t0) {
   const g = P.flow && P.flow.g;
   if (!g) return null;
-  const bpm = g.bpm, row = { metro: true, loop: g.loop, bpm, tempo: Math.round((100 * bpm) / (P.song.bpm || 80)) };
-  if (!g.J || g.lost) return { grid: null, row, bpm };
-  const at = (b) => Math.round(g.J.perf(g.J.map.timeOf(g.k * g.total + b)) - t0);
-  const clk = { points: [[g.b0, at(0)], [g.b0 + 1, at(1)]], lat: g.lat };
-  return { grid: clk, row: { ...row, clk }, bpm };
+  const row = { metro: true, loop: g.loop, bpm: g.bpm, tempo: Math.round((100 * g.bpm) / (P.song.bpm || 80)) };
+  const guide = { bpm: g.bpm, set: g.set, from: g.bpm, to: g.bpm };
+  if (!g.J || g.lost) return { grid: null, row, bpm: g.bpm, guide };
+  const map = g.J.map, base = g.k * g.total;
+  const at = (b) => Math.round(g.J.perf(map.timeOf(base + b)) - t0);
+  // two points are one steady tempo; an adaptive click adds one at every change and at both ends of the pass
+  const cuts = map.segs.map((s) => s[0] - base).filter((b) => b > 1e-6 && b < g.total - 1e-6);
+  const moved = map.segs.length > 1;
+  const pts = moved ? [0, ...cuts, g.total, g.total + 1] : [0, 1];
+  const clk = { points: pts.map((b) => [g.b0 + b, at(b)]), lat: g.lat, set: g.set };
+  if (moved) {
+    const bpm = Math.round((60000 * g.total) / (map.timeOf(base + g.total) - map.timeOf(base))); // the average of the pass
+    Object.assign(row, { bpm, tempo: Math.round((100 * bpm) / (P.song.bpm || 80)) });
+    Object.assign(guide, { bpm, from: Math.round(60000 / map.mpb(base + 1e-3)), to: Math.round(60000 / map.mpb(base + g.total - 1e-3)) });
+  }
+  return { grid: clk, row: { ...row, clk }, bpm: row.bpm, guide };
 }
 
 /* ---------- what moves on the screen ---------- */
