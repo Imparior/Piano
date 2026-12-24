@@ -226,7 +226,7 @@ export function attemptsBlock(o) {
   const off = o.offer ? `<div class="atoffer"><span>${esc(o.offer.text)}</span><button class="btn" data-act="song-stage" data-v="${o.offer.stage}">${esc(o.offer.btn)}</button></div>` : '';
   return `<div class="blk atry" id="atry"><div class="atrh"><span class="cap">After this try · ${esc((HANDS[o.hands] || '').toLowerCase())}</span><span class="meta">last ${w.length} ${w.length === 1 ? 'try' : 'tries'}, oldest first</span></div>
    <div class="atbars">${bars}</div><div class="atleg meta">${lg}</div>
-   ${o.sel != null && w[o.sel] ? `<div class="atsel">${esc(tryText(w[o.sel], o.sel))}</div>` : ''}${ins}${off}</div>`;
+   ${o.sel != null && w[o.sel] ? `<div class="atsel">${esc(tryText(w[o.sel], o.sel))}${o.look ? ` <button class="btn sm" data-act="flow" data-v="show:${esc(o.look)}">Show on the notes</button>` : ''}</div>` : ''}${ins}${off}</div>`;
 }
 
 // Facts of the Progress panel from the bucket numbers: [[label, text]]; under a gate the row says how many tries are missing.

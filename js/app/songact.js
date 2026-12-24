@@ -3,7 +3,7 @@ import * as TR from './transport.js';
 import * as E from '../engine/index.js';
 import * as SV from '../songview.js';
 import * as LP from '../lpview.js';
-import { $, S, allSongs, cfg, findSong, saveCfg, saveFp, toast } from './store.js';
+import { $, S, allSongs, cfg, findSong, saveCfg, saveFp, songLog, toast } from './store.js';
 import { PV, SC, abandon, armed, finH, flowOff, flowOn, goStep, latGuess, latMs, mountSong, openSong, perfRange, running, sbars, scored, setRange, setTempo, smode, sview, tempoPct } from './songcore.js';
 import { paintSheet, show } from './screens.js';
 import { memSync, startRun } from './songrun.js';
@@ -316,7 +316,11 @@ export function triHtml(P) {
     if (st === 'explore' && bk.some((a) => a.done)) offer = { text: 'Full pass done. Practice counts every try for your level; nothing is locked.', btn: 'Go to Practice', stage: 'practice' };
     else if (st === 'practice' && fr && (fr.status === 'consistent' || fr.status === 'ready')) offer = { text: 'Clean in Practice. Perform is worth a try; nothing is locked.', btn: 'Try Perform', stage: 'perform' };
   }
-  return LP.attemptsBlock({ win: bs.window, sel: P.triSel ?? null, insights: ins, offer, hands: P.hands });
+  // the tapped try can be laid on the notes (Flow result, F4) when its keys are stored
+  const pick = P.triSel != null && !S.ses.on && !P.o && !P.gd ? bs.window[P.triSel] : null;
+  const row = pick && !pick.empty ? songLog().find((e) => e && E.attemptId(e) === pick.id) : null;
+  const look = row && row.keys && E.flowOfRow(row, s) ? pick.id : null;
+  return LP.attemptsBlock({ win: bs.window, sel: P.triSel ?? null, insights: ins, offer, hands: P.hands, look });
 }
 
 // Listen in Recall is help: the run is kept but does not count.

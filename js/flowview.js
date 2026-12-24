@@ -1,9 +1,14 @@
-// The Flow screen (stage F3): layout, the line of words and the result of a pass. Pure string builders, no DOM.
+// The Flow screen (stages F3, F4): layout, the line of words and the result of a pass. Pure string builders, no DOM.
 //   flowFrame(a)     the whole screen; the same ids as the other song layouts, so the painters do not care
 //   flowLine(m)      the words under the staff, HTML
 //   flowResult(m)    the result card and its numbers, HTML ('' while there is nothing to show)
 //   flowSum(res)     { title, sub, nums } of a result, plain text
-// m = flowModel (js/app/flowmode.js): { live, wait, loop, res, show, note, recall, empty, from, to, hands }
+//   flowRibbon(r)    the pieces drawn under the staff (staffview.js o.ribbon): one per move to the next note
+//   flowNext(res, o) the one recommendation: { k, tip, label?, go? } (go: { from, to, strict })
+//   flowSheet(m)     the panel of a tapped piece, or of Details ('' = none)
+// m = flowModel (js/app/flowmode.js): { live, wait, loop, res, show, note, recall, empty, from, to, hands, sel, hist }
+// res = { r (analyse), errs, from, to (bar indices), bar, end, mode, bars (song.js bars), next, t? (a stored try: its time) }
+import * as E from './engine/index.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const HAND = { R: 'right hand', L: 'left hand', B: 'both hands' };
@@ -59,16 +64,134 @@ export function flowLine(m) {
   if (m.wait === 'go') return b('Go.', 'It starts with your first note, at any bar.');
   if (m.note) return esc(m.note);
   if (m.wait === 'after' && m.res) {
+    if (m.res.t && m.show) return b('A try of ' + esc(when(m.res.t)) + '.', 'Play the first notes to start a new pass.');
     if (m.loop && !m.show) return b(esc(flowSum(m.res).title) + '.', 'The next pass starts when you play.');
     return 'Play the first notes to go again. To start at another bar, press Play again.';
   }
   return b('Start when you want.', 'No count-in, no metronome. The sheet follows your hands.');
 }
 
+const when = (t) => new Date(t).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+
+/* ---------- the ribbon (F4) ---------- */
+// One piece per move to the next note, the latest pass over each note (he may have gone back). A short try ('low') shows
+// its pauses only: it is too short to call anything else.
+export function flowRibbon(r) {
+  const by = new Map();
+  r.gaps.forEach((g, i) => {
+    const kind = r.conf === 'low' && !halted(g) ? 'gray' : g.kind;
+    by.set(g.to, { i, from: g.from, to: g.to, kind, label: halted(g) ? '+' + sec(g.ex) : kind === 'late' || kind === 'early' ? kind : '' });
+  });
+  return [...by.values()].sort((a, b) => (halted(a) ? 1 : 0) - (halted(b) ? 1 : 0) || a.to - b.to); // pauses on top
+}
+
+const LEGEND = `<div class="flkey" aria-label="Colours of the line under the notes">${[['ok', 'In time'], ['late', 'A little late'], ['pause', 'Pause'], ['early', 'Early'], ['gray', 'Not measured']].map(([k, t]) => `<span><i class="${k}"></i>${t}</span>`).join('')}</div>`;
+
+/* ---------- the one recommendation ---------- */
+// goodRuns = clean, even tries in a row (this one too); habitual = beats where a pause keeps coming back; nBars = the
+// song's length in bars
+export function flowNext(res, { goodRuns = 0, habitual = null, nBars = 0 } = {}) {
+  const { r, from, to } = res, x = E.recommend(r, { goodRuns, habitual });
+  if (!x) return null;
+  if (x.k === 'notes') return { k: x.k, tip: 'Next: get the notes of these bars first.', label: 'Practice these bars', go: { from, to, strict: true } };
+  if (x.k === 'pause') {
+    if (x.line && x.to > x.from) return { k: x.k, tip: `Next: connect bars ${x.from + 1} and ${x.to + 1}. Look at the next hand position before the bar ends.`, label: `Practice ${x.from + 1} → ${x.to + 1}`, go: { from: x.from, to: x.to + 1 } };
+    return { k: x.k, tip: `Next: play bar ${x.to + 1} on its own until it flows.`, label: `Practice bar ${x.to + 1}`, go: { from: x.to, to: x.to + 1 } };
+  }
+  if (x.k === 'rhythm') return { k: x.k, tip: 'Next: play it again a little slower, and give long notes their full time.' };
+  if (x.k === 'hands') return { k: x.k, tip: x.ms > 0 ? 'Next: your left hand comes a little late. Think of both hands landing together.' : 'Next: your right hand comes a little late. Think of both hands landing together.' };
+  if (x.k === 'tempo') return { k: x.k, tip: `Next: ${goodRuns} even tries in a row. Try it about 5 bpm faster${r.bpm ? ', near ' + Math.round(r.bpm + 5) : ''}.` };
+  const wide = Math.min(nBars, to + Math.max(2, to - from));
+  return wide > to ? { k: x.k, tip: 'Next: play a longer part.', label: `Play bars ${from + 1}–${wide}`, go: { from, to: wide } } : { k: x.k, tip: 'Next: play it again another day to keep it.' };
+}
+
 export function flowResult(m) {
   if (m.live || !m.show || !m.res) return '';
-  const q = flowSum(m.res);
-  return `<div class="blk flcard"><div class="h2">${esc(q.title)}</div><div class="meta">${esc(q.sub)}</div></div><div class="flnums">${q.nums.map(([v, l]) => `<span class="meta"><b class="num">${v}</b> ${l}</span>`).join('')}</div>`;
+  const q = flowSum(m.res), x = m.res.next;
+  const btn = x && x.label ? `<button class="btn pri" data-act="flow" data-v="rec">${x.label}</button>` : '';
+  return `${LEGEND}<div class="blk flcard"><div><div class="h2">${esc(q.title)}</div><div class="meta">${esc(q.sub)}</div>${x ? `<div class="fltip">${esc(x.tip)}</div>` : ''}</div>${btn}</div><div class="flnums">${q.nums.map(([v, l]) => `<span class="meta"><b class="num">${v}</b> ${l}</span>`).join('')}<button class="btn sm ghost" data-act="flow" data-v="more" aria-expanded="${m.sel === 'more'}">Details</button></div>`;
+}
+
+/* ---------- the panel: one tapped move, or Details ---------- */
+// "Bar 17 → 18", or "Bar 18, beat 2" / "Bar 18, the “and” after beat 2"
+export function gapName(g, bars) {
+  if (g.line && g.bar > g.fromBar) return `Bar ${g.fromBar + 1} → ${g.bar + 1}`;
+  const B = bars[g.bar], at = (g.to - B.t) / E.beatLen(B), n = Math.floor(at + 1e-3) + 1, rest = at - (n - 1);
+  return `Bar ${g.bar + 1}, ` + (rest < 0.05 ? 'beat ' + n : Math.abs(rest - 0.5) < 0.05 ? 'the “and” after beat ' + n : 'after beat ' + n);
+}
+
+const ms = (x) => Math.round(x) + ' ms';
+const dl = (rows) => `<dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
+const head = (t) => `<div class="flsh"><h2>${esc(t)}</h2><button class="btn sq" data-act="flow" data-v="close" aria-label="Close">×</button></div>`;
+
+function words(g, r) {
+  if (halted(g)) return `You waited about ${sec(g.ex)} before the next ${g.line ? 'bar' : 'note'}.` + (g.search ? ' A wrong key came first: you were looking for the notes.' : ' The next hand position came late: look at it a little earlier.');
+  if (g.kind === 'gray' || r.conf === 'low') return 'Not measured here: a missed note, the letters shown, or too few notes to compare.';
+  if (g.kind === 'late') return 'A little late. This is not a pause.';
+  if (g.kind === 'early') return 'A little early.';
+  return 'In time.';
+}
+
+// hist: the last tries over this bar line, oldest first [[extra ms, halted], ...]; null = not read yet
+function tries(hist) {
+  if (hist == null) return '<p class="meta">Reading your earlier tries…</p>';
+  if (hist.length < 2) return '';
+  const n = hist.filter((x) => x[1]).length;
+  return `<p class="meta">Your last ${hist.length} tries: ${n ? n + ' with a pause here' : 'no pause here'}</p><div class="fltries">${hist.map(([ex, h]) => `<span class="${h ? 'p' : 'o'}">${h ? '+' + sec(ex) : '✓'}</span>`).join('')}</div>`;
+}
+
+function gapSheet(m) {
+  const { res } = m, r = res.r, g = r.gaps[m.sel];
+  if (!g) return '';
+  const line = g.line && g.bar > g.fromBar, sure = r.conf !== 'low' && g.kind !== 'gray';
+  const go = halted(g) || (sure && g.kind !== 'ok') ? `<button class="btn pri" data-act="flow" data-v="gp">${line ? `Practice ${g.fromBar + 1} → ${g.bar + 1}` : `Practice bar ${g.bar + 1}`}</button>` : '';
+  const tech = dl([
+    ['Written distance', (Math.round(g.db * 100) / 100) + (g.db === 1 ? ' beat' : ' beats')],
+    ['Expected at your tempo', ms(g.exp)], ['Played', ms(g.dt)],
+    ['Extra', (g.ex > 0 ? '+' : '') + ms(g.ex)],
+    ['Silence before the next key', g.gap == null ? 'unknown' : g.gap > 0 ? ms(g.gap) : 'none'],
+    ...(g.unmoved ? [['A key held too long', 'yes']] : []), ...(g.short ? [['A key let go early', 'yes']] : []), ...(g.pedal ? [['Pedal held over it', 'yes']] : []),
+  ]);
+  return `${head(gapName(g, res.bars))}<p>${esc(words(g, r))}</p>${line && res.stored ? tries(m.hist) : ''}<div class="flacts">${go}</div><details><summary>Technical</summary>${tech}<p class="meta">The silence alone is not a mistake: a short, detached note played on time stays green.</p></details>`;
+}
+
+// The longest run of bars without a pause (a gap that was not measured breaks it)
+function longest(r) {
+  let from = null, long = 0;
+  for (const g of r.gaps) {
+    if (g.kind === 'gray' || halted(g)) { from = null; continue; }
+    if (from == null) from = g.fromBar;
+    long = Math.max(long, g.bar - from + 1);
+  }
+  return long;
+}
+
+function moreSheet(m) {
+  const { r } = m.res, n = r.n, sure = r.conf !== 'low', long = longest(r);
+  const hands = n.sync == null ? null : pct(n.sync) + (n.syncMs ? `, ${n.syncMs > 0 ? 'left' : 'right'} hand ${ms(Math.abs(n.syncMs))} later` : '');
+  const drift = n.drift == null ? null : Math.abs(n.drift) < 0.05 ? 'none' : (n.drift > 0 ? 'sped up ' : 'slowed down ') + Math.round(Math.abs(n.drift) * 100) + '%';
+  const main = [
+    ...(sure && r.bpm ? [['Your tempo', Math.round(r.bpm) + ' bpm']] : []),
+    ...(sure && hands ? [['Hands together', hands]] : []),
+    ...(sure && drift ? [['Tempo drift', drift]] : []),
+    ['Pauses', n.pauses ? n.pauses + ', ' + sec(r.gaps.filter(halted).reduce((a, g) => a + g.ex, 0)) + ' in total' : 'none'],
+    ...(n.backs ? [['Went back', n.backs === 1 ? 'once' : n.backs + ' times']] : []),
+    ...(sure && long ? [['Longest part without a pause', s(long, 'bar')]] : []),
+  ];
+  const count = (k) => r.gaps.filter((g) => g.kind === k).length;
+  const tech = dl([
+    ['Notes right', `${n.right} of ${n.total}${n.extra ? ', ' + s(n.extra, 'extra key') : ''}`],
+    ['Moves in time', count('ok')], ['A little late / early', count('late') + ' / ' + count('early')], ['Not measured', count('gray')],
+    ...(n.chords ? [['Chords struck unevenly', `${n.looseChords} of ${n.chords}`]] : []),
+    ['Keys held too long', n.held], ['Keys let go early', n.short],
+    ['How sure', r.conf === 'good' ? 'good' : r.conf === 'fair' ? 'fair' : 'too short'],
+  ]);
+  return `${head('Details')}${dl(main)}<p class="meta">Rhythm looks only at notes between pauses, so a pause is counted once, under “no stopping”.</p><details><summary>Technical</summary>${tech}</details>`;
+}
+
+export function flowSheet(m) {
+  if (m.live || !m.show || !m.res || m.sel == null) return '';
+  return m.sel === 'more' ? moreSheet(m) : gapSheet(m);
 }
 
 const EYE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
@@ -91,6 +214,7 @@ export function flowFrame(a) {
     <div class="blk kbblk" id="kbblk"${x.kbOff ? ' hidden' : ''}><div class="kbtop" id="kbTop" hidden></div><div class="kb" id="kbw"></div></div><button class="kbshow" id="kbShow" hidden></button>
    </div>
    <div class="flres" id="sres"></div><div id="snext" hidden></div>
+   <div class="flsheet" id="flsheet" role="dialog" aria-label="Timing details" hidden></div>
    <div class="fline"><span class="fb" id="sfb">&nbsp;</span><span class="meta num" id="sst"></span><span class="btns" id="sumBtns"></span></div>
    <div class="dock ctl" id="ctl"><button class="btn" data-act="flow" data-v="loop" id="flLoop" aria-pressed="false">Loop off</button><span class="eyebar" id="eyebar"><button class="eyebtn" id="eyeBtn" data-eye aria-label="Hold to see the note letters" title="Hold to see the note letters (on a computer: hold the \` key)">${EYE}</button></span><button class="btn" data-act="fsetup" id="setupBtn" aria-expanded="${open}">Setup</button><span class="sp"></span><button class="btn pri" data-act="flow" data-v="go" id="runBtn">Play</button></div>
    ${setup}

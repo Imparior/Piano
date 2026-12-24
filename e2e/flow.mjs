@@ -108,6 +108,7 @@ async function slow() {
   const e = last(await p.log()), res = await p.text('sres');
   ok(Math.abs(e.fl.bpm - 25) < 1.5 && e.fl.co === 1 && !/pause/.test(res.replace('No pauses', '')), '25 bpm is no pause: ' + JSON.stringify(e.fl) + ' ' + res.slice(0, 60));
   ok(e.errs === 1 && e.keys.filter((k) => k[5] === 0).length === 1 && /1 extra key/.test(res), 'the wrong key is in the result');
+  ok(!/% rhythm|% no stopping/.test(res), 'a short pass shows no percentages but the notes');
   await p.close();
 }
 
@@ -198,7 +199,68 @@ async function eyeAndStrict() {
   await p.close();
 }
 
-const PARTS = { reference, slow, places, loop, broken, eyeAndStrict }, pick = (process.env.ONLY || '').split(',').filter(Boolean); // ONLY=slow,loop runs those parts
+/* ---------- the result on the sheet (F4): the line under the notes, the tapped move, Practice, an old try ---------- */
+const ribbon = (p) => p.page.evaluate(() => [...document.querySelectorAll('#tl svg.song')].map((svg) => {
+  const heads = [...svg.querySelectorAll('g.nt ellipse.nh')].map((e) => +e.getAttribute('cx'));
+  const pieces = [...svg.querySelectorAll('.rib')].map((g) => ({ k: g.getAttribute('class'), x: +g.querySelector('.rb').getAttribute('x') }));
+  // a piece that starts left of the first head is the lead of a move from the line before
+  return { n: pieces.length, first: pieces.length ? [...pieces].sort((a, b) => a.x - b.x)[0] : null, off: pieces.filter((q) => q.x > heads[0] - 8 && !heads.some((h) => Math.abs(h - 7 - q.x) <= 1)).length };
+}));
+const reachable = (p) => p.page.evaluate(() => { const r = document.querySelector('#tl .rib.k-pause .rbhit').getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; });
+
+async function sizes() {
+  const keys = F.keys.map(([t, m, h]) => [t, m, h ?? 300]);
+  for (const [w, h] of [[882, 740], [740, 882], [412, 915], [1600, 800]]) {
+    const p = await open(F.from, F.to, { mode: 'recall', w, h });
+    await p.play(keys); await p.done(1); await p.sleep(500);
+    const sys = await ribbon(p), hit = await reachable(p);
+    ok(sys.reduce((a, q) => a + q.n, 0) === 15 && sys.every((q) => !q.off), w + 'x' + h + ': a piece per move, on the x of its note head: ' + JSON.stringify(sys.map((q) => [q.n, q.off])));
+    ok(hit[0] >= 40 && hit[1] >= 44, w + 'x' + h + ': a pause can be tapped: ' + hit);
+    if (sys.length > 1) ok(/k-pause/.test(sys[1].first.k), w + 'x' + h + ': the pause over the line break stands on the new line: ' + JSON.stringify(sys[1].first));
+    await p.close();
+  }
+}
+
+async function tapped() {
+  const p = await open(F.from, F.to, { mode: 'recall' }), keys = F.keys.map(([t, m, h]) => [t, m, h ?? 300]);
+  await p.play(keys); await p.done(1);
+  await p.page.click('#runBtn'); await p.play(keys); await p.done(2); await p.sleep(200);
+  await p.page.click('#tl .rib.k-pause .rbhit');
+  await p.page.waitForFunction(() => /Your last/.test(document.getElementById('flsheet').textContent), null, { timeout: 8000 });
+  let t = await p.text('flsheet');
+  ok(/Bar 17 → 18/.test(t) && /You waited about 0\.5 s/.test(t) && /Your last 2 tries: 2 with a pause here/.test(t) && /Expected at your tempo704 ms/.test(t) && /Played1228 ms/.test(t), 'a tapped pause says what happened: ' + t.slice(0, 120));
+  ok(await p.page.evaluate(() => document.querySelectorAll('#tl .rib.sel').length === 1), 'and is marked under the notes');
+  await p.page.click('#flsheet [data-v=close]');
+  ok(!(await p.page.isVisible('#flsheet')), 'the panel closes');
+  await p.page.click('#sres [data-v=more]');
+  t = await p.text('flsheet');
+  ok(/Your tempo85 bpm/.test(t) && /Pauses3, 1\.7 s in total/.test(t) && /Longest part without a pause1 bar/.test(t), 'Details: ' + t.slice(0, 160));
+  await p.page.click('#flsheet [data-v=close]');
+  ok((await p.text('sres')).includes('Practice 18 → 19'), 'the one recommendation is the longest pause');
+  await p.page.click('#sres [data-v=rec]'); await p.sleep(200);
+  ok((await p.text('phName')) === 'Bars 18–19' && await p.page.$('#flLoop') && /Start when you want/.test(await p.text('sfb')), 'Practice takes the two bars, still in Flow: ' + (await p.text('phName')));
+  await p.page.click('[data-act=flow][data-v=back]'); await p.sleep(200);
+  ok((await p.text('phName')) === 'Bars 17–20' && !(await p.page.$('[data-act=flow][data-v=back]')), 'and Back returns');
+  // an old try, from Progress: in the Flow screen's Setup, and on the strict screen under the staff
+  for (const where of ['flow', 'strict']) {
+    if (where === 'flow') await p.page.click('#setupBtn');
+    else { await p.page.evaluate(() => document.getElementById('axLearn').click()); await p.sleep(200); ok(!(await p.page.$('#flLoop')), 'Practice is the strict screen'); }
+    await p.page.locator('#satw .atb').first().click(); await p.sleep(200);
+    await p.page.locator('#satw [data-v^="show:"]').click(); await p.sleep(400);
+    ok(await p.page.$('#tl .rib.k-pause') && /A try of /.test(await p.text('sfb')) && /You pause before every new bar/.test(await p.text('sres')), 'an old try is shown on the notes (' + where + '): ' + (await p.text('sfb')));
+  }
+  await p.close();
+}
+
+async function long() {
+  const p = await open(8, 24), keys = part(8, 24, 110, { pause: { 20: 900 } });
+  await p.play(keys); await p.done(1); await p.sleep(600);
+  const view = await p.page.evaluate(() => { const b = document.querySelector('#tl .stbox'), r = b.getBoundingClientRect(), q = document.querySelector('#tl .rib.k-stop .rb').getBoundingClientRect(); return [b.scrollHeight > b.clientHeight, q.top >= r.top - 1 && q.bottom <= r.bottom + 1, document.querySelectorAll('#tl svg.song').length]; });
+  ok(view[0] && view[1] && view[2] > 2, 'a long range scrolls, the line of the pause in view: ' + view);
+  await p.close();
+}
+
+const PARTS = { reference, slow, places, loop, broken, eyeAndStrict, sizes, tapped, long }, pick = (process.env.ONLY || '').split(',').filter(Boolean); // ONLY=slow,loop runs those parts
 await Promise.all(Object.keys(PARTS).filter((k) => !pick.length || pick.includes(k)).map((k) => PARTS[k]().catch((e) => ok(false, k + ': ' + e.message.split('\n')[0]))));
 await browser.close();
 console.log(fails ? fails + ' FAILED' : 'all passed');
