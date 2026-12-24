@@ -21,7 +21,7 @@ export const pianoOut = () => !!(S.midi && S.midi.outputId && (S.midi.outputs ||
 // have come back, and the first input that matches it is dropped.
 const ECHO_EARLY = 30, ECHO_LATE = 300; // ms round its send time (BLE MIDI takes tens of ms each way)
 let sent = [];
-const remember = (x) => { sent.push(x); if (sent.length > 600) sent.splice(0, 200); };
+export const remember = (x) => { sent.push(x); if (sent.length > 600) sent.splice(0, 200); };
 function take(t, same) {
   if (!sent.length) return false;
   sent = sent.filter((x) => x.at + ECHO_LATE >= t);
@@ -35,7 +35,8 @@ export const echoPedal = (down, t) => take(t, (x) => x.pedal === down);
 
 /* ---------- the takes ---------- */
 // His own tempo of that pass (ms per quarter); a try too short to measure it: the tempo set for the song
-export const ownBm = (P, res) => (res.r.conf !== 'low' && res.r.bm ? res.r.bm : beatMsOf(P.song));
+// (a guided pass: the tempo of its click)
+export const ownBm = (P, res) => (res.guide ? 60000 / res.guide.bpm : res.r.conf !== 'low' && res.r.bm ? res.r.bm : beatMsOf(P.song));
 export const targetBm = (P) => 60000 / (P.song.bpm || 80);
 
 export function takeOf(P, res, cmp) {

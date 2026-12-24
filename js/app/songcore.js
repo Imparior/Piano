@@ -12,7 +12,7 @@ import { pedalRows } from './accomp.js';
 import { paintSong, songFrame } from './songpaint.js';
 import { ownPaceCut } from './rhythmmode.js';
 import { runClock } from './rtstage.js';
-import { finish as flowFinish } from './flowmode.js';
+import { flowStop } from './flowmode.js';
 
 /* ---------- songs ---------- */
 // Four modes (0.16.0, redesign stage 2): Learn (cfg mode 'notes': the next note waits), Recall (from memory, the same wait
@@ -238,7 +238,7 @@ export function mountSong(resizeOnly) {
 // piece), left (the song screen closed, the session moved on, the page went away); stopped when not known.
 export function abandon(why = 'stopped') {
   const P = S.sp;
-  if (P && P.flow && P.flow.pass) { flowFinish(P, why, true); return; }
+  if (P && P.flow && (P.flow.pass || P.flow.g)) { flowStop(P, why, true); return; }
   if (!P || !P.live) return;
   P.live = false;
   const now = performance.now(), s = P.song, tm = timed();

@@ -69,9 +69,11 @@ export function notePieces(a, z, B) {
 //      eye (true = every shown note also gets its letter + octave as a hidden overlay `.eyl`, shown by CSS while the eye button is held),
 //      ghost (Set of notes kept in the layout but not seen: from memory in Flow, so the staff does not move as notes come out),
 //      cursor (the Flow cursor, moved by the app with colAt),
+//      beats (Guided Flow: [{ t (song beat), part, text }] the count under the staves, lit by the app: .bt data-t),
 //      ribbon (Flow result: [{ i, from, to (beats), kind, label }] the timing of each move, a line under the staves),
 //      fitH, rows (play frame: the stage height in px and its rows; a range that fits them is drawn big enough to fill it) }
 // Returns { systems: [{ html, first, last, tFrom, tTo, xAt(t) }], bps, scale }; xAt gives the playhead x in the svg.
+const BEAT_H = 16; // the counted beats under a system (Guided Flow)
 const RIB_H = 34, HEAD_L = 7; // the Flow result's line under a system; a note head's half width
 const FIT = new Map(); // play frame: range + size -> the scale that fills the stage (0 = the usual one)
 export function songStaff(o) {
@@ -166,7 +168,7 @@ export function songStaff(o) {
   // stage empty. When the whole range fits in the frame's rows (o.rows lines in o.fitH px), the staff is made as big as the
   // stage allows and fills its height: a bigger line, or the range on two lines. Cached per range and size (not per note).
   if (o.fitH > 80 && lay.systems.length <= (o.rows || 2)) {
-    const ck = [song.id, o.from, o.to, o.hands, o.widthPx, o.fitH, o.rows, o.guides, o.fingers, o.lhChords, !!o.chords, o.mode, !!o.ribbon].join('|');
+    const ck = [song.id, o.from, o.to, o.hands, o.widthPx, o.fitH, o.rows, o.guides, o.fingers, o.lhChords, !!o.chords, o.mode, !!o.ribbon, !!o.beats].join('|');
     let fs = FIT.get(ck);
     if (fs == null) {
       const rows = o.rows || 2, htOf = (sys) => Math.max(...sys.map((q) => +((q.html.match(/viewBox="0 0 [\d.]+ ([\d.]+)"/) || [])[1] || 1)));
@@ -457,7 +459,7 @@ function drawSystem(o, grp, ks, H, Wu, sig, bps, si, named) {
   const fingL = o.fingers && !o.lhChords && L.rows.fing.some((q) => q.t.some(Boolean));
   const fingLy = fingL ? yz + 9 : null;
   if (fingL) yz += rh(L.rows.fing);
-  const Ht = yz + 6 + (o.ribbon ? RIB_H : 0);
+  const Ht = yz + 6 + (o.beats ? BEAT_H : 0) + (o.ribbon ? RIB_H : 0);
   const out = [`<svg class="staff song" viewBox="0 0 ${Math.ceil(W)} ${Math.ceil(Ht)}" style="width:${Math.round((W / Wu) * 100)}%" data-sys="${si}" role="img" aria-label="Bars ${grp[0].b + 1} to ${grp[grp.length - 1].b + 1}, grand staff">`];
   // the current step: a column like the timeline's
   if (o.curT != null && o.mode !== 'recall') {
@@ -540,8 +542,13 @@ function drawSystem(o, grp, ks, H, Wu, sig, bps, si, named) {
   // playhead (Rhythm line, Listen): hidden here, moved by the app every frame without redrawing the staff (xAt)
  // The Flow result's line: one piece per move, from the note it leaves to the note it reaches, on the x of their heads;
   // a move over a line break stands before the note on the new line
+  // the count under the notes: 1 2 3, and "and" where a note stands between two beats
+  if (o.beats) {
+    const a = grp[0].B.t, z = grp[grp.length - 1].B.t + grp[grp.length - 1].B.len;
+    for (const q of o.beats) if (q.t >= a - EPS && q.t < z - EPS) out.push(`<text class="bt${q.part ? ' sub' : ''}" data-t="${Math.round(q.t * 48)}" x="${tX(q.t)}" y="${yz + 14}">${q.text}</text>`);
+  }
   if (o.ribbon) {
-    const y = yz + 4, a = grp[0].B.t, z = grp[grp.length - 1].B.t + grp[grp.length - 1].B.len;
+    const y = yz + 4 + (o.beats ? BEAT_H : 0), a = grp[0].B.t, z = grp[grp.length - 1].B.t + grp[grp.length - 1].B.len;
     for (const q of o.ribbon) {
       if (q.to < a - EPS || q.to >= z - EPS) continue;
       const x1 = tX(q.to) - HEAD_L - 4, x0 = q.from >= a - EPS ? Math.min(tX(q.from) - HEAD_L, x1 - 6) : Math.max(lx + 2, x1 - 30);

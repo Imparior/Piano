@@ -1,0 +1,255 @@
+// js/app/flowguide.js: Guided Flow at a fixed tempo (stage F6, brief §4). The click, the count, the app's soft piano guide
+// and the lit beat run on the one clock (transport.js); his keys are collected by the same pass as Free Flow
+// (engine/flowrun.js) and judged against the click (flow.js `grid`). The click never waits and never restarts: he loses a
+// beat, it goes on, he comes in again anywhere.
+//
+// P.flow.g (while a guided run goes on) = { src 'phone' | 'piano', J (the transport job; null while the piano's click
+//   waits for his first key), bpm, mpb (ms per quarter), lat, b0 (song beat of the first bar), total (beats of the range),
+//   bar (beats of its first bar), loop, k (the loop pass being judged), kq (keys that already belong to the next pass),
+//   first (the notes of the first onset), counts (the count of each bar), over (the clock reached its end) }
+// With the piano's metronome (cfg.metro.src 'piano', Metronome on piano on) the piano clicks and the phone stays silent:
+// no count-in, the grid is put on the piano's beat at his first key, as Rhythm does.
+import * as E from '../engine/index.js';
+import { $, S, cfg, held, saveCfg, songLog } from './store.js';
+import { ST } from './state.js';
+import { latGuess, pidOf, sbars, perBarOf, tid, unitOf } from './songcore.js';
+import * as TR from './transport.js';
+import { audio, metroDrop, stopListen } from './listen.js';
+import { pianoClick, pm, pmGo } from './hub.js';
+import { pianoOut, remember } from './replay.js';
+import { guidedBegin, guidedDone } from './flowmode.js';
+import { paintSong } from './songpaint.js';
+
+export const guided = () => cfg.flow.mode === 'guided';
+export const guideCfg = () => ({ ...E.GUIDE_DEF, ...(cfg.flow.guide || {}) });
+export const clickPiano = () => cfg.metro.src === 'piano' && pianoClick();
+export function guideSet(ch) { cfg.flow.guide = { ...guideCfg(), ...ch }; saveCfg(); }
+
+/* ---------- the tempo ---------- */
+let tc = { k: '' };
+// { bpm (what the click will do), own (of his recent tries, 0 = none), start (the suggestion), saved }
+export function tempoInfo(P) {
+  const id = tid(P.song), saved = (cfg.flow.bpm || {})[id] || 0, log = songLog();
+  const k = [id, P.song.id, P.hands, P.from, P.to, saved, log.length, log.length && log[log.length - 1].t].join();
+  if (tc.k === k) return tc.v;
+  let learn = 0;
+  try { const s = E.startPct(log, P.song, P.from, P.to, sbars()); if (s.own) learn = s.bpm; } catch (_) { /* no reading */ }
+  tc = { k, v: { ...E.guideTempo({ log, song: P.song.id, hands: P.hands, written: P.song.bpm || 80, saved, learn }), saved } };
+  return tc.v;
+}
+// bpm 0 = back to the suggestion
+export function setGuideBpm(P, bpm) {
+  const id = tid(P.song);
+  cfg.flow.bpm = { ...(cfg.flow.bpm || {}) };
+  if (bpm) cfg.flow.bpm[id] = E.clampBpm(bpm); else delete cfg.flow.bpm[id];
+  saveCfg();
+}
+
+/* ---------- the count of the range on screen ---------- */
+let cc = { k: '' };
+export function countsOf(P) {
+  const k = [P.song.id, P.from, P.to, P.hands, P.notes.length].join();
+  if (cc.k !== k || cc.song !== P.song) cc = { k, song: P.song, v: E.countBars(sbars(), P.notes, P.from, P.to) };
+  return cc.v;
+}
+
+/* ---------- start and stop ---------- */
+export function guidedStart(P) {
+  const F = P.flow;
+  if (!F || F.g || F.pass || !P.steps.length) return;
+  stopListen(); metroDrop();
+  try { audio(); latGuess(); } catch (_) { /* no sound: the beat is still shown */ }
+  const bs = sbars(), G = guideCfg(), u = unitOf();
+  let bpm = tempoInfo(P).bpm, mpb = 60000 / bpm;
+  const piano = G.click && clickPiano() && pmGo(Math.round(bpm / u), perBarOf());
+  if (piano) mpb = 60000 / Math.round(bpm / u) / u; // the piano's tempo is whole clicks a minute
+  if (!piano && !ST.actx) return;
+  const lens = bs.slice(P.from, P.to).map((b) => b.len);
+  const g = {
+    src: piano ? 'piano' : 'phone', J: null, mpb, bpm: Math.round(60000 / mpb), lat: E.runLatency(cfg.lat, piano ? 'piano' : 'phone', S.latGuess),
+    b0: bs[P.from].t, total: lens.reduce((a, b) => a + b, 0), bar: lens[0], loop: !!cfg.flow.loop, k: 0, kq: [],
+    first: new Set(P.steps[0].ids), counts: countsOf(P), over: false, lost: false, shown: '',
+  };
+  Object.assign(F, { g, wait: 'go', show: false, sel: null, hist: null, note: '', cmp: null });
+  F.keyT = performance.now();
+  P.fb = '';
+  // the first run waits a moment for the counting voice, or its "one" is lost
+  if (!piano) g.J = play(P, { cin: G.cin === 2 ? 2 : 1, lead: G.voice && !TR.voiceReady() ? 700 : 150 });
+  ST.dirty = true;
+}
+
+function play(P, extra) {
+  const F = P.flow, g = F.g, G = guideCfg(), bs = sbars();
+  const spoken = E.spokenParts(g.counts), phone = g.src === 'phone';
+  const comp = (e) => E.metreOf(bs[e.bar ?? P.from]).compound;
+  const app = G.piano ? E.sliceNotes(P.song, P.from, P.to, G.hand) : [];
+  return TR.play({
+    bs, from: P.from, to: P.to, loop: g.loop, mpb: g.mpb, sub: G.eighth || G.voice ? 2 : 1,
+    // the piano's metronome clicks: the phone stays silent (0.49.3)
+    // the count-in is always heard: the click, or its beats alone when both the click and the voice are off
+    click: (e) => phone && (G.click ? e.lvl < 3 || G.eighth : !!e.cin && !G.voice && e.lvl < 3),
+    word: phone && G.voice ? (e) => (e.lvl === 3 && (e.cin || !spoken(e)) ? null : TR.countWord(e, comp(e))) : null,
+    accent: G.accent, sound: cfg.metro.sound === 'wood' ? 'wood' : 'beep',
+    notes: app, noteVol: () => G.vol, out: pianoOut() ? 'midi' : 'phone', sent: remember,
+    alive: () => S.screen === 'song' && S.sp === P && P.flow === F && F.g === g,
+    onEnd: () => { g.over = true; },
+    // the sound stopped (screen off, a call): the click is no longer where he heard it
+    onLost: () => { g.lost = true; guidedStop(P, 'left'); F.note = 'The sound was paused (screen off or another app), so the pass ended there.'; paintSong(); },
+    ...extra,
+  });
+}
+
+export function guidedStop(P, why = 'stopped', quiet = false) {
+  const F = P.flow, g = F && F.g;
+  if (!g) return;
+  if (F.pass) guidedDone(P, why);
+  kill(g);
+  F.g = null;
+  F.kqUp = null;
+  F.wait = F.res ? 'after' : 'open';
+  F.show = !!F.res;
+  ST.dirty = true;
+  if (!quiet) paintSong();
+}
+export function kill(g) {
+  if (g.J) TR.stop(g.J);
+  if (g.src === 'piano') pm.stop();
+}
+
+/* ---------- his keys ---------- */
+const beatNow = (g, t) => TR.beatAt(g.J, t - g.lat); // the beat he heard at `t`, from the first bar (loops count on)
+
+function press(P, m, t, vel, up = null) {
+  const F = P.flow, g = F.g;
+  if (!F.pass) guidedBegin(P, t, g.mpb);
+  const r = F.pass.press(m, t, vel);
+  if (r.end === 'again' && g.loop) { g.kq.push({ m, t, vel, up }); return; } // the last bar was done: this is the next pass
+  if (r.end) return;
+  P.idx = Math.min(P.steps.length, r.at + 1);
+  if (up != null) F.pass.release(m, up);
+}
+
+export function guidedKey(P, m, t, vel) {
+  const F = P.flow, g = F.g;
+  if (!g.J) { // the piano's click: the first key puts the written beat on the piano's beat
+    press(P, m, t, vel);
+    place(P, t);
+    return;
+  }
+  const beat = beatNow(g, t);
+  if (beat < -0.5) return; // in the count-in: he tries a key, the pass has not begun
+  const end = (g.k + 1) * g.total;
+  const near = !F.pass || F.pass.done || F.pass.reach >= F.pass.W.length - E.GUIDE_END.near;
+  if (g.loop && near && beat >= end - E.GUIDE_END.early && g.first.has(m)) { g.kq.push({ m, t, vel, up: null }); return; }
+  press(P, m, t, vel);
+}
+// a key of the next pass let go before that pass began
+export function guidedUp(g, m, t) {
+  const k = g.kq.findLast((q) => q.m === m && q.up == null);
+  if (k) k.up = t;
+}
+
+function place(P, t) {
+  const F = P.flow, g = F.g, W = F.pass.W, beat = W[Math.max(0, F.pass.at)].t;
+  const u = unitOf(), cm = g.mpb * u, grid = pm.grid();
+  const heard = t - g.lat;
+  let at = heard;
+  if (grid && Math.abs(grid.bm - cm) < 0.5) at = E.gridSnap(heard, grid.t, cm, ((((beat - g.b0) / u) % 1) + 1) % 1);
+  // the piano's beat is an estimate: a first note far off it is not trusted, the grid starts on the note (as Rhythm)
+  if (Math.abs(at - heard) > Math.max(E.TIMING_DEFAULTS.okMinMs, E.TIMING_DEFAULTS.ok * g.mpb)) at = heard;
+  g.J = play(P, { cin: 0, t0Perf: at - (beat - g.b0) * g.mpb, skipTo: beat - g.b0 + 1e-6 });
+  ST.dirty = true;
+}
+
+/* ---------- with the frames ---------- */
+const SILENT = 30000; // a loop nobody plays stops by itself (30 s, or two passes when they are longer)
+
+export function guidedTick(P, t) {
+  const F = P.flow, g = F.g;
+  if (!g.J) return;
+  if (!g.over && !TR.running(g.J)) { guidedStop(P, 'switched'); return; } // another sound took the clock
+  const beat = beatNow(g, t), over = beat - (g.k + 1) * g.total;
+  if (g.loop && t - F.keyT > Math.max(SILENT, 2 * g.total * g.mpb) && !held.size) { guidedStop(P, 'left'); return; }
+  if (!F.pass) {
+    if (over >= 0 && g.loop) nextPass(P);
+    else if (over >= E.GUIDE_END.over) guidedStop(P, 'left');
+    return;
+  }
+  // the click knows where he is better than the follower: a player who sat out two bars and came in again is at the end
+  const W = F.pass.W, last = beatNow(g, F.keyT) - g.k * g.total; // beats into this pass of his last key
+  const n = W.length, reach = last >= g.total - g.bar ? n - 1 : F.pass.reach;
+  const how = E.guidedPassEnd({ over, done: F.pass.done || last >= W[n - 1].t - g.b0 - 0.25, reach, n, idle: (t - F.keyT) / g.mpb, held: held.size, bar: g.bar, next: g.kq.length > 0 });
+  if (!how) return;
+  if (!g.loop) { guidedStop(P, how === 'left' ? 'left' : null); return; }
+  guidedDone(P, how === 'left' ? 'left' : null);
+  nextPass(P);
+  paintSong();
+}
+function nextPass(P) {
+  const g = P.flow.g;
+  g.k++;
+  P.idx = 0;
+  for (const q of g.kq.splice(0)) press(P, q.m, q.t, q.vel, q.up);
+  ST.dirty = true;
+}
+
+/* ---------- the record of a pass ---------- */
+// What flow.js and the stored row get from the click of the pass that is ending (t0 = its first key): null when the
+// clock cannot be trusted.
+export function guideRecord(P, t0) {
+  const g = P.flow && P.flow.g;
+  if (!g) return null;
+  const bpm = g.bpm, row = { metro: true, loop: g.loop, bpm, tempo: Math.round((100 * bpm) / (P.song.bpm || 80)) };
+  if (!g.J || g.lost) return { grid: null, row, bpm };
+  const at = (b) => Math.round(g.J.perf(g.J.map.timeOf(g.k * g.total + b)) - t0);
+  const clk = { points: [[g.b0, at(0)], [g.b0 + 1, at(1)]], lat: g.lat };
+  return { grid: clk, row: { ...row, clk }, bpm };
+}
+
+/* ---------- what moves on the screen ---------- */
+// The beat the guide is on: { sb (song beat, null in the count-in), bar, k (beat of the bar, 0-based), t (of the label) }
+export function guideAt(P, now = performance.now()) {
+  const g = P.flow && P.flow.g;
+  if (!g || !g.J) return null;
+  const beat = beatNow(g, now), bs = sbars();
+  if (beat < 0) {
+    const M = E.metreOf(bs[P.from]), len = bs[P.from].len, x = ((beat % len) + len) % len;
+    return { cin: true, sb: null, bar: P.from, k: Math.floor(x / M.unit + 1e-6), t: null };
+  }
+  const b = g.loop ? beat % g.total : Math.min(beat, g.total - 1e-3), sb = g.b0 + b;
+  let bar = P.from;
+  while (bar + 1 < P.to && bs[bar + 1].t <= sb + 1e-6) bar++;
+  const c = g.counts[bar - P.from], it = c && c.items.filter((x) => x.t <= sb + 1e-6).pop();
+  return { cin: false, sb, bar, k: it ? it.k : 0, t: it ? it.t : null };
+}
+
+// Each frame of a run: the count above the sheet, the beat lit under the notes, the line across the staff. Only classes
+// and two attributes change; the whole screen is painted again when the bar does.
+export function guideFrame(P) {
+  const g = P.flow && P.flow.g;
+  if (!g) return;
+  const at = guideAt(P);
+  const key = at ? [at.cin, at.bar, g.k].join() : 'wait';
+  if (key !== g.shown) { g.shown = key; paintSong(); }
+  countPaint(P, at);
+  const box = $('tl');
+  if (!box || !ST.stfC) return;
+  const t = at && at.t != null ? String(Math.round(at.t * 48)) : '';
+  for (const e of box.querySelectorAll('.bt')) e.classList.toggle('on', e.dataset.t === t);
+  const svgs = box.querySelectorAll('svg.staff.song');
+  ST.stfC.r.systems.forEach((q, i) => {
+    const ln = svgs[i] && svgs[i].querySelector('.ph');
+    if (!ln) return;
+    if (at && at.sb != null && at.sb >= q.tFrom - 1e-3 && at.sb < q.tTo - 1e-3) { const x = q.xAt(at.sb).toFixed(1); ln.setAttribute('x1', x); ln.setAttribute('x2', x); ln.setAttribute('visibility', 'visible'); } else ln.setAttribute('visibility', 'hidden');
+  });
+}
+// The count row: the words of the bar that sounds (of the first bar before a run), the current one lit
+export function countPaint(P, at = null) {
+  const el = $('flcount');
+  if (!el) return;
+  const c = countsOf(P)[(at ? at.bar : P.from) - P.from];
+  if (!c) return;
+  const k = c.words.join(' ');
+  if (el.dataset.k !== k) { el.dataset.k = k; el.innerHTML = c.words.map((w) => `<span>${w}</span>`).join(''); }
+  [...el.children].forEach((e, i) => { const on = !!at && i === at.k; if (e.classList.contains('on') !== on) e.classList.toggle('on', on); });
+}
