@@ -155,16 +155,22 @@ async function load(P) {
   ST.dirty = true;
   paintSong();
 }
+// Which bars he can play the notes of: went clean once (as the Start Learning planner reads it), or the status says more
+// than Learning. -> (bar index) => boolean
+export function barKnown(P, hands) {
+  const F = facetsOf(P.song), clean = E.passed(E.readSong(songLog(), P.song, { barList: sbars() }), E.finalHands(P.song))[hands] || new Set();
+  return (b) => { const w = E.wordOf(E.barFacet(F, b, hands)); return clean.has(b) || (!!w && w !== 'not-started' && w !== 'learning'); };
+}
 // -> { weak (engine flowWeakSpots, the known ones first), done } for these hands; the pause hint of Progress (app/flowprog.js) takes the same list
 export function trainList(P, recs, hands) {
   const bs = sbars(), notes = E.sliceNotes(P.song, 0, bs.length, hands), arr = E.songHash(P.song), saved = table(), head = `${pidOf({ song: P.song, hands })}|${hands}|`;
-  // passed = the notes of the bar went clean once (as the Start Learning planner reads it), or its status says more than Learning
-  const F = facetsOf(P.song), clean = E.passed(E.readSong(songLog(), P.song, { barList: bs }), E.finalHands(P.song))[hands] || new Set();
-  const known = (b) => { const w = E.wordOf(E.barFacet(F, b, hands)); return clean.has(b) || (!!w && w !== 'not-started' && w !== 'learning'); };
+  const known = barKnown(P, hands);
   const rows = songLog().filter((e) => e && e.song === P.song.id && e.hands === hands);
   const weak = E.flowWeakSpots({ bs, notes, recs, rows, song: P.song.id, hands, arr, tzMin: new Date().getTimezoneOffset() })
     .map((w) => ({ ...w, rec: saved[head + w.id] || null, passed: known(w.spot.fromBar) && known(w.spot.bar) }));
-  weak.sort((a, b) => (b.passed ? 1 : 0) - (a.passed ? 1 : 0) || b.score - a.score);
+  // a bar line crossed only a few times is where he still looks for the notes (24 -> 25: 15 s in 3 tries), not a weak move
+  const ready = (w) => w.passed && w.of >= E.FLOW_HIST.weakOf;
+  weak.sort((a, b) => ready(b) - ready(a) || b.passed - a.passed || b.score - a.score);
   const seen = new Set(weak.map((w) => w.id));
   // connections he worked on that are not weak any more: what became of them
   const done = [];

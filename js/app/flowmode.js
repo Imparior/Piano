@@ -33,7 +33,7 @@ import { guideAt, guideCfg, guideSet, guided, guidedKey, guidedRetune, guidedSta
 import { latMs } from './songcore.js';
 import { pianoClick } from './hub.js';
 import { gdFlowRun } from './guided.js';
-import { clickStep, trainAct, trainBack, trainContext, trainDone, trainEnter, trainLeave, trainModel, trainOn, trainPlayed, trainShown, trainSync } from './flowtrain.js';
+import { barKnown, clickStep, trainAct, trainBack, trainContext, trainDone, trainEnter, trainLeave, trainModel, trainOn, trainPlayed, trainShown, trainSync } from './flowtrain.js';
 
 const AGAIN_MS = 1300; // Loop: after so long a silence any key starts the next pass (as Learn's own restart), before it only the first notes
 const BUF_MS = 120;    // the keys of one chord: those that came just before the key that starts the pass belong to it
@@ -244,7 +244,7 @@ function historyOf(P, res) {
     const runs = rows.filter((e) => e.range === key && e.fl.c === 'guided').map((e) => ({ set: (e.clk && e.clk.set) || e.bpm, rh: e.fl.rh, no: e.fl.no, co: e.fl.co, cf: e.fl.cf, halts: !!(e.fl.h || []).length, done: !e.ab }));
     offer = E.flowTempoOffer(runs, { set: res.guide.set, written: P.song.bpm || 80 });
   }
-  return { goodRuns, habitual, offer };
+  return { goodRuns, habitual, offer, known: barKnown(P, P.hands) };
 }
 
 // The last 8 tries over the bar line of a tapped move, oldest first: read from the Flow records of the whole history
@@ -411,7 +411,7 @@ export function flowBreak(text = '') {
 function guideModel(P, F) {
   if (!guided()) return { guided: false };
   const g = F.g, at = g ? guideAt(P) : null;
-  return { guided: true, run: g ? { cin: !!at && at.cin, piano: g.src === 'piano', waiting: !g.J, adapt: g.adapt, bpm: g.bpm } : null, tempo: tempoInfo(P), tcfg: tempoCfg(), guide: guideCfg(), lat: latMs(), canPiano: pianoClick(), clickPiano: clickPiano() };
+  return { guided: true, run: g ? { cin: !!at && at.cin, piano: g.src === 'piano', waiting: !g.J, over: g.over, adapt: g.adapt, bpm: g.bpm } : null, tempo: tempoInfo(P), tcfg: tempoCfg(), guide: guideCfg(), lat: latMs(), canPiano: pianoClick(), clickPiano: clickPiano() };
 }
 // what the staff shows: at = the beat under the cursor (null = no cursor), shown = null all notes, or the last beat whose
 // notes are out (from memory); look = the beat whose line is in view

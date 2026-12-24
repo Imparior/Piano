@@ -74,6 +74,7 @@ export function flowLine(m) {
   if (m.guided && m.run) {
     if (m.run.waiting) return b('The piano is clicking.', 'Come in on any click: your first note sets the line.');
     if (m.run.cin) return b('Count-in.', 'Come in on the next ONE.');
+    if (m.run.over) return b('Playing.', 'The click has reached the end. Play your last notes.');
     return b('Playing.', (m.run.adapt ? `${m.run.bpm} bpm. The click follows a gradual change. ` : 'The click goes on. ') + 'Lose a beat and just come in again.');
   }
   if (m.live) return b('Playing.', 'The cursor goes where your hands are.');
@@ -112,8 +113,8 @@ const LEGEND = `<div class="flkey" aria-label="Colours of the line under the not
 
 /* ---------- the one recommendation ---------- */
 // goodRuns = clean, even tries in a row (this one too); habitual = beats where a pause keeps coming back; nBars = the
-// song's length in bars
-export function flowNext(res, { goodRuns = 0, habitual = null, nBars = 0, offer = null } = {}) {
+// song's length in bars; known(bar index) = he has the notes of that bar: a longer part never runs into bars he has not learned
+export function flowNext(res, { goodRuns = 0, habitual = null, nBars = 0, offer = null, known = () => true } = {}) {
   const { r, from, to } = res, rec = E.recommend(r, { goodRuns, habitual });
   if (!rec) return null;
   // Guided (F7): the tempo step from his last runs. A slower click never stands in for the notes or a pause at a bar line.
@@ -132,8 +133,11 @@ export function flowNext(res, { goodRuns = 0, habitual = null, nBars = 0, offer 
   if (x.k === 'hands') return { k: x.k, tip: x.ms > 0 ? 'Next: your left hand comes a little late. Think of both hands landing together.' : 'Next: your right hand comes a little late. Think of both hands landing together.' };
   const now = res.guide ? res.guide.bpm : r.bpm;
   if (x.k === 'tempo') return { k: x.k, tip: `Next: ${goodRuns} even tries in a row. Try it about 5 bpm faster${now ? ', near ' + Math.round(now + 5) : ''}.` };
-  const wide = Math.min(nBars, to + Math.max(2, to - from));
-  return wide > to ? { k: x.k, tip: 'Next: play a longer part.', label: `Play bars ${from + 1}–${wide}`, go: { from, to: wide } } : { k: x.k, tip: 'Next: play it again another day to keep it.' };
+  const more = Math.max(2, to - from);
+  let a = from, b = to;
+  while (b < nBars && b - to < more && known(b)) b++;
+  if (b === to) while (a > 0 && from - a < more && known(a - 1)) a--; // nothing known after it: join it to what comes before
+  return b > to || a < from ? { k: x.k, tip: 'Next: play a longer part.', label: `Play bars ${a + 1}–${b}`, go: { from: a, to: b } } : { k: x.k, tip: 'Next: play it again another day to keep it.' };
 }
 
 /* ---------- Compare (F5) ---------- */
@@ -167,7 +171,7 @@ export function flowResult(m) {
   if (m.cmp) return cmpBar(m);
   const q = flowSum(m.res), x = m.res.next;
   const btn = x && x.label ? `<button class="btn pri" data-act="flow" data-v="rec">${x.label}</button>` : '';
-  return `${LEGEND}<div class="blk flcard"><div><div class="h2">${esc(q.title)}</div><div class="meta">${esc(q.sub)}</div>${x ? `<div class="fltip">${esc(x.tip)}</div>` : ''}</div>${btn}</div><div class="flnums">${q.nums.map(([v, l]) => `<span class="meta"><b class="num">${v}</b> ${l}</span>`).join('')}<button class="btn sm ghost" data-act="flow" data-v="more" aria-expanded="${m.sel === 'more'}">Details</button></div>`;
+  return `${LEGEND}<div class="blk flcard"><div><div class="h2">${esc(q.title)}</div><div class="meta">${esc(q.sub)}</div>${x ? `<div class="fltip">${esc(x.tip)}</div>` : ''}</div><div class="flcb"><button class="btn sm ghost" data-act="flow" data-v="more" aria-expanded="${m.sel === 'more'}">Details</button>${btn}</div></div><div class="flnums">${q.nums.map(([v, l]) => `<span class="meta"><b class="num">${v}</b> ${l}</span>`).join('')}</div>`;
 }
 
 /* ---------- the panel: one tapped move, or Details ---------- */
@@ -311,7 +315,7 @@ export function flowFrame(a) {
    <div class="flres" id="sres"></div><div id="snext" hidden></div>
    <div class="flsheet" id="flsheet" role="dialog" aria-label="Timing details" hidden></div>
    <div class="fline"><span class="fb" id="sfb">&nbsp;</span><span class="meta num" id="sst"></span><span class="btns" id="sumBtns"></span></div>
-   <div class="dock ctl" id="ctl">${trans ? trainDock(setupBtn) : sit ? `${eyeBar}<span class="sp"></span><button class="btn pri" data-act="flow" data-v="go" id="runBtn">Play</button>` : `${guided ? '<button class="btn num" data-act="flow" data-v="sheet:tempo" id="flTempo">Tempo</button><button class="btn" data-act="flow" data-v="sheet:guide" id="flGuide">Guide</button>' : ''}<button class="btn" data-act="flow" data-v="loop" id="flLoop" aria-pressed="false">Loop off</button>${eyeBar}${setupBtn}<button class="btn" data-act="flow" data-v="cmpmore" id="flMore" aria-expanded="false" hidden>More</button><span class="sp"></span><button class="btn" data-act="flow" data-v="cmp" id="flCmp" hidden>Compare</button><button class="btn" data-act="flow" data-v="cmpoff" id="flBack" hidden>Back</button><button class="btn pri" data-act="flow" data-v="go" id="runBtn">Play</button>`}</div>
+   <div class="dock ctl" id="ctl">${trans ? trainDock(setupBtn) : sit ? `${eyeBar}<span class="sp"></span><button class="btn pri" data-act="flow" data-v="go" id="runBtn">Play</button>` : `${guided ? '<button class="btn num" data-act="flow" data-v="sheet:tempo" id="flTempo">Tempo</button><button class="btn" data-act="flow" data-v="sheet:guide" id="flGuide">Guide</button>' : ''}<button class="btn" data-act="flow" data-v="loop" id="flLoop" aria-pressed="false">Loop off</button>${eyeBar}${setupBtn}${guided ? '' : '<button class="btn flprac" data-act="song-stage" data-v="practice" title="Back to Practice: the next note waits for you">Practice</button>'}<button class="btn" data-act="flow" data-v="cmpmore" id="flMore" aria-expanded="false" hidden>More</button><span class="sp"></span><button class="btn" data-act="flow" data-v="cmp" id="flCmp" hidden>Compare</button><button class="btn" data-act="flow" data-v="cmpoff" id="flBack" hidden>Back</button><button class="btn pri" data-act="flow" data-v="go" id="runBtn">Play</button>`}</div>
    ${setup}
   </div>`;
 }

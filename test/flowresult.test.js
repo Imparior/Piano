@@ -35,4 +35,9 @@ test('one recommendation, with the bars to practise', () => {
   assert.equal(even.k, 'longer');
   assert.deepEqual(even.go, { from: 16, to: 24 });
   assert.equal(flowNext(res(play()), { nBars: BARS.length, goodRuns: 3 }).k, 'tempo');
+  // a longer part never runs into bars he has not learned; with none after it, it is joined to the known bars before it
+  const { from, to } = res(play()), go = (known) => flowNext(res(play()), { nBars: BARS.length, known }).go;
+  assert.deepEqual(go((b) => b < to + 1), { from, to: to + 1 });
+  assert.deepEqual(go((b) => b < to && b >= from - 2), { from: from - 2, to });
+  assert.equal(go((b) => b >= from && b < to), undefined);
 });

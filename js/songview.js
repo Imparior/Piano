@@ -283,6 +283,8 @@ export function vSongs(S, songs, x) {
 // The lane sits under the staff; the stage's line (and Tap's pad) under the board. Classes on the screen: rt-<stage>, rt-own.
 const rtLane = (x) => (x.rt ? `<div class="rtlane${x.rt.st === 'see' ? ' big' : ''}" id="rtlane"${x.rt.lane ? '' : ' hidden'}></div>` : '');
 const rtBelow = (x) => (x.rt ? `<div class="rtline" id="rtline">${x.rt.line}</div>${x.rt.pad ? RV.tapPad() : ''}` : '');
+// the way into Flow from the strict screen (x.flow false = Flow is possible here and off); the stage switch itself is in Setup
+const FLOW_BTN = '<button class="btn" data-act="song-stage" data-v="flow" id="flowBtn" title="Play at your own tempo and see where you pause">Flow</button>';
 const RT_GEAR = '<button class="btn sq ghost mtgear" data-act="mt-open" aria-label="Metronome settings" title="Metronome settings: tempo, tap tempo, sound, subdivisions, count-in">⚙</button>'; // the trainer always clicks: its stages keep the metronome sheet (stage C) without the switch
 const rtCls = (x) => (x.rt ? ' rt-' + x.rt.st + (x.rt.own ? ' rt-own' : '') : '');
 
@@ -414,7 +416,7 @@ function songFrameHtml(a) {
    </div>
    ${rtBelow(x)}
    <div class="fline"><span class="fb" id="sfb">&nbsp;</span><span class="meta" id="eyeLine">No letters. Hold the eye to see them; let go and they are gone.</span><span class="meta num" id="sst"></span><span class="btns" id="sumBtns"></span><button class="btn sm rsshow" data-act="rshide" hidden id="rsShow" aria-expanded="false">Results</button></div>
-   <div class="dock ctl" id="ctl">${dock}<span class="sp"></span>${eye}${setupBtn}</div>
+   <div class="dock ctl" id="ctl">${dock}<span class="sp"></span>${eye}${x.flow === false ? FLOW_BTN : ''}${setupBtn}</div>
    ${setup}
   </div>`;
 }

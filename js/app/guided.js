@@ -74,18 +74,19 @@ export function gdNextLine(s) {
   } catch (err) { addLog('guide: ' + err.message); return null; }
 }
 
-// What the planner would open now, for a line that promises it (Today's piece row and card, z30): the first block in
-// words and bars. null = nothing to plan. Reading a piece's history takes a quarter of a second on a slow phone, and Home
+// What the planner would play now, for a line that promises it (Today's piece row and card, z30): the first block that is
+// more than one try of old bars, in words and bars. null = nothing to plan. Reading a piece's history takes a quarter of a second on a slow phone, and Home
 // is painted often: the reading is kept until a try is added, a block is finished or a minute passes.
 let fc = { key: '' };
 export function gdForecast(id, minutes, type) {
   try {
     const now = Date.now(), key = [id, histKey(), flowKnown().length, JSON.stringify((ST.data.guide || {})[id] || {}).length, Math.floor(now / 60000)].join();
     if (fc.key !== key) fc = { key, ctx: gdCtx(id) };
-    const b = E.guideNext(fc.ctx, { minutes, type, now, start: now, done: [] });
-    if (!b) return null;
-    const L = E.gBlockLine(b);
-    return { from: b.from, to: b.to, title: L.title, sub: L.sub, why: L.why };
+    const blocks = E.guidePlan(fc.ctx, { minutes, type, now, start: now, done: [] }).blocks, first = blocks[0];
+    if (!first) return null;
+    // one try of old bars at the door is not what the sitting is about: name the bars it goes on to, and say what comes first
+    const one = (b) => b.kind === 'cold' || b.kind === 'recheck', b = blocks.find((x) => !one(x)) || first, L = E.gBlockLine(b);
+    return { from: b.from, to: b.to, title: L.title, sub: L.sub, why: b === first ? L.why : `First one try of bars ${first.from + 1}-${first.to} from memory. ${L.why}` };
   } catch (err) { addLog('guide: ' + err.message); return null; }
 }
 
@@ -305,6 +306,7 @@ export function gdFlowRun(P, x, { why = null } = {}) {
   if (r.act === 'again') { gdPaint(); return; }
   // the result stays in view a moment, then the sitting goes on (Next skips the wait)
   G.moveFn = () => (r.act === 'pass' ? gdPass(true) : gdBlockEnd('done', r.ok, 0));
+  G.held = r.act === 'pass' ? null : { b: G.blk, ok: r.ok }; // Finish in that moment: the block is done, not broken off
   gdMove(G.moveFn, FLOW_HOLD);
 }
 
@@ -340,16 +342,16 @@ function gdMove(fn, ms) {
 }
 
 // A block ends: stored for the day (guideRecord), then the planner picks the next one.
-function gdBlockEnd(end, ok, hold0 = GD_HOLD) {
+function gdBlockEnd(end, ok, hold0 = GD_HOLD, kept = end) { // kept: how the block itself is stored
   const song = gdSong(), b = G.blk;
   if (!b || !song) return;
   const minutes = Math.round((G.bms / 60000) * 10) / 10;
   // time up: the end screen names the steps not passed (they come back in a later sitting)
   const left = end === 'time' ? G.steps.slice(G.si).filter((s) => !['listen', 'understand'].includes(s.mode)).map((s) => s.title) : null;
-  const note = end === 'done' && E.FLOW_KINDS.includes(b.kind) ? G.note : '';
-  G.done.push({ ...b, end, ok, tries: G.btries.length, ms: G.bms, t: Date.now(), atMin: Math.round(G.ms / 60000), ...(left ? { left } : {}), ...(note ? { note } : {}) });
+  const note = kept === 'done' && E.FLOW_KINDS.includes(b.kind) ? G.note : '';
+  G.done.push({ ...b, end: kept, ok, tries: G.btries.length, ms: G.bms, t: Date.now(), atMin: Math.round(G.ms / 60000), ...(left ? { left } : {}), ...(note ? { note } : {}) });
   ST.data.guide = ST.data.guide || {};
-  ST.data.guide[song.id] = E.guideRecord(ST.data.guide[song.id], b, { end, ok, tries: G.btries.length, minutes }, Date.now(), tzNow());
+  ST.data.guide[song.id] = E.guideRecord(ST.data.guide[song.id], b, { end: kept, ok, tries: G.btries.length, minutes }, Date.now(), tzNow());
   saveData();
   G.blk = null;
   if (end === 'choice') { gdFinish(true); return; }
@@ -385,7 +387,8 @@ export function gdStop(end = 'choice', quiet = false) {
   if (!gdOn()) return;
   if (quiet) G.quiet = true;
   if (S.sp && S.sp.gdId === G.id && S.sp.live) abandon('choice');
-  if (G.blk) gdBlockEnd(end, null);
+  const w = G.pend && G.held && G.held.b === G.blk ? G.held : null;
+  if (G.blk) gdBlockEnd(end, w ? w.ok : null, GD_HOLD, w ? 'done' : end);
   else gdFinish(true);
 }
 
