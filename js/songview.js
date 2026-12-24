@@ -348,7 +348,9 @@ export function vSong(S, cfg, chip, x) {
    <div id="sres"></div>
    <div id="satw"></div>
    <div id="snext"></div>
+   <div id="fhint"></div>
    <div id="ppw"></div>
+   <div id="fprog"></div>
    <div class="blk kbblk" id="kbblk"${x.kbOff ? ' hidden' : ''}><div class="kbtop" id="kbTop"${x.kbCan ? '' : ' hidden'}><span class="meta">Screen piano</span><button class="btn ghost sm" data-act="sg" data-x="kb">Hide</button></div><div class="kb" id="kbw"></div></div>
    <button class="btn ghost sm kbshow" data-act="sg" data-x="kb" id="kbShow"${x.kbOff ? '' : ' hidden'}>Show screen piano</button>
   </div>`;
@@ -392,12 +394,13 @@ function songFrameHtml(a) {
     <label class="bars meta">Bars <select data-act="song-from" aria-label="From bar">${opts(P.from, 0)}</select>–<select data-act="song-to" aria-label="To bar">${bs.map((b) => `<option value="${b.i + 1}" ${b.i + 1 === P.to ? 'selected' : ''} ${b.i + 1 <= P.from ? 'disabled' : ''}>${b.i + 1}</option>`).join('')}</select></label>`;
   const sec = (t, h) => `<div class="fsec"><p class="cap">${t}</p>${h}</div>`;
   const setup = `<aside class="fsetup${open ? ' open' : ''}" id="fsetup" aria-label="Setup"><div class="fshead"><b>Setup</b><span class="sp"></span><button class="btn sq" data-act="fsetup" aria-label="Close setup">×</button></div><div class="fsbody">
+    ${x.scored ? '<div id="fhint"></div>' : ''}
     ${sec('Stage', `<div class="srow">${modeSeg}</div><div class="mline">${mlineHtml}</div>`)}
     ${range ? sec('Bars', `<div class="srow">${range}</div>`) : ''}
     ${sec('View', `${set}${stf && m !== 'perf' ? '<button class="btn ghost sm" data-act="sg" data-x="howto" id="howBtn">How to read</button>' : ''}<div class="frow">${sw('sg', !x.kbOff, 'Screen piano', ' data-x="kb"')}${x.scored ? sw('sg', x.mapOpen, 'Bar map open', ' data-x="map"') : ''}</div><div class="meta fleg" id="fleg" hidden>Fingers: 1 thumb · 2 index · 3 middle · 4 ring · 5 little. Same numbers in both hands.</div>`)}
     ${x.lh ? sec('Left hand', lhBar(x.lh)) : ''}
     ${sec('Practice', '<div id="seamw"></div><div id="joinw" class="joinw"></div>')}
-    ${x.scored ? sec('Progress', '<div id="satw"></div><div id="ppw"></div>') : '<div id="satw"></div><div id="ppw"></div>'}
+    ${x.scored ? sec('Progress', '<div id="satw"></div><div id="ppw"></div><div id="fprog"></div>') : '<div id="satw"></div><div id="ppw"></div>'}
   </div></aside>`;
   return `<div class="top ftop"><button class="btn sq" data-go="songs" aria-label="Close">×</button><div class="ftt"><h1>${esc(s.title)}</h1><div class="fst"><b id="phName"></b><span class="meta" id="phMeta"></span><span class="path" id="path"></span></div></div>${handSeg}<button class="btn sq" data-act="why" aria-label="I don't understand" title="I don't understand">?</button>${x.gl ? `<button class="btn pri gltop" data-act="gd" data-x="open" data-v="${esc(s.id)}">Start Learning</button>` : ''}${chip}</div>
   <div class="scroll songsc frame${x.guide ? ' inles' : x.ladder ? ' inles' + (x.ladder.ctl ? ' ctlon' : '') : ''}${x.kbOff ? '' : ' kbon'}${rtCls(x)}">

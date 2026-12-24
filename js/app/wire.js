@@ -1,4 +1,5 @@
 // js/app/wire.js: Document and window listeners of the eye, Listen and the click dispatch. Nothing imports this file, so it loads after the input hub and registers its listeners after the hub's, as in the single-file app.. Split out of js/app.js (0.60.1), no behaviour change.
+import { paintProg, progAct, progPick } from './flowprog.js';
 import * as E from '../engine/index.js';
 import { eye, eyeAlive, eyeOff, eyeOn, eyeUp } from './eye.js';
 import { importSong, metro, metroOn, pickMidiFile, pmSet, startListen, stopListen, wakeAudio } from './listen.js';
@@ -133,6 +134,7 @@ document.addEventListener('click', async (e) => {
       const el = $('fsetup'), sb = $('setupBtn');
       if (el) el.classList.toggle('open', S.fsetup);
       if (sb) sb.setAttribute('aria-expanded', String(S.fsetup));
+      if (S.fsetup && S.sp) paintProg(S.sp);
       if (S.fsetup && v === 'progress') { const pp = $('satw'); if (pp && pp.scrollIntoView) pp.scrollIntoView({ block: 'start' }); }
       break;
     }
@@ -161,6 +163,7 @@ document.addEventListener('click', async (e) => {
     case 'song-stage': setStage(v); break;
     case 'flow': flowAct(v); break; // Free Flow (F3): Play / Stop, Loop, Result
     case 'sg': songAct(t.dataset.x, v, t); break;
+    case 'fp': progAct(v); break; // Progress: the pause hint and its bar line (stage F9)
     case 'rt': rtAct(t.dataset.x, v, t); break; // Rhythm Trainer chips, Listen / See / Tap (0.67.0)
     case 'rte': rteAct(t.dataset.x, v, (go) => { if (go) rhythmStart(); else if (running(S.sp) || armed(S.sp)) startRun(); }); paintSong(); paintSheet(); break; // Rhythm Trainer Along / Guided / Alone (W2-E)
     case 'song-start': joinMove(S.sp); if (running(S.sp) || armed(S.sp)) { S.sp.fb = ''; S.sp.fbc = ''; startRun(); } else rhythmStart(); paintSong(); break;
@@ -211,6 +214,7 @@ document.addEventListener('change', (e) => {
   if (a === 'midi-out') midi.selectOutput(e.target.value || null);
   if (a === 'song-from') setRange(+e.target.value, Math.max(S.sp.to, +e.target.value + 1));
   if (a === 'song-to') setRange(S.sp.from, +e.target.value);
+  if (a === 'fp-line') progPick(e.target.value);
   mtInput(e);
   if (a === 'song-bpmv' && S.sp) { const b = +e.target.value; if (Number.isFinite(b) && b > 0) setBpm(S.sp.song, b); e.target.blur(); tempoChanged(); }
 });

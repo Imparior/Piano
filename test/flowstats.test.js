@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import { SHCHEDRYK } from '../js/songs/shchedryk.js';
 import { bars } from '../js/engine/song.js';
 import { emptyProgress, rangeKey, recordRun, logAbandoned, restoreTries, thinLog } from '../js/engine/songprogress.js';
-import { flowOfRow, flowRec, flowTransitions, weakList, flowSong, waited, MOVE_ON_SINCE } from '../js/engine/flowstats.js';
+import { flowOfRow, flowRec, flowTransitions, weakList, flowSong, flowDays, flowSig, waited, MOVE_ON_SINCE } from '../js/engine/flowstats.js';
 import { emptyData, mergeData, mergeFlow } from '../js/engine/store.js';
 import { memoryArchive } from '../js/engine/archive.js';
 
@@ -120,4 +120,40 @@ test('the archive keeps flow records apart from other kv', async () => {
   const a = memoryArchive();
   await a.setKVs([['flow:1:x', { id: 'x' }], ['piano.other', 1]]);
   assert.deepEqual((await a.scanKV('flow:1:')).map(([k]) => k), ['flow:1:x']);
+});
+
+test('the app waited on a wrong key: that time is searching, never a pause at the bar line', () => {
+  // a wrong key in the silence before bar 18: 300 ms before its first key
+  const at = KEYS.findIndex((k, i) => i && k[4 - 4] - KEYS[i - 1][0] > 900), keys = [...KEYS];
+  keys.splice(at, 0, [KEYS[at][0] - 300, 61, 60, 100, null, 0]);
+  const moved = flowRec(row({ keys, ctx: 'on' }), SHCHEDRYK), held = flowRec(row({ keys, ctx: 'wait' }), SHCHEDRYK);
+  assert.equal(moved.x.length, 3);
+  assert.equal(moved.x[0][3], 3, 'without waiting it is a pause with a wrong key');
+  assert.deepEqual(held.x.map((x) => x[1]), moved.x.slice(1).map((x) => x[1]), 'the waited bar line is not judged');
+});
+
+test('one bar line by day and by the way he played it', () => {
+  const rs = [rec(1, 900), rec(1, 500, { n: 1 }), rec(1, 700, { n: 2 }), rec(2, 0, { n: 0 }), rec(2, 400, { n: 1 }), rec(2, 500, { stage: 'explore', n: 2 }), rec(3, 0)];
+  rs[0].mode = 'notes'; rs[1].mode = 'notes'; rs[2].mode = 'recall'; rs[3].mode = 'perf'; rs[4].c = 'guided';
+  const d = flowDays(rs, '16>17', { tzMin: 0 });
+  assert.equal(d.days.length, 3);
+  assert.deepEqual([d.days[0].n, d.days[0].usual, d.days[0].first, d.days[0].halts], [3, 700, 900, 3]);
+  assert.deepEqual([d.days[1].n, d.days[1].usual, d.days[1].halts], [2, 200, 1], 'the Explore try is left out');
+  assert.equal(d.modes.recall.n, 1);
+  assert.equal(d.modes.perf.halts, 0);
+  assert.deepEqual(d.modes.flow, { n: 1, halts: 1 });
+  assert.deepEqual(flowDays(rs, '1>2', {}), { days: [], modes: {} });
+});
+
+test('the fastest steady tempo says where it was played; none under 3 runs', () => {
+  const at = (n, bpm, from) => ({ ...rec(1, 0, { n }), bpm, from, to: from + 4 });
+  assert.deepEqual([flowSong([at(0, 90, 0), at(1, 100, 4)])[0].stableTempo, flowSong([at(0, 90, 0)])[0].stableBars], [null, null]);
+  const [s] = flowSong([at(0, 90, 0), at(1, 100, 4), at(2, 70, 8), at(3, 60, 12)]);
+  assert.deepEqual([s.stableTempo, s.stableBars], [70, [9, 12]]);
+});
+
+test('a Flow pass is told apart in its record, and only its cache is read again', () => {
+  assert.equal(flowSig(row({ fl: { c: 'bg' } })), flowSig(row()));
+  assert.equal(flowRec(row({ fl: { c: 'free' } }), SHCHEDRYK).c, 'free');
+  assert.equal(flowRec(row({ fl: { c: 'bg' } }), SHCHEDRYK).c, undefined);
 });
