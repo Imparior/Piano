@@ -247,7 +247,7 @@ async function tapped() {
   await p.page.click('#tl .rib.k-pause .rbhit');
   await p.page.waitForFunction(() => /Your last/.test(document.getElementById('flsheet').textContent), null, { timeout: 8000 });
   let t = await p.text('flsheet');
-  ok(/Bar 17 → 18/.test(t) && /You waited about 0\.5 s/.test(t) && /Your last 2 tries: 2 with a pause here/.test(t) && /Expected at your tempo704 ms/.test(t) && /Played1228 ms/.test(t), 'a tapped pause says what happened: ' + t.slice(0, 120));
+  ok(/Bar 17 → 18/.test(t) && /You waited about 0\.5 s/.test(t) && /Your last 2 tries: 2 with a pause here/.test(t) && /Expected at your tempo704 ms/.test(t) && /Played1228 ms/.test(t), 'a tapped pause says what happened: ' + t.slice(0, 420));
   ok(await p.page.evaluate(() => document.querySelectorAll('#tl .rib.sel').length === 1), 'and is marked under the notes');
   await p.page.click('#flsheet [data-v=close]');
   ok(!(await p.page.isVisible('#flsheet')), 'the panel closes');
@@ -366,7 +366,7 @@ async function glate() {
   const run = onClick(p, keys);
   await run; await p.done(1); await p.sleep(200);
   let e = last(await p.log());
-  ok(!e.ab && e.errs === 0 && e.keys.length === keys.length && e.fl.no === 1 && e.fl.ln[0] === 0, 'pausing before every bar on the click: no note is lost: ' + JSON.stringify([e.ab, e.errs, e.keys.length, keys.length, e.fl.ln]));
+  ok(!e.ab && e.errs === 0 && e.keys.length === keys.length && e.fl.no === 1 && e.fl.ln[0] === 0, 'pausing before every bar on the click: no note is lost: ' + JSON.stringify([e.ab, e.errs, e.keys.length, keys.length, e.fl.ln]) + (await p.text('sfb')).slice(0, 160));
   ok(/You pause before every new bar/.test(await p.text('sres')) && /Practice \d+ → \d+/.test(await p.text('sres')), 'and the result speaks of the pauses, not of missed notes');
   await p.bars(16, 18); await p.page.click('#flLoop'); await p.page.click('#runBtn'); await job(p);
   const one = part(16, 18, 90, { pause: { 17: 600 } }), step = end(one) + 550;
