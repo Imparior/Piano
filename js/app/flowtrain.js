@@ -151,15 +151,18 @@ async function load(P) {
   let recs = [];
   try { recs = await flowRecords(); } catch (err) { noteError(err); }
   if (S.sp !== P || P.trn !== T || mine !== reading) return;
-  try { T.list = build(P, recs, hands); } catch (err) { noteError(err); T.list = { weak: [], done: [] }; }
+  try { T.list = trainList(P, recs, hands); } catch (err) { noteError(err); T.list = { weak: [], done: [] }; }
   ST.dirty = true;
   paintSong();
 }
-function build(P, recs, hands) {
-  const bs = sbars(), notes = allNotes(P), arr = E.songHash(P.song), saved = table(), head = `${pidOf(P)}|${hands}|`;
+// -> { weak, done } for these hands; the pause hint of Progress (app/flowprog.js) takes the same list
+export function trainList(P, recs, hands) {
+  const bs = sbars(), notes = E.sliceNotes(P.song, 0, bs.length, hands), arr = E.songHash(P.song), saved = table(), head = `${pidOf({ song: P.song, hands })}|${hands}|`;
   // notes on the sheet and from memory together: a connection that stops him is the same one
   const mine = recs.filter((r) => r && !r.skip && r.song === P.song.id && r.hands === hands && r.arr === arr).map((r) => ({ ...r, mem: 0 }));
-  const F = facetsOf(P.song), known = (b) => { const w = E.wordOf(E.barFacet(F, b, hands)); return !!w && w !== 'not-started' && w !== 'learning'; };
+  // passed = the notes of the bar went clean once (as the Start Learning planner reads it), or its status says more than Learning
+  const F = facetsOf(P.song), clean = E.passed(E.readSong(songLog(), P.song, { barList: bs }), E.finalHands(P.song))[hands] || new Set();
+  const known = (b) => { const w = E.wordOf(E.barFacet(F, b, hands)); return clean.has(b) || (!!w && w !== 'not-started' && w !== 'learning'); };
   const item = (spot, more) => {
     const id = E.spotId(bs, spot), rec = saved[head + id] || null;
     return { id, at: spot.at, spot, rec, passed: known(spot.fromBar) && known(spot.bar), ...more };

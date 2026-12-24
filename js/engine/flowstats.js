@@ -7,6 +7,7 @@
 //   flowTransitions()    per piece, arrangement, hands, notes | memory and bar line: how it goes now (Explore tries left out)
 //   weakList()           the bar lines to work on, the worst first
 //   flowSong()           per piece and hands: own tempo, longest part without a pause, stable tempo, retention
+//   flowDays()           one bar line through time, for Progress (stage F9): day by day and by the way he played it
 import { analyse, flowTag, FLOW } from './flow.js';
 import { bars, sliceNotes, winNotes } from './song.js';
 import { songHash, attemptId, attemptShown } from './attempts.js';
@@ -57,7 +58,9 @@ export function flowField(e, song, barList = null) {
 }
 
 // What a record depends on: the keys (their releases can arrive after the try was stored) and the engine version.
-export const flowSig = (e) => (e.keys || []).length + ':' + (e.keys || []).filter((k) => k && k[3] != null).length;
+// A pass made in Flow carries how it was played (free, guided, trainer); the other modes are told by `mode`.
+const flowKind = (e) => (e.fl && e.fl.c && e.fl.c !== 'bg' ? e.fl.c : null);
+export const flowSig = (e) => (e.keys || []).length + ':' + (e.keys || []).filter((k) => k && k[3] != null).length + (flowKind(e) ? ':' + flowKind(e) : '');
 
 const halted = (g) => g.kind === 'pause' || g.kind === 'stop';
 const two = (x) => (x == null ? null : Math.round(x * 100) / 100);
@@ -85,7 +88,7 @@ export function flowRec(e, song, barList = null) {
   const [a, b] = e.range.split('-').map(Number), bs = barList || barsOf(song);
   return {
     ...head, arr: e.arr || hashOf(song), hands: e.hands, mem: attemptShown(e) ? 0 : 1, mode: e.mode || 'notes',
-    ...(e.stage ? { stage: e.stage } : {}), ...(e.win ? { win: 1 } : {}), from: a, to: b, span: Math.min(b, bs.length) - a,
+    ...(flowKind(e) ? { c: flowKind(e) } : {}), ...(e.stage ? { stage: e.stage } : {}), ...(e.win ? { win: 1 } : {}), from: a, to: b, span: Math.min(b, bs.length) - a,
     bpm: r.bpm, pct: r.bpm && song.bpm ? Math.round((100 * r.bpm) / song.bpm) : null, cf: r.conf === 'good' ? 2 : r.conf === 'fair' ? 1 : 0,
     no: two(r.n.notes), rh: two(r.n.rhythm), co: two(r.n.cont), pauses, long, x, b: [...per.values()],
   };
@@ -147,7 +150,8 @@ export function flowSong(recs, opts = {}) {
     (by.get(key) || by.set(key, []).get(key)).push(r);
   }
   return [...by.values()].map((rs) => {
-    const full = rs.filter((r) => !r.win), stable = full.filter((r) => r.bpm && r.rh >= c.stableRhythm && !r.pauses).map((r) => r.bpm).sort((a, b) => b - a);
+    const full = rs.filter((r) => !r.win), stable = full.filter((r) => r.bpm && r.rh >= c.stableRhythm && !r.pauses).sort((a, b) => b.bpm - a.bpm);
+    const top = stable.length >= c.stableRuns ? stable[c.stableRuns - 1] : null; // reached in 3 runs, and where the third was played
     let row = 0;
     for (let i = full.length - 1; i >= 0 && !full[i].pauses; i--) row++;
     const retention = [];
@@ -159,12 +163,32 @@ export function flowSong(recs, opts = {}) {
     for (const r of rs) for (const [bar, n, credit, pauses] of r.b) (bm.get(bar) || bm.set(bar, []).get(bar)).push({ n, credit, pauses });
     return {
       song: rs[0].song, arr: rs[0].arr, hands: rs[0].hands, runs: rs.length, since: rs[0].t, t: rs[rs.length - 1].t,
-      tempo: median(full.slice(-10).map((r) => r.bpm).filter(Boolean)), longest: Math.max(0, ...full.map((r) => r.long)),
-      stableTempo: stable.length >= c.stableRuns ? stable[c.stableRuns - 1] : null, cleanRow: row, retention: retention.slice(-10),
+      tempo: median(full.slice(-10).map((r) => r.bpm).filter(Boolean)), rhythm: median(full.slice(-c.last).map((r) => r.rh).filter((v) => v != null)), longest: Math.max(0, ...full.map((r) => r.long)),
+      stableTempo: top ? top.bpm : null, stableBars: top ? [top.from + 1, Math.min(top.from + top.span, top.to)] : null, cleanRow: row, retention: retention.slice(-10),
       bars: [...bm].sort((a, b) => a[0] - b[0]).map(([bar, xs]) => {
         const l = xs.slice(-c.last), n = l.reduce((s, v) => s + v.n, 0), pauses = l.reduce((s, v) => s + v.pauses, 0);
         return { bar: bar + 1, tries: xs.length, rhythm: n > pauses ? two(l.reduce((s, v) => s + v.credit, 0) / (n - pauses)) : null, pauses };
       }),
     };
   });
+}
+
+// One bar line (key '16>17') of records already narrowed to one piece, arrangement and hands, notes and memory together.
+// days: oldest first, usual = median extra ms of the crossings that day, first = the day's first try. modes: how often it
+// stopped him, per way of playing (notes, recall, perf, rhythm; flow = any Flow pass). Explore tries are left out.
+export function flowDays(recs, key, opts = {}) {
+  const c = { ...FLOW_HIST, ...(opts.rules || {}) }, days = new Map(), modes = {};
+  for (const r of oldest(recs)) {
+    if (!usable(r, c) || r.stage === 'explore') continue;
+    for (const [f, to, ex, k] of r.x) {
+      if (`${f + 1}>${to + 1}` !== key) continue;
+      const day = dayOf(r.t, opts.tzMin), m = r.c ? 'flow' : r.mode;
+      const d = days.get(day) || days.set(day, { day, t: r.t, first: ex, xs: [], halts: 0 }).get(day);
+      d.xs.push(ex);
+      const x = modes[m] || (modes[m] = { n: 0, halts: 0 });
+      x.n++;
+      if (k > 0) { d.halts++; x.halts++; }
+    }
+  }
+  return { days: [...days.values()].map(({ xs, ...d }) => ({ ...d, n: xs.length, usual: median(xs) })), modes };
 }

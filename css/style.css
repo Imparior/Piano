@@ -1595,3 +1595,21 @@ button.chip{height:44px}.lhx{min-height:44px}
   .flcard{flex-wrap:wrap;gap:8px}
   .flcard>div{flex:1 0 100%}
 }
+
+/* Flow outside Flow (0.86.0, stage F9): the pause hint of Progress and the "Without stopping" block */
+#fhint:empty{display:none}
+.fhint{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:10px;background:color-mix(in srgb,var(--neg) 14%,var(--blk));border-radius:12px;padding:10px 12px;font-size:14px;line-height:1.4}
+.fhint>span:first-child{flex:1 1 220px}
+.fhint .frow{display:flex;gap:8px}
+.fhint .btn{min-height:44px}
+.fprog{display:flex;flex-direction:column;gap:12px}
+.fprog .cap{margin:0}
+.fprog .meta{font-size:13px;line-height:1.5;color:#c3c6ce}
+.fpline{display:flex;flex-direction:column;gap:10px}
+.fpline select{min-height:44px;margin-left:6px}
+.fpline .btn{min-height:44px;align-self:flex-start}
+.fpday{display:grid;grid-template-columns:52px 1fr 40px 62px;gap:8px;align-items:center}
+.fpday b{font-size:13px;text-align:right}
+.fpbar{height:12px}
+.fpbar i{display:block;height:100%;border-radius:4px;background:var(--pos)}
+.fpbar i.bad{background:var(--neg)}

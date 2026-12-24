@@ -1,4 +1,5 @@
 // js/app/songpaint.js: Song screen painting: frame, map, panels.. Split out of js/app.js (0.60.1), no behaviour change.
+import { paintProg } from './flowprog.js';
 import * as TR from './transport.js';
 import * as E from '../engine/index.js';
 import * as LP from '../lpview.js';
@@ -617,6 +618,7 @@ export function paintSong() {
     const pk = [mstC.k, P.from, P.to, P.hands, mode, Math.round(tempoPct(s)), !!cfg.song.pp].join();
     if (pw.dataset.k !== pk) { pw.dataset.k = pk; pw.innerHTML = panelHtml(P); }
   } else if (pw && !scored(s) && pw.innerHTML) { pw.dataset.k = ''; pw.innerHTML = ''; }
+  paintProg(P); // the pause hint and "Without stopping" (0.86.0, stage F9)
   const nxh = P.nx && P.nx.kind === 'lhnext' ? `<div class="nextc"><p class="cap" style="margin:0">Next</p><div class="h2">Next left hand · ${hesc(E.patName(s, P.nx.pat))}</div><div class="why">${hesc(P.nx.why)}</div><div class="btns"><button class="btn pri" data-act="sg" data-x="lhgo" data-id="${hesc(s.base)}" data-v="${P.nx.pat}">Try ${hesc(E.patName(s, P.nx.pat))}</button><button class="btn" data-act="song-restart">Stay with ${hesc(E.patName(s, s.pat))}</button></div></div>` : P.nx ? (P.nx.kind === 'back' ? `<div class="nextc"><p class="cap" style="margin:0">Next</p><div class="h2">Back to ${hesc(SV.barsText(P.nx.from, P.nx.to).toLowerCase())}</div><div class="why">${hesc(P.nx.why)}</div><div class="btns"><button class="btn pri" data-act="song-unloop">Back to ${hesc(SV.barsText(P.nx.from, P.nx.to).toLowerCase())}</button><button class="btn" data-act="song-restart">Loop again</button></div></div>` : SV.nextCard(P.nx, 'Again ' + SV.barsText(P.from, P.to).toLowerCase())) : '';
   const nx = $('snext');
   if (nx.dataset.k !== nxh) { nx.dataset.k = nxh; nx.innerHTML = nxh; rsSync(!!nxh); /* no auto-scroll to the Next card (Viktor 2026-12-15) */ }

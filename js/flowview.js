@@ -289,13 +289,14 @@ export function flowFrame(a) {
   const kind = `<div class="seg" id="flMode" role="group" aria-label="Free or with a click">${[['free', 'Free Flow'], ['guided', 'Guided'], ['trans', 'Transitions']].map(([v, t]) => `<button data-act="flow" data-v="mode:${v}" aria-pressed="${v === (trans ? 'trans' : guided ? 'guided' : 'free')}">${t}</button>`).join('')}</div>`;
   const box = (t, h) => `<div class="fsec"><p class="cap">${t}</p>${h}</div>`;
   const setup = `<aside class="fsetup${open ? ' open' : ''}" id="fsetup" aria-label="Setup"><div class="fshead"><b>Setup</b><span class="sp"></span><button class="btn sq" data-act="fsetup" aria-label="Close setup">×</button></div><div class="fsbody">
+    <div id="fhint"></div>
     ${box('Stage', `<div class="srow">${modeSeg}</div><div class="mline">${FLOW_LINE}</div>`)}
     ${box('Hands', `<div class="srow">${handSeg}</div>`)}
     ${box('Bars', `<div class="srow">${rangeCtl}</div><div class="path" id="path"></div>`)}
     ${box('View', `<div class="frow">${sw('sg', c.fingers !== false, 'Fingers', ' data-x="fingers"')}${guides}${sw('sg', !x.kbOff, 'Screen piano', ' data-x="kb"')}</div><button class="btn ghost sm" data-act="sg" data-x="howto" id="howBtn">How to read</button><div class="meta fleg" id="fleg" hidden></div>`)}
     ${lh ? box('Left hand', lh) : ''}
     ${x.gl ? box('Lesson', `<button class="btn" data-act="gd" data-x="open" data-v="${esc(song.id)}">Start Learning</button>`) : ''}
-    ${box('Progress', '<div id="satw"></div><div id="ppw"></div>')}
+    ${box('Progress', '<div id="satw"></div><div id="ppw"></div><div id="fprog"></div>')}
   </div></aside>`;
   const eyeBar = `<span class="eyebar" id="eyebar"><button class="eyebtn" id="eyeBtn" data-eye aria-label="Hold to see the note letters" title="Hold to see the note letters (on a computer: hold the \` key)">${EYE}</button></span>`;
   const setupBtn = `<button class="btn" data-act="fsetup" id="setupBtn" aria-expanded="${open}">Setup</button>`;
