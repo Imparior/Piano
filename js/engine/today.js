@@ -582,9 +582,10 @@ export function skillMap(data, { songs = [], now = 0, tzMin = 0, inSession = [],
   });
 }
 
-// Next skill of each track for the Today card: the first that is open or ready, in step order.
+// Next skill of each track for the Today card: the first that is open or ready, in step order. Not the Rhythm track:
+// its separate exercises are optional (0.78.0), so Today does not point at one; the skill map still has them all.
 export function nextPerTrack(data, { songs = [], now = 0, tzMin = 0, inSession = [] } = {}) {
-  return skillMap(data, { songs, now, tzMin, inSession, all: true }).map((t) => {
+  return skillMap(data, { songs, now, tzMin, inSession, all: true }).filter((t) => t.id !== 'rh').map((t) => {
     const all = t.steps.flatMap((s) => s.skills);
     const pick = all.find((s) => s.today) || all.find((s) => s.code === 'i') || all.find((s) => s.code === 'n') || all.find((s) => s.code === 'w');
     return { id: t.id, title: t.title, text: pick ? short(pick.title) + (pick.today ? ', in today\'s session' : pick.code === 'i' ? ', started' : pick.code === 'w' ? ' (waits)' : '') : 'Every skill Practiced' };

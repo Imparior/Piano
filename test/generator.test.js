@@ -128,7 +128,7 @@ test('scenario 1: a beginner from zero', () => {
   const first = sim.plan(20);
   assert.ok(!first.parts.some((p) => p.part === 'cold'), 'nothing to check yet');
   assert.equal(mins(first), 20, 'the cold minutes go to the first block');
-  assert.deepEqual(first.parts.map((p) => p.part), ['tech', 'tech', 'tech', 'check', 'piece', 'free'], 'keys, staff, rhythm, the check, the piece');
+  assert.deepEqual(first.parts.map((p) => p.part), ['tech', 'tech', 'check', 'piece', 'free'], 'keys, staff, the check, the piece');
   // (without the Staff course, 0.14.0 drills, the staff block is the first Reading skill those drills can run)
   for (const p of first.parts.filter((x) => x.part === 'tech' && x.track !== 'rd')) { assert.equal(skillOf(p.skill).step, 1); assert.ok(skillOf(p.skill).needs.every((n) => !drillFor(skillOf(n), DRILLS_NOW)), p.skill); } // a need the drills cannot train (the course's kb.grp) does not hold it
   const piece = first.parts.find((p) => p.part === 'piece');
@@ -155,7 +155,8 @@ test('scenario 1: a beginner from zero', () => {
     if (firstR < 0 && Object.values(sim.data.skills).some((r) => r.s === 'R')) firstR = day;
     sim.nextDay();
   }
-  for (const id of ['kb.landmarks', 'kb.white', 'rh.pulse', 'rh.quarters', 'ha.step']) assert.ok(isPracticed(sim.data, id), id);
+  for (const id of ['kb.landmarks', 'kb.white', 'ha.step']) assert.ok(isPracticed(sim.data, id), id);
+  assert.ok(!Object.keys(sim.data.skills).some((id) => id.startsWith('rh.')), 'no lesson plans a rhythm exercise (0.78.0)');
   assert.ok(firstR >= 5, 'Retained needs a next day and 4+ more days, got day ' + firstR);
   assert.equal(state(sim, 'kb.landmarks'), 'R');
   for (const id of ['ha.name.dom7:G', 'ha.circle', 'ha.close', 'kb.scale.C']) assert.equal(state(sim, id), '', id);
@@ -171,12 +172,12 @@ test('scenario 2: a fast learner gets new material in every session, on the same
     assert.equal(mins(x.s), 30);
     assert.ok(!partOf(x, 'cold'), 'no cold check on the day the skill was practiced');
     assert.ok(techOf(x).some((p) => !stateIn(x.before, p.skill)), 'session ' + i + ' opened nothing new');
-    // (the staff and rhythm blocks of every lesson go on where their course stopped: they may come again, src daily / rhythm)
-    for (const p of techOf(x).filter((y) => y.src !== 'daily' && y.src !== 'rhythm')) { assert.ok(!done.includes(p.skill), p.skill + ' came twice in one day'); done.push(p.skill); }
+    // (the staff block of every lesson goes on where its course stopped: it may come again, src daily)
+    for (const p of techOf(x).filter((y) => y.src !== 'daily')) { assert.ok(!done.includes(p.skill), p.skill + ' came twice in one day'); done.push(p.skill); }
   }
   const got = SKILLS.filter((s) => state(sim, s.id) === 'P');
   assert.ok(got.length >= 12, 'Practiced after one day: ' + got.length); // 0.34.0: at most NEW_MAX new skills a lesson
-  assert.ok(got.some((s) => s.step === 2) && got.some((s) => s.track === 'ha') && got.some((s) => s.track === 'rh'), 'no calendar limit');
+  assert.ok(got.some((s) => s.step === 2) && got.some((s) => s.track === 'ha') && !got.some((s) => s.track === 'rh'), 'no calendar limit');
   assert.ok(Object.values(sim.data.skills).every((r) => r.s !== 'R'), 'nothing is Retained on the first day');
   // too easy closes a block early, so the time goes to the next skill
   assert.equal(adaptBlock(Array(5).fill({ ok: true, fast: true })).act, 'close');
@@ -200,11 +201,11 @@ test('scenario 3: three sessions in one day', () => {
   for (const m of [10, 20, 30]) {
     const x = sim.session(m);
     assert.equal(mins(x.s), m);
-    assert.ok(techOf(x).length >= 2 && techOf(x).length <= 4, 'keys, staff, rhythm, hands: ' + techOf(x).length);
+    assert.ok(techOf(x).length >= 2 && techOf(x).length <= 4, 'keys, staff, hands: ' + techOf(x).length);
     assert.ok(partOf(x, 'piece') && partOf(x, 'piece').ladder && !partOf(x, 'free'), 'a piece lesson, its From the start step is the play-through');
     for (const it of (partOf(x, 'cold') || { items: [] }).items) { assert.ok(!cold.includes(it.skill), 'a second cold check of ' + it.skill + ' on one day'); cold.push(it.skill); }
-    for (const p of techOf(x).filter((y) => y.src !== 'daily' && y.src !== 'rhythm')) { assert.ok(!tech.includes(p.skill), p.skill + ' came back the same day'); tech.push(p.skill); }
-    assert.ok(techOf(x).some((p) => !stateIn(x.before, p.skill)), 'new material is there in every session');
+    for (const p of techOf(x).filter((y) => y.src !== 'daily')) { assert.ok(!tech.includes(p.skill), p.skill + ' came back the same day'); tech.push(p.skill); }
+    if (m >= 20) assert.ok(techOf(x).some((p) => !stateIn(x.before, p.skill)), 'new material in every longer session'); // the quick 10 may be the piece and reviews
     sim.t += H; // a break between the sessions
   }
   assert.ok(cold.length >= 3 && tech.length >= 6, cold.length + ' ' + tech.length);
@@ -246,9 +247,10 @@ test('scenario 4: Shchedryk from the first motif to Performance, led by the piec
     if (state(sim, 're.shch.all') === 'R') whenR = day;
     sim.nextDay();
   }
-  // eighths, 3/4, B♭ and E♭ are pulled forward by the first phrases
+  // B♭ and E♭ are pulled forward by the first phrases; eighths and 3/4 are left to him (0.78.0)
   const early = sim.sessions.slice(0, 6).flatMap((x) => techOf(x).filter((p) => p.src === 'piece').map((p) => p.skill));
-  for (const id of ['rh.34', 'rh.eighths', 'kb.black.10', 'kb.black.3']) assert.ok(early.includes(id), id + ' not pulled: ' + early);
+  for (const id of ['kb.black.10', 'kb.black.3']) assert.ok(early.includes(id), id + ' not pulled: ' + early);
+  assert.ok(!sim.sessions.some((x) => techOf(x).some((p) => p.track === 'rh')), 'no rhythm exercise on the whole way');
   // the way through the piece is the piece engine's: patterns, Learn, Recall, joints, two phrases, a section, the piece
   const kinds = sim.steps.map((p) => p.kind);
   for (const k of ['pattern', 'learn', 'recall', 'joint', 'pair', 'section', 'piece', 'check']) assert.ok(kinds.includes(k), k + ' never came: ' + [...new Set(kinds)]);
@@ -403,7 +405,7 @@ test('scenario 6: an old backup is placed on the map, and nothing else in it cha
 
 // ================= rules of the generator =================
 
-test('minutes: every length adds up, sections in the lesson order, staff and rhythm in every one', () => {
+test('minutes: every length adds up, sections in the lesson order, the staff in every one', () => {
   for (const m of [10, 15, 20, 30, 45, 60]) {
     const sim = midSim(4);
     const s = sim.plan(m);
@@ -411,7 +413,7 @@ test('minutes: every length adds up, sections in the lesson order, staff and rhy
     assert.equal(mins(s), m, m + ' min: ' + JSON.stringify(s.parts.map((p) => [p.part, p.sec, p.min])));
     // review (first tries), the technique sections in order, the check, the piece lesson last
     const order = s.parts.map((p) => (p.part === 'tech' ? p.sec : p.part));
-    const RANK = ['cold', 'notes', 'read', 'rhythm', 'hands', 'check', 'piece'];
+    const RANK = ['cold', 'notes', 'read', 'hands', 'check', 'piece'];
     assert.deepEqual(order, [...order].sort((a, b) => RANK.indexOf(a) - RANK.indexOf(b)), m + ': ' + order);
     assert.ok(s.parts.at(-1).part === 'piece' && s.parts.at(-1).ladder, 'the piece lesson ends it');
     for (const p of s.parts) assert.ok(p.min >= 1, m + ' ' + p.part + ' ' + p.min);
@@ -421,8 +423,8 @@ test('minutes: every length adds up, sections in the lesson order, staff and rhy
     assert.deepEqual(old.parts.slice(-2).map((p) => p.part), ['piece', 'free']);
     everyBlockHasWhy(s);
   }
-  // Viktor's example: 3 / 5 / 5 / 5 / 3 / 9 (the check is one of the five notes minutes)
-  assert.deepEqual(SESSION_PARTS[30], { warm: 3, notes: 4, read: 5, rhythm: 5, hands: 3, check: 1, piece: 9 });
+  // Viktor's example: 3 / 5 / 5 / 3 (the check is one of the five notes minutes), his 5 rhythm minutes go to the piece
+  assert.deepEqual(SESSION_PARTS[30], { warm: 3, notes: 4, read: 5, hands: 3, check: 1, piece: 14 });
   for (const [m, p] of Object.entries(SESSION_PARTS)) assert.equal(Object.values(p).reduce((a, b) => a + b, 0), +m);
   assert.equal(midSim(1).plan(25).min, 20, 'an unknown length falls back to 20');
 });
@@ -444,7 +446,7 @@ test('planning is pure and schedules only drills the app can run', () => {
 
 test('content order: today\'s bars, failed check, least time this week, then new', () => {
   const sim = midSim(6);
-  // give Harmony and Coordination time this week, Rhythm none
+  // give Harmony time this week, Rhythm none: Rhythm is never offered, however long ago
   for (const l of sim.data.lessons) for (const b of l.blocks) if (b.track === 'rh') b.track = 'ha';
   const tt = trackTime(sim.data.lessons, sim.t);
   assert.ok(tt.rh === 0 && tt.ha > 0);
@@ -453,8 +455,7 @@ test('content order: today\'s bars, failed check, least time this week, then new
   const tech = s.parts.filter((p) => p.part === 'tech');
   const src = tech.map((p) => p.src);
   assert.ok(src.includes('failed') && tech.find((p) => p.src === 'failed').skill === 'ha.step');
-  const bal = tech.find((p) => p.src === 'balance');
-  if (bal) { assert.equal(bal.track, 'rh'); assert.equal(bal.why, 'No Rhythm practice this week yet'); }
+  assert.ok(tech.every((p) => p.track !== 'rh'));
   assert.ok(src.indexOf('piece') < 0 || src.indexOf('piece') === src.lastIndexOf('piece') || src.slice(src.indexOf('piece')).every((x) => x === 'piece'));
   // sessions older than a week do not count
   assert.deepEqual(trackTime(sim.data.lessons, sim.t + 30 * D), { kb: 0, rh: 0, ha: 0, co: 0, re: 0, rd: 0 });
@@ -463,15 +464,14 @@ test('content order: today\'s bars, failed check, least time this week, then new
 test('a new skill opens only while its track has fewer than three open ones', () => {
   const data = { skills: {}, log: [], lessons: [] };
   for (const s of SKILLS.filter((x) => x.step === 1)) data.skills[s.id] = { s: 'P', p: T0, ok: 0, d: Math.floor(T0 / D) };
-  for (const id of ['rh.eighths', 'rh.34', 'rh.whole']) data.skills[id] = { s: 'I', i: T0 };
-  const s = buildSession({ data, songs: SONGS, minutes: 30, now: T0 + H, drills: ALL, song: 'ode' });
-  const rh = s.parts.filter((p) => p.part === 'tech' && p.track === 'rh');
-  assert.ok(rh.length >= 1 && rh.every((p) => ['rh.eighths', 'rh.34', 'rh.whole'].includes(p.skill)), 'open skills first, no fourth one: ' + rh.map((p) => p.skill));
-  // with one of them Practiced the next new Rhythm skill may come
-  data.skills['rh.eighths'] = { s: 'P', p: T0, ok: 0, d: Math.floor(T0 / D) };
-  data.skills['rh.34'] = { s: 'P', p: T0, ok: 0, d: Math.floor(T0 / D) };
-  data.skills['rh.whole'] = { s: 'P', p: T0, ok: 0, d: Math.floor(T0 / D) };
-  const s2 = buildSession({ data, songs: SONGS, minutes: 30, now: T0 + H, drills: ALL, song: 'ode' });
+  const open = ['kb.exact', 'kb.black', 'kb.feel.r4'];
+  for (const id of open) data.skills[id] = { s: 'I', i: T0 };
+  const s = buildSession({ data, songs: [], minutes: 30, now: T0 + H, drills: ALL });
+  const kb = s.parts.filter((p) => p.part === 'tech' && p.track === 'kb');
+  assert.ok(kb.length >= 1 && kb.every((p) => open.includes(p.skill)), 'open skills first, no fourth one: ' + kb.map((p) => p.skill));
+  // with them Practiced the next new Keyboard skill may come
+  for (const id of open) data.skills[id] = { s: 'P', p: T0, ok: 0, d: Math.floor(T0 / D) };
+  const s2 = buildSession({ data, songs: [], minutes: 30, now: T0 + H, drills: ALL });
   assert.ok(s2.parts.some((p) => p.part === 'tech' && !data.skills[p.skill]), 'something new opens');
 });
 
@@ -501,8 +501,8 @@ test('a piece ahead of the map pulls its missing skills forward and is not block
   const s = buildSession({ data: {}, songs: SONGS, song: 'jingle2', minutes: 30, now: T0, drills: ALL });
   assert.deepEqual([s.song, s.parts.find((p) => p.part === 'piece').from], ['jingle2', 0]);
   const tech = s.parts.filter((p) => p.part === 'tech');
-  assert.deepEqual(tech.filter((p) => p.src === 'piece').map((p) => p.skill), ['kb.landmarks', 'rd.tr.c4', 'rh.pulse'], 'the way to what the bars need starts at the roots (in the lesson order: keys, staff, rhythm); 0.55.0: the staff comes from pieceNeeds (both hands: a note in each clef)');
-  assert.ok(tech.length >= 3 && tech.every((p) => skillOf(p.skill).needs.every((n) => !drillFor(skillOf(n), ALL))), tech.map((p) => p.skill).join());
+  assert.deepEqual(tech.filter((p) => p.src === 'piece').map((p) => p.skill), ['kb.landmarks', 'rd.tr.c4'], 'the way to what the bars need starts at the roots (in the lesson order: keys, staff); 0.55.0: the staff comes from pieceNeeds (both hands: a note in each clef)');
+  assert.ok(tech.length >= 2 && tech.every((p) => skillOf(p.skill).needs.every((n) => !drillFor(skillOf(n), ALL))), tech.map((p) => p.skill).join());
   // a chord from outside the table that a piece plays is pulled like any other skill
   const data = { skills: Object.fromEntries(SKILLS.map((k) => [k.id, { s: 'P', p: T0, ok: 0, d: Math.floor(T0 / D) }])) };
   const song = { id: 'x', title: 'Test piece', notes: [{ m: 72, t: 0, d: 4, h: 'R', f: 0 }, ...[51, 55, 58].map((m) => ({ m, t: 0, d: 4, h: 'L', f: 0 }))], sigs: [{ t: 0, num: 4, den: 4 }], phrases: [{ name: 'All', from: 0, to: 1 }] };
@@ -536,8 +536,8 @@ test('inside a block: too easy closes, two failures step back, a third goes to t
   assert.equal(adaptBlock([no, slow, no, slow, slow, no, slow, no, slow, slow].map((r, i) => ({ ...r, id: i }))).act, 'easier', '60 %');
   assert.equal(adaptBlock([no, ...Array(9).fill(slow)].map((r, i) => ({ ...r, id: i }))).act, 'go', '90 %');
   assert.equal(adaptBlock([no, ...Array(10).fill(slow)].map((r, i) => ({ ...r, id: i }))).act, 'harder', 'the last ten all right');
-  assert.equal(prereqOf({ skills: { 'kb.cpos': { s: 'P' } } }, skillOf('co.longbass')).id, 'rh.quarters');
-  assert.equal(prereqOf({ skills: { 'kb.cpos': { s: 'P' }, 'rh.quarters': { s: 'R' } } }, skillOf('co.longbass')).id, 'rh.quarters');
+  assert.equal(prereqOf({ skills: { 'kb.cpos': { s: 'P' } } }, skillOf('co.longbass')).id, 'kb.cpos');
+  assert.equal(prereqOf({}, skillOf('rh.quarters')).id, 'rh.pulse');
   assert.equal(prereqOf({}, skillOf('rh.pulse')), null);
 });
 
