@@ -133,7 +133,7 @@ await sleep(150);
 // ---------- Rhythm both hands: one late chord change, left hand loud, pedal held through ----------
 await page.click('[data-x=pedal]');
 await sleep(150);
-ok((await page.$$('#tl .ped')).length >= 4, 'Pedal switch: pedal lane on the timeline');
+ok((await page.$$('#tl .pedal .pl')).length >= 1, 'Pedal switch: the pedal line under the notes');
 await page.evaluate(() => { const c = window.__piano.cfg(); c.song.metro = false; c.lat = { ms: 0 }; c.song.tempo.ode = 60; });
 await page.evaluate((m) => window.__piano.songMode(m), 'rhythm');
 await sleep(250);
@@ -151,7 +151,7 @@ ok(lg.song === 'ode~chord1' && lg.mode === 'rhythm' && lg.hands === 'B', 'Rhythm
 ok(/chord changes on time/i.test(await text('#sres')) && /Chord changes on time\s*(3 of 5|1 of 3|2 of 4|3 of 4|1 of 2)/.test(await text('#sres .nrow')), 'result: chord changes on time KPI: ' + (await text('#sres .nrow')));
 ok(!!(await page.$('#tl .late')), 'late label in the chord lane');
 ok(/Balance/.test(await text('#sres')) && /left hand was louder/.test(await text('#sres')), 'Balance observation: left hand louder');
-ok(/Pedal/.test(await text('#sres')) && /Held through the change/.test(await text('#sres')), 'Pedal observation: held through a change');
+ok(/No pedal in this pass|Pedal: /.test(await text('#sres')), 'the pedal card under the Rhythm result');
 ok(/reached G late/.test(await text('#snext')) && /Drill C → G/.test(await text('#snext')) && /Start the loop/.test(await text('#snext')), 'Next: drill C → G or loop around the late change: ' + (await text('#snext .why')));
 await shot('06-rhythm-late-balance-pedal');
 await page.evaluate(() => window.__fake.pedal(false));

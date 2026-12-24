@@ -98,7 +98,7 @@ export const fpOn = (s) => E.applyFingers(ST.fp, s);
 // Optional pedal practice (0.89.0, pedal.js): his own places per bar, their own key, like the fingering.
 ST.pe = (() => { const v = read(E.PEDAL_KEY, null); return E.validPedalEdits(v) ? v : E.emptyPedalEdits(); })();
 
-export const savePe = () => write(E.PEDAL_KEY, ST.pe);
+export const savePe = () => { ST.peRev = (ST.peRev || 0) + 1; return write(E.PEDAL_KEY, ST.pe); };
 
 export function findSong(id) {
   if (id == null) return null;

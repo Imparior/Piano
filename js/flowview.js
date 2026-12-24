@@ -12,6 +12,7 @@
 //     guide (flowguide.js GUIDE_DEF), lat { ms, guess }, canPiano, clickPiano }
 // res = { r (analyse), errs, from, to (bar indices), bar, end, mode, bars (song.js bars), next, hands, keys, ped (the pass as
 //         it was played, for Compare), t? (a stored try: its time) }
+import { PED_BTN, PED_FOOT, PED_NOTE } from './pedalview.js';
 import * as E from './engine/index.js';
 import { trainCard, trainDock, trainLine, trainMeta } from './flowtrainview.js';
 
@@ -171,7 +172,10 @@ export function flowResult(m) {
   if (m.cmp) return cmpBar(m);
   const q = flowSum(m.res), x = m.res.next;
   const btn = x && x.label ? `<button class="btn pri" data-act="flow" data-v="rec">${x.label}</button>` : '';
-  return `${LEGEND}<div class="blk flcard"><div><div class="h2">${esc(q.title)}</div><div class="meta">${esc(q.sub)}</div>${x ? `<div class="fltip">${esc(x.tip)}</div>` : ''}</div><div class="flcb"><button class="btn sm ghost" data-act="flow" data-v="more" aria-expanded="${m.sel === 'more'}">Details</button>${btn}</div></div><div class="flnums">${q.nums.map(([v, l]) => `<span class="meta"><b class="num">${v}</b> ${l}</span>`).join('')}</div>`;
+  // optional pedal practice (0.90.0): Pedal | Timing over the card, the count in the numbers of both
+  const ped = m.pedal, nums = `<div class="flnums">${[...q.nums, ...(ped && ped.count ? [ped.count] : [])].map(([v, l]) => `<span class="meta"><b class="num">${v}</b> ${l}</span>`).join('')}</div>`;
+  if (ped && ped.view === 'pedal') return `${ped.used ? ped.keys : `<div class="flkey">${ped.seg}</div>`}${ped.card}${nums}`;
+  return `${ped ? LEGEND.replace('>', '>' + ped.seg) : LEGEND}<div class="blk flcard"><div><div class="h2">${esc(q.title)}</div><div class="meta">${esc(q.sub)}</div>${x ? `<div class="fltip">${esc(x.tip)}</div>` : ''}</div><div class="flcb"><button class="btn sm ghost" data-act="flow" data-v="more" aria-expanded="${m.sel === 'more'}">Details</button>${btn}</div></div>${nums}`;
 }
 
 /* ---------- the panel: one tapped move, or Details ---------- */
@@ -291,7 +295,7 @@ const EYE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10
 // a: what songview's play frame gets ({ S, s, c, x, chip, modeSeg, handSeg, rangeCtl, sw, guides, lh, guided })
 export function flowFrame(a) {
   // sit = a Flow step of Start Learning (stage F10): the sitting card above the sheet; no Setup, mode switch or Loop
-  const { S, s: song, c, x, chip, modeSeg, handSeg, rangeCtl, sw, guides, lh, guided = false, trans = false, sit = false } = a, open = !!S.fsetup && !sit;
+  const { S, s: song, c, x, chip, modeSeg, handSeg, rangeCtl, sw, guides, pedSw = '', lh, guided = false, trans = false, sit = false } = a, open = !!S.fsetup && !sit;
   const kind = `<div class="seg" id="flMode" role="group" aria-label="Free or with a click">${[['free', 'Free Flow'], ['guided', 'Guided'], ['trans', 'Transitions']].map(([v, t]) => `<button data-act="flow" data-v="mode:${v}" aria-pressed="${v === (trans ? 'trans' : guided ? 'guided' : 'free')}">${t}</button>`).join('')}</div>`;
   const box = (t, h) => `<div class="fsec"><p class="cap">${t}</p>${h}</div>`;
   const setup = `<aside class="fsetup${open ? ' open' : ''}" id="fsetup" aria-label="Setup"><div class="fshead"><b>Setup</b><span class="sp"></span><button class="btn sq" data-act="fsetup" aria-label="Close setup">×</button></div><div class="fsbody">
@@ -299,7 +303,7 @@ export function flowFrame(a) {
     ${box('Stage', `<div class="srow">${modeSeg}</div><div class="mline">${FLOW_LINE}</div>`)}
     ${box('Hands', `<div class="srow">${handSeg}</div>`)}
     ${box('Bars', `<div class="srow">${rangeCtl}</div><div class="path" id="path"></div>`)}
-    ${box('View', `<div class="frow">${sw('sg', c.fingers !== false, 'Fingers', ' data-x="fingers"')}${guides}${sw('sg', !x.kbOff, 'Screen piano', ' data-x="kb"')}</div><button class="btn ghost sm" data-act="sg" data-x="howto" id="howBtn">How to read</button><div class="meta fleg" id="fleg" hidden></div>`)}
+    ${box('View', `<div class="frow">${sw('sg', c.fingers !== false, 'Fingers', ' data-x="fingers"')}${guides}${sw('sg', !x.kbOff, 'Screen piano', ' data-x="kb"')}${sit ? '' : pedSw}</div>${sit || x.pedal == null || trans ? '' : PED_NOTE}<button class="btn ghost sm" data-act="sg" data-x="howto" id="howBtn">How to read</button><div class="meta fleg" id="fleg" hidden></div>`)}
     ${lh ? box('Left hand', lh) : ''}
     ${x.gl ? box('Lesson', `<button class="btn" data-act="gd" data-x="open" data-v="${esc(song.id)}">Start Learning</button>`) : ''}
     ${box('Progress', '<div id="satw"></div><div id="ppw"></div><div id="fprog"></div>')}
@@ -314,8 +318,8 @@ export function flowFrame(a) {
    </div>
    <div class="flres" id="sres"></div><div id="snext" hidden></div>
    <div class="flsheet" id="flsheet" role="dialog" aria-label="Timing details" hidden></div>
-   <div class="fline"><span class="fb" id="sfb">&nbsp;</span><span class="meta num" id="sst"></span><span class="btns" id="sumBtns"></span></div>
-   <div class="dock ctl" id="ctl">${trans ? trainDock(setupBtn) : sit ? `${eyeBar}<span class="sp"></span><button class="btn pri" data-act="flow" data-v="go" id="runBtn">Play</button>` : `${guided ? '<button class="btn num" data-act="flow" data-v="sheet:tempo" id="flTempo">Tempo</button><button class="btn" data-act="flow" data-v="sheet:guide" id="flGuide">Guide</button>' : ''}<button class="btn" data-act="flow" data-v="loop" id="flLoop" aria-pressed="false">Loop off</button>${eyeBar}${setupBtn}${guided ? '' : '<button class="btn flprac" data-act="song-stage" data-v="practice" title="Back to Practice: the next note waits for you">Practice</button>'}<button class="btn" data-act="flow" data-v="cmpmore" id="flMore" aria-expanded="false" hidden>More</button><span class="sp"></span><button class="btn" data-act="flow" data-v="cmp" id="flCmp" hidden>Compare</button><button class="btn" data-act="flow" data-v="cmpoff" id="flBack" hidden>Back</button><button class="btn pri" data-act="flow" data-v="go" id="runBtn">Play</button>`}</div>
+   <div class="fline"><span class="fb" id="sfb">&nbsp;</span>${x.pedal && !sit && !trans ? PED_FOOT : ''}<span class="meta num" id="sst"></span><span class="btns" id="sumBtns"></span></div>
+   <div class="dock ctl" id="ctl">${trans ? trainDock(setupBtn) : sit ? `${eyeBar}<span class="sp"></span><button class="btn pri" data-act="flow" data-v="go" id="runBtn">Play</button>` : `${guided ? '<button class="btn num" data-act="flow" data-v="sheet:tempo" id="flTempo">Tempo</button><button class="btn" data-act="flow" data-v="sheet:guide" id="flGuide">Guide</button>' : ''}<button class="btn" data-act="flow" data-v="loop" id="flLoop" aria-pressed="false">Loop off</button>${x.pedal ? PED_BTN : ''}${eyeBar}${setupBtn}${guided ? '' : '<button class="btn flprac" data-act="song-stage" data-v="practice" title="Back to Practice: the next note waits for you">Practice</button>'}<button class="btn" data-act="flow" data-v="cmpmore" id="flMore" aria-expanded="false" hidden>More</button><span class="sp"></span><button class="btn" data-act="flow" data-v="cmp" id="flCmp" hidden>Compare</button><button class="btn" data-act="flow" data-v="cmpoff" id="flBack" hidden>Back</button><button class="btn pri" data-act="flow" data-v="go" id="runBtn">Play</button>`}</div>
    ${setup}
   </div>`;
 }

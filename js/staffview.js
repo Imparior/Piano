@@ -73,6 +73,7 @@ export function notePieces(a, z, B) {
 //      ribbon (Flow result: [{ i, from, to (beats), kind, label }] the timing of each move, a line under the staves),
 //      fitH, rows (play frame: the stage height in px and its rows; a range that fits them is drawn big enough to fill it) }
 // Returns { systems: [{ html, first, last, tFrom, tTo, xAt(t) }], bps, scale }; xAt gives the playhead x in the svg.
+const PED_H = 44; // the optional pedal line under a system (pedalview.js PED_H)
 const BEAT_H = 16; // the counted beats under a system (Guided Flow)
 const RIB_H = 34, HEAD_L = 7; // the Flow result's line under a system; a note head's half width
 const FIT = new Map(); // play frame: range + size -> the scale that fills the stage (0 = the usual one)
@@ -168,7 +169,7 @@ export function songStaff(o) {
   // stage empty. When the whole range fits in the frame's rows (o.rows lines in o.fitH px), the staff is made as big as the
   // stage allows and fills its height: a bigger line, or the range on two lines. Cached per range and size (not per note).
   if (o.fitH > 80 && lay.systems.length <= (o.rows || 2)) {
-    const ck = [song.id, o.from, o.to, o.hands, o.widthPx, o.fitH, o.rows, o.guides, o.fingers, o.lhChords, !!o.chords, o.mode, !!o.ribbon, !!o.beats].join('|');
+    const ck = [song.id, o.from, o.to, o.hands, o.widthPx, o.fitH, o.rows, o.guides, o.fingers, o.lhChords, !!o.chords, o.mode, !!o.ribbon, !!o.beats, !!o.pedal].join('|');
     let fs = FIT.get(ck);
     if (fs == null) {
       const rows = o.rows || 2, htOf = (sys) => Math.max(...sys.map((q) => +((q.html.match(/viewBox="0 0 [\d.]+ ([\d.]+)"/) || [])[1] || 1)));
@@ -459,7 +460,7 @@ function drawSystem(o, grp, ks, H, Wu, sig, bps, si, named) {
   const fingL = o.fingers && !o.lhChords && L.rows.fing.some((q) => q.t.some(Boolean));
   const fingLy = fingL ? yz + 9 : null;
   if (fingL) yz += rh(L.rows.fing);
-  const Ht = yz + 6 + (o.beats ? BEAT_H : 0) + (o.ribbon ? RIB_H : 0);
+  const Ht = yz + 6 + (o.beats ? BEAT_H : 0) + (o.ribbon ? RIB_H : 0) + (o.pedal ? PED_H : 0);
   const out = [`<svg class="staff song" viewBox="0 0 ${Math.ceil(W)} ${Math.ceil(Ht)}" style="width:${Math.round((W / Wu) * 100)}%" data-sys="${si}" role="img" aria-label="Bars ${grp[0].b + 1} to ${grp[grp.length - 1].b + 1}, grand staff">`];
   // the current step: a column like the timeline's
   if (o.curT != null && o.mode !== 'recall') {
@@ -558,6 +559,7 @@ function drawSystem(o, grp, ks, H, Wu, sig, bps, si, named) {
       out.push(`<g class="rib k-${q.kind}" data-i="${q.i}"><rect class="rb" x="${x0}" y="${y + (red ? 0 : 3)}" width="${x1 - x0}" height="${red ? 12 : 6}" rx="3"/>${tail}<rect class="rbhit" data-act="flow" data-v="gap:${q.i}" x="${x0 - 2}" y="${y - 6}" width="${Math.max(24, x1 - x0 + 4)}" height="42"><title>Timing of this move</title></rect></g>`);
     }
   }
+  if (o.pedal) out.push(o.pedal({ lx, endX, yP: yz + 4 + (o.beats ? BEAT_H : 0) + (o.ribbon ? RIB_H : 0), barX, first: grp[0].b, last: grp[grp.length - 1].b, tFrom: grp[0].B.t, tTo: grp[grp.length - 1].B.t + grp[grp.length - 1].B.len, x: tX }));
   if (o.ph) out.push(`<line class="ph" x1="0" x2="0" y1="${TT - 14}" y2="${BT + 54}" visibility="hidden"/>`);
   out.push('</svg>');
   const cols = o.cursor ? [...X.keys()].sort((a, b) => a - b) : null;

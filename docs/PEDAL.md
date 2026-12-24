@@ -1,4 +1,4 @@
-# Optional pedal practice (0.89.0)
+# Optional pedal practice (0.89.0 engine, 0.90.0 screen)
 
 Viktor, 2026-12-24: the pedal is never required, only something he can turn on. Off by default. On or off, pedal results
 never touch bar status, clean runs, Notes / Rhythm / No stopping, `flowNext`, Start Learning, Today or the trainers.
@@ -35,5 +35,15 @@ fault. Waiting (Practice) runs get no verdict: the app waits there.
 
 A try keeps `pd: { n, ok, bad: [[beat, kind, ms]] }` (`pedalSummary`) when the setting is on, the pedal was pressed and
 at least one change was judged. It can always be worked out again from `keys` and `ped` (`pedalOfRow`).
+
+## The screen (0.90.0, `js/app/pedalui.js`, `js/pedalview.js`)
+
+- Switch: Setup › View › Pedal (the Left hand bar's Pedal switch is the same setting). Off = no line, no dock button, no
+  card; the only trace is the switch. Performance's own screen has no switch (it draws no staff).
+- First time on: "How to change the pedal" (sound examples, signal test); later from the result card and under "?".
+- Line under each staff system and under the timeline; tap a bar = Change here / Keep holding / No pedal.
+- Flow result: Pedal | Timing (`cfg.song.pedView`, Pedal first). Rhythm / Performance: the card under the result.
+- Tap a red or yellow mark: what happened, Mine, Correct, Left hand + pedal.
+- Not drawn in lessons, Start Learning or the Transition Trainer.
 
 Not checked on the real FP-10: whether CC64 arrives over Bluetooth.

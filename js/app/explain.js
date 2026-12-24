@@ -3,7 +3,7 @@ import * as E from '../engine/index.js';
 import * as XV from '../explainview.js';
 import { buildKeyboard, attachPointers } from '../keyboard.js';
 import { ST } from './state.js';
-import { $, S, saveData, toast } from './store.js';
+import { cfg, $, S, saveData, toast } from './store.js';
 import { flowOn, smode } from './songcore.js';
 import { paintSheet } from './screens.js';
 import { feelPause } from './byfeel.js';
@@ -66,6 +66,8 @@ export function whyPaint() {
   if (!W) return;
   const L = W.lesson;
   $('sheet').innerHTML = `<div class="sheetbg" data-act="why-close" data-bg><div class="sheet">${XV.whyHtml(W)}</div></div>`;
+  // optional pedal practice (0.90.0): its how-to sits under "?" once the line under the notes is on
+  if (S.screen === 'song' && cfg.song.pedal) $('whybox').insertAdjacentHTML('beforeend', '<button class="btn ghost" data-act="sg" data-x="pedhow">How to change the pedal</button>');
   if (L.steps[W.i].kb === false) { W.kb = null; return; }
   let lo = L.lo, hi = L.hi;
   while (hi - lo < 15) { lo--; hi++; }
