@@ -7,6 +7,7 @@
 //   stats.js    attempt log entries and the full statistics export for analysis
 //   midifile.js Standard MIDI File reader (and a tiny writer for tests and export)
 //   song.js     songs: text format, bars, phrases, practice steps, MIDI import
+//   pedal.js    optional pedal practice (0.89.0): where the pedal goes, his edits per bar, clean change verdicts
 //   fingering.js automatic fingering for notes without one (MIDI imports): chord spreads, Viterbi over finger-pair spans
 //   songprogress.js  song practice progress per bar range and hand, what to practice next
 //   align.js    Flow (0.77.0): score following by order and pitch, whole run and live, no clock needed
@@ -69,6 +70,7 @@ export * from './midifile.js';
 export * from './song.js';
 export * from './fingering.js';
 export * from './fingers.js';
+export * from './pedal.js';
 export * from './songprogress.js';
 export * from './rhythm.js';
 export * from './timing.js';

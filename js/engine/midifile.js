@@ -38,6 +38,7 @@ export function parseMidi(input) {
   const tracks = [];
   const tempos = [];
   const timeSigs = [];
+  const pedal = []; // sustain pedal (CC64) of every track: { tick, down }
   let endTick = 0;
 
   for (let ti = 0; ti < ntrks && p + 8 <= b.length; ti++) {
@@ -74,6 +75,7 @@ export function parseMidi(input) {
       const cmd = st & 0xf0, ch = st & 0x0f;
       const a = u8();
       const v = cmd === 0xc0 || cmd === 0xd0 ? 0 : u8();
+      if (cmd === 0xb0 && a === 64) pedal.push({ tick, down: v >= 64 });
       if (cmd === 0x90 && v > 0) {
         const key = ch * 128 + a;
         if (!open.has(key)) open.set(key, []);
@@ -95,7 +97,8 @@ export function parseMidi(input) {
   if (!timeSigs.length || timeSigs[0].tick > 0) timeSigs.unshift({ tick: 0, num: 4, den: 4 });
   tempos.sort(byTick);
   timeSigs.sort(byTick);
-  return { format, ppq, endTick, tracks, tempos: dedupe(tempos), timeSigs: dedupe(timeSigs) };
+  pedal.sort((a, b) => a.tick - b.tick || a.down - b.down); // a lift and a press on one tick: the lift first
+  return { format, ppq, endTick, tracks, tempos: dedupe(tempos), timeSigs: dedupe(timeSigs), pedal };
 }
 
 // Same tick twice: the later event wins.

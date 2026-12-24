@@ -1,7 +1,7 @@
 // js/app/datafile.js: Export, backup file and Restore.. Split out of js/app.js (0.60.1), no behaviour change.
 import * as E from '../engine/index.js';
 import * as V from '../views.js';
-import { $, LIB_KEY, S, allSongs, arc, arcIds, arcInfo, cfg, findSong, fpOn, planSongs, realSongs, replaceCfg, saveCfg, saveData, saveFp, saveProg, snapshot, songHistory, th, toast, write } from './store.js';
+import { $, LIB_KEY, S, allSongs, arc, arcIds, arcInfo, cfg, findSong, fpOn, planSongs, realSongs, replaceCfg, saveCfg, saveData, saveFp, savePe, saveProg, snapshot, songHistory, th, toast, write } from './store.js';
 import { ST } from './state.js';
 import { copyText } from './hub.js';
 import { paintSheet, show } from './screens.js';
@@ -32,6 +32,8 @@ export async function exportStats(win = String(E.HIST_DAYS)) {
     library: allSongs().filter((x) => !x.drill).map((x) => ({ id: x.id, title: x.title, composer: x.composer, bpm: x.bpm, bars: E.bars(x).length, phrases: x.phrases, builtin: !!x.builtin })),
     lib: ST.lib, // the imported songs themselves (0.23.1): this file restores them, as a backup does
     fingers: ST.fp, // the player's own fingering (0.37.0)
+    pedal: ST.pe, // his own pedal places per bar (0.89.0)
+    pedalAbout: 'Optional pedal practice (0.89.0, localStorage ' + E.PEDAL_KEY + '): s["<song id>|<arrangement hash>"]["<bar index, 0 = bar 1>"] = change | hold | none, his edits over the app\'s places. attempts[].ped = the pedal (CC64) as [ms from the first key, 1 down | 0 up]; attempts[].pd = { n changes judged, ok clean ones, bad: [[beat, long | caught | gap | again, ms]] }, only with pedal practice on, never counted in any status.',
     fingersAbout: 'Personal fingering (0.37.0, localStorage ' + E.FINGERS_KEY + '): s["<song>|<hand R|L>|<arrangement hash>"]["<hand>:<onset in 1/48 beats>:<midi>"] = finger 1-5 the player set on the staff; the written finger stays in the song data (lib / built-in notes f). Right hand keyed by the piece (shared by all left-hand patterns), left hand by the pattern variant id. Display only: MIDI cannot tell which finger played, so fingering is in no statistic, and a change resets nothing.',
     progress: ST.prog,
     next: Object.fromEntries(realSongs().map((x) => [x.id, E.suggestNext(x, ST.prog, th())])),
@@ -97,7 +99,7 @@ export function pickRestoreFile() {
 
 // Restore (0.23.1): task data, then song progress, imported songs and settings when the backup has them. Undo puts all
 // four back.
-S.backupExtra = () => ({ songs: { progress: ST.prog, lib: ST.lib, fingers: ST.fp }, settings: cfg });
+S.backupExtra = () => ({ songs: { progress: ST.prog, lib: ST.lib, fingers: ST.fp, pedal: ST.pe }, settings: cfg });
 
 const copyOf = (o) => JSON.parse(JSON.stringify(o));
 
@@ -105,7 +107,7 @@ export async function merge(fileText = null) {
   const text = fileText != null ? fileText : $('sheetText').value;
   if (!E.parseBackup(text)) { toast('That is not a Piano backup'); return; }
   await snapshot('before Restore'); // 0.50.3: the last 5 copies stay in the archive; Undo keeps working as before
-  const undo = { data: ST.data, prog: copyOf(ST.prog), lib: copyOf(ST.lib), cfg: copyOf(cfg), fp: copyOf(ST.fp), arcAdded: [] };
+  const undo = { data: ST.data, prog: copyOf(ST.prog), lib: copyOf(ST.lib), cfg: copyOf(cfg), fp: copyOf(ST.fp), pe: copyOf(ST.pe), arcAdded: [] };
   const m = mergeText(text, undo);
   S.mergeInfo = m.r.added + m.r.updated + ' items added or updated, ' + m.r.kept + ' kept as newer on this device.' + (m.more.length ? ' ' + m.more.join(', ') + '.' : '');
   S.sheet = 'done';
@@ -148,6 +150,7 @@ export function mergeText(text, undo = null, { settings = true } = {}) {
   }
   if (ex.lib) { const m = E.mergeLib(ST.lib, ex.lib.filter((x) => E.validSong(x)).map(E.fingerSong)); if (m.added) { ST.lib = m.lib; write(LIB_KEY, ST.lib); more.push(m.added + ' imported songs added'); } }
   if (ex.fingers) { const m = E.mergeFingers(ST.fp, ex.fingers); if (m.added) { ST.fp = m.store; saveFp(); ST.fpRev++; allSongs().forEach(fpOn); if (S.sp) fpOn(S.sp.song); more.push(m.added + ' fingers of yours added'); } }
+  if (ex.pedal) { const m = E.mergePedalEdits(ST.pe, ex.pedal); if (m.added) { ST.pe = m.store; savePe(); more.push(m.added + ' pedal places of yours added'); } }
   if (ex.settings && settings) { replaceCfg(E.mergeSettings(cfg, ex.settings)); saveCfg(); more.push('settings restored'); }
   try { E.seedSkills(ST.data, { prog: E.skillProg(ST.prog, planSongs()), songs: planSongs(), now: Date.now(), tzMin: new Date().getTimezoneOffset() }); ST.skSig = ''; } catch (_) { /* the map catches up at the next sync */ }
   saveData();

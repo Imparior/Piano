@@ -298,7 +298,8 @@ export function backupExtras(text) {
     const fingers = isObj(sg.fingers) && sg.fingers.v === 1 && isObj(sg.fingers.s) ? safe(sg.fingers) : null; // personal fingering (0.37.0)
     // 0.39.0: the archived attempts of a backup file or a stats file (song runs with raw keys, archive.js)
     const attempts = Array.isArray(sg.attempts) ? safe(sg.attempts).filter((e) => isObj(e) && Number.isFinite(e.t) && typeof e.song === 'string' && typeof e.range === 'string').map(stripDerived) : null;
-    return { progress, lib, fingers, attempts, settings: isObj(o.settings) ? safe(o.settings) : null };
+    const pedal = isObj(sg.pedal) && sg.pedal.v === 1 && isObj(sg.pedal.s) ? safe(sg.pedal) : null; // pedal places per bar (0.89.0)
+    return { progress, lib, fingers, pedal, attempts, settings: isObj(o.settings) ? safe(o.settings) : null };
   } catch {
     return null;
   }

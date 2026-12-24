@@ -12,6 +12,7 @@
 //   state/<dev>/progress.json                 song progress (piano.songs.v1)
 //   state/<dev>/songs.json                    imported songs (piano.songs.lib)
 //   state/<dev>/fingers.json                  own fingering (piano.fingers.v1)
+//   state/<dev>/pedal.json                    own pedal places per bar (piano.pedal.v1)
 //   state/<dev>/settings.json                 settings (piano.settings)
 //   errors/<dev>.json                         the error diary (piano.errors); written only, never merged
 //   attempts/YYYY/MM/<dev>-DD.jsonl           song tries played on this device, raw keys, one JSON per line
@@ -33,7 +34,7 @@ export const SYNC_FOREIGN_KV = 'piano.sync.fatt'; // IndexedDB kv: ids of song t
 export const SYNC_PUSHED_KV = 'piano.sync.patt'; // IndexedDB kv: ids of song tries this device has written to its day files
 export const SYNC_FDRILL_KV = 'piano.sync.fdrills'; // IndexedDB kv: drill answers (t|key) pulled from other devices
 export const SNAPSHOT_DAYS = 7;
-export const STATE_FILES = ['data', 'progress', 'songs', 'fingers', 'settings'];
+export const STATE_FILES = ['data', 'progress', 'songs', 'fingers', 'pedal', 'settings'];
 // A link that opens GitHub's form for a new fine-grained token with the name, owner, a year and Contents read/write
 // filled in (GitHub template URLs, 2025); the repository is picked there: Only select repositories > Piano-Data.
 export const TOKEN_URL = 'https://github.com/settings/personal-access-tokens/new?name=Piano%20backup&description=Piano%20app%20backup%20to%20Piano-Data&target_name=Imparior&expires_in=365&contents=write';
@@ -222,7 +223,7 @@ async function syncTry(ctx) {
   }
   for (const [other, list] of byDev) {
     const self = other === dev.id;
-    const part = { dev: other, data: null, progress: null, lib: null, fingers: null, settings: null };
+    const part = { dev: other, data: null, progress: null, lib: null, fingers: null, pedal: null, settings: null };
     const done = [];
     const att = [];
     for (const [p, sha, k] of list) {
@@ -236,10 +237,11 @@ async function syncTry(ctx) {
       else if (k.file === 'progress') part.progress = o;
       else if (k.file === 'songs') part.lib = o;
       else if (k.file === 'fingers') part.fingers = o;
+      else if (k.file === 'pedal') part.pedal = o;
       else if (k.file === 'settings') part.settings = o;
       done.push([p, sha]);
     }
-    if (part.data || part.progress || part.lib || part.fingers || part.settings) {
+    if (part.data || part.progress || part.lib || part.fingers || part.pedal || part.settings) {
       // a state file the merge cannot take (valid JSON of a wrong shape) must not stop the backup of this device:
       // it is skipped like a broken file, until the other device writes it again
       let r = null;

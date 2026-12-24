@@ -17,7 +17,7 @@ import { rhythmKey, tempoShow } from './rhythmmode.js';
 import { rtKey, rtOwns, rtStop } from './rtrainer.js';
 import { drillTurn, learnRes, paintSong } from './songpaint.js';
 import { wkMake, wrongLearnText } from './wrongkey.js';
-import { chordNudgeSong, lhBase, patLearned, pedalRows, pedalSeed } from './accomp.js';
+import { chordNudgeSong, lhBase, patLearned, pedalPd, pedalRows, pedalSeed } from './accomp.js';
 import { runStart, sesBlockDone, tzNow } from './today.js';
 import { ladBlock, paintSesStrip } from './ladder.js';
 import { rtTag, rtWin } from './rtstage.js';
@@ -404,7 +404,9 @@ function finishRun(t) {
   // His own tap on Explore wins.
   const exEnd = mode === 'notes' && scored(s) && !S.ses.on && !P.gd && !P.drill && !P.join && stageNow(P) === 'explore' && !stagePickOf(P);
   if (exEnd) { P.stageAuto = 'practice'; for (const [id, on] of [['axExplore', 'false'], ['axLearn', 'true']]) { const b = $(id); if (b) b.setAttribute('aria-pressed', on); } const l = document.querySelector('#fsetup .mline, .songsc > .mline'); if (l) l.textContent = MODE_LINE[smode()]; }
-  const st = E.recordRun(ST.prog, pidOf(P), key, { ...runRes(P), ...pedalRows(P), errs: P.errs, ms: Math.round(t - (P.t0 || t)), missed: [...new Set(P.missed)] }, Date.now(), sbars(), { song: P.song });
+  const row = { ...runRes(P), ...pedalRows(P), errs: P.errs, ms: Math.round(t - (P.t0 || t)), missed: [...new Set(P.missed)] };
+  if (timed()) Object.assign(row, pedalPd(P, { ...row, range: key }));
+  const st = E.recordRun(ST.prog, pidOf(P), key, row, Date.now(), sbars(), { song: P.song });
   saveProg();
   breakFeed({ ok: !P.errs });
   P.lres = ''; P.lresK = P.keys; // no result card after a Learn try (Viktor 2026-12-18); details live in Progress

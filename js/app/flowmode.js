@@ -19,7 +19,7 @@ import { MODE_CODE, SC, beatMsOf, flowOn, goStep, pidOf, sbars, setRange, smode,
 import { flowRecords } from './flowhist.js';
 import { flowNext, flowRibbon } from '../flowview.js';
 import { runRes, saveSoon } from './songrun.js';
-import { pedalRows, pedalSeed } from './accomp.js';
+import { pedalPd, pedalRows, pedalSeed } from './accomp.js';
 import { eyeOff, eyeRowsOf } from './eye.js';
 import { breakFeed, touch } from './hub.js';
 import { dropRaw, keepRaw, logRaw } from './rawrun.js';
@@ -161,6 +161,7 @@ export function finish(P, why = null, quiet = false) {
     P.keys = x.rows; P.lo = x.lo;
     if (clk) click = clk.guide;
     const ctx = { song: P.song, fl: E.flowTag(x.r, small ? 'trainer' : clk ? 'guided' : 'free') }, row = { ...of(), errs: x.errs, ms: x.ms, missed: x.missed };
+    Object.assign(row, pedalPd(P, { ...row, range: key(x.from) }));
     if (why) E.logAbandoned(ST.prog, pidOf(P), key(x.from), { ...row, end: why, bar: x.bar, step: x.step, steps: x.steps }, raw.t, sbars(), ctx);
     else E.recordRun(ST.prog, pidOf(P), key(x.from), row, raw.t, sbars(), ctx);
     stored = true;

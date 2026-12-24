@@ -36,7 +36,7 @@ export const LIB_KEY = 'piano.songs.lib';
 
 let bootRaw = {};
 
-for (const k of [E.STORAGE_KEY, E.SONG_KEY, SKEY, E.FINGERS_KEY, LIB_KEY]) { try { const v = localStorage.getItem(k); if (v != null) bootRaw[k] = v; } catch (_) { /* blocked */ } }
+for (const k of [E.STORAGE_KEY, E.SONG_KEY, SKEY, E.FINGERS_KEY, E.PEDAL_KEY, LIB_KEY]) { try { const v = localStorage.getItem(k); if (v != null) bootRaw[k] = v; } catch (_) { /* blocked */ } }
 
 export const cfg = mergeDeep(DEFAULTS, read(SKEY, {}));
 
@@ -94,6 +94,11 @@ ST.fp = (() => { const v = read(E.FINGERS_KEY, null); return E.validFingers(v) ?
 export const saveFp = () => write(E.FINGERS_KEY, ST.fp);
 
 export const fpOn = (s) => E.applyFingers(ST.fp, s);
+
+// Optional pedal practice (0.89.0, pedal.js): his own places per bar, their own key, like the fingering.
+ST.pe = (() => { const v = read(E.PEDAL_KEY, null); return E.validPedalEdits(v) ? v : E.emptyPedalEdits(); })();
+
+export const savePe = () => write(E.PEDAL_KEY, ST.pe);
 
 export function findSong(id) {
   if (id == null) return null;
@@ -192,7 +197,7 @@ const SNAP_SLOTS = 5;
 export async function snapshot(why, raw) {
   if (!arc) return false;
   try {
-    const src = raw || (() => { const o = {}; for (const k of [E.STORAGE_KEY, E.SONG_KEY, SKEY, E.FINGERS_KEY, LIB_KEY]) { const v = localStorage.getItem(k); if (v != null) o[k] = v; } return o; })();
+    const src = raw || (() => { const o = {}; for (const k of [E.STORAGE_KEY, E.SONG_KEY, SKEY, E.FINGERS_KEY, E.PEDAL_KEY, LIB_KEY]) { const v = localStorage.getItem(k); if (v != null) o[k] = v; } return o; })();
     if (!Object.keys(src).length) return false;
     const n = ((await arc.getKV('piano.snap.next')) | 0) % SNAP_SLOTS;
     await arc.setKV('piano.snap.' + n, { t: Date.now(), why, v: V.APP_VERSION, raw: src });
