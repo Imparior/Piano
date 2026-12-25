@@ -16,7 +16,7 @@ export function clock(ms) {
   const s = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(s / 3600), p = (n) => String(n).padStart(2, '0');
   return h ? h + ':' + p(Math.floor(s / 60) % 60) + ':' + p(s % 60) : Math.floor(s / 60) + ':' + p(s % 60);
 }
-export const size = (b) => (b >= 1073741824 ? (b / 1073741824).toFixed(1) + ' GB' : b >= 104857600 ? Math.round(b / 1048576) + ' MB' : (b ? Math.max(0.1, b / 1048576).toFixed(1) : 0) + ' MB');
+export const size = (b, small = false) => (small && b < 1048576 ? Math.max(1, Math.round(b / 1024)) + ' KB' : b >= 1073741824 ? (b / 1073741824).toFixed(1) + ' GB' : b >= 104857600 ? Math.round(b / 1048576) + ' MB' : (b ? Math.max(0.1, b / 1048576).toFixed(1) : 0) + ' MB');
 export function when(t, now = Date.now()) {
   const d = new Date(t), same = d.toDateString() === new Date(now).toDateString();
   return (same ? 'Today' : d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })) + ', ' + d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
@@ -63,18 +63,68 @@ export const sheetHtml = (v) => `<div class="ms rs" role="dialog" aria-label="Re
 
 const CUT = { mic: 'the phone took the microphone', silent: 'the phone cut the sound', hidden: 'the app was left', full: 'no room was left', store: 'it could not be saved further', stall: 'the phone stopped recording', self: 'the phone stopped recording', cut: 'the app was closed' };
 
-// rows: newest first; play = id that sounds now; used, free in bytes (free null = not known)
-export function recsHtml({ rows, play, used, free, ready }) {
-  const list = rows.map((r) => {
-    const on = play === r.id, keys = (r.ev || []).filter((e) => e[1] >= 0 && e[2] > 0 && e[0] >= (r.from || 0)).length, st = !!(r.star || r.wk);
-    const bits = [`${when(timeOf(r))} · day ${dayN(timeOf(r))}`, keys ? `${keys} key${keys === 1 ? '' : 's'}` : 'sound only'];
-    return `<div class="recrow" data-rec="${esc(r.id)}"><button class="recpl${on ? ' on' : ''}" data-act="rec" data-x="play" data-v="${esc(r.id)}" aria-label="${on ? 'Stop' : 'Play'} ${esc(r.name)}">${on ? STOP : PLAY}</button><div class="g"><div class="nm">${esc(r.name)}</div><div class="meta">${r.wk ? `<span class="recwk">Week ${r.wk}</span>` : ''}${esc(bits.join(' · '))}</div>${CUT[r.why] ? `<div class="meta recwhy">Ended early: ${CUT[r.why]}</div>` : ''}</div><span class="v"><span class="len">${clock(lenOf(r))}</span><span class="meta">${size(r.bytes)}</span></span><button class="recib${st ? ' st1' : ''}" data-act="rec" data-x="star" data-v="${esc(r.id)}" aria-pressed="${st}" aria-label="${st ? 'Remove the star from' : 'Star'} ${esc(r.name)}">${STAR}</button><button class="recib" data-act="rec" data-x="del" data-v="${esc(r.id)}" aria-label="Delete ${esc(r.name)}">${BIN}</button><i class="prg"></i></div>`;
-  }).join('');
-  const empty = ready ? 'Nothing recorded yet. On a song or an exercise tap the microphone in the top line and choose Manual or Auto.' : 'Opening…';
-  return `<div class="blk flush">${list || `<div class="row"><div class="g meta">${empty}</div></div>`}</div>
-   <div class="blk"><div class="t" style="font-size:15px">${size(used)} of recordings</div><div class="meta">Only on this phone${free ? `, room for about ${Math.max(1, Math.round(free / 1920000 / 60))} more hours` : ''}. The sound is not sent to GitHub and is not in the backup file.</div></div>`;
+const DOTS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5h.01M12 12h.01M12 19h.01"/></svg>';
+const act = (x, v, inner, cls = 'btn', more = '') => `<button class="${cls}" data-act="rec" data-x="${x}" data-v="${esc(v)}"${more}>${inner}</button>`;
+const errText = (n) => (n == null ? '' : n === 1 ? '1 mistake' : `${n} mistakes`);
+const KEYSTAG = '<span class="rectag">Keys only</span>';
+const playBtn = (x, play) => {
+  const r = x.r, on = play === r.id;
+  return act(r.keysOnly ? 'keys' : 'play', r.id, on ? STOP : PLAY, 'recpl' + (on ? ' on' : ''), ` aria-label="${on ? 'Stop' : 'Play'} ${esc(r.name)}"`);
+};
+const dayText = (t) => new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+
+function weekCard(w, play) {
+  const x = w.take;
+  if (!x) return `<div class="reccard nx"><span class="wn">Week ${w.n}</span>${w.next ? `<span class="wd">From ${w.next}</span>` : ''}<span class="wn">${w.next || w.now ? 'The best full take of the week lands here by itself' : 'No full take'}</span></div>`;
+  return `<div class="reccard"><span class="wn">Week ${w.n}</span><span class="wd">Day ${dayN(timeOf(x.r))}</span><span class="wn">${dayText(timeOf(x.r))}</span><span class="wf">${playBtn(x, play)}${clock(x.len)}${x.r.keysOnly ? KEYSTAG : ''}</span></div>`;
+}
+
+function recRow(x, play) {
+  const r = x.r, st = !!(r.star || r.wk), n = (r.tries || []).length;
+  const bits = [`${when(timeOf(r))} · day ${dayN(timeOf(r))}`, n > 1 ? `${n} tries` : '', !r.keysOnly && !x.keys ? 'sound only' : ''].filter(Boolean);
+  const small = [clock(x.len), errText(x.errs), x.bpm ? `${x.bpm} bpm` : ''].filter(Boolean).join(' · ');
+  return `<div class="recrow" data-rec="${esc(r.id)}">${playBtn(x, play)}<button class="g recopen" data-act="rec" data-x="more" data-v="${esc(r.id)}"><div class="nm">${esc(r.name)}${r.keysOnly ? KEYSTAG : ''}</div><div class="meta">${r.wk ? `<span class="recwk">Week ${r.wk}</span>` : ''}${esc(bits.join(' · '))}</div><div class="meta recmob">${esc(small)}</div>${CUT[r.why] ? `<div class="meta recwhy">Ended early: ${CUT[r.why]}</div>` : ''}</button><span class="v len">${clock(x.len)}</span><span class="v wide">${x.errs ?? ''}</span><span class="v wide">${x.bpm ? `${x.bpm} bpm` : ''}</span>${r.keysOnly ? '<span class="recib"></span>' : act('star', r.id, STAR, 'recib' + (st ? ' st1' : ''), ` aria-pressed="${st}" aria-label="${st ? 'Remove the star from' : 'Star'} ${esc(r.name)}"`)}${act('more', r.id, DOTS, 'recib recdots', ` aria-label="More about ${esc(r.name)}"`)}<i class="prg"></i></div>`;
+}
+
+const FILTERS = [['all', 'All'], ['full', 'Full pieces'], ['star', 'Starred'], ['ses', 'By hand']];
+const NONE = { all: 'Nothing recorded yet. On a song or an exercise tap the microphone in the top line and choose Manual or Auto.', full: 'No full piece yet: from the first bar to the last.', star: 'Star a recording to keep it for good.', ses: 'Nothing recorded by hand yet.' };
+
+// v: { rows: [{ r, len, errs, bpm, keys, full }], weeks: [{ n, take, now, next }], filt, play, used, free, lim, ready, folder }
+export function recsHtml(v) {
+  const list = v.rows.map((x) => recRow(x, v.play)).join('');
+  const takes = v.weeks.some((w) => w.take);
+  const cap = v.lim ? Math.min(100, Math.max(1, (v.used / (v.lim * 1073741824)) * 100)) : 0;
+  const f = v.folder;
+  const where = f.waiting ? `${f.waiting} wait for the phone folder.` : f.name ? 'Copied to the phone folder.' : 'Only on this phone.';
+  return `<div class="blk"><p class="cap">One take a week</p><div class="recweeks">${v.weeks.map((w) => weekCard(w, v.play)).join('')}</div>${takes && v.weeks.some((w) => w.take && w.take.r.keysOnly) ? '<p class="meta recp">Keys only: played before there was a microphone. The FP-10 plays them back itself.</p>' : ''}</div>
+   <div class="seg recfilt">${FILTERS.map(([k, n]) => `<button aria-pressed="${k === v.filt}" data-act="rec" data-x="filt" data-v="${k}">${n}</button>`).join('')}</div>
+   <div class="blk flush">${list ? `<div class="rechd"><span class="sp1"></span><span class="g"></span><span class="v">Length</span><span class="v wide">Mistakes</span><span class="v wide">Tempo</span><span class="sp2"></span><span class="sp2"></span></div>${list}` : `<div class="row"><div class="g meta">${v.ready ? NONE[v.filt] : 'Opening…'}</div></div>`}</div>
+   <div class="blk"><div class="recl"><div class="g"><div class="t" style="font-size:15px">${size(v.used)} of recordings</div><div class="meta">${v.lim ? `Limit ${v.lim} GB. ` : ''}${where}${v.free ? ` Room for about ${Math.max(1, Math.round(v.free / 1920000 / 60))} more hours.` : ''} The sound is not sent to GitHub and is not in the backup file.</div></div>${f.waiting ? act('fold', 'allow', 'Allow', 'btn pri') : ''}${act('settings', 'store', 'Storage')}</div>${cap ? `<div class="recbar"><i style="width:${cap}%"></i></div>` : ''}</div>`;
 }
 export const vRecs = (chip, v) => `<div class="top"><button class="btn sq" data-go="songs" aria-label="Back">‹</button><h1>Recordings</h1>${chip}</div><div class="scroll" id="recsBox">${recsHtml(v)}</div>`;
+
+/* ---------- the sheets of one recording ---------- */
+const panel = (title, body) => `<div class="ms rs" role="dialog" aria-label="${esc(title)}"><div class="ms-h"><div class="h2">${esc(title)}</div><span class="sp"></span><button class="btn sq ghost" data-act="sheet" data-v="" aria-label="Close">×</button></div><div class="recsheet">${body}</div></div>`;
+export const gonePanel = () => panel('Recording', '<p class="meta">This recording is not there any more.</p>');
+
+export function moreHtml(x) {
+  const r = x.r;
+  const items = [...(r.keysOnly ? [] : [['ren', 'Rename'], ['share', 'Share the sound'], ['down', 'Download the sound']]), ['exp', 'Export for AI analysis']];
+  const meta = [`${when(timeOf(r))} · day ${dayN(timeOf(r))}`, clock(x.len), errText(x.errs), x.bpm ? `${x.bpm} bpm` : '', r.keysOnly ? 'keys only, no sound' : size(r.bytes)].filter(Boolean).join(' · ');
+  return panel(r.name, `<p class="meta recp">${esc(meta)}</p><div>${items.map(([k, n]) => act(k, r.id, `<div class="g"><div class="t">${n}</div></div><span class="meta">›</span>`, 'row')).join('')}${r.keysOnly ? '' : act('del', r.id, '<div class="g"><div class="t recdel">Delete</div></div>', 'row')}</div>`);
+}
+
+export const renameHtml = (r) => panel('Rename', `<input class="rectxt" id="recName" value="${esc(r.name)}" maxlength="80" aria-label="Name">${act('rensave', r.id, 'Save', 'btn pri')}`);
+
+// v: { id, snd, kind ('wav' | 'orig'), wavOk, orig (extension), name, files: [[name, what, size]], summary }
+export function exportHtml(v) {
+  const kinds = [['wav', 'WAV, opens anywhere'], ['orig', 'Original, smaller']];
+  const pick = !v.snd || v.orig === 'wav' ? '' : v.wavOk ? `<div class="seg recseg">${kinds.map(([k, n]) => `<button aria-pressed="${k === v.kind}" data-act="rec" data-x="exkind" data-v="${k}">${n}</button>`).join('')}</div>` : '<p class="meta recp">Longer than 20 minutes: the sound goes in as recorded, a WAV would not fit the phone\'s memory.</p>';
+  return panel('Export for AI analysis', `<p class="meta recp">One ZIP with everything another AI needs to judge the playing. Nothing is sent anywhere by itself.</p>${pick}
+   <div class="recbox"><div class="recfn">${esc(v.name)}</div><div class="recfiles">${v.files.map(([a, b, c]) => `<b>${a}</b><span>${b}</span><span>${c}</span>`).join('')}</div></div>
+   <pre class="recsum">${esc(v.summary)}</pre>
+   ${act('zip', v.id, 'Download ZIP', 'btn pri')}${v.snd ? act('share', v.id, 'Share only the sound') : ''}`);
+}
 
 const sw = (k, on, l) => `<button class="sw" role="switch" aria-checked="${!!on}" data-act="rec" data-x="tog" data-v="${k}" aria-label="${l}"></button>`;
 const GB4 = 1073741824 / 7.7e6; // takes of 4 minutes in a GB
@@ -91,9 +141,24 @@ export function settingsHtml(v) {
    ${v.raw ? rows2('Quality', v.q === 'raw' ? 'No compression, about 44 MB for 4 minutes' : 'Opus 256 kbps, 7.7 MB for 4 minutes', seg('q', v.q, [['high', 'High'], ['raw', 'Lossless']])) : row('Quality', '256 kbps, 7.7 MB for 4 minutes')}
    ${row('Microphone', { granted: 'Allowed', denied: 'Blocked. ' + HOW_ALLOW }[v.perm] || 'Not asked yet', '<button class="btn" data-act="rec" data-x="sheet">Test</button>')}
    <button class="row" data-act="rec" data-x="diag" aria-expanded="${!!v.diag}"><div class="g"><div class="t">What the phone gives</div><div class="meta">${v.diag ? (got ? diag(got) : 'Record once, then the numbers of that recording are here.') : 'Sample rate, channels, processing'}</div></div><span class="meta">${v.diag ? '▴' : '▾'}</span></button>
+   </div>`;
+}
+
+function folderRow(f) {
+  if (!f.can) return row('Copy to a phone folder', 'This browser cannot write to a folder of the phone');
+  if (!f.name) return row('Copy to a phone folder', 'A second copy outside the app. A sync app on the phone can take the folder to the NAS.', act('fold', 'pick', 'Choose'));
+  const ask = f.state !== 'granted';
+  return row('Copy to a phone folder', `${esc(f.name)} · ${ask ? 'Android asks to allow the folder again' : 'every kept recording is copied. A sync app on the phone takes the folder to the NAS.'} Deleting here keeps the copy.`, `${ask ? act('fold', 'allow', 'Allow', 'btn pri') : ''}${act('fold', 'pick', 'Change', 'btn ghost')}<button class="sw" role="switch" aria-checked="true" data-act="rec" data-x="fold" data-v="off" aria-label="Copy to a phone folder"></button>`);
+}
+// The card after "App": where the recordings are and where they go
+export function storageHtml(v) {
+  if (!v.can) return '';
+  const c = v.c;
+  return `<div class="blk flush" id="recSet2"><p class="cap" style="padding-top:10px">Recordings · on this phone</p>
    <button class="row" data-go="recs"><div class="g"><div class="t">Recordings</div><div class="meta">${v.n} on this phone, ${size(v.used)}. Not sent to GitHub, not in the backup file.</div></div><span class="meta">›</span></button>
    ${rows2('Limit', c.lim ? `About ${(Math.round((c.lim * GB4) / 100) * 100).toLocaleString('en-US')} takes of 4 minutes` : 'Until the phone is full', seg('lim', String(c.lim), [['2', '2 GB'], ['10', '10 GB'], ['30', '30 GB'], ['0', 'None']]))}
-   ${rows2('At the limit', 'Starred and manual recordings are never deleted by themselves', seg('when', c.when, [['ask', 'Ask me'], ['old', 'Delete the oldest']]))}</div>`;
+   ${rows2('At the limit', 'Starred and manual recordings are never deleted by themselves', seg('when', c.when, [['ask', 'Ask me'], ['old', 'Delete the oldest']]))}
+   ${folderRow(v.folder)}</div>`;
 }
 const flag = (x) => (x === true ? 'on' : x === false ? 'off' : 'not said');
 const lagOf = (r) => { const l = (r.ev || []).filter((e) => e[3] >= 0 && e[3] < 300).map((e) => e[3]); return l.length ? `, they reach the app in ${Math.round(quantile(l, 0.5))} ms` : ''; };
@@ -111,4 +176,4 @@ export const limitHtml = ({ lim, list, bytes }) => `<div class="ms rs" role="dia
   ${list.length ? `<p class="meta recp">These are the oldest ones without a star that were recorded by themselves. Starred and manual recordings are not on the list.</p>
   <div class="reclim">${list.map((r) => `<div class="row"><div class="g"><div class="t">${esc(r.name)}</div><div class="meta">${when(timeOf(r))} · ${clock(lenOf(r))}</div></div><span class="meta">${size(r.bytes)}</span></div>`).join('')}</div>
   <button class="btn del" data-act="rec" data-x="limgo">Delete these ${list.length}, ${size(bytes)}</button>` : '<p class="meta recp">Everything left has a star or was recorded by hand, so nothing goes by itself. Delete some in Recordings or raise the limit.</p>'}
-  <button class="btn" data-act="rec" data-x="settings">Raise the limit</button><button class="btn ghost" data-act="sheet" data-v="">Not now</button></div></div>`;
+  <button class="btn" data-act="rec" data-x="settings" data-v="store">Raise the limit</button><button class="btn ghost" data-act="sheet" data-v="">Not now</button></div></div>`;

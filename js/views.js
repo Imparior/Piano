@@ -7,7 +7,7 @@ import * as KV from './keysview.js';
 import * as SRV from './sreadview.js';
 import * as BK from './backup.js';
 
-export const APP_VERSION = '0.94.0';
+export const APP_VERSION = '0.95.0';
 export const KIND_LABEL = { feel: 'Notes by feel', note: 'Notes', interval: 'Intervals', chord: 'Chords', build: 'Build a chord', weak: 'Weak points', mix: 'Mixed drills', again: 'Repeat of missed', read: 'Read notes', staff: 'Play from the staff', keys: 'Keyboard step by step', pat: 'Rhythm pattern', shift: 'Shifts', readp: 'Read notes on the piano', check: 'Notes · 1 min check' };
 const I = {
   home: '<path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>',
@@ -501,6 +501,7 @@ export function vSettings(S, cfg) {
    </div>
    <div class="grid"><div class="blk flush"><p class="cap" style="padding-top:10px">Piano</p>${row('Device', '', chip(S.midi))}${pianoMetroRows(S, cfg)}${tapRow('data-act="mictest"', 'Microphone test', 'Check how this phone records the piano', '<span class="meta">›</span>')}</div>
    <div class="blk flush"><p class="cap" style="padding-top:10px">App</p>${installRow(S)}${tapRow('data-act="check-update"', 'Check for updates', S.checking ? 'Checking…' : 'Version ' + APP_VERSION, '<span class="meta">' + (S.newVersion ? 'Update ready' : '›') + '</span>')}${S.newVersion ? tapRow('data-act="reload"', 'Update now', 'Reload with the new version', '<span class="meta">›</span>') : ''}</div>
+   ${S.recSet2 ? S.recSet2() : ''}
    ${BK.blockHtml(S.bk, S)}<div class="blk flush"><p class="cap" style="padding-top:10px">Data</p>${tapRow('data-act="sheet" data-v="export"', 'Back up progress', 'Copy as JSON', '<span class="meta">›</span>')}${tapRow('data-act="export-stats"', 'Export full stats', 'Every attempt and setting as JSON, for analysis', '<span class="meta">›</span>')}${tapRow('data-act="sheet" data-v="import"', 'Restore', 'Paste JSON or open a file, merge with this device', '<span class="meta">›</span>')}${row('Key history', arcLine(S.arcInfo), '')}</div></div></div></div>`;
 }
 

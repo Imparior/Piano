@@ -15,6 +15,8 @@ import { openAudio } from '../rec/audiostore.js';
 import { canRaw, createRecorder, micError, openMic } from '../rec/recorder.js';
 import { bytesOf, keepTry, lenOf, overLimit, starred, SYNC_V, syncField, timeOf, weekBest, weekN } from '../rec/keep.js';
 import { TRY } from './tries.js';
+import { copySoon, folderView, initLib, LIB_SHEETS, libAct, libBoot, libSheetHtml, recsBody, repaintRecs } from './reclib.js';
+import { stopOld, takePlaying } from './takes.js';
 import { db } from '../mic/analyze.js';
 
 const MR = window.MediaRecorder, media = navigator.mediaDevices;
@@ -203,6 +205,7 @@ async function done(row, why, lost, o = {}) {
   repaintRecs();
   limitCheck();
   lineUpSoon();
+  copySoon(UNDO + 2000);
 }
 
 /* ---------- Auto: every song try by itself (audio stage 4) ---------- */
@@ -266,6 +269,7 @@ function doneTry(row, why, lost, o) {
   repaintRecs();
   limitCheck();
   lineUpSoon();
+  copySoon(UNDO + 2000);
 }
 // The microphone went away in Auto. The file it cut has said so already.
 function autoLost(why) {
@@ -291,7 +295,7 @@ function limitCheck() {
   const over = cfg.rec.lim && used() > cfg.rec.lim * 1073741824;
   if (!over) return;
   const l = overLimit(shown(), cfg.rec.lim);
-  if (cfg.rec.when === 'old' && l.length) { dropRows(l); say(`<b>${l.length} old recording${l.length === 1 ? '' : 's'} deleted</b><span class="meta">${cfg.rec.lim} GB is reached. Change it in Settings</span>`, [['settings', '', 'Settings']]); return; }
+  if (cfg.rec.when === 'old' && l.length) { dropRows(l); say(`<b>${l.length} old recording${l.length === 1 ? '' : 's'} deleted</b><span class="meta">${cfg.rec.lim} GB is reached. Change it in Settings</span>`, [['settings', 'store', 'Settings']]); return; }
   if (limSaid) return;
   limSaid = true;
   say(`<b>${cfg.rec.lim} GB of recordings is reached</b><span class="meta">Recording goes on. Choose what to delete</span>`, [['limit', '', 'Choose']], true, 0);
@@ -392,7 +396,7 @@ function testBlock(b) {
   test = null;
 }
 
-export const recSheetHtml = () => { if (S.sheet === 'reclim') { const l = overLimit(shown(), cfg.rec.lim); return RV.limitHtml({ lim: cfg.rec.lim, list: l, bytes: bytesOf(l) }); } preview(); return RV.sheetHtml(sheetView()); };
+export const recSheetHtml = () => { if (LIB_SHEETS.includes(S.sheet)) return libSheetHtml(); if (S.sheet === 'reclim') { const l = overLimit(shown(), cfg.rec.lim); return RV.limitHtml({ lim: cfg.rec.lim, list: l, bytes: bytesOf(l) }); } preview(); return RV.sheetHtml(sheetView()); };
 // why Auto does not listen now, although it is allowed to
 const waits = () => (cfg.rec.mode !== 'auto' || perm !== 'granted' || state() !== 'idle' ? '' : !V.midiOk(S.midi) ? 'Auto waits for the piano<div class="meta">Connect it: a try starts with its first key</div>' : S.screen !== 'song' ? 'Auto waits for a song<div class="meta">It listens only while a song is open</div>' : '');
 const sheetView = () => ({ ...view(), can, c: cfg.rec, wait: waits(), metro: S.screen === 'song' && !!SC().metro, n: shown().length, note: note || NOTE, err });
@@ -419,15 +423,15 @@ async function allow() {
 
 /* ---------- Settings ---------- */
 const used = () => bytesOf(rows);
-S.recSet = () => RV.settingsHtml({ can, c: cfg.rec, mode: cfg.rec.mode, q: cfg.rec.q, raw: canRaw(MR), perm, diag, got: shown()[0], n: shown().length, used: used() });
-function paintSettings() { const el = $('recSet'); if (el) el.outerHTML = S.recSet(); }
+const setView = () => ({ can, c: cfg.rec, mode: cfg.rec.mode, q: cfg.rec.q, raw: canRaw(MR), perm, diag, got: shown()[0], n: shown().length, used: used(), folder: folderView() });
+S.recSet = () => RV.settingsHtml(setView());
+S.recSet2 = () => RV.storageHtml(setView());
+function paintSettings() { for (const [id, f] of [['recSet', S.recSet], ['recSet2', S.recSet2]]) { const el = $(id); if (el) el.outerHTML = f(); } }
 
 /* ---------- the Recordings screen ---------- */
 let play = null; // { id, audio, url }
-export const recsBody = () => RV.vRecs(V.chip(S.midi), recsView());
-const recsView = () => ({ rows: shown(), play: play && play.id, used: used(), free, ready: loaded });
-function repaintRecs() { const el = $('recsBox'); if (S.screen === 'recs' && el) el.innerHTML = RV.recsHtml(recsView()); }
-export function recsLeave(to) { if (to !== 'recs') stopPlay(); }
+export { recsBody };
+export function recsLeave(to) { if (to !== 'recs') { stopPlay(); if (S.screen === 'recs' && takePlaying()) stopOld(); } }
 
 function stopPlay() {
   const p = play;
@@ -441,6 +445,7 @@ function stopPlay() {
 async function playRow(id) {
   if (play && play.id === id) { stopPlay(); return; }
   stopPlay();
+  if (takePlaying()) stopOld();
   if (R.auto()) await R.off(); // the last notes of a try still rang
   if (state() !== 'idle') { say('<b>Recording is on</b><span class="meta">Stop it first: the microphone would record the playback</span>', [], true); return; }
   const row = rows.find((r) => r.id === id);
@@ -497,6 +502,7 @@ for (const k of ['pointerup', 'pointercancel']) document.addEventListener(k, () 
 document.addEventListener('contextmenu', (e) => { if (e.target.closest && e.target.closest('.recb')) e.preventDefault(); });
 
 export function recAct(x, v) {
+  if (libAct(x, v)) return;
   switch (x) {
     case 'mic':
       if (held) { held = false; return; }
@@ -522,7 +528,7 @@ export function recAct(x, v) {
       repaintRecs();
       break;
     }
-    case 'keepit': { const r = rows.find((q) => q.id === v); if (r) { mark(r, { del: 0 }); say(`<b>Kept</b> · ${RV.clock(lenOf(r))}<span class="meta">${RV.esc(r.name)}</span>`, [['open', v, 'Play']]); repaintRecs(); lineUpSoon(); } break; }
+    case 'keepit': { const r = rows.find((q) => q.id === v); if (r) { copySoon(UNDO); mark(r, { del: 0 }); say(`<b>Kept</b> · ${RV.clock(lenOf(r))}<span class="meta">${RV.esc(r.name)}</span>`, [['open', v, 'Play']]); repaintRecs(); lineUpSoon(); } break; }
     case 'limit': hush(); S.sheet = 'reclim'; paintSheet(); break;
     case 'limgo': { const l = overLimit(shown(), cfg.rec.lim); S.sheet = null; paintSheet(); dropRows(l); limSaid = false; say(`<b>${l.length} deleted</b>`); break; }
     case 'q': cfg.rec.q = v; saveCfg(); paintSettings(); break;
@@ -530,13 +536,13 @@ export function recAct(x, v) {
     case 'test': test = { end: performance.now() + 5000, peak: 0, clip: 0 }; preview(); break;
     case 'metro': { hush(); const b = document.querySelector('#app [data-act="song-metro"]'); if (b && SC().metro) b.click(); else { SC().metro = false; saveCfg(); } paintRecSheet(); break; }
     case 'sheet': hush(); openSheet(); break;
-    case 'settings': go('settings'); setTimeout(() => { const el = $('recSet'); if (el) el.scrollIntoView({ block: 'start' }); }, 50); break;
+    case 'settings': if (LIB_SHEETS.includes(S.sheet) || S.sheet === 'reclim') { S.sheet = null; paintSheet(); } go('settings'); setTimeout(() => { const el = $(v === 'store' ? 'recSet2' : 'recSet'); if (el) el.scrollIntoView({ block: 'start' }); }, 50); break;
     case 'connect': hush(); go('connect'); break;
     case 'diag': diag = !diag; paintSettings(); break;
     case 'open': hush(); if (S.screen !== 'recs') go('recs'); if (!play || play.id !== v) playRow(v); break;
     case 'list': hush(); go('recs'); break;
     case 'play': playRow(v); break;
-    case 'del': case 'undo': hideRow(v, x === 'undo' ? 'Recording removed' : 'Deleted'); break;
+    case 'del': case 'undo': if (LIB_SHEETS.includes(S.sheet)) { S.sheet = null; paintSheet(); } hideRow(v, x === 'undo' ? 'Recording removed' : 'Deleted'); break;
     case 'ok': hush(); break;
     case 'back': { hush(); const r = rows.find((q) => q.id === v); if (r) { delete r.del; store.patch(v, { del: 0 }).catch(() => {}); if (r.full) weekTake(weekN(timeOf(r))); repaintRecs(); paintSettings(); } break; }
     default:
@@ -558,6 +564,7 @@ window.addEventListener('pagehide', () => { if (R) R.hide(); }); // the last pie
 async function room() { try { const e = await navigator.storage.estimate(); free = e.quota ? e.quota - (e.usage || 0) : null; } catch (_) { free = null; } }
 
 async function boot() {
+  initLib({ rows: shown, all: () => rows, store: () => store, say, hush, mark, stopPlay, paintSettings, undo: UNDO, used, free: () => free, ready: () => loaded, playing: () => play && play.id, busy: () => ['rec', 'opening', 'saving', 'tail'].includes(state()) || !!(S.sp && S.sp.live) });
   if (!can) { loaded = true; return; }
   store = await openAudio();
   R = createRecorder({ store, env: { media, MediaRecorder: MR, now: () => performance.now(), wall: () => Date.now(), estimate: () => navigator.storage.estimate(), lock: lockAll, meter }, on: { change: changed, level: (b) => { onLevel(b); testBlock(b); }, done, lost: autoLost, row: lateTry, warn: (k, min) => say(`<b>Room for about ${min} more minute${min === 1 ? '' : 's'}</b><span class="meta">Recording goes on and saves itself before the end</span>`, [], true, 0) } });
@@ -575,6 +582,7 @@ async function boot() {
   lineUpSoon(8000); // those without an answer yet, also from before 0.94.0
   repaintRecs();
   if (S.screen === 'settings') paintSettings();
+  libBoot().catch(() => {});
   const real = cut.filter((r) => r.ms >= 1000);
   if (real.length === 1) say(`<b>Found a recording that was cut off</b><span class="meta">${RV.when(timeOf(real[0]))}, ${RV.clock(lenOf(real[0]))} long. At most its last 2 seconds are lost.</span>`, [['ok', '', 'Keep'], ['del', real[0].id, 'Delete']], true, 0);
   else if (real.length) say(`<b>Found ${real.length} recordings that were cut off</b><span class="meta">They are in Recordings</span>`, [['list', '', 'Open']], true, 0);

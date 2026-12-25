@@ -1711,3 +1711,42 @@ button.chip{height:44px}.lhx{min-height:44px}
 .recwk{color:var(--acc);font-weight:600;margin-right:6px}
 .recsheet .btn.del{color:var(--neg)}
 .reclim{max-height:46vh;overflow:auto}
+
+/* Recordings library (audio stage 5): one take a week, filters, columns, the sheets of one recording */
+.recweeks{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.reccard{background:var(--blk2);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:3px;min-height:104px;min-width:0}
+.reccard .wn{font-size:12.5px;color:var(--mut)}
+.reccard .wd{font-size:19px;font-weight:600;letter-spacing:-.01em}
+.reccard .wf{margin-top:auto;display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:12.5px;font-variant-numeric:tabular-nums}
+.reccard .recpl{width:40px;height:40px}
+.reccard.nx{background:none;box-shadow:inset 0 0 0 1px var(--line2,var(--line))}
+.rectag{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:6px;background:var(--blk2);color:var(--mut);font-size:11px;font-weight:500;vertical-align:1px;white-space:nowrap}
+.reccard .rectag{margin:0;background:var(--blk)}
+.recfilt button{min-height:44px;padding:5px 14px}
+.recrow .recopen{border:0;background:none;color:inherit;font:inherit;text-align:left;padding:6px 0;min-height:48px}
+.recrow .recmob{display:none}
+.recrow .v{display:block;width:66px}
+.recrow .v.wide{width:76px}
+.rechd{display:flex;align-items:center;gap:10px;min-height:28px;font-size:11.5px;color:var(--dim)}
+.rechd .g{flex:1}
+.rechd .v{flex:none;width:66px;text-align:right}.rechd .v.wide{width:76px}
+.rechd .sp1{flex:none;width:44px}.rechd .sp2{flex:none;width:40px}
+.rechd+.recrow{border-top:1px solid var(--line)}
+.recbar{height:4px;border-radius:2px;background:var(--blk2);overflow:hidden;margin-top:10px}
+.recbar i{display:block;height:100%;background:var(--acc)}
+.recfn{font-size:13.5px;font-weight:600;overflow-wrap:anywhere}
+.recfiles{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 10px;font-size:12.5px;color:var(--mut);font-variant-numeric:tabular-nums}
+.recfiles b{color:var(--ink);font-weight:500}
+.recsum{margin:0;background:var(--blk);border-radius:12px;padding:12px;font-size:12px;line-height:1.45;max-height:34vh;overflow:auto;white-space:pre-wrap;flex:none}
+.recsheet>.btn,.recbox>.btn{min-height:44px}
+.rectxt{width:100%;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--blk);color:var(--ink);font:inherit;padding:8px 12px}
+.recdel{color:var(--neg)}
+#recSet2 .row .btn{min-height:44px}
+@media (max-width:599px){
+  .recweeks{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .recrow .v,.rechd{display:none}
+  .rechd+.recrow{border-top:0}
+  .recrow:has(.recpl.on) .v.len{display:block;width:auto}
+  .recrow .nm{white-space:normal}
+  .recrow .recmob{display:block}
+}

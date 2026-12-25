@@ -188,5 +188,5 @@ test('format and words', () => {
   assert.equal(clock(3665000), '1:01:05');
   assert.equal(dayN(new Date(2026, 11, 24, 23, 5).getTime()), 17);
   assert.match(micButton({ st: 'rec', ms: 1000 }), /Stop recording/);
-  assert.match(recsHtml({ rows: [{ id: 'a', t: 1, name: '<b>', ms: 1, bytes: 1, ev: [] }], used: 1, ready: true }), /&lt;b&gt;/);
+  assert.match(recsHtml({ rows: [{ r: { id: 'a', t: 1, name: '<b>', ms: 1, bytes: 1 }, len: 1, errs: null, bpm: null, keys: 0 }], weeks: [], filt: 'all', folder: {}, used: 1, ready: true }), /&lt;b&gt;/);
 });
