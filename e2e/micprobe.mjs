@@ -19,8 +19,9 @@ let fails = 0;
 const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
 
 const fakes = () => {
+  if (!localStorage.getItem('piano.settings')) localStorage.setItem('piano.settings', JSON.stringify({ midiIn: 'i1' })); // two inputs of one name: the first is silent, the app's choice is the second
   const input = { id: 'i1', name: 'Fake FP-10', state: 'connected', type: 'input', onmidimessage: null };
-  const access = { inputs: new Map([['i1', input]]), outputs: new Map(), onstatechange: null };
+  const access = { inputs: new Map([['i0', { id: 'i0', name: 'Fake FP-10', state: 'connected', type: 'input', onmidimessage: null }], ['i1', input]]), outputs: new Map(), onstatechange: null };
   navigator.requestMIDIAccess = async () => access;
   const query = navigator.permissions.query.bind(navigator.permissions);
   navigator.permissions.query = async (d) => (d.name === 'midi' ? { state: 'granted' } : query(d));
@@ -84,6 +85,7 @@ ok(/lossless \(webm\/pcm\): works/.test(report), 'lossless sample works');
 const m = report.match(/sync: sound (-?\d+) ms after.*matched (\d+)\/(\d+)/);
 ok(m && Math.abs(+m[1] - 40) <= 45 && +m[2] >= +m[3] * 0.9, 'sync finds the 40 ms delay of the fake microphone: ' + (m && m[1]));
 ok(/before recording: 5 notes/.test(report) && /while recording: 24 notes/.test(report), 'notes before and during are counted');
+ok(/piano: Fake FP-10 \(one of 2 inputs/.test(report), 'a second piano input is named');
 ok(/screen locked or app left: yes/.test(report) && /screen off or app left/.test(report), 'the screen lock is noted');
 ok(await page.locator('audio').count() === 1, 'the recording can be played');
 await page.click('#pick');

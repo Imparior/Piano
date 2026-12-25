@@ -91,10 +91,10 @@ export const PM_NONE = 'The piano did not start its metronome: count yourself, o
 S.pm = () => pm.state();
 
 export const midi = createMidi({
-  onNote: (n) => { if (n.on && echoNote(n.midi, n.t)) return; /* the piano sent back what the app played (F5) */ note(n.midi, n.on, 'midi', n.vel, n.t); if (n.on) E.sessionLag(ST.data.sessions[ST.data.sessions.length - 1], n.lag); },
+  onNote: (n) => { if (n.on && echoNote(n.midi, n.t)) return; /* the piano sent back what the app played (F5) */ if (ST.recR) ST.recR.key(n.t, n.midi, n.on ? n.vel : 0, n.on ? n.lag : undefined); note(n.midi, n.on, 'midi', n.vel, n.t); if (n.on) E.sessionLag(ST.data.sessions[ST.data.sessions.length - 1], n.lag); },
   onLog: (text) => { addLog(text); if (S.screen === 'play') paintPlay(); },
   onSysex: (d, t) => pm.handle(d, t),
-  onPedal: (down, t) => { if (!echoPedal(down, t)) songPedal(down, t); }, // CC64 (0.20.0): the Pedal observation in Rhythm and Performance
+  onPedal: (down, t) => { if (echoPedal(down, t)) return; if (ST.recR) ST.recR.key(t, -64, down ? 1 : 0); songPedal(down, t); }, // CC64 (0.20.0): the Pedal observation in Rhythm and Performance
   onChange: (m) => {
     // the piano went away or another input took over: its keys that were down are let go (their note-off never
     // comes, and a key left "down" swallows its next press and blocks the right answer as a wrong key)
@@ -242,7 +242,7 @@ document.addEventListener('visibilitychange', () => {
 // Two windows of the app on one device (the installed app and a browser tab) each hold their own copy of the progress
 // and save all of it: the stale one would wipe what the other recorded. A window that learns the other one saved
 // loads again as soon as nothing runs in it; while a drill runs here it goes on and reloads when the drill is left.
-export const busyNow = () => BUSY.includes(S.screen) || S.ses.on;
+export const busyNow = () => BUSY.includes(S.screen) || S.ses.on || !!(ST.recR && ST.recR.state() !== 'idle'); // a sound recording runs through every screen
 
 function staleReload() { if (!ST.stale || busyNow()) return false; flushSession = () => {}; location.reload(); return true; }
 

@@ -1653,3 +1653,55 @@ button.chip{height:44px}.lhx{min-height:44px}
 /* Old takes (js/app/takes.js): the list of a piece's old tries in its sheet */
 .takes{max-height:60vh;overflow:auto;margin-bottom:10px}
 .takes .tklen{font-variant-numeric:tabular-nums}
+
+/* ---------- Sound recorder (0.93.0, js/app/recording.js, js/recview.js; mockup "Piano recording screens"): the microphone
+   button in the top line, its running pill, the line that says what happened, the sheet, the Recordings screen ---------- */
+:root{--rec:#ff5b52}
+.recb{flex:none;border:0;border-radius:10px;height:44px;width:44px;padding:0;background:var(--blk2);color:var(--ink);display:inline-flex;align-items:center;justify-content:center;position:relative;-webkit-touch-callout:none}
+.ftop .recb{height:36px;width:36px}
+.recb::before{content:"";position:absolute;inset:-4px}
+.recb svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.recb.off{color:var(--mut)}
+.recb.wait{opacity:.5}
+.recb.bad::after{content:"";position:absolute;right:5px;top:5px;width:7px;height:7px;border-radius:50%;background:var(--neg);box-shadow:0 0 0 2px var(--blk2)}
+.recb.on{width:auto;padding:0 6px 0 10px;gap:7px;background:rgba(255,91,82,.17);font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
+.recb.on .rd,.recdot{width:9px;height:9px;border-radius:50%;background:var(--rec);animation:recp 1.6s ease-in-out infinite;flex:none}
+.recb.on .st{width:24px;height:24px;border-radius:7px;background:var(--rec);display:grid;place-items:center}
+.recb.on .st i{width:9px;height:9px;border-radius:2px;background:#2a0a08}
+.recb.tail{opacity:.6}.recb.tail .rd{animation:none}
+.recb.float{position:fixed;right:12px;top:8px;z-index:15}
+@keyframes recp{50%{opacity:.35}}
+@media(prefers-reduced-motion:reduce){.recb.on .rd,.recdot{animation:none}}
+.recb .lv{display:inline-flex;align-items:flex-end;gap:2px;height:16px}
+.recb .lv i{width:3px;height:3px;border-radius:1.5px;background:var(--pos)}
+.recb .lv.clip i{background:var(--rec)}
+@media(max-width:599px){.recb.on{width:52px;flex-direction:column;gap:3px;padding:0;font-size:12px;line-height:12px}.recb.on .rd,.recb.on .lv{display:none}.recb.on .st{width:18px;height:18px;border-radius:5px}.recb.on .st i{width:7px;height:7px}}
+#recSay{position:fixed;right:10px;top:60px;z-index:25;max-width:min(430px,calc(100% - 20px));background:rgba(48,50,56,.97);border-radius:14px;box-shadow:var(--gshadow);padding:8px 8px 8px 14px;display:flex;align-items:center;gap:10px;font-size:13.5px;line-height:17px;animation:recin .22s ease-out}
+#recSay .g{flex:1;min-width:0;padding:4px 0}#recSay b{font-weight:600}#recSay .meta{display:block}
+#recSay .btn{background:rgba(255,255,255,.12);flex:none;padding:0 12px}
+#recSay.warn{box-shadow:var(--gshadow),inset 3px 0 0 var(--warn)}
+@keyframes recin{from{opacity:0;transform:translateY(-6px)}}
+.recsheet{display:flex;flex-direction:column;gap:14px}
+.recsheet>*{flex:none}
+.recsheet .recseg{align-self:stretch;display:flex}.recsheet .recseg button{flex:1}
+.recp{margin:0;font-size:13.5px;line-height:18px}
+.recbox{background:var(--blk);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:10px}
+.recbox.w{box-shadow:inset 3px 0 0 var(--warn)}
+.recl{display:flex;align-items:center;gap:10px}.recl .g{flex:1;min-width:0}
+.dot.warn{background:var(--warn)}
+.recerr{color:var(--warn)}
+.recm{height:12px;border-radius:6px;background:var(--blk2);position:relative;overflow:hidden}
+.recm i{position:absolute;inset:0;background:linear-gradient(90deg,var(--pos) 0 74%,var(--warn) 74% 92%,var(--rec) 92%);clip-path:inset(0 100% 0 0)}
+.recm b{position:absolute;top:0;bottom:0;left:0;width:2px;background:var(--ink)}
+.recrow{display:flex;align-items:center;gap:10px;min-height:64px;padding:8px 0;border-top:1px solid var(--line);position:relative}
+.recrow:first-child{border-top:0}
+.recrow .g{flex:1;min-width:0}
+.recrow .nm{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.recrow .recwhy{color:var(--warn)}
+.recrow .v{flex:none;text-align:right;font-size:13.5px;font-variant-numeric:tabular-nums;display:flex;flex-direction:column}
+.recrow .prg{position:absolute;left:50px;right:0;bottom:-1px;height:2px;background:var(--acc);transform-origin:left;transform:scaleX(0)}
+.recpl{flex:none;width:44px;height:44px;border-radius:50%;border:0;background:var(--blk2);display:grid;place-items:center;color:var(--ink)}
+.recpl svg{width:16px;height:16px;fill:currentColor}
+.recpl.on{background:var(--acc);color:var(--accink)}
+.recib{flex:none;width:40px;height:44px;border:0;background:none;color:var(--dim);display:grid;place-items:center}
+.recib svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}

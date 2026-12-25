@@ -45,6 +45,7 @@ import { kcKb, kcNextTask, kcPaint } from './keycourse.js';
 import { whyClose, whyPaint } from './explain.js';
 import { rtSheetHtml } from './rtstage.js';
 import { takesOf, takesSheetHtml, takesStop } from './takes.js';
+import { recMount, recSheetHtml, recSheetLeave, recsBody, recsLeave } from './recording.js';
 
 /* ---------- screens ---------- */
 const BODY = {
@@ -93,6 +94,7 @@ const BODY = {
   song: () => { S.pianoClick = pianoClick(); const P = S.sp; return SV.vSong(S, { ...cfg, song: SC() }, V.chip(S.midi), { pedal: S.ses.on || !P || P.gd || P.gflow ? null : !!cfg.song.pedal, mode: smode(), stage: stageNow(P), flow: P.gflow ? true : scored(P.song) && !P.o && !P.gd && !S.ses.on ? flowOn() : undefined, sit: !!P.gflow, guided: !P.gflow && cfg.flow.mode === 'guided', trans: !P.gflow && cfg.flow.mode === 'trans', scored: scored(P.song), model: scored(P.song) ? E.stripModel(P.song, PV(P.song)) : null, lh: lhInfo(P.song), sec: P.sec, stp: P.stp, stpOn: !!P.stp && P.from === P.stp.from && P.to === P.stp.to, perfAll: P.perfAll, view: sview(), lat: latMs(), ladder: ladInfo(), guide: gdInfo(), guideHtml: gdInfo() ? GV.guideCard(gdInfo()) : '', gl: scored(P.song) && !P.song.warm && !S.ses.on && !gdOn(), mapOpen: !!cfg.song.map, kbCan: V.midiOk(S.midi), kbOff: kbOff(), mem: memInfo(P), nxp: nxSlot(P), frame: V.frameOn(), rt: rtInfo(P), tempoPct: tempoPct(P.song) }); },
   hsum: () => HV.vHSum(S.hsum, E.H_BUILD),
   beat: () => HV.vBeat(S.beat, V.chip(S.midi)),
+  recs: () => recsBody(),
   bsum: () => HV.vBeatSum(S.bsum, E.H_RULES.beat),
 };
 
@@ -149,6 +151,7 @@ export function show(name) {
   eyeOff(true); // the eye never stays on across a screen
   unmount();
   if (name !== 'warmups') stopPreview();
+  recsLeave(name);
   if (name !== 'song') S.fsetup = false; // play frame: Setup opens closed on the next piece
   S.screen = name;
   document.title = 'Piano';
@@ -175,6 +178,7 @@ export function show(name) {
   if (name === 'check') ckMount();
   if (name === 'keys') { mountKb(); if (!S.kc.task) kcNextTask(); else { kcKb(); kcPaint(); } }
   if (name === 'lhm') lhmMount();
+  recMount(); // the microphone button (audio stage 3)
   if (S.bk) S.bk.screen(); // backup (S1): a sitting or run that just ended syncs a few seconds later
 }
 
@@ -216,6 +220,7 @@ window.addEventListener('hashchange', () => {
 
 export function paintSheet() {
   if (S.sheet !== 'songcal' && cal) calStop(); // the delay calibration ends with its sheet
+  recSheetLeave(); // the Recording sheet's microphone is let go with it
   sheetLeave(); // the metronome sheet's own sound and Find my tempo's listening end with it
   if (!/^ped/.test(S.sheet || '')) pedalLeave(); // the pedal sheets' sound ends with them
   const msh = metroSheetFor(S.sheet); // metronome, Find my tempo, timing hub (0.66.0)
@@ -230,6 +235,7 @@ export function paintSheet() {
   if (S.sheet === 'gdwhy' && gdOn()) { $('sheet').innerHTML = bg(GV.whySheet(gdWhyInfo())); return; }
   if (S.sheet === 'songcal' && cal) { $('sheet').innerHTML = bg(calSheetHtml()); return; }
   if (S.sheet === 'rtres' && S.sp && S.sp.rtj) { $('sheet').innerHTML = bg(rtSheetHtml(S.sp)); return; } // Rhythm Trainer result (W2-E)
+  if (S.sheet === 'rec') { $('sheet').innerHTML = bg(recSheetHtml()); return; } // the microphone (audio stage 3)
   if (S.sheet === 'takes') { $('sheet').innerHTML = bg(takesSheetHtml()); return; } // old tries of a piece (stage 0 of recordings)
   if (S.sheet === 'songhow') { $('sheet').innerHTML = bg(STF.howToHtml()); const K = STF.HOWTO_KEYS, h = $('hkb'); if (h) buildKeyboard(h, K.lo, K.hi, 110).paint(K.states, K.labels, {}); return; }
   if (S.sheet === 'songpat' && S.sp && S.sp.song.base) { $('sheet').innerHTML = bg(SV.patSheet(lhBase(S.sp.song), patStates(S.sp.song), S.sp.song.pat, S.patSel || S.sp.song.pat)); return; }

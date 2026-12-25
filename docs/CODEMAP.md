@@ -82,6 +82,7 @@ Rules: a file may import any other app file (functions are hoisted, so import cy
 | Web MIDI input/output, device select | `js/midi.js` | `e2e/round.mjs` (fake MIDI) |
 | On-screen keyboard, touch and QWERTY input | `js/keyboard.js` | `e2e/round.mjs` |
 | Screens (markup only) | `js/views.js`, `css/style.css` | `e2e/round.mjs` |
+| Sound recorder (0.93.0, audio stage 3; rules in docs/RECORDING.md): microphone button in the top line of Songs, the song and every drill, its pill on every screen while it runs; sheet `rec`, screen `recs`, Settings card; sound in its own IndexedDB `piano.audio`, never in backup, export or sync | `js/app/recording.js`, `js/rec/recorder.js`, `js/rec/audiostore.js`, `js/recview.js`, `js/mic/meter.js` (level) | `test/recorder.test.js`, `e2e/recorder.mjs` |
 | Microphone test screen (audio recording stage 1; audio stays on the phone) | `mic.html`, `js/mic/probe.js`, `js/mic/analyze.js`, `js/mic/meter.js` | `test/micprobe.test.js`, `e2e/micprobe.mjs` |
 | State, routing, input hub, training flow | `js/app/store.js` (cfg, data, prog, storage), `js/app/hub.js` (MIDI, input hub), `js/app/screens.js` (router), `js/app/trainer.js` (rounds) | `e2e/round.mjs` |
 | Songs: model, text format, bars, phrases, steps, MIDI import | `js/engine/song.js` | `test/song.test.js` |

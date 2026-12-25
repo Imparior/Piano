@@ -6,6 +6,7 @@ import { S, appEl } from './store.js';
 import { BUSY } from './today.js';
 import { banner, show } from './screens.js';
 import { busyNow } from './hub.js';
+import { recStop } from './recording.js';
 
 /* ---------- boot ---------- */
 export let swReg = null;
@@ -78,6 +79,7 @@ function waitForWaiting(ms) {
 /* Last resort when a worker will not take over (stuck waiting, failed install): drop the worker and the piano-* caches
    (never his data), then load from the network. One tap always ends on the new version. */
 async function hardUpdate() {
+  await recStop(); // a sound recording is closed before the page goes
   UPD.set('Reloading…', 'Cleaning the old copy');
   try {
     for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister();
@@ -88,7 +90,8 @@ async function hardUpdate() {
 }
 
 /* tell the waiting worker to take over; the controllerchange handler reloads. No takeover in 3 s: hard update. */
-function activateWaiting() {
+async function activateWaiting() {
+  await recStop();
   UPD.set('Reloading…', 'The new version is in');
   const w = swReg.waiting;
   w.postMessage('SKIP_WAITING');
@@ -108,6 +111,7 @@ export async function applyUpdate() {
   const v = await remoteVersion();
   if (v && v !== V.APP_VERSION) return hardUpdate();
   UPD.set('Reloading…');
+  await recStop();
   await UPD.readyToReload();
   location.reload();
 }
