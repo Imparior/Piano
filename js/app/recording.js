@@ -17,6 +17,8 @@ import { bytesOf, keepTry, lenOf, overLimit, starred, SYNC_V, syncField, timeOf,
 import { TRY } from './tries.js';
 import { copySoon, folderView, initLib, LIB_SHEETS, libAct, libBoot, libSheetHtml, recsBody, repaintRecs } from './reclib.js';
 import { stopOld, takePlaying } from './takes.js';
+import { closePlayer, initPlayer, openPick, openPlayer, paintPlayTop, PLAY_SHEETS, playAct, playerOpen, pausePlayer, playSheetHtml } from './recplayer.js';
+import { closeCompare, compareAct, pauseCompare } from './reccompare.js';
 import { db } from '../mic/analyze.js';
 
 const MR = window.MediaRecorder, media = navigator.mediaDevices;
@@ -92,7 +94,7 @@ function nameOf(list) {
 }
 
 /* ---------- the button ---------- */
-const HERE = (s) => BUSY.includes(s) || ['songs', 'practice'].includes(V.NAV_OF[s]);
+const HERE = (s) => (BUSY.includes(s) || ['songs', 'practice'].includes(V.NAV_OF[s])) && !['recplay', 'reccmp'].includes(s);
 const view = () => ({ st: state(), mode: cfg.rec.mode, perm, ms: R ? R.ms() : 0 });
 
 // Puts the button into the top line of the open screen. Called after every show() and when the state changes.
@@ -396,7 +398,7 @@ function testBlock(b) {
   test = null;
 }
 
-export const recSheetHtml = () => { if (LIB_SHEETS.includes(S.sheet)) return libSheetHtml(); if (S.sheet === 'reclim') { const l = overLimit(shown(), cfg.rec.lim); return RV.limitHtml({ lim: cfg.rec.lim, list: l, bytes: bytesOf(l) }); } preview(); return RV.sheetHtml(sheetView()); };
+export const recSheetHtml = () => { if (LIB_SHEETS.includes(S.sheet)) return libSheetHtml(); if (PLAY_SHEETS.includes(S.sheet)) return playSheetHtml(); if (S.sheet === 'reclim') { const l = overLimit(shown(), cfg.rec.lim); return RV.limitHtml({ lim: cfg.rec.lim, list: l, bytes: bytesOf(l) }); } preview(); return RV.sheetHtml(sheetView()); };
 // why Auto does not listen now, although it is allowed to
 const waits = () => (cfg.rec.mode !== 'auto' || perm !== 'granted' || state() !== 'idle' ? '' : !V.midiOk(S.midi) ? 'Auto waits for the piano<div class="meta">Connect it: a try starts with its first key</div>' : S.screen !== 'song' ? 'Auto waits for a song<div class="meta">It listens only while a song is open</div>' : '');
 const sheetView = () => ({ ...view(), can, c: cfg.rec, wait: waits(), metro: S.screen === 'song' && !!SC().metro, n: shown().length, note: note || NOTE, err });
@@ -431,9 +433,24 @@ function paintSettings() { for (const [id, f] of [['recSet', S.recSet], ['recSet
 /* ---------- the Recordings screen ---------- */
 let play = null; // { id, audio, url }
 export { recsBody };
-export function recsLeave(to) { if (to !== 'recs') { stopPlay(); if (S.screen === 'recs' && takePlaying()) stopOld(); } }
+export function recsLeave(to) {
+  if (to !== 'recplay') closePlayer();
+  if (to !== 'reccmp') closeCompare();
+  if (to !== 'recs') { stopPlay(); if (S.screen === 'recs' && takePlaying()) stopOld(); }
+}
+// Before the player or the comparison sounds: nothing else plays and the microphone is not recording.
+async function canPlay() {
+  stopPlay();
+  if (takePlaying()) stopOld();
+  if (R && R.auto()) await R.off(); // the last notes of a try still rang
+  if (state() !== 'idle') { say('<b>Recording is on</b><span class="meta">Stop it first: the microphone would record the playback</span>', [], true); return false; }
+  stopListen();
+  return true;
+}
 
 function stopPlay() {
+  pausePlayer();
+  pauseCompare();
   const p = play;
   if (!p) return;
   play = null;
@@ -482,6 +499,7 @@ function hideRow(id, text) {
   const row = rows.find((r) => r.id === id);
   if (!row) return;
   if (play && play.id === id) stopPlay();
+  if ((S.screen === 'recplay' && S.recPl === id && playerOpen()) || (S.screen === 'reccmp' && (S.recCmp || []).includes(id))) go('recs');
   row.del = Date.now();
   store.patch(id, { del: row.del }).catch(() => {});
   if (row.wk) weekTake(row.wk);
@@ -502,7 +520,9 @@ for (const k of ['pointerup', 'pointercancel']) document.addEventListener(k, () 
 document.addEventListener('contextmenu', (e) => { if (e.target.closest && e.target.closest('.recb')) e.preventDefault(); });
 
 export function recAct(x, v) {
-  if (libAct(x, v)) return;
+  if (x === 'popen') { if (PLAY_SHEETS.includes(S.sheet) || LIB_SHEETS.includes(S.sheet)) { S.sheet = null; paintSheet(); } openPlayer(v); return; }
+  if (x === 'cmpw') { openPick(v); return; }
+  if (compareAct(x, v) || playAct(x, v) || libAct(x, v)) return;
   switch (x) {
     case 'mic':
       if (held) { held = false; return; }
@@ -564,7 +584,8 @@ window.addEventListener('pagehide', () => { if (R) R.hide(); }); // the last pie
 async function room() { try { const e = await navigator.storage.estimate(); free = e.quota ? e.quota - (e.usage || 0) : null; } catch (_) { free = null; } }
 
 async function boot() {
-  initLib({ rows: shown, all: () => rows, store: () => store, say, hush, mark, stopPlay, paintSettings, undo: UNDO, used, free: () => free, ready: () => loaded, playing: () => play && play.id, busy: () => ['rec', 'opening', 'saving', 'tail'].includes(state()) || !!(S.sp && S.sp.live) });
+  initLib({ rows: shown, all: () => rows, store: () => store, say, hush, mark, stopPlay, paintSettings, undo: UNDO, used, free: () => free, ready: () => loaded, playing: () => play && play.id, paintPlayer: paintPlayTop, busy: () => ['rec', 'opening', 'saving', 'tail'].includes(state()) || !!(S.sp && S.sp.live) });
+  initPlayer({ rows: shown, ready: () => loaded, say, hush, mark, canPlay, paintPlayer: paintPlayTop, awake: (on) => awake('play', on) });
   if (!can) { loaded = true; return; }
   store = await openAudio();
   R = createRecorder({ store, env: { media, MediaRecorder: MR, now: () => performance.now(), wall: () => Date.now(), estimate: () => navigator.storage.estimate(), lock: lockAll, meter }, on: { change: changed, level: (b) => { onLevel(b); testBlock(b); }, done, lost: autoLost, row: lateTry, warn: (k, min) => say(`<b>Room for about ${min} more minute${min === 1 ? '' : 's'}</b><span class="meta">Recording goes on and saves itself before the end</span>`, [], true, 0) } });

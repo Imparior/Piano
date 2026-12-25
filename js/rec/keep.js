@@ -50,9 +50,11 @@ export function syncField(y, ms) {
   const ok = share >= 0.6 && y.ratio < 0.92;
   return { ...out, off: ok ? Math.round(y.offset * 1000) : null, ...(ok ? {} : { why: 'unsure', guess: Math.round(y.offset * 1000) }) };
 }
-// The offset to use for a row: its own, else the usual one of this phone (median of the sure ones), else 0.
+// The offset to use for a row: its own, else the usual one of this phone (median of the sure ones), else 0; plus what he
+// moved it by hand in the player (row.nudge, the "Sound and keys" sheet).
 export function offsetOf(row, rows = []) {
-  if (row.sync && row.sync.off != null) return { ms: row.sync.off, from: 'own' };
+  const hand = row.nudge || 0, more = hand ? { hand } : {};
+  if (row.sync && row.sync.off != null) return { ms: row.sync.off + hand, from: 'own', ...more };
   const l = rows.map((r) => r.sync && r.sync.off).filter((v) => v != null);
-  return l.length ? { ms: Math.round(quantile(l, 0.5)), from: 'usual' } : { ms: 0, from: 'none' };
+  return l.length ? { ms: Math.round(quantile(l, 0.5)) + hand, from: 'usual', ...more } : { ms: hand, from: 'none', ...more };
 }

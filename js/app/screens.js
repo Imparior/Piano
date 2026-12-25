@@ -46,6 +46,8 @@ import { whyClose, whyPaint } from './explain.js';
 import { rtSheetHtml } from './rtstage.js';
 import { takesOf, takesSheetHtml, takesStop } from './takes.js';
 import { recMount, recSheetHtml, recSheetLeave, recsBody, recsLeave } from './recording.js';
+import { playMount, playScreen } from './recplayer.js';
+import { compareMount, compareScreen } from './reccompare.js';
 
 /* ---------- screens ---------- */
 const BODY = {
@@ -95,6 +97,8 @@ const BODY = {
   hsum: () => HV.vHSum(S.hsum, E.H_BUILD),
   beat: () => HV.vBeat(S.beat, V.chip(S.midi)),
   recs: () => recsBody(),
+  recplay: () => playScreen(),
+  reccmp: () => compareScreen(),
   bsum: () => HV.vBeatSum(S.bsum, E.H_RULES.beat),
 };
 
@@ -141,6 +145,7 @@ export function show(name) {
   if ((name === 'readp' && (!S.rp2 || S.rp2.finished)) || (name === 'readpdone' && !S.rpdSum)) name = 'practice';
   if ((name === 'sread' && (!S.sr || S.sr.finished)) || (name === 'srintro' && (!S.sri || S.sri.finished)) || (name === 'sreaddone' && !S.srSum)) name = 'practice';
   if ((name === 'check' && (!S.ck || S.ck.done)) || (name === 'checkdone' && !S.ckSum)) name = 'practice';
+  if ((name === 'recplay' && !S.recPl) || (name === 'reccmp' && !S.recCmp)) name = 'recs';
   if (name === 'lhm' && !S.lh) name = S.sp ? 'song' : 'songs';
   if ((name === 'keys' && (!S.kc || S.kc.finished)) || (name === 'keysdone' && !S.kcSum)) name = 'practice';
   if ((name === 'train' && (!S.round || S.round.finished)) || (name === 'summary' && !(S.round && S.round.finished))) name = 'home';
@@ -178,6 +183,8 @@ export function show(name) {
   if (name === 'check') ckMount();
   if (name === 'keys') { mountKb(); if (!S.kc.task) kcNextTask(); else { kcKb(); kcPaint(); } }
   if (name === 'lhm') lhmMount();
+  if (name === 'recplay') playMount();
+  if (name === 'reccmp') compareMount();
   recMount(); // the microphone button (audio stage 3)
   if (S.bk) S.bk.screen(); // backup (S1): a sitting or run that just ended syncs a few seconds later
 }
@@ -235,7 +242,7 @@ export function paintSheet() {
   if (S.sheet === 'gdwhy' && gdOn()) { $('sheet').innerHTML = bg(GV.whySheet(gdWhyInfo())); return; }
   if (S.sheet === 'songcal' && cal) { $('sheet').innerHTML = bg(calSheetHtml()); return; }
   if (S.sheet === 'rtres' && S.sp && S.sp.rtj) { $('sheet').innerHTML = bg(rtSheetHtml(S.sp)); return; } // Rhythm Trainer result (W2-E)
-  if (['rec', 'reclim', 'recmore', 'recren', 'recexp'].includes(S.sheet)) { $('sheet').innerHTML = bg(recSheetHtml()); return; } // the microphone (audio stage 3)
+  if (['rec', 'reclim', 'recmore', 'recren', 'recexp', 'recpick', 'recsync'].includes(S.sheet)) { $('sheet').innerHTML = bg(recSheetHtml()); return; } // the microphone (audio stage 3)
   if (S.sheet === 'takes') { $('sheet').innerHTML = bg(takesSheetHtml()); return; } // old tries of a piece (stage 0 of recordings)
   if (S.sheet === 'songhow') { $('sheet').innerHTML = bg(STF.howToHtml()); const K = STF.HOWTO_KEYS, h = $('hkb'); if (h) buildKeyboard(h, K.lo, K.hi, 110).paint(K.states, K.labels, {}); return; }
   if (S.sheet === 'songpat' && S.sp && S.sp.song.base) { $('sheet').innerHTML = bg(SV.patSheet(lhBase(S.sp.song), patStates(S.sp.song), S.sp.song.pat, S.patSel || S.sp.song.pat)); return; }

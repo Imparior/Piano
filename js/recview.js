@@ -76,14 +76,14 @@ const dayText = (t) => new Date(t).toLocaleDateString('en-US', { month: 'short',
 function weekCard(w, play) {
   const x = w.take;
   if (!x) return `<div class="reccard nx"><span class="wn">Week ${w.n}</span>${w.next ? `<span class="wd">From ${w.next}</span>` : ''}<span class="wn">${w.next || w.now ? 'The best full take of the week lands here by itself' : 'No full take'}</span></div>`;
-  return `<div class="reccard"><span class="wn">Week ${w.n}</span><span class="wd">Day ${dayN(timeOf(x.r))}</span><span class="wn">${dayText(timeOf(x.r))}</span><span class="wf">${playBtn(x, play)}${clock(x.len)}${x.r.keysOnly ? KEYSTAG : ''}</span></div>`;
+  return `<div class="reccard">${act('popen', x.r.id, `<span class="wn">Week ${w.n}</span><span class="wd">Day ${dayN(timeOf(x.r))}</span><span class="wn">${dayText(timeOf(x.r))}</span>`, 'wopen', ` aria-label="Open ${esc(x.r.name)}"`)}<span class="wf">${playBtn(x, play)}${clock(x.len)}${x.r.keysOnly ? KEYSTAG : ''}</span></div>`;
 }
 
 function recRow(x, play) {
   const r = x.r, st = !!(r.star || r.wk), n = (r.tries || []).length;
   const bits = [`${when(timeOf(r))} · day ${dayN(timeOf(r))}`, n > 1 ? `${n} tries` : '', !r.keysOnly && !x.keys ? 'sound only' : ''].filter(Boolean);
   const small = [clock(x.len), errText(x.errs), x.bpm ? `${x.bpm} bpm` : ''].filter(Boolean).join(' · ');
-  return `<div class="recrow" data-rec="${esc(r.id)}">${playBtn(x, play)}<button class="g recopen" data-act="rec" data-x="more" data-v="${esc(r.id)}"><div class="nm">${esc(r.name)}${r.keysOnly ? KEYSTAG : ''}</div><div class="meta">${r.wk ? `<span class="recwk">Week ${r.wk}</span>` : ''}${esc(bits.join(' · '))}</div><div class="meta recmob">${esc(small)}</div>${CUT[r.why] ? `<div class="meta recwhy">Ended early: ${CUT[r.why]}</div>` : ''}</button><span class="v len">${clock(x.len)}</span><span class="v wide">${x.errs ?? ''}</span><span class="v wide">${x.bpm ? `${x.bpm} bpm` : ''}</span>${r.keysOnly ? '<span class="recib"></span>' : act('star', r.id, STAR, 'recib' + (st ? ' st1' : ''), ` aria-pressed="${st}" aria-label="${st ? 'Remove the star from' : 'Star'} ${esc(r.name)}"`)}${act('more', r.id, DOTS, 'recib recdots', ` aria-label="More about ${esc(r.name)}"`)}<i class="prg"></i></div>`;
+  return `<div class="recrow" data-rec="${esc(r.id)}">${playBtn(x, play)}<button class="g recopen" data-act="rec" data-x="popen" data-v="${esc(r.id)}"><div class="nm">${esc(r.name)}${r.keysOnly ? KEYSTAG : ''}</div><div class="meta">${r.wk ? `<span class="recwk">Week ${r.wk}</span>` : ''}${esc(bits.join(' · '))}</div><div class="meta recmob">${esc(small)}</div>${CUT[r.why] ? `<div class="meta recwhy">Ended early: ${CUT[r.why]}</div>` : ''}</button><span class="v len">${clock(x.len)}</span><span class="v wide">${x.errs ?? ''}</span><span class="v wide">${x.bpm ? `${x.bpm} bpm` : ''}</span>${r.keysOnly ? '<span class="recib"></span>' : act('star', r.id, STAR, 'recib' + (st ? ' st1' : ''), ` aria-pressed="${st}" aria-label="${st ? 'Remove the star from' : 'Star'} ${esc(r.name)}"`)}${act('more', r.id, DOTS, 'recib recdots', ` aria-label="More about ${esc(r.name)}"`)}<i class="prg"></i></div>`;
 }
 
 const FILTERS = [['all', 'All'], ['full', 'Full pieces'], ['star', 'Starred'], ['ses', 'By hand']];
@@ -109,7 +109,8 @@ export const gonePanel = () => panel('Recording', '<p class="meta">This recordin
 
 export function moreHtml(x) {
   const r = x.r;
-  const items = [...(r.keysOnly ? [] : [['ren', 'Rename'], ['share', 'Share the sound'], ['down', 'Download the sound']]), ['exp', 'Export for AI analysis']];
+  const cmp = (r.tries || []).length ? [['cmpw', 'Compare with another recording']] : [];
+  const items = [...(r.keysOnly ? [] : [['ren', 'Rename']]), ...cmp, ...(r.keysOnly ? [] : [['share', 'Share the sound'], ['down', 'Download the sound']]), ['exp', 'Export for AI analysis'], ...(r.keysOnly ? [] : [['sync', 'Sound and keys']])];
   const meta = [`${when(timeOf(r))} · day ${dayN(timeOf(r))}`, clock(x.len), errText(x.errs), x.bpm ? `${x.bpm} bpm` : '', r.keysOnly ? 'keys only, no sound' : size(r.bytes)].filter(Boolean).join(' · ');
   return panel(r.name, `<p class="meta recp">${esc(meta)}</p><div>${items.map(([k, n]) => act(k, r.id, `<div class="g"><div class="t">${n}</div></div><span class="meta">›</span>`, 'row')).join('')}${r.keysOnly ? '' : act('del', r.id, '<div class="g"><div class="t recdel">Delete</div></div>', 'row')}</div>`);
 }

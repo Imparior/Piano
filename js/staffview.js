@@ -565,7 +565,7 @@ function drawSystem(o, grp, ks, H, Wu, sig, bps, si, named) {
   const cols = o.cursor ? [...X.keys()].sort((a, b) => a - b) : null;
   const colAt = (t) => { const nx = cols.find((q) => q > Math.round(t * 48)), x0 = tX(t) - 13; return { x: x0, w: Math.max(26, Math.min((nx != null ? X.get(nx) : endX) - 13, endX - 2) - x0) }; };
   const tFrom = grp[0].B.t, tTo = grp[grp.length - 1].B.t + grp[grp.length - 1].B.len;
-  return { html: out.join(''), taps, first: grp[0].b, last: grp[grp.length - 1].b, tFrom, tTo, xAt: (t) => tX(Math.max(tFrom, Math.min(t, tTo - EPS))) - 8, colAt };
+  return { html: out.join(''), taps, first: grp[0].b, last: grp[grp.length - 1].b, tFrom, tTo, xAt: (t) => tX(Math.max(tFrom, Math.min(t, tTo - EPS))) - 8, colAt, box: { barX: barX.slice(), top: topRow, mid: (TT + 40 + BT) / 2, bottom: yz, w: W, h: Ht } };
 }
 
 // "How to read" sheet (staff view only): two staves two hands; where octave 4 is (G4 / F3 / C4 and a keyboard, mounted
