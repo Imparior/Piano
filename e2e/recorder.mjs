@@ -148,7 +148,7 @@ await waitSay(/Found a recording that was cut off/);
 l = (await recs()).sort((a, b) => b.t - a.t);
 ok(l.length === 5 && l[0].why === 'cut' && l[0].ms >= 3900 && l[0].ms < 5500 && l[0].ev.length === 2, 'killed after 5.2 s, came back: ' + l[0].ms + ' ms, keys ' + l[0].ev.length);
 await shot('7-after-crash');
-await page.click('#recSay [data-x="keep"]');
+await page.click('#recSay [data-x="ok"]');
 await page.click('[data-go="recs"]');
 await page.waitForSelector('.recrow');
 await page.click('.recpl');

@@ -28,6 +28,7 @@ import { comparePlay, compareStop, ownBm, pianoOut, playing, targetBm } from './
 import { paintSong } from './songpaint.js';
 import { noteError } from './diary.js';
 import { show } from './screens.js';
+import { tryOff, tryOn } from './tries.js';
 import { loadVoice } from './transport.js';
 import { guideAt, guideCfg, guideSet, guided, guidedKey, guidedRetune, guidedStart, guidedStop, guidedTick, guidedUp, guideRecord, kill, clickPiano, setGuideBpm, tempoCfg, tempoInfo } from './flowguide.js';
 import { latMs } from './songcore.js';
@@ -68,6 +69,7 @@ function begin(P, t) {
   const F = P.flow;
   Object.assign(F, { pass: E.createPass({ notes: P.notes, bars: sbars(), from: P.from, to: P.to, bm: F.bm || beatMsOf(P.song) }), mode: smode(), hands: P.hands, note: '', sel: null, hist: null, cmp: null });
   Object.assign(P, { live: true, t0: t, keys: F.pass.keys, lo: [], help: false, eyeRows: P.eyeRows || [] });
+  tryOn(P);
 }
 
 // a guided run's pass: the first key of the run, or of its next loop (flowguide.js)
@@ -154,7 +156,7 @@ export function finish(P, why = null, quiet = false) {
     raw = keepRaw(pidOf(P), key(P.from), { ...of(), end: 'unjudged', bar: P.from, step: 0, steps: P.steps.length, errs: 0, ms: Math.round(p.keys[p.keys.length - 1].t - p.t0) });
     x = p.result({ cut: !!why, grid: clk && clk.grid, ped: (P.ped || []).map((e) => ({ t: e.t - p.t0, down: !!e.down })), eye: eyes.map((r) => [r[0], r[0] + r[1]]), rules: small ? { ...E.tolRules(tempoCfg().tol), gapsMin: 1 } : E.tolRules(tempoCfg().tol) });
     if (!x || x.onsets < Math.min(E.FLOW_RUN.minOnsets, p.W.length)) { // a brushed key, not a try of these bars
-      dropRaw(); reset();
+      dropRaw(); reset(); tryOff(P);
       ST.dirty = true;
       return;
     }
@@ -178,6 +180,7 @@ export function finish(P, why = null, quiet = false) {
     noteError(err);
     if (!stored && raw) logRaw(raw);
   }
+  tryOff(P);
   const { ped } = pedalRows(P); // read before reset() lets the try go
   reset();
   if (tr) { // the trainer says it in one line: no result card, the next try starts with the first notes

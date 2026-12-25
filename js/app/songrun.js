@@ -22,6 +22,7 @@ import { runStart, sesBlockDone, tzNow } from './today.js';
 import { ladBlock, paintSesStrip } from './ladder.js';
 import { rtTag, rtWin } from './rtstage.js';
 import { flowKey, flowReady } from './flowmode.js';
+import { tryOff, tryOn } from './tries.js';
 
 export const runRes = (P) => ({ ...rtTag(P), ctx: P.o && P.o.wait ? 'wait' : 'on', ...(P.win ? { win: P.win } : {}), ...(P.join ? { join: P.join } : {}), ...(S.ses.on || !scored(P.song) ? {} : { stage: stageNow(P) }), hands: P.hands, mode: smode(), src: S.ses.on ? 'lesson' : P.gd ? 'guide' : 'free', ...(P.gd ? { g: P.gd } : {}), ...(P.lo && P.lo.length ? { lo: P.lo } : {}), hide: !!SC().hide, metro: !!SC().metro, loop: !!P.loop, ...(P.drill ? { drill: { bar: P.drill.spot.bar, lv: P.drill.lv, spot: P.drill.spot.kind } } : {}), ...(P.off ? { off: 1 } : {}), ...(smode() === 'recall' && P.help ? { hint: 1 } : {}), ...(smode() === 'recall' && (fadeId() !== 'off' || P.mst) ? { mem: { fade: fadeId(), ...(P.mst ? { start: P.mst.k, bar: P.mst.bar } : {}) } } : {}), ...(timed() && P.lat ? { lat: P.lat } : {}), tempo: tempoPct(P.song), bpm: Math.round((P.song.bpm * tempoPct(P.song)) / 10) / 10, solidStreak: cfg.song.solid, keys: P.keys, ...eyeSeal(P), ...(P.pm ? { pm: { rtt: P.pmRtt, snap: P.snap ?? null } } : {}) });
 
@@ -224,7 +225,7 @@ export function songKey(m, on, t, vel = 64) {
   else if (P.steps.length && !P.m.done) {
     let st = P.steps[P.idx];
     const r = on ? P.m.press(m, t, vel) : P.m.release(m, t);
-    if (on && !P.t0 && r.type !== 'ghost') { P.t0 = t; P.live = true; }
+    if (on && !P.t0 && r.type !== 'ghost') { P.t0 = t; P.live = true; tryOn(P); }
     if (r.left) { leftOut(P, r.left); st = P.steps[P.idx]; } // the run went on with the player: this key belongs to a later step
     // raw key log with velocity, for dynamics and timing analysis later
     if (on && P.t0) {
@@ -407,6 +408,7 @@ function finishRun(t) {
   const row = { ...runRes(P), ...pedalRows(P), errs: P.errs, ms: Math.round(t - (P.t0 || t)), missed: [...new Set(P.missed)] };
   if (timed()) Object.assign(row, pedalPd(P, { ...row, range: key }));
   const st = E.recordRun(ST.prog, pidOf(P), key, row, Date.now(), sbars(), { song: P.song });
+  tryOff(P);
   saveProg();
   breakFeed({ ok: !P.errs });
   P.lres = ''; P.lresK = P.keys; // no result card after a Learn try (Viktor 2026-12-18); details live in Progress

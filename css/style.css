@@ -1664,6 +1664,7 @@ button.chip{height:44px}.lhx{min-height:44px}
 .recb.off{color:var(--mut)}
 .recb.wait{opacity:.5}
 .recb.bad::after{content:"";position:absolute;right:5px;top:5px;width:7px;height:7px;border-radius:50%;background:var(--neg);box-shadow:0 0 0 2px var(--blk2)}
+.recb.armed::after{content:"";position:absolute;right:5px;top:5px;width:7px;height:7px;border-radius:50%;background:var(--acc);box-shadow:0 0 0 2px var(--blk2)}
 .recb.on{width:auto;padding:0 6px 0 10px;gap:7px;background:rgba(255,91,82,.17);font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
 .recb.on .rd,.recdot{width:9px;height:9px;border-radius:50%;background:var(--rec);animation:recp 1.6s ease-in-out infinite;flex:none}
 .recb.on .st{width:24px;height:24px;border-radius:7px;background:var(--rec);display:grid;place-items:center}
@@ -1705,3 +1706,8 @@ button.chip{height:44px}.lhx{min-height:44px}
 .recpl.on{background:var(--acc);color:var(--accink)}
 .recib{flex:none;width:40px;height:44px;border:0;background:none;color:var(--dim);display:grid;place-items:center}
 .recib svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
+.recstk{flex-direction:column;align-items:stretch;gap:8px}.recstk .recseg{display:flex;align-self:stretch}.recstk .recseg button{flex:1;padding:0 6px}
+.recib.st1{color:var(--acc)}.recib.st1 svg{fill:currentColor}
+.recwk{color:var(--acc);font-weight:600;margin-right:6px}
+.recsheet .btn.del{color:var(--neg)}
+.reclim{max-height:46vh;overflow:auto}
