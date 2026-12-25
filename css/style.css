@@ -1650,3 +1650,6 @@ button.chip{height:44px}.lhx{min-height:44px}
 .stbox svg.staff .pedal ~ .ph{pointer-events:none}
 @media(max-width:699px){.dock .pedb{display:none}}
 
+/* Old takes (js/app/takes.js): the list of a piece's old tries in its sheet */
+.takes{max-height:60vh;overflow:auto;margin-bottom:10px}
+.takes .tklen{font-variant-numeric:tabular-nums}

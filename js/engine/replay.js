@@ -11,6 +11,7 @@
 //   alternate() one take after the other (mine, then correct).
 //   together()  both at once, the correct one soft, started on his first right note (the optional overlay).
 //   gapSpan()   the part of a pass around one move of the result: the same onsets for both takes.
+//   fullTries() the old tries worth hearing again (the "Old takes" list of a piece, js/app/takes.js).
 
 export const REPLAY = {
   vel: 70,      // velocity of a written note, and of a stored key that has none
@@ -129,3 +130,19 @@ export function beatAtMs(marks, ms) {
 
 // The notes sounding at `ms` (for the keys on the screen)
 export const soundingAt = (notes, ms) => notes.filter((n) => n.at <= ms && ms < n.at + n.dur && !n.soft);
+
+// Old takes: finished tries from bar 1 that reach bar TAKE_BARS or further (a shorter piece: to its end), newest first.
+// pid = the piece without a left-hand pattern; bars = its bar count. Tries of a retired arrangement (`pid-v1`) are his
+// playing too and are listed. A stopped run, a run that began later and tapped rhythm are not; a thinned entry whose
+// keys the archive did not give back (e.thin) stays out as there is nothing to play.
+export const TAKE_BARS = 16;
+export function fullTries(log, pid, bars) {
+  const need = Math.min(TAKE_BARS, bars);
+  return (log || []).filter((e) => {
+    if (!e || e.ab || e.win || !e.keys || !e.keys.length || (e.rt && e.rt.s === 'tap')) return false;
+    const id = String(e.song || '').split('~')[0];
+    if (id !== pid && id !== pid + '-v1') return false;
+    const [from, to] = String(e.range || '').split('-').map(Number);
+    return from === 0 && to >= need;
+  }).sort((a, b) => (b.t || 0) - (a.t || 0));
+}

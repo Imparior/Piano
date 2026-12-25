@@ -44,6 +44,7 @@ import { srIntroPaint, srKbRange, srMountKb, srNextTask, srPaint } from './staff
 import { kcKb, kcNextTask, kcPaint } from './keycourse.js';
 import { whyClose, whyPaint } from './explain.js';
 import { rtSheetHtml } from './rtstage.js';
+import { takesOf, takesSheetHtml, takesStop } from './takes.js';
 
 /* ---------- screens ---------- */
 const BODY = {
@@ -88,7 +89,7 @@ const BODY = {
   play: () => V.vPlay(S),
   progress: () => V.vProgress(S, ST.data, cfg),
   settings: () => V.vSettings(S, cfg),
-  songs: () => SV.vSongs(S, realSongs().map((s) => findSong(s.id)), { main: (s) => !!mainPiece() && mainPiece().id === (s.base || s.id), model: (s) => E.stripModel(s, PV(s)), words: (s) => songWords(s), next: (s) => E.nextStep(s, PV(s), Date.now(), { tzMin: tzNow() }), perf: songPerfLine, lh: songLhLine, gl: (s) => scored(s) && !s.warm, gnext: gdNextLine }),
+  songs: () => SV.vSongs(S, realSongs().map((s) => findSong(s.id)), { main: (s) => !!mainPiece() && mainPiece().id === (s.base || s.id), model: (s) => E.stripModel(s, PV(s)), words: (s) => songWords(s), next: (s) => E.nextStep(s, PV(s), Date.now(), { tzMin: tzNow() }), perf: songPerfLine, takes: (s) => takesOf(s).length, lh: songLhLine, gl: (s) => scored(s) && !s.warm, gnext: gdNextLine }),
   song: () => { S.pianoClick = pianoClick(); const P = S.sp; return SV.vSong(S, { ...cfg, song: SC() }, V.chip(S.midi), { pedal: S.ses.on || !P || P.gd || P.gflow ? null : !!cfg.song.pedal, mode: smode(), stage: stageNow(P), flow: P.gflow ? true : scored(P.song) && !P.o && !P.gd && !S.ses.on ? flowOn() : undefined, sit: !!P.gflow, guided: !P.gflow && cfg.flow.mode === 'guided', trans: !P.gflow && cfg.flow.mode === 'trans', scored: scored(P.song), model: scored(P.song) ? E.stripModel(P.song, PV(P.song)) : null, lh: lhInfo(P.song), sec: P.sec, stp: P.stp, stpOn: !!P.stp && P.from === P.stp.from && P.to === P.stp.to, perfAll: P.perfAll, view: sview(), lat: latMs(), ladder: ladInfo(), guide: gdInfo(), guideHtml: gdInfo() ? GV.guideCard(gdInfo()) : '', gl: scored(P.song) && !P.song.warm && !S.ses.on && !gdOn(), mapOpen: !!cfg.song.map, kbCan: V.midiOk(S.midi), kbOff: kbOff(), mem: memInfo(P), nxp: nxSlot(P), frame: V.frameOn(), rt: rtInfo(P), tempoPct: tempoPct(P.song) }); },
   hsum: () => HV.vHSum(S.hsum, E.H_BUILD),
   beat: () => HV.vBeat(S.beat, V.chip(S.midi)),
@@ -220,6 +221,7 @@ export function paintSheet() {
   const msh = metroSheetFor(S.sheet); // metronome, Find my tempo, timing hub (0.66.0)
   if (msh) { $('sheet').innerHTML = `<div class="sheetbg" data-act="sheet" data-v="" data-bg><div class="sheet">${msh}</div></div>`; return; }
   if (S.sheet !== 'songpat' && ST.listen && ST.listen.pat) stopListen(); // the picker's Listen ends with its sheet
+  if (S.sheet !== 'takes') takesStop(); // so does an old take
   const bg = (h) => `<div class="sheetbg" data-act="sheet" data-v="" data-bg><div class="sheet">${h}</div></div>`;
   if (S.sheet === 'why' && S.why) { whyPaint(); return; }
   if (/^ped/.test(S.sheet || '') && S.screen === 'song' && S.sp) { const h = pedalSheetHtml(S.sp); if (h) { $('sheet').innerHTML = bg(h); return; } S.sheet = null; }
@@ -228,6 +230,7 @@ export function paintSheet() {
   if (S.sheet === 'gdwhy' && gdOn()) { $('sheet').innerHTML = bg(GV.whySheet(gdWhyInfo())); return; }
   if (S.sheet === 'songcal' && cal) { $('sheet').innerHTML = bg(calSheetHtml()); return; }
   if (S.sheet === 'rtres' && S.sp && S.sp.rtj) { $('sheet').innerHTML = bg(rtSheetHtml(S.sp)); return; } // Rhythm Trainer result (W2-E)
+  if (S.sheet === 'takes') { $('sheet').innerHTML = bg(takesSheetHtml()); return; } // old tries of a piece (stage 0 of recordings)
   if (S.sheet === 'songhow') { $('sheet').innerHTML = bg(STF.howToHtml()); const K = STF.HOWTO_KEYS, h = $('hkb'); if (h) buildKeyboard(h, K.lo, K.hi, 110).paint(K.states, K.labels, {}); return; }
   if (S.sheet === 'songpat' && S.sp && S.sp.song.base) { $('sheet').innerHTML = bg(SV.patSheet(lhBase(S.sp.song), patStates(S.sp.song), S.sp.song.pat, S.patSel || S.sp.song.pat)); return; }
   if (S.sheet === 'songchords' && S.sp && S.sp.song.base) { $('sheet').innerHTML = bg(chordSheetHtml(S.sp.song)); return; }

@@ -263,7 +263,7 @@ export function vSongs(S, songs, x) {
       ${lh ? `<div class="meta" style="margin-top:4px">${lh.line}</div>` : ''}
       ${lh && lh.next ? lh.next : card}
       <div class="btns" style="margin-top:12px">${x.gl && x.gl(s) ? `<button class="btn pri" data-act="gd" data-x="open" data-v="${esc(s.id)}">Start Learning</button>` : ''}${nx ? `<button class="btn${gl ? ' ghost' : ' pri'}"${gl ? ` title="${esc(stepWords(nx).title)}"` : ''} data-act="sg" data-x="go" data-id="${esc(s.id)}" data-mode="${nx.mode}" data-from="${nx.from}" data-to="${nx.to}" data-hands="${nx.hands}"${nx.tempo ? ` data-tempo="${nx.tempo}"` : ''}${nx.kind === 'loop' ? ' data-loop="1"' : ''}>Continue</button>` : ''}<button class="btn${nx || (lh && lh.next) ? '' : ' pri'}" data-act="song-open" data-id="${esc(s.id)}" data-ph="0">Open</button>${lh ? `<button class="btn" data-act="sg" data-x="lhlist" data-id="${esc(s.id)}">Left hand…</button>` : ''}</div>
-      <div class="meta" style="margin-top:10px">${esc(x.perf(s))}</div></div>`;
+      <div class="meta" style="margin-top:10px">${esc(x.perf(s))}</div>${x.takes && x.takes(s) ? `<button class="btn ghost sm takesbtn" data-act="takes" data-id="${esc(s.base || s.id)}" style="margin-top:8px">Old takes · ${x.takes(s)}</button>` : ''}</div>`;
   }).join('');
   return `<div class="top"><h1>Songs</h1><button class="btn" data-act="song-import">Import MIDI</button></div>
   <div class="scroll"><div class="grid g2"><div class="grid">${rows}</div>
