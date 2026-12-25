@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { memoryAudio } from '../js/rec/audiostore.js';
 import { COMMIT, createRecorder, HIDE_MAX, IDLE, PRE, ROLL, TAIL } from '../js/rec/recorder.js';
-import { bytesOf, keepTry, lenOf, offsetOf, overLimit, syncField, weekBest, weekN } from '../js/rec/keep.js';
+import { bytesOf, fullByHand, keepTry, lenOf, offsetOf, overLimit, syncField, weekBest, weekN } from '../js/rec/keep.js';
 import { micButton, recsHtml, storageHtml, settingsHtml, sheetBody } from '../js/recview.js';
 
 const flush = async () => { for (let i = 0; i < 8; i++) await new Promise((r) => setImmediate(r)); };
@@ -272,12 +272,20 @@ test('what is kept', () => {
   assert.ok(!keepTry({ ms: 9e5 }, { full: true, keep: 0 }) && !keepTry({ ms: 9000, full: true }, { full: false, keep: 15 }));
 });
 
+test('by hand: a whole piece is a full take, a long session with one in it is not', () => {
+  const r = { mode: 'man', ms: 200000, tries: [{ full: true, a: 4000, z: 190000 }] };
+  assert.ok(fullByHand(r));
+  assert.ok(!fullByHand({ ...r, ms: 900000 }) && !fullByHand({ ...r, full: 1 }) && !fullByHand({ ...r, mode: 'auto' }) && !fullByHand({ mode: 'man', ms: 5000 }));
+  assert.ok(!fullByHand({ ...r, tries: [{ full: true, part: 1, a: 4000, z: 190000 }] }), 'only a part of it is in the file');
+});
+
 test('one take a week: main piece, both hands, fewest mistakes, then the later one', () => {
   assert.equal(weekN(D(1)), 1); assert.equal(weekN(D(7)), 1); assert.equal(weekN(D(8)), 2); assert.equal(weekN(D(18)), 3);
   const l = [take('a', D(15)), take('b', D(16), { errs: 2 }), take('c', D(17), { errs: 2 }), take('d', D(17), { errs: 0, song: 'ode' }), take('e', D(18), { errs: 0, hands: 'R' }), take('f', D(8), { errs: 0 }), take('g', D(18), { errs: 0 }, { full: 0 })];
   assert.equal(weekBest(l, 3, 'shchedryk').id, 'c');
   assert.equal(weekBest(l.map((r) => (r.id === 'c' ? { ...r, off: 1 } : r)), 3, 'shchedryk').id, 'b');
   assert.equal(weekBest(l, 4), null);
+  assert.equal(weekBest([take('x', D(15), { n: 535, errs: 18 }), take('y', D(16), { n: 84, errs: 0, song: 'ode' })], 3).id, 'x', 'no main piece: the bigger one');
 });
 
 test('the limit takes the oldest automatic ones without a star, never the rest', () => {

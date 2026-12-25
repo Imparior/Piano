@@ -9,12 +9,12 @@ import { $, S, allSongs, cfg, findSong, songHistory } from './store.js';
 import { paintSheet } from './screens.js';
 import { lengthOf, playOld, stopOld, takePlaying } from './takes.js';
 import { lenOf, offsetOf, timeOf, weekN } from '../rec/keep.js';
-import { actualBpm, fileBase, keysRow, report } from '../rec/report.js';
+import { averageBpm, fileBase, keysRow, report } from '../rec/report.js';
 import { cutSound, wav16 } from '../rec/audiofile.js';
 import { zip } from '../rec/zip.js';
 import { askFolder, canFolder, folderState, forgetFolder, pickFolder, savedFolder, writeFile } from '../rec/folder.js';
 
-let ctx = null; // { rows(), all(), store(), say(), hush(), busy(), stopPlay(), playing(), used(), free(), ready(), mark(), paintSettings(), undo }
+let ctx = null; // { rows(), all(), store(), say(), hush(), busy(), canPlay(), stopPlay(), playing(), used(), free(), ready(), mark(), paintSettings(), undo }
 export function initLib(c) { ctx = c; }
 
 /* ---------- what the list holds ---------- */
@@ -59,7 +59,7 @@ function lineOf(r) {
     r,
     len: r.keysOnly ? lengthOf(hist.get(tries[0].id) || { keys: [] }) : lenOf(r),
     errs: tries.length ? tries.reduce((a, x) => a + (x.errs || 0), 0) : null,
-    bpm: e ? actualBpm(e) : null,
+    bpm: e && tries.length === 1 ? averageBpm(e) : null, // a session of several tries has no tempo of its own
     keys: r.keysOnly ? tries[0].n : (r.ev || []).filter((k) => k[1] >= 0 && k[2] > 0 && k[0] >= (r.from || 0)).length,
     full: !!r.full,
   };
@@ -91,11 +91,11 @@ export function repaintRecs() {
 }
 
 // A try without sound plays on the piano.
-function playKeys(id) {
+async function playKeys(id) {
   const same = takePlaying() === id;
-  stopOld();
-  ctx.stopPlay();
-  const r = !same && itemOf(id), e = r && r.keysOnly && hist.get(r.tries[0].id);
+  if (same) { stopOld(); repaintRecs(); return; }
+  if (!(await ctx.canPlay())) { repaintRecs(); return; } // a recording runs: the microphone would hear the piano play
+  const r = itemOf(id), e = r && r.keysOnly && hist.get(r.tries[0].id);
   if (!e) { repaintRecs(); return; }
   playOld(e, id, () => S.screen === 'recs', (ms) => {
     if (ms == null) { repaintRecs(); return; }

@@ -10,6 +10,14 @@ import { dayN, lenOf, timeOf } from './keep.js';
 const MODES = { notes: 'Learn', recall: 'Recall', rhythm: 'Rhythm', perf: 'Perform' };
 export const HANDS = { B: 'both hands', R: 'right hand', L: 'left hand' };
 const RESULT = ['wrong', 'right', 'extra', 'echo'];
+const TIMING = { early: 'early', late: 'late', short: 'let go too soon' }; // mistakes of Rhythm and Perform besides wrong and missed keys
+// What a mistake says after its bar: "played C5, written B♭4", "missed, written G3", "A4 late by 275 ms".
+export function mistakeText(m, b = (x) => x) {
+  const w = b(m.written.join(' '));
+  if (m.played) return `played ${b(m.played)}${m.written.length ? `, written ${w}` : ''}`;
+  if (m.kind && m.kind !== 'missed note') return `${w} ${m.kind}${(m.kind === 'late' || m.kind === 'early') && m.off_by_ms ? ` by ${Math.abs(m.off_by_ms)} ms` : ''}`;
+  return `missed${m.written.length ? `, written ${w}` : ''}`;
+}
 const PPQ = 480;
 const EPS = 1e-3;
 
@@ -69,16 +77,53 @@ function played(row, o) {
   return { notes, pedal };
 }
 
-// His own tempo in a try, quarter notes a minute: the usual time between right keys of written beats that follow each other.
-export function actualBpm(e) {
-  const on = [];
-  for (const k of ((e && e.keys) || []).filter(Boolean).sort((a, b) => a[0] - b[0])) if (k[5] === 1 && k[4] != null && !on.some((q) => Math.abs(q.b - k[4]) < EPS)) on.push({ b: k[4], t: k[0] });
-  const ms = median(on.slice(1).map((q, i) => ({ db: q.b - on[i].b, dt: q.t - on[i].t })).filter((p) => p.db > EPS && p.dt > 0).map((p) => p.dt / p.db));
+// The written beats he played right, each once: { b: beat, t: when }.
+function onsets(rows, at = (t) => t) {
+  const on = [], seen = new Set();
+  for (const k of rows) { if (k[5] !== 1 || k[4] == null) continue; const q = Math.round(k[4] / EPS); if (!seen.has(q)) { seen.add(q); on.push({ b: k[4], t: at(k[0]) }); } }
+  return on;
+}
+const perBeat = (on) => on.slice(1).map((q, i) => ({ a: on[i], b: q, db: q.b - on[i].b, dt: q.t - on[i].t })).filter((p) => p.db > EPS && p.dt > 0);
+// Quarter notes a minute from his first right key to the last one, stops included: the number of the list, the player's
+// comparison and the summary. The usual time between two notes says how fast he plays when he does not stop (`pace_bpm`).
+const meanBeat = (on) => { const a = on[0], z = on.reduce((m, q) => (q.b > m.b ? q : m), a || { b: 0 }); return a && z.b > a.b && z.t > a.t ? (z.t - a.t) / (z.b - a.b) : null; };
+export function averageBpm(e) {
+  const ms = meanBeat(onsets(((e && e.keys) || []).filter(Boolean).sort((a, b) => a[0] - b[0])));
   return ms ? Math.round(60000 / ms) : null;
 }
 
 const barAt = (bs, beat) => { let i = 0; while (i + 1 < bs.length && bs[i + 1].t <= beat + EPS) i++; return i; };
 const changed = (x, song) => !!(x.arr && song && songHash(song) !== x.arr);
+
+// The keys of a finished Rhythm or Perform try as its judge heard them (rjudge.js). It is fairer than the marks of the run,
+// which call a key wrong when it only came off the line: such a key gets its written note back. What stays wrong belongs
+// to an issue, or to no note at all. issues[].k = the place of the note in the try.
+function asJudged(rows, written, issues, extra) {
+  const out = rows.map((k) => k.slice()), lost = new Set(issues.filter((i) => i.what === 'miss' || i.what === 'wrong').map((i) => i.k)), used = new Set();
+  for (const i of issues) {
+    if (i.what !== 'wrong' || !written[i.k]) continue;
+    const near = out.filter((k) => k[1] === i.got && k[5] !== 1 && !used.has(k)), n = written[i.k];
+    const at = (k) => { const r = out.filter((q) => q[5] === 1).sort((a, b) => Math.abs(a[0] - k[0]) - Math.abs(b[0] - k[0]))[0]; return r ? Math.abs(r[4] - n.t) : 0; };
+    const k = near.sort((a, b) => at(a) - at(b))[0];
+    if (k) { used.add(k); k[4] = n.t; k[5] = 0; }
+  }
+  for (const m of new Set(written.map((n) => n.m))) {
+    const mine = out.filter((k) => k[1] === m && !used.has(k)), has = (n) => mine.find((k) => k[5] === 1 && k[4] != null && Math.abs(k[4] - n.t) < EPS);
+    const notes = written.map((n, k) => ({ n, k })).filter((q) => q.n.m === m && !lost.has(q.k)).map((q) => ({ n: q.n, row: has(q.n) }));
+    if (mine.length === notes.length) { notes.forEach((q, i) => { mine[i][4] = q.n.t; mine[i][5] = 1; }); continue; } // every one of them was played, in their order
+    let from = -Infinity;
+    notes.forEach((q, i) => {
+      if (!q.row) {
+        const next = notes.slice(i + 1).find((p) => p.row);
+        q.row = mine.find((k) => k[5] !== 1 && k[0] > from && (!next || k[0] < next.row[0]));
+        if (q.row) { q.row[4] = q.n.t; q.row[5] = 1; }
+      }
+      if (q.row) from = q.row[0];
+    });
+  }
+  for (const k of out) if (k[5] === 0 && !used.has(k) && extra-- <= 0) k[5] = 2; // more than the judge counted: not a mistake
+  return out;
+}
 
 // One try against what the notes ask for: its keys, mistakes, where the bars begin and where he stopped to think.
 function tryReport(row, x, o) {
@@ -89,13 +134,13 @@ function tryReport(row, x, o) {
   const name = (m) => noteLabel(m, flats);
   let written = song.notes.filter((n) => (x.hands === 'B' || n.h === x.hands) && barAt(bs, n.t) >= x.from && barAt(bs, n.t) < x.to);
   written = winNotes(written, e.win);
-  const rows = (e.keys || []).filter(Boolean).sort((a, b) => a[0] - b[0]);
+  const timed = x.mode === 'perf' || x.mode === 'rhythm', judged = timed && e.extra != null && Array.isArray(e.rhythm);
+  let rows = (e.keys || []).filter(Boolean).sort((a, b) => a[0] - b[0]);
+  if (judged) rows = asJudged(rows, written, e.rhythm, e.extra);
   const keys = rows.map((k) => ({ t: r3(at(k[0])), midi: k[1], note: name(k[1]), velocity: k[2], hold_ms: k[3] == null ? null : Math.round(k[3]), beat: k[4] == null ? null : r3(k[4]), bar: k[4] == null ? null : barAt(bs, k[4]) + 1, result: RESULT[k[5]] || 'right' }));
   // the first right key of every written beat: what the times of bars and pauses come from
-  const on = [];
-  for (const k of rows) if (k[5] === 1 && k[4] != null && !on.some((q) => Math.abs(q.b - k[4]) < EPS)) on.push({ b: k[4], t: at(k[0]) });
-  const pairs = on.slice(1).map((q, i) => ({ a: on[i], b: q, db: q.b - on[i].b, dt: q.t - on[i].t })).filter((p) => p.db > EPS && p.dt > 0);
-  const beat = median(pairs.map((p) => p.dt / p.db)) || 60 / (head.target_bpm || 100);
+  const on = onsets(rows, at), pairs = perBeat(on);
+  const beat = median(pairs.map((p) => p.dt / p.db)) || 60 / (head.target_bpm || 100), mean = meanBeat(on);
   // beat -> time: exact where a key was played there, else between its neighbours, else at his own pace
   const timeAt = (b) => {
     const hit = on.find((q) => Math.abs(q.b - b) < EPS);
@@ -110,16 +155,34 @@ function tryReport(row, x, o) {
   for (let i = x.from; i < Math.min(x.to, bs.length) && bs[i].t <= reached + EPS; i++) { const w = timeAt(bs[i].t); if (w) boundaries.push({ bar: i + 1, t: r3(w.t), estimated: w.estimated }); }
   const expected = (b) => written.filter((n) => Math.abs(n.t - b) < EPS).map((n) => name(n.m));
   const mistakes = keys.filter((k) => k.result === 'wrong').map((k) => ({ t: k.t, bar: k.bar, beat: k.beat, kind: 'wrong key', played: k.note, written: k.beat == null ? [] : expected(k.beat) }));
-  if (x.mode === 'perf') {
+  const missed = (b, names, kind = 'missed note', more = {}) => { const w = timeAt(b); mistakes.push({ t: w ? r3(w.t) : null, bar: barAt(bs, b) + 1, beat: r3(b), kind, played: null, written: names, ...more }); };
+  if (judged) {
+    // one mistake per issue of the judge, and the keys that belong nowhere
+    mistakes.splice(0, mistakes.length, ...mistakes.filter((m) => m.beat == null));
+    for (const i of e.rhythm) {
+      const n = written[i.k];
+      if (!n) continue;
+      if (i.what === 'wrong' || i.what === 'miss') missed(n.t, [name(n.m)], i.what === 'wrong' ? 'wrong key' : 'missed note', i.what === 'wrong' ? { played: name(i.got) } : {});
+      else missed(n.t, [name(n.m)], TIMING[i.what] || i.what, { off_by_ms: Math.round(i.ms || 0) });
+    }
+  } else if (timed) {
     for (const n of written) {
       if (n.t > reached + EPS || rows.some((k) => k[5] !== 0 && k[1] === n.m && k[4] != null && Math.abs(k[4] - n.t) < EPS)) continue;
-      const w = timeAt(n.t);
-      mistakes.push({ t: w ? r3(w.t) : null, bar: barAt(bs, n.t) + 1, beat: r3(n.t), kind: 'missed note', played: null, written: [name(n.m)] });
+      missed(n.t, [name(n.m)]);
     }
-    mistakes.sort((a, b) => a.t - b.t);
+  } else {
+    // Learn, Recall: the run went on past notes he left out (`lo` = [beat, keys, counted]); steps left in one go are one mistake
+    let last = null;
+    for (const [b, ids, n] of e.lo || []) {
+      if (!n) continue; // a wrong key was counted for them
+      if (last && !rows.some((k) => k[5] === 1 && k[4] > last.b + EPS && k[4] <= b + EPS)) last.m.written.push(...ids.map(name));
+      else { missed(b, ids.map(name)); last = { m: mistakes[mistakes.length - 1] }; }
+      last.b = b;
+    }
   }
+  mistakes.sort((a, b) => (a.t ?? 0) - (b.t ?? 0));
   const pauses = pairs.map((p) => ({ t: r3(p.a.t), until: r3(p.b.t), beat: r3(p.b.b), bar: barAt(bs, p.b.b) + 1, longer_by_s: r3(p.dt - p.db * beat) })).filter((p) => p.longer_by_s >= 1);
-  return { ...head, ...(changed(x, song) ? { arrangement_changed_since: true } : {}), starts_at_s: r3(at(0)), actual_bpm: pairs.length ? Math.round(60 / beat) : null, keys, mistakes, bar_starts: boundaries, pauses };
+  return { ...head, ...(changed(x, song) ? { arrangement_changed_since: true } : {}), starts_at_s: r3(at(0)), actual_bpm: mean ? Math.round(60 / mean) : null, pace_bpm: pairs.length ? Math.round(60 / beat) : null, keys, mistakes, bar_starts: boundaries, pauses };
 }
 
 function scoreOf(x, o) {
@@ -134,6 +197,8 @@ function scoreOf(x, o) {
   };
 }
 
+// "69 bpm on average with the stops, 109 between them, set 80"
+const speed = (x) => `about ${x.actual_bpm} bpm on average${x.pace_bpm > x.actual_bpm + 2 ? ` with the stops, ${x.pace_bpm} between them` : ''}, set ${x.target_bpm}`;
 const many = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
 function summaryOf(row, tries, o, files) {
@@ -145,15 +210,15 @@ function summaryOf(row, tries, o, files) {
   const out = [
     one ? `${head.song}, bars ${Math.min(...tries.map((x) => x.bars[0]))}-${Math.max(...tries.map((x) => x.bars[1]))}, ${head.hands}` : row.name,
     `${date}, day ${dayN(timeOf(row))} of playing`,
-    `Length ${mmss(len)}${tries.length === 1 && head.actual_bpm ? `, about ${head.actual_bpm} bpm on average, set ${head.target_bpm}` : tries.length > 1 ? `, ${tries.length} tries` : ''}`,
+    `Length ${mmss(len)}${tries.length === 1 && head.actual_bpm ? `, ${speed(head)}` : tries.length > 1 ? `, ${tries.length} tries` : ''}`,
     tries.length ? `${many(counted, 'mistake')}, ${many(pauses.length, 'pause')} over 1 s longer than the pace` : 'No song tries: free playing or exercises, keys only as they were played',
     '',
   ];
   tries.forEach((x, i) => {
-    if (tries.length > 1) out.push(`Try ${i + 1}: ${x.song}, bars ${x.bars[0]}-${x.bars[1]}, ${x.hands}, ${x.mode}, from ${mmss(x.starts_at_s || 0)}${x.actual_bpm ? `, about ${x.actual_bpm} bpm (set ${x.target_bpm})` : ''}, ${many(x.mistakes_counted || 0, 'mistake')}`);
+    if (tries.length > 1) out.push(`Try ${i + 1}: ${x.song}, bars ${x.bars[0]}-${x.bars[1]}, ${x.hands}, ${x.mode}, from ${mmss(x.starts_at_s || 0)}${x.actual_bpm ? `, ${speed(x)}` : ''}, ${many(x.mistakes_counted || 0, 'mistake')}`);
   });
   if (tries.length > 1) out.push('');
-  out.push('Mistakes', ...(mistakes.length ? mistakes.map((m) => `${m.t == null ? '    ' : mmss(m.t)}  bar ${m.bar ?? '?'}  ${m.played ? `played ${m.played}` : 'missed'}${m.written.length ? `, written ${m.written.join(' ')}` : ''}`) : ['none']), '');
+  out.push('Mistakes', ...(mistakes.length ? mistakes.map((m) => `${m.t == null ? '    ' : mmss(m.t)}  bar ${m.bar ?? '?'}  ${mistakeText(m)}`) : ['none']), '');
   out.push('Longest pauses', ...(pauses.length ? pauses.slice(0, 5).map((p) => `${mmss(p.t)}  bar ${p.bar}  ${p.longer_by_s.toFixed(1)} s`) : ['none']), '');
   out.push('Files', ...files.map(([n, what]) => `${n}  ${what}`), '');
   const off = o.offset;
@@ -181,7 +246,7 @@ export function report(row, o, sound = null) {
   const json = {
     app: 'Piano', recording: {
       id: row.id, name: row.name, started: new Date(timeOf(row)).toISOString(), local_time: new Date(timeOf(row)).toString(), day_of_playing: dayN(timeOf(row)), duration_s: r3(lenOf(row) / 1000),
-      recorded: row.keysOnly ? 'keys only' : row.mode === 'auto' ? 'by itself, one song try' : 'by hand', ...(row.why ? { ended_early: row.why } : {}),
+      recorded: row.keysOnly ? 'keys only' : row.mode === 'auto' ? 'by itself, one song try' : 'by hand', ...(row.why && row.why !== 'ok' ? { ended_early: row.why } : {}),
     },
     audio: sound ? { file: sound.file, format: sound.format, ...(sound.lead ? { time_zero_is_at_s: r3(sound.lead) } : {}), recorder: row.mime, kbps: row.kbps || null, clipped_samples: row.clip || 0 } : null,
     device: { browser: o.browser || null, ...(set ? { sample_rate: set.rate, channels: set.ch, echo_cancellation: set.ec, noise_suppression: set.ns, auto_gain: set.agc, microphone: set.mic || null } : {}) },
