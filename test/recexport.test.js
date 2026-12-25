@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { cutSound, opusSamples, oggCrc, readWebm, wav16 } from '../js/rec/audiofile.js';
 import { crc32, zip } from '../js/rec/zip.js';
-import { actualBpm, fileBase, keysRow, report } from '../js/rec/report.js';
+import { averageBpm, fileBase, keysRow, mistakeText, report } from '../js/rec/report.js';
 import { makeSong } from '../js/engine/song.js';
 import { songHash } from '../js/engine/attempts.js';
 import { parseMidi } from '../js/engine/midifile.js';
@@ -101,11 +101,14 @@ test('the export: times from the start of the sound, shifted by the offset', () 
   assert.equal(r.base, 'Tune_2026-12-24_22-45_M1-2');
   const j = r.json, t = j.tries[0];
   assert.equal(j.recording.duration_s, 17);
+  assert.equal('ended_early' in report({ ...row, why: 'ok' }, about).json.recording, false);
+  assert.equal(report({ ...row, why: 'mic' }, about).json.recording.ended_early, 'mic');
   assert.equal(j.keys.length, 9);
   assert.deepEqual([j.keys[0].t_on, j.keys[0].note, j.keys[0].velocity, j.keys[0].duration_s], [2.04, 'C4', 70, 0.5]);
   assert.equal(j.first_key_at_s, 2.04);
   assert.deepEqual(j.pedal.map((p) => [p.t, p.down]), [[2.54, true], [3.54, false]]);
-  assert.equal(t.actual_bpm, 60);
+  assert.deepEqual([t.actual_bpm, t.pace_bpm], [47, 60]); // with the stop, and between the notes
+  assert.match(r.summary, /about 47 bpm on average with the stops, 60 between them, set 60/);
   assert.deepEqual(t.mistakes.map((m) => [m.bar, m.played, m.written]), [[1, 'F♯4', ['F4']]]);
   assert.deepEqual(t.bar_starts.map((b) => [b.bar, b.t, b.estimated]), [[1, 2.04, false], [2, 6.04, false]]);
   assert.deepEqual(t.pauses, [{ t: 7.04, until: 10.04, beat: 6, bar: 2, longer_by_s: 2 }]);
@@ -130,7 +133,30 @@ test('a try from before the microphone: the same files without sound', () => {
   assert.equal(r.json.keys.length, 9);
   assert.equal(r.json.keys[1].t_on, 1);
   assert.match(r.summary, /There is no sound/);
-  assert.equal(actualBpm(attempt), 60);
+  assert.equal(averageBpm(attempt), 47);
+});
+
+const reportOf = (e, mode = 'notes') => report({ ...row, tries: [{ ...row.tries[0], mode, errs: e.errs }] }, { ...about, tries: new Map([['e1', { ...attempt, mode, ...e }]]) });
+
+test('notes left out in Learn are mistakes: as many as the app counted', () => {
+  // bars 1-2 without beats 2, 3 (one leave), 5 (a leave of its own) and 6 (paid for by the wrong key)
+  const e = { errs: 3, keys: [[0, 60, 70, 500, 0, 1], [1000, 62, 71, 500, 1, 1], [4000, 67, 74, 500, 4, 1], [6000, 66, 40, 100, 6, 0], [7000, 72, 77, 500, 7, 1]], lo: [[2, [64], 1], [3, [65], 1], [5, [69], 1], [6, [71], 0]] };
+  const r = reportOf(e), t = r.json.tries[0];
+  assert.equal(t.mistakes.length, e.errs);
+  assert.deepEqual(t.mistakes.map((m) => [m.kind, m.beat, m.played, m.written]), [['missed note', 2, null, ['E4', 'F4']], ['missed note', 5, null, ['A4']], ['wrong key', 6, 'F♯4', ['B4']]]);
+  assert.match(r.summary, /bar 1 {2}missed, written E4 F4/);
+});
+
+test('Perform: the mistakes are those of its judge, not the marks of the run', () => {
+  // he dragged: the run called the last keys wrong, the judge heard one late note, one wrong key and one missed note
+  const e = { errs: 4, extra: 1, rhythm: [{ bar: 0, n: 3, m: 64, what: 'late', ms: 275, k: 2 }, { bar: 1, n: 2, m: 69, what: 'wrong', got: 70, ms: 0, k: 5 }, { bar: 1, n: 3, m: 71, what: 'miss', ms: 0, k: 6 }],
+    keys: [[0, 60, 70, 500, 0, 1], [1000, 62, 71, 500, 1, 1], [2300, 64, 72, 500, 2, 1], [3300, 65, 73, 500, null, 0], [4300, 67, 74, 500, null, 0], [5300, 70, 75, 500, null, 0], [6100, 48, 75, 500, null, 0], [7300, 72, 77, 500, null, 0]] };
+  const r = reportOf(e, 'perf'), t = r.json.tries[0];
+  assert.equal(t.mistakes.length, e.errs);
+  assert.deepEqual(t.mistakes.filter((m) => m.beat != null).map((m) => [m.kind, m.beat, m.played, m.written[0]]), [['late', 2, null, 'E4'], ['wrong key', 5, 'A♯4', 'A4'], ['missed note', 6, null, 'B4']]);
+  assert.deepEqual(t.keys.map((k) => [k.beat, k.result]), [[0, 'right'], [1, 'right'], [2, 'right'], [3, 'right'], [4, 'right'], [5, 'wrong'], [null, 'wrong'], [7, 'right']]);
+  assert.deepEqual(t.mistakes.map((m) => mistakeText(m)).slice(0, 2), ['E4 late by 275 ms', 'played A♯4, written A4']);
+  assert.match(r.summary, /bar 1 {2}E4 late by 275 ms/);
 });
 
 test('names: his own name wins, several songs have no bars', () => {

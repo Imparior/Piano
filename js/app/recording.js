@@ -13,7 +13,7 @@ import { SC } from './songcore.js';
 import { stopListen } from './listen.js';
 import { openAudio } from '../rec/audiostore.js';
 import { canRaw, createRecorder, micError, openMic } from '../rec/recorder.js';
-import { bytesOf, keepTry, lenOf, overLimit, starred, SYNC_V, syncField, timeOf, weekBest, weekN } from '../rec/keep.js';
+import { bytesOf, fullByHand, keepTry, lenOf, overLimit, starred, SYNC_V, syncField, timeOf, weekBest, weekN } from '../rec/keep.js';
 import { TRY } from './tries.js';
 import { copySoon, folderView, initLib, LIB_SHEETS, libAct, libBoot, libSheetHtml, recsBody, repaintRecs } from './reclib.js';
 import { stopOld, takePlaying } from './takes.js';
@@ -133,7 +133,7 @@ function changed() {
 }
 
 /* ---------- one line that says what happened ---------- */
-let sayTm = 0, soft = false; // soft: a line of Auto, gone with the first note of the next try
+let sayTm = 0, sayWait = 0, soft = false; // soft: a line of Auto, gone with the first note of the next try
 function saySoft(html, acts, ms) { say(html, acts, false, ms); soft = true; }
 function say(html, acts = [], warn = false, ms = 9000) {
   let el = $('recSay');
@@ -143,7 +143,8 @@ function say(html, acts = [], warn = false, ms = 9000) {
   el.innerHTML = `<div class="g">${html}</div>` + acts.map(([x, v, t]) => `<button class="btn" data-act="rec" data-x="${x}" data-v="${v}">${t}</button>`).join('');
   el.hidden = false;
   clearTimeout(sayTm);
-  if (ms) sayTm = setTimeout(hush, ms);
+  sayWait = document.hidden ? ms : 0; // said while the app was away: its time starts when he is back
+  if (ms && !sayWait) sayTm = setTimeout(hush, ms);
 }
 function hush() { soft = lostLine = false; const el = $('recSay'); if (el) el.hidden = true; }
 
@@ -203,7 +204,8 @@ async function done(row, why, lost, o = {}) {
   const name = nameOf(labels);
   row = (await store.patch(row.id, { name, scr: labels.map((l) => l.name) }).catch(() => null)) || { ...row, name };
   rows.unshift(row);
-  if (WHY[why]) { const [t, m] = WHY[why](RV.clock(row.ms)); say(`<b>${t}</b><span class="meta">${m}</span>`, [['again', '', 'Record on'], ['open', row.id, 'Play']], true, 0); } else say(`<b>Saved</b> · ${RV.clock(row.ms)}<span class="meta">${RV.esc(row.name)}</span>`, [['open', row.id, 'Play'], ['undo', row.id, 'Undo']]);
+  const wk = fullByHand(row) && fullTake(row);
+  if (WHY[why]) { const [t, m] = WHY[why](RV.clock(row.ms)); say(`<b>${t}</b><span class="meta">${m}</span>`, [['again', '', 'Record on'], ['open', row.id, 'Play']], true, 0); } else say(`<b>Saved</b> · ${RV.clock(row.ms)}<span class="meta">${RV.esc(row.name)}${wk ? `. Best full take of week ${row.wk} so far` : ''}</span>`, [['open', row.id, 'Play'], ['undo', row.id, 'Undo']]);
   repaintRecs();
   limitCheck();
   lineUpSoon();
@@ -289,6 +291,8 @@ function weekTake(wk) {
   if (best && best !== cur) { if (cur) mark(cur, { wk: 0 }); mark(best, { wk }); }
   return best;
 }
+// By hand he played a whole piece: it is a full take like those of Auto. true = the best of its week.
+function fullTake(row) { mark(row, { full: 1 }); return weekTake(weekN(timeOf(row))) === row; }
 function mark(row, f) { Object.assign(row, f); store.patch(row.id, f).catch(() => say('<b>Not saved</b><span class="meta">The phone could not write it</span>', [], true)); }
 
 /* ---------- the limit ---------- */
@@ -573,6 +577,7 @@ export function recAct(x, v) {
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { if (R) { R.hide(); if (state() === 'opening' && R.auto()) R.disarm(); } closePreview(); return; }
   if (R) R.back();
+  if (sayWait) { clearTimeout(sayTm); sayTm = setTimeout(hush, sayWait); sayWait = 0; }
   autoAt = 0;
   autoSoon();
   wake();
@@ -584,11 +589,11 @@ window.addEventListener('pagehide', () => { if (R) R.hide(); }); // the last pie
 async function room() { try { const e = await navigator.storage.estimate(); free = e.quota ? e.quota - (e.usage || 0) : null; } catch (_) { free = null; } }
 
 async function boot() {
-  initLib({ rows: shown, all: () => rows, store: () => store, say, hush, mark, stopPlay, paintSettings, undo: UNDO, used, free: () => free, ready: () => loaded, playing: () => play && play.id, paintPlayer: paintPlayTop, busy: () => ['rec', 'opening', 'saving', 'tail'].includes(state()) || !!(S.sp && S.sp.live) });
+  initLib({ rows: shown, all: () => rows, store: () => store, say, hush, mark, canPlay, stopPlay, paintSettings, undo: UNDO, used, free: () => free, ready: () => loaded, playing: () => play && play.id, paintPlayer: paintPlayTop, busy: () => ['rec', 'opening', 'saving', 'tail'].includes(state()) || !!(S.sp && S.sp.live) });
   initPlayer({ rows: shown, ready: () => loaded, say, hush, mark, canPlay, paintPlayer: paintPlayTop, awake: (on) => awake('play', on) });
   if (!can) { loaded = true; return; }
   store = await openAudio();
-  R = createRecorder({ store, env: { media, MediaRecorder: MR, now: () => performance.now(), wall: () => Date.now(), estimate: () => navigator.storage.estimate(), lock: lockAll, meter }, on: { change: changed, level: (b) => { onLevel(b); testBlock(b); }, done, lost: autoLost, row: lateTry, warn: (k, min) => say(`<b>Room for about ${min} more minute${min === 1 ? '' : 's'}</b><span class="meta">Recording goes on and saves itself before the end</span>`, [], true, 0) } });
+  R = createRecorder({ store, env: { media, MediaRecorder: MR, now: () => performance.now(), wall: () => Date.now(), estimate: () => navigator.storage.estimate(), lock: lockAll, meter }, on: { change: changed, level: (b) => { onLevel(b); testBlock(b); }, done, lost: autoLost, row: lateTry, warn: (k, min) => say(`<b>Room for about ${min} more minute${min === 1 ? '' : 's'}</b><span class="meta">Recording goes on and saves itself before the end</span>`, [['settings', 'store', 'Storage']], true, 0) } });
   ST.recR = R; // the input hub gives it the keys, busyNow() asks it
   readPerm();
   if (!store) { loaded = true; return; }
@@ -597,6 +602,7 @@ async function boot() {
   const all = await store.list().catch(() => []);
   rows = all.filter((r) => r.state === 'ok').sort((a, b) => b.t - a.t);
   rows.filter((r) => r.del).forEach(purge);
+  shown().filter(fullByHand).forEach(fullTake); // recorded by hand before 0.96.1
   loaded = true;
   await room();
   autoSoon();

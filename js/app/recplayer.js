@@ -108,7 +108,7 @@ function paintStaff(pi, bar) {
   const layKey = [pi, w, cfg.song.guides !== false].join('|');
   if (P.layKey !== layKey) {
     const from = pass.bars[0].bar, to = pass.bars[pass.bars.length - 1].bar + 1;
-    P.lay = STF.songStaff({ song: pass.song, bars: bs, label: (m) => E.songLabel(pass.song, m), from, to, hands: pass.hands, widthPx: w, names: false, fingers: false, guides: cfg.song.guides !== false, mode: 'learn', show: 'all', past: new Set(), cursor: true }).systems;
+    P.lay = STF.songStaff({ song: pass.song, bars: bs, label: (m) => E.songLabel(pass.song, m), from, to, hands: pass.hands, widthPx: w, names: false, fingers: true, guides: cfg.song.guides !== false, mode: 'learn', show: 'all', past: new Set(), cursor: true }).systems;
     P.layKey = layKey; P.sysKey = '';
   }
   const found = P.lay.findIndex((s) => bar >= s.first && bar <= s.last), n = Math.max(0, found), sys = P.lay[n];

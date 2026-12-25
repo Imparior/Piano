@@ -17,7 +17,7 @@ const songFor = (t, o) => (t && (o.songOf(t.variant || t.song_id) || o.songOf(t.
 function passOf(t, o, len) {
   const song = songFor(t, o);
   if (!song || !t.bar_starts || !t.bar_starts.length) return null;
-  const bs = bars(song), bpm = t.actual_bpm || t.target_bpm || song.bpm || 100, beatMs = 60000 / bpm;
+  const bs = bars(song), bpm = t.pace_bpm || t.target_bpm || song.bpm || 100, beatMs = 60000 / bpm;
   const lastKey = Math.max(0, ...t.keys.map((k) => k.t * 1000 + (k.hold_ms || 0)));
   const list = t.bar_starts.map((b, i) => {
     const B = bs[b.bar - 1], t0 = b.t * 1000, next = t.bar_starts[i + 1];
@@ -34,7 +34,7 @@ function passOf(t, o, len) {
     start: list[0].t0, end: list[list.length - 1].t1, bars: list, keys,
     // the cursor follows the right keys he played
     beats: keys.filter((k) => !k.wrong && k.beat != null).map((k) => [k.t, k.beat]),
-    mistakes: t.mistakes.filter((m) => m.t != null && at(m.t * 1000)).map((m) => ({ k: 'e', at: m.t * 1000, bar: m.bar - 1, beat: m.beat, played: m.played, written: m.written })),
+    mistakes: t.mistakes.filter((m) => m.t != null && at(m.t * 1000)).map((m) => ({ k: 'e', at: m.t * 1000, bar: m.bar - 1, beat: m.beat, played: m.played, written: m.written, kind: m.kind, ...(m.off_by_ms ? { off_by_ms: m.off_by_ms } : {}) })),
     pauses: t.pauses.filter((p) => at(p.t * 1000)).map((p) => ({ k: 'p', at: p.t * 1000, to: p.until * 1000, bar: p.bar - 1, beat: p.beat, ex: p.longer_by_s * 1000 })),
   };
 }

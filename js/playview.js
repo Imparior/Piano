@@ -3,6 +3,7 @@
 // Strings and canvas calls only; js/app/recplayer.js and reccompare.js hold the state. Look: the mockup of 2026-12-25.
 import { clock, dayN, esc } from './recview.js';
 import { BIN, barBpm, timeOfPos } from './rec/playmodel.js';
+import { mistakeText } from './rec/report.js';
 
 export { clock, dayN, esc };
 const PLAY = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.200v11.600a.6.6 0 0 0 .9.5l9.300-5.800a.6.6 0 0 0 0-1L4.900 1.700A.6.6 0 0 0 4 2.200z"/></svg>';
@@ -34,10 +35,13 @@ export const ppIcon = (on) => (on ? PAUSE : PLAY);
 
 // The line under the staff: the mistake or pause he is at, else the bar.
 export function sayHtml(m, pass) {
-  if (m && m.k === 'e') return `<b>Bar ${m.bar + 1}</b>, ${clock(m.at)}: ${m.played ? `played <b>${esc(m.played)}</b>` : 'missed'}${m.written.length ? `, written <b>${esc(m.written.join(' '))}</b>` : ''}`;
+  if (m && m.k === 'e') return `<b>Bar ${m.bar + 1}</b>, ${clock(m.at)}: ${mistakeText({ ...m, played: m.played && esc(m.played), written: m.written.map(esc) }, (x) => `<b>${x}</b>`)}`;
   if (m) return `<b>Bar ${m.bar + 1}</b>, ${clock(m.at)}: stopped for <b>${(m.ex / 1000).toFixed(1)} s</b>`;
   return pass || '';
 }
+
+const TIMED = { early: 'early', late: 'late', 'let go too soon': 'short' };
+const markText = (m) => (m.played ? '✗ ' + m.played : TIMED[m.kind] || '○ ' + (m.written[0] || ''));
 
 /* ---------- marks on a system of the staff ---------- */
 // sys: one system of songStaff (box, colAt); marks: the model's, with their index; beatOfBar(bar) for one without a beat.
@@ -55,7 +59,7 @@ export function staffMarks(sys, marks, beatOfBar) {
       let y = mid - 6;
       if (Math.abs(x - last) < 34) y += 15;
       last = x;
-      const t = m.played ? '✗ ' + m.played : '○ ' + (m.written[0] || '');
+      const t = markText(m);
       h += `<rect class="eb" x="${c.x}" y="${top + 4}" width="${c.w}" height="${bottom - top - 4}" rx="6"/><g data-mk="${m.i}"><rect class="e" x="${x - 16}" y="${y}" width="32" height="12.500" rx="6"/><text class="e" x="${x}" y="${y + 9.3}">${esc(t)}</text></g>`;
     } else {
       const px = Math.max(16, x - 14), y = mid - 21;
@@ -124,7 +128,7 @@ export function drawDetail(el, v) {
     const q = Y(m.at);
     x.fillStyle = C.neg; x.fillRect(q - 1, 16, 2, h - 16);
     x.textAlign = q > w - 40 ? 'right' : 'left';
-    x.fillText(m.played ? '✗ ' + m.played : '○ ' + (m.written[0] || ''), q + (q > w - 40 ? -5 : 5), 27);
+    x.fillText(markText(m), q + (q > w - 40 ? -5 : 5), 27);
     x.textAlign = 'left';
   }
   for (const m of pauses) if (Y(m.to) - Y(m.at) > 30) { x.fillStyle = C.warn; x.textAlign = 'center'; x.fillText((m.ex / 1000).toFixed(1) + ' s', (Y(m.at) + Y(m.to)) / 2, h - 5); x.textAlign = 'left'; }

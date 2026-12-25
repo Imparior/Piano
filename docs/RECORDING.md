@@ -2,7 +2,8 @@
 
 Approved mockup: "Piano recording screens" (Viktor, 2026-12-25). Built: stage 3, the manual recorder (0.93.0), stage 4,
 Auto with retention and sound to key sync (0.94.0), stage 5, the library, export, share and the phone folder (0.95.0),
-and stage 6, the player, the comparison of two recordings and the manual sync slider (0.96.0).
+stage 6, the player, the comparison of two recordings and the manual sync slider (0.96.0), and stage 7, the check of all of it
+(0.96.1; the short list for the real phone is at the end).
 
 ## Rules
 - The microphone opens only while a recording runs, the Recording sheet shows its level, or (Auto) a song is open with the
@@ -46,7 +47,8 @@ still held gets up to 8 s), or to the first note of the next try. All song modes
 - Away from the app: waiting = the microphone is let go at once; inside a try the 30 s rule above. After a call, or when the
   piano comes back, Auto listens again by itself (it looks every 2 s, after a fault every 5-10 s).
 - One take a week (`wk` = week number, week 1 starts on Dec 8, 2026): the best full take, main piece first, both hands before
-  one, then fewest mistakes per note, then the later one. A better one in the same week takes it over; after the week it stays.
+  one, then the piece with more notes (no main piece chosen: Ode to Joy must not take the week from Shchedryk), then fewest mistakes per note, then the later one. A better one in the same week takes it over; after the week it stays.
+- By hand: a recording that is mostly one whole piece counts as a full piece and can be the take of the week (`fullByHand`).
 - Limit 10 GB, looked at after a recording is saved. Ask me: a line, then a list. Delete the oldest: without a question. Only
   automatic ones without a star (`star`, `wk`) are ever offered or deleted.
 
@@ -75,6 +77,11 @@ the archived try sits at `a + k[0]`; `z` = its end. Bars, mistakes and pauses co
 
 ## Player and compare (0.96.0, js/app/recplayer.js, reccompare.js)
 - Open a recording: tap its name or its week card (the dots keep the sheet; the round button still plays it in the list).
+- Mistakes (`report.js`): as many as the app counted in the try, checked on all his stored Learn and Recall tries. Learn and
+  Recall: wrong keys and notes left out (`lo` of the try). Rhythm and Perform: the issues of their judge (`rhythm`), so a
+  late note or one let go too soon is named so, and a key the run marked wrong but the judge heard right is right.
+- Tempo: `actual_bpm` = average from his first right note to the last, stops included (list, summary); `pace_bpm` = between
+  two notes, without the stops. A recording of several tries shows no tempo in the list.
 - `js/rec/playmodel.js` (pure) turns a row into passes over the bars (from `report()`), so times, mistakes and pauses are
   the same as in the export. A pause = at least 1 s longer than his own pace. A recording with no song try has the sound,
   the wave and the keys, no staff and no comparison.
@@ -85,7 +92,7 @@ the archived try sits at `a + k[0]`; `z` = its end. Bars, mistakes and pauses co
 - Compare: same song, same hands, at least 4 common bars (all of a shorter piece), only the bars both reached. The older
   take is first. Switching what he listens to keeps the bar.
 - "Sound and keys": `nudge` in the row, ms, added to `offsetOf()`, so the player and the export both use it.
-- Never sounds while a recording runs.
+- Never sounds while a recording runs, an old try on the piano neither.
 
 ## What leaves the app (js/rec/audiofile.js, report.js, zip.js)
 - The recorder's WebM is never handed out as it is: it starts up to 30 s before the first note. `cutSound()` cuts it to
@@ -102,3 +109,14 @@ the archived try sits at `a + k[0]`; `z` = its end. Bars, mistakes and pauses co
   A new pick copies everything again. The app never reads or deletes what is in the folder.
 - After a restart Android may ask again: a line with Allow, and the same button in Settings and Recordings. Whether the
   permission stays on his Fold is not known yet.
+
+## Only the real phone can tell (Fold + FP-10)
+1. Auto, one whole piece with both hands: "Saved" comes by itself 3 s after the last note, the take opens from the week card.
+2. Settings > Recording > "What the phone gives": keys heard, their delay, "Sound ... ms after the keys".
+3. In the player: the lit keys against the sound, also at 0.5x. If they run early or late: More > Sound and keys.
+4. A loud chord: is the sound clean (his microphone test peaked at 0.0 dB)?
+5. A call, or the screen locked, in the middle of a manual recording: the line says when it stopped, the part before plays.
+6. Listen and the metronome with the microphone open: their sound does not get quiet or switch to the earpiece.
+7. Share the sound (Android sheet) and the export ZIP in Downloads.
+8. The phone folder: choose it, close the app, open it again: does Android ask again? Does the sync app take the files?
+9. An old take (Keys only) from the player on the FP-10; the player on the closed Fold.

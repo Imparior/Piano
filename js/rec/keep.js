@@ -16,14 +16,17 @@ export const starred = (r) => !!(r.star || r.wk);
 // Never deleted without his word: a star, the take of a week, everything recorded by hand.
 export const mayGo = (r) => r.mode === 'auto' && !starred(r) && !r.del;
 
+// A recording by hand is a full piece too when a whole one, heard from start to end, makes up most of it; a long session is not.
+export const fullByHand = (r) => r.mode === 'man' && !r.full && (r.tries || []).some((x) => x.full && !x.part && x.z - x.a >= lenOf(r) / 2);
+
 const tryOf = (r) => (r.tries || []).find((x) => x.full) || null;
 const miss = (r) => { const x = tryOf(r); return x && x.n ? x.errs / x.n : 1; };
 const PARTS = { B: 0 };
-// The full take of a week to keep for good: the main piece first, both hands before one, then the fewest mistakes per note,
-// then the later one. off = he took its star away. Returns the row or null.
+// The full take of a week to keep for good: the main piece first, both hands before one, then the bigger piece
+// (he may have chosen no main piece: an easy one must not take the week from it), then the fewest mistakes per note, then the later one. off = he took its star away. Returns the row or null.
 export function weekBest(rows, wk, main = '') {
   const l = rows.filter((r) => r.full && !r.del && !r.off && weekN(timeOf(r)) === wk && tryOf(r));
-  const rank = (r) => { const x = tryOf(r); return [x.song === main ? 0 : 1, PARTS[x.hands] ?? 1, miss(r), -r.t]; };
+  const rank = (r) => { const x = tryOf(r); return [x.song === main ? 0 : 1, PARTS[x.hands] ?? 1, -(x.n || 0), miss(r), -r.t]; };
   return l.sort((a, b) => { const p = rank(a), q = rank(b); for (let i = 0; i < p.length; i++) if (p[i] !== q[i]) return p[i] - q[i]; return 0; })[0] || null;
 }
 

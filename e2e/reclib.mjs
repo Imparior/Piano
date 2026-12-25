@@ -145,6 +145,16 @@ await page.click('.recrow[data-rec="try:old1"] .recpl');
 ok(await page.locator('.recrow[data-rec="try:old1"] .recpl.on').count() === 1, 'the old try plays');
 await page.click('.recrow[data-rec="try:old1"] .recpl');
 ok(await page.locator('.recpl.on').count() === 0, 'and stops');
+// a recording runs: the piano must not play an old try into the microphone
+await page.click('.recb');
+if (await page.locator('#sheet [data-x="mode"][data-v="man"]').count()) { await page.click('#sheet [data-x="mode"][data-v="man"]'); await page.click('#sheet [aria-label="Close"]'); await page.click('.recb'); }
+await page.waitForSelector('.recb.on');
+await page.click('.recrow[data-rec="try:old1"] .recpl');
+await page.waitForFunction(() => /Recording is on/.test((document.getElementById('recSay') || {}).textContent || ''), null, { timeout: 5000 });
+ok(await page.locator('.recpl.on').count() === 0, 'an old try does not play into a recording');
+await page.click('.recb.on');
+await page.waitForSelector('#recSay [data-x="undo"]');
+await page.click('#recSay [data-x="undo"]');
 
 // download and share of the sound alone
 await page.click(`.recrow[data-rec="${r.id}"] .recdots`);
