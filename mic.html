@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Microphone test · Piano</title>
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#1d1e22">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+<style>
+body{overflow:auto}
+.probe{max-width:720px;margin:0 auto;padding:0 12px calc(24px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px}
+.probe .top{padding:0}
+.probe a.btn{display:inline-flex;align-items:center;text-decoration:none}
+.probe ol{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px}
+.probe .btns{margin-top:12px;flex-wrap:wrap}
+.prompt{font-size:22px;font-weight:600;letter-spacing:-.01em;min-height:62px;margin:10px 0}
+.reclamp{display:flex;align-items:center;gap:10px;font-variant-numeric:tabular-nums}
+.recdot{width:12px;height:12px;border-radius:50%;background:var(--neg)}
+.bar{height:10px;border-radius:5px;background:var(--blk2);overflow:hidden;margin-top:6px}
+.bar i{display:block;height:100%;width:0;background:var(--pos)}
+.bar.hot i{background:var(--neg)}
+.warn{color:var(--neg);font-weight:500}
+pre{white-space:pre-wrap;word-break:break-word;font:12px/1.5 ui-monospace,monospace;margin:10px 0 0;user-select:text;-webkit-user-select:text}
+audio{width:100%;margin-top:12px}
+</style>
+</head>
+<body>
+<main class="probe" id="probe"></main>
+<script type="module" src="js/mic/probe.js"></script>
+</body>
+</html>

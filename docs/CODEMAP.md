@@ -82,6 +82,7 @@ Rules: a file may import any other app file (functions are hoisted, so import cy
 | Web MIDI input/output, device select | `js/midi.js` | `e2e/round.mjs` (fake MIDI) |
 | On-screen keyboard, touch and QWERTY input | `js/keyboard.js` | `e2e/round.mjs` |
 | Screens (markup only) | `js/views.js`, `css/style.css` | `e2e/round.mjs` |
+| Microphone test screen (audio recording stage 1; audio stays on the phone) | `mic.html`, `js/mic/probe.js`, `js/mic/analyze.js`, `js/mic/meter.js` | `test/micprobe.test.js`, `e2e/micprobe.mjs` |
 | State, routing, input hub, training flow | `js/app/store.js` (cfg, data, prog, storage), `js/app/hub.js` (MIDI, input hub), `js/app/screens.js` (router), `js/app/trainer.js` (rounds) | `e2e/round.mjs` |
 | Songs: model, text format, bars, phrases, steps, MIDI import | `js/engine/song.js` | `test/song.test.js` |
 | Fingers on every song note (0.27.1): built-in pieces, patterns, warm-ups carry written fingers (test checks all); MIDI imports get automatic ones at import and at load of the stored library (`fingerSong`: chord spread by span, second-order Viterbi over finger-pair spans, written fingers kept); the timeline shows a finger on every cell (eighths too; a chord name that does not fit beside its finger shrinks or is left out) | `js/engine/fingering.js`, `js/engine/song.js` (fromMidi), `js/app/*.js` (lib load, Restore lib merge), `js/songview.js` (timeline) | `test/fingering.test.js` |

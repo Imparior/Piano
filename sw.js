@@ -1,6 +1,6 @@
 // Offline cache. VERSION below must equal /VERSION and APP_VERSION in js/views.js (test/pwa.test.js checks it).
 // A new version installs in the background and waits; the app shows "New version" and sends SKIP_WAITING on tap.
-const VERSION = '0.90.0';
+const VERSION = '0.91.0';
 const CACHE = 'piano-' + VERSION;
 const FILES = [
   'css/style.css',
@@ -160,6 +160,10 @@ const FILES = [
   'js/lhview.js',
   'js/rcview.js',
   'index.html',
+  'mic.html',
+  'js/mic/analyze.js',
+  'js/mic/meter.js',
+  'js/mic/probe.js',
   'sounds/c-a.wav',
   'sounds/c-and.wav',
   'sounds/c-e.wav',
@@ -208,7 +212,7 @@ self.addEventListener('fetch', (e) => {
   const u = new URL(r.url);
   if (u.origin === location.origin) {
     if (u.pathname.endsWith('/VERSION')) return; // always from network, used for the update check
-    e.respondWith(caches.open(CACHE).then((c) => c.match(r, { ignoreSearch: true }).then((hit) => hit || (r.mode === 'navigate' ? c.match(url('index.html')) : null) || fetch(r))));
+    e.respondWith(caches.open(CACHE).then((c) => c.match(r, { ignoreSearch: true }).then((hit) => hit || (r.mode === 'navigate' && !new URL(r.url).pathname.endsWith('/mic.html') ? c.match(url('index.html')) : null) || fetch(r))));
   } else if (u.hostname.endsWith('googleapis.com') || u.hostname.endsWith('gstatic.com')) {
     e.respondWith(caches.open('piano-fonts').then((c) => c.match(r).then((hit) => hit || fetch(r).then((n) => { c.put(r, n.clone()); return n; }))));
   }
