@@ -206,6 +206,7 @@ document.addEventListener('click', async (e) => {
     case 'undo-merge': if (S.undo) { const u = S.undo; if (arc && u.arcAdded && u.arcAdded.length) { arc.del(u.arcAdded).catch(() => {}); u.arcAdded.forEach((id) => arcIds.delete(id)); } ST.data = u.data; ST.prog = u.prog; ST.lib = u.lib; if (u.fp) { ST.fp = u.fp; saveFp(); ST.fpRev++; allSongs().forEach(fpOn); if (S.sp) fpOn(S.sp.song); } if (u.pe) { ST.pe = u.pe; savePe(); } replaceCfg(u.cfg); S.undo = null; saveData(); saveProg(); write(LIB_KEY, ST.lib); saveCfg(); S.sheet = null; toast('Undone: merge'); show(S.screen); } break;
     case 'reload': applyUpdate(); break;
     case 'check-update': checkUpdate(true); break;
+    case 'mictest': location.href = 'mic.html'; break;
     case 'install': installApp(); break;
     default: if (a && a.startsWith('mt-')) mtAct(a, v); else if (a && a.startsWith('h-')) hAct(a, v, t); else if (a && a.startsWith('sr-')) srAct(a, v); else drillAct(a, v);
   }
