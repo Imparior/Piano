@@ -20,6 +20,9 @@ const before = []; // MIDI delay of notes played before the microphone was opene
 let noteCount = 0;
 let micState = 'unknown';
 
+// The input picked in the app's settings: with two pianos listed the first one can be the silent one.
+const chosen = () => { try { return (JSON.parse(localStorage.getItem('piano.settings')) || {}).midiIn || null; } catch (_) { return null; } };
+
 const midi = createMidi({
   onNote: (n) => {
     if (!n.on) return;
@@ -29,7 +32,7 @@ const midi = createMidi({
   },
   onChange: () => paintMidi(),
   onLog: () => {},
-  store: { get: () => null, set: () => {} },
+  store: { get: (k) => (k === 'midiIn' ? chosen() : null), set: () => {} },
 });
 
 const piano = () => { const m = midi.state(), d = m.inputs.find((x) => x.id === m.inputId); return d ? d.name : ''; };
@@ -380,7 +383,7 @@ async function build(r, info, blob, decoder, wall) {
     const good = a.filter((x) => Number.isFinite(x) && x >= 0 && x < 300);
     return a.length ? `${a.length} notes, median ${good.length ? quantile(good, 0.5).toFixed(0) : '?'} ms, 95% under ${good.length ? quantile(good, 0.95).toFixed(0) : '?'} ms${good.length < a.length ? `, ${a.length - good.length} with a strange time` : ''}` : 'no notes';
   };
-  out.push(`piano: ${piano() || 'not connected'}`, `piano delay before recording: ${delay(before)}`, `piano delay while recording: ${delay(r.lag)}`, syncLine);
+  out.push(`piano: ${piano() || 'not connected'}${midi.state().inputs.length > 1 ? ` (one of ${midi.state().inputs.length} inputs: ${midi.state().inputs.map((x) => x.name + (x.connected ? '' : ' off')).join(' | ')})` : ''}`, `piano delay before recording: ${delay(before)}`, `piano delay while recording: ${delay(r.lag)}`, syncLine);
   out.push(`screen locked or app left: ${r.hidden ? 'yes' : 'no'}; silent stretches in the file: ${silent.length ? silent.map(([a, b]) => `${a.toFixed(0)}-${b.toFixed(0)} s`).join(', ') : 'none'}`);
   out.push(`events: ${r.events.length ? '\n  ' + r.events.slice(0, 40).join('\n  ') : 'none'}`);
   out.push(`keep screen on: ${r.woke ? 'works' : navigator.wakeLock ? 'refused' : 'not supported'}`);

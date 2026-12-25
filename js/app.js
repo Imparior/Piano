@@ -34,6 +34,7 @@ import './app/events.js';
 import './app/explain.js';
 import './app/datafile.js';
 import './app/update.js';
+import './app/recording.js';
 import './app/wire.js';
 import * as E from './engine/index.js';
 import * as BK from './backup.js';

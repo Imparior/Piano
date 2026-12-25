@@ -1,5 +1,6 @@
 // js/app/wire.js: Document and window listeners of the eye, Listen and the click dispatch. Nothing imports this file, so it loads after the input hub and registers its listeners after the hub's, as in the single-file app.. Split out of js/app.js (0.60.1), no behaviour change.
 import { openTakes, takesAct } from './takes.js';
+import { recAct, recStop } from './recording.js';
 import { paintProg, progAct, progPick } from './flowprog.js';
 import * as E from '../engine/index.js';
 import { eye, eyeAlive, eyeOff, eyeOn, eyeUp } from './eye.js';
@@ -160,6 +161,7 @@ document.addEventListener('click', async (e) => {
     case 'sheet': S.sheet = v || null; paintSheet(); break;
     case 'takes': openTakes(t.dataset.id); break;
     case 'take': takesAct(v); break;
+    case 'rec': recAct(t.dataset.x, v); break; // the sound recorder
     case 'song-open': if (t.dataset.warm) { const w = allSongs().find((x) => x.id === t.dataset.id); openSong(w.id, 0, t.dataset.hands, { from: 0, to: E.bars(w).length, mode: 'notes', hide: !!w.hide && playedClean(w.id, 0, E.bars(w).length, t.dataset.hands), metro: true }); } else openSong(t.dataset.id, +t.dataset.ph || 0, t.dataset.hands); break;
     case 'song-ph': { const p = S.sp.song.phrases[+v]; setRange(p.from, p.to); break; }
     case 'song-mode': songMode(v); break;
@@ -206,7 +208,7 @@ document.addEventListener('click', async (e) => {
     case 'undo-merge': if (S.undo) { const u = S.undo; if (arc && u.arcAdded && u.arcAdded.length) { arc.del(u.arcAdded).catch(() => {}); u.arcAdded.forEach((id) => arcIds.delete(id)); } ST.data = u.data; ST.prog = u.prog; ST.lib = u.lib; if (u.fp) { ST.fp = u.fp; saveFp(); ST.fpRev++; allSongs().forEach(fpOn); if (S.sp) fpOn(S.sp.song); } if (u.pe) { ST.pe = u.pe; savePe(); } replaceCfg(u.cfg); S.undo = null; saveData(); saveProg(); write(LIB_KEY, ST.lib); saveCfg(); S.sheet = null; toast('Undone: merge'); show(S.screen); } break;
     case 'reload': applyUpdate(); break;
     case 'check-update': checkUpdate(true); break;
-    case 'mictest': location.href = 'mic.html'; break;
+    case 'mictest': await recStop(); location.href = 'mic.html'; break;
     case 'install': installApp(); break;
     default: if (a && a.startsWith('mt-')) mtAct(a, v); else if (a && a.startsWith('h-')) hAct(a, v, t); else if (a && a.startsWith('sr-')) srAct(a, v); else drillAct(a, v);
   }
