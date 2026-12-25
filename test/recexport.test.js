@@ -108,7 +108,7 @@ test('the export: times from the start of the sound, shifted by the offset', () 
   assert.equal(t.actual_bpm, 60);
   assert.deepEqual(t.mistakes.map((m) => [m.bar, m.played, m.written]), [[1, 'F♯4', ['F4']]]);
   assert.deepEqual(t.bar_starts.map((b) => [b.bar, b.t, b.estimated]), [[1, 2.04, false], [2, 6.04, false]]);
-  assert.deepEqual(t.pauses, [{ t: 7.04, bar: 2, longer_by_s: 2 }]);
+  assert.deepEqual(t.pauses, [{ t: 7.04, until: 10.04, beat: 6, bar: 2, longer_by_s: 2 }]);
   assert.equal(r.score.tries[0].notes.length, 8, 'the bars played, not the third one');
   assert.equal(r.score.tries[0].notes[4].time_at_set_tempo_s, 4);
   assert.match(r.summary, /Tune, bars 1-2, right hand/);

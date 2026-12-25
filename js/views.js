@@ -7,7 +7,7 @@ import * as KV from './keysview.js';
 import * as SRV from './sreadview.js';
 import * as BK from './backup.js';
 
-export const APP_VERSION = '0.95.0';
+export const APP_VERSION = '0.96.0';
 export const KIND_LABEL = { feel: 'Notes by feel', note: 'Notes', interval: 'Intervals', chord: 'Chords', build: 'Build a chord', weak: 'Weak points', mix: 'Mixed drills', again: 'Repeat of missed', read: 'Read notes', staff: 'Play from the staff', keys: 'Keyboard step by step', pat: 'Rhythm pattern', shift: 'Shifts', readp: 'Read notes on the piano', check: 'Notes · 1 min check' };
 const I = {
   home: '<path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>',
@@ -19,7 +19,7 @@ const I = {
 };
 const ic = (n) => `<svg viewBox="0 0 24 24">${I[n]}</svg>`;
 export const NAV = [['home', 'Home', 'home'], ['practice', 'Practice', 'practice'], ['songs', 'Songs', 'music'], ['play', 'Free play', 'play'], ['progress', 'Progress', 'chart'], ['settings', 'Settings', 'gear']];
-export const NAV_OF = { home: 'home', path: 'home', connect: 'home', train: 'home', summary: 'home', lessons: 'home', warmups: 'home', lesdone: 'home', sesdone: 'home', skills: 'home', history: 'home', read: 'practice', readdone: 'practice', feel: 'practice', feeldone: 'practice', rhy: 'practice', rhydone: 'practice', shift: 'practice', shiftdone: 'practice', readp: 'practice', readpdone: 'practice', check: 'practice', checkdone: 'practice', keys: 'practice', keysdone: 'practice', practice: 'practice', hsum: 'practice', beat: 'practice', bsum: 'practice', play: 'play', progress: 'progress', settings: 'settings', songs: 'songs', song: 'songs', lhm: 'songs', recs: 'songs' };
+export const NAV_OF = { home: 'home', path: 'home', connect: 'home', train: 'home', summary: 'home', lessons: 'home', warmups: 'home', lesdone: 'home', sesdone: 'home', skills: 'home', history: 'home', read: 'practice', readdone: 'practice', feel: 'practice', feeldone: 'practice', rhy: 'practice', rhydone: 'practice', shift: 'practice', shiftdone: 'practice', readp: 'practice', readpdone: 'practice', check: 'practice', checkdone: 'practice', keys: 'practice', keysdone: 'practice', practice: 'practice', hsum: 'practice', beat: 'practice', bsum: 'practice', play: 'play', progress: 'progress', settings: 'settings', songs: 'songs', song: 'songs', lhm: 'songs', recs: 'songs', recplay: 'songs', reccmp: 'songs' };
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 export const fmt = (ms) => (ms / 1000).toFixed(1).replace('.', ',') + ' s';
@@ -105,7 +105,7 @@ export function shell(screen, body, banner, strip) {
   const cur = NAV_OF[screen];
   const items = (bar) => NAV.map((n) => `<button class="nav" data-go="${n[0]}" ${cur === n[0] ? 'aria-current="page"' : ''}>${bar && n[0] === 'settings' && markFn ? '<span class="smwrap">' + ic(n[2]) + markFn(false) + '</span>' : ic(n[2])}<span>${n[1]}</span></button>`).join('');
   // rcx (the rhythm lesson) and sread (the staff course) are drills too: no tab bar inside a drill (0.62.0, Fold landscape)
-  const full = ['train', 'song', 'read', 'feel', 'beat', 'rhy', 'shift', 'moves', 'chfeel', 'readp', 'check', 'keys', 'lhm', 'rcx', 'sread', 'srintro'].includes(screen) || (strip && /ses2/.test(strip));
+  const full = ['train', 'song', 'read', 'feel', 'beat', 'rhy', 'shift', 'moves', 'chfeel', 'readp', 'check', 'keys', 'lhm', 'rcx', 'sread', 'srintro', 'recplay', 'reccmp'].includes(screen) || (strip && /ses2/.test(strip));
   const fab = ['read', 'feel', 'rhy', 'shift', 'moves', 'chfeel', 'readp', 'sread', 'keys'].includes(screen) ? '<button class="whyfab" data-act="why" aria-label="I don\'t understand" title="I don\'t understand">?</button>' : '';
   return `<aside class="side${full ? ' sfull' : ''}"><div class="brand">Piano${markFn ? markFn(true) : ''}</div>${items(false)}</aside><div class="main">${banner || ''}${strip || ''}${body}${fab}${full ? '' : `<nav class="bbar">${items(true)}</nav>`}</div>`;
 }

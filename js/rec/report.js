@@ -118,7 +118,7 @@ function tryReport(row, x, o) {
     }
     mistakes.sort((a, b) => a.t - b.t);
   }
-  const pauses = pairs.map((p) => ({ t: r3(p.a.t), bar: barAt(bs, p.b.b) + 1, longer_by_s: r3(p.dt - p.db * beat) })).filter((p) => p.longer_by_s >= 1);
+  const pauses = pairs.map((p) => ({ t: r3(p.a.t), until: r3(p.b.t), beat: r3(p.b.b), bar: barAt(bs, p.b.b) + 1, longer_by_s: r3(p.dt - p.db * beat) })).filter((p) => p.longer_by_s >= 1);
   return { ...head, ...(changed(x, song) ? { arrangement_changed_since: true } : {}), starts_at_s: r3(at(0)), actual_bpm: pairs.length ? Math.round(60 / beat) : null, keys, mistakes, bar_starts: boundaries, pauses };
 }
 
@@ -159,8 +159,8 @@ function summaryOf(row, tries, o, files) {
   const off = o.offset;
   out.push('Times are from the start of the sound file. Piano: Roland FP-10, keys over Bluetooth MIDI. Sound: the microphone of the phone, so the room and any metronome click are in it.');
   out.push(row.keysOnly ? 'There is no sound: this try was played before the app recorded sound.'
-    : off.from === 'none' ? 'Sound and keys were not lined up: the key times can be off from the sound by some tens of milliseconds or more.'
-      : `Key times were moved by ${off.ms} ms to fit the sound (${off.from === 'own' ? 'measured on this recording' : 'the usual value on this phone'}). Not verified to sample accuracy.`);
+    : off.from === 'none' && !off.hand ? 'Sound and keys were not lined up: the key times can be off from the sound by some tens of milliseconds or more.'
+      : `Key times were moved by ${off.ms} ms to fit the sound (${off.from === 'own' ? 'measured on this recording' : off.from === 'none' ? 'not measured' : 'the usual value on this phone'}${off.hand ? `, ${off.hand} ms of it set by hand` : ''}). Not verified to sample accuracy.`);
   return out.join('\n') + '\n';
 }
 

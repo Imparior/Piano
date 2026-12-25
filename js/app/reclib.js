@@ -18,16 +18,20 @@ let ctx = null; // { rows(), all(), store(), say(), hush(), busy(), stopPlay(), 
 export function initLib(c) { ctx = c; }
 
 /* ---------- what the list holds ---------- */
-let hist = new Map(), histList = [], loading = false;
-async function loadHist() {
-  if (loading) return;
-  loading = true;
-  try {
-    histList = await songHistory();
-    hist = new Map(histList.map((e) => [E.attemptId(e), e]));
-    repaintRecs();
-  } catch (_) { /* the list goes on without tempo and old tries */ } finally { loading = false; }
+let hist = new Map(), histList = [], loading = null;
+function loadHist() {
+  if (!loading) {
+    loading = (async () => {
+      try {
+        histList = await songHistory();
+        hist = new Map(histList.map((e) => [E.attemptId(e), e]));
+        repaintRecs();
+      } catch (_) { /* the list goes on without tempo and old tries */ } finally { loading = null; }
+    })();
+  }
+  return loading;
 }
+export const history = () => loadHist(); // the player and the comparison wait for it
 
 const songOf = (id) => findSong(id);
 // Finished long tries from before the first recording: the piano can play them (stage 0), there is no sound.
@@ -46,8 +50,8 @@ function keysOnly() {
   }
   return out;
 }
-const items = () => [...ctx.rows(), ...(ctx.ready() ? keysOnly() : [])].sort((a, b) => timeOf(b) - timeOf(a));
-const itemOf = (id) => items().find((r) => r.id === id) || null;
+export const items = () => [...ctx.rows(), ...(ctx.ready() ? keysOnly() : [])].sort((a, b) => timeOf(b) - timeOf(a));
+export const itemOf = (id) => items().find((r) => r.id === id) || null;
 
 function lineOf(r) {
   const tries = r.tries || [], e = tries[0] && hist.get(tries[0].id);
@@ -80,7 +84,11 @@ function view() {
   return { rows: list.filter(FILTER[filt]), weeks: weeks(list), filt, play: ctx.playing() || takePlaying(), used: ctx.used(), free: ctx.free(), lim: cfg.rec.lim, ready: ctx.ready(), folder: folderView() };
 }
 export const recsBody = () => { loadHist(); return RV.vRecs(V.chip(S.midi), view()); };
-export function repaintRecs() { const el = $('recsBox'); if (ctx && S.screen === 'recs' && el) el.innerHTML = RV.recsHtml(view()); }
+export function repaintRecs() {
+  const el = $('recsBox');
+  if (ctx && S.screen === 'recs' && el) el.innerHTML = RV.recsHtml(view());
+  if (ctx && S.screen === 'recplay') ctx.paintPlayer(); // a star or a new name shows in its top line
+}
 
 // A try without sound plays on the piano.
 function playKeys(id) {
@@ -99,11 +107,11 @@ function playKeys(id) {
 
 /* ---------- the files of one recording ---------- */
 const WAV_MAX = 20 * 60000; // decoded sound of a longer one does not fit the phone's memory well
-const about = (r) => ({ tries: hist, songOf, offset: r.keysOnly ? { ms: 0, from: 'none' } : offsetOf(r, ctx.rows()), browser: navigator.userAgent });
+export const about = (r) => ({ tries: hist, songOf, offset: r.keysOnly ? { ms: 0, from: 'none' } : offsetOf(r, ctx.rows()), browser: navigator.userAgent });
 const baseOf = (r) => fileBase(r, about(r));
 
 // The sound as it was recorded, cut to what is heard: { blob, ext, type, lead (s of sound left before time 0) }
-async function soundOf(r) {
+export async function soundOf(r) {
   const blob = await ctx.store().blob(r.id);
   if (!blob) throw new Error('no sound');
   const cut = cutSound(new Uint8Array(await blob.arrayBuffer()), r.from || 0, r.ms);

@@ -1,8 +1,8 @@
 # Sound recording
 
-Approved mockup: "Piano recording screens" (Viktor, 2026-12-25). Built so far: stage 3, the manual recorder (0.93.0),
-stage 4, Auto with retention and sound to key sync (0.94.0), and stage 5, the library, export, share and the phone folder
-(0.95.0). Not built: the player screen, compare, the manual sync slider (stage 6).
+Approved mockup: "Piano recording screens" (Viktor, 2026-12-25). Built: stage 3, the manual recorder (0.93.0), stage 4,
+Auto with retention and sound to key sync (0.94.0), stage 5, the library, export, share and the phone folder (0.95.0),
+and stage 6, the player, the comparison of two recordings and the manual sync slider (0.96.0).
 
 ## Rules
 - The microphone opens only while a recording runs, the Recording sheet shows its level, or (Auto) a song is open with the
@@ -60,7 +60,7 @@ difference of the two delays. Checked only against a fake piano (within 10 ms); 
 ## A row (`recs`)
 `id, t (start, wall clock), name, scr (what was open), mode, quality, mime, kbps, set { rate, ch, ec, ns, agc, mic }, ms, fileMs,
 bytes, n, why, peak, clip, ev, del`; Auto adds `from` (where it is played from), `on` (the first note), `song, full, star, wk, off`
-(he took the star away), all: `tries, sync`. Length to show = `ms - from`, time to show = `t + from` (`lenOf`, `timeOf`). `ev` = `[ms, midi, velocity, delay]`, velocity 0 = let go, `[ms, -64, 1|0]` = pedal.
+(he took the star away), all: `tries, sync, nudge`. Length to show = `ms - from`, time to show = `t + from` (`lenOf`, `timeOf`). `ev` = `[ms, midi, velocity, delay]`, velocity 0 = let go, `[ms, -64, 1|0]` = pedal.
 File time 0 is the call of `MediaRecorder.start()`. `ev` times are raw, see Sound and keys.
 `tries` = the song tries heard in the file, also by hand: `{ id (attempt archive), song, pid, arr, from, to (bars), hands, mode,
 bpm, tempo, errs, n (notes), win, end, full, part, a, z }`; `a` = file time of the zero of the try's key rows, so key row `k` of
@@ -72,6 +72,20 @@ the archived try sits at `a + k[0]`; `z` = its end. Bars, mistakes and pauses co
   for AI analysis, Delete.
 - "Keys only" rows: finished tries of 16+ bars from bar 1, older than the first recording. The FP-10 plays them, they
   export without sound, they are practice history: no rename, star or delete here.
+
+## Player and compare (0.96.0, js/app/recplayer.js, reccompare.js)
+- Open a recording: tap its name or its week card (the dots keep the sheet; the round button still plays it in the list).
+- `js/rec/playmodel.js` (pure) turns a row into passes over the bars (from `report()`), so times, mistakes and pauses are
+  the same as in the export. A pause = at least 1 s longer than his own pace. A recording with no song try has the sound,
+  the wave and the keys, no staff and no comparison.
+- Sound: the cut file (as for export) in an `<audio>` element, so 0.5× and 0.75× keep the pitch; the wave is its peaks
+  at 8 kHz, drawn from the keys instead for one over 30 minutes. A keys-only try plays on the FP-10 (else the phone)
+  through `transport.playTake`, with the same seek, speed and A-B.
+- A-B starts as two bars from the playhead; the handles snap to bar lines.
+- Compare: same song, same hands, at least 4 common bars (all of a shorter piece), only the bars both reached. The older
+  take is first. Switching what he listens to keeps the bar.
+- "Sound and keys": `nudge` in the row, ms, added to `offsetOf()`, so the player and the export both use it.
+- Never sounds while a recording runs.
 
 ## What leaves the app (js/rec/audiofile.js, report.js, zip.js)
 - The recorder's WebM is never handed out as it is: it starts up to 30 s before the first note. `cutSound()` cuts it to
