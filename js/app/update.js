@@ -25,7 +25,7 @@ S.install = installInfo;
 // on a screen where something runs: show() would throw a song run back to note 1 and log it as failed, pause a drill,
 // end a round of changes. There only the "New version" banner is put in; the next screen he opens shows the rest.
 export function repaint() {
-  if (!BUSY.includes(S.screen)) { show(S.screen); return; }
+  if (!BUSY.includes(S.screen) && S.sheet !== 'takes') { show(S.screen); return; } // an old take sounding is something running too
   const main = appEl.querySelector('.main');
   if (S.newVersion && main && !main.querySelector('.banner')) main.insertAdjacentHTML('afterbegin', banner());
 }

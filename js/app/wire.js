@@ -1,4 +1,5 @@
 // js/app/wire.js: Document and window listeners of the eye, Listen and the click dispatch. Nothing imports this file, so it loads after the input hub and registers its listeners after the hub's, as in the single-file app.. Split out of js/app.js (0.60.1), no behaviour change.
+import { openTakes, takesAct } from './takes.js';
 import { paintProg, progAct, progPick } from './flowprog.js';
 import * as E from '../engine/index.js';
 import { eye, eyeAlive, eyeOff, eyeOn, eyeUp } from './eye.js';
@@ -157,6 +158,8 @@ document.addEventListener('click', async (e) => {
     case 'clear': held.clear(); qDown.clear(); addLog('Cleared held notes'); paintPlay(); break;
     case 'copylog': toast((await copyText(S.log.slice().reverse().join('\n'))) ? 'Log copied' : 'Copy failed'); break;
     case 'sheet': S.sheet = v || null; paintSheet(); break;
+    case 'takes': openTakes(t.dataset.id); break;
+    case 'take': takesAct(v); break;
     case 'song-open': if (t.dataset.warm) { const w = allSongs().find((x) => x.id === t.dataset.id); openSong(w.id, 0, t.dataset.hands, { from: 0, to: E.bars(w).length, mode: 'notes', hide: !!w.hide && playedClean(w.id, 0, E.bars(w).length, t.dataset.hands), metro: true }); } else openSong(t.dataset.id, +t.dataset.ph || 0, t.dataset.hands); break;
     case 'song-ph': { const p = S.sp.song.phrases[+v]; setRange(p.from, p.to); break; }
     case 'song-mode': songMode(v); break;
