@@ -77,6 +77,7 @@ async function open({ w = 900, h = 800, cfg = null, mode = 'notes', flow = true 
   await page.goto(URL + '#/songs');
   await page.evaluate(() => window.__piano.arcReady);
   await page.click('[data-act=song-open][data-id=shchedryk]');
+  await page.waitForSelector('[data-act=song-to]', { state: 'attached' }); // the screen comes a moment after the tap
   if (flow) await page.click('#axFlow');
   const set = (sel, v) => page.evaluate(([s, x]) => { const e = document.querySelector(s); e.value = x; e.dispatchEvent(new Event('change', { bubbles: true })); }, [sel, String(v)]);
   await set('[data-act=song-to]', BARS.length); await set('[data-act=song-from]', 4); await set('[data-act=song-to]', 12);

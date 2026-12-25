@@ -1,4 +1,5 @@
 // js/app/rhythmmode.js: Songs Rhythm mode and the performance results.. Split out of js/app.js (0.60.1), no behaviour change.
+import { tryOff, tryOn } from './tries.js';
 import * as E from '../engine/index.js';
 import * as LP from '../lpview.js';
 import * as SV from '../songview.js';
@@ -84,6 +85,7 @@ function clockHooks(P) {
     onLost: (J) => {
       if (S.sp !== P || P.job !== J) return;
       P.live = false; // not logged: the app lost its clock, he did nothing wrong
+      tryOff(P);
       startRun();
       P.fb = 'The sound was paused (screen off or another app), so this run is not counted. Press Start to play again.';
       P.fbc = 'warn';
@@ -104,6 +106,7 @@ function goOn(P, t0, bm, b0) {
   P.rb = b0.i ?? P.from; // the run's first bar (the judge's fromBeat)
   appTimed(P, b0);
   rtArm(P, b0.t); // Learning: the watch for a stop (W2-E)
+  tryOn(P, P.tFirst - bm / 2); // a key of the count-in, or the last one of the pass before, is not its first note
 }
 
 // A loop with the phone's click runs on: the next pass starts at the region's bar line on the same clock, no pause, no
@@ -333,6 +336,7 @@ function endPass(t) {
     if (P.job) { TR.stop(P.job); P.job = null; }
     if (P.pm) { P.pm = false; pm.stop(); }
   }
+  tryOff(P);
 }
 
 // The piano went away in the middle of a timed run (cable out, Bluetooth lost): the run ends here. It counts toward
@@ -342,6 +346,7 @@ export function pianoGone() {
   if (S.screen !== 'song' || !P || !P.live || !timed()) return;
   P.live = false;
   const kept = P.keys.length ? logRaw(keepRaw(pidOf(P), E.rangeKey(P.from, P.to), { ...runRes(P), end: 'unjudged', bar: P.from, step: 0, steps: P.notes.length, errs: 0, ms: Math.round(Math.max(0, performance.now() - P.t0)) })) : false;
+  tryOff(P);
   if (P.job) { TR.stop(P.job); P.job = null; }
   if (P.pm) { P.pm = false; pm.stop(); }
   startRun();

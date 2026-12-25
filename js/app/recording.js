@@ -1,6 +1,7 @@
-// js/app/recording.js: the sound recorder in the app (audio stage 3): the microphone button in the top line, the Recording
-// sheet, the line that says what happened, the Recordings screen and its playback. The recorder itself is js/rec/recorder.js,
-// the store js/rec/audiostore.js, the HTML js/recview.js. Rules: docs/RECORDING.md.
+// js/app/recording.js: the sound recorder in the app (audio stages 3 and 4): the microphone button in the top line, the
+// Recording sheet, the line that says what happened, the Recordings screen and its playback, Auto (which try is recorded and
+// kept, the take of the week, the limit) and lining up sound and keys. The recorder itself is js/rec/recorder.js,
+// the store js/rec/audiostore.js, the rules js/rec/keep.js, the HTML js/recview.js. Rules: docs/RECORDING.md.
 import * as V from '../views.js';
 import * as RV from '../recview.js';
 import * as E from '../engine/index.js';
@@ -12,6 +13,8 @@ import { SC } from './songcore.js';
 import { stopListen } from './listen.js';
 import { openAudio } from '../rec/audiostore.js';
 import { canRaw, createRecorder, micError, openMic } from '../rec/recorder.js';
+import { bytesOf, keepTry, lenOf, overLimit, starred, SYNC_V, syncField, timeOf, weekBest, weekN } from '../rec/keep.js';
+import { TRY } from './tries.js';
 import { db } from '../mic/analyze.js';
 
 const MR = window.MediaRecorder, media = navigator.mediaDevices;
@@ -26,7 +29,7 @@ const state = () => (R ? R.state() : 'idle');
 
 /* ---------- screen stays on while recording or playing one ---------- */
 const need = new Set();
-let lock = null;
+let lock = null, dimSaid = false;
 async function wake() {
   if (!need.size || lock || document.hidden || !navigator.wakeLock) return;
   try {
@@ -34,7 +37,7 @@ async function wake() {
     if (!need.size || lock) { l.release().catch(() => {}); return; }
     lock = l;
     l.addEventListener('release', () => { if (lock === l) lock = null; });
-  } catch (_) { if (need.has('rec')) say('<b>The screen may switch off</b><span class="meta">The phone refused to keep it on (battery saver?). Touch it now and then: the recording ends when it goes dark.</span>', [], true); }
+  } catch (_) { if (need.has('rec') && !(R.auto() && dimSaid)) { dimSaid = true; say('<b>The screen may switch off</b><span class="meta">The phone refused to keep it on (battery saver?). Touch it now and then: the recording ends when it goes dark.</span>', [], true); } }
 }
 const awake = (k, on) => { if (on) need.add(k); else need.delete(k); if (need.size) wake(); else if (lock) { lock.release().catch(() => {}); lock = null; } };
 
@@ -93,7 +96,8 @@ const view = () => ({ st: state(), mode: cfg.rec.mode, perm, ms: R ? R.ms() : 0 
 // Puts the button into the top line of the open screen. Called after every show() and when the state changes.
 export function recMount() {
   document.querySelectorAll('.recb').forEach((b) => b.remove());
-  const live = ['rec', 'saving'].includes(state());
+  const live = ['rec', 'saving', 'tail'].includes(state());
+  autoSoon();
   if (!can || (!live && !HERE(S.screen))) return;
   if (live) noteLabel();
   const top = document.querySelector('#app .main .top');
@@ -101,7 +105,7 @@ export function recMount() {
   const last = top.querySelector('.chip[data-chip]') || top.querySelector('[data-act$="-pause"]');
   if (last) last.insertAdjacentHTML('beforebegin', RV.micButton(view())); else top.insertAdjacentHTML('beforeend', RV.micButton(view()));
 }
-let ticker = 0;
+let ticker = 0, was = 'idle';
 function tick() {
   const el = $('recTm');
   if (!el) { recMount(); return; } // a screen drew its own top line again
@@ -112,23 +116,32 @@ function changed() {
   const st = state();
   clearInterval(ticker);
   if (st === 'rec') ticker = setInterval(tick, 250);
+  if (R.auto()) {
+    const on = st === 'rec' || st === 'tail';
+    if (on !== need.has('rec')) awake('rec', on);
+    if (st === 'rec' && soft) hush(); // he plays again: the line about the try before is out of the way
+    if (st === 'tail' && was !== 'tail' && R.keeps()) saySoft('Last notes fade out, 3 s more', [], 3500);
+  }
+  was = st;
   recMount();
   paintRecSheet();
   if (S.screen === 'settings') paintSettings();
 }
 
 /* ---------- one line that says what happened ---------- */
-let sayTm = 0;
+let sayTm = 0, soft = false; // soft: a line of Auto, gone with the first note of the next try
+function saySoft(html, acts, ms) { say(html, acts, false, ms); soft = true; }
 function say(html, acts = [], warn = false, ms = 9000) {
   let el = $('recSay');
   if (!el) { el = document.createElement('div'); el.id = 'recSay'; el.setAttribute('role', 'status'); el.addEventListener('click', (e) => { if (!e.target.closest('button')) hush(); }); document.body.appendChild(el); }
+  soft = lostLine = false;
   el.className = warn ? 'warn' : '';
   el.innerHTML = `<div class="g">${html}</div>` + acts.map(([x, v, t]) => `<button class="btn" data-act="rec" data-x="${x}" data-v="${v}">${t}</button>`).join('');
   el.hidden = false;
   clearTimeout(sayTm);
   if (ms) sayTm = setTimeout(hush, ms);
 }
-function hush() { const el = $('recSay'); if (el) el.hidden = true; }
+function hush() { soft = lostLine = false; const el = $('recSay'); if (el) el.hidden = true; }
 
 /* ---------- start and stop ---------- */
 const FAIL = {
@@ -143,6 +156,7 @@ const FAIL = {
 };
 async function start() {
   await booted;
+  if (R.auto()) await R.off();
   stopPlay();
   closePreview();
   hush();
@@ -164,7 +178,7 @@ async function start() {
   else if (!res.meter && state() === 'rec') say('<b>Recording, but the level cannot be shown</b><span class="meta">Listen to a short one first</span>', [], true);
 }
 // Everything is on the disk when this resolves: called before the app reloads itself.
-export const recStop = () => (R && state() !== 'idle' ? R.stop() : Promise.resolve(null));
+export const recStop = () => (R && state() !== 'idle' ? R.off() : Promise.resolve(null));
 
 const WHY = {
   mic: (t) => [`The phone took the microphone at ${t}`, 'A call or another app. Everything before it is saved.'],
@@ -175,7 +189,8 @@ const WHY = {
   stall: (t) => [`The phone stopped recording at ${t}`, 'Everything before it is saved.'],
 };
 WHY.self = WHY.stall;
-async function done(row, why, lost) {
+async function done(row, why, lost, o = {}) {
+  if (o.auto) { doneTry(row, why, lost, o); return; }
   awake('rec', false);
   if (!row) {
     say(lost ? '<b>The recording is not closed yet</b><span class="meta">What was stored comes back when you open the app next time</span>' : '<b>Nothing was recorded</b><span class="meta">No sound came from the phone</span>', [], true, 0);
@@ -186,6 +201,137 @@ async function done(row, why, lost) {
   rows.unshift(row);
   if (WHY[why]) { const [t, m] = WHY[why](RV.clock(row.ms)); say(`<b>${t}</b><span class="meta">${m}</span>`, [['again', '', 'Record on'], ['open', row.id, 'Play']], true, 0); } else say(`<b>Saved</b> · ${RV.clock(row.ms)}<span class="meta">${RV.esc(row.name)}</span>`, [['open', row.id, 'Play'], ['undo', row.id, 'Undo']]);
   repaintRecs();
+  limitCheck();
+  lineUpSoon();
+}
+
+/* ---------- Auto: every song try by itself (audio stage 4) ---------- */
+const wantAuto = () => can && !!store && cfg.rec.mode === 'auto' && perm === 'granted' && !document.hidden && S.screen === 'song' && !!S.sp && V.midiOk(S.midi) && !play;
+let lostLine = false; // "Auto waits" is on the screen
+let autoTm = 0, autoAt = 0, autoErr = '', armedAt = 0;
+function autoSoon() { clearTimeout(autoTm); autoTm = setTimeout(autoSync, 0); }
+async function autoSync() {
+  if (!R) return;
+  if (!wantAuto()) { if (R.auto()) R.disarm(); return; }
+  if (state() !== 'idle') { if (R.auto()) R.arm(); return; } // back in a song while the last try still rings: the microphone stays
+  if (performance.now() < autoAt) return;
+  closePreview();
+  const res = await R.arm({ mode: 'auto', quality: cfg.rec.q });
+  if (!res.err) { armedAt = performance.now(); if (lostLine) hush(); return; }
+  if (res.err === 'quit' || res.err === 'running') return;
+  autoAt = performance.now() + 10000;
+  readPerm();
+  if (autoErr === res.err) return; // said once, tried again quietly
+  autoErr = res.err;
+  const [t, m] = FAIL[res.err] || FAIL.failed;
+  say(`<b>${t}</b><span class="meta">Auto does not record now. ${m}</span>`, res.err === 'denied' ? [['sheet', '', 'Open']] : [], true, 15000);
+  lostLine = true;
+}
+setInterval(() => {
+  if (cfg.rec.mode !== 'auto') return;
+  if (autoErr && state() === 'armed' && performance.now() - armedAt > 10000) autoErr = '';
+  autoSync(); // the piano was connected, a call is over
+}, 2000);
+
+let metroSaid = false, cutSaid = false;
+function tryOn(P, t0, z0) {
+  if (!R.auto()) return;
+  R.tryOn(t0, { z0, row: () => { const l = label() || { name: 'Song' }; return { name: l.name, scr: [l.name], ...(l.song ? { song: l.song } : {}) }; }, keep: (x) => keepTry(x, cfg.rec) });
+  if (SC().metro && !metroSaid) { metroSaid = true; setTimeout(() => say('<b>The microphone will hear the metronome</b>', [['metro', '', 'Turn off']], true), 0); }
+}
+// What the row of a recording keeps about a try: enough to find it in the archive and to show it without it.
+// a and z (its place in the file, ms) come from the recorder: key row k of the try sounds at a + k[0].
+function tryRow(P, e, z0) {
+  const [from, to] = String(e.range).split('-').map(Number), s = P.song;
+  return { id: e.id, song: s.base || s.id, ...(e.song !== (s.base || s.id) ? { pid: e.song } : {}), arr: e.arr, from, to, hands: e.hands, mode: e.mode, bpm: e.bpm, tempo: e.tempo, errs: e.errs || 0, n: P.notes.length, ...(e.win ? { win: e.win } : {}), ...(e.ab ? { end: e.end || 'stopped' } : {}), full: !e.ab && !e.win && !s.warm && !s.scale && from === 0 && to === E.bars(s).length, z0, z1: performance.now() };
+}
+function tryOff(P, e, z0) { if (R) R.tryOff(e && e.id ? tryRow(P, e, z0) : null); }
+
+function doneTry(row, why, lost, o) {
+  if (WHY[why]) cutSaid = true;
+  if (!row) { say(lost ? '<b>The recording is not closed yet</b><span class="meta">What was stored comes back when you open the app next time</span>' : '<b>Nothing was recorded</b><span class="meta">No sound came from the phone</span>', [], true, 0); return; }
+  rows.unshift(row);
+  const cut = WHY[why] ? WHY[why](RV.clock(o.len)) : null, busy = state() === 'rec';
+  if (!o.keep) {
+    setTimeout(() => { if (row.del) purge(row); }, UNDO + 1000);
+    const t = (row.tries || [])[0], k = cfg.rec.keep, less = k && o.len < k * 1000;
+    const reason = !less ? 'Not a full piece' : t && t.end === 'restarted' ? `Restarted before ${k} s` : o.user || (t && t.end) ? `Stopped before ${k} s` : `Shorter than ${k} s`;
+    if (cut) say(`<b>${cut[0]}</b><span class="meta">Not kept: ${reason.toLowerCase()}</span>`, [['keepit', row.id, 'Keep it']], true, UNDO);
+    else if (!busy) saySoft(`<b>Not kept</b> · ${RV.clock(o.len)}<span class="meta">${reason}</span>`, [['keepit', row.id, 'Keep it']], UNDO);
+    return;
+  }
+  const wk = weekTake(weekN(timeOf(row))) === row;
+  if (cut) say(`<b>${cut[0]}</b><span class="meta">${cut[1]}</span>`, [['open', row.id, 'Play']], true, 0);
+  else if (!busy) saySoft(`<b>Saved</b> · ${RV.clock(lenOf(row))}<span class="meta">${RV.esc(row.name)}${wk ? `. Best full take of week ${row.wk} so far` : ''}</span>`, [['open', row.id, 'Play'], ['undo', row.id, 'Undo']]);
+  repaintRecs();
+  limitCheck();
+  lineUpSoon();
+}
+// The microphone went away in Auto. The file it cut has said so already.
+function autoLost(why) {
+  autoAt = performance.now() + 5000;
+  awake('rec', false);
+  if (!cutSaid && WHY[why] && autoErr !== why) { autoErr = why; say(`<b>${{ mic: 'The phone took the microphone', silent: 'The phone cut the sound', full: 'No room for recordings' }[why] || 'The phone stopped recording'}</b><span class="meta">Auto goes on by itself when it can</span>`, [], true, 0); lostLine = true; }
+  cutSaid = false;
+}
+function lateTry(row) { const r = rows.find((q) => q.id === row.id); if (r) { r.tries = row.tries; repaintRecs(); } }
+
+// The best full take of a week keeps a star of its own (wk) for good; a better one of the same week takes it over.
+function weekTake(wk) {
+  if (!cfg.rec.weekly) return null;
+  const best = weekBest(rows, wk, cfg.mainSong || ''), cur = rows.find((r) => r.wk === wk && !r.del);
+  if (best && best !== cur) { if (cur) mark(cur, { wk: 0 }); mark(best, { wk }); }
+  return best;
+}
+function mark(row, f) { Object.assign(row, f); store.patch(row.id, f).catch(() => say('<b>Not saved</b><span class="meta">The phone could not write it</span>', [], true)); }
+
+/* ---------- the limit ---------- */
+let limSaid = false;
+function limitCheck() {
+  const over = cfg.rec.lim && used() > cfg.rec.lim * 1073741824;
+  if (!over) return;
+  const l = overLimit(shown(), cfg.rec.lim);
+  if (cfg.rec.when === 'old' && l.length) { dropRows(l); say(`<b>${l.length} old recording${l.length === 1 ? '' : 's'} deleted</b><span class="meta">${cfg.rec.lim} GB is reached. Change it in Settings</span>`, [['settings', '', 'Settings']]); return; }
+  if (limSaid) return;
+  limSaid = true;
+  say(`<b>${cfg.rec.lim} GB of recordings is reached</b><span class="meta">Recording goes on. Choose what to delete</span>`, [['limit', '', 'Choose']], true, 0);
+}
+function dropRows(l) { for (const r of l) { if (play && play.id === r.id) stopPlay(); r.del = Date.now(); store.patch(r.id, { del: r.del }).catch(() => {}); purge(r); } repaintRecs(); paintSettings(); }
+
+/* ---------- sound and keys are lined up while nothing is played ---------- */
+const LINE_MS = 600000; // the first ten minutes of a long one are enough
+let lineTm = 0, lining = false, worker = null, workN = 0;
+function lineUpSoon(ms = 2500) { clearTimeout(lineTm); lineTm = setTimeout(lineUp, ms); }
+const strokes = (r) => (r.ev || []).filter((e) => e[1] >= 0 && e[2] > 0 && e[0] >= 0);
+async function lineUp() {
+  if (lining || !store) return;
+  const row = shown().find((r) => !r.sync || r.sync.v < SYNC_V);
+  if (!row) return;
+  if (['rec', 'opening', 'saving', 'tail'].includes(state()) || (S.sp && S.sp.live) || play) { lineUpSoon(5000); return; }
+  lining = true;
+  let f;
+  try { f = await lineRow(row); } catch (_) { f = { v: SYNC_V, off: null, why: 'error' }; }
+  lining = false;
+  row.sync = f;
+  store.patch(row.id, { sync: f }).catch(() => {});
+  if (diag) paintSettings();
+  lineUpSoon(500);
+}
+async function lineRow(row) {
+  const ev = strokes(row);
+  if (ev.length < 8) return syncField({ total: ev.length, offset: null }, 0);
+  const blob = await store.blob(row.id, LINE_MS);
+  const a = await new OfflineAudioContext(1, 1, 16000).decodeAudioData(await blob.arrayBuffer());
+  const pcm = a.getChannelData(0).slice(), end = Math.min(a.duration, row.ms / 1000), on = ev.map((e) => e[0] / 1000).filter((t) => t < end - 0.5);
+  worker ??= new Worker(new URL('../rec/syncworker.js', import.meta.url), { type: 'module' });
+  const n = ++workN;
+  const y = await new Promise((ok, no) => {
+    worker.onmessage = (e) => { if (e.data.n === n) ok(e.data.y); };
+    worker.onerror = (e) => { worker = null; no(e); };
+    worker.postMessage({ n, pcm, sr: a.sampleRate, on }, [pcm.buffer]);
+  });
+  if (!y) throw new Error('sync');
+  return syncField(y, a.duration * 1000);
 }
 
 /* ---------- permission, the sheet and its live level ---------- */
@@ -201,7 +347,7 @@ let pv = null, err = '', test = null, note = '', diag = false;
 const NOTE = 'Play your loudest chord: the bar should stay out of the red';
 
 async function preview() {
-  if (pv || S.sheet !== 'rec' || document.hidden || state() !== 'idle' || perm !== 'granted') return;
+  if (pv || S.sheet !== 'rec' || document.hidden || state() !== 'idle' || perm !== 'granted' || wantAuto()) return;
   const me = (pv = { hold: 0 });
   try {
     me.stream = await openMic(media);
@@ -246,8 +392,10 @@ function testBlock(b) {
   test = null;
 }
 
-export const recSheetHtml = () => { preview(); return RV.sheetHtml(sheetView()); };
-const sheetView = () => ({ ...view(), can, metro: S.screen === 'song' && !!SC().metro, n: shown().length, note: note || NOTE, err });
+export const recSheetHtml = () => { if (S.sheet === 'reclim') { const l = overLimit(shown(), cfg.rec.lim); return RV.limitHtml({ lim: cfg.rec.lim, list: l, bytes: bytesOf(l) }); } preview(); return RV.sheetHtml(sheetView()); };
+// why Auto does not listen now, although it is allowed to
+const waits = () => (cfg.rec.mode !== 'auto' || perm !== 'granted' || state() !== 'idle' ? '' : !V.midiOk(S.midi) ? 'Auto waits for the piano<div class="meta">Connect it: a try starts with its first key</div>' : S.screen !== 'song' ? 'Auto waits for a song<div class="meta">It listens only while a song is open</div>' : '');
+const sheetView = () => ({ ...view(), can, c: cfg.rec, wait: waits(), metro: S.screen === 'song' && !!SC().metro, n: shown().length, note: note || NOTE, err });
 export function recSheetLeave() { if (S.sheet !== 'rec') { closePreview(); err = ''; note = ''; } }
 function paintRecSheet() { const el = $('recSheet'); if (el && S.sheet === 'rec') el.innerHTML = RV.sheetBody(sheetView()); }
 function openSheet() { S.sheet = 'rec'; err = ''; note = ''; paintSheet(); }
@@ -270,8 +418,8 @@ async function allow() {
 }
 
 /* ---------- Settings ---------- */
-const used = () => rows.reduce((a, r) => a + (r.bytes || 0), 0);
-S.recSet = () => RV.settingsHtml({ can, mode: cfg.rec.mode, q: cfg.rec.q, raw: canRaw(MR), perm, diag, got: rows[0], n: shown().length, used: used() });
+const used = () => bytesOf(rows);
+S.recSet = () => RV.settingsHtml({ can, c: cfg.rec, mode: cfg.rec.mode, q: cfg.rec.q, raw: canRaw(MR), perm, diag, got: shown()[0], n: shown().length, used: used() });
 function paintSettings() { const el = $('recSet'); if (el) el.outerHTML = S.recSet(); }
 
 /* ---------- the Recordings screen ---------- */
@@ -293,6 +441,7 @@ function stopPlay() {
 async function playRow(id) {
   if (play && play.id === id) { stopPlay(); return; }
   stopPlay();
+  if (R.auto()) await R.off(); // the last notes of a try still rang
   if (state() !== 'idle') { say('<b>Recording is on</b><span class="meta">Stop it first: the microphone would record the playback</span>', [], true); return; }
   const row = rows.find((r) => r.id === id);
   if (!row) return;
@@ -305,14 +454,15 @@ async function playRow(id) {
   if (play !== me) return;
   if (!blob) { bad(); return; }
   me.url = URL.createObjectURL(blob);
-  const a = (me.audio = new Audio(me.url));
+  const a = (me.audio = new Audio(me.url)), from = row.from || 0, len = RV.clock(lenOf(row));
+  if (from) a.currentTime = from / 1000;
   a.onended = () => { if (play === me) stopPlay(); };
   a.onerror = bad;
   const paint = () => {
     if (play !== me) return;
     const ms = a.currentTime * 1000, el = document.querySelector(`[data-rec="${id}"]`);
     if (ms >= row.ms) { stopPlay(); return; } // the file can go on past the usable part (the app was away)
-    if (el) { el.querySelector('.prg').style.transform = `scaleX(${ms / row.ms})`; const t = RV.clock(ms) + ' / ' + RV.clock(row.ms), l = el.querySelector('.len'); if (l.textContent !== t) l.textContent = t; }
+    if (el) { el.querySelector('.prg').style.transform = `scaleX(${Math.max(0, ms - from) / lenOf(row)})`; const t = RV.clock(ms - from) + ' / ' + len, l = el.querySelector('.len'); if (l.textContent !== t) l.textContent = t; }
     me.raf = requestAnimationFrame(paint);
   };
   try { await a.play(); } catch (_) { bad(); return; }
@@ -329,9 +479,10 @@ function hideRow(id, text) {
   if (play && play.id === id) stopPlay();
   row.del = Date.now();
   store.patch(id, { del: row.del }).catch(() => {});
+  if (row.wk) weekTake(row.wk);
   repaintRecs();
   paintSettings();
-  say(`<b>${text}</b><span class="meta">${RV.esc(row.name)}, ${RV.clock(row.ms)}</span>`, [['back', id, 'Bring back']], false, UNDO);
+  say(`<b>${text}</b><span class="meta">${RV.esc(row.name)}, ${RV.clock(lenOf(row))}</span>`, [['back', id, 'Bring back']], false, UNDO);
   setTimeout(() => { if (row.del) purge(row); }, UNDO + 1000);
 }
 async function purge(row) { try { await store.del(row.id); rows = rows.filter((r) => r !== row); repaintRecs(); paintSettings(); } catch (_) { /* the next start tries again */ } }
@@ -349,15 +500,31 @@ export function recAct(x, v) {
   switch (x) {
     case 'mic':
       if (held) { held = false; return; }
-      if (state() !== 'idle') R.stop(); else if (cfg.rec.mode !== 'man' || perm === 'denied') openSheet(); else start();
+      if (['rec', 'tail', 'saving'].includes(state())) R.stop(); else if (cfg.rec.mode !== 'man' || perm === 'denied') openSheet(); else start();
       break;
     case 'stop': if (R) R.stop(); break;
     case 'again': start(); break;
     case 'mode':
+      if (v === cfg.rec.mode) break;
       cfg.rec.mode = v; saveCfg();
-      if (v === 'off') recStop();
+      autoAt = 0; autoErr = '';
+      if (lostLine) hush();
+      if (v === 'off' || R.auto() || v === 'auto') recStop().then(() => { if (S.sheet === 'rec') preview(); }); // what runs is closed the way its mode does it
       changed();
       break;
+    case 'keep': case 'lim': cfg.rec[x] = +v; saveCfg(); paintSettings(); break;
+    case 'when': cfg.rec.when = v; saveCfg(); paintSettings(); break;
+    case 'tog': cfg.rec[v] = !cfg.rec[v]; saveCfg(); paintSettings(); break;
+    case 'star': {
+      const r = rows.find((q) => q.id === v);
+      if (!r) break;
+      mark(r, starred(r) ? { star: 0, wk: 0, off: 1 } : { star: 1, off: 0 });
+      repaintRecs();
+      break;
+    }
+    case 'keepit': { const r = rows.find((q) => q.id === v); if (r) { mark(r, { del: 0 }); say(`<b>Kept</b> · ${RV.clock(lenOf(r))}<span class="meta">${RV.esc(r.name)}</span>`, [['open', v, 'Play']]); repaintRecs(); lineUpSoon(); } break; }
+    case 'limit': hush(); S.sheet = 'reclim'; paintSheet(); break;
+    case 'limgo': { const l = overLimit(shown(), cfg.rec.lim); S.sheet = null; paintSheet(); dropRows(l); limSaid = false; say(`<b>${l.length} deleted</b>`); break; }
     case 'q': cfg.rec.q = v; saveCfg(); paintSettings(); break;
     case 'allow': allow(); break;
     case 'test': test = { end: performance.now() + 5000, peak: 0, clip: 0 }; preview(); break;
@@ -370,16 +537,18 @@ export function recAct(x, v) {
     case 'list': hush(); go('recs'); break;
     case 'play': playRow(v); break;
     case 'del': case 'undo': hideRow(v, x === 'undo' ? 'Recording removed' : 'Deleted'); break;
-    case 'keep': hush(); break;
-    case 'back': { hush(); const r = rows.find((q) => q.id === v); if (r) { delete r.del; store.patch(v, { del: 0 }).catch(() => {}); repaintRecs(); paintSettings(); } break; }
+    case 'ok': hush(); break;
+    case 'back': { hush(); const r = rows.find((q) => q.id === v); if (r) { delete r.del; store.patch(v, { del: 0 }).catch(() => {}); if (r.full) weekTake(weekN(timeOf(r))); repaintRecs(); paintSettings(); } break; }
     default:
   }
 }
 
 /* ---------- the app goes away and comes back ---------- */
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { if (R) R.hide(); closePreview(); return; }
+  if (document.hidden) { if (R) { R.hide(); if (state() === 'opening' && R.auto()) R.disarm(); } closePreview(); return; }
   if (R) R.back();
+  autoAt = 0;
+  autoSoon();
   wake();
   if (S.sheet === 'rec') { paintRecSheet(); preview(); }
 });
@@ -391,20 +560,23 @@ async function room() { try { const e = await navigator.storage.estimate(); free
 async function boot() {
   if (!can) { loaded = true; return; }
   store = await openAudio();
-  R = createRecorder({ store, env: { media, MediaRecorder: MR, now: () => performance.now(), wall: () => Date.now(), estimate: () => navigator.storage.estimate(), lock: lockAll, meter }, on: { change: changed, level: onLevel, done, warn: (k, min) => say(`<b>Room for about ${min} more minute${min === 1 ? '' : 's'}</b><span class="meta">Recording goes on and saves itself before the end</span>`, [], true, 0) } });
+  R = createRecorder({ store, env: { media, MediaRecorder: MR, now: () => performance.now(), wall: () => Date.now(), estimate: () => navigator.storage.estimate(), lock: lockAll, meter }, on: { change: changed, level: (b) => { onLevel(b); testBlock(b); }, done, lost: autoLost, row: lateTry, warn: (k, min) => say(`<b>Room for about ${min} more minute${min === 1 ? '' : 's'}</b><span class="meta">Recording goes on and saves itself before the end</span>`, [], true, 0) } });
   ST.recR = R; // the input hub gives it the keys, busyNow() asks it
   readPerm();
   if (!store) { loaded = true; return; }
+  TRY.on = tryOn; TRY.off = tryOff;
   const cut = await R.recover().catch(() => []);
   const all = await store.list().catch(() => []);
   rows = all.filter((r) => r.state === 'ok').sort((a, b) => b.t - a.t);
   rows.filter((r) => r.del).forEach(purge);
   loaded = true;
   await room();
+  autoSoon();
+  lineUpSoon(8000); // those without an answer yet, also from before 0.94.0
   repaintRecs();
   if (S.screen === 'settings') paintSettings();
   const real = cut.filter((r) => r.ms >= 1000);
-  if (real.length === 1) say(`<b>Found a recording that was cut off</b><span class="meta">${RV.when(real[0].t)}, ${RV.clock(real[0].ms)} long. At most its last 2 seconds are lost.</span>`, [['keep', '', 'Keep'], ['del', real[0].id, 'Delete']], true, 0);
+  if (real.length === 1) say(`<b>Found a recording that was cut off</b><span class="meta">${RV.when(timeOf(real[0]))}, ${RV.clock(lenOf(real[0]))} long. At most its last 2 seconds are lost.</span>`, [['ok', '', 'Keep'], ['del', real[0].id, 'Delete']], true, 0);
   else if (real.length) say(`<b>Found ${real.length} recordings that were cut off</b><span class="meta">They are in Recordings</span>`, [['list', '', 'Open']], true, 0);
 }
 export const booted = boot();

@@ -1,4 +1,5 @@
 // js/app/songcore.js: Songs: shared song helpers, open a song, ranges and steps, mount the song screen.. Split out of js/app.js (0.60.1), no behaviour change.
+import { tryOff } from './tries.js';
 import * as SV from '../songview.js';
 import { trainLeave } from './flowtrain.js';
 import * as E from '../engine/index.js';
@@ -252,6 +253,7 @@ export function abandon(why = 'stopped') {
   const sum = own ? { issues: own.issues, extra: own.T.extra } : P.T ? P.T.summary((n) => barAt(n.t)) : null; // Rhythm / Performance: the notes judged so far
   const errs = P.errs + (sum ? sum.issues.length + sum.extra : 0);
   E.logAbandoned(ST.prog, pidOf(P), E.rangeKey(P.from, P.to), { ...runRes(P), ...(tm ? {} : pedalRows(P)), end: why, bar: barAt(beat), step, steps: tm ? P.notes.length : P.steps.length, errs, ms: Math.round(Math.max(0, now - P.t0)), ...(sum ? { rhythm: sum.issues } : {}), ...(own ? { own: 1 } : {}) }, Date.now(), sbars(), { song: P.song });
+  tryOff(P);
   if (errs && !(smode() === 'recall' && P.help)) { P.rn++; if (!P.off) { P.runs++; (P.rlog || (P.rlog = [])).push({ help: false, ab: 1 }); } P.recent.push({ mode: MODE_CODE[smode()], from: P.from, to: P.to, hands: P.hands, ok: false, tempo: tempoPct(P.song) }); } // a run broken off after a mistake is a failed attempt
   if (errs && P.drill) P.drill = { ...P.drill, row: 0 }; // a try broken off after a mistake is not clean: the row starts again
   saveProg();

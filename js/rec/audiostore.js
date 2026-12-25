@@ -10,7 +10,7 @@
 // Every piece is on the disk (durability strict) before the next one comes, so a crash costs only the last seconds.
 //   openAudio(indexedDB) -> store | null        memoryAudio() -> the same over Maps (tests)
 //   begin(row)  chunk(id, seq, { t, buf, ev })  seal(id, fields) -> the closed row, or null when no sound was stored
-//   list()  get(id)  patch(id, fields)  del(id)  blob(id) -> Blob | null
+//   list()  get(id)  patch(id, fields)  del(id)  blob(id, until) -> Blob | null (until = only the pieces up to this ms: the start of a file decodes alone)
 
 export const AUDIO_DB = 'piano.audio';
 
@@ -65,9 +65,9 @@ export function openAudio(idb = globalThis.indexedDB) {
         get: (id) => tx('readonly', (r) => req(r.get(id))),
         patch: (id, fields) => tx('readwrite', async (r) => { const row = await req(r.get(id)); if (row) await req(r.put({ ...row, ...fields })); return row ? { ...row, ...fields } : null; }),
         del: (id) => tx('readwrite', async (r, k) => { await req(k.delete(range(id))); await req(r.delete(id)); }),
-        blob: async (id) => {
+        blob: async (id, until = Infinity) => {
           const parts = [];
-          const row = await tx('readonly', async (r, k) => { const x = await req(r.get(id)); await each(k, id, (c) => parts.push(c.buf)); return x; });
+          const row = await tx('readonly', async (r, k) => { const x = await req(r.get(id)); await each(k, id, (c) => { if (c.t <= until || !parts.length) parts.push(c.buf); }); return x; });
           return row && parts.length ? new Blob(parts, { type: row.mime }) : null;
         },
       });
@@ -93,6 +93,6 @@ export function memoryAudio() {
     async get(id) { return recs.get(id); },
     async patch(id, fields) { const r = recs.get(id); if (r) recs.set(id, { ...r, ...fields }); return r ? recs.get(id) : null; },
     async del(id) { recs.delete(id); chunks.delete(id); },
-    async blob(id) { const r = recs.get(id), l = of(id); return r && l.length ? new Blob(l.map((c) => c.buf), { type: r.mime }) : null; },
+    async blob(id, until = Infinity) { const r = recs.get(id), l = of(id).filter((c, i) => !i || c.t <= until); return r && l.length ? new Blob(l.map((c) => c.buf), { type: r.mime }) : null; },
   };
 }
