@@ -1,6 +1,6 @@
 // Offline cache. VERSION below must equal /VERSION and APP_VERSION in js/views.js (test/pwa.test.js checks it).
 // A new version installs in the background and waits; the app shows "New version" and sends SKIP_WAITING on tap.
-const VERSION = '0.94.0';
+const VERSION = '0.95.0';
 const CACHE = 'piano-' + VERSION;
 const FILES = [
   'css/style.css',
@@ -54,6 +54,7 @@ const FILES = [
   'js/app/flowhist.js',
   'js/app/flowmode.js',
   'js/app/recording.js',
+  'js/app/reclib.js',
   'js/app/tries.js',
   'js/app/replay.js',
   'js/app/takes.js',
@@ -169,6 +170,10 @@ const FILES = [
   'js/mic/probe.js',
   'js/rec/audiostore.js',
   'js/rec/keep.js',
+  'js/rec/audiofile.js',
+  'js/rec/folder.js',
+  'js/rec/report.js',
+  'js/rec/zip.js',
   'js/rec/recorder.js',
   'js/rec/syncworker.js',
   'js/recview.js',

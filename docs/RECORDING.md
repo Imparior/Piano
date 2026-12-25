@@ -1,7 +1,8 @@
 # Sound recording
 
-Approved mockup: "Piano recording screens" (Viktor, 2026-12-25). Built so far: stage 3, the manual recorder (0.93.0), and
-stage 4, Auto with retention and sound to key sync (0.94.0).
+Approved mockup: "Piano recording screens" (Viktor, 2026-12-25). Built so far: stage 3, the manual recorder (0.93.0),
+stage 4, Auto with retention and sound to key sync (0.94.0), and stage 5, the library, export, share and the phone folder
+(0.95.0). Not built: the player screen, compare, the manual sync slider (stage 6).
 
 ## Rules
 - The microphone opens only while a recording runs, the Recording sheet shows its level, or (Auto) a song is open with the
@@ -10,7 +11,8 @@ stage 4, Auto with retention and sound to key sync (0.94.0).
 - One recording runs through every screen until it is stopped. One at a time over all windows (Web Lock `piano.rec`).
 - Sound: processing off, 48 kHz, mono on the Fold; Opus 256 kbps, or lossless (webm/pcm, 32 bit, about 11 MB a minute).
 - Never a silent failure: whatever ends a recording early is said with the time, and stays in the row as `why`.
-- Nothing reads `piano.audio` except the recorder: sound is not in the backup, the exports or the GitHub sync.
+- Sound is not in the backup, the stats export or the GitHub sync. It leaves the phone only by his tap (share, download,
+  export ZIP) or through the folder he picked.
 
 ## Crash safety
 The file is written every 2 s with strict durability, with the keys played meanwhile. A row stays `state: 'rec'` until it is
@@ -63,3 +65,26 @@ File time 0 is the call of `MediaRecorder.start()`. `ev` times are raw, see Soun
 `tries` = the song tries heard in the file, also by hand: `{ id (attempt archive), song, pid, arr, from, to (bars), hands, mode,
 bpm, tempo, errs, n (notes), win, end, full, part, a, z }`; `a` = file time of the zero of the try's key rows, so key row `k` of
 the archived try sits at `a + k[0]`; `z` = its end. Bars, mistakes and pauses come from the archived try, they are not copied.
+
+## Library (0.95.0, js/app/reclib.js)
+- "One take a week" on top, then All | Full pieces | Starred | By hand. A row: play, name (tap = its sheet), length,
+  mistakes, his own tempo (from the archived try), star, more. Sheet: Rename, Share the sound, Download the sound, Export
+  for AI analysis, Delete.
+- "Keys only" rows: finished tries of 16+ bars from bar 1, older than the first recording. The FP-10 plays them, they
+  export without sound, they are practice history: no rename, star or delete here.
+
+## What leaves the app (js/rec/audiofile.js, report.js, zip.js)
+- The recorder's WebM is never handed out as it is: it starts up to 30 s before the first note. `cutSound()` cuts it to
+  `from`..`ms` without encoding again: Opus into Ogg (`.ogg`, sample exact by pre-skip and end position), lossless PCM
+  into a 32 bit float WAV. The WAV choice of the export is 16 bit, decoded from that cut file (offered up to 20 min).
+- Export ZIP (stored, no compression, download only: Android refuses to share a ZIP): `performance.wav|ogg`,
+  `performance.mid` (keys and pedal CC64), `performance.json`, `score.json`, `summary.txt`. All times are seconds from
+  the start of the sound; keys are moved by `offsetOf()`. Name: `Song_YYYY-MM-DD_HH-mm_M1-69` (his own name wins).
+- Share: the sound alone through `navigator.share`; download when sharing is not there.
+
+## Phone folder for the NAS (js/rec/folder.js)
+- `showDirectoryPicker`, the handle in database `piano.folder`. Every kept recording is written once as the cut sound
+  file (`row.copied` = id of the folder pick), 13 s after it is saved (Undo), never while recording or in a live try.
+  A new pick copies everything again. The app never reads or deletes what is in the folder.
+- After a restart Android may ask again: a line with Allow, and the same button in Settings and Recordings. Whether the
+  permission stays on his Fold is not known yet.

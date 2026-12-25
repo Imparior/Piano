@@ -138,6 +138,7 @@ export function writeMidi({ ppq = 480, tracks, tempos = [{ tick: 0, us: 500000 }
       ev.push({ tick: n.tick, o: 2, bytes: [0x90 | ch, n.m, n.vel || 80] });
       ev.push({ tick: n.tick + n.dur, o: 1, bytes: [0x80 | ch, n.m, 0] });
     }
+    for (const c of t.cc || []) ev.push({ tick: c.tick, o: 1.5, bytes: [0xb0 | ch, c.c, c.v] }); // controllers (64 = sustain pedal)
     chunk('MTrk', track(ev));
   }
   return new Uint8Array(out);

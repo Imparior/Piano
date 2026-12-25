@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { memoryAudio } from '../js/rec/audiostore.js';
 import { COMMIT, createRecorder, HIDE_MAX, IDLE, PRE, ROLL, TAIL } from '../js/rec/recorder.js';
 import { bytesOf, keepTry, lenOf, offsetOf, overLimit, syncField, weekBest, weekN } from '../js/rec/keep.js';
-import { micButton, recsHtml, settingsHtml, sheetBody } from '../js/recview.js';
+import { micButton, recsHtml, storageHtml, settingsHtml, sheetBody } from '../js/recview.js';
 
 const flush = async () => { for (let i = 0; i < 8; i++) await new Promise((r) => setImmediate(r)); };
 const RULE = { full: true, keep: 30 };
@@ -307,7 +307,8 @@ test('words on the screens', () => {
   const c = { mode: 'auto', q: 'high', full: true, keep: 30, weekly: true, lim: 10, when: 'ask' };
   assert.match(sheetBody({ can: true, st: 'idle', mode: 'auto', perm: 'granted', c, n: 0, note: '' }), /Kept: full pieces and tries over 30 s/);
   assert.match(settingsHtml({ can: true, mode: 'auto', c, perm: 'granted', n: 1, used: 1 }), /Keep other tries longer than/);
-  const h = recsHtml({ rows: [take('a', D(17), {}, { from: 20000, ms: 90000, name: 'x', wk: 3, ev: [] })], used: 1, ready: true });
+  assert.match(storageHtml({ can: true, c, n: 1, used: 1, folder: { can: true, name: '' } }), /Limit[\s\S]*Copy to a phone folder[\s\S]*Choose/);
+  const h = recsHtml({ rows: [{ r: take('a', D(17), {}, { from: 20000, ms: 90000, name: 'x', wk: 3 }), len: 70000, errs: 2, bpm: 71, keys: 0 }], weeks: [], filt: 'all', folder: {}, used: 1, ready: true });
   assert.match(h, /1:10/);
   assert.match(h, /Week 3/);
 });

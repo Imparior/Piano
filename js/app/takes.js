@@ -58,26 +58,34 @@ async function wake(job) {
 }
 function unwake() { if (lock) { lock.release().catch(() => {}); lock = null; } }
 
+// One stored try on the piano (or on the device without it). id marks what sounds; alive() false ends it; tick(ms) while it
+// sounds, tick(null) when it is over.
+export function playOld(row, id, alive, tick) {
+  stopOld();
+  try { audio(); } catch (_) { /* the clock is the sound context */ }
+  if (!ST.actx) { toast('No sound output available'); return false; }
+  metroDrop();
+  const J = TR.playTake(takeOfRow(row), { out: pianoOut() ? 'midi' : 'phone', lead: 120, sent: remember, alive });
+  ST.listen = { tms: [], raf: 0, job: J, replay: true, take: id };
+  wake(J);
+  tick(0);
+  const timer = setInterval(() => {
+    if (ST.listen && ST.listen.job === J && TR.running(J)) { tick(performance.now() - J.t0); return; }
+    clearInterval(timer);
+    if (ST.listen && ST.listen.job === J) stopListen();
+    if (!takePlaying()) { unwake(); tick(null); }
+  }, 250);
+  return true;
+}
+export function stopOld() { stopListen(); unwake(); }
+export const lengthOf = (row) => takeOfRow(row).ms;
+
 // Play (or stop) one row of the open list
 export function takesAct(id) {
   const same = takePlaying() === id;
-  stopListen();
-  unwake();
+  stopOld();
   mark(null);
   const song = findSong(S.takes), row = !same && song && takesOf(song).find((r) => E.attemptId(r) === id);
   if (!row) return;
-  try { audio(); } catch (_) { /* the clock is the sound context */ }
-  if (!ST.actx) { toast('No sound output available'); return; }
-  metroDrop();
-  const take = takeOfRow(row);
-  const J = TR.playTake(take, { out: pianoOut() ? 'midi' : 'phone', lead: 120, sent: remember, alive: () => S.sheet === 'takes' });
-  ST.listen = { tms: [], raf: 0, job: J, replay: true, take: id };
-  wake(J);
-  mark(id, 0);
-  const tick = setInterval(() => {
-    if (ST.listen && ST.listen.job === J && TR.running(J)) { mark(id, performance.now() - J.t0); return; }
-    clearInterval(tick);
-    if (ST.listen && ST.listen.job === J) stopListen();
-    if (!takePlaying()) { unwake(); if ($('sheet').querySelector('.take')) mark(null); }
-  }, 250);
+  playOld(row, id, () => S.sheet === 'takes', (ms) => { if (ms != null) mark(id, ms); else if ($('sheet').querySelector('.take')) mark(null); });
 }
