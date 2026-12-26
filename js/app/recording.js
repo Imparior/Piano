@@ -205,7 +205,7 @@ async function done(row, why, lost, o = {}) {
   row = (await store.patch(row.id, { name, scr: labels.map((l) => l.name) }).catch(() => null)) || { ...row, name };
   rows.unshift(row);
   const wk = fullByHand(row) && fullTake(row);
-  if (WHY[why]) { const [t, m] = WHY[why](RV.clock(row.ms)); say(`<b>${t}</b><span class="meta">${m}</span>`, [['again', '', 'Record on'], ['open', row.id, 'Play']], true, 0); } else say(`<b>Saved</b> · ${RV.clock(row.ms)}<span class="meta">${RV.esc(row.name)}${wk ? `. Best full take of week ${row.wk} so far` : ''}</span>`, [['open', row.id, 'Play'], ['undo', row.id, 'Undo']]);
+  if (WHY[why]) { const [t, m] = WHY[why](RV.clock(row.ms)); say(`<b>${t}</b><span class="meta">${m}</span>`, [['again', '', 'Record on'], ['open', row.id, 'Play']], true, 0); } else say(`<b>Saved</b> · ${RV.clock(row.ms)}<span class="meta">${RV.esc(row.name)}${wk ? `. Best full take of week ${row.wk} so far` : ''}</span>`, [['open', row.id, 'Play'], ['share', row.id, 'Share'], ['undo', row.id, 'Undo']]);
   repaintRecs();
   limitCheck();
   lineUpSoon();
@@ -269,7 +269,7 @@ function doneTry(row, why, lost, o) {
   }
   const wk = weekTake(weekN(timeOf(row))) === row;
   if (cut) say(`<b>${cut[0]}</b><span class="meta">${cut[1]}</span>`, [['open', row.id, 'Play']], true, 0);
-  else if (!busy) saySoft(`<b>Saved</b> · ${RV.clock(lenOf(row))}<span class="meta">${RV.esc(row.name)}${wk ? `. Best full take of week ${row.wk} so far` : ''}</span>`, [['open', row.id, 'Play'], ['undo', row.id, 'Undo']]);
+  else if (!busy) saySoft(`<b>Saved</b> · ${RV.clock(lenOf(row))}<span class="meta">${RV.esc(row.name)}${wk ? `. Best full take of week ${row.wk} so far` : ''}</span>`, [['open', row.id, 'Play'], ['share', row.id, 'Share'], ['undo', row.id, 'Undo']]);
   repaintRecs();
   limitCheck();
   lineUpSoon();

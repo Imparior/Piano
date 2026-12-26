@@ -70,8 +70,10 @@ the archived try sits at `a + k[0]`; `z` = its end. Bars, mistakes and pauses co
 
 ## Library (0.95.0, js/app/reclib.js)
 - "One take a week" on top, then All | Full pieces | Starred | By hand. A row: play, name (tap = its sheet), length,
-  mistakes, his own tempo (from the archived try), star, more. Sheet: Rename, Share the sound, Download the sound, Export
-  for AI analysis, Delete.
+  mistakes, his own tempo (from the archived try), star, share, more. Sheet: Rename, Share the sound, Download the sound,
+  Export for AI analysis, Delete.
+- One tap share (0.98.0): the row and the "Saved" line have Share, the same as "Share the sound" (Android sheet, he picks
+  the app). No sound ("Keys only"), no button.
 - "Keys only" rows: finished tries of 16+ bars from bar 1, older than the first recording. The FP-10 plays them, they
   export without sound, they are practice history: no rename, star or delete here.
 

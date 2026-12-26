@@ -94,6 +94,8 @@ for (const m of [76, 75, 76, 72]) { await page.waitForTimeout(600); await page.e
 await page.waitForTimeout(800);
 await page.click('.recb.on');
 await waitSay(/Saved/);
+ok(await page.locator('#recSay [data-x="share"]').count() === 1, 'Share on the Saved line');
+await shot('0-saved');
 let l = await recs();
 const r = l[0];
 await page.evaluate(() => window.__piano.go('recs'));
@@ -173,6 +175,10 @@ await page.click('#sheet [data-x="share"]');
 await page.waitForFunction(() => window.__shared.length === 1);
 const sh = await page.evaluate(() => window.__shared[0]);
 ok(sh.type === 'audio/ogg' && sh.size > 10000, 'share: ' + JSON.stringify(sh));
+// one tap on the row itself; a row with no sound has no such button
+await page.click(`.recrow[data-rec="${r.id}"] .recshare`);
+await page.waitForFunction(() => window.__shared.length === 2);
+ok(await page.locator('.recrow[data-rec="try:old1"] .recshare').count() === 0, 'Keys only: nothing to share');
 
 // the phone folder
 await page.evaluate(() => { window.showDirectoryPicker = async () => (await navigator.storage.getDirectory()).getDirectoryHandle('Piano', { create: true }); });
