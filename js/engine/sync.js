@@ -18,6 +18,8 @@
 //   attempts/YYYY/MM/<dev>-DD.jsonl           song tries played on this device, raw keys, one JSON per line
 //   drills/YYYY/MM/<dev>-DD.jsonl             drill and lesson answers given on this device, one JSON per line
 //   snapshots/YYYY/MM/YYYY-MM-DD-<dev>.json   full copy in the backup file format (Restore reads it), weekly
+//   recordings/<dev>.md, recordings/<dev>/*.md  a text of each sound recording (rec/repotext.js), no sound; written
+//                                             only, never merged
 //
 //   gitBlobSha(text)             -> Promise<sha>   the sha GitHub gives the same text (so unchanged files are not sent)
 //   ghRepo({ token, repo, branch, fetch })        the few REST calls a sync needs (Git Data API: one commit per sync)
@@ -25,6 +27,7 @@
 //   SyncError.kind               auth | access | offline | conflict | limit | server | bad
 
 import { attemptId } from './attempts.js';
+import { recDir, recIndex, recIndexPath } from '../rec/repotext.js';
 
 export const SYNC_REPO = 'Imparior/Piano-Data';
 export const SYNC_BRANCH = 'main';
@@ -161,6 +164,8 @@ export function ghRepo({ token, repo = SYNC_REPO, branch = SYNC_BRANCH, fetch: f
 //   preCopy(): Promise   the full local copy before the first pull of a device that has history,
 //   snapshot(): text of a full copy in the backup file format,
 //   pullOnly: true = do not push (a device restoring into an empty browser still pushes after; this is for tests),
+//   recordings(dev id, sent): optional; Promise<[{ id, sig, path, text, file, line }] | null>: the texts of the sound
+//     recordings that are new or changed against sent = { id: sig } (a few at a time);
 //   pushOnly: true = send this device's files and merge nothing (leaving the app while a screen is open: nothing
 //     may change under it). Does nothing ({ skipped }) on a device that must read first: new, empty or dropped.
 // }
@@ -315,22 +320,31 @@ async function syncTry(ctx) {
   // a full copy once a week (and the first time)
   const today = syncDay(now, ctx.tzMin);
   if (ctx.snapshot && (!state.lastSnap || now - state.lastSnap >= SNAPSHOT_DAYS * 86400000)) out.set(snapPath(dev.id, today), ctx.snapshot());
+  // texts of the sound recordings; one that cannot be made never stops the backup
+  let recs = [];
+  if (ctx.recordings) { try { recs = (await ctx.recordings(dev.id, state.recs || {})) || []; } catch (_) { recs = []; } }
+  if (recs.length) {
+    for (const r of recs) out.set(r.path, r.text);
+    const p = recIndexPath(dev.id);
+    out.set(p, recIndex(dev.id, files.has(p) ? await gh.blob(files.get(p)) : '', recs));
+  }
   // what changed against the repository
   const changed = [];
   for (const [p, text] of out) { const sha = await gitBlobSha(text); if (files.get(p) !== sha) changed.push([p, text, sha]); }
-  const counts = { attempts: changed.some((c) => c[0].startsWith('attempts/')) ? fresh.length : 0, answers: changed.some((c) => c[0].startsWith('drills/')) ? newAns.length : 0 };
+  const counts = { attempts: changed.some((c) => c[0].startsWith('attempts/')) ? fresh.length : 0, answers: changed.some((c) => c[0].startsWith('drills/')) ? newAns.length : 0, recordings: changed.filter((c) => c[0].startsWith(recDir(dev.id) + '/')).length };
   if (changed.length || !files.has(devicePath(dev.id))) {
     const info = { id: dev.id, name: dev.name, app: ctx.app || '', first: (state.first || now), last: now, ua: ctx.ua || '' };
     changed.push([devicePath(dev.id), JSON.stringify(info, null, 1) + '\n', null]);
     const entries = [];
     for (const [p, text] of changed) entries.push([p, await gh.putBlob(text)]);
     const t = await gh.putTree(head.tree, entries);
-    const msg = dev.name + ': ' + [counts.attempts ? counts.attempts + ' song tries' : '', counts.answers ? counts.answers + ' answers' : '', changed.length - 1 + ' files'].filter(Boolean).join(', ');
+    const msg = dev.name + ': ' + [counts.attempts ? counts.attempts + ' song tries' : '', counts.answers ? counts.answers + ' answers' : '', counts.recordings ? counts.recordings + ' recordings' : '', changed.length - 1 + ' files'].filter(Boolean).join(', ');
     const c = await gh.putCommit(msg, t, head.commit);
     await gh.moveTo(c); // not a fast-forward (another device committed meanwhile): SyncError conflict, the sync is made again
-    pushed.commit = c; pushed.files = changed.length; pushed.attempts = counts.attempts; pushed.answers = counts.answers;
+    pushed.commit = c; pushed.files = changed.length; pushed.attempts = counts.attempts; pushed.answers = counts.answers; pushed.recordings = counts.recordings;
     if (changed.some((x) => x[0].startsWith('snapshots/'))) state.lastSnap = now;
   }
+  if (recs.length) state.recs = { ...state.recs, ...Object.fromEntries(recs.map((r) => [r.id, r.sig])) };
   fresh.forEach((id) => pushedIds.add(id));
   await arc.setKV(SYNC_PUSHED_KV, [...pushedIds]);
   if (newAns.length) state.drillT = Math.max(drillT, ...newAns.map((a) => a.t));

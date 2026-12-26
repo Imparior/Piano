@@ -10,6 +10,7 @@ import { paintSheet } from './screens.js';
 import { lengthOf, playOld, stopOld, takePlaying } from './takes.js';
 import { lenOf, offsetOf, timeOf, weekN } from '../rec/keep.js';
 import { averageBpm, fileBase, keysRow, report } from '../rec/report.js';
+import { recPath, recSig, recText } from '../rec/repotext.js';
 import { cutSound, wav16 } from '../rec/audiofile.js';
 import { zip } from '../rec/zip.js';
 import { askFolder, canFolder, folderState, forgetFolder, pickFolder, savedFolder, writeFile } from '../rec/folder.js';
@@ -191,6 +192,22 @@ function save(id) {
 function exportZip(id) {
   const r = itemOf(id);
   if (r) job('Making the ZIP', async () => { const z = await zipOf(r, kindOf(r)); download(z.blob, z.name); });
+}
+
+/* ---------- the texts for the backup repository ---------- */
+const PER_SYNC = 25;
+const changedRows = (sent, have) => (ctx && ctx.ready() ? ctx.rows() : []).map((r) => ({ r, sig: recSig(r, have) })).filter((x) => sent[x.r.id] !== x.sig);
+export const repoPending = (sent, have) => changedRows(sent, have).length;
+// have = ids of the tries in the archive (the same set for both, so what is counted as waiting is what gets sent)
+export async function repoRecs(dev, sent, have) {
+  if (!ctx || !ctx.ready() || !ctx.rows().length) return [];
+  await history();
+  const out = [];
+  for (const { r, sig } of changedRows(sent, have)) {
+    try { out.push({ id: r.id, sig, path: recPath(dev, r), ...recText(r, about(r)) }); } catch (_) { /* this one waits; the rest goes */ }
+    if (out.length >= PER_SYNC) break;
+  }
+  return out;
 }
 
 /* ---------- the sheets of one recording ---------- */
