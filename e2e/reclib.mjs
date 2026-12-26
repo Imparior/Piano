@@ -8,6 +8,7 @@ import os from 'os';
 import path from 'path';
 import { spawnSync } from 'child_process';
 const { chromium } = createRequire(import.meta.url)('playwright');
+import { ghMock } from '../test/fixtures/ghmock.js';
 const ROOT = new URL('..', import.meta.url).pathname;
 const TYPES = { '.js': 'text/javascript', '.html': 'text/html', '.css': 'text/css', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.wav': 'audio/wav' };
 const srv = http.createServer((q, r) => {
@@ -48,10 +49,16 @@ const fakes = () => {
   Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: { request: async () => { window.__wake++; const l = new EventTarget(); l.release = async () => { window.__wake--; l.dispatchEvent(new Event('release')); }; return l; } } });
 };
 const errors = [];
+// Piano-Data in memory, for the texts of the recordings
+const KEY = 'github_pat_' + 'T3stKeyOnly'.padEnd(60, 'x'), repo = ghMock({ token: KEY });
 let ctx, page;
 async function open(size = { width: 960, height: 830 }) {
   ctx = await chromium.launchPersistentContext(dir, { viewport: size, hasTouch: true, args: ['--autoplay-policy=no-user-gesture-required'], serviceWorkers: 'block' });
   await ctx.addInitScript(fakes);
+  await ctx.route('https://api.github.com/**', async (route) => {
+    const q = route.request(), res = await repo.fetch(q.url(), { method: q.method(), headers: { Authorization: q.headers().authorization }, body: q.postData() || undefined });
+    await route.fulfill({ status: res.status, body: await res.text(), headers: { 'content-type': 'application/json', 'access-control-allow-origin': '*' } });
+  });
   page = ctx.pages()[0];
   page.on('pageerror', (e) => errors.push(e.message));
 }
@@ -186,6 +193,22 @@ await page.waitForFunction(() => window.__piano);
 await page.waitForTimeout(11000);
 ok((await inFolder()).length === 1, 'not copied a second time after a restart');
 ok(/Piano/.test(await page.textContent('#recSet2')), 'the folder is remembered');
+
+// the backup on: a text of the recording goes to Piano-Data by itself, the sound never does
+await page.evaluate(() => window.__piano.go('settings'));
+await page.waitForSelector('#bkToken');
+await page.fill('#bkToken', KEY);
+await page.click('[data-act="bk-connect"]');
+await page.waitForFunction(() => window.__piano.bk.B.phase === 'ok' && !window.__piano.bk.B.busy, null, { timeout: 20000 });
+const recFiles = () => [...repo.files()].filter(([p]) => p.startsWith('recordings/'));
+let rf = recFiles();
+const doc = () => (rf.find(([p]) => /^recordings\/[\w-]+\/\d{4}-/.test(p)) || [])[1] || '';
+ok(rf.length === 2 && /^# First evening: /.test(doc()) && /## Try 1: |## Keys as played/.test(doc()) && /E5 v80|D♯5 v80/.test(doc()), 'the text is in the repository: ' + rf.map((x) => x[0]).join(', '));
+ok(/\[\d{4}-\d\d-\d\d \d\d:\d\d · First evening · /.test((rf.find(([p]) => /^recordings\/[\w-]+\.md$/.test(p)) || [])[1] || ''), 'and in the list');
+ok(![...repo.files().keys()].some((p) => /\.(ogg|wav|webm|mid)$/.test(p)), 'no sound and no binary file');
+ok(await page.evaluate(() => window.__piano.bk.B.pend.rec) === 0, 'nothing waits');
+if (shots) { await page.evaluate(() => document.getElementById('recSet2').scrollIntoView({ block: 'center' })); await shot('4b-settings-backup'); }
+if (shots) fs.writeFileSync(path.join(shots, 'example-recording.md'), doc());
 
 // the phone screen
 await page.setViewportSize({ width: 412, height: 915 });

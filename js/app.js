@@ -35,6 +35,7 @@ import './app/explain.js';
 import './app/datafile.js';
 import './app/update.js';
 import './app/recording.js';
+import { repoPending, repoRecs } from './app/reclib.js';
 import './app/wire.js';
 import * as E from './engine/index.js';
 import * as BK from './backup.js';
@@ -108,6 +109,8 @@ S.bk = BK.createBackup({
   isEmpty: () => !Object.keys(ST.data.items).length && !ST.prog.log.length && !arcIds.size && !(ST.data.log || []).length,
   dataLog: () => ST.data.log,
   busy: () => BUSY.includes(S.screen),
+  recordings: (dev, sent) => repoRecs(dev, sent, arcIds),
+  recPending: (sent) => repoPending(sent, arcIds),
   snapshot: () => E.toBackup(ST.data, S.backupExtra()),
   preCopy: () => snapshot('before the first backup sync'),
   mergeIn: async (p) => {

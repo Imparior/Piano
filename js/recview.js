@@ -156,7 +156,7 @@ export function storageHtml(v) {
   if (!v.can) return '';
   const c = v.c;
   return `<div class="blk flush" id="recSet2"><p class="cap" style="padding-top:10px">Recordings · on this phone</p>
-   <button class="row" data-go="recs"><div class="g"><div class="t">Recordings</div><div class="meta">${v.n} on this phone, ${size(v.used)}. Not sent to GitHub, not in the backup file.</div></div><span class="meta">›</span></button>
+   <button class="row" data-go="recs"><div class="g"><div class="t">Recordings</div><div class="meta">${v.n} on this phone, ${size(v.used)}. The sound is not sent to GitHub or put in the backup file. With the backup on, a text of each recording’s notes goes to Piano-Data.</div></div><span class="meta">›</span></button>
    ${rows2('Limit', c.lim ? `About ${(Math.round((c.lim * GB4) / 100) * 100).toLocaleString('en-US')} takes of 4 minutes` : 'Until the phone is full', seg('lim', String(c.lim), [['2', '2 GB'], ['10', '10 GB'], ['30', '30 GB'], ['0', 'None']]))}
    ${rows2('At the limit', 'Starred and manual recordings are never deleted by themselves', seg('when', c.when, [['ask', 'Ask me'], ['old', 'Delete the oldest']]))}
    ${folderRow(v.folder)}</div>`;

@@ -13,7 +13,7 @@ stage 6, the player, the comparison of two recordings and the manual sync slider
 - Sound: processing off, 48 kHz, mono on the Fold; Opus 256 kbps, or lossless (webm/pcm, 32 bit, about 11 MB a minute).
 - Never a silent failure: whatever ends a recording early is said with the time, and stays in the row as `why`.
 - Sound is not in the backup, the stats export or the GitHub sync. It leaves the phone only by his tap (share, download,
-  export ZIP) or through the folder he picked.
+  export ZIP) or through the folder he picked. A text of the notes of each recording goes to GitHub with the backup (below).
 
 ## Crash safety
 The file is written every 2 s with strict durability, with the keys played meanwhile. A row stays `state: 'rec'` until it is
@@ -109,6 +109,17 @@ the archived try sits at `a + k[0]`; `z` = its end. Bars, mistakes and pauses co
   A new pick copies everything again. The app never reads or deletes what is in the folder.
 - After a restart Android may ask again: a line with Allow, and the same button in Settings and Recordings. Whether the
   permission stays on his Fold is not known yet.
+
+## Text in Piano-Data (0.97.0, js/rec/repotext.js)
+With the backup connected every saved recording is also written to Imparior/Piano-Data as text, for an AI that reads the
+repository (Viktor 2026-12-25): `recordings/<dev>.md` is the list, newest first, `recordings/<dev>/<date_time>.md` one
+recording: the export's summary, then per song try bar by bar the written notes, the keys played with force and length,
+mistakes and stops; keys outside a try and the pedal. No sound and no binary file.
+- It goes with the normal sync (at most 25 recordings a sync), by itself, also those recorded before 0.97.0.
+- Written again when the row changes what the text says (`recSig`: name, length, sync, nudge, tries). Raise `TEXT_V` to
+  rewrite all. Deleting a recording on the phone keeps its text and its line in the list, like the day files.
+- Not sent: a recording waiting for its Undo or "Keep it", and keys-only old tries (their raw keys are in `attempts/`).
+- A text that cannot be made never stops the backup; it stays counted in "Pending changes".
 
 ## Only the real phone can tell (Fold + FP-10)
 1. Auto, one whole piece with both hands: "Saved" comes by itself 3 s after the last note, the take opens from the week card.
