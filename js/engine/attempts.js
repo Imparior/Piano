@@ -356,7 +356,7 @@ function progressFields(A, e, ctx) {
     const k = rows.find((r) => r[0] >= b);
     if (k) A.hintAfter.push({ dt: k[0] - b, right: k[5] === 1 || k[5] === 3, m: k[1] });
   }
-  if (A.names !== 'unknown' && A.reached) A.noHintShare = Math.round(((A.reached - Math.min(A.reached, A.hintSteps)) / A.reached) * 1000) / 1000;
+  if (A.names === 'hold' && A.reached) A.noHintShare = Math.round(((A.reached - Math.min(A.reached, A.hintSteps)) / A.reached) * 1000) / 1000;
   // 0.72.0 (big check z03): a hold counts in the bar it was opened in and in every bar played while it was open, not in the whole run
   const bs = ctx.barList || (ctx.song ? bars(ctx.song) : null);
   for (const h of H) if (Array.isArray(h) && h[1] > 0 && A.bars[h[2]]) A.bars[h[2]].eye = 1;

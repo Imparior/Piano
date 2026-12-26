@@ -82,7 +82,7 @@ export function lhmResults(entries, bar) {
 
 function facet(R, bar, hands, st, sIn, sOut, ends, tz, touched, lhmR = []) {
   const learnShown = R.filter((r) => r.a.kind === 'learn' && r.a.shown === 1 && r.a.done && !r.helper);
-  const known = R.filter((r) => r.a.names !== 'unknown');
+  const known = R.filter((r) => r.a.names !== 'unknown' && r.a.names !== 'on'); // letters on all the time says nothing about needing them
   const mem0 = R.filter((r) => r.a.shown === 0 && r.a.done && (!r.helper || (r.e && r.e.lhm && hands === 'L')));
   const mem = hands === 'L' && lhmR.length ? [...mem0, ...lhmR].sort((x, y) => x.a.t - y.a.t) : mem0;
   const memOk = (r) => r.x.ok && !r.x.eye; // an eye hold counts in its own bar (0.72.0)

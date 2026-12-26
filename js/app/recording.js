@@ -9,7 +9,8 @@ import { ST } from './state.js';
 import { $, S, cfg, saveCfg } from './store.js';
 import { BUSY } from './today.js';
 import { go, paintSheet, show } from './screens.js';
-import { SC } from './songcore.js';
+import { flowOn, SC, smode } from './songcore.js';
+import { ladInfo } from './ladder.js';
 import { stopListen } from './listen.js';
 import { openAudio } from '../rec/audiostore.js';
 import { canRaw, createRecorder, micError, openMic } from '../rec/recorder.js';
@@ -213,12 +214,23 @@ async function done(row, why, lost, o = {}) {
 }
 
 /* ---------- Auto: every song try by itself (audio stage 4) ---------- */
-const wantAuto = () => can && !!store && cfg.rec.mode === 'auto' && perm === 'granted' && !document.hidden && S.screen === 'song' && !!S.sp && V.midiOk(S.midi) && !play;
+// Auto records a piece he performs: the Perform tab (Rhythm, Performance) and Flow. Learning is never recorded by itself,
+// not in Explore, Practice, a lesson or Start Learning (Viktor 2026-12-26). Record now in the sheet works everywhere.
+function autoPlay() {
+  const P = S.screen === 'song' && S.sp;
+  if (!P || S.ses.on || P.gd || P.gflow || ladInfo()) return false;
+  const m = smode();
+  return m === 'rhythm' || m === 'perf' || flowOn();
+}
+const wantAuto = () => can && !!store && cfg.rec.mode === 'auto' && perm === 'granted' && !document.hidden && autoPlay() && V.midiOk(S.midi) && !play;
+// a line of Auto about the try before would lie over the notes he is learning now
+const quietHere = () => S.screen === 'song' && !autoPlay();
 let lostLine = false; // "Auto waits" is on the screen
 let autoTm = 0, autoAt = 0, autoErr = '', armedAt = 0;
 function autoSoon() { clearTimeout(autoTm); autoTm = setTimeout(autoSync, 0); }
 async function autoSync() {
   if (!R) return;
+  if (soft && quietHere()) hush();
   if (!wantAuto()) { if (R.auto()) R.disarm(); return; }
   if (state() !== 'idle') { if (R.auto()) R.arm(); return; } // back in a song while the last try still rings: the microphone stays
   if (performance.now() < autoAt) return;
@@ -242,7 +254,7 @@ setInterval(() => {
 
 let metroSaid = false, cutSaid = false;
 function tryOn(P, t0, z0) {
-  if (!R.auto()) return;
+  if (!R.auto() || !autoPlay()) return;
   R.tryOn(t0, { z0, row: () => { const l = label() || { name: 'Song' }; return { name: l.name, scr: [l.name], ...(l.song ? { song: l.song } : {}) }; }, keep: (x) => keepTry(x, cfg.rec) });
   if (SC().metro && !metroSaid) { metroSaid = true; setTimeout(() => say('<b>The microphone will hear the metronome</b>', [['metro', '', 'Turn off']], true), 0); }
 }
@@ -258,7 +270,7 @@ function doneTry(row, why, lost, o) {
   if (WHY[why]) cutSaid = true;
   if (!row) { say(lost ? '<b>The recording is not closed yet</b><span class="meta">What was stored comes back when you open the app next time</span>' : '<b>Nothing was recorded</b><span class="meta">No sound came from the phone</span>', [], true, 0); return; }
   rows.unshift(row);
-  const cut = WHY[why] ? WHY[why](RV.clock(o.len)) : null, busy = state() === 'rec';
+  const cut = WHY[why] ? WHY[why](RV.clock(o.len)) : null, busy = state() === 'rec' || quietHere();
   if (!o.keep) {
     setTimeout(() => { if (row.del) purge(row); }, UNDO + 1000);
     const t = (row.tries || [])[0], k = cfg.rec.keep, less = k && o.len < k * 1000;
@@ -404,8 +416,10 @@ function testBlock(b) {
 
 export const recSheetHtml = () => { if (LIB_SHEETS.includes(S.sheet)) return libSheetHtml(); if (PLAY_SHEETS.includes(S.sheet)) return playSheetHtml(); if (S.sheet === 'reclim') { const l = overLimit(shown(), cfg.rec.lim); return RV.limitHtml({ lim: cfg.rec.lim, list: l, bytes: bytesOf(l) }); } preview(); return RV.sheetHtml(sheetView()); };
 // why Auto does not listen now, although it is allowed to
-const waits = () => (cfg.rec.mode !== 'auto' || perm !== 'granted' || state() !== 'idle' ? '' : !V.midiOk(S.midi) ? 'Auto waits for the piano<div class="meta">Connect it: a try starts with its first key</div>' : S.screen !== 'song' ? 'Auto waits for a song<div class="meta">It listens only while a song is open</div>' : '');
-const sheetView = () => ({ ...view(), can, c: cfg.rec, wait: waits(), metro: S.screen === 'song' && !!SC().metro, n: shown().length, note: note || NOTE, err });
+const waits = () => (cfg.rec.mode !== 'auto' || perm !== 'granted' || state() !== 'idle' ? '' : !autoPlay() ? 'Auto does not record here<div class="meta">It listens only while you play a piece in Perform or Flow</div>' : !V.midiOk(S.midi) ? 'Auto waits for the piano<div class="meta">Connect it: a try starts with its first key</div>' : '');
+// Auto, on a screen it does not record: the sheet offers one recording by hand
+const byHand = () => cfg.rec.mode === 'auto' && state() === 'idle' && !autoPlay();
+const sheetView = () => ({ ...view(), can, c: cfg.rec, wait: waits(), hand: byHand(), metro: S.screen === 'song' && !!SC().metro, n: shown().length, note: note || NOTE, err });
 export function recSheetLeave() { if (S.sheet !== 'rec') { closePreview(); err = ''; note = ''; } }
 function paintRecSheet() { const el = $('recSheet'); if (el && S.sheet === 'rec') el.innerHTML = RV.sheetBody(sheetView()); }
 function openSheet() { S.sheet = 'rec'; err = ''; note = ''; paintSheet(); }

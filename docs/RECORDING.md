@@ -6,7 +6,7 @@ stage 6, the player, the comparison of two recordings and the manual sync slider
 (0.96.1; the short list for the real phone is at the end).
 
 ## Rules
-- The microphone opens only while a recording runs, the Recording sheet shows its level, or (Auto) a song is open with the
+- The microphone opens only while a recording runs, the Recording sheet shows its level, or (Auto) a piece is open in Perform or Flow with the
   piano connected and the app on the screen; it is let go at once after.
 - Modes: Off (default), Manual, Auto. Tap on the button: Off, Auto or blocked opens the sheet, Manual starts and stops. Long press always opens the sheet.
 - One recording runs through every screen until it is stopped. One at a time over all windows (Web Lock `piano.rec`).
@@ -32,7 +32,10 @@ closed. At the next start `recover()` closes what is open, but only when the loc
 `ms` is the usable length, `fileMs` the file's; playback stops at `ms`.
 
 ## Auto (0.94.0)
-Every song try is its own file, from 2 s before its first note (`PRE`) to 3 s after its last key is let go (`TAIL`, a chord
+Since 0.99.0 (Viktor 2026-12-26) Auto records only a piece he performs: the Perform tab (Rhythm, Performance) and Flow.
+Explore, Practice (notes and from memory), lessons and Start Learning are never recorded by themselves, the microphone stays
+closed there and no line of Auto lies over the notes. On those screens the sheet has "Record now" (a manual recording).
+Every song try Auto records is its own file, from 2 s before its first note (`PRE`) to 3 s after its last key is let go (`TAIL`, a chord
 still held gets up to 8 s), or to the first note of the next try. All song modes tell where a try begins and ends through
 `js/app/tries.js` (`tryOn`, `tryOff`); a new mode must call both.
 - Pre-roll: "spare" files run in memory from the moment the song opens, a new one every 30 s, the older one goes when the new

@@ -88,6 +88,32 @@ await until('auto !armed');
 ok(await state(() => window.__mic.opened) === 0, 'not allowed yet: the microphone stays closed');
 await page.click('.recb');
 await page.click('[data-x="allow"]');
+await page.click('#sheet [aria-label="Close"]');
+
+// Learn (0.99.0): Auto does not record, says nothing over the notes, and the sheet still records by hand
+await page.waitForTimeout(2600);
+await play(200, 5);
+await page.evaluate(() => window.__piano.openSong('shchedryk', 0, 'R'));
+await page.waitForTimeout(1500);
+ok(/ auto(?!.*armed)/.test(await st()) && await state(() => window.__mic.open) === 0 && !(await said()) && !(await recs()).length, 'Learn: nothing is recorded, no line over the notes');
+await page.click('.recb');
+ok(/Auto does not record here/.test(await page.textContent('#recSheet')), 'the sheet says why');
+await page.click('#recNow');
+await until('on');
+await shot('0-learn-by-hand');
+await page.click('#sheet [aria-label="Close"]');
+await play(300, 4);
+await page.click('.recb');
+await waitSay(/Saved/);
+ok((await recs()).length === 1 && (await recs())[0].mode === 'man', 'Record now records by hand in Learn');
+await page.click('#recSay [data-x="undo"]');
+await page.waitForTimeout(14500);
+ok(!(await recs()).filter((r) => !r.del).length, 'and Undo takes it back');
+
+// Flow is a piece played: from here Auto records
+await page.evaluate(() => document.querySelector('[data-act="song-stage"][data-v="flow"]').click());
+await until('armed');
+await page.click('.recb');
 await until('armed');
 await page.waitForFunction(() => document.getElementById('recMeter') && /Test 5 s/.test(document.getElementById('recSheet').textContent));
 ok(await state(() => window.__mic.open) === 1, 'allowed: it listens, the sheet shows its level');
@@ -140,8 +166,8 @@ ok(heard > 70 && heard < 160 && r.sync && r.sync.off != null && Math.abs(r.sync.
 // broken off after 10 s: said, and Keep it brings it back
 await page.waitForTimeout(500);
 await play(gap, Math.ceil(11500 / gap));
-await page.evaluate(() => document.querySelector('#app [data-act="song-restart"]').click());
-await waitSay(/Not kept · 0:1[0-3]Restarted before 15 s/);
+await page.evaluate(() => window.__piano.openSong('shchedryk', 0, 'R'));
+await waitSay(/Not kept · 0:1[0-3](Restarted|Stopped) before 15 s/);
 await shot('6-not-kept');
 await page.click('#recSay [data-x="keepit"]');
 await waitSay(/Kept · 0:1/);
@@ -174,20 +200,21 @@ await page.click('.recrow:last-child .recpl');
 const modes = {};
 await page.evaluate(() => { window.__piano.go('settings'); }); await page.waitForSelector('#recSet');
 await page.click('[data-x="keep"][data-v="0"]');
-for (const m of ['recall', 'perf', 'flow']) {
-  await page.evaluate((m) => { window.__piano.openSong('ode', 0, 'R', { from: 0, to: 2, mode: m === 'flow' ? 'notes' : m, metro: false }); }, m).catch((e) => console.log(e.message));
+for (const m of ['rhythm', 'perf', 'flow']) {
+  await page.evaluate((m) => { window.__piano.openSong('ode', 0, 'R', m === 'flow' ? undefined : { from: 0, to: 2, mode: m, metro: false }); }, m).catch((e) => console.log(e.message));
   if (m === 'flow') await page.evaluate(() => { const b = document.querySelector('[data-act="song-stage"][data-v="flow"]'); if (b) b.click(); });
   await until('armed'); await page.waitForTimeout(400);
-  const b = await page.$('[data-act="song-start"]'); if (m === 'perf' && b) await b.click();
+  const b = await page.$('[data-act="song-start"]'); if (m !== 'flow' && b) await b.click();
   await play(400, 4);
   modes[m] = await until('on', 3000).then(() => true, () => false);
   await page.evaluate(() => window.__piano.go('songs'));
   await page.waitForFunction(() => window.__mic.open === 0, null, { timeout: 12000 });
 }
-ok(modes.recall && modes.perf && modes.flow, 'recorded in every mode: ' + JSON.stringify(modes));
+ok(modes.rhythm && modes.perf && modes.flow, 'recorded in Rhythm, Performance and Flow: ' + JSON.stringify(modes));
 
 // a whole piece, however short: kept, and the take of the week
-await page.evaluate(() => { const p = window.__piano, o = { from: 0, to: 1, mode: 'notes', metro: false }; p.openSong('ode', 0, 'R', o); p.openSong('ode', 0, 'R', { ...o, to: p.E.bars(p.state().sp.song).length }); });
+await page.evaluate(() => window.__piano.openSong('ode', 0, 'R'));
+await page.evaluate(() => document.querySelector('[data-act="song-all"]').click());
 await until('armed'); await page.waitForTimeout(2200);
 await play(120);
 await waitSay(/Saved.*Best full take of week \d+ so far/);
