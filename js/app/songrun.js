@@ -29,11 +29,12 @@ export const runRes = (P) => ({ ...rtTag(P), ctx: P.o && P.o.wait ? 'wait' : 'on
 
 // keepPm: the next Rhythm run starts right away (Start, a bar loop), so the piano's metronome may keep going
 // Called when a run is stored: the open hold is closed and the letters go (a run's end releases the eye), the rows of the
-// run go into it, also when it was broken off. names 'hold' = letters only by the hold; hints [] = no hold in this run.
+// run go into it, also when it was broken off. names 'on' = the letters stayed on (0.99.0), 'hold' = only by the hold;
+// hints [] = no hold in this run.
 function eyeSeal(P) {
   eyeOff(true, true);
   ST.dirty = true;
-  return { names: 'hold', hints: eyeRowsOf(P) };
+  return { names: cfg.song.letters || P.sawLetters ? 'on' : 'hold', hints: eyeRowsOf(P) };
 }
 
 export function startRun(keepPm, skip) {
@@ -55,7 +56,7 @@ export function startRun(keepPm, skip) {
   P.m.startTask({ steps: P.steps.length ? P.steps.map((x) => ({ ids: x.ids, exact: true })) : [{ ids: [], exact: true }] }, [...held.keys()].filter((k) => k !== skip));
   P.off = offBlock(P);
   clearTimeout(P.cnt);
-  Object.assign(P, { ped: [], chg: null, eN: 0, eIdx: -1, st: new Map(), rs: 'idle', T: null, click: null, gr: null, job: null, cinEnd: null, kq: null, goNext: false, idx: 0, errs: 0, missed: [], t0: 0, eyeRows: [], keys: [], lo: [], wr: [], down: new Map(), extra: new Set(), wrongT: null, wrongM: null, wrongH: null, wrongN: null, wk: null, wkSel: 0, lrev: false, live: false, bad: new Set(), hint: -1, help: false, rev: false, snap: null, lat: 0, fbc: P.fbc === 'ok' ? 'ok' : '', fb: P.steps.length ? (P.fbc === 'ok' ? P.fb : '') : 'No ' + SV.HAND_LABEL[P.hands] + ' notes in these bars' });
+  Object.assign(P, { ped: [], chg: null, eN: 0, eIdx: -1, st: new Map(), rs: 'idle', T: null, click: null, gr: null, job: null, cinEnd: null, kq: null, goNext: false, idx: 0, errs: 0, missed: [], t0: 0, eyeRows: [], sawLetters: false, keys: [], lo: [], wr: [], down: new Map(), extra: new Set(), wrongT: null, wrongM: null, wrongH: null, wrongN: null, wk: null, wkSel: 0, lrev: false, live: false, bad: new Set(), hint: -1, help: false, rev: false, snap: null, lat: 0, fbc: P.fbc === 'ok' ? 'ok' : '', fb: P.steps.length ? (P.fbc === 'ok' ? P.fb : '') : 'No ' + SV.HAND_LABEL[P.hands] + ' notes in these bars' });
   if (!timed()) { P.res = ''; pedalSeed(P); }
   // Recall: Listen played while the review of the last run was up, so this run is help as well (0.23.0)
   if (P.heard && smode() === 'recall' && P.steps.length) { P.help = true; P.fb = 'Listen counts as help: this run is kept but does not count.'; P.fbc = 'warn'; }

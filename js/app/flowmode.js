@@ -144,7 +144,7 @@ export function finish(P, why = null, quiet = false) {
   const eyes = eyeRowsOf(P), mode = small ? 'notes' : F.mode;
   F.pass = null; F.last = p; F.buf = [];
   P.live = false;
-  const reset = () => { P.t0 = 0; P.ped = []; P.eyeRows = []; P.keys = []; P.lo = []; P.help = false; P.idx = 0; pedalSeed(P); };
+  const reset = () => { P.t0 = 0; P.ped = []; P.eyeRows = []; P.sawLetters = false; P.keys = []; P.lo = []; P.help = false; P.idx = 0; pedalSeed(P); };
   let x = null, stored = false, raw = null, click = null;
   try {
     // his keys are kept before anything reads them: what breaks the judge does not lose them

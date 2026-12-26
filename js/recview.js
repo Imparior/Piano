@@ -38,7 +38,7 @@ export function micButton(v) {
 const seg = (x, cur, l) => `<div class="seg recseg">${l.map(([v, n]) => `<button aria-pressed="${v === cur}" data-act="rec" data-x="${x}" data-v="${v}">${n}</button>`).join('')}</div>`;
 export const MODES = [['off', 'Off'], ['man', 'Manual'], ['auto', 'Auto']];
 export const keepText = (c) => [c.full && 'full pieces', c.keep && `tries over ${c.keep} s`].filter(Boolean).join(' and ') || 'nothing, choose it in Settings';
-const autoText = (c) => `Every song try is recorded, from 2 s before the first note to 3 s after the last. Kept: ${keepText(c)}. The microphone is open while a song is open.`;
+const autoText = (c) => `A piece you play in Perform or Flow is recorded by itself, from 2 s before the first note to 3 s after the last. Kept: ${keepText(c)}. Learning is not recorded.`;
 export const modeText = (mode, c) => (mode === 'auto' ? autoText(c) : MODE_TEXT[mode] || '');
 const MODE_TEXT = { off: 'Nothing is recorded and the phone lets the microphone go.', man: 'Tap the microphone to start, tap again to stop. One recording can run through many tries and screens.' };
 export const HOW_ALLOW = 'Chrome › site settings of Piano › Microphone › Allow. Then come back here.';
@@ -55,6 +55,7 @@ export function sheetBody(v) {
   const live = ['rec', 'saving', 'tail'].includes(v.st), meter = v.perm === 'granted' || live;
   return `${seg('mode', v.mode, MODES)}<p class="meta recp">${modeText(v.mode, v.c)}</p>
    ${v.mode === 'auto' && v.wait ? `<div class="recbox"><div class="g">${v.wait}</div></div>` : ''}
+   ${v.mode === 'auto' && v.hand ? '<button class="btn" data-act="rec" data-x="again" id="recNow">Record now</button>' : ''}
    ${live ? '<div class="recbox"><div class="recl"><span class="recdot"></span><div class="g">Recording now</div><button class="btn pri" data-act="rec" data-x="stop">Stop</button></div></div>' : ''}
    <div class="recbox">${permLine(v)}${meter ? `<div class="recm" id="recMeter"><i></i><b></b></div><div class="recl"><div class="g meta" id="recNote">${esc(v.note)}</div>${live ? '' : '<button class="btn" data-act="rec" data-x="test">Test 5 s</button>'}</div>` : ''}${v.err ? `<div class="meta recerr">${esc(v.err)}</div>` : ''}</div>
    ${v.metro ? '<div class="recbox w"><div class="recl"><div class="g">The metronome is on<div class="meta">The microphone will hear its click</div></div><button class="btn" data-act="rec" data-x="metro">Turn off</button></div></div>' : '<p class="meta recp">The microphone hears everything in the room: the metronome, Listen, taps on the screen.</p>'}

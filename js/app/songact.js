@@ -187,6 +187,8 @@ export function songAct(x, v, t) {
       P.hint = Math.min(P.idx, P.steps.length - 1); P.help = true; P.hinted = true; P.wrongT = null; P.wrongM = null;
       P.fb = 'Hint used: this run is kept but does not count.'; P.fbc = 'warn';
       paintSong(); return;
+    // letters that stay on: one choice for every song, lessons too (never a block's own setting)
+    case 'letters': cfg.song.letters = !cfg.song.letters; saveCfg(); if (P && cfg.song.letters) P.sawLetters = true; ST.dirty = true; paintSong(); return;
     case 'fingers': { const c = SC(); c.fingers = c.fingers === false; saveCfg(); t.setAttribute('aria-checked', c.fingers !== false); paintSong(); return; }
     // View per mode (0.26.0): Learn lview, Recall cview, Rhythm view (a block's own settings in a session, like Fingers)
     case 'view': { const k = { notes: 'lview', recall: 'cview', rhythm: 'view' }[smode()]; if (!k) return; SC()[k] = v; saveCfg(); show('song'); return; }

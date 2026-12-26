@@ -292,6 +292,10 @@ export function flowSheet(m) {
 
 const EYE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
 
+// Note letters that stay on (0.99.0, Viktor 2026-12-26). Next to the eye on every song screen with notes; his choice only,
+// the app never turns it off. Off = the eye's hold is the quick look.
+export const lettersBtn = (on) => `<button class="btn lettersbtn" id="letBtn" data-act="sg" data-x="letters" aria-pressed="${!!on}" title="Keep the note letters on">Letters</button>`;
+
 // a: what songview's play frame gets ({ S, s, c, x, chip, modeSeg, handSeg, rangeCtl, sw, guides, lh, guided })
 export function flowFrame(a) {
   // sit = a Flow step of Start Learning (stage F10): the sitting card above the sheet; no Setup, mode switch or Loop
@@ -308,7 +312,7 @@ export function flowFrame(a) {
     ${x.gl ? box('Lesson', `<button class="btn" data-act="gd" data-x="open" data-v="${esc(song.id)}">Start Learning</button>`) : ''}
     ${box('Progress', '<div id="satw"></div><div id="ppw"></div><div id="fprog"></div>')}
   </div></aside>`;
-  const eyeBar = `<span class="eyebar" id="eyebar"><button class="eyebtn" id="eyeBtn" data-eye aria-label="Hold to see the note letters" title="Hold to see the note letters (on a computer: hold the \` key)">${EYE}</button></span>`;
+  const eyeBar = `<span class="eyebar" id="eyebar">${lettersBtn(x.letters)}<button class="eyebtn" id="eyeBtn" data-eye aria-label="Hold to see the note letters" title="Hold to see the note letters (on a computer: hold the \` key)">${EYE}</button></span>`;
   const setupBtn = `<button class="btn" data-act="fsetup" id="setupBtn" aria-expanded="${open}">Setup</button>`;
   const name = `<h1>${esc(song.title)}</h1><span class="fst"><b id="phName"></b><span class="meta" id="phMeta"></span>${sit ? '' : '<span class="meta" aria-hidden="true">▾</span>'}</span>`;
   return `<div class="top ftop fltop"><button class="btn sq" data-go="songs" aria-label="Close">×</button>${sit ? `<div class="ftt">${name}</div>` : `<button class="ftt" data-act="fsetup" aria-label="Bars, hands and view">${name}</button>${kind}`}<button class="btn sq" data-act="why" aria-label="I don't understand" title="I don't understand">?</button>${chip}</div>

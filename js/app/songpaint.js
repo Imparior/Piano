@@ -333,7 +333,9 @@ export function paintSong() {
     if (eb) {
       if (!can && eye.on) eyeOff(true);
       if (eb.hidden === can) eb.hidden = !can;
-      const bt = $('eyeBtn'), ln = $('eyeLine'), tx = stageNow(P) === 'explore' || (ladInfo() && curShown()) ? 'Note letters are shown here.' : eye.on ? 'Letters shown while you hold. This hold is saved as a hint, not as a mistake.' : 'No letters. Hold the eye to see them; let go and they are gone.';
+      const keep = !!cfg.song.letters, lt = $('letBtn');
+      if (lt && lt.getAttribute('aria-pressed') !== String(keep)) lt.setAttribute('aria-pressed', keep);
+      const bt = $('eyeBtn'), ln = $('eyeLine'), tx = stageNow(P) === 'explore' || (ladInfo() && curShown()) ? 'Note letters are shown here.' : keep ? (eye.on ? 'This hold is saved as a hint, not as a mistake.' : 'Note letters stay on.') : eye.on ? 'Letters shown while you hold. This hold is saved as a hint, not as a mistake.' : 'No letters. Hold the eye to see them, or tap Letters to keep them.';
       if (bt.classList.contains('on') !== eye.on) bt.classList.toggle('on', eye.on);
       if (ln && ln.textContent !== tx) ln.textContent = tx;
       if (ln && ln.hidden === can) ln.hidden = !can; // play frame: the line sits apart from the eye
@@ -341,7 +343,7 @@ export function paintSong() {
     // Explore, and the notes steps of a lesson, always show the letters (Viktor 2026-12-15: "В эксплор я хочу видеть ноты названия", "в лесонс подписи нот");
     // Practice and Perform keep the eye (letters only while held)
     const sure = can && (stageNow(P) === 'explore' || (!!ladInfo() && curShown()));
-    box.classList.toggle('eye', eye.on || sure); }
+    box.classList.toggle('eye', eye.on || sure || (can && !!cfg.song.letters)); }
   if (mode === 'recall' && !P.rev && P.playT == null && sv !== 'staff') {
     const hs = P.hint >= 0 && P.steps[P.hint];
     html = hs ? blank('Hint · next note', hesc(stepNames(hs)), 'The key is lit below until you play it.', '', ' hint') : blank('From memory', SV.barsText(P.from, P.to), SV.HAND_LABEL[P.hands] + ' · ' + P.steps.length + ' steps · no timeline, no marker');

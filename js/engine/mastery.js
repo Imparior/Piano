@@ -206,7 +206,7 @@ export function bucketStats(list, opts = {}) {
     trend: { problem: fin.map((a) => a.problem), ms: fin.map((a) => a.ms), gap: fin.map((a) => a.gapMed) },
     tempo: tps.length ? Math.max(...tps) : null, tempoConfirmed: confirmed.length ? Math.max(...confirmed) : null,
     lastT: hist.length ? hist[hist.length - 1].t : null, days: days.size,
-    window: win.map((a) => ({ id: a.id, t: a.t, done: a.done, stage: a.stage, depth: a.depth, reached: a.reached, steps: a.steps, problem: a.problem, ms: a.ms, hints: a.names === 'unknown' ? null : a.hintN, end: a.end, empty: a.empty, stopErr: a.stopErr, firstErr: a.firstErr, clean: a.clean })),
+    window: win.map((a) => ({ id: a.id, t: a.t, done: a.done, stage: a.stage, depth: a.depth, reached: a.reached, steps: a.steps, problem: a.problem, ms: a.ms, hints: a.names === 'unknown' || a.names === 'on' ? null : a.hintN, end: a.end, empty: a.empty, stopErr: a.stopErr, firstErr: a.firstErr, clean: a.clean })),
     gates: { depth: gate(real.length, P.depthNeed), time: gate(n, P.timeNeed), level: gate(n, P.levelNeed) },
     depth: { steps, series: dSeries, dir: dTrend.dir, slope: dTrend.slope, max, prevMax, newMax: !!lastR && prevMax != null && lastR.reached > prevMax },
     completion: { done: hist.filter((a) => a.done).length, tries: real.length, share: real.length ? Math.round((real.filter((a) => a.done).length / real.length) * 1000) / 1000 : null, empty: hist.length - real.length },
@@ -256,7 +256,7 @@ export function afterSwitch(list, others) {
 }
 // Eye holds over some attempts (only those with a recorded eye state).
 function hintStats(xs) {
-  const k = xs.filter((a) => a.names !== 'unknown');
+  const k = xs.filter((a) => a.names !== 'unknown' && a.names !== 'on');
   const reached = k.reduce((s, a) => s + (a.reached || 0), 0);
   return {
     known: k.length, unknown: xs.length - k.length,

@@ -51,7 +51,7 @@ for (const W of process.env.W ? [+process.env.W] : [412, 882]) {
     const sb = document.querySelector('#tl .stbox'), sc = document.querySelector('.scroll');
     return JSON.stringify({ notes: [...document.querySelectorAll('#tl .nh, #tl .nb .edge')].map(r), box: r(document.getElementById('tl')), svgs: [...document.querySelectorAll('#tl svg')].map(r), st: sb ? sb.scrollTop : 0, sl: document.getElementById('tl').scrollLeft, sc: sc ? sc.scrollTop : 0, eb: r(document.getElementById('eyebar')) });
   });
-  const center = async () => { const b = await (await page.$('#eyeBtn')).boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
+  const center = async () => { const h = await page.$('#eyeBtn'); await h.scrollIntoViewIfNeeded(); const b = await h.boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
   const lastRun = () => page.evaluate(() => { const l = window.__piano.prog().log; return l[l.length - 1]; });
   await page.goto(URL + '#/songs');
   await sleep(400);
@@ -248,6 +248,24 @@ for (const W of process.env.W ? [+process.env.W] : [412, 882]) {
   await page.mouse.move(c.x, c.y); await page.mouse.down(); await sleep(120);
   ok((await lit()) >= 1 && (await eyeOn()), 'Rhythm: the key lights while held');
   await page.mouse.up(); await sleep(60);
+
+  // ---------- Letters that stay on (0.99.0) ----------
+  await open(0, 4, 'R');
+  await page.click('#letBtn'); await sleep(120);
+  ok((await page.getAttribute('#letBtn', 'aria-pressed')) === 'true' && (await letters('#tl .eyt')) === 'visible', 'Letters on: shown without holding');
+  ok((await lit()) === 0, 'Letters on: the screen piano still waits for the eye');
+  await shot('10-letters-on');
+  guard = 0;
+  while ((await sp()).idx < (await sp()).n && guard++ < 80) await press((await sp()).ids);
+  await sleep(300);
+  r = await lastRun();
+  ok(r.names === 'on' && r.hints.length === 0, 'the run says the letters were on: ' + r.names);
+  ok((await letters('#tl .eyt')) === 'visible', 'the end of a run does not switch them off');
+  await page.reload(); await sleep(500);
+  await open(4, 8, 'R');
+  ok((await page.getAttribute('#letBtn', 'aria-pressed')) === 'true' && (await letters('#tl .eyt')) === 'visible', 'still on after a restart of the app, on other bars');
+  await page.click('#letBtn'); await sleep(120);
+  ok((await letters('#tl .eyt')) === 'hidden', 'tapped again: off');
 
   ok(errors.length === 0, 'no page errors: ' + errors.slice(0, 3).join(' | '));
   await ctx.close();
