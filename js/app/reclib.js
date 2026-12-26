@@ -314,7 +314,7 @@ export function libAct(x, v) {
     case 'exp': ctx.stopPlay(); open('recexp', v); return true;
     case 'exkind': exKind = v; paintSheet(); return true;
     case 'zip': close(); exportZip(v); return true;
-    case 'share': close(); share(v); return true;
+    case 'share': if (LIB_SHEETS.includes(S.sheet)) close(); share(v); return true; // the sheet, the row and the "Saved" line
     case 'down': close(); save(v); return true;
     case 'sharego': ctx.hush(); if (ready) send(ready); return true;
     case 'fold':

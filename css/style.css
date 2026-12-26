@@ -1749,6 +1749,7 @@ button.chip{height:44px}.lhx{min-height:44px}
   .recrow:has(.recpl.on) .v.len{display:block;width:auto}
   .recrow .nm{white-space:normal}
   .recrow .recmob{display:block}
+  .recrow span.recib{display:none}
 }
 
 /* the player of a recording and the comparison of two (audio stage 6) */
