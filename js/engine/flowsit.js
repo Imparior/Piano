@@ -12,6 +12,7 @@
 // Flow sitting block kinds: flowknown (a passage he knows, from memory when it has gone clean so), flow (one connection,
 // until one try without a pause), flowlisten (the app plays a passage, then he does), flowlong (8 bars in one go),
 // flowplay (the longest known stretch, as he likes; the last block). All but flow are one try.
+import { GUIDE } from './guide.js';
 import { sliceNotes } from './song.js';
 import { progId } from './accomp.js';
 import { songHash } from './attempts.js';
@@ -119,7 +120,7 @@ function make(ctx, sit, kind) {
   if (kind === 'flowknown') {
     const p = pick(free, (x) => playedAt(ctx, sit, x), (x) => x.from);
     if (!p) return null;
-    return oneTry(ctx, kind, p, p.cleanMem ? 'memory' : 'learn', `${cap(label(p.from, p.to))}: a part you know, once, without stopping.`);
+    return oneTry(ctx, kind, p, GUIDE.memory && p.cleanMem ? 'memory' : 'learn', `${cap(label(p.from, p.to))}: a part you know, once, without stopping.`);
   }
   if (kind === 'flowlisten') {
     const conns = connections(ctx), inside = (p) => conns.filter((c) => c.spot.bar >= p.from && c.spot.bar < p.to).length;

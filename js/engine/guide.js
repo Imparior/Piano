@@ -63,6 +63,7 @@ export const GUIDE = {
     song: { cold: 10, recheck: 0, seam: 8, join: 7, lh: 6, learn: 6, new: 5, tempo: 0, rhythm: 0, flow: 9 }, // as Normal, no general drills
   },
   rhythm: false, // rhythm work in lessons (Rhythm / Tempo blocks, the rhythm step, the click-slip Transition block): off since 0.70.1
+  memory: false, // from memory on the planner's own word (cold, recheck, left hand blocks, the Memory step): off since 0.100.0, he opens it himself
   general: { normal: 2, flow: 0, light: 1, song: 0 }, // general (non-piece) blocks a Today sitting may add with a main piece
   reviewEvery: 15, reviewNoLimit: 2, // old bars: one review try per started 15 minutes of the sitting, while there is something new to learn
   control: false, // the control try at the end of a sitting (the bars just played, once more)
@@ -87,6 +88,9 @@ export function guideRhythm(on) {
   for (const [t, [tempo, rhythm]] of Object.entries(w)) Object.assign(GUIDE.weights[t], { tempo, rhythm });
 }
 
+// From memory planned by itself on / off (tests of the planner's memory rules).
+export function guideMemory(on) { GUIDE.memory = !!on; }
+
 const MIN = 60000;
 const label = (from, to) => (to - from === 1 ? `bar ${from + 1}` : `bars ${from + 1}-${to}`);
 
@@ -96,13 +100,14 @@ export function fragments(song, bs = bars(song)) {
   return ps.map((p) => ({ from: p.from, to: Math.min(p.to, bs.length), name: p.name })).filter((p) => p.to > p.from && song.notes.some((n) => n.t >= bs[p.from].t - 1e-6 && n.t < bs[p.to - 1].t + bs[p.to - 1].len - 1e-6));
 }
 
-// What he has already played clean at least once (no wrong key, to the end): per hand, and from memory without the eye.
+// What he has already played clean at least once (no wrong key, no stop, to the end): per hand, and from memory without
+// the eye. A stop = a hesitation against the run's own pace (attempts.js), so slow even playing passes.
 // A run with both hands passes each hand too. Part-bar drills and Join hands (the app plays one hand) do not count.
 // Only the planner reads this, to not ask for a step again; statuses (facets.js) need their own evidence.
-export function passed(list, fin) {
+export function passed(list, fin, stops = false) { // stops: true = a run with stops counts too (Flow works on the stops)
   const P = { R: new Set(), L: new Set(), B: new Set(), mem: new Set() };
   for (const a of list) {
-    if (!a.counted || !a.done || a.problem || a.win || a.join) continue;
+    if (!a.counted || !a.done || a.problem || (!stops && a.hes) || a.win || a.join) continue;
     for (let b = a.from; b < a.to; b++) {
       for (const h of a.hands === 'B' ? ['R', 'L', 'B'] : [a.hands]) if (P[h]) P[h].add(b);
       if (a.hands === fin && a.shown === 0 && a.stage !== 'explore' && !(a.bars[b] && a.bars[b].eye)) P.mem.add(b);
@@ -131,7 +136,8 @@ export function guideContext(song, log, o = {}) {
   // notes passed: clean once, or the status says so (a bar without notes is passed too). Flow asks only for these.
   const sounding = new Set(sliceNotes(song, 0, bs.length, fin, bs).map((n) => barAt(n.t)));
   function barAt(t) { let b = 0; while (b + 1 < bs.length && bs[b + 1].t <= t + 1e-6) b++; return b; }
-  const known = (b) => !sounding.has(b) || clean[fin].has(b) || !!(F.bars[b] && F.bars[b][fin] && shownRank(F.bars[b][fin].shown) >= shownRank('notes'));
+  const played = passed(list, fin, true)[fin];
+  const known = (b) => !sounding.has(b) || played.has(b) || !!(F.bars[b] && F.bars[b][fin] && shownRank(F.bars[b][fin].shown) >= shownRank('notes'));
   return { song, bs, fin, two, list, F, frags, now, tz, today, todayRuns, known, flow: o.flow || null, log: log || [], guide: o.guide || {}, rt: o.rt || {}, pat: { R: two || fin === 'R' ? patterns(song, 'R', bs) : null, L: two || fin === 'L' ? patterns(song, 'L', bs) : null } };
 }
 
@@ -166,7 +172,13 @@ export function guideCandidates(ctx, sit = {}) {
   const now = sit.now ?? ctx.now;
   const memRuns = ctx.list.filter((a) => a.shown === 0 && a.stage !== 'explore');
   const touchedToday = (from, to) => ctx.todayRuns.some((a) => overlaps(a, from, to)) || blocks.some((b) => b.kind !== 'break' && overlaps(b, from, to));
-  const push = (b) => { if (W[b.kind] > 0 || b.kind === 'unfinished') out.push({ hands: ctx.fin, minutes: GUIDE.est[b.kind], ...(REVIEW.includes(b.kind) ? { review: true, once: true } : {}), ...b, score: Math.round((W[b.kind] || 10) * (b.u ?? 1) * 100) / 100, wrongKey: wrongKeyRule({ kind: b.kind, mode: b.mode, stage: b.kind === 'new' ? 'explore' : 'practice' }) }); };
+  const push = (b) => {
+    if (b.mode === 'memory' && !GUIDE.memory) { // not by itself; Light ("play what you know") keeps the old bars, with the notes
+      if (type !== 'light' || b.kind !== 'cold') return;
+      b = { ...b, mode: 'learn', why: `${cap(label(b.from, b.to))} with the notes, once: bars you know.` };
+    }
+    if (W[b.kind] > 0 || b.kind === 'unfinished') out.push({ hands: ctx.fin, minutes: GUIDE.est[b.kind], ...(REVIEW.includes(b.kind) ? { review: true, once: true } : {}), ...b, score: Math.round((W[b.kind] || 10) * (b.u ?? 1) * 100) / 100, wrongKey: wrongKeyRule({ kind: b.kind, mode: b.mode, stage: b.kind === 'new' ? 'explore' : 'practice' }) });
+  };
   for (const p of ctx.frags) {
     const f = p.f;
     // notes clean but not memorized yet: one try from memory on a later day is its short review
@@ -356,7 +368,7 @@ export function nextTempo(t, start = GUIDE.tempo.start, bpm = 0) {
 // Cold checks of a fragment passed in a row, newest first (a failed one ends the count), from data.guide (14 days).
 function coldPasses(ctx, p) {
   const recs = [];
-  for (const d of Object.values((ctx.guide && ctx.guide.days) || {})) for (const b of (d && d.blocks) || []) if (b.kind === 'cold' && b.from === p.from && b.to === p.to && b.end === 'done' && b.ok != null) recs.push(b);
+  for (const d of Object.values((ctx.guide && ctx.guide.days) || {})) for (const b of (d && d.blocks) || []) if (b.kind === 'cold' && b.mode !== 'learn' && b.from === p.from && b.to === p.to && b.end === 'done' && b.ok != null) recs.push(b);
   recs.sort((x, y) => (y.t || 0) - (x.t || 0));
   let n = 0;
   for (const b of recs) { if (!b.ok) break; n++; }
@@ -399,7 +411,7 @@ function newSteps(ctx, p) {
     st.push(known ? { id: h, confirm: true } : { id: h });
   }
   if (!fNotes) st.push({ id: ctx.fin === 'B' ? 'B' : ctx.fin });
-  if (!p.cleanMem) st.push({ id: 'memory' });
+  if (GUIDE.memory && !p.cleanMem) st.push({ id: 'memory' });
   if (GUIDE.rhythm && !p.f.flags.rhythm) st.push({ id: 'rhythm' });
   const prev = ctx.frags[p.i - 1];
   if (prev && prev.done) {
@@ -494,7 +506,7 @@ function controlBlock(ctx, done) {
   const last = [...done].reverse().find((d) => ['new', 'learn', 'seam', 'recheck', 'join', 'lh', 'tempo', 'rhythm'].includes(d.kind));
   if (!last) return null;
   const p = ctx.frags.find((x) => last.to > x.from && last.from < x.to && (last.kind !== 'seam' || x.from <= last.from)) || { from: last.from, to: last.to };
-  const mem = !!ctx.F.fragment(p.from, p.to, ctx.fin).flags.notes;
+  const mem = GUIDE.memory && !!ctx.F.fragment(p.from, p.to, ctx.fin).flags.notes;
   const why = mem ? `${cap(label(p.from, p.to))} from memory, once, to end the sitting.` : `${cap(label(p.from, p.to))} with the notes, once, to end the sitting: from memory comes when the notes are learned.`;
   return { kind: 'control', from: p.from, to: p.to, hands: ctx.fin, mode: mem ? 'memory' : 'learn', once: true, minutes: GUIDE.est.control, score: 0, why, wrongKey: wrongKeyRule({ kind: 'control' }) };
 }

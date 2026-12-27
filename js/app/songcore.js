@@ -173,8 +173,9 @@ export function setRange(from, to, loop = null, win = null) {
   S.sp.mst = null; S.sp.leadRun = null; // other bars end a start in the middle
   S.sp.rtw = null; S.sp.rtStop = null; S.sp.rtFrom = null; // and a Learning stop of the trainer (W2-E)
   S.sp.win = E.clipWin(win, from, to, sbars());
-  // in a lesson runs / cleans / evens are the block's counts (only runs that match the block): other bars do not reset them
-  Object.assign(S.sp, S.ses.on ? {} : { runs: 0, cleans: 0, evens: 0 }, { from, to, rn: 0, evenRow: 0, next: null, loop, loopRow: 0, loopFail: 0, rclean: 0, fb: '', fbc: '', nx: null, res: '', lres: '', mapSel: null, triSel: null, heard: false, resKeep: 0 });
+  // in a lesson runs / cleans / evens are the block's counts (only runs that match the block): other bars do not reset them;
+  // a Guided sitting reads them the same way (a change of hands lost the next run)
+  Object.assign(S.sp, S.ses.on || S.sp.gdId ? {} : { runs: 0, cleans: 0, evens: 0 }, { from, to, rn: 0, evenRow: 0, next: null, loop, loopRow: 0, loopFail: 0, rclean: 0, fb: '', fbc: '', nx: null, res: '', lres: '', mapSel: null, triSel: null, heard: false, resKeep: 0 });
   show('song');
 }
 

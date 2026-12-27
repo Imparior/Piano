@@ -5,6 +5,9 @@ import { SHCHEDRYK as SONG } from '../js/songs/shchedryk.js';
 import { bars } from '../js/engine/song.js';
 import { guideContext, guideNext, guidePlan } from '../js/engine/guide.js';
 import { blockSteps, stepAfter, withOffer, easierOffers, sitRows, sitLine, guideRows, gBlockLine, cleanRow } from '../js/engine/guiderun.js';
+import { guideMemory } from '../js/engine/guide.js';
+
+guideMemory(true); // from memory planning is off since 0.100.0; these tests check the path itself
 
 const BS = bars(SONG), T0 = Date.UTC(2026, 11, 16, 14, 0), TZ = 300;
 const ctx0 = () => guideContext(SONG, [], { now: T0, tz: TZ, guide: {} });

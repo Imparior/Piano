@@ -38,13 +38,14 @@ const sleep = (ms) => page.waitForTimeout(ms);
 const sp = () => page.evaluate(() => { const P = window.__piano.state().sp; return P && { idx: P.idx, n: P.steps.length, ids: P.steps[P.idx] && P.steps[P.idx].ids, from: P.from, to: P.to, hands: P.hands, done: P.m && P.m.done, live: P.live, gd: P.gd, gstage: P.gstage, mode: window.__piano.cfg && (P.o ? P.o.mode : null) }; });
 const gd = () => page.evaluate(() => { const G = window.__piano.gd(); return G && { si: G.si, steps: G.steps && G.steps.map((s) => s.id + ':' + s.mode + ':' + s.hands + ':' + s.from + '-' + s.to), kind: G.blk && G.blk.kind, offer: G.offer, minutes: G.minutes, over: G.over, done: G.done.map((d) => d.kind + ':' + d.end), tries: G.tries.length }; });
 const press = async (ids, gap = 40) => { await page.evaluate((a) => a.forEach((m) => __fake.on(m)), ids); await sleep(gap); await page.evaluate((a) => a.forEach((m) => __fake.off(m)), ids); await sleep(30); };
-const playRun = async ({ gap = 120, wrongAt = -1 } = {}) => {
+const playRun = async ({ gap = 120, wrongAt = -1, stopAt = -1 } = {}) => {
   await sleep(300);
   for (let k = 0; k < 120; k++) {
     const s = await sp();
     if (k === 0 && s && s.done) { await page.click('#runBtn'); await sleep(300); continue; } // a run with wrong keys stays on screen until Restart
     if (!s || !s.ids || s.done) break;
     if (k === wrongAt) await press([s.ids[0] + 1 === 61 ? 63 : s.ids[0] + 1]);
+    if (k === stopAt) await sleep(2000);
     await press(s.ids); await sleep(gap);
   }
   await sleep(700);
@@ -134,11 +135,55 @@ await playRun();
 await sleep(1600);
 s = await sp();
 ok(s.from === 0 && s.to === 4 && s.hands === 'B', 'then the whole step again: ' + JSON.stringify([s.from, s.to, s.hands]));
-ok(/One clean run and you move on/.test(await text('#gdc') || ''), 'the card says one clean run is enough');
+ok(/One clean run without stops and you move on/.test(await text('#gdc') || ''), 'the card says one clean run without stops is enough');
+ok(await page.$('#gdMem') === null, 'no From memory button before these bars were played');
+// 0.100.0: a run with a stop does not pass; the card says why
+await playRun({ stopAt: 3 });
+g = await gd();
+ok(/^B:notes:B:0-4/.test(g.steps[g.si]) && g.kind === 'new', 'a run with a stop keeps the step: ' + g.steps[g.si]);
+ok(/Right notes, but one stop/.test(await text('#gmsg') || ''), 'and says why: ' + await text('#gmsg'));
+await playRun();
+await sleep(1800);
+g = await gd(); s = await sp();
+// 0.100.0: from memory never opens by itself, the lesson goes on to new bars
+ok(g.kind === 'new' && !g.steps.some((x) => /^memory/.test(x)) && /:4-8/.test(g.steps[g.si]), 'even clean run: on to new bars, no Memory step: ' + JSON.stringify(g.steps));
+ok(/From memory . Bars 1-4/.test(await text('#gdMem') || ''), 'the card offers From memory for the bars just played');
+for (let k = 0; k < 3 && /^(listen|understand)/.test((await gd()).steps[(await gd()).si]); k++) { await click('#gdc [data-x=got]'); await sleep(1600); }
+g = await gd();
+ok(/^R:notes:R:4-8/.test(g.steps[g.si]), 'bars 5-8: right hand step: ' + g.steps[g.si]);
+// his case of Dec 26: the step asks one hand, he picks another at the top and plays clean
+await page.evaluate(() => document.querySelector('#handSeg button.hB').click()); // folded on a phone during a sitting, in the header on the wide Fold
+await sleep(400);
 await playRun();
 await sleep(1600);
+g = await gd();
+ok(/^R:notes:R:4-8/.test(g.steps[g.si]), 'a run with other hands does not pass the step: ' + g.steps[g.si]);
+ok(/Played with both hands, this step is right hand: not counted/.test(await text('#gmsg') || ''), 'and says so: ' + await text('#gmsg'));
+if (shots) await page.screenshot({ path: shots + '/guide-hands-' + W + '.png' });
+await page.evaluate(() => document.querySelector('#handSeg button.hR').click());
+await sleep(400);
+await playRun();
+await sleep(1800);
+g = await gd();
+ok(/^L:/.test(g.steps[g.si]), 'the right hand alone passes it, left hand next: ' + g.steps[g.si]);
+// From memory on his own tap
+const at = g.si, was = g.steps[g.si];
+await click('#gdMem');
+await sleep(500);
 g = await gd(); s = await sp();
-ok(/^memory:recall:B:0-4/.test(g.steps[g.si]), 'one clean run: next step, from memory: ' + g.steps[g.si]);
+ok(g.si === at && /^memory:recall:B:0-4/.test(g.steps[at]) && s.from === 0 && s.to === 4, 'From memory: one Memory step on bars 1-4: ' + g.steps[g.si]);
+if (shots) await page.screenshot({ path: shots + '/guide-mem-' + W + '.png' });
+await click('#gdUnmem');
+await sleep(500);
+g = await gd();
+ok(g.steps[g.si] === was, 'Back to notes: the lesson is where it was: ' + g.steps[g.si]);
+await click('#gdMem');
+await sleep(500);
+await playRun();
+await sleep(1800);
+g = await gd(); s = await sp();
+ok(g.steps[g.si] === was && s.from === 4 && s.to === 8, 'a clean Memory run goes back to the step: ' + g.steps[g.si]);
+ok(await page.$('#gdMem') === null, 'and the button is gone until new bars are played');
 if (shots) { await page.evaluate(() => document.querySelectorAll('.scroll').forEach((e) => e.scrollTo(0, 0))); await page.screenshot({ path: shots + '/guide-step-' + W + '.png' }); }
 
 // 3. More: +5 min, I don't understand, Finish now
@@ -173,7 +218,7 @@ ok(/Bar 3 ·/.test(bb || '') && /Notes/.test(bb || '') && /Steadiness/.test(bb |
 ok((await page.$$('#gbar .gm')).length === 4, 'map: exactly four measures');
 if (shots) await page.screenshot({ path: shots + '/guide-map-' + W + '.png' });
 const d = await page.evaluate(() => { const D = window.__piano.data(), g = (D.guide || {}).shchedryk; const days = g && Object.values(g.days); return days && days[0].blocks.map((b) => b.kind + ':' + b.end + ':' + b.tries); });
-ok(d && d.length === 1 && /^new:choice:/.test(d[0]), 'data.guide holds the block, end choice: ' + JSON.stringify(d));
+ok(d && d.length === 2 && /^new:done:/.test(d[0]) && /^new:choice:/.test(d[1]), 'data.guide holds the passed block and the one ended by choice: ' + JSON.stringify(d));
 const L = await page.evaluate(() => window.__piano.prog().log.map((e) => ({ mode: e.mode, g: e.g, src: e.src, hands: e.hands, range: e.range, end: e.end || null, ab: e.ab || 0, stage: e.stage })));
 ok(L.length >= 7 && L.every((e) => e.g === 'new' && e.src === 'guide'), 'runs carry g = new, src = guide: ' + L.length + ' ' + JSON.stringify(L.filter((e) => e.g !== 'new' || e.src !== 'guide')));
 ok(L.filter((e) => e.hands === 'B' && e.range === '0-4' && e.mode === 'notes').every((e) => e.stage === 'explore'), 'first passes stored as Explore');
