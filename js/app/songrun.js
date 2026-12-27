@@ -408,6 +408,7 @@ function finishRun(t) {
   if (exEnd) { P.stageAuto = 'practice'; for (const [id, on] of [['axExplore', 'false'], ['axLearn', 'true']]) { const b = $(id); if (b) b.setAttribute('aria-pressed', on); } const l = document.querySelector('#fsetup .mline, .songsc > .mline'); if (l) l.textContent = MODE_LINE[smode()]; }
   const row = { ...runRes(P), ...pedalRows(P), errs: P.errs, ms: Math.round(t - (P.t0 || t)), missed: [...new Set(P.missed)] };
   if (timed()) Object.assign(row, pedalPd(P, { ...row, range: key }));
+  const prev = ST.prog.log[ST.prog.log.length - 1];
   const st = E.recordRun(ST.prog, pidOf(P), key, row, Date.now(), sbars(), { song: P.song });
   tryOff(P);
   saveProg();
@@ -415,7 +416,8 @@ function finishRun(t) {
   P.lres = ''; P.lresK = P.keys; // no result card after a Learn try (Viktor 2026-12-18); details live in Progress
   touch('run');
   P.rn++;
-  if (!P.off) { P.runs++; (P.rlog || (P.rlog = [])).push({ help: mode === 'recall' && !!P.help, e: ST.prog.log[ST.prog.log.length - 1] }); } // per counted run: a Hint run (ladder: counts neither way); e = the stored run (Guided reads its seam)
+  const e = ST.prog.log[ST.prog.log.length - 1], stops = e !== prev && e && e.es ? e.es.h || 0 : 0; // hesitations inside this run (attempts.js)
+  if (!P.off) { P.runs++; (P.rlog || (P.rlog = [])).push({ help: mode === 'recall' && !!P.help, hands: P.hands, mode, stops, e }); } // per counted run: a Hint run (ladder: counts neither way); e = the stored run
   if (mode === 'recall') {
     // every run says at once whether it counted, and why not
     if (P.fh && !P.hinted) { const fl = E.fadeOf(fadeId()).label.toLowerCase(); P.fb = P.errs ? `Run done with ${fl} on the staff · ${wn || P.errs + ' wrong ' + (P.errs === 1 ? 'key' : 'keys')} (red, list below) · not clean` : `Clean with ${fl} on the staff · practice, not counted as from memory`; P.fbc = P.errs ? 'warn' : 'ok'; }

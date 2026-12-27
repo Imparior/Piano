@@ -13,6 +13,9 @@ import { blockSteps } from '../js/engine/guiderun.js';
 import { startPct } from '../js/engine/tempo.js';
 import { barDetail, seamText } from '../js/engine/guidemap.js';
 import { shownRank } from '../js/engine/facets.js';
+import { guideMemory } from '../js/engine/guide.js';
+
+guideMemory(true); // from memory planning is off since 0.100.0; these tests check the path itself
 
 const BS = bars(SONG), ARR = songHash(SONG), H = 3600000, MIN = 60000, TZ = 300;
 const T0 = Date.UTC(2026, 11, 10, 14, 0);

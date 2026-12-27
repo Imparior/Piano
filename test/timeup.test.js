@@ -7,6 +7,9 @@ import { bars, sliceNotes, steps as songSteps } from '../js/engine/song.js';
 import { songHash } from '../js/engine/attempts.js';
 import { GUIDE, guideContext, guideNext, guidePlan, guideRecord, fragments } from '../js/engine/guide.js';
 import { stepAfter, blockSteps, sitLine, sitRows } from '../js/engine/guiderun.js';
+import { guideMemory } from '../js/engine/guide.js';
+
+guideMemory(true); // from memory planning is off since 0.100.0; these tests check the path itself
 
 const BS = bars(SONG), ARR = songHash(SONG), MIN = 60000, TZ = 300;
 const NOW = Date.UTC(2026, 11, 20, 18, 0);

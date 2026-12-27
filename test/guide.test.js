@@ -10,6 +10,9 @@ import { seamRecords, seamOf, seamCoverage } from '../js/engine/seams.js';
 import { barFacets, plainMeasures, advice, shownRank } from '../js/engine/facets.js';
 import { pieceNeeds, understandLines } from '../js/engine/needs.js';
 import { GUIDE, guideContext, guideCandidates, guideNext, guidePlan, blockStep, guideRecord, wrongKeyRule, fragments } from '../js/engine/guide.js';
+import { guideMemory } from '../js/engine/guide.js';
+
+guideMemory(true); // from memory planning is off since 0.100.0; these tests check the path itself
 
 const BS = bars(SONG), ARR = songHash(SONG), H = 3600000, MIN = 60000, TZ = 300; // Florida time
 const T0 = Date.UTC(2026, 11, 10, 14, 0); // 9 AM ET

@@ -4,6 +4,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as E from '../js/engine/index.js';
 import { SHCHEDRYK as SONG } from '../js/songs/shchedryk.js';
+import { guideMemory } from '../js/engine/guide.js';
+
+guideMemory(true); // from memory planning is off since 0.100.0; these tests check the path itself
 
 const BARS = E.bars(SONG), TZ = 0, T0 = Date.parse('2026-12-24T18:00:00Z'), MIN = 60000, DAY = 86400000;
 

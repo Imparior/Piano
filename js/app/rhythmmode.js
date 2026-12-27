@@ -388,7 +388,7 @@ function passDone(t, sum, runNow, key, at, saved) {
   if (P.pm && !P.loop) { P.pm = false; pm.stop(); } // a bar loop keeps the piano clicking into the next pass
   if (P.job && !seamless(P)) { TR.stop(P.job); P.job = null; }
   P.rn++;
-  if (!P.off) { P.runs++; (P.rlog || (P.rlog = [])).push({ help: false, e: ST.prog.log[ST.prog.log.length - 1] }); }
+  if (!P.off) { P.runs++; (P.rlog || (P.rlog = [])).push({ help: false, hands: P.hands, mode: smode(), e: ST.prog.log[ST.prog.log.length - 1] }); }
   P.sumBar = null;
   P.lastStops = perf ? ps.stops : null;
   afterRun(P, pass);

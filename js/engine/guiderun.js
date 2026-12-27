@@ -22,7 +22,7 @@ export const KIND_TITLE = { cold: 'Cold check', recheck: 'Recheck', seam: 'Trans
 export const STEP_TITLE = { listen: 'Listen', rtlisten: 'Listen', rttap: 'Tap', rtguided: 'Play with the click', understand: 'Understand', R: 'Right hand', L: 'Left hand', B: 'Both hands', memory: 'Memory', rhythm: 'Rhythm', connect: 'Connect', mem: 'From memory', play: 'Play', jump: 'Jump' };
 export const TYPES = [['normal', 'Normal', 'A short look back, then new bars.'], ['flow', 'Flow', 'Play without stopping: the connections where you pause, in bars you already know.'], ['light', 'Light', 'Tired: play what you know, nothing new.'], ['song', 'Song only', 'Only this piece, no general drills.']];
 export const OFFER_TITLE = { smaller: 'Smaller piece', letters: 'With notes', hands: 'Hands apart' };
-const HAND_WORD = { R: 'right hand', L: 'left hand', B: 'both hands' };
+export const HAND_WORD = { R: 'right hand', L: 'left hand', B: 'both hands' };
 
 export const barsLabel = (from, to) => (to - from === 1 ? `Bar ${from + 1}` : `Bars ${from + 1}-${to}`);
 const low = (s) => s[0].toLowerCase() + s.slice(1);
@@ -40,7 +40,7 @@ export function spotWords(b) {
 export function gBlockLine(b) {
   const bars = barsLabel(b.from, b.to);
   const sub = {
-    cold: `${bars} from memory, one try`,
+    cold: b.mode === 'learn' ? `${bars} with the notes, one try` : `${bars} from memory, one try`,
     recheck: `${bars} from memory again, one try`,
     control: b.mode === 'learn' ? `${bars} with the notes, one try` : `${bars} from memory, one try`,
     seam: b.bar != null ? `Bar ${b.bar} into ${b.bar + 1}${b.once ? ', one try' : b.lhFirst ? ', left hand first' : ''}` : bars,
@@ -57,7 +57,7 @@ export function gBlockLine(b) {
     flowlong: `${bars} in one go`,
     flowplay: `${bars}, as you like`,
   }[b.kind] || bars;
-  return { title: KIND_TITLE[b.kind] || b.kind, sub, why: b.why || '' };
+  return { title: b.kind === 'cold' && b.mode === 'learn' ? 'Review' : KIND_TITLE[b.kind] || b.kind, sub, why: b.why || '' };
 }
 
 // A playing step with the block's wrong-key rule: 'wait' holds on a wrong key (first passes of a new fragment, memory),
@@ -73,7 +73,7 @@ export function blockSteps(block, song, bs = barList(song)) {
   const k = block.kind;
   if (k === 'break') return [{ id: 'break', title: 'Break', sub: 'A short break', mode: 'break', from, to, hands: fin, need: 0 }];
   // a control try on bars whose notes are not learned is played with the notes (big check F5, L5-4 / z19: never from memory first)
-  if (k === 'control' && block.mode === 'learn') return [play(block, { id: 'notes', title: STEP_TITLE[fin] || 'Play', sub: barsLabel(from, to) + ' with the notes, one try', from, to, hands: fin, mode: 'notes', need: 1, once: true, wait: true })];
+  if ((k === 'control' || k === 'cold') && block.mode === 'learn') return [play(block, { id: 'notes', title: STEP_TITLE[fin] || 'Play', sub: barsLabel(from, to) + ' with the notes, one try', from, to, hands: fin, mode: 'notes', need: 1, once: true, wait: true })];
   if (k === 'cold' || k === 'recheck' || k === 'control') return [play(block, { id: 'mem', title: STEP_TITLE.mem, sub: barsLabel(from, to) + ', one try', from, to, hands: fin, mode: 'recall', need: 1, once: true, wait: true })];
   // Flow steps (flowsit.js): mode 'flow' = one Free Flow pass on the song screen, nothing waits
   const flow = (o) => ({ need: 1, stage: 'practice', hands: fin, from, to, mode: 'flow', wait: false, ...o });
@@ -112,7 +112,7 @@ export function blockSteps(block, song, bs = barList(song)) {
   }
   // learn / new (and an unfinished one of those): the steps guide.js listed, each skipped by its measure there
   const fresh = k === 'new';
-  const st = block.steps && block.steps.length ? block.steps : [{ id: fin }, { id: 'memory' }];
+  const st = block.steps && block.steps.length ? block.steps : [{ id: fin }, ...(GUIDE.memory ? [{ id: 'memory' }] : [])];
   const out = [];
   // one hand rests in these bars (Shchedryk bars 1-4: the left hand): no hands-apart steps, the both-hands step is that
   // hand alone and is stored under the piece's own hands, so the bars move on the map

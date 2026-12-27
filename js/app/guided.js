@@ -24,7 +24,9 @@ import { compareStop, playing, takeStart } from './replay.js';
    (guiderun.js blockSteps). A counted run of the step (a Hint run and a Restart count neither way, as in lessons) goes
    to stepAfter: pass = next step, end = next block, offer = one line with one tap. The clock counts only while the song
    screen of the sitting is open, the app is in front and nothing is paused. Every finished block goes to
-   data.guide[songId] (guideRecord), so the next sitting of the day reads it. Today's piece block runs the same sitting
+   data.guide[songId] (guideRecord), so the next sitting of the day reads it. A counted run is one with the step's own
+   hands; it is clean with no wrong key and no stop. From memory never opens by itself (0.100.0): the card's "From
+   memory" button puts one Memory step on the bars he last played with the notes (G.mem). Today's piece block runs the same sitting
    (run type 'guide', the session's block minutes, type Song only). */
 export let G = null;
 
@@ -161,10 +163,35 @@ export function gdStart(id, o = {}) {
   try { G.of = E.guidePlan(gdCtx(id, guide0), { minutes: G.minutes, type: G.type, now: Date.now() }).blocks.length; } catch (err) { addLog('guide: ' + err.message); }
   clearInterval(gdTm);
   gdTm = setInterval(gdTick, 500);
+  G.mem = gdMemFrom(id, guide0);
   const b = gdNextBlock();
   if (!b) { G.over = true; clearInterval(gdTm); toast('Nothing to plan right now · play freely'); if (!G.sesRun) openSong(id, 0); return false; }
   gdBlock(b);
   return true;
+}
+
+// The bars the From memory button offers before anything is played in this sitting: the last part of the piece whose
+// notes are done and that is not memorized.
+function gdMemFrom(id, guide) {
+  try {
+    const ctx = gdCtx(id, guide), p = ctx.frags.filter((x) => x.done && !x.f.flags.memory).pop();
+    return p ? { from: p.from, to: p.to, hands: ctx.fin } : null;
+  } catch (err) { addLog('guide memory: ' + err.message); return null; }
+}
+
+// His own tap: one Memory step in front of the current one; passed (or left with Back to notes), the lesson goes on.
+function gdMemory(on) {
+  const s = gdStep();
+  if (!s || G.pend || !G.blk) return;
+  if (on ? !G.mem || s.mode === 'recall' : !s.mine) return;
+  if (S.sp && S.sp.live) abandon('switched');
+  stopListen();
+  if (on) {
+    const m = G.mem;
+    G.steps = [...G.steps.slice(0, G.si), { id: 'memory', mine: true, title: E.STEP_TITLE.memory, sub: E.barsLabel(m.from, m.to) + ' from memory', from: m.from, to: m.to, hands: m.hands, mode: 'recall', need: 1, stage: 'practice', wait: true }, ...G.steps.slice(G.si)];
+  } else G.steps = G.steps.filter((x, i) => i !== G.si);
+  G.paused = false;
+  gdStepOpen();
 }
 
 function gdNextBlock() {
@@ -198,6 +225,7 @@ function gdStepOpen() {
   if (!P) return;
   if (s.rt === 'listen') P.rtOnce = true; // Listen plays the bars through once, the step is done when it ends
   P.gdId = G.id; P.gd = G.blk.kind; P.gstage = mode === 'notes' ? s.stage || 'practice' : null;
+  G.hands0 = P.hands; // the hands the step opened with: only runs with these count
   if (G.sesRun) P.sesRun = G.sesRun;
   G.r0 = P.runs || 0; G.c0 = P.cleans || 0; G.seen = 0; G.okSeen = 0;
   if (s.mode === 'listen') setTimeout(() => gdListen(), 200);
@@ -252,25 +280,35 @@ function gdWatch() {
   if (!P || !s || G.pend || G.paused || (s.rt && s.rt !== 'guided') || ['listen', 'understand', 'break', 'flow'].includes(s.mode)) { if (P && s) { G.seen = (P.runs || 0) - G.r0; G.okSeen = (P.cleans || 0) - G.c0; } return; }
   const runs = (P.runs || 0) - G.r0;
   const fresh = [];
+  let skipped = false;
   for (let k = G.seen; k < runs; k++) {
     const e = (P.rlog || [])[G.r0 + k] || {};
     const okNow = (P.cleans || 0) - G.c0;
     if (e.ab || e.help) { G.okSeen = okNow; continue; }
     // other bars than the step's (0.62.3: moved by hand in Setup) count for nothing here; the step stays what the card says
     if (e.e && e.e.range && e.e.range !== s.from + '-' + s.to && !s.seam && !s.win) { G.okSeen = okNow; continue; }
-    const ok = okNow > G.okSeen;
+    const right = okNow > G.okSeen;
     G.okSeen = okNow;
-    // a clean run passes the step, also with a pause at a seam (0.76.0, Viktor 2026-12-23: one clean run and on); the stop
-    // stays in the run log, so the seam and the bar status still see it
-    fresh.push(ok);
+    // 0.100.0 (Viktor 2026-12-26: his right-hand run passed "Both hands" and opened From memory): another hand, or the
+    // notes shown on a Memory step, is not this step
+    const no = e.hands && !gdHandsOk(s, e.hands) ? `Played with ${E.HAND_WORD[e.hands]}, this step is ${E.HAND_WORD[G.hands0]}: not counted. Tap ${{ R: 'Right', L: 'Left', B: 'Both' }[G.hands0]} at the top.` : s.mode === 'recall' && e.mode && e.mode !== 'recall' ? 'This step is from memory: a run with the notes is not counted.' : '';
+    if (no) { G.msg = no; skipped = true; continue; }
+    // one clean run passes the step (0.76.0: never three repeats); clean = no wrong key and no stop (0.100.0)
+    G.msg = right && e.stops ? `Right notes, but ${e.stops === 1 ? 'one stop' : e.stops + ' stops'}. Play it once without stopping, slow is fine.` : '';
+    fresh.push(right && !e.stops);
   }
   G.seen = runs; G.okSeen = (P.cleans || 0) - G.c0;
   for (const ok of fresh) { if (G.pend || G.over) break; gdTry(ok); }
+  if (skipped && !fresh.length) gdPaint();
 }
+
+// The run's hands are the step's: those it opened with, or the only hand that plays in its bars.
+const gdHandsOk = (s, hands) => hands === G.hands0 || hands === s.alone;
 
 function gdTry(ok) {
   const s = gdStep();
-  G.tries.push({ ok }); G.btries.push({ ok });
+  G.tries.push({ ok });
+  if (!s.mine) G.btries.push({ ok }); // his own From memory try says nothing about the block
   if (G.sesRun) { G.sesRun.tally.n++; if (ok) G.sesRun.tally.ok++; }
   const r = E.stepAfter(G.blk, s, G.tries, { elapsedMin: G.bms / 60000, more: G.more, btries: G.btries });
   if (r.act === 'pass') { gdPass(); return; }
@@ -284,6 +322,7 @@ function gdTry(ok) {
 export function gdFlowRun(P, x, { why = null } = {}) {
   const s = gdStep();
   if (!gdOn() || !s || s.mode !== 'flow' || G.pend || G.paused || P.gdId !== G.id || why) return;
+  if (P.hands !== G.hands0) { G.msg = 'Other hands than this step: not counted.'; gdPaint(); return; }
   let ok, msg, note;
   if (s.spot) { // one connection: judged by the Transition Trainer's own rule, step "Without the pause"
     const own = E.guideTempo({ log: songLog(), song: P.song.id, hands: P.hands, written: P.song.bpm || 80 }).own;
@@ -325,6 +364,10 @@ function gdFlowListen() {
 
 // The step is done: the next one opens after the run's result was on screen a moment.
 function gdPass(manual = false) {
+  const s = gdStep();
+  // what From memory offers next: the bars just played with the notes with all the piece's hands; a passed Memory step is done
+  if (s && s.mine) G.mem = null;
+  else if (s && s.mode === 'notes' && !s.aid && !s.win && !s.seam && G.blk && s.hands === (G.blk.hands || 'B') && !manual) G.mem = { from: s.from, to: s.to, hands: s.hands };
   G.si++;
   G.offer = null;
   if (G.si >= G.steps.length) { gdBlockEnd('done', true); return; }
@@ -347,7 +390,7 @@ function gdBlockEnd(end, ok, hold0 = GD_HOLD, kept = end) { // kept: how the blo
   if (!b || !song) return;
   const minutes = Math.round((G.bms / 60000) * 10) / 10;
   // time up: the end screen names the steps not passed (they come back in a later sitting)
-  const left = end === 'time' ? G.steps.slice(G.si).filter((s) => !['listen', 'understand'].includes(s.mode)).map((s) => s.title) : null;
+  const left = end === 'time' ? G.steps.slice(G.si).filter((s) => !['listen', 'understand'].includes(s.mode) && !s.mine).map((s) => s.title) : null;
   const note = kept === 'done' && E.FLOW_KINDS.includes(b.kind) ? G.note : '';
   G.done.push({ ...b, end: kept, ok, tries: G.btries.length, ms: G.bms, t: Date.now(), atMin: Math.round(G.ms / 60000), ...(left ? { left } : {}), ...(note ? { note } : {}) });
   ST.data.guide = ST.data.guide || {};
@@ -404,7 +447,7 @@ function gdOffer(kind) {
 export function gdInfo() {
   if (!gdOn() || !S.sp || S.sp.gdId !== G.id || !G.blk) return null;
   const s = gdStep(), L = E.gBlockLine(G.blk);
-  return { title: L.title, bars: G.blk.kind === 'seam' ? L.sub : E.barsLabel(G.blk.from, G.blk.to), why: G.blk.why, steps: G.steps, si: G.si, step: s, row: E.cleanRow(G.tries), offer: G.offer, timeUp: G.timeUp, paused: G.paused, n: G.n, of: G.of, breakClock: G.breakAt ? gdBreakClock() : '', msg: G.msg, moving: !!(G.pend && G.moveFn), listening: playing() && !!(S.sp.gflow && S.sp.gflow.play) };
+  return { mem: G.mem && !['break', 'flow', 'recall'].includes(s.mode) && !s.rt ? E.barsLabel(G.mem.from, G.mem.to) : '', title: L.title, bars: G.blk.kind === 'seam' ? L.sub : E.barsLabel(G.blk.from, G.blk.to), why: G.blk.why, steps: G.steps, si: G.si, step: s, row: E.cleanRow(G.tries), offer: G.offer, timeUp: G.timeUp, paused: G.paused, n: G.n, of: G.of, breakClock: G.breakAt ? gdBreakClock() : '', msg: G.msg, moving: !!(G.pend && G.moveFn), listening: playing() && !!(S.sp.gflow && S.sp.gflow.play) };
 }
 
 function gdPaint() {
@@ -430,6 +473,8 @@ export function gdAct(x, v) {
   if (!gdOn()) return;
   switch (x) {
     case 'more': S.sheet = 'gdmore'; paintSheet(); return;
+    case 'memory': gdMemory(true); return;
+    case 'unmemory': gdMemory(false); return;
     case 'pause': G.paused = !G.paused; if (G.paused && S.sp && S.sp.live) abandon('stopped'); S.sheet = null; paintSheet(); gdPaint(); return;
     case 'add': if (G.minutes != null) { G.minutes += +v; toast(`+${v} min · ${G.minutes} min now`); } else toast('No limit: nothing to add'); S.sheet = null; paintSheet(); gdPaint(); return;
     case 'easier': { S.sheet = null; paintSheet(); const o = E.easierOffers(s); if (o.length) gdOffer(o[0]); else toast('This is already the easiest step'); return; }

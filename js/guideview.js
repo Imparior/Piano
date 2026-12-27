@@ -62,12 +62,13 @@ export function vGuideStart(x) {
 
 // The sitting card above the bars of the song screen. g = app.js gdInfo().
 export function guideCard(g) {
+  const mem = g.mem ? `<button class="btn" data-act="gd" data-x="memory" id="gdMem">From memory · ${esc(g.mem)}</button>` : '';
   const chips = g.steps.map((s, i) => `<span class="chip ${i === g.si ? 'now' : i < g.si ? 'done' : ''}${s.aid ? ' aid' : ''}">${i < g.si ? '✓ ' : ''}${esc(s.title)}</span>`).join('');
   const s = g.step || {};
   let body = '';
   if (g.paused && s.mode !== 'break') body = `<div class="gsay">Paused</div><div class="gsub">The clock stands still. Nothing is lost.</div><div class="btns gbtns"><button class="btn pri" data-act="gd" data-x="pause">Go on</button></div>`;
-  else if (s.mode === 'understand') body = `<div class="gund">${(s.lines || []).map((l) => `<div class="row"><i class="gdot" style="background:${/^Left/.test(l) ? 'var(--lh)' : /^Right/.test(l) ? 'var(--rh)' : 'var(--warn)'}"></i><div class="g"><div class="t">${esc(l)}</div></div></div>`).join('')}</div><div class="btns gbtns"><button class="btn" data-act="song-listen">Listen</button><button class="btn pri" data-act="gd" data-x="got">Got it</button></div>`;
-  else if (s.mode === 'listen') body = `<div class="gsub">The bars play once by themselves. Keys light up as they sound.</div><div class="btns gbtns"><button class="btn" data-act="gd" data-x="listen">Listen again</button><button class="btn pri" data-act="gd" data-x="got">Next</button></div>`;
+  else if (s.mode === 'understand') body = `<div class="gund">${(s.lines || []).map((l) => `<div class="row"><i class="gdot" style="background:${/^Left/.test(l) ? 'var(--lh)' : /^Right/.test(l) ? 'var(--rh)' : 'var(--warn)'}"></i><div class="g"><div class="t">${esc(l)}</div></div></div>`).join('')}</div><div class="btns gbtns">${mem}<button class="btn" data-act="song-listen">Listen</button><button class="btn pri" data-act="gd" data-x="got">Got it</button></div>`;
+  else if (s.mode === 'listen') body = `<div class="gsub">The bars play once by themselves. Keys light up as they sound.</div><div class="btns gbtns">${mem}<button class="btn" data-act="gd" data-x="listen">Listen again</button><button class="btn pri" data-act="gd" data-x="got">Next</button></div>`;
   else if (s.mode === 'break') body = g.paused
     ? `<div class="gsay">Break · ${esc(g.breakClock || '')}</div><div class="gsub">Stand up, stretch, shake out the hands.</div><div class="btns gbtns"><button class="btn pri" data-act="gd" data-x="breakdone">Go on</button></div>`
     : `<div class="gsub">${esc(g.why || 'A short break: stand up, stretch, then go on.')}</div><div class="btns gbtns"><button class="btn" data-act="gd" data-x="breakskip">Skip the break</button><button class="btn pri" data-act="gd" data-x="breaktake">Take 3 min</button></div>`;
@@ -79,7 +80,10 @@ export function guideCard(g) {
   else if (s.rt === 'listen') body = `<div class="gsub">The app plays these bars once, with the click and the count. Notes light up where they sit on the clicks.</div><div class="btns gbtns"><button class="btn" data-act="gd" data-x="skiprhythm">Skip rhythm</button></div>`;
   else {
     const need = Math.max(1, s.need || 1);
-    body = `<div class="gcount">${s.once ? (s.mode === 'recall' ? 'One try, from memory' : 'One try, with the notes') : s.rt === 'tap' ? `Clean taps in a row: ${g.row} of ${need}` : need === 1 ? 'One clean run and you move on' : `Clean in a row: ${g.row} of ${need}`}${g.timeUp ? ' · <span class="warn">time is up: the next clean try ends this block</span>' : ''}</div>`;
+    body = `<div class="gcount">${s.once ? (s.mode === 'recall' ? 'One try, from memory' : 'One try, with the notes') : s.rt === 'tap' ? `Clean taps in a row: ${g.row} of ${need}` : need === 1 ? 'One clean run without stops and you move on' : `Clean in a row: ${g.row} of ${need}`}${g.timeUp ? ' · <span class="warn">time is up: the next clean try ends this block</span>' : ''}</div>`;
+    if (g.msg) body += `<div class="gsub gmsg" id="gmsg" role="status">${esc(g.msg)}</div>`;
+    if (s.mine) body += `<div class="btns gbtns"><button class="btn" data-act="gd" data-x="unmemory" id="gdUnmem">Back to notes</button></div>`;
+    else if (mem) body += `<div class="btns gbtns">${mem}</div>`;
     if (s.mode === 'rhythm') body += `<div class="btns gbtns"><button class="btn" data-act="gd" data-x="skiprhythm">Skip rhythm</button></div>`;
     if (g.offer && g.offer.length) body += `<div class="goffer"><span>Three tries not clean. An easier step?</span><div class="chips">${g.offer.map((o) => `<button class="chip" data-act="gd" data-x="offer" data-v="${o}">${esc(E.OFFER_TITLE[o])}</button>`).join('')}<button class="chip" data-act="gd" data-x="nooffer">Keep trying</button></div></div>`;
   }
