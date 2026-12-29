@@ -359,6 +359,11 @@ export function barStatus(list, bar, hands) {
   const trips = bad >= MASTERY.trips.bad && rank(status) >= rank('consistent');
   if (trips) { status = 'improving'; verified = 0; retained = 0; }
   // attention
+  // an old failed Perform pass says nothing about a bar played clean the last 5 times after it (0.100.1: bars 1-8 stayed
+  // orange for ten days over 9 clean whole runs of 9, only another Perform pass could clear the mark)
+  const lastBad = P.reduce((t, x) => (x.a.done && !x.p ? t : Math.max(t, x.a.t)), 0);
+  const since = L.filter((x) => x.a.t > lastBad).slice(-C.of);
+  if (since.length >= C.of && since.every((x) => x.ok)) { slipped = false; lastCold = null; }
   if (slipped) reasons.push('slipped');
   if (worse) reasons.push('worse');
   // 0.50.3: clean tries are never "stuck": 4 of the last 5 clean means the bar is only waiting for its second sitting.

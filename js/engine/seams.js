@@ -20,7 +20,7 @@
 //
 // record = { bar, hands, n crossings, clean, stops, errAfter, holds, restarts, losses, long (crossings in runs of 4+
 //   bars), cleanLong, sittings (sittings with a clean long crossing), last (the last 3 crossings, newest last:
-//   { ok, stop, err, long, t }), alone { n, ok } (bar entered in runs of 1-2 bars), inside { n, ok } (bar in runs
+//   { ok, stop, ms (the pause over his own pace), err, long, t }), alone { n, ok } (bar entered in runs of 1-2 bars), inside { n, ok } (bar in runs
 //   of 4+ bars that crossed into it), entry { n, ok } (the last 3 finished runs that START on the bar: no seam before it),
 //   gap (alone share - inside share, null under 3 each), open, state }
 // state: new (never crossed) | open (a stop or a wrong first step in 2 of the last 3 crossings) | joining |
@@ -79,7 +79,7 @@ function crossing(a, b, bs, raw, song) {
     const holds = (a.hints || []).filter((h) => Array.isArray(h) && h[1] > 0);
     const hold = s.next.first != null && holds.some((h) => h[0] <= s.next.first && h[0] + h[1] >= s.next.first - (s.next.prep || 0));
     const stop = !!s.next.hes, err = !!s.next.problem, errBefore = !!s.prev.problem;
-    return { ok: !stop && !err && !errBefore && !hold, stop, err, errBefore, hold, loss: lost, len, prep: s.next.prep, restart }; // a lost beat is timing, kept as a count only (0.70.1)
+    return { ok: !stop && !err && !errBefore && !hold, stop, ms: s.next.hes || 0, err, errBefore, hold, loss: lost, len, prep: s.next.prep, restart }; // a lost beat is timing, kept as a count only (0.70.1)
   }
   if (a.kind === 'perform') {
     const x = a.bars[b - 1], y = a.bars[b];
@@ -141,7 +141,7 @@ export function seamRecords(list, song, opts = {}) {
           r.clean++;
           if (c.len >= SEAM.long) { r.cleanLong++; sits.add(sitOf.get(a)); }
         }
-        r.last.push({ ok: c.ok, stop: c.stop, err: c.err, long: c.len >= SEAM.long, t: a.t });
+        r.last.push({ ok: c.ok, stop: c.stop, ms: c.ms || 0, err: c.err, long: c.len >= SEAM.long, t: a.t });
         if (r.last.length > SEAM.last) r.last.shift();
       }
       if (!r.n && !r.restarts && !r.alone.n && !r.noKeys) continue;

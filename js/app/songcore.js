@@ -266,6 +266,9 @@ export function offBlock(P) {
   const ses = S.ses;
   if (!ses.on) return false;
   const b = ses.blocks[ses.block], r = b && b.run;
+  // 0.100.1 (Viktor 2026-12-28, bars 12-13 played 14 times): the piece block is a Guided sitting. Its runs count, and the
+  // sitting itself checks bars, hands and mode (gdWatch); every one of them was off, so no step ever passed
+  if (r && r.type === 'guide' && !ses.wait && P.gdId) return false;
   return !!(ses.wait || !r || r.type !== 'song' || (findSong(r.song) || {}).id !== P.song.id || r.from !== P.from || r.to !== P.to || r.hands !== P.hands || r.mode !== smode() || !!P.win !== !!r.win);
 }
 

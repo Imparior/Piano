@@ -86,6 +86,9 @@ test('what a sitting changed: names that went up, a seam connected, what still s
   const stop = [...log.slice(0, 8), run(day(2, 0), 0, 8, { mode: 'recall', stopAt: 4 }), run(day(2, 0, 3), 0, 8, { mode: 'recall', stopAt: 4 })];
   const w = sittingChanges(ctxOf(log.slice(0, 8), day(2, 0)), ctxOf(stop), { ranges: [[0, 8]] });
   assert.ok(w.some((r) => r.mark === 'warn' && /Bar 4 into 5/.test(r.title)), w.map((r) => r.title).join(' | '));
+  // the last crossing clean: no "you still stop here" and no "Bar 5 still needs attention" beside the block's own "Clean"
+  const c = sittingChanges(ctxOf(log.slice(0, 8), day(2, 0)), ctxOf([...stop, run(day(2, 0, 6), 0, 8, { mode: 'recall' })]), { ranges: [[0, 8]] });
+  assert.ok(!c.some((r) => r.mark === 'warn' && /Bar 4 into 5|Bar 5 /.test(r.title)), c.map((r) => r.title).join(' | '));
 });
 
 test('stats file: the map block has every bar with hands and the phrases with advice', () => {

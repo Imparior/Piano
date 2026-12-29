@@ -11,7 +11,7 @@ import { barsText, unitText, blockPlayed } from './generator.js';
 import { H_BUILD, H_CHORDS } from './harmony.js';
 import { MOVE_STEPS } from './moves.js';
 import { rangeChips } from './songmodes.js';
-import { srUnit, srText } from './sread.js';
+import { srUnit, srText, srCheckLen } from './sread.js';
 import { BASICS, patPassed, randomPattern, piecePatterns } from './patterns.js';
 import { SHIFT_STEPS } from './shifts.js';
 import { ladderRun, ladderStart, ladderLine } from './ladder.js';
@@ -218,7 +218,7 @@ export function drillRuns(skill, drill, { data = {}, songs = [], cold = false, n
     return [{ type: 'keys', step: drill.step || 0, ...(drill.keys ? { keys: [...drill.keys] } : {}) }];
   }
   // the Staff course (0.31.0): one round of the unit; a check is a round of first tries without help
-  if (kind === 'sread') return [{ type: 'sread', unit: drill.unit, ...(cold ? { check: true, n: Math.max(2, n) } : {}) }];
+  if (kind === 'sread') return [{ type: 'sread', unit: drill.unit, ...(cold ? { check: true, n: srCheckLen(drill.unit, n) } : {}) }];
   if (kind === 'moves') return [{ type: 'moves', step: drill.steps ? movesStepOf(drill.steps, data) : drill.step || 0, ...(cold ? { check: true } : {}) }];
   if (kind === 'chfeel') return [{ type: 'chfeel', step: drill.step || 0, also: mapChords(data), ...(cold ? { check: true } : {}) }];
   if (kind === 'scale') {
@@ -386,7 +386,7 @@ export function planRows(session, { songs = [], data = {} } = {}) {
       // ("E♭ +3" read as an interval: the rest is "and 3 more"; the count is what the check really asks: partRuns
       // drops doubles and fills up to three items, a piece or a drill is one try)
       const tries = partRuns(p, { data, songs }).reduce((a, r) => a + (r.keys ? r.keys.length : r.n || 1), 0);
-      return { ...row, title: names.slice(0, 3).join(' · ') + (names.length > 3 ? ' and ' + (names.length - 3) + ' more' : ''), text: tries + (tries === 1 ? ' first try' : ' first tries') + ', no hints, no retry', role: roleOf(p, data) };
+      return { ...row, title: names.slice(0, 3).join(' · ') + (names.length > 3 ? ' and ' + (names.length - 3) + ' more' : ''), text: tries + (tries === 1 ? ' first try' : ' first tries') + ', only the first try counts', role: roleOf(p, data) };
     }
     if (p.part === 'tech') return { ...row, title: p.title, text: drillText(p, songs), isNew: !skillState(data, p.skill), role: roleOf(p, data), ...(p.sec ? { sec: SEC_TAG[p.sec] } : {}) };
     const where = capFirst(barsText(p.from, p.to));

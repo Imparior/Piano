@@ -73,7 +73,7 @@ function srBegin(unitId, o = {}) {
   const u = E.srUnit(unitId), drill = E.SR_DRILLS.includes(u.kind);
   const R = { tasks: [], day: srDay(), check: !!o.check, pool: o.pool || null, help: !o.check && drill && E.srDrillHelp(ST.data, E.srDK(u)), helpLeft: 0, streak: 0 };
   S.srSel = u.id;
-  S.sr = { unit: u.id, R, total: drill ? E.SREAD.DRILL_N : o.check ? Math.max(2, o.n || 3) : E.SREAD.ROUND, res: [], t: null, k: 0, errs: 0, wrong: [], wrongNow: null, shown: false, st: 'wait', tm: 0, fb: '', fbc: '', t0: 0, finished: false, sesRun: o.sesRun || sesNow || null, mix: [], ups: [], downs: [] };
+  S.sr = { unit: u.id, R, total: drill ? E.SREAD.DRILL_N : o.check ? E.srCheckLen(u.id, o.n) : E.SREAD.ROUND, res: [], t: null, k: 0, errs: 0, wrong: [], wrongNow: null, shown: false, st: 'wait', tm: 0, fb: '', fbc: '', t0: 0, finished: false, sesRun: o.sesRun || sesNow || null, mix: [], ups: [], downs: [] };
   if (S.screen === 'sread') show('sread'); else go('sread');
 }
 
@@ -207,7 +207,8 @@ export function srKey(m, on, t) {
 function srWrong(m, w) {
   const X = S.sr;
   X.errs++; X.wrong.push(m); X.wrongNow = m; X.mix.push([w, m]);
-  X.fb = E.srWrongText(w, m) + '. Play ' + srLabel(srName(w, X.t)); X.fbc = 'bad';
+  const nm = srLabel(srName(w, X.t));
+  X.fb = E.srWrongText(w, m, nm) + '. Play ' + nm; X.fbc = 'bad';
   srPaint();
 }
 

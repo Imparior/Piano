@@ -144,6 +144,13 @@ test('classes after the fact: echo (old runs), ahead, graze, slip, other, stalle
   assert.ok(x.events[0].retries >= 1); // a stall is a retry, not an error
 });
 
+test('hesitation: a gap shorter than the written note is not a stop, however fast the other keys came', () => {
+  // left hand, whole-bar chords at 100 bpm (2.4 s written): the first held 0.9 s, the rest tapped; then the same with 2.6 s
+  const lh = (first) => readAttempt(entry({ hands: 'L', range: '0-4', ms: first + 300, keys: [0, first, first + 100, first + 200].flatMap((ms, i) => [48, 52, 55].map((m) => [ms, m, 64, 60, i * 4, 1])) }), { song: SONG });
+  assert.equal(lh(900).hes, 0);
+  assert.equal(lh(2600).hes, 1);
+});
+
 test('hesitation: a long gap before an event against the run\'s own pace', () => {
   const rows = [0, 600, 1200, 1800, 2400, 3000, 3600, 4200, 6800, 7400, 8000, 8600].map((ms, i) => [ms, RH[i % 4], 64, 200, i, 1]);
   const A = readAttempt(entry({ range: '0-3', keys: rows, ms: 8600 }), { song: SONG });

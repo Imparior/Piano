@@ -110,8 +110,11 @@ export function sittingChanges(before, after, o = {}) {
   // what is still open in the bars he played: a seam he stops at, a bar that needs attention
   const played = (b) => !o.ranges || o.ranges.some(([f, t]) => b >= f && b < t);
   const warn = [];
-  for (const [, r] of after.F.seams) if (r.hands === fin && r.bar >= 1 && r.state === 'open' && (played(r.bar) || played(r.bar - 1))) warn.push({ b: r.bar, title: `Bar ${r.bar} into ${r.bar + 1}: you still stop here`, sub: 'First block next time' });
-  after.bs.forEach((_, b) => { const a = at(after, b); if (a && a.attention && played(b) && !warn.some((w) => w.b === b || w.b === b + 1)) warn.push({ b, title: `Bar ${b + 1} still needs attention`, sub: 'First block next time' }); });
+  // a join whose last crossing was clean is not "you still stop here" beside its own "Clean" (his photo of 2026-12-28, bar 12 into 13)
+  const stopsNow = (r) => r.state === 'open' && !(r.last.length && r.last[r.last.length - 1].ok);
+  for (const [, r] of after.F.seams) if (r.hands === fin && r.bar >= 1 && stopsNow(r) && (played(r.bar) || played(r.bar - 1))) warn.push({ b: r.bar, title: `Bar ${r.bar} into ${r.bar + 1}: you still stop here`, sub: 'It comes back in a later lesson' });
+  const joinedNow = (b) => { const r = after.F.seams.get(fin + '|' + b); return !!r && r.state === 'open' && !stopsNow(r); }; // its stop was the reason
+  after.bs.forEach((_, b) => { const a = at(after, b); if (a && a.attention && played(b) && !joinedNow(b) && !warn.some((w) => w.b === b || w.b === b + 1)) warn.push({ b, title: `Bar ${b + 1} still needs attention`, sub: 'It comes back in a later lesson' }); });
   warn.sort((x, y) => x.b - y.b);
   const keep = rows.sort((x, y) => x.rank - y.rank);
   const out = [...keep.slice(0, Math.max(1, max - Math.min(1, warn.length))), ...warn.slice(0, 1).map((w) => ({ title: w.title, sub: w.sub, mark: 'warn' }))];

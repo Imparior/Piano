@@ -519,6 +519,8 @@ export function srFinish(data, unitId, res, now = 0) {
   const entry = SR_DRILLS.includes(u.kind) ? { t: now, kind: 'drill', key: 'sread:' + dk, n: own.length, ok, bpm: 0, mode: 'sread' } : null;
   return { n: own.length, ok, share, entry };
 }
+// Tries of a check round (0.100.1): a drill unit is judged by a whole round of 10, a note unit by n first tries.
+export const srCheckLen = (unitId, n = 3) => { const u = srUnit(unitId); return u && SR_DRILLS.includes(u.kind) ? SREAD.DRILL_N : Math.max(2, n || 3); };
 // Help at the start of a drill round: on until a round of this kind went at least 80 % without help.
 export const srDrillHelp = (data, kind) => !((srState(data).k[kind] || {}).best >= 0.8);
 
@@ -567,11 +569,12 @@ export function mergeSread(a, b) {
 }
 
 // Words for a wrong key on the staff: "One step too high: you played E4, the note is D4".
-export function srWrongText(want, got) {
+// wantName = the name the staff shows (0.100.1: a written D♭4 was called C♯4 here and D♭4 right after).
+export function srWrongText(want, got, wantName = noteName(want)) {
   const a = step(want), b = step(got);
   const blackGot = !LETTER_PC.includes(pcOf(got)), blackWant = !LETTER_PC.includes(pcOf(want));
-  if (blackGot || blackWant) return `You played ${noteName(got)}. The note is ${noteName(want)}`;
+  if (blackGot || blackWant) return `You played ${noteName(got)}. The note is ${wantName}`;
   const d = b - a, k = Math.abs(d);
   const words = k === 7 ? 'An octave' : k === 1 ? 'One step' : k + ' steps';
-  return `${words} too ${d > 0 ? 'high' : 'low'}: you played ${noteName(got)}, the note is ${noteName(want)}`;
+  return `${words} too ${d > 0 ? 'high' : 'low'}: you played ${noteName(got)}, the note is ${wantName}`;
 }

@@ -18,7 +18,7 @@ import { nextStep as pieceNextStep, PIECE_MODES } from './piece.js';
 import { pieceLesson } from './ladder.js';
 import { BASICS } from './patterns.js';
 import { pieceNeeds, needSkills } from './needs.js';
-import { srFragPool } from './sread.js';
+import { srFragPool, srCheckLen } from './sread.js';
 import { SKILLS, DRILLS_NOW, MAX_OPEN_SKILLS, skillOf, allSkills, skillState, isPracticed, openSkills, coldDue, coldOverdue, fragmentSkills, trackTitle, isOptional } from './skills.js';
 
 // Lesson lengths (0.34.0, Viktor 2026-12-12: "Предусмотреть длительность 15, 20, 30, 45 и 60 минут"); 10 stays for
@@ -394,7 +394,7 @@ export function buildSession({ data = {}, prog = null, songs = [], song = null, 
       if (!p) continue;
       const d = drillFor(p.s, drills);
       if (!(p.s.check.type === 'tasks' || (d && d.kind === 'sread'))) continue;
-      const n = Math.max(2, p.s.check.cold || 2), sec = d.kind === 'sread' ? 30 : COLD_SEC.tasks * n;
+      const n = Math.max(2, p.s.check.cold || 2), sec = d.kind === 'sread' ? 6 * srCheckLen(d.unit, n) : COLD_SEC.tasks * n;
       if (items.length && sec > left) continue;
       left -= sec;
       items.push({ skill: p.s.id, title: p.s.title, drill: d, sec, n, why: 'Without help: what stayed from this lesson' });
@@ -493,6 +493,7 @@ export const unitText = (u, n) => (UNIT[u] || UNIT.first)[n === 1 ? 0 : 1];
 const label = (p, songs) => {
   if (p.part === 'tech') return p.title;
   if (p.part === 'cold') return 'First tries';
+  if (p.part === 'check') return 'Check without help'; // it has no bars (0.100.1: the summary said "bars NaN–undefined")
   const s = (songs || []).find((x) => x.id === p.song);
   return (s ? shortTitle(s) + ', ' : '') + barsText(p.from, p.to) + (p.part === 'free' ? ' without hints' : '');
 };
@@ -511,7 +512,7 @@ export function sessionRecord(session, results = [], now = Date.now()) {
 
 // Three lines: what worked (with a number), what did not yet, where the next session starts.
 // changes = what syncSkills returned during the session; next = the session buildSession gives after it (optional).
-export function sessionSummary(session, results = [], { changes = [], next = null, songs = [] } = {}) {
+export function sessionSummary(session, results = [], { changes = [], next = null, songs = [], opens = null } = {}) { // opens = the bars the piece planner opens next (text), it wins over the old ladder's goal
   const rows = session.parts.map((p, i) => ({ p, r: results[i], sc: score(results[i]) })).filter((x) => x.sc !== null);
   const num = (x) => label(x.p, songs) + ': ' + x.r.ok + ' of ' + x.r.n + ' ' + unitText(x.p.part === 'piece' || x.p.part === 'free' ? 'clean' : x.r.u, x.r.n);
   const up = changes.filter((c) => c.to === 'P' || c.to === 'R');
@@ -524,7 +525,7 @@ export function sessionSummary(session, results = [], { changes = [], next = nul
   const np = next && (next.parts.find((p) => p.src === 'failed') || next.parts.find((p) => p.part === 'piece') || next.parts.find((p) => p.part === 'tech'));
   const lesson = np && np.part === 'piece' && np.ladder ? np.ladder : null;
   const ps = lesson && (songs || []).find((x) => x.id === np.song);
-  const start = lesson ? 'Next time: ' + (ps ? shortTitle(ps) + ' lesson, ' : '') + lesson.goal.replace(/^Today: /, '')
+  const start = lesson && opens ? 'Next time: ' + (ps ? shortTitle(ps) + ', ' : '') + opens : lesson ? 'Next time: ' + (ps ? shortTitle(ps) + ' lesson, ' : '') + lesson.goal.replace(/^Today: /, '')
     : np ? 'Next time: ' + label(np, songs) + (np.part === 'piece' ? ' in ' + (PIECE_MODES[np.mode] || np.mode) : '') : 'Next time: pick a piece in Songs';
   // what was new in this lesson (0.34.0: the summary names the new material too)
   const met = [...new Set(changes.filter((c) => c.to === 'I').map((c) => c.id))].map(skillOf).filter(Boolean);
