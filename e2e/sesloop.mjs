@@ -3,6 +3,7 @@
 // too-easy sheet comes also after an early miss, and "Keep going" goes on in the same block (0.26.0).
 // Run: python3 -m http.server 8123 & node e2e/sesloop.mjs   (MISS=1: the first task gets a wrong key first)
 import { createRequire } from 'module';
+import { framed } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const browser = await chromium.launch();
@@ -16,7 +17,7 @@ await ctx.addInitScript(() => {
   const items = {}; for (const p of [0, 2, 4, 5, 7, 9, 11]) items['note:' + p] = it(10);
   if (!localStorage.getItem('piano.data.v1')) localStorage.setItem('piano.data.v1', JSON.stringify({ v: 2, items, rounds: [], log: [], sessions: [], lessons: [] }));
 });
-const page = await ctx.newPage();
+const page = framed(await ctx.newPage());
 const errors = []; page.on('pageerror', (e) => errors.push(e.message));
 const sleep = (ms) => page.waitForTimeout(ms);
 await page.goto(process.env.URL || 'http://localhost:8123/'); await sleep(400);

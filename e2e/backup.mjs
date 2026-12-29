@@ -12,6 +12,7 @@ import path from 'path';
 import { buildHistory } from '../test/fixtures/songhistory.js';
 import { ghMock } from '../test/fixtures/ghmock.js';
 import * as E from '../js/engine/index.js';
+import { framed } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -56,7 +57,7 @@ async function open({ seed = null, w = 412, h = 915 } = {}) {
     window.__pianoSync = { branch };
     if (seed && !localStorage.getItem('piano.songs.v1')) for (const [k, v] of Object.entries(seed)) localStorage.setItem(k, v);
   }, { seed, branch });
-  const page = await ctx.newPage();
+  const page = framed(await ctx.newPage());
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|ERR_INTERNET_DISCONNECTED/.test(m.text())) errors.push(m.text()); });

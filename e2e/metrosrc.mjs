@@ -2,6 +2,7 @@
 // Roland FP-10 that answers SysEx like the FP-30 protocol (copied from e2e/pianometro.mjs). Fold 832x655 and phone 412.
 // Run: python3 -m http.server 8123 & node e2e/metrosrc.mjs   (SHOTS=dir saves screenshots)
 import { createRequire } from 'module';
+import { framed, tempoSheet } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -64,7 +65,7 @@ const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gestur
 const run = async (W, H, opt) => {
   const ctx = await browser.newContext({ viewport: { width: W, height: H }, hasTouch: true, colorScheme: 'dark', serviceWorkers: 'block', deviceScaleFactor: shots ? 2 : 1 });
   await ctx.addInitScript(fakeRoland, opt);
-  const page = await ctx.newPage();
+  const page = framed(await ctx.newPage());
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto(URL + '#/songs');
@@ -72,45 +73,46 @@ const run = async (W, H, opt) => {
   const sleep = (ms) => page.waitForTimeout(ms);
   const tag = W + (opt.silent ? '-silent' : opt.refuse ? '-refuse' : '');
   const shot = async (n) => { if (shots) await page.screenshot({ path: `${shots}/${n}-${tag}.png` }); };
-  const src = () => page.evaluate(() => { const e = document.getElementById('msrc'); const p = e && e.querySelector('[aria-pressed=true]'); return { html: e ? e.textContent.trim() : null, on: p ? p.dataset.v : '', piano: !!window.__piano.cfg().pianoMetro, pm: window.__piano.state().pm().phase }; });
+  const src = () => page.evaluate(() => { const e = [...document.querySelectorAll('[data-ms=metro] .ms-r')].find((r) => r.querySelector('[data-act=mt-src]')); const p = e && e.querySelector('[aria-pressed=true]'); return { html: e ? e.textContent.trim() : null, on: p ? p.dataset.v : '', piano: !!window.__piano.cfg().pianoMetro, pm: window.__piano.state().pm().phase }; });
   await page.evaluate(() => { const c = window.__piano.cfg(); c.song.mode = 'notes'; c.song.metro = false; window.__piano.openSong('ode', 0, 'R'); });
   await sleep(400);
+  await tempoSheet(page); // 0.103.0: where the click comes from stands in Tempo and click
   let s = await src();
-  ok(/App click/.test(s.html) && /Piano click/.test(s.html) && s.on === 'app', tag + ': the control shows next to Metronome with App click on: ' + JSON.stringify(s));
-  const box = await page.evaluate(() => { const r = document.getElementById('msrc').getBoundingClientRect(), m = document.querySelector('.metro').getBoundingClientRect(); return { r: [r.left, r.top, r.right, r.bottom], m: [m.left, m.top], vw: innerWidth }; });
+  ok(/Comes from/.test(s.html) && /Piano/.test(s.html) && /Phone/.test(s.html) && s.on === 'phone', tag + ': the control shows next to Metronome with App click on: ' + JSON.stringify(s));
+  const box = await page.evaluate(() => { const r = document.querySelector('[data-act=mt-src][data-v=phone]').getBoundingClientRect(); return { r: [r.left, r.top, r.right, r.bottom], vw: innerWidth }; });
   ok(box.r[2] <= box.vw + 0.5, tag + ': the control fits the screen width: ' + JSON.stringify(box));
   await shot('ms1-app');
-  await page.click('#msrc [data-v=piano]');
+  await tempoSheet(page); await page.click('[data-act=mt-src][data-v=piano]');
   await sleep(opt.silent ? 3600 : 900); // the app asks three times, 1 s each
   s = await src();
   if (opt.refuse) {
-    ok(!s.piano && s.on === 'app', tag + ': SysEx refused: the option stays off, App click: ' + JSON.stringify(s));
+    ok(!s.piano && s.on === 'phone', tag + ': SysEx refused: the option stays off, App click: ' + JSON.stringify(s));
   } else if (opt.silent) {
     ok(s.piano && s.on === 'piano' && /did not answer: it is sent the metronome anyway, the phone does not click/.test(s.html), tag + ': no answer: says the phone does not click: ' + JSON.stringify(s));
     await page.evaluate(() => { window.__fake.P.oscs = 0; });
-    await page.click('[data-act=song-metro]');
+    await tempoSheet(page, false); await page.click('#clkBtn');
     await sleep(1500);
     // 0.49.3 (Viktor 2026-12-14): Piano click never gives the click back to the phone; the piano is sent the metronome anyway
     const o = await page.evaluate(() => ({ oscs: window.__fake.P.oscs, on: window.__fake.P.on }));
     ok(o.oscs === 0 && o.on, tag + ': Metronome on: the piano clicks, the phone does not ' + JSON.stringify(o));
     await shot('ms3-noanswer');
-    await page.click('[data-act=song-metro]');
+    await tempoSheet(page, false); await page.click('#clkBtn');
   } else {
     ok(s.piano && s.on === 'piano' && s.pm === 'ready' && !/answered|Waiting|Asking/.test(s.html), tag + ': Piano click: the piano answered: ' + JSON.stringify(s));
     await page.evaluate(() => { window.__fake.P.oscs = 0; });
-    await page.click('[data-act=song-metro]');
+    await tempoSheet(page, false); await page.click('#clkBtn');
     await sleep(1200);
     let P = await page.evaluate(() => ({ on: window.__fake.P.on, oscs: window.__fake.P.oscs, bpm: window.__fake.P.bpm }));
     ok(P.on && P.oscs === 0, tag + ': Metronome on: the piano clicks, the app does not: ' + JSON.stringify(P));
     await shot('ms2-piano');
-    await page.click('#msrc [data-v=app]');
+    await tempoSheet(page); await page.click('[data-act=mt-src][data-v=phone]');
     await sleep(900);
     P = await page.evaluate(() => ({ on: window.__fake.P.on, oscs: window.__fake.P.oscs }));
     s = await src();
-    ok(!P.on && P.oscs >= 1 && !s.piano && s.on === 'app', tag + ': App click while running: the piano stops, the app clicks: ' + JSON.stringify({ ...P, ...s }));
-    await page.click('[data-act=song-metro]');
+    ok(!P.on && P.oscs >= 1 && !s.piano && s.on === 'phone', tag + ': App click while running: the piano stops, the app clicks: ' + JSON.stringify({ ...P, ...s }));
+    await tempoSheet(page, false); await page.click('#clkBtn');
     // the option is the one of Settings › Piano
-    await page.click('#msrc [data-v=piano]');
+    await tempoSheet(page); await page.click('[data-act=mt-src][data-v=piano]');
     await sleep(800);
     await page.evaluate(() => window.__piano.go('settings'));
     await sleep(300);

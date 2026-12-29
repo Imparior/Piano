@@ -54,7 +54,7 @@ export function staffMarks(sys, marks, beatOfBar) {
   }
   for (const m of marks) {
     if (m.bar < sys.first || m.bar > sys.last) continue;
-    const c = sys.colAt(m.beat == null ? beatOfBar(m.bar) : m.beat), x = c.x + 13;
+    const c = sys.colAt(m.beat == null ? beatOfBar(m.bar) : m.beat), x = c.x + c.w / 2;
     if (m.k === 'e') {
       let y = mid - 6;
       if (Math.abs(x - last) < 34) y += 15;

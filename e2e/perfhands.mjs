@@ -3,6 +3,7 @@
 // Fake FP-10 from e2e/metrosrc.mjs; its real click phase is PHASE ms after the toggle. Fold 832x750 and phone 412.
 // Run: python3 -m http.server 8123 & node e2e/perfhands.mjs
 import { createRequire } from 'module';
+import { framed, tempoSheet } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -63,7 +64,7 @@ const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gestur
 const run = async (W, H) => {
   const ctx = await browser.newContext({ viewport: { width: W, height: H }, hasTouch: true, colorScheme: 'dark', serviceWorkers: 'block' });
   await ctx.addInitScript(fakeRoland, {});
-  const page = await ctx.newPage();
+  const page = framed(await ctx.newPage());
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto(URL + '#/songs');
@@ -85,7 +86,7 @@ const run = async (W, H) => {
   };
   await page.evaluate(() => { const c = window.__piano.cfg(); c.song.mode = 'notes'; c.song.metro = true; c.song.hands = 'B'; c.song.tempo.shchedryk = 50; window.__piano.openSong('shchedryk', 0, 'B'); });
   await sleep(400);
-  await page.click('#msrc [data-v=piano]');
+  await tempoSheet(page); await page.click('[data-act=mt-src][data-v=piano]'); await tempoSheet(page, false);
   await sleep(900);
   await page.evaluate((m) => window.__piano.songMode(m), 'perf');
   await sleep(300);

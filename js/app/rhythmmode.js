@@ -20,12 +20,16 @@ import { noteError } from './diary.js';
 import { dropRaw, keepRaw, logRaw } from './rawrun.js';
 import { rtAfter, rtArm, rtBar, rtCin, rtClick, rtGoFrom, rtKeyMark, rtPlay, rtPrep, rtTag, runClock } from './rtstage.js';
 
+// Every switch of the click (the dock's button, the sheet's switch) shows whether it is on
+export function metroMark() {
+  const on = String(!!SC().metro);
+  document.querySelectorAll('[data-act="song-metro"]').forEach((b) => b.setAttribute(b.classList.contains('sw') ? 'aria-checked' : 'aria-pressed', on));
+}
+
 // The tempo control shows the tempo in force (after the app raised it: warm-ups, the Rhythm ladder).
 export function tempoShow(s) {
-  const tv = $('tpv'), ti = document.querySelector('[data-act=song-tempo]'), tb = $('tpb');
-  if (tv) tv.textContent = Math.round(tempoPct(s)) + '%';
-  if (ti) ti.value = Math.min(100, tempoPct(s));
-  if (tb && document.activeElement !== tb) tb.value = Math.round(songBpm(s));
+  const tb = $('tpb');
+  if (tb) tb.textContent = Math.round(songBpm(s));
 }
 
 
@@ -415,7 +419,7 @@ function passDone(t, sum, runNow, key, at, saved) {
     if (!pass && J.why(true)) line = 'Not passed: ' + J.why(true) + '. ' + line;
     const bad = badBars(J);
     P.res = perfRes(P, { ps: psOf(ps, J, pass), sc, pass, j: J, chip: !P.first ? ['mut', 'Practice try'] : pass ? ['ok', 'Passed'] : ['no', 'Not yet'], line, where: J.text.join(' ') + (wkWhere ? ' ' + wkWhere : ''), worst: bad.length ? bad[0][0] : null, extra: lhr.html });
-    P.fb = wk.groups.length ? (pass ? 'Passed' : 'Not yet') + ': ' + E.wrongCount(wk.groups) + ' (list below).' : ''; P.fbc = pass ? 'ok' : 'warn';
+    P.fb = wk.groups.length ? (pass ? 'Passed' : 'Not yet') + ': ' + E.wrongCount(wk.groups) + ' (see Details).' : ''; P.fbc = pass ? 'ok' : 'warn';
     if (pass && !P.off) P.cleans = (P.cleans || 0) + 1; // a passed Performance run is a clean run of a session block
     return;
   }

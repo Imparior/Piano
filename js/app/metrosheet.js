@@ -5,10 +5,11 @@ import * as MV from '../metroview.js';
 import * as TR from './transport.js';
 import { ST } from './state.js';
 import { S, cfg, saveCfg, toast } from './store.js';
-import { SC, armed, beatMsOf, latMs, running, sbars, setBpm, songBpm, tempoPct, timed, unitOf } from './songcore.js';
+import { SC, armed, beatMsOf, flowOn, latMs, running, sbars, setBpm, smode, songBpm, tempoPct, timed, unitOf } from './songcore.js';
 import { metro, metroSrcInfo, metroSource, audio, stopListen } from './listen.js';
 import { pianoClick } from './hub.js';
 import { paintSheet } from './screens.js';
+import { rtOwns } from './rtrainer.js';
 import { tempoChanged } from './events.js';
 import { startRun } from './songrun.js';
 
@@ -30,11 +31,11 @@ export function metroSheetHtml() {
   let subHelp = 'quieter than the beats · Rhythm and Listen';
   if (has && c.sub === 'auto') {
     const sb = TR.subOf(P.notes || [], sbars()[P.from], beatMsOf(P.song));
-    subHelp = sb > 1 ? `Auto: ${SUBN[sb]} here (the shortest notes in these bars)` : 'Auto: none here (the notes are on the beats, or the tempo is over 100)';
+    subHelp = sb > 1 ? `Auto: ${SUBN[sb]} here` : 'Auto: none here';
   } else if (c.sub === 'off') subHelp = 'No subdivision clicks';
   const info = has ? metroSrcInfo() : { show: false, piano: false, note: '' };
   return MV.metroSheet({
-    hasSong: has,
+    hasSong: has, metro: !has || (smode() === 'rhythm' && rtOwns(P)) || smode() === 'recall' || flowOn() ? null : !!SC().metro,
     bpm: has ? clickBpm() : 0, unitName: UNIT[u] || 'beat', quarter: has && u !== 1 ? Math.round(songBpm(P.song)) : null,
     pct: has ? Math.round(tempoPct(P.song)) : 0, written: has ? Math.round(P.song.bpm / u) : 0,
     taps: E.tapBpm(taps), sound: c.sound, accent: c.accent !== false, sub: String(c.sub === 1 ? 'off' : c.sub), subHelp,
@@ -61,8 +62,22 @@ function refresh() {
   const m = document.createElement('div');
   m.innerHTML = metroSheetHtml();
   for (const id of ['mtInfo', 'mtTapInfo']) { const a = el.querySelector('#' + id), b = m.querySelector('#' + id); if (a && b) a.textContent = b.textContent; }
+  srcSync(el, m);
   const a = el.querySelector('#mtBpm'), b = m.querySelector('#mtBpm');
   if (a && b && document.activeElement !== a) a.value = b.value;
+}
+
+// where the click comes from: the piano answers (or not) while the sheet is open, so the row follows it (paintSong)
+let srcKey = '';
+function srcSync(el, m) {
+  const row = (x) => { const b = x.querySelector('[data-act=mt-src]'); return b && b.closest('.ms-r'); }, a = row(el), b = row(m);
+  if (a && b && a.innerHTML !== b.innerHTML) a.innerHTML = b.innerHTML;
+}
+export function metroSheetSync() {
+  if (S.sheet !== 'metro') { srcKey = ''; return; }
+  const i = metroSrcInfo(), k = [i.show, i.piano, i.note].join('|');
+  if (srcKey === k) return;
+  srcKey = k; refresh();
 }
 
 function hearStart() {

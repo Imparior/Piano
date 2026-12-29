@@ -8,7 +8,7 @@ import { $, S, cfg, saveCfg, savePe, toast } from './store.js';
 import { ST } from './state.js';
 import { SC, abandon, armed, barAt, finH, flowOn, running, sbars, setRange, smode, timed } from './songcore.js';
 import { paintSong } from './songpaint.js';
-import { paintSheet, show } from './screens.js';
+import { paintSheet, platesShut, show } from './screens.js';
 import { compareStop, takeStart } from './replay.js';
 
 export const pedalWanted = () => !!cfg.song.pedal;
@@ -197,7 +197,7 @@ export function pedalAct(x, v) {
   if (x === 'pedal') {
     cfg.song.pedal = !cfg.song.pedal;
     const first = cfg.song.pedal && !cfg.song.pedalSeen;
-    if (first) { cfg.song.pedalSeen = true; S.fsetup = false; }
+    if (first) { cfg.song.pedalSeen = true; platesShut(); }
     saveCfg();
     S.sheet = null;
     paintSheet();

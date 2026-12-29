@@ -2,6 +2,7 @@
 // (interval lesson with five help levels, mistake text, the try marked u = 1), the drill screens' "?" and the language switch.
 // Run: python3 -m http.server 8123 & node e2e/explain.mjs   (W, H set the size; SHOTS=dir saves screenshots)
 import { createRequire } from 'module';
+import { framed } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -12,7 +13,7 @@ const ok = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) fai
 const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: shots ? 2 : 1, hasTouch: true, serviceWorkers: 'block' });
 await ctx.addInitScript(() => { Object.defineProperty(navigator, 'requestMIDIAccess', { value: undefined, configurable: true }); });
-const page = await ctx.newPage();
+const page = framed(await ctx.newPage());
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });

@@ -3,6 +3,7 @@
 // Fake FP-10 plays Shchedryk bars 21-24 key by key (audit-H walk2 / walk3 / walk4).
 // Run: python3 -m http.server 8123 & node e2e/stagefix.mjs   (W=412|840)
 import { createRequire } from 'module';
+import { counts, framed, stageOf } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -21,7 +22,7 @@ const fakeMidi = () => {
 const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 1, hasTouch: true, colorScheme: 'dark', serviceWorkers: 'block' });
 await ctx.addInitScript(fakeMidi);
-const page = await ctx.newPage(); page.setDefaultTimeout(1500);
+const page = framed(await ctx.newPage()); page.setDefaultTimeout(1500); page.setDefaultNavigationTimeout(20000);
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 const text = (sel) => page.textContent(sel).then((t) => (t || '').replace(/\s+/g, ' ').trim()).catch(() => '');
@@ -32,7 +33,7 @@ const last = async () => { const r = await runs(); return r[r.length - 1]; };
 const play = async (upTo, miss = -1, gap = 30) => { const s = await sp(); const n = upTo == null ? s.n : upTo; for (let i = 0; i < n; i++) { if (i === miss) await press([s.steps[i][0] + 1]); await press(s.steps[i], 50, gap); } await sleep(350); };
 const click = async (sel) => { await page.click(sel); await sleep(250); };
 const restart = async () => { await page.evaluate(() => (document.querySelector('[data-act=song-restart]') || document.querySelector('#runBtn')).click()); await sleep(200); };
-const seg = () => text('#modeSeg [aria-pressed=true]');
+const seg = () => stageOf(page);
 const open = async (hands) => {
   await page.goto(URL + '#/songs'); await sleep(600);
   await page.evaluate(() => { const c = window.__piano.cfg(); c.song.mode = 'notes'; c.song.lview = 'staff'; c.song.pp = true; c.song.tempo.shchedryk = 60; c.lat = { ms: 0 }; });
@@ -48,24 +49,24 @@ for (const k of [1, 0, 4, 3, 5]) { await play(k, k > 2 ? k - 1 : -1); await rest
 await play(null, 7, 90);
 let r = await last();
 ok(r.st === 'practice' && !r.ab, 'F1: the first full pass is stored practice: ' + JSON.stringify(r));
-ok((await seg()) === 'Practice' && /Full pass done: now in Practice/.test(await text('#sfb')), 'F1: the switch says Practice and one line says why: ' + (await seg()) + ' / ' + (await text('#sfb')));
+ok((await seg()) === 'Practice' && /From now on the tries count/.test(await text('#sfb')), 'F1: the switch says Practice and one line says why: ' + (await seg()) + ' / ' + (await text('#sfb')));
 for (let i = 0; i < 3; i++) await play(null, -1, 80);
 const b1 = await bucket();
 ok(/^e\w? ?/.test(b1.stages) && (b1.stages.match(/pF/g) || []).length === 4 && !/eF/.test(b1.stages), 'F1: 4 passes count as practice, the stops stay explore: ' + b1.stages);
 ok(b1.bars !== '-,-,-,-' && !/New,New,New,New/.test(b1.bars), 'F1: bar statuses move off New after the passes: ' + b1.bars);
 ok(!/Next: play it once in Learn/.test(await text('#satw')), 'F1: no "play it once in Learn" after four passes');
 // F5: the pick belongs to the bars + hands: another hand opens in Explore again
-await click('#axExplore');
+await counts(page, false);
 ok((await seg()) === 'Explore', 'F5: his own Explore pick holds on these bars');
 await click('#handSeg [data-v=L]');
 ok((await seg()) === 'Explore', 'F5: new hands open in Explore (no finished pass there)');
-await click('#axLearn');
+await counts(page);
 await click('#handSeg [data-v=R]');
 ok((await seg()) === 'Practice', 'F5: back on the right hand the automatic stage reads the history: Practice, not his old pick');
 // F6: a tap on another stage stores the broken-off try under the old stage
 await click('#handSeg [data-v=B]');
 ok((await seg()) === 'Explore', 'both hands: Explore (nothing finished there)');
-await play(5, 3); await click('#axLearn');
+await play(5, 3); await counts(page);
 r = await last();
 ok(r.ab === 1 && r.st === 'explore', 'F6: the try broken off by the stage tap is stored as explore: ' + JSON.stringify(r));
 

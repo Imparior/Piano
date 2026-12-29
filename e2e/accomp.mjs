@@ -2,6 +2,7 @@
 // Chord names view, Chords sheet, pedal lane, Rhythm with chord changes on time + Balance + Pedal, progress per pattern.
 // Fake Web MIDI piano, Galaxy Z Fold open size. Run: python3 -m http.server 8123 & node e2e/accomp.mjs   (SHOTS=dir)
 import { createRequire } from 'module';
+import { framed } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -29,7 +30,7 @@ const W = +(process.env.W || 832), H = +(process.env.H || 655);
 const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: +(process.env.DSF || 1), hasTouch: true, colorScheme: 'dark' });
 await ctx.addInitScript(fakeMidi);
 await ctx.addInitScript(() => { const k = 'piano.settings', s = JSON.parse(localStorage.getItem(k) || '{}'); if (!s.song || !s.song.sv) { s.song = Object.assign(s.song || {}, { lview: 'tl', cview: 'blank', view: 'tl', sv: 1 }); localStorage.setItem(k, JSON.stringify(s)); } }); // 0.26.0: this test checks the timeline / blank views (staff: e2e/staff.mjs)
-const page = await ctx.newPage();
+const page = framed(await ctx.newPage());
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });

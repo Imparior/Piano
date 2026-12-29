@@ -3,6 +3,7 @@
 // Counts browser notes still due (oscillators of open audio contexts that stop in the future) and piano notes sent.
 // Run: python3 -m http.server 8123 & node e2e/listenstop.mjs
 import { createRequire } from 'module';
+import { framed } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -28,7 +29,7 @@ const init = () => {
 const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: 832, height: 655 }, hasTouch: true, colorScheme: 'dark' });
 await ctx.addInitScript(init);
-const page = await ctx.newPage();
+const page = framed(await ctx.newPage());
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 const sleep = (ms) => page.waitForTimeout(ms);

@@ -1,6 +1,7 @@
 // Progress: practice time (0.9.0). Total time, last 7 days, days in a row, 14-day bars and a row per day, from data.sessions.
 // Run: python3 -m http.server 8123 & node e2e/progress.mjs   (SHOTS=dir saves screenshots; W, H, DSF set the size)
 import { createRequire } from 'module';
+import { framed } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -52,7 +53,7 @@ const mk = async (seed) => {
     }
     localStorage.setItem('piano.data.v1', JSON.stringify({ v: 1, items: {}, rounds, log: [], sessions, lessons }));
   });
-  const page = await ctx.newPage();
+  const page = framed(await ctx.newPage());
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
@@ -188,7 +189,7 @@ const shot = async (page, n) => { if (shots) await page.screenshot({ path: `${sh
     const raw = JSON.stringify({ v: 1, items, rounds: [{ t: now + 60000, kind: 'chord', n: 10, ok: 8, med: 3000 }], log, sessions: [], lessons: [{ t: now + 70000, n: 2, min: 20, extra: true, passed: false, done: true, ms: 600000, blocks: [] }], est: 1 });
     localStorage.setItem('piano.data.v1', raw);
   });
-  const page = await ctx.newPage();
+  const page = framed(await ctx.newPage());
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto(URL);

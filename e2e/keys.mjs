@@ -3,6 +3,7 @@
 // is skipped), a Today session that starts the course by itself; layout and page errors.
 // Run: python3 -m http.server 8123 & node e2e/keys.mjs   (W, H set the size; SHOTS=dir saves screenshots)
 import { createRequire } from 'module';
+import { framed } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -20,7 +21,7 @@ async function open(data, hash = '#/practice', cfg = null) {
     if (!localStorage.getItem('piano.data.v1')) localStorage.setItem('piano.data.v1', JSON.stringify(d));
     if (c && !localStorage.getItem('piano.settings')) localStorage.setItem('piano.settings', JSON.stringify(c));
   }, { d: data, c: cfg });
-  const page = await ctx.newPage();
+  const page = framed(await ctx.newPage());
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });

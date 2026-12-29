@@ -4,6 +4,7 @@
 // changes no progress. Fingers switch off = no picker.
 // Run: python3 -m http.server 8123 & node e2e/fingers.mjs   (W=412|840|1280, SHOTS=dir, URL)
 import { createRequire } from 'module';
+import { framed } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -15,7 +16,7 @@ const browser = await chromium.launch();
 for (const W of process.env.W ? [+process.env.W] : [412, 840, 1280]) {
   const H = W < 600 ? 915 : W < 1000 ? 1000 : 900;
   const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: +(process.env.DSF || 1), hasTouch: true, colorScheme: 'dark' });
-  const page = await ctx.newPage();
+  const page = framed(await ctx.newPage());
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   const open = async (view = 'staff') => {

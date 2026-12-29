@@ -2,6 +2,7 @@
 // 204, 205, 258, 263, 264, 265, 266, 267, 269/281, plus the back-to-memory and tempo rules found by playing.
 // Fake Web MIDI piano, Galaxy Z Fold open size, dark. Run: python3 -m http.server 8123 & node e2e/songfix.mjs
 import { createRequire } from 'module';
+import { framed, tempoSheet } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -29,7 +30,7 @@ const fakeMidi = () => {
 const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
 const ctx = await browser.newContext({ viewport: { width: 832, height: 655 }, hasTouch: true, colorScheme: 'dark', serviceWorkers: 'block' });
 await ctx.addInitScript(fakeMidi);
-const page = await ctx.newPage();
+const page = framed(await ctx.newPage());
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
@@ -50,15 +51,15 @@ await page.evaluate(() => { window.__piano.cfg().song.mode = 'notes'; window.__p
 await sleep(250);
 await playRun();
 let s = await sp();
-ok(s.done && /Clean · 1 in a row/.test(s.fb), 'Learn run clean: ' + s.fb);
+ok(s.done && /^Clean, no stops\. /.test(s.fb), 'Learn run clean: ' + s.fb);
 let n0 = await logs();
 await press(s.first); // at once, well before the 1.3 s restart
 s = await sp();
 ok(s.idx === 1 && !s.done, 'the first note right after the run starts the next run at once (idx 1): ' + JSON.stringify([s.idx, s.done]));
-ok(/Clean · 1 in a row/.test(await text('#sfb')), 'the line about the run that just ended stays a moment: ' + (await text('#sfb')));
+ok(/^Clean, no stops\. /.test(await text('#sfb')), 'the line about the run that just ended stays a moment: ' + (await text('#sfb')));
 await playRun();
 s = await sp();
-ok(/Clean · 2 in a row/.test(s.fb), 'the second run, started by that key, is clean (no wrong keys against note 1): ' + s.fb);
+ok(/^Clean, no stops, 2 in a row\. /.test(s.fb), 'the second run, started by that key, is clean (no wrong keys against note 1): ' + s.fb);
 ok((await logs()) === n0 + 1, 'the second run is logged once');
 // a key that is not the first note does not start a run
 await press([s.first[0] + 1]);
@@ -133,16 +134,16 @@ const rhythmRun = async (skip = -1) => {
 };
 await rhythmRun();
 await rhythmRun();
-const tp = await page.evaluate(() => ({ set: window.__piano.cfg().song.tempo.ode, label: document.getElementById('tpv').textContent, slider: document.querySelector('[data-act=song-tempo]').value }));
+const tp = await page.evaluate(() => ({ set: window.__piano.cfg().song.tempo.ode, label: document.getElementById('tpb').textContent }));
 // Rhythm Trainer plan W1 B (F11): the tempo is never raised behind his back; after 3 clean runs a tempo offer asks (+4 bpm)
-ok(tp.set === 60 && tp.label === '60%' && tp.slider === '60', 'two passes at 60 %: the tempo stays (no silent +10 %): ' + JSON.stringify(tp));
+ok(tp.set === 60 && tp.label === '60', 'two passes at 60 %: the tempo stays (no silent +10 %): ' + JSON.stringify(tp));
 await rhythmRun();
 const offer = await page.$('#sumBtns [data-act=song-tempo-to]'); // 0.67.0: the offer is a button on the short line, its why in the Result sheet
 ok(!!offer && /Try 64 bpm/.test(await offer.textContent()) && /3 clean tries in a row at 60 bpm/.test(await page.evaluate(() => window.__piano.state().sp.rtj.offer.why)), 'three clean runs: an offer "Try 64 bpm": ' + (offer ? await offer.textContent() : 'none'));
 if (offer) await offer.click();
 await sleep(200);
-const tp2 = await page.evaluate(() => ({ set: window.__piano.cfg().song.tempo.ode, label: document.getElementById('tpv').textContent }));
-ok(tp2.set === 64 && tp2.label === '64%', 'one tap takes the offer: ' + JSON.stringify(tp2));
+const tp2 = await page.evaluate(() => ({ set: window.__piano.cfg().song.tempo.ode, label: document.getElementById('tpb').textContent }));
+ok(tp2.set === 64 && tp2.label === '64', 'one tap takes the offer: ' + JSON.stringify(tp2));
 // one missed note still passes (Viktor 2026-12-11)
 await rhythmRun(3);
 { const m = (await text('#sfb')).match(/^Pass · notes (\d+)\/(\d+)/); ok(!!m && +m[1] === +m[2] - 1, 'a run with one missed note passes: ' + (await text('#sfb'))); }
@@ -244,7 +245,7 @@ await click('#runBtn'); // stop
 
 // ---------- 263: closing the delay calibration silences the clicks still to come ----------
 await page.evaluate(() => { window.__osc.made = 0; window.__osc.stopped = 0; });
-await click('#calBtn');
+await tempoSheet(page); await page.click('[data-act=mt-cal]'); await sleep(200); await page.click('[data-act=sg][data-x=cal]');
 await sleep(1500);
 const made = await page.evaluate(() => window.__osc.made);
 await click('[data-act=sg][data-x=calstop]');

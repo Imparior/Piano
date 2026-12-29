@@ -2,6 +2,7 @@
 // Fade by itself, a start in the middle (random bar, the app plays the bar before), and the next left-hand position above
 // the staff. Run: python3 -m http.server 8123 & node e2e/memmodes.mjs   (SHOTS=dir screenshots, W=width)
 import { createRequire } from 'module';
+import { framed } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -23,7 +24,7 @@ const fakeMidi = () => {
 const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: W, height: H }, hasTouch: true, colorScheme: 'dark', serviceWorkers: 'block' });
 await ctx.addInitScript(fakeMidi);
-const page = await ctx.newPage();
+const page = framed(await ctx.newPage());
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
@@ -123,7 +124,7 @@ ok(!s.mst && !s.win && s.from === 4, 'First bar: the whole range again');
 await ctx.close();
 const ctx2 = await browser.newContext({ viewport: { width: W, height: H }, hasTouch: true, colorScheme: 'dark', serviceWorkers: 'block' });
 await ctx2.addInitScript(fakeMidi);
-const pg = await ctx2.newPage();
+const pg = framed(await ctx2.newPage());
 pg.on('pageerror', (e) => errors.push(e.message));
 await pg.goto(URL + '#/songs');
 await pg.waitForTimeout(400);

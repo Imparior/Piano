@@ -3,6 +3,7 @@
 // on the piano's estimated beat, and switches it off at the end. With it off the app clicks as before. Fake FP-10 (as pianometro.mjs).
 // Run: python3 -m http.server 8123 & node e2e/rcpiano.mjs
 import { createRequire } from 'module';
+import { framed } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -70,7 +71,7 @@ await ctx.addInitScript(() => {
   window.__clicks = 0; const st = OscillatorNode.prototype.start;
   OscillatorNode.prototype.start = function (t) { const f = this.frequency.value; if (f === 1250 || f === 900) window.__clicks++; return st.call(this, t); };
 });
-const page = await ctx.newPage();
+const page = framed(await ctx.newPage());
 page.on('pageerror', (e) => errors.push(e.message));
 const sleep = (ms) => page.waitForTimeout(ms);
 const F = () => page.evaluate(() => ({ on: __fake.P.on, bpm: __fake.P.bpm, beat: __fake.P.beat, clickAt: __fake.P.clickAt, clicks: window.__clicks }));

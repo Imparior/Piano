@@ -2,6 +2,7 @@
 // sheet) and a phone 412x860 (bottom sheet). SHOTS=/tmp/dir keeps the screenshots.
 // Run: python3 -m http.server 8123 & node e2e/metrosheet.mjs
 import { createRequire } from 'module';
+import { framed } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -29,7 +30,7 @@ for (const [name, vp] of [['fold', { width: 832, height: 655 }], ['phone', { wid
   console.log('--- ' + name);
   const ctx = await browser.newContext({ viewport: vp, hasTouch: true, colorScheme: 'dark', serviceWorkers: 'block' });
   await ctx.addInitScript(fakeMidi);
-  const page = await ctx.newPage();
+  const page = framed(await ctx.newPage());
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
@@ -42,12 +43,12 @@ for (const [name, vp] of [['fold', { width: 832, height: 655 }], ['phone', { wid
   await sleep(300);
 
   // 1. the gear opens the sheet
-  ok(await page.locator('.mtgear').first().isVisible(), 'a metronome settings button is on the song screen');
-  await page.locator('.mtgear').first().click();
+  ok(await page.locator('#tpb').isVisible(), 'the tempo on the song screen opens Tempo and click');
+  await page.locator('#tpb').click();
   await sleep(200);
   ok(await page.evaluate(() => window.__piano.state().sheet === 'metro'), 'the sheet opens');
   const t0 = await page.evaluate(() => ({ bpm: +document.getElementById('mtBpm').value, info: document.getElementById('mtInfo').textContent }));
-  ok(t0.bpm > 20 && /of the written/.test(t0.info) && /quarter/.test(t0.info), 'real bpm and the percent together: ' + t0.info);
+  ok(t0.bpm > 20 && /\d+ % of the written 84 bpm/.test(t0.info), 'real bpm and the percent together: ' + t0.info);
   await shot('01-metro');
 
   // 2. tempo: steps, typed number, tap tempo
@@ -58,7 +59,7 @@ for (const [name, vp] of [['fold', { width: 832, height: 655 }], ['phone', { wid
   await page.fill('#mtBpm', '70');
   await page.dispatchEvent('#mtBpm', 'change');
   ok(await page.evaluate(() => Math.round(SB()) === 70), 'typed 70 bpm is the song tempo');
-  ok(await page.evaluate(() => /70 bpm/.test(document.getElementById('mtInfo').textContent)), 'the info line follows');
+  ok(await page.evaluate(() => /83 % of the written/.test(document.getElementById('mtInfo').textContent)), 'the info line follows');
   await page.evaluate(() => new Promise((res) => { let n = 0; const it = setInterval(() => { document.getElementById('mtTap').click(); if (++n >= 5) { clearInterval(it); res(); } }, 500); })); // 120 bpm
   const tp = await page.evaluate(() => ({ b: SB(), i: document.getElementById('mtTapInfo').textContent }));
   ok(Math.abs(tp.b - 120) <= 3, 'five taps 500 ms apart set about 120 bpm: ' + tp.b + ' / ' + tp.i);
@@ -103,9 +104,9 @@ for (const [name, vp] of [['fold', { width: 832, height: 655 }], ['phone', { wid
   // 6. Find my tempo: play bars 9-12 free, with a stop and a wrong key
   await page.evaluate(() => { window.__piano.setRange(8, 11); });
   await sleep(200);
-  await page.locator('[data-act=mt-fmt0]').first().click();
+  await page.click('#tpb'); await sleep(200); await page.click('[data-act=mt-fmt]');
   await sleep(200);
-  ok(await page.evaluate(() => window.__piano.state().sheet === 'fmt'), 'Find my tempo opens from the setup');
+  ok(await page.evaluate(() => window.__piano.state().sheet === 'fmt'), 'Find my tempo opens from the sheet');
   await shot('03-fmt-intro');
   await page.click('[data-act=mt-fgo]');
   await sleep(200);
@@ -135,7 +136,7 @@ for (const [name, vp] of [['fold', { width: 832, height: 655 }], ['phone', { wid
   ok(await page.evaluate((u) => Math.round(SB()) === u && window.__piano.state().sheet === null, use), 'Use sets the song tempo to ' + use + ' and closes');
 
   // 7. timing hub
-  await page.locator('.mtgear').first().click();
+  await page.locator('#tpb').click();
   await sleep(150);
   await page.click('[data-act=mt-cal]');
   await sleep(150);

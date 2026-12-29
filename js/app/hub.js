@@ -313,6 +313,7 @@ function updateChips() {
     c.firstElementChild.className = 'dot' + (ok ? '' : ' off');
     c.lastElementChild.textContent = ok ? V.midiName(S.midi) : 'No piano';
   });
+  { const n = $('noPiano'); if (n) n.hidden = V.midiOk(S.midi); } // the song screen says it only when the piano is lost
   document.querySelectorAll('[data-rail]').forEach((c) => {
     const ok = V.midiOk(S.midi), full = ok ? V.midiName(S.midi) : 'No piano';
     c.firstElementChild.className = 'dot' + (ok ? '' : ' off');

@@ -2,6 +2,7 @@
 // finished run counts and the sitting moves on, for a one-try connection and for the steps after it.
 // Run: python3 -m http.server 8123 & node e2e/guidesession.mjs
 import { createRequire } from 'module';
+import { framed } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 let fails = 0;
@@ -14,7 +15,7 @@ await ctx.addInitScript(() => {
   const ev = (a, m, v) => input.onmidimessage && input.onmidimessage({ data: [a, m, v], timeStamp: performance.now() });
   window.__fake = { on: (m) => ev(0x90, m, 80), off: (m) => ev(0x80, m, 0) };
 });
-const page = await ctx.newPage(), errors = [];
+const page = framed(await ctx.newPage()), errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 const sleep = (ms) => page.waitForTimeout(ms);
 await page.goto(process.env.URL || 'http://localhost:8123/'); await sleep(400);
@@ -65,7 +66,7 @@ ok(a.tally.n === 2 && a.tally.ok === 2, 'a run of the next block counts too: ' +
 await sleep(1500);
 await play(3);
 const b = await page.evaluate(() => { const G = window.__piano.gd(), P = window.__piano.state().sp; return { fb: P.fb, msg: G.msg, passed: G.tries.some((t) => t.ok), n: G.tries.length }; });
-ok(/^Right notes · a stop of \d\.\d s (before|in) bar \d+$/.test(b.fb) && !b.passed && b.n === 1, 'a pause is named with its place and does not pass: ' + JSON.stringify(b));
+ok(/^You stopped for \d\.\d s (before|in) bar \d+\. Play it again\.$/.test(b.fb) && !b.passed && b.n === 1, 'a pause is named with its place and does not pass: ' + JSON.stringify(b));
 ok(!errors.length, 'no page errors ' + errors.join(' | '));
 await browser.close();
 process.exit(fails ? 1 : 0);

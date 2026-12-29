@@ -2,6 +2,7 @@
 // as recorded; Stop, Close and leaving cut it with no key left down.
 // Run: python3 -m http.server 8123 & node e2e/takes.mjs   (SHOTS=dir for screenshots)
 import { createRequire } from 'module';
+import { framed } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -27,7 +28,7 @@ for (const [W, H] of process.env.W ? [[+process.env.W, +(process.env.H || 727)]]
   console.log(`-- ${W}x${H}`);
   const ctx = await browser.newContext({ viewport: { width: W, height: H }, hasTouch: true, colorScheme: 'dark', serviceWorkers: 'block' });
   await ctx.addInitScript(fakeMidi);
-  const page = await ctx.newPage();
+  const page = framed(await ctx.newPage());
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto(URL + '#/songs'); await sleep(900);

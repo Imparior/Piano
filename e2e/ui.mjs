@@ -1,0 +1,71 @@
+// The play frame (0.103.0) keeps the bars and the switches in two plates: "Bars 21–24" (#phBtn) at the left and Options
+// (#setupBtn) at the right; the numbers of a try are behind Details (#rsShow). framed(page) makes click / tap / fill /
+// selectOption do what a person does: open the plate that holds the control, and close a plate that lies over it.
+// Nothing is forced: every click is still a real one on a visible control.
+const PLATE = { frange: '#phBtn', fsetup: '#setupBtn' };
+
+const where = (el) => {
+  const pl = el.closest('.fplate'), rs = el.closest('.rsheet'), o = document.querySelector('.fplate.open'), r = document.querySelector('.rsheet:not(.min)');
+  return { in: pl ? pl.id : rs ? 'rsheet' : '', open: o ? o.id : '', res: !!r, sheet: !!el.closest('.sheetbg'), frame: !!document.querySelector('.songsc.frame') };
+};
+
+export async function shut(page) { // closes what lies over the notes
+  for (const s of ['.fplate.open .fshead .ib', '.rsheet:not(.min) .rshide']) {
+    const x = page.locator(s);
+    if (await x.count()) { await x.first().evaluate((b) => b.click()); await page.waitForTimeout(260); }
+  }
+}
+
+export async function reach(page, loc) {
+  // the bar map is drawn only while its plate is open
+  if (!(await loc.count())) { if (/#stripw/.test(String(loc)) && (await page.locator('#phBtn').count())) { await shut(page); await page.locator('#phBtn').evaluate((b) => b.click()); await page.waitForTimeout(260); } return; }
+  const w = await loc.first().evaluate(where).catch(() => null);
+  if (!w || !w.frame || w.sheet) return;
+  const open = w.res ? 'rsheet' : w.open;
+  if (w.in === open || (!w.in && !open)) return;
+  if (open) await shut(page);
+  if (w.in === 'rsheet') { const d = page.locator('#rsShow:visible'); if (await d.count()) await d.evaluate((b) => b.click()); }
+  else if (w.in) await page.locator(PLATE[w.in]).evaluate((b) => b.click());
+  if (w.in) await page.waitForTimeout(260);
+}
+
+const done = new WeakSet();
+export function framed(page) {
+  const L = Object.getPrototypeOf(page.locator('body'));
+  if (!done.has(L)) {
+    done.add(L);
+    for (const k of ['click', 'tap', 'fill', 'selectOption', 'dispatchEvent']) {
+      const was = L[k];
+      L[k] = async function (...a) { await reach(this.page(), this); return was.apply(this, a); };
+    }
+  }
+  for (const k of ['click', 'tap', 'fill', 'selectOption', 'dispatchEvent']) page[k] = (sel, ...a) => page.locator(sel).first()[k](...a);
+  return page;
+}
+
+// Learn's two stages live in Options as "Just trying" (on = Explore: the tries do not count); Rhythm and Perform are tabs
+export const stageOf = (page) => page.evaluate(() => {
+  const on = document.querySelector('#modeSeg [aria-pressed=true]'), x = document.getElementById('axExplore');
+  if (!on) return '';
+  if (on.id === 'axFlow') return 'Flow';
+  if (on.id !== 'axLearn') return 'Perform';
+  return x && x.getAttribute('aria-checked') === 'true' ? 'Explore' : 'Practice';
+});
+export async function counts(page, yes = true) { // his pick: the tries count (yes) or he is just trying
+  if (!(await page.locator('#axExplore').count()) || (await stageOf(page)) === (yes ? 'Practice' : 'Explore')) return;
+  await page.click('#axExplore');
+  await page.waitForTimeout(150);
+  await shut(page);
+}
+
+// Tempo and click: the number in the dock opens the sheet, there the tempo is typed
+export async function tempoSheet(page, open = true) {
+  if ((await page.locator('[data-ms=metro]').count() > 0) === open) return;
+  await (open ? page.locator('#tpb') : page.locator('.sheetbg [data-act=sheet][data-v=""]').last()).click();
+  await page.waitForTimeout(250);
+}
+export async function typeBpm(page, v) {
+  await tempoSheet(page);
+  await page.fill('#mtBpm', String(v)); await page.press('#mtBpm', 'Enter'); await page.waitForTimeout(120);
+  await tempoSheet(page, false);
+}

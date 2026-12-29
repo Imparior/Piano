@@ -4,6 +4,7 @@
 // and the next one opens; a Today session block plays the course. Synthetic data only.
 // Run: python3 -m http.server 8123 & node e2e/rcourse.mjs   (SHOTS=dir saves screenshots; W, H, DSF set the size)
 import { createRequire } from 'module';
+import { framed } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -20,7 +21,7 @@ await ctx.addInitScript(() => {
     rc: { seeded: 1, ex: { pulse: { step: 3, learned: 5, best: 2, n: 3 }, q44: { step: 3, learned: 6, best: 2, n: 3 }, halves: { step: 3, learned: 7, best: 2, seed: 'halves', n: 0 } },
       u: { halves: { at: 0, bpm: 160 }, wholes: { at: 0, bpm: 160 } } } }));
 });
-const page = await ctx.newPage();
+const page = framed(await ctx.newPage());
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });

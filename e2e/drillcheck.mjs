@@ -3,6 +3,7 @@
 // The page runs on Playwright's clock, paused: only run() moves the app's time, so rhythm checks are exact and fast.
 // Run: python3 -m http.server 8123 & node e2e/drillcheck.mjs
 import { createRequire } from 'module';
+import { framed } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -36,7 +37,7 @@ async function open({ W = 412, H = 915, seed = null, settings = {} } = {}) {
     if (d && !localStorage.getItem('piano.data.v1')) localStorage.setItem('piano.data.v1', d);
   }, [settings, seed && JSON.stringify({ v: 2, items: {}, rounds: [], log: [], sessions: [], lessons: [], ...seed })]);
   await ctx.route('**/sw.js', (r) => r.fulfill({ status: 404, body: '' }));
-  const page = await ctx.newPage();
+  const page = framed(await ctx.newPage());
   await page.clock.install({ time: new Date('2026-12-11T15:00:00Z') });
   page.on('pageerror', (e) => allErrors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error' && !/404/.test(m.text())) allErrors.push(m.text()); });

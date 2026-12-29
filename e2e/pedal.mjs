@@ -5,6 +5,7 @@
 import { createRequire } from 'module';
 import * as E from '../js/engine/index.js';
 import { SHCHEDRYK as SONG } from '../js/songs/shchedryk.js';
+import { framed } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -70,7 +71,7 @@ const browser = await chromium.launch();
 async function open({ w = 900, h = 800, cfg = null, mode = 'notes', flow = true } = {}) {
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: true, colorScheme: 'dark', serviceWorkers: 'block' });
   await ctx.addInitScript(init, { mode, cfg });
-  const page = await ctx.newPage(), errors = [];
+  const page = framed(await ctx.newPage()), errors = [];
   page.setDefaultTimeout(8000);
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
@@ -207,7 +208,7 @@ async function main() {
   const r = await open({ w: 900, h: 800, flow: false, mode: 'rhythm', cfg: { song: { mode: 'rhythm', hands: 'B', kbOff: true, sv: 1, sv2: 1, shch2: 1, pedal: true, pedalSeen: true, view: { rhythm: 'tl' }, metro: false } } });
   ok((await r.n('#tl .pedal .pl')) > 0, 'Rhythm: the line under the notes or the timeline');
   // a Rhythm run keeps its own result, the pedal card sits under it
-  const bm = await r.page.evaluate(() => 60000 / +document.getElementById('tpb').value);
+  const bm = await r.page.evaluate(() => 60000 / parseFloat(document.getElementById('tpb').textContent));
   await r.page.click('#runBtn');
   await r.sleep(300);
   const k = bm / BM;

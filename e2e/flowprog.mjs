@@ -6,6 +6,7 @@ import { createRequire } from 'module';
 import fs from 'fs';
 import * as E from '../js/engine/index.js';
 import { SHCHEDRYK as SONG } from '../js/songs/shchedryk.js';
+import { framed } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -66,7 +67,7 @@ async function open(from, to, { mode = 'notes', w = 882, h = 740, flow = true, c
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: true, colorScheme: 'dark', serviceWorkers: 'block' });
   await ctx.addInitScript(init, { mode, cfg });
   await ctx.addInitScript(() => { window.__pianoFrame = true; }); // the layout he gets: the play frame on a wide screen
-  const page = await ctx.newPage(), errors = [];
+  const page = framed(await ctx.newPage()), errors = [];
   page.setDefaultTimeout(8000);
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
@@ -102,10 +103,10 @@ const flow = (p) => p.page.evaluate(() => window.__piano.data().flow || {});
 // the Setup sheet of the play frame; the scrolling layout has no sheet, its hint and Progress are on the page
 const setup = async (p) => {
   const open = await p.page.evaluate(() => !!document.querySelector('#fsetup.open'));
-  if (open) await p.page.click('[aria-label="Close setup"]'); else if (await p.page.locator('#setupBtn').count()) await p.page.click('#setupBtn');
+  if (open) await p.page.click('#fsetup .fshead .ib'); else if (await p.page.locator('#setupBtn').count()) await p.page.click('#setupBtn');
   await p.sleep(200);
 };
-const HINT = /You pause between bars 16 and 17\. Practice it for 2 minutes\./;
+const HINT = /You pause between bars 16 and 17\. ?Fix 16 into 17/;
 const hint = async (p) => (await p.page.locator('#fhint .fhint').count()) ? p.text('fhint') : '';
 const waitHint = (p) => p.page.waitForSelector('#fhint .fhint', { timeout: 15000 });
 // Learn passes of bars 15-18 with a stop of 0.7 s before bar 17
@@ -227,12 +228,12 @@ async function sizes() {
     await p.page.locator('#fprog .fpline .btn').scrollIntoViewIfNeeded();
     await shot(p, `panel-${w}`);
     const bad = await p.page.evaluate(() => {
-      const out = [], sheet = (document.getElementById('fsetup') || document.body).getBoundingClientRect();
+      const out = [], plate = document.getElementById('fsetup');
       if (document.documentElement.scrollWidth > innerWidth + 1) out.push('page wider');
-      for (const e of document.querySelectorAll('#fhint *, #fprog *')) { const r = e.getBoundingClientRect(); if (r.width && (r.right > sheet.right + 1 || r.left < sheet.left - 1)) out.push(e.tagName + '.' + e.className); }
+      for (const e of document.querySelectorAll('#fhint *, #fprog *')) { const r = e.getBoundingClientRect(), sheet = (plate && plate.contains(e) ? plate : document.body).getBoundingClientRect(); if (r.width && (r.right > sheet.right + 1 || r.left < sheet.left - 1)) out.push(e.tagName + '.' + e.className); }
       return out;
     });
-    ok(!bad.length, `${w}x${h}: the hint and the block fit the sheet ${bad.slice(0, 3)}`);
+    ok(!bad.length, `${w}x${h}: the hint and the block fit their boxes ${bad.slice(0, 3)}`);
     await p.close();
   }
 }

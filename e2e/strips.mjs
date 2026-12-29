@@ -3,6 +3,7 @@
 // In 0.18.0-0.27.0 the Harmony rules sat on .strip and turned the song strip into one wrapped line of tiny cells.
 // Run: python3 -m http.server 8123 & node e2e/strips.mjs   (W=412|882, SHOTS=dir)
 import { createRequire } from 'module';
+import { framed } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -12,7 +13,7 @@ const ok = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) fai
 const browser = await chromium.launch();
 const W = +(process.env.W || 412), H = +(process.env.H || 915);
 const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: +(process.env.DSF || 1), hasTouch: true, colorScheme: 'dark' });
-const page = await ctx.newPage();
+const page = framed(await ctx.newPage());
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 const shot = async (n, el) => { if (shots) await (el ? page.locator(el).first().screenshot({ path: `${shots}/${n}-${W}.png` }) : page.screenshot({ path: `${shots}/${n}-${W}.png` })); };
@@ -42,7 +43,7 @@ await shot('s1-songs');
 
 await page.click('[data-act=sg][data-x=go]');
 await page.waitForTimeout(400);
-await page.click('#stripw .mapfold'); // 0.36.0: the map is folded by default
+await page.click('#phBtn'); // 0.103.0: the map stands in the plate of the bars
 await page.waitForTimeout(200);
 // 0.40.0: the song screen map is a grid of bars coloured by status (the pattern strip stays on the Songs list)
 const big = await page.$eval('#stripw .mgrid', (g) => { const c = [...g.querySelectorAll('.mc')].map((e) => e.getBoundingClientRect()); return { display: getComputedStyle(g).display, n: c.length, minW: Math.min(...c.map((r) => r.width)), rowsOk: c.every((r, i) => !i || r.top >= c[i - 1].top - 1) }; }).catch(() => null);

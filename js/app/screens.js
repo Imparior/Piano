@@ -13,7 +13,7 @@ import * as SV from '../songview.js';
 import * as HV from '../harmonyview.js';
 import * as STF from '../staffview.js';
 import { buildKeyboard, rangeForWidth, attachPointers } from '../keyboard.js';
-import { $, S, allSongs, appEl, cfg, findSong, held, realSongs, th } from './store.js';
+import { $, S, allSongs, appEl, cfg, findSong, held, realSongs, saveCfg, th } from './store.js';
 import { ST } from './state.js';
 import { SES_SCREENS, histInfo, inSes, mainPiece, mapInfo, prereqFor, sesObj, skillInfo, stepOptions, todayInfo, tzNow } from './today.js';
 import { G, gdDoneInfo, gdInfo, gdNextLine, gdOn, gdStartInfo, gdWhyInfo } from './guided.js';
@@ -24,7 +24,7 @@ import { rtInfo } from './rtrainer.js';
 import { songWords } from './songpaint.js';
 import { metroSheetFor, sheetLeave } from './metrosheet.js';
 import { chordSheetHtml, lhBase, lhInfo, patStates, songLhLine } from './accomp.js';
-import { PV, SC, abandon, flowOn, kbOff, latMs, memInfo, mountSong, nxSlot, scored, smode, sview, tempoPct } from './songcore.js';
+import { PV, SC, abandon, flowOff, flowOn, kbOff, memInfo, mountSong, nxSlot, scored, smode, sview, tempoPct } from './songcore.js';
 import { note, pianoClick, pm, pmFree, releaseVirtual } from './hub.js';
 import { ladInfo, paintSesTime, sesLine, stopPreview } from './ladder.js';
 import { metro, stopListen } from './listen.js';
@@ -45,7 +45,7 @@ import { kcKb, kcNextTask, kcPaint } from './keycourse.js';
 import { whyClose, whyPaint } from './explain.js';
 import { rtSheetHtml } from './rtstage.js';
 import { takesOf, takesSheetHtml, takesStop } from './takes.js';
-import { recMount, recSheetHtml, recSheetLeave, recsBody, recsLeave } from './recording.js';
+import { recLine, recMount, recSheetHtml, recSheetLeave, recsBody, recsLeave } from './recording.js';
 import { playMount, playScreen } from './recplayer.js';
 import { compareMount, compareScreen } from './reccompare.js';
 
@@ -93,7 +93,7 @@ const BODY = {
   progress: () => V.vProgress(S, ST.data, cfg),
   settings: () => V.vSettings(S, cfg),
   songs: () => SV.vSongs(S, realSongs().map((s) => findSong(s.id)), { main: (s) => !!mainPiece() && mainPiece().id === (s.base || s.id), model: (s) => E.stripModel(s, PV(s)), words: (s) => songWords(s), next: (s) => E.nextStep(s, PV(s), Date.now(), { tzMin: tzNow() }), perf: songPerfLine, takes: (s) => takesOf(s).length, lh: songLhLine, gl: (s) => scored(s) && !s.warm, gnext: gdNextLine }),
-  song: () => { S.pianoClick = pianoClick(); const P = S.sp; return SV.vSong(S, { ...cfg, song: SC() }, V.chip(S.midi), { letters: !!cfg.song.letters, pedal: S.ses.on || !P || P.gd || P.gflow ? null : !!cfg.song.pedal, mode: smode(), stage: stageNow(P), flow: P.gflow ? true : scored(P.song) && !P.o && !P.gd && !S.ses.on ? flowOn() : undefined, sit: !!P.gflow, guided: !P.gflow && cfg.flow.mode === 'guided', trans: !P.gflow && cfg.flow.mode === 'trans', scored: scored(P.song), model: scored(P.song) ? E.stripModel(P.song, PV(P.song)) : null, lh: lhInfo(P.song), sec: P.sec, stp: P.stp, stpOn: !!P.stp && P.from === P.stp.from && P.to === P.stp.to, perfAll: P.perfAll, view: sview(), lat: latMs(), ladder: ladInfo(), guide: gdInfo(), guideHtml: gdInfo() ? GV.guideCard(gdInfo()) : '', gl: scored(P.song) && !P.song.warm && !S.ses.on && !gdOn(), mapOpen: !!cfg.song.map, kbCan: V.midiOk(S.midi), kbOff: kbOff(), mem: memInfo(P), nxp: nxSlot(P), frame: V.frameOn(), rt: rtInfo(P), tempoPct: tempoPct(P.song) }); },
+  song: () => { S.pianoClick = pianoClick(); const P = S.sp; return SV.vSong(S, { ...cfg, song: SC() }, { letters: !!cfg.song.letters, pedal: S.ses.on || !P || P.gd || P.gflow ? null : !!cfg.song.pedal, mode: smode(), stage: stageNow(P), flow: P.gflow ? true : scored(P.song) && !P.o && !P.gd && !S.ses.on ? flowOn() : undefined, sit: !!P.gflow, guided: !P.gflow && cfg.flow.mode === 'guided', trans: !P.gflow && cfg.flow.mode === 'trans', scored: scored(P.song), words: scored(P.song) ? songWords(P.song)[P.hands] : null, recLine: recLine(), lh: lhInfo(P.song), sec: P.sec, stp: P.stp, stpOn: !!P.stp && P.from === P.stp.from && P.to === P.stp.to, perfAll: P.perfAll, view: sview(), ladder: ladInfo(), guide: gdInfo(), guideHtml: gdInfo() ? GV.guideCard(gdInfo()) : '', gl: scored(P.song) && !P.song.warm && !S.ses.on && !gdOn(), kbCan: V.midiOk(S.midi), kbOff: kbOff(), mem: memInfo(P), nxp: nxSlot(P), rt: rtInfo(P), tempoPct: tempoPct(P.song) }); },
   hsum: () => HV.vHSum(S.hsum, E.H_BUILD),
   beat: () => HV.vBeat(S.beat, V.chip(S.midi)),
   recs: () => recsBody(),
@@ -157,7 +157,8 @@ export function show(name) {
   unmount();
   if (name !== 'warmups') stopPreview();
   recsLeave(name);
-  if (name !== 'song') S.fsetup = false; // play frame: Setup opens closed on the next piece
+  if (name !== 'song') S.fsetup = S.frange = false; // the plates open closed on the next piece
+  if (S.screen === 'song' && name === 'songs' && S.sp && !S.sp.gflow && flowOn()) { flowOff(); saveCfg(); } // ‹ leaves in one tap: the piece opens in Learn next time
   S.screen = name;
   document.title = 'Piano';
   appEl.innerHTML = V.shell(name, BODY[name](), banner(), S.ses.on && SES_SCREENS.includes(name) && inSes(sesObj(name)) ? V.sesStrip(S.ses, name === 'song' && S.sp ? S.sp.hands : null, { ladc: name === 'song' && !!ladInfo() }) : '');
@@ -201,17 +202,30 @@ export function go(name) {
 // pushed one would be skipped by the next Back). The session's own sheets are not closed: they wait for an answer.
 let stay = ''; // the hash Back is being undone to
 
-function closeOnTop() {
+// The two plates over the notes (bars at the left, Options at the right) open and close in place: the run is not touched
+export function plateSet(id, on) {
+  const key = id === 'frange' ? 'frange' : 'fsetup', el = $(id), b = $(id === 'frange' ? 'phBtn' : 'setupBtn');
+  S[key] = on;
+  if (el) el.classList.toggle('open', on);
+  if (b) b.setAttribute('aria-expanded', String(on));
+  if (on) ST.dirty = true; // what is in it is painted now
+}
+export function platesShut() {
+  if (!S.fsetup && !S.frange) return false;
+  plateSet('fsetup', false); plateSet('frange', false);
+  return true;
+}
+
+export function closeOnTop() {
   if (S.sheet) {
     if (['lesnext', 'early', 'stepback', 'prereq'].includes(S.sheet)) return false;
     if (S.why) whyClose(); else { S.sheet = null; paintSheet(); }
     return true;
   }
   if (S.screen !== 'song') return false;
-  const r = $('rsheet'), f = $('fsetup');
+  const r = $('rsheet');
   if (r && !r.classList.contains('min')) { r.classList.add('min'); const b = $('rsShow'); if (b) b.setAttribute('aria-expanded', 'false'); return true; }
-  if (S.fsetup && f) { S.fsetup = false; f.classList.remove('open'); const b = $('setupBtn'); if (b) b.setAttribute('aria-expanded', 'false'); return true; }
-  return false;
+  return platesShut();
 }
 
 window.addEventListener('hashchange', () => {

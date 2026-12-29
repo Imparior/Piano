@@ -2,6 +2,7 @@
 // both hands, fake MIDI keys with exact time stamps. Fold landscape 840x727 in the play frame (SHOTS=dir saves screens).
 // Run: python3 -m http.server 8123 & node e2e/rtlane.mjs
 import { createRequire } from 'module';
+import { framed } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -27,7 +28,7 @@ const fakeMidi = () => {
 const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
 const ctx = await browser.newContext({ viewport: { width: W, height: H }, hasTouch: true, colorScheme: 'dark', serviceWorkers: 'block' });
 await ctx.addInitScript(fakeMidi);
-const page = await ctx.newPage();
+const page = framed(await ctx.newPage());
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
@@ -62,7 +63,7 @@ st = await ev(() => ({ on: document.querySelector('#rtchips .rtc.on')?.dataset.v
 ok(st.on === 'listen' && /listen/.test(st.saved), 'Listen chip on and remembered for these bars ' + st.saved);
 ok(st.btn === 'Listen' && /with the click and the count/.test(st.line), 'dock: Listen; line: ' + st.line.slice(0, 50));
 // the trainer's dock keeps the metronome sheet (stage C); Volumes opens the same sheet
-ok(await page.isVisible('.mtgear'), 'metronome sheet gear in the Listen dock');
+ok(await page.isVisible('.dock #tpb[data-act=mt-open]'), 'the tempo of the Listen dock opens the metronome sheet');
 await page.click('#rtline [data-x=mix]');
 await sleep(250);
 st = await ev(() => ({ sheet: window.__piano.state().sheet, vols: document.querySelectorAll('#sheet [data-act=mt-vol]').length }));

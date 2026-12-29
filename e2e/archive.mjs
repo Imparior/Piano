@@ -6,6 +6,7 @@
 import { createRequire } from 'module';
 import fs from 'fs';
 import { buildHistory } from '../test/fixtures/songhistory.js';
+import { framed } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -21,7 +22,7 @@ async function open({ w = 412, h = 915, seed = fx.text, noIdb = false } = {}) {
     if (noIdb) Object.defineProperty(window, 'indexedDB', { value: undefined, configurable: true });
     if (seed && !localStorage.getItem('piano.songs.v1')) localStorage.setItem('piano.songs.v1', seed);
   }, { seed, noIdb });
-  const page = await ctx.newPage();
+  const page = framed(await ctx.newPage());
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });

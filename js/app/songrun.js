@@ -3,7 +3,6 @@ import * as TR from './transport.js';
 import * as E from '../engine/index.js';
 import * as SV from '../songview.js';
 import { $, S, cfg, held, saveCfg, saveProg } from './store.js';
-import { MODE_LINE } from '../lpview.js';
 import { MODE_CODE, PV, SC, abandon, beatMsOf, fadeId, finH, flowOn, memLine, offBlock, pidOf, sbars, scored, setTempo, smode, tempoPct, timed } from './songcore.js';
 import { cal, calKey, stageNow, stagePickOf } from './songact.js';
 import { fmtKey, fmtOn } from './metrosheet.js';
@@ -403,11 +402,11 @@ function ladBackSoon(P) {
 // lesson asked again): where the longest stop was and how long, over his own pace. A lesson step passes without a stop.
 function stopLine(e, n) {
   const x = (e.ev || []).reduce((m, y) => ((y[3] || 0) > (m ? m[3] : 0) ? y : m), null);
-  if (!x) return 'Right notes, with a stop';
+  if (!x) return 'Right notes, but you stopped. Play it again.';
   const bs = sbars();
   let b = 0;
   while (b + 1 < bs.length && bs[b + 1].t <= x[0] + 1e-6) b++;
-  return `Right notes · ${n === 1 ? 'a stop' : n + ' stops, the longest'} of ${(x[3] / 1000).toFixed(1)} s ${Math.abs(bs[b].t - x[0]) < 1e-6 ? 'before' : 'in'} bar ${b + 1}`;
+  return `You stopped ${n === 1 ? 'for' : n + ' times, the longest'} ${(x[3] / 1000).toFixed(1)} s ${Math.abs(bs[b].t - x[0]) < 1e-6 ? 'before' : 'in'} bar ${b + 1}. Play it again.`;
 }
 
 function finishRun(t) {
@@ -421,7 +420,7 @@ function finishRun(t) {
   // The first full pass of a range that opened in Explore ends the automatic Explore: this pass and later ones are Practice (audit F1).
   // His own tap on Explore wins.
   const exEnd = mode === 'notes' && scored(s) && !S.ses.on && !P.gd && !P.drill && !P.join && stageNow(P) === 'explore' && !stagePickOf(P);
-  if (exEnd) { P.stageAuto = 'practice'; for (const [id, on] of [['axExplore', 'false'], ['axLearn', 'true']]) { const b = $(id); if (b) b.setAttribute('aria-pressed', on); } const l = document.querySelector('#fsetup .mline, .songsc > .mline'); if (l) l.textContent = MODE_LINE[smode()]; }
+  if (exEnd) { P.stageAuto = 'practice'; const b = $('axExplore'); if (b) { b.setAttribute('aria-checked', 'false'); b.dataset.v = 'explore'; } }
   const row = { ...runRes(P), ...pedalRows(P), errs: P.errs, ms: Math.round(t - (P.t0 || t)), missed: [...new Set(P.missed)] };
   if (timed()) Object.assign(row, pedalPd(P, { ...row, range: key }));
   const prev = ST.prog.log[ST.prog.log.length - 1];
@@ -436,9 +435,9 @@ function finishRun(t) {
   if (!P.off) { P.runs++; (P.rlog || (P.rlog = [])).push({ help: mode === 'recall' && !!P.help, hands: P.hands, mode, stops, e }); } // per counted run: a Hint run (ladder: counts neither way); e = the stored run
   if (mode === 'recall') {
     // every run says at once whether it counted, and why not
-    if (P.fh && !P.hinted) { const fl = E.fadeOf(fadeId()).label.toLowerCase(); P.fb = P.errs ? `Try done with ${fl} on the staff · ${wn || P.errs + ' wrong ' + (P.errs === 1 ? 'key' : 'keys')} (red, list below) · not clean` : `Clean with ${fl} on the staff · practice, not counted as from memory`; P.fbc = P.errs ? 'warn' : 'ok'; }
+    if (P.fh && !P.hinted) { const fl = E.fadeOf(fadeId()).label.toLowerCase(); P.fb = P.errs ? `Try done with ${fl} on the staff · ${wn || P.errs + ' wrong ' + (P.errs === 1 ? 'key' : 'keys')} (red) · not clean` : `Clean with ${fl} on the staff · practice, not counted as from memory`; P.fbc = P.errs ? 'warn' : 'ok'; }
     else if (P.help) { P.fb = 'Try done with a Hint or Listen · not counted. Play it once more without help'; P.fbc = 'warn'; }
-    else if (P.errs) { P.fb = `Try done · ${wn || P.errs + ' wrong ' + (P.errs === 1 ? 'key' : 'keys')} (red, list below) · not clean, play it again`; P.fbc = 'warn'; }
+    else if (P.errs) { P.fb = `Try done · ${wn || P.errs + ' wrong ' + (P.errs === 1 ? 'key' : 'keys')} (red). Not clean yet, play it again`; P.fbc = 'warn'; }
     else if (P.off) { P.fb = 'Clean from memory, but not the bars or hands of this lesson step · not counted here'; P.fbc = 'warn'; }
     else { P.fb = P.gd ? 'Clean from memory' : `Clean from memory · ${Math.min(2, (st.c && st.c.streak) || 0)} of 2`; P.fbc = 'ok'; } // in Start Learning the block's own line counts, a second counter would contradict it
     if (!P.errs && !P.help && !P.off) P.cleans = (P.cleans || 0) + 1;
@@ -451,8 +450,8 @@ function finishRun(t) {
     if (P.loop && !P.nx) loopAgain(P, 1600);
     return;
   }
-  P.fb = P.errs ? `${wn || P.errs + ' wrong ' + (P.errs === 1 ? 'key' : 'keys')} (red, list below) · play the first note to go again` : stops ? stopLine(e, stops) : P.gd ? 'Clean' : `Clean · ${st.n.streak} in a row`;
-  if (exEnd) P.fb += ' · Full pass done: now in Practice';
+  P.fb = P.errs ? `${wn || P.errs + ' wrong ' + (P.errs === 1 ? 'key' : 'keys')} (red). The first note starts again.` : stops ? stopLine(e, stops) : P.gd ? 'Clean' : `Clean, no stops${st.n.streak > 1 ? ', ' + st.n.streak + ' in a row' : ''}. Play it again or take the next bars.`;
+  if (exEnd) P.fb += ' From now on the tries count.';
   P.fbc = P.errs ? 'bad' : stops ? 'warn' : 'ok';
   P.resKeep = t + 2500;
   if (!P.errs && !P.off) P.cleans = (P.cleans || 0) + 1;

@@ -1,6 +1,5 @@
 // Learn / Perform song screen (0.40.0, plan "Learn vs Perform" stage W2-E, mockup approved by Viktor 2026-12-13 "Да да").
 // Pure string builders over the attempt engine (attempts.js, mastery.js, perform.js): no DOM access.
-//   axisSegs(mode, scored, stage, flow)      Learn | Perform and Notes | From memory: the four old modes are the four combinations
 //   mapBox(o)                   the bar map coloured by status (grey, blue, orange, green; dot = confirmed, ring = kept)
 //   learnResult(r)              the short block after every Learn try: this try, first 5 / last 5, hardest spot, streak
 //   performResult(r)            the nine separate numbers after a Perform try, the passes still needed for Confirmed
@@ -19,32 +18,10 @@ const msTxt = (ms) => (ms >= 60000 ? Math.round(ms / 60000) + ' min' : Math.max(
 
 // mode <-> the two switches
 export const AXIS = { notes: ['learn', 1], recall: ['learn', 0], rhythm: ['perform', 1], perf: ['perform', 0] };
-export const modeOf = (axis, shown) => (axis === 'learn' ? (shown ? 'notes' : 'recall') : shown ? 'rhythm' : 'perf');
 // Practice upgrade (thread D, 0.45.0): scored songs get Explore | Practice | Perform. Explore = Learn with notes, its tries
 // are saved but never count for a level; Practice = Learn (notes or from memory); Perform = the two timed modes. The
 // buttons keep the ids axExplore / axLearn (Practice) / axPerform. Warm-ups and drills keep Learn | Perform.
 export const stageOf = (mode, pick) => (AXIS[mode] || AXIS.notes)[0] === 'perform' ? 'perform' : pick === 'explore' && mode === 'notes' ? 'explore' : 'practice';
-// flow (F3): undefined = no Flow here (a lesson, a session block), else whether it is on. Flow plays Learn's two sides at his own tempo.
-export function axisSegs(mode, scored, stage, flow) {
-  const [ax, sh] = AXIS[mode] || AXIS.notes;
-  const b = (v, on, l, id, act = 'song-mode') => `<button aria-pressed="${on}" data-act="${act}" data-v="${v}"${id ? ` id="${id}"` : ''}>${l}</button>`;
-  if (!scored) return `<div class="seg" id="modeSeg">${b(modeOf('learn', 1), ax === 'learn', 'Learn', 'axLearn')}${b(modeOf('perform', 1), ax === 'perform', 'Perform', 'axPerform')}</div>`;
-  const st = flow ? 'flow' : stage || stageOf(mode);
-  const a = `<div class="seg" id="modeSeg">${b('explore', st === 'explore', 'Explore', 'axExplore', 'song-stage')}${b('practice', st === 'practice', 'Practice', 'axLearn', 'song-stage')}${flow == null ? '' : b('flow', !!flow, 'Flow', 'axFlow', 'song-stage')}${b('perform', st === 'perform', 'Perform', 'axPerform', 'song-stage')}</div>`;
-  if (st === 'explore') return a; // Explore shows the notes: no From memory
-  return a + `<div class="seg" id="showSeg">${b(modeOf(ax, 1), sh === 1, 'Notes', 'shNotes')}${b(modeOf(ax, 0), sh === 0, 'From memory', 'shMemory')}</div>`;
-}
-export const STAGE_LINE = {
-  explore: 'Explore: find the notes and hand positions, no time limit. Mistakes here are saved, but do not lower your level.',
-  practice: 'Practice: your own tempo, every note checked, pauses and repeats measured.',
-};
-// One line under the switches (mockup wording)
-export const MODE_LINE = {
-  notes: 'Learn: the next note waits for you; a wrong key is marked red and you play on. Pauses and repeats are free. Nothing here counts as a performance.',
-  recall: 'Learn from memory: the next note waits, the notes are hidden; a wrong key is marked red and you play on. Hint shows one note; a try with a Hint or Listen does not count.',
-  rhythm: 'Perform: the line moves at the set tempo and never waits. Mistakes do not stop it.',
-  perf: 'Perform from memory: the line moves at the set tempo, the notes are hidden. Nothing waits or stops.',
-};
 
 /* ---------- bar map ---------- */
 // The look of one bar: its word and colour (barword.js, the same on every screen), a dot = confirmed by Perform, a ring =
@@ -91,10 +68,6 @@ export function mapBox(o) {
   const parts = [E.wordSummary(words) || 'not started', conf ? conf + ' confirmed by Perform' : ''].filter(Boolean);
   const sum = `<span class="mapw">${where}</span><span class="meta">${parts.join(' · ')}</span>`;
   const inR = (b) => o.from != null && b >= o.from && b < o.to;
-  if (!o.open) {
-    const mini = `<div class="smap" style="grid-template-columns:repeat(${o.n},1fr)">${looks.map((l, b) => `<i class="${l.cls}${inR(b) ? ' in' : ''}"></i>`).join('')}</div>`;
-    return `<button class="mapfold" data-act="sg" data-x="map" aria-expanded="false"><span class="maph"><b>Map</b>${sum}<span class="sp"></span><span class="chev" aria-hidden="true">▾</span></span>${mini}</button>`;
-  }
   const cells = looks.map((l, b) => `<button class="mc ${l.cls}${inR(b) ? ' in' : ''}${o.sel === b ? ' sel' : ''}" data-act="sg" data-x="mbar" data-v="${b}" aria-label="Bar ${b + 1}, ${esc(l.word)}"${o.sel === b ? ' aria-pressed="true"' : ''}><span>${b + 1}</span>${l.mark ? `<i class="${l.mark}"></i>` : ''}</button>`).join('');
   const lg = E.WORDS.filter((w) => words.includes(w)).map((w) => `<span><i class="mc w-${w}"></i>${esc(E.WORD_NAME[w])}</span>`).join('') + markLegend(looks.map((l) => l.mark));
   let line = '';
@@ -102,7 +75,7 @@ export function mapBox(o) {
     const f = barOffer(o.sel, o.st[o.sel], o.n, o.cur, o.w[o.sel]);
     line = `<div class="mline2"><div class="mtx"><div class="t">${esc(f.title)}</div><div class="meta">${esc(f.why)}</div></div><div class="btns">${f.btn ? `<button class="btn pri" data-act="sg" data-x="mgo" data-v="${f.go.mode}:${f.go.from}:${f.go.to}">${esc(f.btn)}</button>` : ''}${o.dr != null ? `<button class="btn" data-act="sg" data-x="dgo" data-v="${o.dr}">Practice this spot</button>` : ''}<button class="btn" data-act="sg" data-x="bar" data-v="${o.sel}">Details</button></div></div>`;
   }
-  return `<div class="maph"><b>Map</b>${sum}<span class="sp"></span><button class="btn ghost sm" data-act="sg" data-x="map" aria-expanded="true">Hide map</button></div>
+  return `<div class="maph">${sum}</div>
    <div class="mgrid" style="grid-template-columns:repeat(${o.cols},minmax(0,1fr))">${cells}</div>
    <div class="mlg">${lg}<span class="meta">${esc(HANDS[o.hands] || '')} · tap a bar</span></div>${line}`;
 }

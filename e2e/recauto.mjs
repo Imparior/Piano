@@ -6,6 +6,7 @@ import http from 'http';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import { framed } from './ui.mjs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const ROOT = new URL('..', import.meta.url).pathname;
 const TYPES = { '.js': 'text/javascript', '.html': 'text/html', '.css': 'text/css', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.wav': 'audio/wav' };
@@ -58,7 +59,7 @@ let ctx, page;
 async function open(size = { width: 960, height: 830 }) {
   ctx = await chromium.launchPersistentContext(dir, { viewport: size, hasTouch: true, args: ['--autoplay-policy=no-user-gesture-required'], serviceWorkers: 'block' });
   await ctx.addInitScript(fakes);
-  page = ctx.pages()[0];
+  page = framed(ctx.pages()[0]);
   page.on('pageerror', (e) => errors.push(e.message));
 }
 const shot = async (n) => { if (!shots) return; await page.waitForTimeout(500); await page.screenshot({ path: path.join(shots, n + '.png') }); };
@@ -111,7 +112,7 @@ await page.waitForTimeout(14500);
 ok(!(await recs()).filter((r) => !r.del).length, 'and Undo takes it back');
 
 // Flow is a piece played: from here Auto records
-await page.evaluate(() => document.querySelector('[data-act="song-stage"][data-v="flow"]').click());
+await page.evaluate(() => document.getElementById('axFlow').click());
 await until('armed');
 await page.click('.recb');
 await until('armed');
@@ -202,7 +203,7 @@ await page.evaluate(() => { window.__piano.go('settings'); }); await page.waitFo
 await page.click('[data-x="keep"][data-v="0"]');
 for (const m of ['rhythm', 'perf', 'flow']) {
   await page.evaluate((m) => { window.__piano.openSong('ode', 0, 'R', m === 'flow' ? undefined : { from: 0, to: 2, mode: m, metro: false }); }, m).catch((e) => console.log(e.message));
-  if (m === 'flow') await page.evaluate(() => { const b = document.querySelector('[data-act="song-stage"][data-v="flow"]'); if (b) b.click(); });
+  if (m === 'flow') await page.evaluate(() => { const b = document.getElementById('axFlow'); if (b) b.click(); });
   await until('armed'); await page.waitForTimeout(400);
   const b = await page.$('[data-act="song-start"]'); if (m !== 'flow' && b) await b.click();
   await play(400, 4);
@@ -214,6 +215,7 @@ ok(modes.rhythm && modes.perf && modes.flow, 'recorded in Rhythm, Performance an
 
 // a whole piece, however short: kept, and the take of the week
 await page.evaluate(() => window.__piano.openSong('ode', 0, 'R'));
+await page.evaluate(() => document.getElementById('axFlow').click()); await page.waitForTimeout(200); // ‹ from Flow opens the next piece in Learn (0.103.0)
 await page.evaluate(() => document.querySelector('[data-act="song-all"]').click());
 await until('armed'); await page.waitForTimeout(2200);
 await play(120);

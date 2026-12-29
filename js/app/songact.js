@@ -9,7 +9,9 @@ import { PV, SC, abandon, armed, finH, flowOff, flowOn, goStep, latGuess, latMs,
 import { paintSheet, show } from './screens.js';
 import { memSync, startRun } from './songrun.js';
 import { curShown, drillGo, mst, paintSong } from './songpaint.js';
-import { audio, metroSource } from './listen.js';
+import { audio } from './listen.js';
+import { ladInfo } from './ladder.js';
+import { eyeTap } from './eye.js';
 import { clickSrc } from './rhythmmode.js';
 import { PM_NONE, pianoClick, pmFree, pmGo, pmGrid } from './hub.js';
 import { tzNow } from './today.js';
@@ -188,7 +190,13 @@ export function songAct(x, v, t) {
       P.fb = 'Hint used: this try is kept but does not count.'; P.fbc = 'warn';
       paintSong(); return;
     // letters that stay on: one choice for every song, lessons too (never a block's own setting)
-    case 'letters': cfg.song.letters = !cfg.song.letters; saveCfg(); if (P && cfg.song.letters) P.sawLetters = true; ST.dirty = true; paintSong(); return;
+    // On the first tries of new bars and in a lesson the letters are on by themselves: his tap turns them off for these bars
+    case 'letters': {
+      if (!eyeTap()) return;
+      const sure = P && lettersSure(P), on = lettersShown(P);
+      if (sure) P.letOff = on ? P.from + '-' + P.to : '';
+      if (on) cfg.song.letters = false; else if (!sure) cfg.song.letters = true;
+      saveCfg(); if (P && cfg.song.letters) P.sawLetters = true; ST.dirty = true; paintSong(); return; }
     case 'fingers': { const c = SC(); c.fingers = c.fingers === false; saveCfg(); t.setAttribute('aria-checked', c.fingers !== false); paintSong(); return; }
     // View per mode (0.26.0): Learn lview, Recall cview, Rhythm view (a block's own settings in a session, like Fingers)
     case 'view': { const k = { notes: 'lview', recall: 'cview', rhythm: 'view' }[smode()]; if (!k) return; SC()[k] = v; saveCfg(); show('song'); return; }
@@ -207,10 +215,9 @@ export function songAct(x, v, t) {
     case 'guides': { const k = x, on = SC().guides === false; SC()[k] = on; saveCfg(); t.setAttribute('aria-checked', on); ST.dirty = true; paintSong(); return; }
     case 'howto': S.sheet = 'songhow'; paintSheet(); return;
     case 'scope': { const n = sbars().length; P.perfAll = v === 'all'; const r = P.perfAll ? { from: 0, to: n } : (v === 'step' ? P.stp : P.sec) || { from: P.from, to: P.to }; setRange(r.from, r.to); return; }
-    case 'map': cfg.song.map = !cfg.song.map; saveCfg(); paintSong(); return;
     case 'ladopen': cfg.song.ladOpen = !cfg.song.ladOpen; saveCfg(); paintSong(); return; // lesson card: all steps + the whole why (0.40.4)
     case 'lesctl': cfg.song.lesCtl = !cfg.song.lesCtl; saveCfg(); paintSong(); return; // lesson: show mode / bars / hands (0.40.4)
-    case 'kb': { cfg.song.kbOff = !cfg.song.kbOff; saveCfg(); const was = $('kbblk').hidden; paintSong(); if (was && !$('kbblk').hidden) mountSong(true); return; }
+    case 'kb': { cfg.song.kbOff = !cfg.song.kbOff; saveCfg(); t.setAttribute('aria-checked', !cfg.song.kbOff); const was = $('kbblk').hidden; paintSong(); if (was && !$('kbblk').hidden) mountSong(true); return; }
     case 'tri': if (P) { P.triSel = P.triSel === +v ? null : +v; paintSong(); } return; // a try of the strip: what happened in it (0.45.0)
     case 'mbar': if (P) { P.mapSel = P.mapSel === +v ? null : +v; paintSong(); } return; // a bar of the map: one line why, one button (0.40.0)
     case 'dgo': drillGo(+v); return; // trouble spot drill (0.45.0)
@@ -242,7 +249,6 @@ export function songAct(x, v, t) {
     case 'hpair': beatStart('pair', v.split('>')); return; // Harmony › Chord changes with the pair of a late change
     case 'lhview': cfg.song.lhv = v; saveCfg(); if (P) { P.fb = ''; P.fbc = ''; } show('song'); return;
     case 'pedal': case 'pedview': case 'pedhow': case 'pedsnd': case 'pedbar': case 'peditem': case 'pedset': case 'pedleft': pedalAct(x, v); return; // optional pedal practice
-    case 'msrc': metroSource(v === 'piano'); return; // App click | Piano click
   }
 }
 
@@ -253,6 +259,7 @@ export function songMode(v) {
   if (!P || smode() === v) return;
   abandon('switched');
   const was = smode();
+  if (was === 'notes' || was === 'recall') P.learnAs = was;
   if (v === 'recall') stagePickSet(P, 'practice'); // Explore shows the notes
   SC().mode = v;
   if (v === 'notes') SC().hide = false; // Learn shows the notes: names come back even when a block or Rhythm had them off (0.22.2)
@@ -274,6 +281,11 @@ export const stagePickOf = (P) => (P.stagePick && P.stagePickK === stagePickKey(
 
 const stagePickSet = (P, v) => { P.stagePick = v; P.stagePickK = stagePickKey(P); };
 
+// Letters by themselves: Explore and the notes steps of a lesson (Viktor 2026-12-15: "В эксплор я хочу видеть ноты
+// названия", "в лесонс подписи нот"); otherwise only his Letters button
+export const lettersSure = (P) => { const v = sview(); return v !== 'perf' && v !== 'blank' && (stageNow(P) === 'explore' || (!!ladInfo() && curShown())); };
+export const lettersShown = (P) => !!cfg.song.letters || (lettersSure(P) && P.letOff !== P.from + '-' + P.to);
+
 export function stageNow(P) {
   if (!P || !scored(P.song)) return null;
   const m = smode();
@@ -287,6 +299,25 @@ export function stageNow(P) {
   const k = P.from + '-' + P.to + '-' + P.hands + '-' + (P.win ? P.win.join() : '');
   if (P.stageK !== k) { P.stageK = k; P.stageAuto = P.song.scale ? 'practice' : mst(P.song).list.some((a) => a.from === P.from && a.to === P.to && a.hands === P.hands && a.kind === 'learn' && a.done && !a.win) ? 'practice' : 'explore'; }
   return P.stageAuto;
+}
+
+// The tabs Learn | Flow | Rhythm | Perform (0.103.0). Learn always opens with the notes on (From memory is his own tap in it).
+export function songTab(v) {
+  const P = S.sp;
+  if (!P) return;
+  if (v === 'flow') { flowEnter(); return; }
+  if (flowOn()) {
+    abandon('switched'); flowOff(); saveCfg();
+    if (v === 'learn') {
+      stagePickSet(P, 'practice');
+      if (smode() === 'notes' || smode() === 'recall') {
+        Object.assign(P, { fb: '', fbc: '', nx: null, res: '', lres: '', loop: null, heard: false, resKeep: 0, triSel: null });
+        show('song'); return;
+      }
+    }
+  }
+  if (v === 'learn' && smode() === 'recall') return;
+  songMode({ learn: 'notes', rhythm: 'rhythm', perform: 'perf' }[v]);
 }
 
 export function setStage(v) {

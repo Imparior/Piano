@@ -71,21 +71,18 @@ export function startLine(cur) {
   return (n ? 'Play the first note to start.' : 'Play the first notes together to start.') + ' No rush: the next note waits for you.' + (n && !E.isWhite(n.m) ? ' It is a black key.' : '');
 }
 
-// Staff view (0.26.0, as in the mockup): the first line says where the first note sits on the staff, not its name (0.44.0)
+// Staff view (0.26.0, as in the mockup): the first line never names the note (0.44.0); it is the copper one (0.103.0)
 export function startLineStaff(cur) {
-  const n = cur.notes.length === 1 ? cur.notes[0] : null;
-  if (!n) return 'Play the first notes together to start. The next notes wait for you.';
-  const p = STF.parseName(nm(n.m));
-  const where = n.h === 'R' ? (p.st === 6 ? 'the middle line of the top staff' : p.st === 4 ? 'the G line' : p.st === 0 ? 'the short line under the top staff (middle C)' : p.st > 0 && p.st < 12 ? (p.st % 2 === 0 ? 'a line of the top staff' : 'a space of the top staff') : 'a short line outside the top staff') : p.st === -4 ? 'the F line' : p.st === 0 ? 'the short line over the bottom staff (middle C)' : 'the bottom staff';
-  return `The first note sits on ${where}${E.isWhite(n.m) ? '' : ', a black key'}. Play it to start.`;
+  return cur.notes.length === 1 ? 'Start with the copper note. It waits for you.' : 'Start with the copper notes. They wait for you.';
 }
 
 // Staff view: a wrong key is told as a distance on the staff (steps = white keys), never as the note that was wanted
 function staffWrongText(m, n, nx) {
   const a = STF.parseName(nm(n.m)), b = STF.parseName(nm(m)), d = b.st - a.st, k = Math.abs(d);
   const kind = a.alt === -1 ? 'the note is flat: the black key just left' : a.alt === 1 ? 'the note is sharp: the black key just right' : 'the note is a white key';
-  if (!d) return `${nm(m)} (red): right place on the staff, but ${kind}.${nx !== undefined ? (nx ? ' Play on.' : '') : ' Try again.'}`;
-  return `${nm(m)} is ${k === 1 ? 'one step' : k + ' steps'} ${d > 0 ? 'higher' : 'lower'} on the staff (red) than the written note.${nx !== undefined ? (nx ? ' Play on.' : '') : ' Try again.'}`;
+  const go = nx !== undefined ? (nx ? ' Play on, the copper note is next.' : '') : ' Try again.';
+  if (!d) return `Wrong key: right place on the staff, but ${kind}.${go}`;
+  return `Wrong key, ${k === 1 ? 'one step' : k + ' steps'} too ${d > 0 ? 'high' : 'low'}.${go}`;
 }
 
 // Hints stay on until the phrase was played clean twice in this mode (a lesson may ask for hidden hints from the start).

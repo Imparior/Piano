@@ -80,7 +80,6 @@ button{cursor:pointer}
 /* a row whose choices are wide puts them under its words rather than squeeze the words into a column */
 .row:has(>.seg){flex-wrap:wrap}.row:has(>.seg)>.g{flex:1 1 150px}
 /* the song header is full of words: the hand tabs and buttons sit close so the title keeps its line */
-.top:has(.gltop) .seg{gap:0}.top:has(.gltop) .seg button{min-width:44px;padding:0 2px}.top:has(.gltop) .seg button[aria-pressed="true"]::after{left:8px;right:8px}
 .seg button[aria-pressed="true"]{color:var(--ink)}
 .seg button[aria-pressed="true"]::after{content:"";position:absolute;left:6px;right:6px;bottom:6px;height:2px;background:var(--acc)}
 select{background:var(--blk2);border:0;border-radius:10px;height:36px;padding:0 10px;max-width:220px}
@@ -92,7 +91,7 @@ select{background:var(--blk2);border:0;border-radius:10px;height:36px;padding:0 
 .sheetbg{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:20;display:flex;align-items:stretch;justify-content:flex-end}
 .sheet{position:relative;width:400px;max-width:100%;height:100%;overflow:auto;background:var(--group);border-left:1px solid var(--edge);box-shadow:var(--gshadow);padding:calc(12px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px;animation:inr .32s var(--sp-ease)}
 .sheet>*{flex-shrink:0}
-.sheet:has(>.ms){overflow:hidden}
+.sheet:has(>.ms){overflow:hidden;padding-top:calc(8px + env(safe-area-inset-top));padding-bottom:0}
 .sheet>.ms{flex:1 1 auto;min-height:0;max-height:none}
 @media (max-width:599px){.sheet{width:100%;border-left:0}}
 @keyframes inr{from{transform:translateX(60px);opacity:0}}
@@ -129,10 +128,8 @@ textarea.code{height:110px;resize:none;color:var(--ink)}
 .kb .fc{fill:#17181c;stroke:#f3f3f4;stroke-width:1;pointer-events:none}
 .kb text.fn{font:700 7.5px 'Inter Tight',sans-serif;fill:#f3f3f4}
 /* song keys: next keys in hand colours, pressed right keys solid */
-.kb .rh{fill:var(--rh)!important;stroke:var(--rh);fill-opacity:.55}
-.kb .lh{fill:var(--lh)!important;stroke:var(--lh);fill-opacity:.55}
-.kb .rh2{fill:var(--rh)!important;stroke:var(--rh)}
-.kb .lh2{fill:var(--lh)!important;stroke:var(--lh)}
+.kb .rh,.kb .lh{fill:var(--acc)!important;stroke:var(--acc)}
+.kb .rh2,.kb .lh2{fill:var(--pos)!important;stroke:var(--pos)}
 /* song timeline */
 .songsc{gap:10px}
 .srow{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
@@ -143,17 +140,6 @@ textarea.code{height:110px;resize:none;color:var(--ink)}
 .tempo input{width:120px;accent-color:var(--accfill)}
 .tempo .num{width:38px;text-align:right}
 .tempo{flex-wrap:wrap}
-.bpmset{display:inline-flex;align-items:center;gap:6px}
-.bpmset .btn.sq{height:32px;width:32px;font-size:18px}
-.tempo .bpmset input{width:56px;height:32px;padding:0 6px;text-align:center;font:inherit;font-weight:600;color:var(--ink);background:var(--blk2);border:0;border-radius:10px;-moz-appearance:textfield;appearance:textfield}
-.bpmset input::-webkit-inner-spin-button,.bpmset input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
-.metro{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap}
-.msrc{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap}
-.msrc:empty{display:none}
-.msrc .seg{align-self:center}
-.tlw{padding:10px 12px 12px}
-.tlh{display:flex;align-items:baseline;gap:10px;margin-bottom:8px;flex-wrap:wrap}
-.tlh b{font-weight:600;font-size:15px}
 .sp{flex:1}
 .lvchip{font-size:12px;padding:3px 8px;border-radius:8px;background:var(--blk2);color:var(--mut)}
 .lvchip.lv1{background:var(--accsoft);color:var(--acc)}
@@ -170,16 +156,17 @@ textarea.code{height:110px;resize:none;color:var(--ink)}
 .tl .rest rect{fill:none;stroke:var(--line2);stroke-dasharray:4 4}
 .tl .rest text{font-size:11px;fill:var(--dim);text-anchor:middle}
 .tl .nb .base{fill-opacity:.26}
-.tl .nb.rh .base,.tl .nb.rh .fill{fill:var(--rh)}
-.tl .nb.lh .base,.tl .nb.lh .fill{fill:var(--lh)}
+/* colour = state, as on the staff: grey to come, copper now, green done */
+.tl .nb .base,.tl .nb .fill{fill:var(--ink)}.tl .nb.lh .base{fill-opacity:.17}
+.tl .nb.cur .base,.tl .nb.cur .fill,.tl .nb.play .base,.tl .nb.play .fill{fill:var(--acc)}
+.tl .nb.past .base,.tl .nb.past .fill{fill:var(--pos)}
 .tl .nb .t0{fill:var(--ink);font-weight:600}
-.tl .nb.rh .t1{fill:var(--rhink);font-weight:600}
-.tl .nb.lh .t1{fill:var(--lhink);font-weight:600}
+.tl .nb .t1{fill:var(--bg);font-weight:600}
 .tl .nb .fg{font-size:11px;text-anchor:end;opacity:.8}
 .tl .nb.off{opacity:.3}
 .tl .nb.past{opacity:.6}
 .tl .nb .edge{fill:none;stroke-width:2.5}
-.tl .nb.cur .edge,.tl .nb.play .edge{stroke:var(--ink)}
+.tl .nb.cur .edge,.tl .nb.play .edge{stroke:var(--acc)}
 .tl .nb.bad .edge{stroke:var(--neg);stroke-width:3}
 .tl .nb.j-early .edge,.tl .nb.j-late .edge,.tl .nb.short .edge{stroke:var(--warn)}
 .tl .nb.j-miss .edge{stroke:var(--neg)}
@@ -195,8 +182,6 @@ textarea.code{height:110px;resize:none;color:var(--ink)}
 .path span.done{background:color-mix(in srgb,var(--pos) 18%,transparent);color:var(--pos)}
 .legend.tlg{margin-top:0;font-size:12px;color:var(--mut)}
 .legend.tlg b{font-weight:600}
-.fbline{display:flex;align-items:center;gap:10px;min-height:36px;flex-wrap:wrap}
-.fbline .fb{font-weight:500;font-size:14px;color:var(--mut)}
 .kbblk{padding:10px}
 /* song list */
 .phs{display:flex;gap:6px;flex-wrap:wrap}
@@ -211,8 +196,6 @@ textarea.code{height:110px;resize:none;color:var(--ink)}
 .lgd{display:inline-block;width:7px;height:7px;border-radius:50%}
 .lgd.lv1{background:var(--acc)}.lgd.lv2{background:var(--pos)}
 /* Songs modes (0.16.0, redesign stage 2): strip, mode line, result, Next card, blank panels, click overlay, calibration */
-.mline{margin:-2px 2px 0;font-size:13px;color:var(--mut)}
-.stripw{padding:10px 12px;overflow-x:auto}
 .strip{display:grid;gap:3px;min-width:0}
 .strip .sr{display:grid;grid-template-columns:44px 1fr;align-items:center;gap:6px}
 .strip .sl{font-size:11px;color:var(--dim);font-weight:500}
@@ -356,7 +339,6 @@ textarea.code{height:110px;resize:none;color:var(--ink)}
 .sumrow small{display:block;color:var(--dim);font-size:11.5px;margin-bottom:2px}
 
 .chln{margin:2px 0 10px;color:var(--ink);font-size:15px}
-.fleg{margin:-4px 2px 8px}
 
 /* Progress: practice time */
 .dbars{display:flex;align-items:flex-end;gap:4px;height:96px}
@@ -489,7 +471,6 @@ textarea.code{height:110px;resize:none;color:var(--ink)}
 .tl .chn.late-c{fill:var(--warn)}
 .res.r4{grid-template-columns:repeat(4,1fr)}
 @media (max-width:599px){.res.r4{grid-template-columns:1fr 1fr}}
-.mline b.hi{color:var(--acc);font-weight:500}
 #sres{display:flex;flex-direction:column;gap:10px}#sres:empty{display:none}
 /* ---- Harmony drills (0.18.0, as in the approved Harmony mockup): chord list, steps, pairs, chords on the beat ---- */
 /* chord list */
@@ -754,56 +735,38 @@ textarea.code{height:110px;resize:none;color:var(--ink)}
 .stbox.many{max-height:min(560px,64vh);overflow-y:auto;scroll-behavior:smooth;-webkit-overflow-scrolling:touch}
 .staff.song{display:block;margin:0;height:auto;max-width:none;overflow:visible}
 .staff.song text{pointer-events:none}
-.staff.song .sl{stroke:var(--mut);stroke-width:1.1}
-.staff.song .sl.bl{stroke-width:1.3}
-.staff.song .acc{font:500 17px 'Inter Tight',sans-serif;text-anchor:middle;fill:var(--ink)}
-.staff.song .tsg{font:700 21px 'Inter Tight',sans-serif;fill:var(--ink);text-anchor:middle}
+/* 0.103.0: the colour is the state: ink = to play, copper = now, green = played, red = wrong. --u = one screen px in the
+   drawing's units (staffview), so lines and words keep their size on the screen at any staff size */
+.staff.song{--st:#7d8088}
+.staff.song .sl{stroke:var(--st);stroke-width:var(--u,1px)}
+.staff.song .clef{fill:#d9dbdf}
+.staff.song .tsg{font:700 21px 'Inter Tight',sans-serif;fill:#d9dbdf;text-anchor:middle}
 .staff.song .tup{font:italic 700 12px 'Inter Tight',sans-serif;fill:var(--ink);text-anchor:middle}
-.staff.song .bno{font:500 10px 'Inter Tight',sans-serif;fill:var(--dim)}
-.staff.song .chn2{font:600 12px 'Inter Tight',sans-serif;fill:var(--mut)}
-.staff.song .chl{font:600 12px 'Inter Tight',sans-serif;fill:var(--lh)}
-.staff.song .nt{color:var(--ink)}
-.staff.song .nt.r{color:var(--rh)}
-.staff.song .nt.l{color:var(--lh)}
-.staff.song .nt .nh{fill:currentColor}
-.staff.song .nt .nh.o{fill:none;stroke:currentColor;stroke-width:2.1}
+.staff.song .bno{font:500 calc(12*var(--u,1px)) 'Inter Tight',sans-serif;fill:var(--ink2);text-anchor:middle}
+.staff.song .chn2,.staff.song .chl{font:600 calc(13*var(--u,1px)) 'Inter Tight',sans-serif;fill:var(--ink2)}
+.staff.song .nt,.staff.song .stem,.staff.song .beam,.staff.song .tie{color:var(--ink)}
+.staff.song .past{color:var(--pos)}
+.staff.song .cur,.staff.song .hint{color:var(--acc)}
+.staff.song .nt .nh,.staff.song .flag,.staff.song .beam{fill:currentColor}
+.staff.song .nt .nh.o{fill:none;stroke:currentColor;stroke-width:1.7}
 .staff.song .nt .acc.na{fill:currentColor}
-.staff.song .stem{stroke:var(--ink);stroke-width:1.4}
-.staff.song .stem.r{stroke:var(--rh)}.staff.song .stem.l{stroke:var(--lh)}
-.staff.song .tie{fill:none;stroke-width:1.4;stroke:var(--ink)}.staff.song .tie.r{stroke:var(--rh)}.staff.song .tie.l{stroke:var(--lh)}
-.staff.song .beam,.staff.song .flag{fill:var(--ink)}
-.staff.song .beam.r,.staff.song .flag{fill:var(--rh)}.staff.song .beam.l{fill:var(--lh)}
-.staff.song .nt.l .flag{fill:var(--lh)}
-.staff.song .off,.staff.song .stem.off,.staff.song .beam.off{opacity:.3}
-.staff.song .past,.staff.song .stem.past,.staff.song .beam.past{opacity:.45}
-.staff.song .nt.hint{color:var(--acc)}
-.staff.song .nt.hint .nh{fill:var(--acc)}
-.staff.song .stem.hint{stroke:var(--acc)}
-.staff.song .hl{font:600 11px 'Inter Tight',sans-serif;fill:var(--acc)}
-.staff.song .beam.hint{fill:var(--acc)}
-.staff.song .nt.bad{color:var(--neg)}
-.staff.song .stem.bad{stroke:var(--neg)}
-.staff.song .beam.bad{fill:var(--neg)}
+.staff.song .stem{stroke:currentColor;stroke-width:max(calc(1.5*var(--u,1px)),1px)}
+.staff.song .tie{fill:none;stroke-width:1.3;stroke:currentColor}
+.staff.song .off{opacity:.3}
+.staff.song .hl{font:600 calc(14*var(--u,1px)) 'Inter Tight',sans-serif;fill:var(--acc)}
 .staff.song .nt.j-miss .nh{fill:none;stroke:var(--neg);stroke-width:1.8}
-.staff.song .wrg .nh{fill:var(--neg);opacity:.9}
-.staff.song .wrg .acc{fill:var(--neg)}
+.staff.song .wrg .nh,.staff.song .wrg .acc{fill:var(--neg)}
 .staff.song .wrg .led{stroke:var(--neg)}
-.staff.song .wl{font:600 10px 'Inter Tight',sans-serif;fill:var(--neg)}
-.staff.song .rest{fill:var(--mut)}
-.staff.song .rest .rst{fill:none;stroke:var(--mut);stroke-width:1.6}
-.staff.song .rest.off{opacity:.3}
-.staff.song .col{fill:var(--accsoft);stroke:var(--acc);stroke-width:1.5}
+.staff.song .wl{font:600 calc(14*var(--u,1px)) 'Inter Tight',sans-serif;fill:var(--neg)}
+.staff.song .rest{fill:#8d9097}
+.staff.song .rest .rst{fill:none;stroke:#8d9097;stroke-width:1.6}
+.staff.song .col{fill:rgba(232,160,124,.13)}
 .staff.song .ph{stroke:var(--acc);stroke-width:2.4;stroke-linecap:round}
-.staff.song .hbar{stroke-width:3.2;stroke-linecap:round}
-.staff.song .hbar.r{stroke:var(--rh)}.staff.song .hbar.l{stroke:var(--lh)}
-.staff.song .hbar.off{opacity:.3}
-.staff.song .gdl{stroke:var(--acc);stroke-width:1.6;opacity:.75}
-.staff.song .gdc{stroke:var(--acc);stroke-width:1.4;stroke-dasharray:3 2.5;opacity:.75}
-.staff.song .gdt{font:600 9.5px 'Inter Tight',sans-serif;fill:var(--acc);text-anchor:end}
-.staff.song .nml{font:600 10.5px 'Inter Tight',sans-serif;text-anchor:middle;fill:var(--mut)}
-.staff.song .nml.r{fill:var(--rh)}.staff.song .nml.l{fill:var(--lh)}
-.staff.song .fgr{font:500 10px 'Inter Tight',sans-serif;text-anchor:middle;fill:var(--mut)}
-.staff.song .mk{font:700 11px 'Inter Tight',sans-serif;text-anchor:middle}
+.staff.song .gdt{font:500 calc(11*var(--u,1px)) 'Inter Tight',sans-serif;fill:var(--ink2);text-anchor:end}
+.staff.song .nml{font:600 10.5px 'Inter Tight',sans-serif;text-anchor:middle;fill:var(--ink2)}
+.staff.song .fgr{font:500 var(--fs,12px) 'Inter Tight',sans-serif;text-anchor:middle;fill:var(--ink2)}
+.staff.song .fgr.cur{fill:var(--acc);font-weight:600}
+.staff.song .mk{font:700 calc(13*var(--u,1px)) 'Inter Tight',sans-serif;text-anchor:middle}
 .staff.song .sl2{fill:currentColor}
 .btn.sm{height:32px;padding:0 12px;font-size:13px;border-radius:8px}
 .vseg{align-self:center}
@@ -813,7 +776,7 @@ textarea.code{height:110px;resize:none;color:var(--ink)}
 .hw:first-child{border-top:0;padding-top:0}
 .hw .meta{font-size:13px;line-height:1.45}
 .hw .meta b{color:var(--ink);font-weight:600}
-.hw .meta b.rh-t{color:var(--rh)}.hw .meta b.lh-t{color:var(--lh)}
+.hw .meta b.rh-t,.hw .meta b.lh-t{color:var(--ink)}
 .hw .staff.song{max-width:340px}
 .hkb{max-width:420px}
 .hkb svg{width:100%;height:auto;display:block}
@@ -862,7 +825,6 @@ textarea.code{height:110px;resize:none;color:var(--ink)}
 .ladc.open .lsteps>.car{transform:rotate(180deg)}
 .ladc:not(.open) .lt b{font-size:14px}
 .ladc:not(.open) .lwhy{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12.5px}
-.songsc.inles:not(.ctlon)>.srow,.songsc.inles:not(.ctlon)>.mline{display:none}
 @media (max-width:599px){.ladc:not(.open) .lstep.cur .s,.ladc:not(.open) .lgoal{display:none}}
 ol.ladpre{margin:4px 0 0;padding-left:20px;font-size:13px;color:var(--mut);line-height:1.5}
 .ladone div{font-size:13.5px;padding:3px 0;color:var(--mut)}
@@ -884,15 +846,10 @@ ol.ladpre{margin:4px 0 0;padding-left:20px;font-size:13px;color:var(--mut);line-
 .wkr .wf{grid-column:2}
 .wkmore{padding:4px 2px}
 b.neg,.neg{color:var(--neg)}
-.rh-t{color:var(--rh)}.lh-t{color:var(--lh)}
+.rh-t,.lh-t{color:var(--ink)}
 @media (max-width:600px){.wkr{grid-template-columns:1fr}.wkr .wf{grid-column:1}}
-/* 0.28.0 after a run on the staff: the missed note keeps its hand colour with a red ring; the solid red head is the key played */
-.staff.song .nt.bad{color:var(--rh)}
-.staff.song .nt.l.bad{color:var(--lh)}
-.staff.song .nt.bad .nh.bad{stroke:var(--neg);stroke-width:2.2;paint-order:stroke}
-.staff.song .stem.bad{stroke:var(--rh)}
-.staff.song .stem.l.bad{stroke:var(--lh)}
-.staff.song .beam.bad{fill:var(--rh)}
+/* 0.28.0 after a run on the staff: the missed note gets a red ring; the solid red head is the key played */
+.staff.song .nt .nh.bad{stroke:var(--neg);stroke-width:2.2;paint-order:stroke}
 .staff.song .wrg.sel .nh{stroke:var(--ink);stroke-width:1.2}
 /* keyboard course (0.33.0) */
 .kcdots{display:inline-flex;gap:3px;margin-left:6px;vertical-align:middle}
@@ -1007,30 +964,13 @@ svg.rcst .cn.on{font-size:17px;font-weight:600;fill:var(--accink)}
 .srdir{margin-top:10px}
 @media (max-height:760px){.srs{max-height:170px}.srs.grand{max-height:210px}}
 /* Song map folded to one line + screen piano Hide/Show (0.36.0) */
-.stripw.fold{padding:0;overflow:visible}
-.mapfold{all:unset;box-sizing:border-box;display:flex;flex-direction:column;gap:6px;width:100%;padding:8px 12px;cursor:pointer;border-radius:18px}
-.mapfold:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
-.mapfold{position:relative;z-index:1}.mapfold::after{content:"";position:absolute;inset:-10px 0}
-.maph{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;font-size:13px}
-.maph b{font-weight:600;font-size:13px}
-.maph .mapw{color:var(--ink);font-variant-numeric:tabular-nums}
-.maph .sp{flex:1}
-.maph .chev{color:var(--mut);font-size:12px}
-.stripw:not(.fold) .maph{margin-bottom:8px;align-items:center;position:sticky;left:0}
-.smap{display:grid;gap:1px;height:6px;width:100%}
-.smap i{border-radius:2px;background:var(--blk2)}
-.smap i.rest{background:none}
-.smap i.in{background:var(--ink)}
-.kbtop{display:flex;align-items:center;justify-content:space-between;margin:-2px 2px 6px}
-.kbtop[hidden],.kbshow[hidden]{display:none}
-.kbshow{align-self:flex-start}
 /* personal fingering (0.37.0): tap a finger or a note on the staff (Learn); your own finger is tinted */
 .staff.song .ftap{fill:transparent;cursor:pointer}
 .staff.song .ftap:hover{fill:rgba(255,255,255,.05)}
 .staff.song .ftap.on{fill:var(--accsoft);stroke:var(--sel);stroke-width:1.4}
-.staff.song .fgr tspan.mine{fill:var(--acc);font-weight:700}
+.staff.song .fgr tspan.mine{fill:var(--ink);font-weight:700}
 .staff.song .fgr tspan.sel{fill:var(--ink);font-weight:700}
-.staff.song .fgr tspan.mine.sel{fill:var(--acc)}
+.staff.song .fgr.cur tspan.mine{fill:var(--acc)}
 .tl .nb .fg.mine{fill:var(--acc);opacity:1;font-weight:700}
 #fpan:empty{display:none}
 .fpan{margin-top:8px;background:var(--blk2);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px;box-shadow:var(--gshadow)}
@@ -1054,9 +994,7 @@ svg.rcst .cn.on{font-size:17px;font-weight:600;fill:var(--accink)}
 /* One set of status words and colours on every screen (0.73.0, barword.js): .w-<word> picks the colour, the rules below paint it. */
 :root{--w-not-started:#44464d;--w-learning:#6f9be6;--w-attention:#f29a4a;--w-notes:#e8cf5e;--w-memorized:#b99cf2;--w-connected:#4fc4bf;--w-rhythm:#ee9ac6;--w-ready:#7ed3a1}
 .w-not-started{--wbg:var(--w-not-started);--wink:#c9cbd2}.w-learning{--wbg:var(--w-learning);--wink:#0f2347}.w-attention{--wbg:var(--w-attention);--wink:#3a1d05}.w-notes{--wbg:var(--w-notes);--wink:#332b05}.w-memorized{--wbg:var(--w-memorized);--wink:#22124a}.w-connected{--wbg:var(--w-connected);--wink:#05302e}.w-rhythm{--wbg:var(--w-rhythm);--wink:#43092a}.w-ready{--wbg:var(--w-ready);--wink:#10301c}
-.gmap i[class*="w-"],.mc[class*="w-"],.smap i[class*="w-"],.strip .c[class*="w-"],.spill[class*="w-"],.lvchip[class*="w-"],.glegend i[class*="w-"],.mlg i.mc[class*="w-"]{background:var(--wbg);color:var(--wink)}
-.smap{height:8px}
-.smap i[class*="w-"].in{background:var(--ink)}
+.gmap i[class*="w-"],.mc[class*="w-"],.strip .c[class*="w-"],.spill[class*="w-"],.lvchip[class*="w-"],.glegend i[class*="w-"],.mlg i.mc[class*="w-"]{background:var(--wbg);color:var(--wink)}
 .mgrid{display:grid;gap:3px}
 .mc{position:relative;height:24px;border:0;padding:0;border-radius:5px;display:grid;place-items:center;background:var(--w-not-started);color:#c9cbd2;font-size:10px;font-weight:600;font-variant-numeric:tabular-nums;min-width:0}
 .mc.rest{background:none;box-shadow:inset 0 0 0 1px var(--blk2);color:var(--dim)}
@@ -1075,7 +1013,7 @@ svg.rcst .cn.on{font-size:17px;font-weight:600;fill:var(--accink)}
 .mline2 .t{font-weight:600;font-size:14px}
 .mline2 .meta{font-size:13px;color:#c3c6ce}
 .mline2 .btns,.lres .btns,.pres .btns{display:flex;gap:8px;flex-wrap:wrap}
-.path .spill{font-size:12.5px;font-weight:600;padding:3px 9px;border-radius:8px;white-space:nowrap}
+.path .spill{font-size:13px;line-height:18px;font-weight:600;white-space:nowrap}.path .spill[class*="w-"]{background:none;color:var(--ink)}.path .spill.w-attention{color:var(--acc)}
 .lres{display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center;padding:12px 14px}
 .lres .lrt{flex:1 1 300px;min-width:0;font-size:14px;line-height:1.55}
 .lres .t{font-weight:600}
@@ -1110,19 +1048,13 @@ svg.rcst .cn.on{font-size:17px;font-weight:600;fill:var(--accink)}
 @media (max-width:599px){.mc{height:22px;font-size:9px;border-radius:4px}.mgrid{gap:2px}}
 /* the eye button (0.44.0): letters on the song screen only while it is held. The letters are drawn all the time but hidden
    (visibility, never display), so showing them cannot move the staff or the timeline; the box takes the class `eye` */
-.staff.song .eyt{font:700 10.5px 'Inter Tight',sans-serif;fill:var(--ink);paint-order:stroke;stroke:var(--bg);stroke-width:3.4px;stroke-linejoin:round}
+.staff.song .eyt{font:600 8px 'Inter Tight',sans-serif;fill:#17181b}
+.staff.song .eyt.in{text-anchor:middle}.staff.song .eyt.a{font-size:7.4px}
+.staff.song .eyt.out{font-size:calc(11*var(--u,1px))}
+.staff.song .eyt.out,.staff.song .eyt.hol{fill:var(--ink)}
+.staff.song .eyt.hol.past{fill:var(--pos)}.staff.song .eyt.hol.cur,.staff.song .eyt.out.cur{fill:var(--acc)}
 .staff.song .eyl,.tl .eyl{visibility:hidden}
 .tlbox.eye .eyl{visibility:visible}
-.eyebar{display:flex;align-items:center;gap:12px;margin:-2px 2px 0}
-.eyebar[hidden]{display:none}
-.eyebar .meta{flex:1;min-width:0}
-.lettersbtn{flex:none;height:44px;padding:0 12px}
-.lettersbtn[aria-pressed="true"]{background:var(--accsoft);color:var(--acc)}
-.eyebtn{flex:none;width:56px;height:56px;border-radius:50%;border:0;padding:0;display:grid;place-items:center;background:var(--blk2);color:var(--ink);touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;position:relative}
-.eyebtn svg{width:28px;height:28px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
-.eyebtn::before{content:"";position:absolute;inset:-4px}
-.eyebtn.on{background:var(--accfill);color:var(--accink)}
-.eyebtn:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 
 /* attempt strip after a try (0.45.0, practice upgrade thread D) */
 .atry{display:flex;flex-direction:column;gap:8px;padding:12px 14px}
@@ -1181,8 +1113,6 @@ svg.rcst .cn.on{font-size:17px;font-weight:600;fill:var(--accink)}
 .gund .row{padding:7px 0}.gund .row .t{font-size:14px}
 .g3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin:8px 0}
 .sheet>.btn{width:100%;margin-bottom:8px}
-.gltop{height:34px;padding:0 12px;flex:none}
-@media (max-width:599px){.gltop{padding:0 10px;font-size:13px}}
 /* Left hand memory (0.56.0, guided learning thread C) */
 .lhm{display:flex;flex-direction:column;gap:12px}
 .lhh{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
@@ -1254,7 +1184,6 @@ svg.rcst .cn.on{font-size:17px;font-weight:600;fill:var(--accink)}
 .btn::before{inset:-4px -2px}.btn.sm::before{inset:-6px -2px}
 .seg button{min-height:44px}
 button.chip{height:44px}.lhx{min-height:44px}
-.gltop{height:44px}
 .gmap i{height:30px;line-height:30px}
 /* 0.61.0 audit P2-7: a grid item never grows past its column (the Songs card was 1040 px wide on a 412 px phone: its
    strip of 69 bars set the min-content of the card) */
@@ -1264,24 +1193,34 @@ button.chip{height:44px}.lhx{min-height:44px}
 @media (max-width:599px){.top:has(.gltop) .chip[data-chip]>span:last-child{display:none}.top:has(.gltop) .chip[data-chip]{width:44px;justify-content:center;padding:0}}
 .seg button{min-width:44px}
 
-/* ---------- Play frame (0.62.0, mockup "Fold landscape screens"): landscape, 700 px wide or more. Nothing scrolls while
-   he plays: top line, thin bar map, the stage takes the rest, one line of words, the dock. Setup is a side sheet. ---------- */
-.songsc.frame{flex:1;min-height:0;overflow:hidden;padding:0 10px calc(6px + env(safe-area-inset-bottom));gap:0;position:relative;display:flex;flex-direction:column}
-.ftop{height:48px;gap:8px;padding:0 10px}
-.ftop .btn{height:36px}
-.ftop .ftt{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;line-height:1.2}
-.ftop h1{font-size:15.5px;flex:none}
-.ftop .fst{display:flex;align-items:center;gap:6px;min-width:0;white-space:nowrap;overflow:hidden;font-size:12px}
-.ftop .fst b{font-weight:500;color:var(--ink)}
-.ftop .fst .meta{overflow:hidden;text-overflow:ellipsis}
-.ftop .fst .path:empty{display:none}
-.ftop .fst .path .pill,.ftop .fst .path>*{font-size:11px;padding:1px 7px;height:auto}
-.ftop #handSeg{flex:none}
-.ftop #handSeg button{height:32px;padding:0 12px}
-.frame>.stripw{flex:none;padding:3px 2px 4px;background:none}
-.frame>.stripw.fold{padding-top:10px} /* room for the 44 px touch area of the Map line: the frame clips above it */
-.frame>.stripw.fold .maph{display:none}
-.frame>.stripw:not(.fold){position:absolute;left:10px;right:10px;top:2px;z-index:6;max-height:62%;overflow:auto;background:var(--blk);border-radius:16px;padding:10px 12px;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+/* ---------- Play frame (0.62.0; the song screen at every size since 0.103.0, frameview.js). Nothing scrolls while he
+   plays: the header, one row (bars, hands, the tab's choice), the notes take the rest, one line of words, the dock.
+   The plates (bars at the left, Options and the try's details at the right) lie over it. ---------- */
+.ftop{height:auto;min-height:56px;gap:4px;padding:calc(4px + env(safe-area-inset-top)) 8px 4px 12px}
+.ftop h1{flex:0 1 auto;margin-right:12px;line-height:28px}
+.ftop .sp,.fsub .sp,.dock .sp{flex:1 1 0}
+.ftop .seg,.fsub .seg{align-self:center;gap:8px}
+.ib{width:44px;height:44px;flex:none;display:grid;place-items:center;border:0;background:none;color:var(--ink);border-radius:10px;font-size:20px;font-weight:500}
+.ib.q{color:var(--ink2)}
+.ib:active{transform:scale(.96)}
+.ib svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.ib .dots3{fill:currentColor;stroke:none}
+.ftop>.ib:first-child{margin-left:-8px}
+.songsc.frame{flex:1;min-height:0;overflow:hidden;padding:0 0 env(safe-area-inset-bottom);gap:0;position:relative;display:flex;flex-direction:column}
+.fsub{flex:none;display:flex;align-items:center;gap:4px 14px;padding:0 10px 0 16px;min-height:44px;border-bottom:1px solid var(--line)}
+.fbars{display:flex;align-items:center;gap:4px;height:44px;padding:0;border:0;background:none;color:var(--ink);font-size:15px;line-height:20px;white-space:nowrap;min-width:0}
+.fbars b{font-weight:600;overflow:hidden;text-overflow:ellipsis}
+.fbars svg{flex:none;width:18px;height:18px;fill:none;stroke:var(--acc);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.fsub.still b{font-weight:600}
+.songsc.inles:not(.ctlon) .fbars{cursor:default}.songsc.inles:not(.ctlon) .fbars svg{display:none}
+.songsc.inles:not(.ctlon) #showSeg,.main:has(.songsc.inles:not(.ctlon)) #modeSeg{display:none}
+@media (max-width:699px){
+  .ftop h1,.ftop .recb:not(.on){display:none}
+  .fsub{flex-wrap:wrap}
+  .fsub>.sp{display:none}
+  .fsub>#showSeg,.fsub>#scopeSeg,.fsub>#flMode,.fsub>.rtchips{flex:1 0 100%;margin-left:-6px}
+}
+@media (max-width:379px){.ftop .seg{gap:0}.fsub{column-gap:8px}.fsub .seg{gap:2px}}
 .frame>#ladc:empty,.frame>#drillbox:empty{display:none}
 .frame>#ladc{flex:none;margin-bottom:4px}
 .frame>#ladc .gdc,.frame>#ladc .ladc{padding:6px 12px;border-radius:14px}
@@ -1296,69 +1235,91 @@ button.chip{height:44px}.lhx{min-height:44px}
 .frame #gdc .gsub{font-size:12.5px}
 .frame #gdc .gmsg{flex:1 1 100%;font-size:14px}
 .frame #gdc .gbtns .btn{height:32px}
-.frame>#drillbox{flex:none;margin-bottom:4px}
+.frame>#ladc,.frame>#drillbox{margin:4px 12px 0}
+.frame>#drillbox{flex:none}
 .frame>#drillbox>*{padding:6px 12px}
-.fstage{flex:1;min-height:0;position:relative;display:flex;flex-direction:column;background:var(--blk);border-radius:16px;padding:6px 6px 4px;overflow:hidden}
+.fstage{flex:1;min-height:0;position:relative;display:flex;flex-direction:column;margin:0 12px;overflow:hidden}
 .fstage>.tlbox{flex:1;min-height:0}
 .fstage>.tlbox.stf{overflow:hidden}
+.fstage>.tlbox:not(.stf){display:flex;flex-direction:column;justify-content:safe center;overflow-y:auto}
+.fstage>.tlbox:not(.stf)>*{flex:none}
 .fstage .stbox{position:relative;height:100%;display:block;max-height:none;overflow:hidden}
-.fstage .stbox>svg.staff.song{position:absolute;left:0;width:100%!important;height:50%;transition:opacity .28s ease;border-left:3px solid transparent;padding-left:2px;box-sizing:border-box}
+.fstage .stbox>svg.staff.song{position:absolute;left:0;width:100%!important;height:50%;transition:opacity .28s ease}
 .fstage .stbox>svg.staff.song[data-slot="1"]{top:50%}
 .fstage .stbox>svg.staff.song[data-slot="0"]{top:0}
 .fstage .tlbox.one .stbox>svg.staff.song{height:100%}
 .fstage .stbox>svg.staff.song[data-row="off"]{opacity:0;visibility:hidden;transition:opacity .28s ease,visibility 0s .28s}
-.fstage .stbox>svg.staff.song[data-row="now"]{border-left-color:var(--acc)}
-.fstage .stbox>svg.staff.song[data-row="next"]{border-left-color:var(--line)}
-.fstage>.kbblk{flex:none;padding:6px 0 0;background:none;border-radius:0}
-.fstage>.kbblk .kbtop,.frame .kbshow{display:none!important}
-.fstage>#fpan:empty,.fstage>.chln[hidden]{display:none}
-.fstage .nxslot{position:absolute;right:10px;top:6px;z-index:3}
-/* results rise over the lower line after a run; nothing sits under the staff while playing */
-.rsheet{position:absolute;left:0;right:0;bottom:0;z-index:5;max-height:58%;overflow:auto;background:var(--blk2);border-radius:16px 16px 0 0;padding:10px 12px;box-shadow:0 -8px 24px rgba(0,0,0,.45);display:flex;flex-direction:column;gap:8px}
-.rsheet:not(:has(#sres:not(:empty))):not(:has(#snext:not(:empty))),.rsheet.min{display:none}
-.rsheet>#sres>*,.rsheet>#snext>*{margin:0}
-.rsheet .rshide{position:sticky;top:0;align-self:flex-end;margin-bottom:-36px;z-index:1}
-.rsheet .rsbar{display:flex;align-items:center;gap:8px}
-.fline .rsshow{flex:none;height:26px;min-height:26px;padding:0 10px;font-size:13px}
-.fline .rsshow.new{border-color:var(--acc);color:var(--acc)}
-.fline{flex:none;height:34px;display:flex;align-items:center;gap:10px;padding:0 6px;font-size:13.5px;line-height:16px;overflow:hidden}
-.fline .fb{flex:1 1 auto;min-width:0;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
-.fline #eyeLine:empty{display:none}.fline #eyeLine{flex:0 1 auto;min-width:190px;max-width:34%;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;text-align:right}
-.fline #sst{flex:none;white-space:nowrap}.fline .btn{white-space:nowrap}
-.fline .btns{display:flex;flex:none;flex-wrap:nowrap;gap:6px}.fline .btns .btn{height:28px;padding:0 10px;font-size:13px}
-.dock{flex:none;height:56px;display:flex;align-items:center;gap:6px;flex-wrap:nowrap;padding:0;margin:0;overflow-x:auto;overflow-y:hidden}
-.dock>.btn,.dock .seg{flex:none;height:44px}
-.dock .seg button{height:38px}
-.dock .sp{flex:1}
-.dock .bpmset{display:inline-flex;align-items:center;gap:4px;background:var(--blk);border-radius:12px;height:44px;padding:0 4px;flex:none}
-.dock .bpmset .btn.sq{width:36px;height:36px}
-.dock .bpmset input{width:52px;text-align:center;box-sizing:border-box;height:44px;border:solid transparent;border-width:11px 0;background-clip:padding-box}
-.dock .metro{flex:none;display:inline-flex;align-items:center;gap:8px}
-.dock .eyebar{display:inline-flex;margin:0;padding:0;background:none}
-.dock .eyebar[hidden]{display:none}
-.dock .eyebtn{width:54px;height:44px;border-radius:22px}
-.dock .eyebar{gap:6px}
-.dock .lettersbtn{height:44px}
-/* Fold and narrower play frames: the Letters button (0.99.0) must not push Setup off the dock */
-@media(max-width:899px){.dock>.btn,.dock .lettersbtn{padding-left:10px;padding-right:10px}.dock .eyebtn{width:46px}.dock .bpmset>span{display:none}}
-@media(max-width:759px){.dock .metro{gap:4px;font-size:12px}.dock>.btn,.dock .lettersbtn{padding-left:7px;padding-right:7px}.dock{gap:4px}.dock .bpmset{gap:2px;padding:0 2px}.dock .bpmset input{width:44px}}
-/* Setup: a side sheet at the right; the staff stays in view */
-.fsetup{position:absolute;top:0;right:0;bottom:0;width:min(400px,92%);z-index:8;background:var(--bg,#232428);border-left:1px solid var(--line);box-shadow:-12px 0 30px rgba(0,0,0,.45);display:flex;flex-direction:column;transform:translateX(105%);transition:transform .22s ease;visibility:hidden}
-.fsetup.open{transform:none;visibility:visible}
-.fshead{flex:none;height:48px;display:flex;align-items:center;gap:8px;padding:0 10px 0 16px;font-size:16px}
-.fsbody{flex:1;min-height:0;overflow-y:auto;padding:0 14px 20px;display:flex;flex-direction:column;gap:14px}
-.fsec{display:flex;flex-direction:column;gap:8px}
-.fsec .cap{margin:0}
-.fsec .srow{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-.fsec .seg{flex-wrap:wrap}
-.fsec .frow{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
-.fsec .tempo{display:flex;align-items:center;gap:8px}.fsec .tempo input[type=range]{flex:1}
-.fsec .mline{margin:0}
-.songsc.frame.inles:not(.ctlon) .fsetup .srow{display:none}
-.songsc.frame.inles:not(.ctlon) .fsetup .fsec:has(>.srow)>.cap::after{content:' · in the lesson card (Bars · hands)';text-transform:none;letter-spacing:0}
+.fstage>.kbblk{flex:none;padding:6px 0 0}
 .fstage>.kbblk .kb svg{max-height:min(150px,26vh);width:100%}
-.fsec .vseg{margin:0;align-self:flex-start}
-.fsec>.btn,.fsec .frow+.btn{align-self:flex-start}
+.fstage>#fpan:empty,.fstage>.chln[hidden]{display:none}
+.fstage .nxslot{position:absolute;right:0;top:4px;z-index:3}
+.fline{flex:none;min-height:44px;display:flex;align-items:center;gap:4px 12px;padding:2px 16px;font-size:15px;line-height:20px;font-weight:500}
+.fline .fb,.fhint .t{text-wrap:pretty}
+.fline .fb{flex:1 1 auto;min-width:0;font-size:15px;color:var(--ink)}
+.fline .fb.ok{color:var(--pos)}.fline .fb.bad{color:var(--neg)}.fline .fb.warn{color:var(--warn)}
+.fline .btn{flex:none;white-space:nowrap}
+.fline .btns{flex:none;flex-wrap:nowrap}.fline .btns:empty{display:none}
+.fline .btns .btn{height:32px;padding:0 12px;font-size:13px;border-radius:8px}
+.fline .tries{flex:none;font-size:13px;line-height:18px;font-weight:600;color:var(--ink2);white-space:nowrap}
+.fline .rsshow.new{color:var(--acc)}
+.fhint{display:inline-flex;align-items:center;gap:8px;color:var(--ink2);font-size:14px;line-height:18px}
+.dock{flex:none;display:flex;align-items:center;gap:8px;padding:6px 12px 12px;min-width:0}
+.dock>.btn,.dock>span>.btn{flex:none}
+.dock .btn[aria-pressed="true"]{background:var(--accsoft);color:var(--acc)}
+.dock #letBtn{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.dock #letBtn.held{background:var(--accfill);color:var(--accink)}
+.dock #nxd:empty{display:none}
+.dock #nxd{min-width:0}.dock #nxd .btn{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.stepper{display:inline-flex;align-items:center;background:var(--key);border-radius:10px;height:40px;flex:none}
+.stepper button{width:42px;height:40px;border:0;background:none;color:var(--ink);font-size:18px;line-height:20px;font-weight:500;position:relative}
+.stepper button::before{content:"";position:absolute;inset:-2px 0}
+.stepper button:disabled{opacity:.35}
+.stepper .v,.stepper select{width:auto;min-width:44px;height:40px;padding:0 8px;border:solid var(--line);border-width:0 1px;border-radius:0;background:none;color:var(--ink);font-family:inherit;font-size:15px;font-weight:600;text-align:center;text-align-last:center;font-variant-numeric:tabular-nums;appearance:none;-webkit-appearance:none}
+.stepper select option{color:#111;background:#fff}
+@media (max-width:699px){
+  .fline{flex-wrap:wrap}.fline .fb{flex:1 1 200px}
+  .dock{flex-wrap:wrap;padding:6px 8px 8px;gap:6px}
+  .dock .btn{padding:0 9px}
+  .stepper button{width:36px}
+  .fhint .t{display:none}
+}
+/* a plate over the notes; .fdim is the shade behind the two that are choices (the details of a try leave the notes in sight) */
+.fplate,.rsheet{position:fixed;top:0;bottom:0;width:min(400px,100%);z-index:16;background:var(--group);display:flex;flex-direction:column;box-shadow:var(--gshadow);transition:transform .22s var(--sp-ease),visibility 0s .22s;visibility:hidden}
+.fplate.left{left:0;border-right:1px solid var(--edge);transform:translateX(-102%)}
+.fplate.right,.rsheet{right:0;border-left:1px solid var(--edge);transform:translateX(102%)}
+.fplate.open,.rsheet:not(.min){transform:none;visibility:visible;transition:transform .22s var(--sp-ease)}
+.fdim{position:fixed;inset:0;z-index:15;background:rgba(0,0,0,.5);opacity:0;visibility:hidden;transition:opacity .18s,visibility 0s .18s}
+.fplate.open~.fdim{opacity:1;visibility:visible;transition:opacity .18s}
+.fshead{flex:none;min-height:52px;display:flex;align-items:center;padding:env(safe-area-inset-top) 4px 0 16px}
+.fshead h2{flex:1;margin:0;font-size:20px;line-height:26px;font-weight:600;letter-spacing:-.01em}
+.fsbody{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:4px 16px calc(24px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:20px}
+.fsbody>*{flex:none}
+.fsec{display:flex;flex-direction:column;min-width:0}
+.fsec>.cap{margin:0;padding-bottom:7px;border-bottom:1px solid var(--line)}
+.fsec>.btns{padding-top:12px;align-items:center}
+.frow{display:flex;align-items:center;gap:12px;width:100%;min-height:52px;padding:6px 0;border:0;border-bottom:1px solid var(--line);background:none;color:var(--ink);font-size:15px;line-height:20px;font-weight:500;text-align:left}
+.frow .g{flex:1 1 auto;min-width:0}
+.frow small{display:block;font-size:13px;line-height:18px;font-weight:400;color:var(--ink2)}
+.frow .seg{flex:none;margin-right:-6px}
+.frow svg{flex:none;width:18px;height:18px;fill:none;stroke:var(--ink2);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.frow .m{flex:none;font-size:13px;color:var(--ink2);font-variant-numeric:tabular-nums}
+.frow:has(>.seg[hidden]){display:none} /* a help level picks the view from memory (songrun.js) */
+.phl .frow{min-height:48px}
+.phl .frow[aria-pressed="true"]{background:var(--key);border-radius:10px;border-bottom-color:transparent;margin:0 -10px;padding:6px 10px;width:calc(100% + 20px)}
+.ribs{flex:none;display:flex;align-items:flex-end;gap:2px;width:62px;height:26px}
+.ribs i{flex:1;border-radius:2px;background:rgba(255,255,255,.34)}.ribs i.bad{background:var(--acc)}.ribs i.no{background:none}
+.fline2{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;padding-top:12px}.fline2 .path:empty{display:none}
+#phSeg .btn[aria-pressed="true"]{background:var(--accsoft);color:var(--acc)}
+.fsec.pw:not(:has(.jnbar,.seamrow,.lhbar)){display:none}
+.fsec #joinw,.fsec #seamw,.fsec .stripw{padding-top:12px}.fsec #joinw:empty,.fsec #seamw:empty{display:none}
+.fsec .lhbar,.fsec .memrow{padding:12px 0 0;background:none}
+.fsec #satw,.fsec #ppw,.fsec #fprog{padding-top:12px}.fsec #satw:empty,.fsec #ppw:empty,.fsec #fprog:empty{display:none}
+.maph{margin-bottom:8px;font-size:13px;display:flex;flex-wrap:wrap;gap:2px 10px}.maph .mapw{color:var(--ink);font-variant-numeric:tabular-nums}
+.rsheet .atry,.rsheet .lres,.rsheet .pres,.rsheet .nextc{padding-left:0;padding-right:0;background:none}
+.fline:has(.fhint) .tries{display:none} /* a hint takes the place of the count */
+.rsheet #sres:empty,.rsheet #snext:empty{display:none}
+.rsheet .fsbody>.btn{align-self:flex-start}
+@media (max-width:699px){.rsheet{top:auto;left:0;width:100%;max-height:62%;border:0;border-top:1px solid var(--edge);border-radius:16px 16px 0 0;transform:translateY(102%)}}
 /* browse screens in landscape 700-899 px (the Fold open): a rail at the left instead of the tab bar at the bottom;
    inside a drill or a piece neither is shown (0.62.0) */
 /* lesson card and session strip in the play frame: one compact band; the steps button still opens the whole card */
@@ -1376,23 +1337,28 @@ button.chip{height:44px}.lhx{min-height:44px}
 .main:has(.songsc.frame) .ses2 .r2{display:none}
 
 /* Metronome sheet, Find my tempo and the timing hub (0.66.0) */
-.ms{display:flex;flex-direction:column;gap:8px;max-height:min(82vh,720px);overflow-y:auto;overscroll-behavior:contain;margin:-4px;padding:4px}
+.ms{display:flex;flex-direction:column;gap:0;max-height:min(82vh,720px);overflow-y:auto;overscroll-behavior:contain;margin:-4px;padding:4px}
 .ms>*{flex:none}
-.ms-h{display:flex;align-items:center;gap:8px;position:sticky;top:-4px;z-index:1;padding:2px 0 4px;background:var(--gtint)}
-.ms-h .h2{margin:0}.ms-h .sp{flex:1}
+.ms-h{display:flex;align-items:center;gap:8px;position:sticky;top:-4px;z-index:1;margin:-8px 0 4px;padding:0;min-height:44px;background:var(--gtint)}
+.ms-h .h2{margin:0;font-size:20px;line-height:26px;font-weight:600;letter-spacing:-.01em}.ms-h .ib:last-child{margin-right:-12px}.ms-h .ib:first-child{margin-left:-12px}
+.ms>.meta,.ms>.btns,.ms>div:not([class]){margin:8px 0 0}.ms>.meta:empty{display:none}
+.ms:not([data-ms=metro])>*+*:not(.ms-r){margin-top:8px}.ms-h .sp{flex:1}
 .ms-sub{margin:0}
-.ms .cap{margin:10px 0 0}
+.ms .cap{margin:16px 0 0;padding-bottom:7px}
 .ms-bpm{display:flex;gap:6px;align-items:center}
-.ms-bpm .btn{flex:1;min-width:0;padding:0 6px;height:44px;font-size:15px}
-.ms-bpm input.num{flex:1.6;min-width:0;height:44px;border:0;border-radius:10px;background:var(--blk2);color:var(--ink);text-align:center;font-family:inherit;font-weight:600;font-size:24px;line-height:1;font-variant-numeric:tabular-nums}
-.ms-tap{display:flex;gap:10px;align-items:center}
-.ms-tap .btn{height:44px;min-width:110px}
-.ms-r{display:flex;align-items:center;gap:10px;min-height:44px;border-top:1px solid var(--line);padding:6px 0;flex-wrap:wrap}
+.ms-bpm .btn{flex:none;width:44px;padding:0}.ms-bpm input.num+.btn,.ms-bpm .btn+.btn{margin-left:2px}
+.ms-bpm input.num{flex:1;min-width:0;height:44px;border:0;border-radius:10px;background:none;color:var(--ink);text-align:center;font-family:inherit;font-weight:600;font-size:34px;letter-spacing:-.02em;appearance:textfield;-moz-appearance:textfield;line-height:1;font-variant-numeric:tabular-nums}
+.ms-bpm input.num:focus{background:var(--blk2);outline:none}
+.ms-bpm input::-webkit-inner-spin-button,.ms-bpm input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.ms-r{display:flex;align-items:center;gap:6px 10px;min-height:52px;border-top:1px solid var(--line);padding:6px 0;flex-wrap:wrap}
 .ms-r:first-of-type{border-top:0}
-.ms-r .l{flex:1 1 150px;min-width:0;font-size:14.5px}
-.ms-r .l small{display:block;color:var(--mut);font-size:12px;margin-top:1px}
+.ms-r .l{flex:1 1 90px;min-width:0;font-size:15px;line-height:20px;font-weight:500}
+.ms-r .l small{display:block;color:var(--ink2);font-size:13px;line-height:18px;font-weight:400}
 .ms-r input[type=range]{flex:1 1 150px;min-width:110px;accent-color:var(--accfill)}
-.ms-r .seg{flex:none}
+.ms-r .seg{flex:none;margin-right:-6px}
+.ms-vol>summary{list-style:none;cursor:pointer}.ms-vol>summary::-webkit-details-marker{display:none}
+.ms-vol>summary svg{flex:none;width:18px;height:18px;fill:none;stroke:var(--ink2);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;transition:transform .15s}
+.ms-vol[open]>summary svg{transform:rotate(90deg)}
 .ms-val{min-width:64px;text-align:right;font-variant-numeric:tabular-nums}
 .ms-mx{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .ms-mx .m{background:var(--blk2);border-radius:12px;padding:10px 10px 8px;min-width:0}
@@ -1407,16 +1373,14 @@ button.chip{height:44px}.lhx{min-height:44px}
 .ms-dots i{width:12px;height:12px;border-radius:50%;background:var(--blk2)}
 .ms-dots i.on{background:var(--accfill)}
 .ms-listen{color:var(--acc)}
-.mtgear{width:30px;height:30px;font-size:16px;margin-left:6px;padding:0;position:relative}
-.mtgear::after{content:"";position:absolute;inset:-7px}
 @media (min-width:700px) and (orientation:landscape){
 }
 /* Rhythm Trainer (0.67.0, stage W2-D): stage chips, rhythm lane under the staff, Listen / See / Tap */
-.rtchips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:2px 0 6px;flex:none}
+.rtchips{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;padding:0;flex:none}
 .rtchips::-webkit-scrollbar{display:none}
-.rtc{position:relative;flex:none;border:0;background:var(--blk2);color:var(--mut);height:34px;padding:0 13px;border-radius:99px;font-size:13px;white-space:nowrap}
-.rtc.on{background:var(--sel);color:var(--selink);font-weight:600}
-.rtc .n{opacity:.55;margin-right:5px;font-variant-numeric:tabular-nums}
+.rtc{position:relative;flex:none;border:0;background:none;color:var(--ink2);height:44px;padding:0 7px;font-size:15px;line-height:20px;font-weight:600;white-space:nowrap}
+.rtc.on{color:var(--ink)}.rtc.on::before{content:"";position:absolute;left:7px;right:7px;bottom:5px;height:2px;border-radius:1px;background:var(--acc)}
+.rtc .n{display:none}
 .rtc.sug::after{content:"";position:absolute;top:5px;right:6px;width:6px;height:6px;border-radius:50%;background:var(--acc)}
 .rtlane{position:relative;margin-top:6px;max-height:300px;overflow-y:auto;overflow-x:hidden;touch-action:pan-y}
 .rtlane[hidden]{display:none}
@@ -1449,22 +1413,20 @@ button.chip{height:44px}.lhx{min-height:44px}
 .rtcount{position:absolute;right:8px;top:4px;z-index:2;background:rgba(40,41,46,.9);padding:0 8px;border-radius:8px;font-size:22px;font-weight:600;letter-spacing:.03em;color:var(--dim);font-variant-numeric:tabular-nums;pointer-events:none}
 .rtcount[hidden]{display:none}
 .rtcount b{color:var(--ink)}.rtcount .ci{font-size:13px;font-weight:500;color:var(--acc)}
-.rtline{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0 0;font-size:13px;color:var(--mut)}
+.rtline{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 16px 0;font-size:13px;color:var(--mut)}
 .rtline:empty{display:none}
 .rtline .t{flex:1 1 220px;min-width:0}
 .rtline .rtseg button{padding:4px 9px;font-size:12.5px}
-.rtpad{display:block;width:100%;height:56px;margin-top:6px;border:0;border-radius:14px;background:var(--blk2);color:var(--mut);font-size:15px;font-weight:600;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+.rtpad{display:block;width:calc(100% - 24px);margin:6px 12px 0;height:56px;border:0;border-radius:14px;background:var(--blk2);color:var(--mut);font-size:15px;font-weight:600;touch-action:manipulation;user-select:none;-webkit-user-select:none}
 .rtpad.hit{background:var(--acc);color:var(--accink)}
 .songsc.rt-own .legend.tlg,.songsc.rt-own #lsBtn{display:none}
-.songsc.rt-see #tl,.songsc.rt-see #nxslot,.songsc.rt-see #eyebar,.songsc.rt-see #eyeLine{display:none!important}
-.songsc.rt-see #kbblk,.songsc.rt-tap #kbblk,.songsc.rt-see #kbShow,.songsc.rt-tap #kbShow{display:none!important}
+.songsc.rt-see #tl,.songsc.rt-see #nxslot{display:none!important}
+.songsc.rt-see #kbblk,.songsc.rt-tap #kbblk{display:none!important}
 /* play frame: the lane under the staff inside the stage; See takes the stage */
 .fstage>.rtlane{flex:none;max-height:42%;margin-top:4px}
 .fstage>.rtlane.big{flex:1;max-height:none;min-height:0;overflow-y:auto}
-.frame .rtchips{padding:0 0 4px}
-.frame .rtline{flex:none;margin:4px 2px 0}
+.frame .rtline{flex:none;margin:4px 16px 0}
 .frame .rtpad{flex:none;height:48px}
-.songsc.frame.rt-own .fline{height:auto;min-height:30px;white-space:normal}
 .songsc.frame.rt-own .fline .fb{white-space:normal;-webkit-line-clamp:3}
 /* Rhythm Trainer Along / Guided / Alone + result (0.68.0, plan 2026-12-18 W2-E) */
 .rtl{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:4px 0}
@@ -1507,20 +1469,13 @@ button.chip{height:44px}.lhx{min-height:44px}
 .mkl b{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--ink);box-sizing:border-box}
 .mkl b.ring{width:8px;height:8px;background:none;border:1.5px solid var(--ink)}
 .gwhy{margin:-4px 0 8px;color:var(--w-attention)}
-/* ---------- Flow (F3): the play frame at every size; on a phone and upright the hands get a row of their own ---------- */
-.fltop .ftt{border:0;background:none;padding:0;text-align:left;align-items:stretch}
-.fltop .ftt h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.fltop{height:56px}
-.fltop #flMode{align-self:center}
-.fltop #flMode button{white-space:nowrap}
-.flow .stbox>svg.staff.song[data-row]{border-left-color:transparent}
+/* ---------- Flow (F3) ---------- */
 .flow .dock{gap:8px}
 .flow .dock .btn[aria-pressed="true"]{background:var(--accsoft);color:var(--acc)}
 .staff.song .col.fcur{pointer-events:none}
 .staff.song .gh{visibility:hidden}
 .flcmpbar,.flcmpmore{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;padding:0 4px 4px}
 .flcmpbar .seg button,.flcmpmore .seg button{min-height:44px}
-@media (max-width:500px){.flow .dock:has(#flCmp:not([hidden])) #setupBtn,.flow .dock:has(#flTempo) #setupBtn{display:none}} /* the title opens Setup too */
 /* Guided (F6): the count above the sheet, the beat under the notes, the Tempo and Guide panels */
 @media (max-width:500px){.flow .dock:has(#flTempo){flex-wrap:wrap;height:auto;row-gap:8px;overflow:visible}} /* two more buttons: a second row */
 @media (max-width:500px){.flow .dock:has(#flTempo) #runBtn{margin-left:auto}}
@@ -1529,7 +1484,7 @@ button.chip{height:44px}.lhx{min-height:44px}
 .flcount .on{color:var(--acc)}
 .flow .dock .btn[hidden],.flow .dock span[hidden]{display:none}
 /* the Transition Trainer (F8): the list of weak connections, the seven steps above the staff */
-.flow.trlist .fstage .tlbox,.flow.trlist .fstage .kbblk,.flow.trlist .fstage .kbshow,.flow.trlist .fstage .chln,.flow.trlist .fstage .flcount,.flow.trlist #fpan{display:none}
+.flow.trlist .fstage .tlbox,.flow.trlist .fstage .kbblk,.flow.trlist .fstage .chln,.flow.trlist .fstage .flcount,.flow.trlist #fpan{display:none}
 .flow .dock:has(#trList){flex-wrap:wrap;height:auto;row-gap:8px;overflow:visible}
 .fltrbpm{display:flex;align-items:center;gap:8px}.fltrbpm[hidden]{display:none}.fltrbpm b{min-width:64px;text-align:center}
 .fltr{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding:12px}
@@ -1604,16 +1559,9 @@ button.chip{height:44px}.lhx{min-height:44px}
 .fltries span{font-size:11px;font-weight:600;padding:3px 7px;border-radius:7px;background:var(--blk);color:var(--pos)}
 .fltries span.p{color:var(--neg)}
 .flnums{display:flex;flex-wrap:wrap;align-items:center;gap:4px 20px;padding:10px 4px 2px}
-@media (max-width:699px){.flow .dock .flprac{display:none}}
-.flow .dock:has(#flBack:not([hidden])) .flprac{display:none}
 .flcard .flcb{flex:none;display:flex;align-items:center;gap:8px}
 .flnums b{font-size:19px;font-weight:600;color:var(--ink);letter-spacing:-.01em}
-.flow .fline{height:auto;min-height:34px;padding:4px 6px}
-.fsec .path:empty{display:none}
 @media (max-width:699px){
-  .fltop{height:auto;flex-wrap:wrap;padding:6px 10px 8px}
-  .fltop #flMode{order:9;flex:1 0 100%;display:flex}
-  .fltop #flMode button{flex:1}
   .flnums{gap:2px 14px}
   .flnums b{font-size:17px}
   .flcard{flex-wrap:wrap;gap:8px}
@@ -1622,10 +1570,6 @@ button.chip{height:44px}.lhx{min-height:44px}
 
 /* Flow outside Flow (0.86.0, stage F9): the pause hint of Progress and the "Without stopping" block */
 #fhint:empty{display:none}
-.fhint{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:10px;background:color-mix(in srgb,var(--neg) 14%,var(--blk));border-radius:12px;padding:10px 12px;font-size:14px;line-height:1.4}
-.fhint>span:first-child{flex:1 1 220px}
-.fhint .frow{display:flex;gap:8px}
-.fhint .btn{min-height:44px}
 .fprog{display:flex;flex-direction:column;gap:12px}
 .fprog .cap{margin:0}
 .fprog .meta{font-size:13px;line-height:1.5;color:#c3c6ce}
@@ -1678,7 +1622,7 @@ button.chip{height:44px}.lhx{min-height:44px}
 /* ---------- Sound recorder (0.93.0, js/app/recording.js, js/recview.js; mockup "Piano recording screens"): the microphone
    button in the top line, its running pill, the line that says what happened, the sheet, the Recordings screen ---------- */
 :root{--rec:#ff5b52}
-.recb{flex:none;border:0;border-radius:10px;height:44px;width:44px;padding:0;background:var(--blk2);color:var(--ink);display:inline-flex;align-items:center;justify-content:center;position:relative;-webkit-touch-callout:none}
+.recb{flex:none;border:0;border-radius:10px;height:44px;width:44px;padding:0;background:none;color:var(--ink);display:inline-flex;align-items:center;justify-content:center;position:relative;-webkit-touch-callout:none}
 .ftop .recb{height:36px;width:36px}
 .recb::before{content:"";position:absolute;inset:-4px}
 .recb svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}

@@ -3,6 +3,7 @@
 // summary with their own unit); Practice › Warm-ups grouped by skill. Fake Web MIDI piano, synthetic data only.
 // Run: python3 -m http.server 8123 & node e2e/sesdrills.mjs   (SHOTS=dir saves screenshots; W, H, DSF set the size)
 import { createRequire } from 'module';
+import { framed } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -27,7 +28,7 @@ await ctx.addInitScript(fakeMidi);
 await ctx.addInitScript(() => {
   if (!localStorage.getItem('piano.data.v1')) localStorage.setItem('piano.data.v1', JSON.stringify({ v: 2, items: {}, rounds: [], log: [], sessions: [], lessons: [], shift: { open: 1, steps: { 0: { bpm: 120, n: 2, hist: [] } } }, harmony: { ch: { C: { now: 3, res: [] }, G: { now: 3, res: [] } } } }));
 });
-const page = await ctx.newPage();
+const page = framed(await ctx.newPage());
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });

@@ -5,7 +5,7 @@ import { paintProg, progAct, progPick } from './flowprog.js';
 import * as E from '../engine/index.js';
 import { eye, eyeAlive, eyeOff, eyeOn, eyeUp } from './eye.js';
 import { importSong, metro, metroOn, pickMidiFile, pmSet, startListen, stopListen, wakeAudio } from './listen.js';
-import { go, paintPlay, paintSheet, show } from './screens.js';
+import { go, paintPlay, paintSheet, plateSet, platesShut, show } from './screens.js';
 import { $, LIB_KEY, S, allSongs, arc, arcIds, cfg, fpOn, getPath, held, replaceCfg, saveCfg, saveData, saveFp, savePe, saveProg, setPath, toast, write } from './store.js';
 import { setCfg, tempoChanged } from './events.js';
 import { feelClose, feelDone, feelPause, feelResume, feelStart } from './byfeel.js';
@@ -20,9 +20,9 @@ import { whyClick, whyClose, whyExample, whyLang, whyPlay, whyStep } from './exp
 import { addLog, copyText, midi, pm, pmGo, qDown } from './hub.js';
 import { flowAct } from './flowmode.js';
 import { SC, abandon, armed, finH, openSong, running, sbars, setBpm, setRange, setTempo, smode, songBpm, tempoPct, timed, unloop } from './songcore.js';
-import { listenHelp, setStage, songAct, songMode } from './songact.js';
+import { listenHelp, setStage, songAct, songMode, songTab } from './songact.js';
 import { joinMove, joinPick } from './joinhands.js';
-import { rhythmStart } from './rhythmmode.js';
+import { metroMark, rhythmStart } from './rhythmmode.js';
 import { rtAct } from './rtrainer.js';
 import { paintSong } from './songpaint.js';
 import { lhmAct } from './lhmemory.js';
@@ -131,15 +131,17 @@ document.addEventListener('click', async (e) => {
     case 'hist-old': S.oldSel = +v; S.sheet = 'oldrec'; paintSheet(); break;
     case 'preview': preview(t.dataset.id); break;
     case 'hint': hintTask(); break;
-    case 'fsetup': { // play frame (0.62.0): the Setup side sheet opens and closes in place, the run is not touched
-      S.fsetup = !S.fsetup || v === 'progress';
-      const el = $('fsetup'), sb = $('setupBtn');
-      if (el) el.classList.toggle('open', S.fsetup);
-      if (sb) sb.setAttribute('aria-expanded', String(S.fsetup));
-      if (S.fsetup && S.sp) paintProg(S.sp);
+    case 'fsetup': // Options: the results' Progress button opens it at the progress
+      plateSet('fsetup', !S.fsetup || v === 'progress'); if (S.fsetup) plateSet('frange', false);
+      if (S.fsetup && S.sp) { paintSong(); paintProg(S.sp); }
       if (S.fsetup && v === 'progress') { const pp = $('satw'); if (pp && pp.scrollIntoView) pp.scrollIntoView({ block: 'start' }); }
       break;
-    }
+    case 'frange': if (document.querySelector('.songsc.inles:not(.ctlon)')) break; // a lesson's bars are its own
+      plateSet('frange', !S.frange); if (S.frange) { plateSet('fsetup', false); paintSong(); } break;
+    case 'fclose': platesShut(); break;
+    case 'song-tab': songTab(v); break;
+    case 'song-trouble': { const [a, z] = v.split('-').map(Number); S.frange = false; setRange(a, z); break; }
+    case 'song-exact': { const P = S.sp; if (t.dataset.x === 'song-from') { const a = P.from + +v; setRange(a, Math.max(P.to, a + 1)); } else setRange(P.from, P.to + +v); break; }
     case 'rshide': { const r = $('rsheet'), b = $('rsShow'); if (r) { const min = r.classList.toggle('min'); if (b) { b.classList.remove('new'); b.setAttribute('aria-expanded', String(!min)); } } break; } // the result sheet folds to a small Results button
     case 'why': whyClick(); break;
     case 'why-close': whyClose(); break;
@@ -163,7 +165,7 @@ document.addEventListener('click', async (e) => {
     case 'take': takesAct(v); break;
     case 'rec': recAct(t.dataset.x, v); break; // the sound recorder
     case 'song-open': if (t.dataset.warm) { const w = allSongs().find((x) => x.id === t.dataset.id); openSong(w.id, 0, t.dataset.hands, { from: 0, to: E.bars(w).length, mode: 'notes', hide: !!w.hide && playedClean(w.id, 0, E.bars(w).length, t.dataset.hands), metro: true }); } else openSong(t.dataset.id, +t.dataset.ph || 0, t.dataset.hands); break;
-    case 'song-ph': { const p = S.sp.song.phrases[+v]; setRange(p.from, p.to); break; }
+    case 'song-ph': { S.frange = false; const p = S.sp.song.phrases[+v]; setRange(p.from, p.to); break; }
     case 'song-mode': songMode(v); break;
     case 'song-stage': setStage(v); break;
     case 'flow': flowAct(v); break; // Free Flow (F3): Play / Stop, Loop, Result
@@ -178,7 +180,7 @@ document.addEventListener('click', async (e) => {
     case 'song-bpm': if (S.sp) { setBpm(S.sp.song, Math.round(songBpm(S.sp.song) / 5) * 5 + +v); tempoChanged(); } break;
     case 'song-tempo-to': if (S.sp && +v > 0) { setBpm(S.sp.song, +v); S.sp.offer = null; tempoChanged(); } break; // a tempo offer after a run (tempo.js), taken by one tap
     case 'song-tempo-up': setTempo(S.sp.song, Math.min(100, Math.round(tempoPct(S.sp.song)) + 10)); saveCfg(); S.sp.rclean = 0; S.sp.fb = ''; S.sp.fbc = ''; show('song'); break;
-    case 'song-all': setRange(0, sbars().length); break;
+    case 'song-all': S.frange = false; setRange(0, sbars().length); break;
     case 'song-hands': abandon('switched'); // the broken-off try is stored under the hands it was played with (before they change)
       // in Performance (0.25.4) the pick holds for Performance on this visit; leaving it brings back the hands that were open
       if (smode() === 'perf' && !S.sp.song.scale) { S.sp.perfH = v === finH(S.sp.song) ? null : v; S.sp.hands = v; setRange(S.sp.from, S.sp.to); break; }
@@ -188,7 +190,7 @@ document.addEventListener('click', async (e) => {
     case 'lhm-open': case 'lhm-back': case 'lhm-bar': case 'lhm-ex': case 'lhm-block': case 'lhm-hint': case 'lhm-listen': case 'lhm-next': case 'lhm-open-ex': lhmAct(a, v); break;
     case 'jn-pick': joinPick(v); break;
     case 'song-restart': joinMove(S.sp); S.sp.fb = ''; S.sp.fbc = ''; startRun(); paintSong(); break;
-    case 'song-metro': SC().metro = !SC().metro; saveCfg(); t.setAttribute('aria-checked', SC().metro); if (!timed()) metro(SC().metro); else if (armed(S.sp)) { rhythmStart(); paintSong(); } break;
+    case 'song-metro': SC().metro = !SC().metro; saveCfg(); metroMark(); if (!timed()) metro(SC().metro); else if (armed(S.sp)) { rhythmStart(); paintSong(); } break;
     case 'song-next': { abandon('switched'); const n = S.sp.next, p = S.sp.song.phrases[n.phrase]; SC().hands = S.sp.hands = n.hands; saveCfg(); setRange(p.from, p.to); break; }
     case 'song-import': pickMidiFile(); break;
     case 'imp-hand': S.imp.title = $('impTitle').value; S.imp.assign[t.dataset.t] = v; paintSheet(); break;
@@ -222,12 +224,8 @@ document.addEventListener('change', (e) => {
   if (a === 'song-to') setRange(S.sp.from, +e.target.value);
   if (a === 'fp-line') progPick(e.target.value);
   mtInput(e);
-  if (a === 'song-bpmv' && S.sp) { const b = +e.target.value; if (Number.isFinite(b) && b > 0) setBpm(S.sp.song, b); e.target.blur(); tempoChanged(); }
 });
 
 document.addEventListener('input', (e) => {
   if (mtInput(e)) return;
-  if (e.target.dataset.act !== 'song-tempo' || !S.sp) return;
-  setTempo(S.sp.song, +e.target.value);
-  tempoChanged();
 });

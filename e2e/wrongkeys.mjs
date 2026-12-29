@@ -3,6 +3,7 @@
 // the wrong key red; Changes on the beat names the chord played.
 // Fake Web MIDI piano. Run: python3 -m http.server 8123 & node e2e/wrongkeys.mjs   (W=412 phone, W=882 Fold open; SHOTS=dir)
 import { createRequire } from 'module';
+import { framed } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -30,7 +31,7 @@ for (const W of process.env.W ? [+process.env.W] : [412, 882]) {
   const H = W < 600 ? 915 : 1000;
   const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: +(process.env.DSF || 1), hasTouch: true, colorScheme: 'dark', serviceWorkers: 'block' });
   await ctx.addInitScript(fakeMidi);
-  const page = await ctx.newPage();
+  const page = framed(await ctx.newPage());
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
@@ -83,7 +84,7 @@ for (const W of process.env.W ? [+process.env.W] : [412, 882]) {
   ok((await page.evaluate(() => { const e = document.querySelector('.songsc'); return e ? e.scrollTop : -1; })) === scr0, 'the screen does not scroll when the try ends (was ' + scr0 + ', now ' + await page.evaluate(() => document.querySelector('.songsc').scrollTop) + ')');
   s = await sp();
   ok(s.lrev && s.idx >= s.n, 'the run with wrong keys stays on screen: ' + JSON.stringify(s));
-  ok(/^3 wrong keys on 3 notes \(red, list below\) · play the first note to go again/.test(await text('#sfb')), 'after-run line: ' + (await text('#sfb')));
+  ok(/^3 wrong keys on 3 notes \(red\)\. The first note starts again\./.test(await text('#sfb')), 'after-run line: ' + (await text('#sfb')));
   ok(!(await count('#sres .wk .wkr')) && /Wrong keys · 3 on 3 notes/.test(await text('#sres .wk')), 'Wrong keys card is folded after a try (one line)');
   // 0.70.3 (Viktor 2026-12-19): the folded card alone never raises the result sheet over the staff; Results brings it
   if (await page.isVisible('#rsShow')) { ok(!(await page.isVisible('#rsheet')), 'only Wrong keys: the result sheet stays folded'); await shot('02b-wk-folded'); await page.click('#rsShow'); await sleep(200); }
@@ -126,7 +127,7 @@ for (const W of process.env.W ? [+process.env.W] : [412, 882]) {
   await shot('04-recall-live');
   await playRun({});
   await sleep(200);
-  ok(/^Try done · 1 wrong key on 1 note \(red, list below\) · not clean, play it again/.test(await text('#sfb')), 'Recall review line: ' + (await text('#sfb')));
+  ok(/^Try done · 1 wrong key on 1 note \(red\)\. Not clean yet, play it again/.test(await text('#sfb')), 'Recall review line: ' + (await text('#sfb')));
   await page.click('#sres [data-x=wkopen][data-v="1"]').catch(() => {}); await sleep(100);
   ok((await count('#sres .wk .wkr')) === 1 && (await count('#tl .wpill')) === 1, 'Recall review: card and pill');
   await shot('05-recall-review');
@@ -159,7 +160,7 @@ for (const W of process.env.W ? [+process.env.W] : [412, 882]) {
     window.__fake.play(ns.map((n, i) => ({ m: i === 3 || i === 9 ? n.m + 2 : n.m, at: start + (n.t - b0) * bm, hold: Math.max(60, n.d * bm * 0.8) })));
   });
   for (let k = 0; k < 80 && (await sp()).rs !== 'done'; k++) await sleep(250);
-  ok(/: 2 wrong keys on 2 notes \(list below\)\./.test(await text('#sfb')), 'Performance line: ' + (await text('#sfb')));
+  ok(/: 2 wrong keys on 2 notes \(see Details\)\./.test(await text('#sfb')), 'Performance line: ' + (await text('#sfb')));
   await page.click('#sres [data-x=wkopen][data-v="1"]').catch(() => {}); await sleep(100);
   ok((await count('#sres .wk .wkr')) === 2 && !(await count('#tl .wpill')), 'Performance: the card, no pills in the box');
   ok(!!(await page.$('#sres .wk [data-x=barloop]')), 'Performance card has Loop (the bar sheet Loop)');
@@ -212,7 +213,7 @@ for (const W of process.env.W ? [+process.env.W] : [412, 882]) {
   await sleep(1500);
   await press([badFirst]);
   q = await sp();
-  ok(q.live && !q.lrev && /played|not/i.test(q.fb), 'after the pause a wrong first key starts the next try and is told: ' + q.fb);
+  ok(q.live && !q.lrev && /played|not|^Wrong key/i.test(q.fb), 'after the pause a wrong first key starts the next try and is told: ' + q.fb);
   await press(all[0]);
   await playRun({});
   const r2 = await last();
