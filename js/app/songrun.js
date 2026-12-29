@@ -12,7 +12,7 @@ import { ST } from './state.js';
 import { metro, metroOn, startListen, stopListen } from './listen.js';
 import { appStep, joinAfter, joinReset } from './joinhands.js';
 import { breakFeed, pm, touch } from './hub.js';
-import { G } from './guided.js';
+import { G, gdWork } from './guided.js';
 import { rhythmKey, tempoShow } from './rhythmmode.js';
 import { rtKey, rtOwns, rtStop } from './rtrainer.js';
 import { drillTurn, learnRes, paintSong } from './songpaint.js';
@@ -307,6 +307,11 @@ export function afterRun(P, ok) {
   P.nx = null;
   if (P.drill && P.loop && P.loop.drill) { drillTurn(P, ok); return; } // 0.45.0: the drill decides the next window itself
   if (!scored(P.song) || S.ses.on || P.gd) return; // a session or a Guided Learning sitting picks the next bars itself
+  // 0.101.0: the whole piece with the notes or from memory: one button, the places that cost him most in this run
+  if (!P.loop && !P.win && !timed()) {
+    const at = gdWork(P.song.id, (ST.prog.log[ST.prog.log.length - 1] || {}).t);
+    if (at) { P.nx = { kind: 'work', at, from: at[0].from, to: at[0].to }; return; }
+  }
   // a loop ends after two clean runs in a row: back to where it was entered from
   if (P.loop && P.loop.from != null) {
     P.loopRow = ok ? P.loopRow + 1 : 0;

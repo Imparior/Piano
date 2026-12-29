@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SKILLS, DRILLS_NOW, MAX_OPEN_SKILLS, skillOf, skillState, isPracticed, syncSkills, seedSkills, fragmentSkills, coldDue, openSkills } from '../js/engine/skills.js';
+import { SKILLS, DRILLS_NOW, MAX_OPEN_SKILLS, skillOf, skillState, isPracticed, syncSkills, seedSkills, fragmentSkills, coldDue, openSkills, knownSkills } from '../js/engine/skills.js';
 import { SESSION_PARTS, buildSession, fallbackStep, pieceStep, adaptBlock, prereqOf, sessionRecord, sessionSummary, trackTime, drillFor, pickSong, barsText } from '../js/engine/generator.js';
 import { bars } from '../js/engine/song.js';
 import { nextStep as pieceNextStep } from '../js/engine/piece.js';
@@ -148,7 +148,7 @@ test('scenario 1: a beginner from zero', () => {
       const s = skillOf(p.skill);
       assert.ok(s.core && DRILLS_NOW.includes(p.drill.kind), p.skill);
       // what the skill builds on is Practiced before it comes (a prerequisite the app cannot drill yet does not block)
-      for (const n of s.needs) assert.ok(isPracticed(before, n) || !drillFor(skillOf(n), DRILLS_NOW), p.skill + ' came before ' + n + ' (' + p.src + ', day ' + day + ')');
+      for (const n of s.needs) assert.ok(isPracticed(before, n) || knownSkills(sim.data).has(n) || !drillFor(skillOf(n), DRILLS_NOW), p.skill + ' came before ' + n + ' (' + p.src + ', day ' + day + ')');
       if (!stateIn(x.before, s.id) && p.src !== 'piece') assert.ok(openSkills(before, s.track).length < MAX_OPEN_SKILLS, 'a fourth open skill in ' + s.track);
       assert.ok(s.step <= 3, 'step ' + s.step + ' skill for a beginner: ' + s.id);
     }
@@ -158,7 +158,7 @@ test('scenario 1: a beginner from zero', () => {
   for (const id of ['kb.landmarks', 'kb.white', 'ha.step']) assert.ok(isPracticed(sim.data, id), id);
   assert.ok(!Object.keys(sim.data.skills).some((id) => id.startsWith('rh.')), 'no lesson plans a rhythm exercise (0.78.0)');
   assert.ok(firstR >= 5, 'Retained needs a next day and 4+ more days, got day ' + firstR);
-  assert.equal(state(sim, 'kb.landmarks'), 'R');
+  assert.ok('PR'.includes(state(sim, 'kb.landmarks')), 'known: one check a week (0.101.0), so Retained may take longer than two weeks');
   for (const id of ['ha.name.dom7:G', 'ha.circle', 'ha.close', 'kb.scale.C']) assert.equal(state(sim, id), '', id);
   assert.ok(sim.sessions.some((x) => partOf(x, 'piece').from > 0), 'the piece moved on');
   assert.equal(sim.data.lessons.length, 14);
@@ -451,6 +451,7 @@ test('content order: today\'s bars, failed check, least time this week, then new
   const tt = trackTime(sim.data.lessons, sim.t);
   assert.ok(tt.rh === 0 && tt.ha > 0);
   sim.data.skills['ha.step'].fail = sim.t - D;
+  sim.data.log.filter((e) => /^int:[+-][12]$/.test(e.key)).slice(-3).forEach((e) => { e.first = 0; }); // it slipped: not one of those he knows (0.101.0)
   const s = sim.plan(30);
   const tech = s.parts.filter((p) => p.part === 'tech');
   const src = tech.map((p) => p.src);

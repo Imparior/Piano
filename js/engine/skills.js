@@ -523,6 +523,26 @@ export function syncSkills(data, { prog = null, songs = [], now = Date.now(), tz
   return out;
 }
 
+// What he answers right already (0.101.0, Viktor 2026-12-28 "Все пять", point 5: chords F G C, F♯ and A keys were asked in every lesson,
+// each of them right 9-10 times of the last 10): keys, intervals and chords whose last KNOWN.of first tries hold at least
+// KNOWN.need right ones. A second try and a key the app had just shown are not first tries; a Hint is not right. A lesson
+// does not train them; each comes back as one check when it was not asked for KNOWN.days. Staff notes are never on this
+// list (17-22 s a line, with slips). -> Map(skill id -> the day of his last try)
+export const KNOWN = { of: 10, need: 9, days: 7 };
+export function knownSkills(data, tzMin = 0) {
+  const ix = evidenceIndex(data), out = new Map();
+  // rows a piece asks for, beside the core map (F♯, D♭ by name): from the keys he was asked
+  const ids = new Set([...Object.keys(data.skills || {}), ...[...ix.tasks.keys()].map((k) => (/^note:\d+$/.test(k) && BLACK[+k.slice(5)] ? 'kb.black.' + k.slice(5) : k.startsWith('chord:') ? 'ha.name.' + k.slice(6) : ''))]);
+  const extra = [...ids].filter((id) => id && !SKILLS.some((s) => s.id === id)).map(skillOf).filter(Boolean);
+  for (const s of [...SKILLS, ...extra]) {
+    if (s.check.type !== 'tasks' || s.track === 'rd') continue;
+    const us = skillUnits(s, ix), w = us.filter((u) => u.done && !u.dep.some((d) => d === 'again' || d === 'teach')).slice(-KNOWN.of);
+    const good = w.filter((u) => u.ok && !u.dep.includes('hint'));
+    if (w.length === KNOWN.of && good.length >= KNOWN.need && new Set(good.map((u) => u.id)).size >= (s.check.kinds || 1)) out.set(s.id, dayOf(us[us.length - 1].t, tzMin));
+  }
+  return out;
+}
+
 // First placement on the map from history (data migration, backup import). Changes only data.skills.
 export const seedSkills = (data, opts = {}) => syncSkills(data, { ...opts, seed: true });
 

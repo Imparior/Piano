@@ -19,13 +19,14 @@ import { pieceLesson } from './ladder.js';
 import { BASICS } from './patterns.js';
 import { pieceNeeds, needSkills } from './needs.js';
 import { srFragPool, srCheckLen } from './sread.js';
-import { SKILLS, DRILLS_NOW, MAX_OPEN_SKILLS, skillOf, allSkills, skillState, isPracticed, openSkills, coldDue, coldOverdue, fragmentSkills, trackTitle, isOptional } from './skills.js';
+import { SKILLS, DRILLS_NOW, MAX_OPEN_SKILLS, skillOf, allSkills, skillState, isPracticed as practiced, openSkills, coldDue, coldOverdue, fragmentSkills, trackTitle, isOptional, knownSkills, KNOWN } from './skills.js';
 
 // Lesson lengths (0.34.0, Viktor 2026-12-12: "Предусмотреть длительность 15, 20, 30, 45 и 60 минут"); 10 stays for
 // "Another 10 min" and for a length picked before 0.34.0.
 export const SESSION_LENGTHS = [10, 15, 20, 30, 45, 60];
 // Minutes of the short drill before the piece when its left-hand pattern is ahead of the map.
 export const AHEAD_MIN = 2;
+const FREED_MAX = 20; // minutes: up to here what he knows leaves its minutes to the piece
 // Sections of a lesson, in order, and their minutes by length (0.34.0). 30: 3 warm-up and keyboard orientation (the
 // first tries of the day when something is due), 5 notes and weak spots, 5 staff, 3 chords or hands together, 14 the
 // piece; one of the five notes minutes is the check without help before the piece. Reading is in every lesson, also
@@ -53,6 +54,9 @@ export const NEW_MAX = { 10: 1, 15: 1, 20: 2, 30: 2, 45: 3, 60: 3 };
 // The old name (0.31.0): the reading block is a section now.
 export const READ_MIN = { 10: 2, 15: 3, 20: 3, 30: 5, 45: 7, 60: 9 };
 const MAIN_TRACKS = ['ha', 'rh', 'co'];
+// Practiced on the map, or answered right 9 times of the last 10 (0.101.0, skills.js knownSkills, put on data by buildSession):
+// both open what builds on the skill, and neither is trained again.
+const isPracticed = (data, id) => practiced(data, id) || !!(data.known && data.known.has(id));
 // Rough seconds one cold check takes, to fill the cold part.
 const COLD_SEC = { tasks: 8, feel: 30, drill: 25, pattern: 30, runs: 40, recall: 45, perf: 60, tempo: 45 };
 
@@ -222,6 +226,8 @@ export function freePart(piece, prog, step, { drills = DRILLS_NOW, min = 1, now 
 // The piece part carries `ladder` (ladder.js pieceLesson: listen, remind, new bars, from memory, join, from the start)
 // once the app has Recall; its From the start step is the play-through, so no separate free part is planned then.
 export function buildSession({ data = {}, prog = null, songs = [], song = null, nextStep = null, minutes = 20, now = Date.now(), tzMin = 0, drills = DRILLS_NOW, history = null, cold = null, ahead = null, only = null, ladder: lad = true, poolOf = null, main = null } = {}) {
+  const known = knownSkills(data, tzMin);
+  data = { ...data, known };
   if (only === 'piece') return pieceOnly({ data, prog, songs, song, main, nextStep, minutes, now, tzMin, drills });
   const min = SESSION_PARTS[minutes] ? minutes : 20;
   const plan = SESSION_PARTS[min];
@@ -264,21 +270,25 @@ export function buildSession({ data = {}, prog = null, songs = [], song = null, 
   // ---- cold part
   let coldPart = cold;
   if (!coldPart) {
-    const due = allSkills(data, songs).filter((s) => !isOptional(s) && (s.core || frag.includes(s.id)) && coldDue(sk[s.id], now, tzMin) && drillFor(s, drills))
+    // what he knows is checked once a week, not on the days of the map (also when the last check slipped: 9 of 10 is known):
+    // one such check a lesson, the longest not asked, after the checks of what he does not know yet
+    const mine = (s) => !isOptional(s) && (s.core || frag.includes(s.id)) && drillFor(s, drills);
+    const week = [...known.keys()].map(skillOf).filter((s) => mine(s) && sk[s.id] && dayOf(now, tzMin) - known.get(s.id) >= KNOWN.days).sort((a, b) => known.get(a.id) - known.get(b.id)).slice(0, 1);
+    const due = allSkills(data, songs).filter((s) => mine(s) && !known.has(s.id) && coldDue(sk[s.id], now, tzMin))
       .sort((a, b) => frag.includes(b.id) - frag.includes(a.id) || coldOverdue(sk[b.id], now, tzMin) - coldOverdue(sk[a.id], now, tzMin) || (sk[a.id].p || 0) - (sk[b.id].p || 0));
     const items = [];
     let left = plan.warm * 60;
-    for (const s of due) {
+    for (const s of [...due, ...week]) {
       const sec = (COLD_SEC[s.check.type] || 20) * (s.check.type === 'tasks' ? s.check.cold || 1 : 1);
       if (items.length && sec > left) continue;
       left -= sec;
       const rec = sk[s.id];
       const last = Math.max(rec.cold || 0, rec.p || 0);
       items.push({ skill: s.id, title: s.title, drill: drillFor(s, drills), sec, n: s.check.type === 'tasks' ? s.check.cold || 1 : 1,
-        why: frag.includes(s.id) ? 'Needed for ' + where : rec.ok ? 'Not checked for ' + (dayOf(now, tzMin) - dayOf(last, tzMin)) + ' days' : 'Worked ' + ago(last, now, tzMin) + ': did it stay?' });
+        why: known.has(s.id) ? 'You know it: one check a week' : frag.includes(s.id) ? 'Needed for ' + where : rec.ok ? 'Not checked for ' + (dayOf(now, tzMin) - dayOf(last, tzMin)) + ' days' : 'Worked ' + ago(last, now, tzMin) + ': did it stay?' });
       if (left <= 0) break;
     }
-    if (items.length) coldPart = { part: 'cold', min: plan.warm, items, why: 'The first try of the day shows what stayed' };
+    if (items.length) coldPart = { part: 'cold', min: due.length ? plan.warm : 1, items, why: 'The first try of the day shows what stayed' };
   }
 
   // ---- sections (0.34.0): notes, read, hands; then the check, the piece
@@ -293,6 +303,16 @@ export function buildSession({ data = {}, prog = null, songs = [], song = null, 
   if (mins.notes >= 2 && level('kb') - level('rd') >= 0.34) { const k = Math.min(mins.notes - 1, Math.max(1, Math.round(min / 30))); mins.notes -= k; mins.read += k; }
   const secOf = (t) => Object.keys(SECTION_TRACKS).find((k) => SECTION_TRACKS[k].includes(t)) || 'hands';
   const picks = {};
+  // would the map alone have picked something he knows for this section?
+  function knownPick(sec) {
+    if (!known.size) return false;
+    const map = { ...data, known: null }, tracks = SECTION_TRACKS[sec];
+    for (const id of [...frag, ...nsk.map((x) => x.id)]) { const x = firstUnmet(map, skillOf(id), drills, skip); if (x && x !== WAIT && tracks.includes(x.track)) return known.has(x.id); }
+    const lostOne = Object.keys(sk).filter((id) => sk[id].fail && !skip.has(id)).map(skillOf).find((x) => x && tracks.includes(x.track) && !isOptional(x) && drillFor(x, drills));
+    if (lostOne) return known.has(lostOne.id);
+    const x = tracks.map((t) => nextInTrack(map, t, drills, skip)).find(Boolean);
+    return !!x && known.has(x.id);
+  }
   let fresh = newBars ? 1 : 0;
   // thread G (plan "Simpler lessons, one topic per sitting"): a lesson of a piece he chose himself opens one new idea
   // (the new bars of the piece count as it; staff counts too) and has at most four sections
@@ -311,22 +331,26 @@ export function buildSession({ data = {}, prog = null, songs = [], song = null, 
   };
   // a section with no minutes in this length lends one from the piece and one from reading
   const lend = (sec) => { if (mins[sec]) return; mins[sec] = 2; mins.piece -= 1; mins.read -= 1; };
+  // 0.101.0: in a lesson of FREED_MAX minutes or less a section that would have asked something he knows gives its minutes to
+  // the piece; a longer lesson takes the next skill he does not know yet
+  const freed = min <= FREED_MAX ? new Set(['notes', 'hands'].filter((sec) => mins[sec] && knownPick(sec))) : new Set();
   // 1. what today's bars need (the piece is never blocked)
-  for (const id of [...frag, ...nsk.map((x) => x.id).filter((id) => !frag.includes(id))]) {
+  const wants = [...frag, ...nsk.map((x) => x.id).filter((id) => !frag.includes(id))];
+  for (const id of wants) {
     const x = firstUnmet(data, skillOf(id), drills, skip);
     if (!x || x === WAIT) continue;
     const sec = secOf(x.track);
-    if (picks[sec]) continue;
+    if (picks[sec] || freed.has(sec)) continue;
     lend(sec);
     const eg = egOf.get(id);
     take(sec, x, 'piece', 'Needed for ' + where + (eg ? ': ' + eg : '') + (eg && x.id !== id ? ' (the step before it)' : ''), { force: true });
   }
   // 2. what failed its check
-  const failed = allSkills(data, songs).filter((x) => x.track !== 're' && !isOptional(x) && sk[x.id] && sk[x.id].fail && (x.core || frag.includes(x.id)) && drillFor(x, drills)).sort((x, y) => sk[y.id].fail - sk[x.id].fail);
-  for (const x of failed) take(secOf(x.track), x, 'failed', 'Missed in the check ' + ago(sk[x.id].fail, now, tzMin));
+  const failed = allSkills(data, songs).filter((x) => x.track !== 're' && !isOptional(x) && sk[x.id] && sk[x.id].fail && !known.has(x.id) && (x.core || frag.includes(x.id)) && drillFor(x, drills)).sort((x, y) => sk[y.id].fail - sk[x.id].fail);
+  for (const x of failed) if (!freed.has(secOf(x.track))) take(secOf(x.track), x, 'failed', 'Missed in the check ' + ago(sk[x.id].fail, now, tzMin));
   // 3. the next skill of each section; Harmony and Coordination by the least time this week
   const nextOf = (t, sk2 = skip) => nextInTrack(data, t, drills, sk2);
-  const review = (t) => SKILLS.filter((x) => x.track === t && isPracticed(data, x.id) && !skip.has(x.id) && drillFor(x, drills) && !coldDue(sk[x.id], now, tzMin) && x.check.type !== 'later' && x.needs.every((id) => isPracticed(data, id) || !drillFor(skillOf(id), drills))).sort((x, y) => (sk[x.id].t || 0) - (sk[y.id].t || 0))[0];
+  const review = (t) => SKILLS.filter((x) => x.track === t && isPracticed(data, x.id) && !known.has(x.id) && !skip.has(x.id) && drillFor(x, drills) && !coldDue(sk[x.id], now, tzMin) && x.check.type !== 'later' && x.needs.every((id) => isPracticed(data, id) || !drillFor(skillOf(id), drills))).sort((x, y) => (sk[x.id].t || 0) - (sk[y.id].t || 0))[0];
   const hands = ['ha', 'co'].sort((x, y) => time[x] - time[y] || frontier(data, x, drills) - frontier(data, y, drills));
   // a chord by name waits while the next basic chord (C F G Am, in this order) is not even introduced: open its tones
   // and shape first (Viktor 2026-12-13: lessons ran only C and F by name, again and again, with notes stuck in)
@@ -338,7 +362,7 @@ export function buildSession({ data = {}, prog = null, songs = [], song = null, 
     : skillState(data, x.id) ? 'Started ' + ago(sk[x.id].i || now, now, tzMin) + ', not steady yet'
       : sec === 'hands' && !time[t] ? 'No ' + trackTitle(t) + ' practice this week yet' : 'Next skill: what it builds on is ready');
   for (const sec of ['read', 'notes', 'hands']) {
-    if (picks[sec] || !mins[sec]) continue;
+    if (picks[sec] || !mins[sec] || freed.has(sec)) continue;
     for (const t of sec === 'hands' ? hands : SECTION_TRACKS[sec]) {
       const x = nextOf(t), sh = sec === 'hands' ? nextShape(x) : null;
       if (sh && take(sec, sh, 'new', 'The next basic chord: ' + sh.title.split(':')[0] + ' joins the chords you mix')) break;
@@ -367,7 +391,10 @@ export function buildSession({ data = {}, prog = null, songs = [], song = null, 
   const tech = order.map((k) => { const p = picks[k]; return { part: 'tech', sec: k, min: mins[k], track: p.s.track, skill: p.s.id, title: p.s.title, drill: drillFor(p.s, drills), src: p.src, why: p.why, ...(k === 'read' && readPool.length ? { pool: readPool } : {}) }; });
   // warm-up minutes without first tries to check: the keyboard block starts the lesson with them (orientation)
   let spare = 0;
-  if (!coldPart) { const kb = tech.find((x) => x.sec === 'notes') || tech[0]; if (kb) kb.min += mins.warm; else spare += mins.warm; }
+  // (the minutes of checks that what he knows no longer needs go to the piece)
+  if (coldPart && !cold) spare += mins.warm - coldPart.min;
+  else if (!coldPart && [...known.keys()].some((id) => coldDue(sk[id], now, tzMin))) spare += mins.warm;
+  else if (!coldPart) { const kb = tech.find((x) => x.sec === 'notes') || tech[0]; if (kb) kb.min += mins.warm; else spare += mins.warm; }
   for (const k of ['notes', 'read', 'hands']) if (!picks[k]) spare += mins[k];
   // a left-hand pattern picked ahead of the map ("Use anyway", accompaniment): a 2-minute drill of the first skill it
   // still needs goes right before the piece, its minutes taken from the piece

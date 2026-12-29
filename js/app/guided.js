@@ -64,7 +64,7 @@ export function gdCan(id, minutes) {
   try { return !!E.guideNext(gdCtx(id), { minutes, type: 'song', now: Date.now(), start: Date.now(), done: [] }); } catch (err) { addLog('guide: ' + err.message); return false; }
 }
 
-const gdSit = () => ({ minutes: G.minutes, type: G.type, start: Date.now() - G.ms, now: Date.now(), done: G.done });
+const gdSit = () => ({ minutes: G.minutes, type: G.type, start: Date.now() - G.ms, now: Date.now(), done: G.done, ...(G.work ? { work: G.work } : {}) });
 
 // The first block Start Learning would play now, in words (the Songs card shows this one advice: audit P2-8).
 export function gdNextLine(s) {
@@ -151,16 +151,28 @@ export function gdStartInfo() {
   return { title: s.title, bars, sel, detail, len: c.len, type: c.type, rows, total, forecast, prev, empty, live: live ? { clock: GV.sitClock(G), now: G.blk ? E.gBlockLine(G.blk).title + ' · ' + E.barsLabel(G.blk.from, G.blk.to) : '' } : null };
 }
 
-// Start a sitting. o = { minutes, type, sesRun } (a session's piece block passes its own).
+// After a whole run of the piece outside a lesson: the 2-3 places that cost him most in it, for the one button under the
+// result (0.101.0, Viktor 2026-12-28 "Все пять", point 3). null: this try was not a whole run, or nothing cost him time.
+const WORK_PLACES = 3;
+export function gdWork(id, t) {
+  try {
+    const ctx = gdCtx(id), run = E.wholeRun(ctx);
+    if (!run || run.t !== t) return null;
+    const at = E.runPlaces(ctx, run).slice(0, WORK_PLACES).map((x) => ({ from: x.p.from, to: x.p.to, loss: x.loss }));
+    return at.length ? at : null;
+  } catch (err) { addLog('guide work: ' + err.message); return null; }
+}
+
+// Start a sitting. o = { minutes, type, sesRun, work } (a session's piece block passes its own).
 export function gdStart(id, o = {}) {
   const s = findSong(id);
   if (!s) return false;
   if (gdOn()) gdStop('choice', true);
   const guide0 = JSON.parse(JSON.stringify(((ST.data.guide || {})[id]) || {}));
   S.gdBar = null;
-  G = { id: Date.now(), t0: Date.now(), song: id, tempo0: tempoPct(s), minutes: o.minutes === undefined ? 30 : o.minutes, type: o.type || 'normal', ms: 0, last: performance.now(), done: [], guide0, sesRun: o.sesRun || null, n: 0, of: 0, over: false, paused: false };
+  G = { id: Date.now(), t0: Date.now(), song: id, tempo0: tempoPct(s), minutes: o.minutes === undefined ? 30 : o.minutes, type: o.type || 'normal', ms: 0, last: performance.now(), done: [], guide0, sesRun: o.sesRun || null, n: 0, of: 0, over: false, paused: false, ...(o.work ? { work: o.work } : {}) };
   if (G.sesRun) G.sesRun.tally = { n: 0, ok: 0, u: 'clean' };
-  try { G.of = E.guidePlan(gdCtx(id, guide0), { minutes: G.minutes, type: G.type, now: Date.now() }).blocks.length; } catch (err) { addLog('guide: ' + err.message); }
+  try { G.of = E.guidePlan(gdCtx(id, guide0), { minutes: G.minutes, type: G.type, now: Date.now(), ...(G.work ? { work: G.work } : {}) }).blocks.length; } catch (err) { addLog('guide: ' + err.message); }
   clearInterval(gdTm);
   gdTm = setInterval(gdTick, 500);
   G.mem = gdMemFrom(id, guide0);
@@ -288,35 +300,54 @@ function gdWatch() {
     if (e.ab || e.help) { G.okSeen = okNow; continue; }
     // other bars than the step's (0.62.3: moved by hand in Setup) count for nothing here; the step stays what the card says
     if (e.e && e.e.range && e.e.range !== s.from + '-' + s.to && !s.seam && !s.win) { G.okSeen = okNow; continue; }
-    const right = okNow > G.okSeen;
+    let right = okNow > G.okSeen, stops = e.stops;
     G.okSeen = okNow;
     // 0.100.0 (Viktor 2026-12-26: his right-hand run passed "Both hands" and opened From memory): another hand, or the
     // notes shown on a Memory step, is not this step
     const no = e.hands && !gdHandsOk(s, e.hands) ? `Played with ${E.HAND_WORD[e.hands]}, this step is ${E.HAND_WORD[G.hands0]}: not counted. Tap ${{ R: 'Right', L: 'Left', B: 'Both' }[G.hands0]} at the top.` : s.mode === 'recall' && e.mode && e.mode !== 'recall' ? 'This step is from memory: a run with the notes is not counted.' : '';
     if (no) { G.msg = no; skipped = true; continue; }
     // one clean run passes the step (0.76.0: never three repeats); clean = no wrong key and no stop (0.100.0)
-    G.msg = right && e.stops ? `Right notes, but ${e.stops === 1 ? 'one stop' : e.stops + ' stops'}. Play it once without stopping, slow is fine.` : '';
-    fresh.push(right && !e.stops);
+    const tr = e.e && !(right && !stops) ? E.tryTrouble(e.e, gdSong()) : [];
+    const lead = E.leadOnly(s, tr);
+    if (lead) { right = true; stops = 0; }
+    G.msg = right && stops ? `Right notes, but ${stops === 1 ? 'one stop' : stops + ' stops'}. Play it once without stopping, slow is fine.` : lead ? `The slip was in bar ${s.lead}, which only leads in: this one counts.` : '';
+    fresh.push({ ok: right && !stops, tr });
   }
   G.seen = runs; G.okSeen = (P.cleans || 0) - G.c0;
-  for (const ok of fresh) { if (G.pend || G.over) break; gdTry(ok); }
+  for (const x of fresh) { if (G.pend || G.over) break; gdTry(x.ok, x.tr); }
   if (skipped && !fresh.length) gdPaint();
 }
 
 // The run's hands are the step's: those it opened with, or the only hand that plays in its bars.
 const gdHandsOk = (s, hands) => hands === G.hands0 || hands === s.alone;
 
-function gdTry(ok) {
+function gdTry(ok, tr = []) { // tr: where the run went wrong or stopped
   const s = gdStep();
-  G.tries.push({ ok });
+  G.tries.push({ ok, tr });
   if (!s.mine) G.btries.push({ ok }); // his own From memory try says nothing about the block
   if (G.sesRun) { G.sesRun.tally.n++; if (ok) G.sesRun.tally.ok++; }
   const r = E.stepAfter(G.blk, s, G.tries, { elapsedMin: G.bms / 60000, more: G.more, btries: G.btries });
   if (r.act === 'pass') { gdPass(); return; }
   if (r.act === 'end') { gdBlockEnd(r.why === 'time' ? 'time' : 'done', r.ok); return; }
+  if (r.act === 'next') { s.nope = true; gdPass(); return; } // the tries of this step are used up: on to the next one, not ticked
+  if (r.act === 'cut') { // three tries not clean: the bars that stop him, by itself (0.101.0)
+    G.steps = E.withCut(G.steps, G.si, r.cut).steps;
+    toast(E.cutLine(r.cut));
+    gdMove(() => gdStepOpen(), GD_HOLD);
+    return;
+  }
   if (r.act === 'offer') G.offer = r.offers;
   G.timeUp = !!r.timeUp;
   gdPaint();
+}
+
+// His tap on "Whole again": the cut goes, the whole step opens.
+function gdWhole() {
+  const s = gdStep();
+  if (!s || !s.cut || G.pend) return;
+  if (S.sp && S.sp.live) abandon('switched');
+  G.steps = E.wholeAgain(G.steps, G.si).steps;
+  gdStepOpen();
 }
 
 // A Flow pass of the step ended (flowmode.finish; broken off = why: it counts neither way, as a Restart).
@@ -373,7 +404,7 @@ function gdPass(manual = false) {
   G.offer = null;
   if (G.si >= G.steps.length) { gdBlockEnd('done', true); return; }
   const n = gdStep();
-  toast('Step done · next: ' + n.title);
+  toast((s && s.nope ? 'Three tries done · next: ' : 'Step done · next: ') + n.title);
   gdMove(() => gdStepOpen(), manual ? 0 : GD_HOLD);
 }
 
@@ -437,7 +468,7 @@ export function gdStop(end = 'choice', quiet = false) {
 }
 
 function gdOffer(kind) {
-  const r = E.withOffer(G.steps, G.si, kind);
+  const r = E.withOffer(G.steps, G.si, kind, gdSong());
   if (r.steps === G.steps) { toast('This is already the easiest step'); return; }
   G.steps = r.steps; G.si = r.si;
   toast(E.OFFER_TITLE[kind] + ': ' + gdStep().sub);
@@ -448,7 +479,7 @@ function gdOffer(kind) {
 export function gdInfo() {
   if (!gdOn() || !S.sp || S.sp.gdId !== G.id || !G.blk) return null;
   const s = gdStep(), L = E.gBlockLine(G.blk);
-  return { mem: G.mem && !['break', 'flow', 'recall'].includes(s.mode) && !s.rt ? E.barsLabel(G.mem.from, G.mem.to) : '', title: L.title, bars: G.blk.kind === 'seam' ? L.sub : E.barsLabel(G.blk.from, G.blk.to), why: G.blk.why, steps: G.steps, si: G.si, step: s, row: E.cleanRow(G.tries), offer: G.offer, timeUp: G.timeUp, paused: G.paused, n: G.n, of: G.of, breakClock: G.breakAt ? gdBreakClock() : '', msg: G.msg, moving: !!(G.pend && G.moveFn), listening: playing() && !!(S.sp.gflow && S.sp.gflow.play) };
+  return { mem: G.mem && !['break', 'flow', 'recall'].includes(s.mode) && !s.rt ? E.barsLabel(G.mem.from, G.mem.to) : '', title: L.title, bars: G.blk.kind === 'seam' ? L.sub : E.barsLabel(G.blk.from, G.blk.to), why: G.blk.why, steps: G.steps, si: G.si, step: s, row: E.cleanRow(G.tries), tries: G.tries.length, pend: !!G.pend, easier: G.pend ? [] : E.easierOffers(s), offer: G.offer, timeUp: G.timeUp, paused: G.paused, n: G.n, of: G.of, breakClock: G.breakAt ? gdBreakClock() : '', msg: G.msg, moving: !!(G.pend && G.moveFn), listening: playing() && !!(S.sp.gflow && S.sp.gflow.play) };
 }
 
 function gdPaint() {
@@ -467,6 +498,7 @@ export function gdAct(x, v) {
     case 'len': gdCfg().len = v === '' ? null : +v; saveCfg(); show('guide'); return;
     case 'type': gdCfg().type = v; saveCfg(); show('guide'); return;
     case 'start': gdReady().then(() => gdStart(S.gdId, { minutes: gdCfg().len, type: gdCfg().type })); return; // no plan before the history is read
+    case 'work': { const id = S.sp && S.sp.song.id, c = gdCfg(); if (id) gdReady().then(() => gdStart(id, { minutes: c.len, type: c.type === 'song' ? 'song' : 'normal', work: WORK_PLACES })); return; }
     case 'ten': gdReady().then(() => gdStart((S.gdDone && S.gdDone.song) || S.gdId, { minutes: 10, type: gdCfg().type })); return;
     case 'resume': if (gdOn()) { if (G.blk) gdStepOpen(); else { const nb = gdNextBlock(); if (nb) gdBlock(nb); else gdFinish(false); } } return;
     case 'finish': S.sheet = null; paintSheet(); gdStop('choice'); return;
@@ -489,7 +521,8 @@ export function gdAct(x, v) {
     case 'skip': S.sheet = null; paintSheet(); if (S.sp && S.sp.live) abandon('switched'); if (G.blk) gdBlockEnd('skip', null); return;
     case 'again': if (s && !s.once) { s.need = Math.max(s.need || 1, E.cleanRow(G.tries)) + 2; G.more = true; toast(`Two more clean runs here · ${s.need} in a row`); } S.sheet = null; paintSheet(); gdPaint(); return;
     case 'why': { S.sheet = null; paintSheet(); let c = null; if (s && !['listen', 'understand', 'break'].includes(s.mode)) { try { c = whyCtx(); } catch (_) { c = null; } } if (c && c.id) whyClick(); else { S.sheet = 'gdwhy'; paintSheet(); } return; } // Listen / Understand explain themselves (audit P2-4: the explain layer read the song screen's Learn) // the explain layer of thread D first, the bars in words when it has nothing
-    case 'offer': gdOffer(v); return;
+    case 'offer': S.sheet = null; paintSheet(); if (S.sp && S.sp.live) abandon('switched'); gdOffer(v); return;
+    case 'whole': gdWhole(); return;
     case 'nooffer': G.offer = null; gdPaint(); return;
     case 'got': stopListen(); gdPass(true); return;
     case 'listen': if (s && s.mode === 'listen') gdListen(); return;

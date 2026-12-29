@@ -48,7 +48,8 @@ test('the minutes left go to the bars where his last runs stood still', () => {
   for (let k = 0; k < 4; k++) { const b = next(l, 10, done); seen.push(b); done.push({ ...b, end: 'done', ok: true, t: T0 + 5 * 24 * 60 * MIN }); }
   assert.deepEqual(seen.filter((b) => b.kind === 'learn').slice(0, 2).map((b) => b.from), [24, 56], seen.map((b) => b.kind + b.from).join(' '));
   assert.ok(seen.filter((b) => b.review).length <= 1, 'one short review in 10 minutes, the rest is work');
-  assert.match(seen.find((b) => b.from === 24 && b.kind === 'learn').why, /cost you about \d+ s here/);
+  assert.match(seen.find((b) => b.from === 24 && b.kind === 'learn').why, /last whole run lost about \d+ s here/);
+  assert.match(seen.find((b) => b.from === 56 && b.kind === 'learn').why, /cost you about \d+ s here/);
   assert.equal(next(l, 5).from, 24, 'a 5 minute sitting takes the worst bars, not one try of a join');
 });
 test('of the joins he stops at, the longest pause of now is asked first, not the first one in the piece', () => {
