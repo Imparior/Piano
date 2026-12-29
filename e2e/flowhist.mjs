@@ -4,6 +4,7 @@
 // Run: python3 -m http.server 8123 & node e2e/flowhist.mjs
 import { createRequire } from 'module';
 import fs from 'fs';
+import { framed } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -34,7 +35,7 @@ await ctx.addInitScript((seed) => {
   const k = 'piano.settings', s = JSON.parse(localStorage.getItem(k) || '{}');
   if (!s.song || !s.song.sv) { s.song = Object.assign(s.song || {}, { lview: 'tl', cview: 'blank', view: 'tl', sv: 1, sv2: 1 }); localStorage.setItem(k, JSON.stringify(s)); }
 }, seed);
-const page = await ctx.newPage(), errors = [];
+const page = framed(await ctx.newPage()), errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
 const sleep = (ms) => page.waitForTimeout(ms);

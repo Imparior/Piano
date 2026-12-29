@@ -4,6 +4,7 @@
 // "held inside the piece" for trained connections after a Learn, Memory or Perform try.
 // Nothing is shown or read while a run is going: Learn shows nothing new after a try (Viktor 2026-12-18).
 import * as E from '../engine/index.js';
+import { platesShut } from './screens.js';
 import { $, S, cfg, findSong, histHooks, histKey, saveCfg, saveData } from './store.js';
 import { ST } from './state.js';
 import { SC, flowOn, pidOf, running, sbars, scored, setRange } from './songcore.js';
@@ -83,7 +84,7 @@ export function paintProg(P) {
 // The connection opens in the Transition Trainer, from any way of practising.
 function practise(P, at, hands) {
   if (hands !== P.hands) { SC().hands = P.hands = hands; saveCfg(); setRange(P.from, P.to); }
-  S.fsetup = false;
+  platesShut();
   if (!flowOn()) flowEnter();
   trainEnter(at);
 }

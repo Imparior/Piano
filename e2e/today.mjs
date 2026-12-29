@@ -2,6 +2,7 @@
 // MIDI piano and a synthetic learner (same shape as an export, never real data).
 // Run: python3 -m http.server 8123 & node e2e/today.mjs   (SHOTS=dir saves screenshots; W, H set the size)
 import { createRequire } from 'module';
+import { framed } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -50,7 +51,7 @@ const ctx = await browser.newContext({ viewport: { width: W, height: H }, device
 await ctx.addInitScript(fakeMidi);
 await ctx.addInitScript(fixture);
 await ctx.addInitScript(() => { if (!localStorage.getItem('piano.settings')) localStorage.setItem('piano.settings', JSON.stringify({ round: 10 })); });
-const page = await ctx.newPage();
+const page = framed(await ctx.newPage());
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
@@ -58,7 +59,7 @@ const sleep = (ms) => page.waitForTimeout(ms);
 const over = [];
 const shot = async (n) => {
   await page.waitForFunction(() => !document.getAnimations().some((a) => a.animationName === 'inr' && a.playState === 'running')); // a sheet slides in from the right: measure it in place
-  const o = await page.evaluate(() => [...document.querySelectorAll('.main *, #sheet *')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.right > innerWidth + 1 && !e.closest('.tlbox,.seg,.code,.path,.stripw'); }).length);
+  const o = await page.evaluate(() => [...document.querySelectorAll('.main *, #sheet *')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && e.checkVisibility({ visibilityProperty: true }) && r.right > innerWidth + 1 && !e.closest('.tlbox,.seg,.code,.path,.stripw'); }).length);
   if (o) over.push(n + ':' + o);
   if (shots) await page.screenshot({ path: `${shots}/${n}-${W}.png` });
 };

@@ -17,8 +17,8 @@ const times = (n, of) => `stopped ${n} of ${of}`;
 export function hintHtml(h) {
   if (!h) return '';
   const s = h.spot, where = s.line ? `between bars ${s.fromBar + 1} and ${s.bar + 1}` : 'at ' + spotName(h.bars, s).toLowerCase();
-  return `<div class="fhint"><span>You pause ${where}${h.own ? '' : ' with ' + HAND[h.hands]}. Practice it for 2 minutes.</span>
-    <span class="frow"><button class="btn pri sm" data-act="fp" data-v="go:hint">Practice</button><button class="btn ghost sm" data-act="fp" data-v="not">Not now</button></span></div>`;
+  const fix = s.line ? `Fix ${s.fromBar + 1} into ${s.bar + 1}` : 'Practice it';
+  return `<span class="fhint"><span class="t">You pause ${where}${h.own ? '' : ' with ' + HAND[h.hands]}.</span><button class="btn sm" data-act="fp" data-v="go:hint" title="Two minutes on this place">${fix}</button><button class="btn sm ghost" data-act="fp" data-v="not">Not now</button></span>`;
 }
 
 export function lineState(g) {

@@ -2,6 +2,7 @@
 // (bar 20 beat 3 + bar 21 beat 1, both hands): steps, staff dimming, run, restart, loop and back, Rhythm, Listen, log `win`.
 // Fake Web MIDI piano. Run: python3 -m http.server 8123 & node e2e/winrange.mjs   (SHOTS=dir screenshots, W=width)
 import { createRequire } from 'module';
+import { framed } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -23,7 +24,7 @@ const errors = [];
 const ctx = await browser.newContext({ viewport: { width: W, height: H }, hasTouch: true, colorScheme: 'dark', serviceWorkers: 'block' });
 await ctx.addInitScript(fakeMidi);
 await ctx.addInitScript(() => { if (!localStorage.getItem('piano.data.v1')) localStorage.setItem('piano.data.v1', JSON.stringify({ v: 2, items: {}, rounds: [], log: [], sessions: [], lessons: [] })); });
-const page = await ctx.newPage();
+const page = framed(await ctx.newPage());
 page.on('pageerror', (e) => errors.push(e.message));
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
 await page.goto(URL);
@@ -49,7 +50,7 @@ ok(s.from === 19 && s.to === 21 && JSON.stringify(s.win) === '[59,61]', 'window 
 ok(s.n === 2 && JSON.stringify(s.beats) === '[59,60]', 'two steps, one each side of the bar line: ' + JSON.stringify(s.beats));
 ok(s.loop && s.loop.from === 16 && s.loop.to === 24, 'a loop remembers bars 17-24: ' + JSON.stringify(s.loop));
 const head = await page.evaluate(() => document.getElementById('phName').textContent);
-ok(/Bar 20 beat 3 – bar 21 beat 1/.test(head), 'header names the beats: ' + head);
+ok(/bar 20 beat 3 – bar 21 beat 1/.test(head), 'header names the beats: ' + head);
 const dim = await page.evaluate(() => { const g = [...document.querySelectorAll('.staff.song g.nt')]; return { all: g.length, off: g.filter((x) => x.classList.contains('off')).length, on: g.filter((x) => !x.classList.contains('off')).map((x) => +x.dataset.t) }; });
 ok(dim.all > 4 && dim.off > 0 && dim.on.every((t) => t >= 59 && t < 61), 'staff draws both bars, outside the window dimmed: ' + JSON.stringify(dim));
 const before = await summaries();

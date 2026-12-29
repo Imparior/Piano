@@ -5,6 +5,7 @@
 import { createRequire } from 'module';
 import fs from 'fs';
 import { execFileSync } from 'child_process';
+import { framed } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -26,7 +27,7 @@ await ctx.route('https://api.github.com/**', async (route) => {
   await route.fulfill({ status: +out.slice(i + 1), body: out.slice(0, i), headers: { 'content-type': 'application/json', 'access-control-allow-origin': '*' } });
 });
 await ctx.addInitScript((branch) => { window.__pianoSync = { branch }; }, process.env.BRANCH);
-const page = await ctx.newPage();
+const page = framed(await ctx.newPage());
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 await page.goto(URL + '#/settings');

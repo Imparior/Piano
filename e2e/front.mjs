@@ -5,6 +5,7 @@
 // 1–4 in rhythm (on the piece itself; the one-key rhythm pattern is gone since 0.78.0), and end.
 // Fake Web MIDI piano. Run: python3 -m http.server 8123 & node e2e/front.mjs   (SHOTS=dir screenshots, W/H viewport)
 import { createRequire } from 'module';
+import { framed } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -26,7 +27,7 @@ const errors = [];
 const ctx = await browser.newContext({ viewport: { width: W, height: H }, hasTouch: true, colorScheme: 'dark', serviceWorkers: 'block' });
 await ctx.addInitScript(fakeMidi);
 await ctx.addInitScript(() => { if (!localStorage.getItem('piano.data.v1')) localStorage.setItem('piano.data.v1', JSON.stringify({ v: 2, items: {}, rounds: [], log: [], sessions: [], lessons: [] })); });
-const page = await ctx.newPage();
+const page = framed(await ctx.newPage());
 page.on('pageerror', (e) => errors.push(e.message));
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
 await page.goto(URL);

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as E from '../js/engine/index.js';
 import { flowLine, flowResult, flowSum } from '../js/flowview.js';
-import { axisSegs } from '../js/lpview.js';
+import { songTabs, tabOf } from '../js/frameview.js';
 import { songStaff } from '../js/staffview.js';
 import { SHCHEDRYK as SONG } from '../js/songs/shchedryk.js';
 
@@ -41,13 +41,14 @@ test('the line of words and the card follow the state', () => {
   assert.match(flowLine(model({ note: '<b>', wait: 'open', show: false })), /&lt;b&gt;/);
 });
 
-test('Flow stands in the stage switch only where it can be used', () => {
-  assert.ok(!axisSegs('notes', true, 'practice').includes('axFlow'));
-  assert.match(axisSegs('notes', true, 'practice', false), /aria-pressed="false"[^>]*id="axFlow"/);
-  const on = axisSegs('recall', true, 'practice', true);
+test('Flow is a tab only where it can be used, and the frame has one tab on', () => {
+  assert.ok(!songTabs('learn', { flow: false }).includes('axFlow'));
+  assert.ok(!songTabs('learn', { scored: false }).includes('axFlow'));
+  assert.match(songTabs(tabOf('notes', false)), /aria-pressed="false"[^>]*id="axFlow"/);
+  const on = songTabs(tabOf('recall', true));
   assert.match(on, /aria-pressed="true"[^>]*id="axFlow"/);
   assert.match(on, /aria-pressed="false"[^>]*id="axLearn"/);
-  assert.match(on, /aria-pressed="true"[^>]*id="shMemory"/);
+  assert.equal(on.match(/aria-pressed="true"/g).length, 1);
 });
 
 test('from memory the staff keeps its size while the notes come out, and the cursor knows its columns', () => {
@@ -58,5 +59,5 @@ test('from memory the staff keeps its size while the notes come out, and the cur
   const heads = none.systems[0].html.match(/<g class="nt[^"]*"/g);
   assert.ok(heads.length && heads.every((x) => / gh/.test(x)));
   const s = all.systems[0], a = s.colAt(bars[16].t), b = s.colAt(bars[17].t);
-  assert.ok(b.x > a.x && a.w >= 26);
+  assert.ok(b.x > a.x && a.w >= 22); // the column of the 0.103.0 look: wider than a head (12) with its dot
 });

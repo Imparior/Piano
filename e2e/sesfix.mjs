@@ -3,6 +3,7 @@
 // Fake Web MIDI piano, synthetic data only.
 // Run: python3 -m http.server 8123 & node e2e/sesfix.mjs   (ONLY=a,b runs some sections; SHOTS=dir screenshots)
 import { createRequire } from 'module';
+import { framed } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -30,7 +31,7 @@ async function open(fixture, w = W, h = H) {
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: true });
   await ctx.addInitScript(fakeMidi);
   await ctx.addInitScript((fx) => { if (fx && !localStorage.getItem('piano.data.v1')) for (const k of Object.keys(fx)) localStorage.setItem(k, typeof fx[k] === 'string' ? fx[k] : JSON.stringify(fx[k])); }, fixture || null);
-  const page = await ctx.newPage();
+  const page = framed(await ctx.newPage());
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   await page.goto(URL);
@@ -227,7 +228,7 @@ if (run('core')) {
 // ---- G. Two windows on one device: a window busy with a drill that saves after the other one saved keeps both (229)
 if (run('windows')) {
   const { ctx, page: A } = await open(empty);
-  const B = await ctx.newPage();
+  const B = framed(await ctx.newPage());
   B.on('pageerror', (e) => errors.push(e.message));
   await B.goto(URL);
   await B.waitForTimeout(400);

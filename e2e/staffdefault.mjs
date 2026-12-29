@@ -1,13 +1,14 @@
 // 0.49.1: Learn opens on the staff for a player whose saved setting was the old Timeline (migrated once); his own toggle sticks after.
 // Run: python3 -m http.server 8123 & node e2e/staffdefault.mjs
 import { createRequire } from 'module';
+import { framed } from './ui.mjs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
 let fails = 0;
 const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
 const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: 412, height: 915 } });
-const page = await ctx.newPage();
+const page = framed(await ctx.newPage());
 await page.goto(URL);
 await page.evaluate(() => localStorage.setItem('piano.settings', JSON.stringify({ song: { lview: 'tl', cview: 'blank', sv: 1 } })));
 await page.reload(); await page.waitForTimeout(500);

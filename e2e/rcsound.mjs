@@ -3,6 +3,7 @@
 // sound on. resume() is faked to hang, as on Android without a tap. Synthetic data only.
 // Run: python3 -m http.server 8123 & node e2e/rcsound.mjs
 import { createRequire } from 'module';
+import { framed } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const browser = await chromium.launch();
@@ -16,7 +17,7 @@ await ctx.addInitScript(() => {
   window.__block = false; const rs = AC.prototype.resume;
   AC.prototype.resume = function () { return window.__block ? new Promise(() => {}) : rs.call(this); };
 });
-const page = await ctx.newPage();
+const page = framed(await ctx.newPage());
 page.on('pageerror', (e) => console.log('ERR', e.message));
 let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
 const sleep = (ms) => page.waitForTimeout(ms);

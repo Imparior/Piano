@@ -2,6 +2,7 @@
 // Thread G of the practice upgrade. Run: python3 -m http.server 8123 & node e2e/exportperf.mjs   (THROTTLE=4 for a slower CPU)
 import { createRequire } from 'module';
 import { buildHistory } from '../test/fixtures/songhistory.js';
+import { framed } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -12,7 +13,7 @@ const fx = buildHistory();
 const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: 412, height: 915 }, hasTouch: true, colorScheme: 'dark', serviceWorkers: 'block', acceptDownloads: true });
 await ctx.addInitScript((seed) => { if (!localStorage.getItem('piano.songs.v1')) localStorage.setItem('piano.songs.v1', seed); }, fx.text);
-const page = await ctx.newPage();
+const page = framed(await ctx.newPage());
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 await page.goto(URL + '#/settings');

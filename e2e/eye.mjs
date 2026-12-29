@@ -3,6 +3,7 @@
 // only while held, the hint rows in the run record. Fake Web MIDI piano.
 // Run: python3 -m http.server 8123 & node e2e/eye.mjs   (W=412 phone, W=882 Fold open; SHOTS=dir)
 import { createRequire } from 'module';
+import { counts, framed } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -27,7 +28,7 @@ for (const W of process.env.W ? [+process.env.W] : [412, 882]) {
   const H = W < 600 ? 915 : 1000;
   const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 1, hasTouch: true, colorScheme: 'dark' });
   await ctx.addInitScript(fakeMidi);
-  const page = await ctx.newPage();
+  const page = framed(await ctx.newPage());
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
@@ -39,7 +40,7 @@ for (const W of process.env.W ? [+process.env.W] : [412, 882]) {
   const open = async (from, to, hands, mode = 'notes', view = 'staff', opts = {}) => {
     await page.evaluate(([f, t, h, m, v]) => { const c = window.__piano.cfg().song; c.mode = m; c.lview = v; c.cview = v === 'blank' ? 'blank' : 'staff'; c.view = 'staff'; window.__piano.openSong('shchedryk', null, h, { from: f, to: t }); }, [from, to, hands, mode, view]);
     await sleep(350);
-    if (!opts.explore && mode === 'notes') { await page.evaluate(() => { const b = document.getElementById('axLearn'); if (b) b.click(); }); await sleep(200); } // Explore always shows letters (0.50.1); the eye lives in Practice
+    if (!opts.explore && mode === 'notes') { await counts(page); await sleep(200); } // Explore always shows letters (0.50.1); the eye lives in Practice
   };
   const eyeOn = () => page.evaluate(() => document.getElementById('tl').classList.contains('eye'));
   // are the letters on screen? (visibility of the first one)
@@ -51,7 +52,7 @@ for (const W of process.env.W ? [+process.env.W] : [412, 882]) {
     const sb = document.querySelector('#tl .stbox'), sc = document.querySelector('.scroll');
     return JSON.stringify({ notes: [...document.querySelectorAll('#tl .nh, #tl .nb .edge')].map(r), box: r(document.getElementById('tl')), svgs: [...document.querySelectorAll('#tl svg')].map(r), st: sb ? sb.scrollTop : 0, sl: document.getElementById('tl').scrollLeft, sc: sc ? sc.scrollTop : 0, eb: r(document.getElementById('eyebar')) });
   });
-  const center = async () => { const h = await page.$('#eyeBtn'); await h.scrollIntoViewIfNeeded(); const b = await h.boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
+  const center = async () => { const h = await page.$('#letBtn'); await h.scrollIntoViewIfNeeded(); const b = await h.boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
   const lastRun = () => page.evaluate(() => { const l = window.__piano.prog().log; return l[l.length - 1]; });
   await page.goto(URL + '#/songs');
   await sleep(400);
@@ -64,8 +65,8 @@ for (const W of process.env.W ? [+process.env.W] : [412, 882]) {
 
   // ---------- Learn on the staff ----------
   await open(0, 4, 'R');
-  ok(!!(await page.$('#eyeBtn')) && !(await page.$('[data-x=snames]')) && !(await page.$('[data-act=song-hide]')), 'eye button there, no Names switch');
-  ok((await page.getAttribute('#eyeBtn', 'title')).includes('`'), 'the hotkey is in the button title: ' + (await page.getAttribute('#eyeBtn', 'title')));
+  ok(!!(await page.$('#letBtn')) && !(await page.$('[data-x=snames]')) && !(await page.$('[data-act=song-hide]')), 'eye button there, no Names switch');
+  ok((await page.getAttribute('#letBtn', 'title')).includes('`'), 'the hotkey is in the button title: ' + (await page.getAttribute('#letBtn', 'title')));
   ok((await count('#tl .eyt')) > 0 && (await letters('#tl .eyt')) === 'hidden', 'letters are drawn but hidden (' + (await count('#tl .eyt')) + ')');
   ok((await count('#tl .nml')) === 0, 'no letter row on the staff');
   ok(!/[A-G][♭♯]?\d/.test(await page.$eval('#sfb', (e) => e.textContent)), 'first line does not name the note: ' + (await page.$eval('#sfb', (e) => e.textContent)));
@@ -77,11 +78,11 @@ for (const W of process.env.W ? [+process.env.W] : [412, 882]) {
   let c = await center();
   await page.mouse.move(c.x, c.y);
   await page.mouse.down();
-  await sleep(120);
+  await sleep(420);
   ok((await eyeOn()) && (await letters('#tl .eyt')) === 'visible', 'mouse hold: letters shown');
   ok((await lit()) >= 1, 'mouse hold: the next key lights on the screen piano: ' + (await lit()));
-  const tx = await page.$$eval('#tl .eyt', (a) => a.slice(0, 3).map((e) => e.textContent));
-  ok(tx.every((t) => /^[A-G][♭♯]?\d$/.test(t)), 'letters carry the octave: ' + tx.join(' '));
+  const tx = await page.$$eval('#tl [data-n]', (a) => a.slice(0, 3).map((e) => e.dataset.n));
+  ok(tx.every((t) => /^[A-G][♭♯]?$/.test(t)), 'letters without the octave (the guides G4 C4 F3 say it): ' + tx.join(' '));
   ok((await geo()) === g0, 'no layout shift while the letters show (notes, boxes, scroll)');
   await shot('02-held');
   await page.mouse.up();
@@ -93,7 +94,7 @@ for (const W of process.env.W ? [+process.env.W] : [412, 882]) {
   const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts });
   c = await center();
   await touch('touchStart', [{ x: c.x, y: c.y, id: 1 }]);
-  await sleep(120);
+  await sleep(420);
   ok(await eyeOn(), 'touch hold: letters shown');
   await touch('touchEnd', []);
   await sleep(80);
@@ -105,14 +106,14 @@ for (const W of process.env.W ? [+process.env.W] : [412, 882]) {
   ok(!(await eyeOn()), 'touch cancel: gone');
 
   // synthetic pointercancel, blur, tab hidden
-  const down = () => page.evaluate(() => { const b = document.getElementById('eyeBtn'); b.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 77, pointerType: 'touch', isPrimary: true })); });
+  const down = () => page.evaluate(() => { const b = document.getElementById('letBtn'); b.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 77, pointerType: 'touch', isPrimary: true })); });
   await down(); await sleep(60);
   ok(await eyeOn(), 'pointerdown: letters shown');
-  await page.evaluate(() => document.getElementById('eyeBtn').dispatchEvent(new PointerEvent('pointercancel', { bubbles: true, pointerId: 77, pointerType: 'touch' })));
+  await page.evaluate(() => document.getElementById('letBtn').dispatchEvent(new PointerEvent('pointercancel', { bubbles: true, pointerId: 77, pointerType: 'touch' })));
   await sleep(60);
   ok(!(await eyeOn()), 'pointercancel: gone');
   await down(); await sleep(60);
-  await page.evaluate(() => document.getElementById('eyeBtn').dispatchEvent(new PointerEvent('lostpointercapture', { bubbles: true, pointerId: 77, pointerType: 'touch' })));
+  await page.evaluate(() => document.getElementById('letBtn').dispatchEvent(new PointerEvent('lostpointercapture', { bubbles: true, pointerId: 77, pointerType: 'touch' })));
   await sleep(60);
   ok(!(await eyeOn()), 'lost pointer capture: gone');
   await down(); await sleep(60);
@@ -126,10 +127,10 @@ for (const W of process.env.W ? [+process.env.W] : [412, 882]) {
   await page.evaluate(() => { delete document.hidden; });
   // a second pointer does not release the first
   await down(); await sleep(40);
-  await page.evaluate(() => document.getElementById('eyeBtn').dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 5, pointerType: 'touch' })));
+  await page.evaluate(() => document.getElementById('letBtn').dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 5, pointerType: 'touch' })));
   await sleep(40);
   ok(await eyeOn(), 'another finger lifting does not release the hold');
-  await page.evaluate(() => document.getElementById('eyeBtn').dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 77, pointerType: 'touch' })));
+  await page.evaluate(() => document.getElementById('letBtn').dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 77, pointerType: 'touch' })));
   await sleep(40);
   ok(!(await eyeOn()), 'the holding finger lifting releases it');
 
@@ -147,7 +148,7 @@ for (const W of process.env.W ? [+process.env.W] : [412, 882]) {
   await sleep(250);
   await page.evaluate(() => window.__piano.state().sp && window.__piano.openSong('shchedryk', null, 'R', { from: 0, to: 4 }));
   await sleep(300);
-  await page.evaluate(() => { const b = document.getElementById('axLearn'); if (b) b.click(); }); await sleep(200);
+  await counts(page); await sleep(200);
   ok(!(await eyeOn()), 'another screen: the eye is off when you come back');
   ok(JSON.stringify(await page.evaluate(() => window.__piano.cfg().song)).indexOf('eye') < 0, 'nothing about the eye is saved in the settings');
 
@@ -157,7 +158,7 @@ for (const W of process.env.W ? [+process.env.W] : [412, 882]) {
   const want = s.ids[0];
   await press([want + 2]);
   const line = await page.$eval('#sfb', (e) => e.textContent);
-  ok(/step(s)? higher on the staff \(red\) than the written note/.test(line) && !new RegExp('(^|[^A-G])' + 'x').test('') && !/it was|Next:/.test(line), 'staff wrong-key line: ' + line);
+  ok(/^Wrong key, (one|\d+) steps? too high\./.test(line) && !/[A-G][♭♯]?\d/.test(line) && !/it was|Next:/.test(line), 'staff wrong-key line: ' + line);
   await open(0, 4, 'R', 'notes', 'tl');
   s = await sp();
   await press([s.ids[0] + 2]);
@@ -170,7 +171,7 @@ for (const W of process.env.W ? [+process.env.W] : [412, 882]) {
   ok((await count('#tl svg.tl .nn.eyl')) > 0 && (await letters('#tl .nn.eyl')) === 'hidden', 'timeline: letters drawn, hidden');
   const gt = await geo();
   c = await center();
-  await page.mouse.move(c.x, c.y); await page.mouse.down(); await sleep(120);
+  await page.mouse.move(c.x, c.y); await page.mouse.down(); await sleep(420);
   ok((await letters('#tl .nn.eyl')) === 'visible' && (await lit()) >= 1, 'timeline hold: letters shown and the key lit');
   ok((await geo()) === gt, 'timeline: no layout shift');
   await page.mouse.up(); await sleep(60);
@@ -182,11 +183,11 @@ for (const W of process.env.W ? [+process.env.W] : [412, 882]) {
   ok((await count('#tl .eyt')) === 0, 'Recall: nothing is shown before it is played (no letters of hidden notes)');
   await page.evaluate(() => { const P = window.__piano.state().sp; const s = P.steps[0]; window.__fake.on(s.ids[0]); window.__fake.off(s.ids[0]); });
   await sleep(150);
-  ok((await count('#tl .eyt')) === 1, 'Recall: the played note has a letter');
+  ok((await count('#tl [data-n]')) === 1, 'Recall: the played note has a letter');
   await open(0, 4, 'R', 'recall', 'blank');
   ok(await page.$eval('#eyebar', (e) => e.hidden), 'Recall blank panel: no eye (nothing to name)');
   await open(0, 4, 'R', 'perf');
-  ok(await page.$eval('#eyebar', (e) => e.hidden), 'Performance: no eye');
+  ok(!(await page.locator('#letBtn:visible').count()), 'Performance: no eye');
   await page.keyboard.down('Backquote'); await sleep(60);
   ok(!(await eyeOn()), 'Performance: the hotkey does nothing');
   await page.keyboard.up('Backquote');
@@ -197,11 +198,11 @@ for (const W of process.env.W ? [+process.env.W] : [412, 882]) {
   const exp0 = await page.evaluate(() => window.__piano.state().sp.steps[0].notes.map((n) => n.m).sort((a, b) => a - b));
   // a hold before the first key, then the first note
   c = await center();
-  await page.mouse.move(c.x, c.y); await page.mouse.down(); await sleep(260); await page.mouse.up(); await sleep(60);
+  await page.mouse.move(c.x, c.y); await page.mouse.down(); await sleep(420); await page.mouse.up(); await sleep(60);
   await press((await sp()).ids);
   await press((await sp()).ids);
   // a hold at step 2
-  await page.mouse.move(c.x, c.y); await page.mouse.down(); await sleep(200); await page.mouse.up(); await sleep(60);
+  await page.mouse.move(c.x, c.y); await page.mouse.down(); await sleep(420); await page.mouse.up(); await sleep(60);
   const exp2 = await page.evaluate(() => window.__piano.state().sp.steps[2].notes.map((n) => n.m).sort((a, b) => a - b));
   let guard = 0;
   while (!(await sp()).rev && (await sp()).idx < (await sp()).n && guard++ < 80) await press((await sp()).ids);
@@ -224,7 +225,7 @@ for (const W of process.env.W ? [+process.env.W] : [412, 882]) {
   await open(0, 4, 'R');
   c = await center(); // Practice (a range with finished tries) has the Notes | From memory switch: the eye sits lower
   await press((await sp()).ids);
-  await page.mouse.move(c.x, c.y); await page.mouse.down(); await sleep(150); await page.mouse.up(); await sleep(50);
+  await page.mouse.move(c.x, c.y); await page.mouse.down(); await sleep(420); await page.mouse.up(); await sleep(50);
   await page.evaluate(() => document.querySelector('[data-act=song-restart]').click());
   await sleep(300);
   const ab = await page.evaluate(() => window.__piano.prog().log.filter((e) => e.ab).pop());
@@ -235,7 +236,7 @@ for (const W of process.env.W ? [+process.env.W] : [412, 882]) {
   await page.mouse.move(c.x, c.y); await page.mouse.down(); await sleep(100);
   guard = 0;
   while ((await sp()).idx < (await sp()).n && guard++ < 80) await press((await sp()).ids);
-  await sleep(300);
+  await sleep(420);
   ok(!(await eyeOn()), 'run end: the eye is off even with the finger still down');
   await page.mouse.up(); await sleep(80);
   r = await lastRun();
@@ -245,7 +246,7 @@ for (const W of process.env.W ? [+process.env.W] : [412, 882]) {
   await open(0, 4, 'R', 'rhythm');
   ok((await lit()) === 0, 'Rhythm: no lit key without the eye');
   c = await center();
-  await page.mouse.move(c.x, c.y); await page.mouse.down(); await sleep(120);
+  await page.mouse.move(c.x, c.y); await page.mouse.down(); await sleep(420);
   ok((await lit()) >= 1 && (await eyeOn()), 'Rhythm: the key lights while held');
   await page.mouse.up(); await sleep(60);
 

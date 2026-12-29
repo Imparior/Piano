@@ -1,6 +1,7 @@
 // W0 fixes (0.50.3) in a real browser: the automatic copy (last 5, archive), the stale window merging before it saves,
 // a failed save being said. Run: python3 -m http.server 8123 & node e2e/w0fixes.mjs
 import { createRequire } from 'module';
+import { framed } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -10,7 +11,7 @@ const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: 412, height: 915 }, hasTouch: true, colorScheme: 'dark', serviceWorkers: 'block' });
 const SEED = { v: 2, sch: 3, songs: { ode: { runs: 4, last: 1, bars: {} } }, log: [] };
 await ctx.addInitScript((seed) => { if (!localStorage.getItem('piano.songs.v1')) localStorage.setItem('piano.songs.v1', JSON.stringify(seed)); }, SEED);
-const page = await ctx.newPage();
+const page = framed(await ctx.newPage());
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 await page.goto(URL + '#/settings');

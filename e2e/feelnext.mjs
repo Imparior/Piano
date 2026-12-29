@@ -2,6 +2,7 @@
 // Viktor 2026-12-12: "я нажал правильно, и все равно жду загрузки". By feel, Moves, Groups of four, Chords by feel, Shifts.
 // Run: python3 -m http.server 8123 & node e2e/feelnext.mjs
 import { createRequire } from 'module';
+import { framed } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -16,7 +17,7 @@ await ctx.addInitScript((d) => {
   Object.defineProperty(navigator, 'requestMIDIAccess', { value: undefined, configurable: true });
   if (!localStorage.getItem('piano.data.v1')) localStorage.setItem('piano.data.v1', JSON.stringify(d));
 }, DATA);
-const page = await ctx.newPage();
+const page = framed(await ctx.newPage());
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 await page.clock.install();

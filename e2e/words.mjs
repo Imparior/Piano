@@ -3,6 +3,7 @@
 // Run: python3 -m http.server 8123 & node e2e/words.mjs   (W=832, SHOTS=dir, DSF=2)
 import { createRequire } from 'module';
 import { lpFixture } from './lpfix.mjs';
+import { framed } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -13,7 +14,7 @@ const ok = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) fai
 const W = +(process.env.W || 832), H = +(process.env.H || (W < 600 ? 915 : 900));
 const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: +(process.env.DSF || 1), hasTouch: true, colorScheme: 'dark', serviceWorkers: 'block' });
-const page = await ctx.newPage();
+const page = framed(await ctx.newPage());
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 const shot = async (n, sel) => { if (!shots) return; if (sel) await page.locator(sel).first().screenshot({ path: `${shots}/${n}-${W}.png` }); else await page.screenshot({ path: `${shots}/${n}-${W}.png` }); };
@@ -36,8 +37,8 @@ await shot('start-learning');
 
 // Song screen: map, pill, bar sheet
 await page.click('[data-act=gd][data-x=free]'); await sleep(500);
-await page.click('#stripw .mapfold').catch(() => {}); await sleep(300);
 await page.click('#handSeg [data-v=B]').catch(() => {}); await sleep(200);
+await page.click('#phBtn'); await sleep(300); // 0.103.0: the map stands in the plate of the bars
 await page.evaluate(() => window.__piano.setRange(0, 1)); await sleep(300);
 const map = await page.$$eval('#stripw .mgrid .mc', (a) => a.map((e) => ({ cls: e.className, label: e.getAttribute('aria-label').replace(/^Bar \d+, /, ''), bg: getComputedStyle(e).backgroundColor })));
 ok(map.length === 69, 'song screen map: 69 bars');

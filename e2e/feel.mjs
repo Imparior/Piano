@@ -1,6 +1,7 @@
 // By feel (0.12.0): Practice > Notes > Mode By feel. Steps, the drill on a beat, pause, misses, summary, unlock.
 // Run: python3 -m http.server 8123 & node e2e/feel.mjs   (SHOTS=dir saves screenshots; W, H, DSF set the size)
 import { createRequire } from 'module';
+import { framed } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -15,7 +16,7 @@ await ctx.addInitScript(() => {
   Object.defineProperty(navigator, 'requestMIDIAccess', { value: undefined, configurable: true });
   if (!localStorage.getItem('piano.data.v1')) localStorage.setItem('piano.data.v1', JSON.stringify({ v: 1, items: {}, rounds: [], log: [], sessions: [], lessons: [], feel: { White: { open: 1, steps: { 0: { bpm: 40, n: 3, hist: [1900, 1500, 1250] } } } } }));
 });
-const page = await ctx.newPage();
+const page = framed(await ctx.newPage());
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });

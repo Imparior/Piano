@@ -5,6 +5,7 @@
 import { createRequire } from 'module';
 import * as E from '../js/engine/index.js';
 import { SHCHEDRYK as SONG } from '../js/songs/shchedryk.js';
+import { framed } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -51,7 +52,7 @@ await ctx.addInitScript(([prog]) => {
   localStorage.setItem('piano.data.v1', JSON.stringify({ v: 2, items: {}, rounds: [], log: [], sessions: [], lessons: [] }));
   localStorage.setItem('piano.settings', JSON.stringify({ song: { kbOff: true, sv: 1, sv2: 1, shch2: 1 }, flow: { on: false, mode: 'guided', loop: true } }));
 }, [JSON.stringify(history())]);
-const page = await ctx.newPage(), errors = [];
+const page = framed(await ctx.newPage()), errors = [];
 page.setDefaultTimeout(9000);
 page.on('pageerror', (e) => errors.push(e.message));
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
@@ -100,7 +101,7 @@ await sleep(600);
 let g = await gd();
 ok(g.kind === 'flowknown' && g.step === 'flow', 'starts with the known part on Flow: ' + JSON.stringify(g));
 ok(await page.$('#flMode') === null && await page.$('#setupBtn') === null && await page.$('#flLoop') === null, 'no mode switch, Setup or Loop in a sitting');
-ok(await page.$('#gdc') !== null && await page.$('#eyeBtn') !== null, 'the sitting card and the eye');
+ok(await page.$('#gdc') !== null && await page.$('#letBtn') !== null, 'the sitting card and Letters');
 await shot('flow-known');
 const n0 = (await log()).length;
 await play();

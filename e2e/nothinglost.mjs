@@ -5,6 +5,7 @@
 import { createRequire } from 'module';
 import fs from 'node:fs';
 import { ghMock } from '../test/fixtures/ghmock.js';
+import { framed } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -35,7 +36,7 @@ await ctx.route('https://api.github.com/**', async (route) => {
 const judge = fs.readFileSync(new globalThis.URL('../js/engine/rjudge.js', import.meta.url), 'utf8').replace(/export function judgeRun\([^)]*\) \{/, (m) => m + "\n  if (globalThis.__breakJudge) throw new TypeError('judge broke on purpose');");
 await ctx.route('**/js/engine/rjudge.js*', (route) => route.fulfill({ body: judge, headers: { 'content-type': 'text/javascript' } }));
 
-const page = await ctx.newPage();
+const page = framed(await ctx.newPage());
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 await page.goto(URL + '#/settings');

@@ -7,7 +7,7 @@ import * as KV from './keysview.js';
 import * as SRV from './sreadview.js';
 import * as BK from './backup.js';
 
-export const APP_VERSION = '0.102.0';
+export const APP_VERSION = '0.103.0';
 export const KIND_LABEL = { feel: 'Notes by feel', note: 'Notes', interval: 'Intervals', chord: 'Chords', build: 'Build a chord', weak: 'Weak points', mix: 'Mixed drills', again: 'Repeat of missed', read: 'Read notes', staff: 'Play from the staff', keys: 'Keyboard step by step', pat: 'Rhythm pattern', shift: 'Shifts', readp: 'Read notes on the piano', check: 'Notes · 1 min check' };
 const I = {
   home: '<path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>',
@@ -101,9 +101,8 @@ export const railName = (m) => { if (!m || !midiOk(m)) return 'No piano'; const 
 // The play frame (0.62.0, "Fold landscape screens"): a landscape screen at least 700 px wide (his Fold open, a tablet, a
 // computer) plays without scrolling; browse screens get the rail instead of the bottom tab bar.
 export const FRAME_Q = '(min-width:700px) and (orientation:landscape)';
-// The e2e checks written for the scrolling layout drive the browser with navigator.webdriver set: they keep that layout
-// (it is still the phone portrait one) unless a check opts in with window.__pianoFrame = true (e2e/fold.mjs does).
-export const frameOn = () => typeof matchMedia === 'function' && matchMedia(FRAME_Q).matches && (!navigator.webdriver || !!window.__pianoFrame);
+// The song screen is the play frame at every size since 0.103.0 (frameview.js).
+export const frameOn = () => typeof matchMedia === 'function' && matchMedia(FRAME_Q).matches;
 
 export function shell(screen, body, banner, strip) {
   const cur = NAV_OF[screen];

@@ -60,7 +60,7 @@ import { ckFinish, ckStart } from './app/minutecheck.js';
 import { armed, goStep, openSong, running, setRange, unloop } from './app/songcore.js';
 import { midi, note } from './app/hub.js';
 import { $, LIB_KEY, S, SKEY, allSongs, appEl, arc, arcBoot, arcIds, arcInfo, cfg, findSong, held, hist, histReady, songLog, saveProg, snapshot, songHistory, toast } from './app/store.js';
-import { go, show } from './app/screens.js';
+import { closeOnTop, go, show } from './app/screens.js';
 import { paintRead, readAnswer, readNext, readStart } from './app/readnotes.js';
 import { checkUpdate, initSW, repaint, swReg } from './app/update.js';
 import { paintSong } from './app/songpaint.js';
@@ -87,10 +87,11 @@ window.__piano = { history: songLog, flow: { records: flowRecords, info: flowInf
 
 logRaw(); // a run whose judging was cut off last time: its keys go into the history
 show(location.hash.replace('#/', '') || 'home');
-// play frame (0.62.0): turning the Fold (or resizing a window) across landscape / portrait redraws the screen in the other
-// layout; a run that is going on is never cut: the redraw waits for the next screen
-document.documentElement.classList.toggle('fr', V.frameOn()); // CSS of the frame layout (rail, compact strip) hangs on this class
-if (typeof matchMedia === 'function') matchMedia(V.FRAME_Q).addEventListener('change', () => { document.documentElement.classList.toggle('fr', V.frameOn()); if (S.screen === 'song' && S.sp && (running(S.sp) || armed(S.sp) || (S.sp.live && S.sp.keys && S.sp.keys.length))) return; show(S.screen); });
+// CSS of a wide screen (rail, compact strip) hangs on the class fr; turning the Fold redraws nothing, the song staff is
+// fitted again by the resize
+const frCls = () => document.documentElement.classList.toggle('fr', V.frameOn());
+frCls();
+if (typeof matchMedia === 'function') matchMedia(V.FRAME_Q).addEventListener('change', frCls);
 
 // the history is read after the first screen is up: show what it knows, and again when tries were taken back after a crash
 const showHistory = () => { if (hist.size && !BUSY.includes(S.screen) && !S.sheet) show(S.screen); };
@@ -143,7 +144,7 @@ midi.autoConnect();
 initSW().then(() => checkUpdate(false));
 
 // Esc closes a sheet that a tap outside closes (design: sheets are side plates).
-addEventListener('keydown', (e) => { if (e.key !== 'Escape' || e.defaultPrevented) return; const bg = document.querySelector('#sheet .sheetbg[data-bg]'); if (bg) { e.preventDefault(); bg.click(); } });
+addEventListener('keydown', (e) => { if (e.key !== 'Escape' || e.defaultPrevented) return; const bg = document.querySelector('#sheet .sheetbg[data-bg]'); if (bg) { e.preventDefault(); bg.click(); } else if (closeOnTop()) e.preventDefault(); });
 // A sheet with no control that closes it gets an × in its corner: on a phone it fills the screen and has no outside.
 const sheetRoot = document.getElementById('sheet');
 new MutationObserver(() => {

@@ -6,6 +6,7 @@
 // The page opts in with window.__pianoFrame (the older checks keep the scrolling layout under automation).
 // Run: python3 -m http.server 8123 & node e2e/fold.mjs   (W=840 H=727 for one size, SHOTS=dir)
 import { createRequire } from 'module';
+import { framed } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -30,7 +31,7 @@ const browser = await chromium.launch();
 for (const [W, H] of sizes) {
   const ctx = await browser.newContext({ viewport: { width: W, height: H }, hasTouch: true, colorScheme: 'dark', serviceWorkers: 'block' });
   await ctx.addInitScript(fakeMidi);
-  const page = await ctx.newPage();
+  const page = framed(await ctx.newPage());
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   const shot = async (n) => { if (shots) await page.screenshot({ path: `${shots}/fold-${n}-${W}.png` }); };
@@ -43,40 +44,38 @@ for (const [W, H] of sizes) {
     return true;
   };
   const noScroll = () => page.evaluate(() => { const s = document.querySelector('.scroll'); return s.scrollHeight <= s.clientHeight + 1 && document.documentElement.scrollHeight <= innerHeight + 1; });
-  const frame = W >= 700 && W > H;
-  console.log(`-- ${W}x${H} (${frame ? 'frame' : 'scrolling layout'})`);
+  const rail = W >= 700; // 0.103.0: the play frame at every size
+  console.log(`-- ${W}x${H} `);
   await page.goto(URL + '#/songs'); await sleep(700);
-  if (frame) {
+  if (rail) {
     ok(await page.evaluate(() => getComputedStyle(document.querySelector('.side')).display !== 'none' && !document.querySelector('.bbar').offsetParent), 'browse screen: rail at the left, no bottom tab bar');
   }
   await page.evaluate(() => { __piano.cfg().song.view = 'staff'; __piano.cfg().song.kbOff = true; });
   await page.evaluate(() => __piano.openSong('shchedryk', 0)); await sleep(700);
-  if (!frame) {
-    ok(!(await page.$('.songsc.frame')), 'phone portrait: the scrolling layout stays');
-    ok(errors.length === 0, 'no page errors ' + (errors[0] || ''));
-    await ctx.close();
-    continue;
-  }
   ok(!!(await page.$('.songsc.frame')), 'song screen opens in the play frame');
   ok(await noScroll(), 'nothing scrolls');
   ok(!(await page.evaluate(() => document.querySelector('.side').offsetParent && getComputedStyle(document.querySelector('.side')).display !== 'none' && innerWidth < 900)), 'no rail inside the piece on the Fold');
   // hands: quick access in the top line
-  ok(!!(await page.$('.ftop #handSeg')), 'Right | Left | Both in the top line');
-  await page.click('.ftop #handSeg [data-v=L]'); await sleep(400);
-  ok((await sp()).hands === 'L', 'top line Left switches the hand');
-  await page.click('.ftop #handSeg [data-v=R]'); await sleep(400);
-  ok((await sp()).hands === 'R', 'top line Right switches back');
-  // Setup side sheet: hidden until asked, then bars can be picked there
-  ok(!(await page.isVisible('#fsetup [data-act=song-all]')), 'Setup is closed while playing');
-  await page.click('#setupBtn'); await sleep(350);
-  ok(await page.isVisible('#fsetup [data-act=song-all]'), 'Setup opens at the right');
-  await page.click('#fsetup [data-act=song-all]'); await sleep(600);
+  ok(!!(await page.$('.fsub #handSeg')), 'Right | Left | Both in the second row');
+  await page.click('.fsub #handSeg [data-v=L]'); await sleep(400);
+  ok((await sp()).hands === 'L', 'Left switches the hand');
+  await page.click('.fsub #handSeg [data-v=R]'); await sleep(400);
+  ok((await sp()).hands === 'R', 'Right switches back');
+  // the plate of the bars: shut until asked
+  ok(!(await page.isVisible('#frange [data-act=song-all]')), 'the bars plate is shut while playing');
+  await page.click('#phBtn'); await sleep(350);
+  ok(await page.isVisible('#frange [data-act=song-all]'), 'it opens over the notes');
+  await page.click('#frange [data-act=song-all]'); await sleep(600);
   const r = await sp();
-  ok(r.from === 0 && r.to === 69, 'All bars picked in Setup: ' + r.from + '-' + r.to);
-  if (await page.isVisible('#setupBtn')) { const open = await page.evaluate(() => document.querySelector('#fsetup').classList.contains('open')); if (open) await page.click('.fshead [data-act=fsetup]'); }
+  ok(r.from === 0 && r.to === 69, 'All bars picked there: ' + r.from + '-' + r.to);
+  if (await page.isVisible('#frange')) await page.click('#frange .fshead .ib');
   await sleep(300);
-  ok(await page.evaluate(() => !document.querySelector('#fsetup').classList.contains('open')), 'Setup closes');
-  await page.click('.ftop #handSeg [data-v=B]'); await sleep(500);
+  ok(!(await page.isVisible('#frange')), 'and it shuts');
+  await page.click('#setupBtn'); await sleep(350);
+  ok(await page.isVisible('#fsetup .fshead'), 'Options opens at the right');
+  await page.keyboard.press('Escape'); await sleep(350);
+  ok(!(await page.isVisible('#fsetup')), 'Esc shuts it');
+  await page.click('.fsub #handSeg [data-v=B]'); await sleep(500);
   ok(await noScroll(), 'whole piece, both hands: still no scroll');
   // page turn A: the line he reads never moves; at most two lines on screen
   const rows = () => page.evaluate(() => [...document.querySelectorAll('#tl svg.staff.song')].map((g, i) => ({ i, row: g.dataset.row, top: Math.round(g.getBoundingClientRect().top) })).filter((x) => x.row !== 'off'));
@@ -102,7 +101,7 @@ for (const [W, H] of sizes) {
   await shot('playing');
   // 0.70.4 (Viktor 2026-12-20, Fold, "Это что нахуй за поле серое снизу?"): after a try nothing rises over the staff and
   // the stage has no empty half; Results is a small button in the status line and opens the sheet only when tapped
-  await page.click('.ftop #handSeg [data-v=R]'); await sleep(400);
+  await page.click('.fsub #handSeg [data-v=R]'); await sleep(400);
   await page.evaluate(() => __piano.setRange(0, 4)); await sleep(500);
   const fill = () => page.evaluate(() => { const st = document.querySelector('#fstage .tlbox').getBoundingClientRect(); const gs = [...document.querySelectorAll('#tl svg.staff.song')].filter((g) => g.dataset.row !== 'off'); let h = 0, w = 0; for (const g of gs) { const vb = g.viewBox.baseVal, r = g.getBoundingClientRect(), k = Math.min(r.width / vb.width, r.height / vb.height); h += vb.height * k; w = Math.max(w, (vb.width * k) / st.width); } return w > 0.95 && gs.length === 1 ? Math.max(h / st.height, 0.8) : h / st.height; }); // one line as wide as the stage counts as full (wide screens: bigger notes than two lines)
   const f0 = await fill();
@@ -128,16 +127,16 @@ for (const [W, H] of sizes) {
   ok(!(await page.isVisible('#rsheet')) && (await page.isVisible('#rsShow')), 'wrong keys: no sheet over the staff, Results button instead');
   const f1 = await fill();
   ok(f1 >= 0.8, 'wrong keys: the staff still fills the stage (' + Math.round(f1 * 100) + '%)');
-  ok(await page.evaluate(() => /list in Results/.test(document.querySelector('#sfb').textContent)), 'the red line points to Results');
+  ok(await page.evaluate(() => /wrong key.*\(red\)/.test(document.querySelector('#sfb').textContent) && document.querySelector('#rsShow').classList.contains('new')), 'the red line, with Details lit beside it');
   ok(await noScroll(), 'wrong keys: no scroll');
   await shot('wrongkeys');
   await page.click('#rsShow'); await sleep(300);
   ok(await page.isVisible('#rsheet #sres .wk'), 'Results shows the Wrong keys card');
   await shot('wrongkeys-open');
-  await page.click('#rsShow'); await sleep(300);
-  ok(!(await page.isVisible('#rsheet')), 'Results again folds it');
+  await page.click('#rsheet .rshide'); await sleep(300);
+  ok(!(await page.isVisible('#rsheet')), '× folds it');
   // the eye is in the dock
-  ok(await page.isVisible('#ctl #eyeBtn') || (await page.evaluate(() => __piano.state().sp && document.querySelector('#eyebar').hidden)), 'eye button in the dock');
+  ok(await page.isVisible('#ctl #letBtn') || (await page.evaluate(() => __piano.state().sp && document.querySelector('#eyebar').hidden)), 'Letters in the dock');
   // a drill: no tab bar
   await page.evaluate(() => __piano.rcStart('quarters')); await sleep(800);
   ok(await page.evaluate(() => !document.querySelector('.bbar')), 'rhythm lesson: no tab bar');

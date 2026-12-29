@@ -3,6 +3,7 @@
 // Run: python3 -m http.server 8123 & node e2e/forget.mjs
 import { createRequire } from 'module';
 import { buildHistory } from '../test/fixtures/songhistory.js';
+import { framed } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -12,14 +13,14 @@ const fx = buildHistory();
 const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: 412, height: 915 }, hasTouch: true, colorScheme: 'dark', serviceWorkers: 'block' });
 await ctx.addInitScript((seed) => { if (!localStorage.getItem('piano.songs.v1')) localStorage.setItem('piano.songs.v1', seed); }, fx.text);
-const page = await ctx.newPage();
+const page = framed(await ctx.newPage());
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
 const load = async () => { await page.goto(URL + '#/settings'); await page.reload(); await page.evaluate(() => window.__piano.arcReady); await page.waitForTimeout(200); };
 // the bar map of the song screen and the Guided start screen, as he sees them
 const look = async () => {
-  const map = await page.evaluate(async () => { window.__piano.cfg().song.map = true; window.__piano.openSong('shchedryk', null, 'B', { from: 0, to: 4 }); await new Promise((r) => setTimeout(r, 400)); return document.getElementById('stripw').innerHTML; });
+  const map = await page.evaluate(async () => { window.__piano.cfg().song.map = true; window.__piano.openSong('shchedryk', null, 'B', { from: 0, to: 4 }); await new Promise((r) => setTimeout(r, 400)); if (!document.getElementById('stripw').innerHTML) { document.getElementById('phBtn').click(); await new Promise((r) => setTimeout(r, 300)); } return document.getElementById('stripw').innerHTML; }); // the map stands in "Which bars" (0.103.0)
   const bars = await page.evaluate(() => window.__piano.history().filter((e) => e.song === 'shchedryk').length);
   return { map, bars };
 };

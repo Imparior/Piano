@@ -3,6 +3,7 @@
 // is not cut; a lesson card and History name what was done and what opens.
 // Run: python3 -m http.server 8123 & node e2e/screens.mjs
 import { createRequire } from 'module';
+import { framed } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -27,7 +28,7 @@ const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: 832, height: 704 }, hasTouch: true, colorScheme: 'dark', serviceWorkers: 'block' });
 await ctx.addInitScript(fakeMidi);
 await ctx.addInitScript(() => { window.__pianoFrame = true; }); // the Fold's play frame, off under a test driver
-const page = await ctx.newPage();
+const page = framed(await ctx.newPage());
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 await page.goto(URL);

@@ -3,6 +3,7 @@
 // on, three failed ones bring an offer), the More sheet (+5, Finish now), the summary, data.guide and run fields g / src.
 // Run: python3 -m http.server 8123 & node e2e/guided.mjs   (SHOTS=dir screenshots, W=width)
 import { createRequire } from 'module';
+import { framed } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -26,7 +27,7 @@ const ctx = await browser.newContext({ viewport: { width: W, height: H }, device
 await ctx.addInitScript(fakeMidi);
 await ctx.addInitScript(() => { window.__pianoFrame = true; localStorage.setItem('piano.settings', JSON.stringify({ song: { lesCtl: true } })); });
 await ctx.addInitScript(() => { if (!localStorage.getItem('piano.data.v1')) localStorage.setItem('piano.data.v1', JSON.stringify({ v: 2, items: {}, rounds: [], log: [], sessions: [], lessons: [] })); });
-const page = await ctx.newPage();
+const page = framed(await ctx.newPage());
 page.on('pageerror', (e) => errors.push(e.message));
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
 await page.goto(URL);
@@ -54,7 +55,7 @@ const click = async (sel) => { await page.click(sel); await sleep(150); };
 const text = (sel) => page.evaluate((s) => { const e = document.querySelector(s); return e ? e.textContent.replace(/\s+/g, ' ').trim() : null; }, sel);
 
 // 1. Songs list: Start Learning on the piece opens the start screen
-const vis = (sel) => page.evaluate((q) => { const e = document.querySelector(q); return !!e && getComputedStyle(e).display !== 'none' && e.offsetParent !== null; }, sel);
+const vis = (sel) => page.evaluate((q) => { const e = document.querySelector(q); return !!e && getComputedStyle(e).display !== 'none' && e.offsetParent !== null && e.checkVisibility({ visibilityProperty: true }); }, sel);
 await page.evaluate(() => window.__piano.go('songs'));
 await sleep(300);
 await (await page.$('[data-act=gd][data-x=open][data-v=nuvole-bianche]')).click(); await sleep(300);

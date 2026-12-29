@@ -3,6 +3,7 @@
 // at a bar line, keys simulated at the right times (Shchedryk bars 1-4, right hand). Fold 832x655.
 // Run: python3 -m http.server 8123 & node e2e/clock.mjs
 import { createRequire } from 'module';
+import { framed } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -38,7 +39,7 @@ const fakeMidi = () => {
 const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
 const ctx = await browser.newContext({ viewport: { width: 832, height: 655 }, hasTouch: true, colorScheme: 'dark', serviceWorkers: 'block' });
 await ctx.addInitScript(fakeMidi);
-const page = await ctx.newPage();
+const page = framed(await ctx.newPage());
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
@@ -132,7 +133,7 @@ await sleep(300);
 const m1 = await page.evaluate(() => { const J = window.__tr.current(); return J && { segs: J.map.segs.length, loop: J.o.loop }; });
 ok(m1 && m1.loop, 'Learn metronome runs on the clock');
 await page.evaluate(() => { const s = window.__piano.state().sp.song, c = window.__piano.cfg(); c.song.tempo[s.id] = 80; window.__piano.paintSong(); });
-await page.evaluate(() => { const b = document.getElementById('tpb'); if (b) { b.value = String(Math.round(b.value) + 10); b.dispatchEvent(new Event('change', { bubbles: true })); } });
+await page.evaluate(() => { document.querySelector('.dock [data-act=song-bpm][data-v="5"]').click(); });
 await sleep(200);
 const m2 = await page.evaluate(() => { const J = window.__tr.current(); const sg = J.map.segs[J.map.segs.length - 1]; return { n: J.map.segs.length, beat: sg[0], lens: J.lens }; });
 ok(m2.n >= 2 && m2.lens.reduce((a, x, i) => a.concat((a[a.length - 1] || 0) + x), [0]).some((b) => Math.abs((m2.beat % m2.lens.reduce((a, x) => a + x, 0)) - b) < 1e-6), 'new tempo at a bar line (segment at beat ' + m2.beat + ')');

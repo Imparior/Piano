@@ -5,33 +5,31 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 const seg = (act, cur, items, extra = '') => `<span class="seg">${items.map(([k, l, dis]) => `<button data-act="${act}" data-v="${k}" aria-pressed="${String(cur) === String(k)}"${dis ? ' disabled' : ''}${extra}>${l}</button>`).join('')}</span>`;
 const sw = (act, on, label) => `<button class="sw" role="switch" aria-checked="${!!on}" data-act="${act}" aria-label="${label}"></button>`;
 const row = (label, help, ctl, id = '') => `<div class="ms-r"${id ? ` id="${id}"` : ''}><span class="l">${label}${help ? `<small>${help}</small>` : ''}</span>${ctl}</div>`;
-const head = (title, back) => `<div class="ms-h">${back ? `<button class="btn sq ghost" data-act="${back}" aria-label="Back">‹</button>` : ''}<div class="h2">${title}</div><span class="sp"></span><button class="btn sq ghost" data-act="sheet" data-v="" aria-label="Close">×</button></div>`;
+const X = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>', LEFT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg>';
+const head = (title, back) => `<div class="ms-h">${back ? `<button class="ib" data-act="${back}" aria-label="Back">${LEFT}</button>` : ''}<div class="h2">${title}</div><span class="sp"></span><button class="ib" data-act="sheet" data-v="" aria-label="Close">${X}</button></div>`;
 
-export const VOLS = [['click', 'Click'], ['sub', 'Subdivisions'], ['voice', 'Voice'], ['rh', 'App right hand'], ['lh', 'App left hand']];
+export const VOLS = [['click', 'Click'], ['sub', 'Between beats'], ['voice', 'Voice'], ['rh', 'App right hand'], ['lh', 'App left hand']];
 
-// m: { bpm (click bpm), unitName, quarter (compound only), pct, written, taps, sound, accent, sub, subHelp, cin, src, srcShow, srcHelp, vol, adapt, hear, lat, latPm, hasSong }
+// m: { metro (the click while he plays: on / off, null = this way of playing always clicks), bpm (click bpm), unitName, quarter (compound only), pct, written, taps, sound, accent, sub, subHelp, cin, src, srcShow, srcHelp, vol, adapt, hear, lat, latPm, hasSong }
 export function metroSheet(m) {
   const tapText = m.taps.n && !m.taps.ready ? `${m.taps.n} of 4 taps…` : m.taps.out ? 'Out of range (30–240)' : m.taps.ready ? 'Tapped ' + m.taps.bpm + ' bpm' : 'Tap 4 times or more';
-  const info = `${m.bpm} bpm${m.quarter ? ` (quarter ${m.quarter})` : ''} · ${m.pct} % of the written ${m.written}. Click = ${m.unitName}.`;
-  return `<div class="ms" data-ms="metro">${head('Metronome')}
-  <p class="meta ms-sub">Saved on this device. The song keeps its own tempo.</p>
-  <p class="cap">Tempo</p>
-  <div class="ms-bpm"><button class="btn" data-act="mt-step" data-v="-5">−5</button><button class="btn" data-act="mt-step" data-v="-1">−1</button><input type="number" class="num" id="mtBpm" data-act="mt-bpm" inputmode="numeric" enterkeyhint="done" min="20" max="240" step="1" value="${m.bpm}" aria-label="Click tempo in bpm"><button class="btn" data-act="mt-step" data-v="1">+1</button><button class="btn" data-act="mt-step" data-v="5">+5</button></div>
-  <div class="ms-tap"><button class="btn" data-act="mt-tap" id="mtTap">Tap tempo</button><span class="meta" id="mtTapInfo">${tapText}</span></div>
-  <p class="meta" id="mtInfo" style="margin:4px 0 0">${info}</p>
+  const info = `${m.pct} % of the written ${m.written} bpm. ${m.unitName === 'quarter' ? '' : `One click = a ${m.unitName}${m.quarter ? ` (quarter ${m.quarter})` : ''}. `}`;
+  const step = (v, l) => `<button class="btn" data-act="mt-step" data-v="${v}">${l}</button>`;
+  return `<div class="ms" data-ms="metro">${head('Tempo and click')}
+  <div class="ms-bpm">${step(-5, '−5')}${step(-1, '−1')}<input type="number" class="num" id="mtBpm" data-act="mt-bpm" inputmode="numeric" enterkeyhint="done" min="20" max="240" step="1" value="${m.bpm}" aria-label="Click tempo in bpm">${step(1, '+1')}${step(5, '+5')}</div>
+  <p class="meta" id="mtInfo">${info}</p>
+  <div class="btns"><button class="btn" data-act="mt-tap" id="mtTap">Tap the tempo</button>${m.hasSong ? `<button class="btn" data-act="mt-fmt" title="Play bars you know without the click; the app reads your own tempo">Find my tempo</button><button class="btn${m.hear ? ' pri' : ''}" data-act="mt-hear" title="Two bars of this range with these settings">${m.hear ? 'Stop' : 'Hear 2 bars'}</button>` : ''}</div>
+  <p class="meta" id="mtTapInfo">${m.taps.n ? tapText : ''}</p>
   <p class="cap">Click</p>
-  ${row('Sound', m.sound === 'voice' ? '“ONE and TWO and THREE and”, recorded words placed exactly like clicks' : '', seg('mt-snd', m.sound, [['wood', 'Wood'], ['beep', 'Beep'], ['voice', 'Voice']]))}
-  ${row('Accent on beat 1', 'beat 1 higher and louder', sw('mt-acc', m.accent, 'Accent on beat 1'))}
-  ${row('Subdivision', esc(m.subHelp), seg('mt-sub', m.sub, [['auto', 'Auto'], ['off', 'Off'], ['2', '8ths'], ['3', 'Triplets'], ['4', '16ths']]))}
-  ${row('Count-in', 'before the first note of a try', seg('mt-cin', m.cin, [['auto', 'Auto'], ['0', 'Off'], ['1', '1 bar'], ['2', '2 bars']]))}
-  ${m.srcShow ? row('Clicks from', esc(m.srcHelp), seg('mt-src', m.src, [['phone', 'Phone'], ['piano', 'Piano']])) : ''}
-  ${m.hasSong ? row('Hear it', 'two bars of this range with these settings', `<button class="btn${m.hear ? ' pri' : ''}" data-act="mt-hear">${m.hear ? 'Stop' : 'Play'}</button>`) : ''}
-  <p class="cap">Volumes</p>
-  ${VOLS.map(([k, l]) => `<div class="ms-r"><label class="l" for="mtv-${k}">${l}</label><input type="range" id="mtv-${k}" min="0" max="1" step="0.05" value="${m.vol[k]}" data-act="mt-vol" data-v="${k}"></div>`).join('')}
-  <p class="cap">Tempo help</p>
-  ${row('Adaptive tempo', 'Offers +4 after 3 clean tries, −5 after 2 lost tries. Only between tries, never during one.', sw('mt-adapt', m.adapt, 'Adaptive tempo'))}
-  ${m.hasSong ? row('Find my tempo', 'Play bars you know without the click', '<button class="btn" data-act="mt-fmt">Open</button>') : ''}
-  ${row('Timing calibration', `Sound ${m.lat == null ? '—' : m.lat + ' ms'} · piano click ${m.latPm == null ? '—' : m.latPm + ' ms'}`, '<button class="btn" data-act="mt-cal">Open</button>')}
+  ${m.metro == null ? '' : row('Click while I play', '', sw('song-metro', m.metro, 'Click while I play'))}
+  ${m.srcShow ? row('Comes from', esc(m.srcHelp), seg('mt-src', m.src, [['piano', 'Piano'], ['phone', 'Phone']])) : ''}
+  ${row('Sound', m.sound === 'voice' ? '“ONE and TWO and THREE and”' : '', seg('mt-snd', m.sound, [['wood', 'Wood'], ['beep', 'Beep'], ['voice', 'Voice']]))}
+  ${row('Louder on beat 1', '', sw('mt-acc', m.accent, 'Louder on beat 1'))}
+  ${row('Between beats', esc(m.subHelp), seg('mt-sub', m.sub, [['auto', 'Auto'], ['off', 'Off'], ['2', '8ths'], ['3', 'Triplets'], ['4', '16ths']]))}
+  ${row('Count before', '', seg('mt-cin', m.cin, [['auto', 'Auto'], ['0', 'Off'], ['1', '1 bar'], ['2', '2 bars']]))}
+  <details class="ms-vol"><summary class="ms-r"><span class="l">Volumes<small>Click, between beats, voice, app</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></summary>${VOLS.map(([k, l]) => `<div class="ms-r"><label class="l" for="mtv-${k}">${l}</label><input type="range" id="mtv-${k}" min="0" max="1" step="0.05" value="${m.vol[k]}" data-act="mt-vol" data-v="${k}"></div>`).join('')}</details>
+  ${row('Sound delay', `Phone ${m.lat == null ? 'not measured' : m.lat + ' ms'}, piano click ${m.latPm == null ? 'not measured' : m.latPm + ' ms'}`, '<button class="btn sm" data-act="mt-cal">Measure</button>')}
+  ${row('Offer another tempo', '+4 after 3 clean tries, −5 after 2 lost ones, only between tries', sw('mt-adapt', m.adapt, 'Offer another tempo'))}
   </div>`;
 }
 

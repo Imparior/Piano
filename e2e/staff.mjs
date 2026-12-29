@@ -2,6 +2,7 @@
 // red wrong key at its pitch, Names / Guides switches, How to read sheet, Performance unchanged.
 // Fake Web MIDI piano. Run: python3 -m http.server 8123 & node e2e/staff.mjs   (W=412 phone, W=882 Fold open; SHOTS=dir)
 import { createRequire } from 'module';
+import { framed } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -26,7 +27,7 @@ for (const W of process.env.W ? [+process.env.W] : [412, 882]) {
   const H = W < 600 ? 915 : 1000;
   const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: +(process.env.DSF || 1), hasTouch: true, colorScheme: 'dark' });
   await ctx.addInitScript(fakeMidi);
-  const page = await ctx.newPage();
+  const page = framed(await ctx.newPage());
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
@@ -50,8 +51,8 @@ for (const W of process.env.W ? [+process.env.W] : [412, 882]) {
   ok((await text('#viewSeg [aria-pressed=true]')) === 'Staff', 'View switch: Staff pressed');
   ok(!!(await page.$('#howBtn')), 'How to read button in the header');
   ok((await count('#tl svg.staff.song')) === (W < 600 ? 2 : 1), 'bars 1-4 on ' + (W < 600 ? '2 lines (2 bars a line)' : '1 line (4 bars)') + ': ' + (await count('#tl svg.staff.song')));
-  ok(/middle line of the top staff, a black key\. Play it to start/.test(await text('#sfb')) && !/[A-G][♭♯]?\d/.test(await text('#sfb')), 'first line says the place on the staff, not the letter (0.44.0): ' + (await text('#sfb')));
-  ok((await count('#tl .gdl')) > 0 && /G4/.test(await text('#tl svg.staff.song')), 'Guides on by default (G4 / F3 lines, C4)');
+  ok(/^Start with the copper note\. It waits for you\.$/.test((await text('#sfb')).trim()) && !/[A-G][♭♯]?\d/.test(await text('#sfb')), 'first line points at the copper note, no letter (0.44.0, words of 0.103.0): ' + (await text('#sfb')));
+  ok((await count('#tl .gdt')) > 0 && /G4/.test(await text('#tl svg.staff.song')), 'Guides on by default (G4 / F3 lines, C4)');
   ok(!(await count('#tl .nml')) && !(await page.$('[data-x=snames]')), 'no letter row and no Names switch on the staff (0.44.0: the eye shows letters)');
   ok((await count('#tl .col')) === 1, 'current step = one column');
   ok((await count('#tl .nt.r')) > 0 && !(await count('#tl .nt.l')) && (await count('#tl .rest')) > 0, 'right hand in its colour; bars 1-4 have no left hand: rests on the bass staff');
@@ -63,7 +64,7 @@ for (const W of process.env.W ? [+process.env.W] : [412, 882]) {
   await press([want + (want % 12 === 10 ? 2 : 2)]);
   const wn = await text('#tl .wrg .wl');
   ok((await count('#tl .wrg')) === 1 && /^[A-G]/.test(wn), 'wrong key drawn red at its pitch, named: ' + wn);
-  ok(/step(s)? higher on the staff \(red\) than the written note\. Play on\./.test(await text('#sfb')), 'wrong-key line (0.40.3: the run moved on; 0.44.0 no wanted note named): ' + (await text('#sfb')));
+  ok(/^Wrong key, (one|\d+) steps? too high\. Play on, the copper note is next\./.test(await text('#sfb')), 'wrong-key line (0.40.3: the run moved on; 0.44.0 no wanted note named): ' + (await text('#sfb')));
   await shot('01-learn-wrong');
   await press((await sp()).ids); // the next note
   ok(!(await count('#tl .wrg')), 'right key clears the red note');
@@ -100,7 +101,7 @@ for (const W of process.env.W ? [+process.env.W] : [412, 882]) {
   // ---------- all bars: the box scrolls inside ----------
   await open(0, 24, 'B');
   const many = await page.$eval('#tl .stbox', (e) => ({ many: e.classList.contains('many'), sh: e.scrollHeight, ch: e.clientHeight })).catch(() => null);
-  ok(many && many.many && many.sh > many.ch, 'All bars: more than 2 lines, the box scrolls: ' + JSON.stringify(many));
+  ok(many && many.many && many.sh <= many.ch + 1 && (await page.$$eval('#tl svg.staff.song', (a) => a.filter((e) => e.checkVisibility({ opacityProperty: true })).length)) <= 2, 'All bars: two lines on the screen, they swap, nothing scrolls (0.103.0 at every size): ' + JSON.stringify(many));
   ok(!(await page.$eval('#tl', (e) => e.scrollWidth > e.clientWidth + 2)), 'no sideways scroll on the staff');
 
   // ---------- Recall on the staff ----------
@@ -153,11 +154,11 @@ for (const W of process.env.W ? [+process.env.W] : [412, 882]) {
     const inView = () => page.evaluate(() => { const c = document.querySelector('#tl .col'), sb = document.querySelector('#tl .stbox'), sc = document.querySelector('.scroll'); if (!c || !sb) return null;
       const r = c.getBoundingClientRect(), b = sb.getBoundingClientRect(), v = sc.getBoundingClientRect(); return r.top >= Math.max(b.top, v.top) - 2 && r.bottom <= Math.min(b.bottom, v.bottom) + 2; });
     await open(0, 12, 'B');
-    ok(await page.$eval('#tl .stbox', (e) => e.classList.contains('many')), 'bars 1-12 both hands: the staff box scrolls inside');
+    ok(await page.$eval('#tl .stbox', (e) => e.classList.contains('many')), 'bars 1-12 both hands: more lines than the screen shows');
     let seen = 0, out = 0, lastTop = 0;
     for (let i = 0; i < 60; i++) { const q = await sp(); if (!q.ids || q.idx >= q.n) break; await press(q.ids); await sleep(120); const v = await inView(); if (v !== null) seen++; if (v === false) out++; }
     lastTop = await page.$eval('#tl .stbox', (e) => e.scrollTop).catch(() => 0);
-    ok(seen > 30 && !out && lastTop > 0, `Learn: the current note stays in view through bars 1-12 (${seen} steps, ${out} out of view, box at ${lastTop})`);
+    ok(seen > 30 && !out && lastTop === 0, `Learn: the current note stays in view through bars 1-12 (${seen} steps, ${out} out of view, box at ${lastTop})`);
     await shot('09-follow-learn');
   }
 

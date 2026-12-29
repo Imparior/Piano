@@ -6,6 +6,7 @@
 // Run: python3 -m http.server 8123 & node e2e/lpscreen.mjs   (W=412|840|1280, SHOTS=dir, DSF=2)
 import { createRequire } from 'module';
 import { lpFixture } from './lpfix.mjs';
+import { counts, framed, stageOf } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -30,7 +31,7 @@ for (const W of process.env.W ? [+process.env.W] : [412, 840, 1280]) {
   const H = W < 600 ? 915 : W < 1000 ? 1000 : 900;
   const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: +(process.env.DSF || 1), hasTouch: true, colorScheme: 'dark', serviceWorkers: 'block' });
   await ctx.addInitScript(fakeMidi);
-  const page = await ctx.newPage();
+  const page = framed(await ctx.newPage());
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   const shot = async (n, sel) => { if (!shots) return; if (sel) { const el = await page.$(sel); if (el) { await el.scrollIntoViewIfNeeded(); await sleep(150); } } await page.screenshot({ path: `${shots}/${n}-${W}.png` }); };
@@ -44,21 +45,21 @@ for (const W of process.env.W ? [+process.env.W] : [412, 840, 1280]) {
   await page.evaluate(() => window.__piano.openSong('shchedryk', null, 'R', { from: 20, to: 22 })); await sleep(700);
 
   // a range with no finished try opens in Explore
-  ok((await text('#modeSeg [aria-pressed=true]')) === 'Explore' && (await page.$$('#modeSeg button')).length === 3, W + ': a new range opens in Explore');
-  ok(!(await page.$('#showSeg')) && /Explore: find the notes/.test(await text('.mline')), W + ': Explore shows no From memory, says what it is: ' + (await text('.mline')).slice(0, 50));
+  ok((await stageOf(page)) === 'Explore' && (await page.$$('#modeSeg button')).length === 4, W + ': a new range opens in Explore');
+  ok(/These tries are saved, but do not count/.test(await text('.frow:has(#axExplore)')), W + ': the switch says what Explore is: ' + (await text('.frow:has(#axExplore)')));
   ok(!(await page.$('#atry .atb')), W + ': no strip before the first try');
   await shot('s1-explore');
   // a stopped try, then a full pass with one wrong key
   let s = await sp();
   for (let i = 0; i < 4; i++) await press(s.steps[i]);
-  await page.click('#runBtn'); await sleep(200);
+  await page.click('[data-act=song-restart]'); await sleep(200);
   ok((await lastRun()).stage === 'explore' && (await lastRun()).ab, W + ': the stopped try is stored as stage explore');
   ok(/1 try, oldest first/.test(await text('#atry')) && (await page.$$('#atry .atb.s')).length === 1, W + ': the stopped try shows in the strip: ' + (await text('#atry .atrh')));
   await playAll(5);
   const r1 = await lastRun();
   ok(r1.stage === 'practice' && !r1.ab, W + ': the first full pass ends the automatic Explore and is stored practice (audit F1)');
   ok(!!(await page.$('#atry')) && (await page.$$('#atry .atb')).length === 2 && !!(await page.$('#atry .atb.y')), W + ': strip: 2 tries, one stopped, one with mistakes');
-  ok(/Full pass done: now in Practice/.test(await text('#sfb')) && (await text('#modeSeg [aria-pressed=true]')) === 'Practice' && !(await page.$('#atry .atoffer')), W + ': one line says Practice now, no offer: ' + (await text('#sfb')) + ' / ' + (await text('#modeSeg [aria-pressed=true]')) + ' / ' + (await text('#atry .atoffer')));
+  ok(/From now on the tries count/.test(await text('#sfb')) && (await stageOf(page)) === 'Practice' && !(await page.$('#atry .atoffer')), W + ': one line says Practice now, no offer: ' + (await text('#sfb')) + ' / ' + (await stageOf(page)) + ' / ' + (await text('#atry .atoffer')));
   await page.click('#atry .atb:last-child'); await sleep(200);
   ok(/Try 2 \(Practice\): full pass, \d+ mistakes?/.test(await text('#atry .atsel')) || /Try 2/.test(await text('#atry .atsel')), W + ': a tap on a try says what happened: ' + (await text('#atry .atsel')));
   await shot('s2-after-try', '#atry');
@@ -73,22 +74,22 @@ for (const W of process.env.W ? [+process.env.W] : [412, 840, 1280]) {
   s = await sp();
   await press(s.steps[0]); await sleep(150);
   ok(!(await text('#satw')), W + ': nothing in the attempts block while a run is live');
-  await page.click('#runBtn'); await sleep(200);
+  await page.click('[data-act=song-restart]'); await sleep(200);
   ok(!!(await page.$('#atry')), W + ': back after a restart');
   // a pick sticks for the visit
-  await page.click('#axExplore'); await sleep(300);
-  ok((await text('#modeSeg [aria-pressed=true]')) === 'Explore', W + ': his own Explore pick holds');
+  await counts(page, false); await sleep(300);
+  ok((await stageOf(page)) === 'Explore', W + ': his own Explore pick holds');
   await page.evaluate(() => window.__piano.setRange(20, 22)); await sleep(300);
-  ok((await text('#modeSeg [aria-pressed=true]')) === 'Explore', W + ': and holds through a range change in the visit');
+  ok((await stageOf(page)) === 'Explore', W + ': and holds through a range change in the visit');
   // recall forces practice
-  await page.click('#axLearn'); await sleep(200);
+  await counts(page); await sleep(200);
   await page.click('#shMemory'); await sleep(300);
-  ok((await text('#modeSeg [aria-pressed=true]')) === 'Practice' && (await sp()).mode === 'recall', W + ': From memory is Practice');
+  ok((await stageOf(page)) === 'Practice' && (await sp()).mode === 'recall', W + ': From memory is Practice');
   // Perform stage
   await page.click('#axPerform'); await sleep(300);
-  ok((await text('#modeSeg [aria-pressed=true]')) === 'Perform' && (await sp()).mode === 'perf', W + ': Perform keeps From memory (perf)');
+  ok((await stageOf(page)) === 'Perform' && (await sp()).mode === 'perf', W + ': Perform keeps From memory (perf)');
   // progress panel with the new numbers
-  await page.click('#axLearn'); await sleep(300); await page.click('#shNotes'); await sleep(300);
+  await page.click('#axLearn'); await sleep(300); await page.click('#shNotes'); await sleep(300); await counts(page);
   if (!(await page.$('#ppan .ppb'))) await page.click('#ppan .pph');
   await sleep(300);
   const pp = await text('#ppan');

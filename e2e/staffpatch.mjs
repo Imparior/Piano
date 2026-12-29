@@ -4,6 +4,7 @@
 // keys the staff is exactly what a full rebuild draws.
 // Run: python3 -m http.server 8123 & node e2e/staffpatch.mjs
 import { createRequire } from 'module';
+import { framed } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -26,7 +27,7 @@ const browser = await chromium.launch();
 for (const [W, H, frame] of [[840, 727, true], [412, 915, false]]) {
   const ctx = await browser.newContext({ viewport: { width: W, height: H }, hasTouch: true, colorScheme: 'dark', serviceWorkers: 'block' });
   await ctx.addInitScript(fakeMidi);
-  const page = await ctx.newPage();
+  const page = framed(await ctx.newPage());
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   console.log(`-- ${W}x${H}`);
@@ -34,11 +35,8 @@ for (const [W, H, frame] of [[840, 727, true], [412, 915, false]]) {
   await page.evaluate(() => { __piano.cfg().song.view = 'staff'; __piano.cfg().song.kbOff = true; });
   await page.evaluate(() => __piano.openSong('shchedryk', 0)); await sleep(700);
   if (frame) {
-    await page.click('#setupBtn'); await sleep(350);
-    await page.click('#fsetup [data-act=song-all]'); await sleep(600);
-    const open = await page.evaluate(() => document.querySelector('#fsetup').classList.contains('open'));
-    if (open) await page.click('.fshead [data-act=fsetup]');
-    await page.click('.ftop #handSeg [data-v=B]'); await sleep(500);
+    await page.click('#frange [data-act=song-all]'); await sleep(600);
+    await page.click('.fsub #handSeg [data-v=B]'); await sleep(500);
   } else {
     await page.evaluate(() => { const b = document.querySelector('[data-act=song-all]'); if (b) b.click(); }); await sleep(600);
   }

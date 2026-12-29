@@ -99,6 +99,9 @@ const HERE = (s) => (BUSY.includes(s) || ['songs', 'practice'].includes(V.NAV_OF
 const view = () => ({ st: state(), mode: cfg.rec.mode, perm, ms: R ? R.ms() : 0 });
 
 // Puts the button into the top line of the open screen. Called after every show() and when the state changes.
+// The row "Record this try" of the song screen's Options says what the microphone does
+export const recLine = () => (!can ? 'This browser cannot record' : ['rec', 'tail'].includes(state()) ? 'Recording now' : cfg.rec.mode === 'auto' ? 'On by itself in Flow, Rhythm and Perform' : cfg.rec.mode === 'off' ? 'Recording is off' : 'Tap to start');
+
 export function recMount() {
   document.querySelectorAll('.recb').forEach((b) => b.remove());
   const live = ['rec', 'saving', 'tail'].includes(state());
@@ -107,7 +110,7 @@ export function recMount() {
   if (live) noteLabel();
   const top = document.querySelector('#app .main .top');
   if (!top) { if (live) { $('app').insertAdjacentHTML('beforeend', RV.micButton(view())); $('app').lastElementChild.classList.add('float'); } return; }
-  const last = top.querySelector('.chip[data-chip]') || top.querySelector('[data-act$="-pause"]');
+  const last = top.querySelector('.chip[data-chip]') || top.querySelector('.ib[data-act="why"]') || top.querySelector('[data-act$="-pause"]');
   if (last) last.insertAdjacentHTML('beforebegin', RV.micButton(view())); else top.insertAdjacentHTML('beforeend', RV.micButton(view()));
 }
 let ticker = 0, was = 'idle';

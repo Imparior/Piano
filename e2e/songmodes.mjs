@@ -1,6 +1,7 @@
 // Songs modes (0.16.0): Learn, Recall, Rhythm (start variant C), Performance, Next card, bar sheet, delay calibration.
 // Fake Web MIDI piano, Galaxy Z Fold open size. Run: python3 -m http.server 8123 & node e2e/songmodes.mjs   (SHOTS=dir)
 import { createRequire } from 'module';
+import { counts, framed, stageOf, tempoSheet } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -27,7 +28,7 @@ const W = +(process.env.W || 832), H = +(process.env.H || 655);
 const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: +(process.env.DSF || 1), hasTouch: true, colorScheme: 'dark' });
 await ctx.addInitScript(fakeMidi);
 await ctx.addInitScript(() => { const k = 'piano.settings', s = JSON.parse(localStorage.getItem(k) || '{}'); if (!s.song || !s.song.sv) { s.song = Object.assign(s.song || {}, { lview: 'tl', cview: 'blank', view: 'tl', sv: 1 }); localStorage.setItem(k, JSON.stringify(s)); } }); // 0.26.0: this test checks the timeline / blank views (staff: e2e/staff.mjs)
-const page = await ctx.newPage();
+const page = framed(await ctx.newPage());
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
@@ -60,9 +61,9 @@ await page.click('[data-act=sg][data-x=go]');
 await sleep(300);
 let s = await sp();
 ok(s.mode === 'notes' && s.from === 0 && s.to === 1, 'Continue opens Learn on bar 1: ' + JSON.stringify(s));
-ok((await text('#modeSeg [aria-pressed=true]')) === 'Explore', 'mode switch shows Explore on a new bar (0.45.0)');
-ok(!!(await page.$('#stripw .mapfold')) && !(await page.$('#stripw .strip')), 'map folded by default (0.36.0)');
-await page.click('#stripw .mapfold');
+ok((await stageOf(page)) === 'Explore', 'mode switch shows Explore on a new bar (0.45.0)');
+ok(!(await page.locator('#stripw .mc').count()), 'the map waits in the plate of the bars (0.103.0)');
+await page.click('#phBtn');
 await sleep(200);
 ok((await page.$$('#stripw .mgrid button.mc')).length >= 48, 'bar map on the song screen with tappable bars (0.40.0)');
 ok(/^(Not started|Learning)/.test(await text('#path')), 'status pill (0.40.0): ' + (await text('#path')));
@@ -197,7 +198,7 @@ ok(s.from === 0 && s.to === 4 && s.hands === 'B', 'leaving Performance brings ba
 // ---------- Delay calibration ----------
 await page.evaluate((m) => window.__piano.songMode(m), 'rhythm');
 await sleep(200);
-await page.click('#calBtn');
+await tempoSheet(page); await page.click('[data-act=mt-cal]'); await sleep(200); await page.click('[data-act=sg][data-x=cal]');
 await sleep(200);
 ok(/0 of 8/.test(await text('.sheet .cal')), 'calibration sheet counts taps');
 await page.evaluate(() => { const c = window.__piano.cal(); window.__fake.play(c.clicks.map((t, i) => ({ m: 60, at: t + 40 + (i % 2 ? 6 : -6), hold: 80 }))); });
@@ -206,7 +207,9 @@ ok(/(3[8-9]|4[0-2]) ms/.test(await text('.sheet .cal')) && Math.abs((await page.
 await shot('11-calibration');
 await page.click('.sheet [data-act=sheet]');
 await sleep(150);
-ok(/Delay (3[8-9]|4[0-2]) ms/.test(await text('#calBtn')), 'Delay button shows the new delay: ' + (await text('#calBtn')));
+await tempoSheet(page);
+ok(/Phone (3[8-9]|4[0-2]) ms/.test(await text('.ms-r:has([data-act=mt-cal])')), 'Tempo and click shows the new delay: ' + (await text('.ms-r:has([data-act=mt-cal])')));
+await tempoSheet(page, false);
 
 ok(errors.length === 0, 'no page errors: ' + errors.join(' | '));
 await browser.close();

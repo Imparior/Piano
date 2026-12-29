@@ -2,6 +2,7 @@
 // on his last note; a piano that goes away mid-run ends the run without mistakes.
 // Run: python3 -m http.server 8123 & node e2e/ownpace.mjs
 import { createRequire } from 'module';
+import { framed } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -25,7 +26,7 @@ const fakeMidi = () => {
 const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: 882, height: 690 }, hasTouch: true, colorScheme: 'dark', serviceWorkers: 'block' });
 await ctx.addInitScript(fakeMidi);
-const page = await ctx.newPage();
+const page = framed(await ctx.newPage());
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 await page.goto(URL);

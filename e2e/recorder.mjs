@@ -6,6 +6,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { spawnSync } from 'child_process';
+import { framed, shut } from './ui.mjs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const ROOT = new URL('..', import.meta.url).pathname;
 const TYPES = { '.js': 'text/javascript', '.html': 'text/html', '.css': 'text/css', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.wav': 'audio/wav' };
@@ -51,21 +52,23 @@ let ctx, page;
 async function open(size = { width: 960, height: 830 }) {
   ctx = await chromium.launchPersistentContext(dir, { viewport: size, hasTouch: true, args: ['--autoplay-policy=no-user-gesture-required'], serviceWorkers: 'block' });
   await ctx.addInitScript(fakes);
-  page = ctx.pages()[0];
+  page = framed(ctx.pages()[0]);
   page.on('pageerror', (e) => errors.push(e.message));
 }
 const shot = async (n) => { if (!shots) return; await page.waitForTimeout(500); await page.screenshot({ path: path.join(shots, n + '.png') }); };
 const said = () => page.evaluate(() => { const e = document.getElementById('recSay'); return e && !e.hidden ? e.textContent : ''; });
 const waitSay = (re) => page.waitForFunction((s) => { const e = document.getElementById('recSay'); return e && !e.hidden && new RegExp(s).test(e.textContent); }, re.source, { timeout: 15000 });
 const recs = () => page.evaluate(() => new Promise((res) => { const q = indexedDB.open('piano.audio'); q.onsuccess = () => { const db = q.result, r = db.transaction('recs').objectStore('recs').getAll(); r.onsuccess = () => { db.close(); res(r.result); }; }; }));
-const song = async () => { await page.evaluate(() => window.__piano.openSong('shchedryk', 0, 'R')); await page.waitForSelector('.recb'); };
+const song = async () => { await page.evaluate(() => window.__piano.openSong('shchedryk', 0, 'R')); await page.waitForSelector('.recb', { state: 'attached' }); };
+// on a phone the microphone stands in Options (Record this try); while it records it is in the header (0.103.0)
+const mic = async () => { if (await page.locator('.recb').isVisible()) await page.click('.recb'); else { await page.click('#recRow'); await page.waitForTimeout(200); await shut(page); } };
 
 await open();
 await page.goto(URL_ + '#/songs');
 await page.waitForSelector('.recb');
 await shot('1-songs');
 await song();
-await page.click('.recb');
+await mic();
 await page.waitForSelector('#recSheet');
 ok(await page.evaluate(() => window.__mic.open) === 0, 'Off by default: the first tap opens the sheet, the microphone stays closed');
 await page.click('[data-x="mode"][data-v="man"]');
@@ -117,7 +120,7 @@ ok(await page.locator('.recrow').count() === 1, 'Bring back');
 
 // the phone cuts in
 await song();
-await page.click('.recb'); await page.waitForSelector('.recb.on'); await page.waitForTimeout(2300);
+await mic(); await page.waitForSelector('.recb.on'); await page.waitForTimeout(2300);
 await page.evaluate(() => window.__mic.track.onended());
 await waitSay(/The phone took the microphone at 0:02/);
 await shot('6-call');
@@ -140,7 +143,7 @@ ok(!(await said()) && (await recs()).every((r) => r.state === 'ok'), 'leaving fo
 
 // the crash: the browser is killed while it records
 await song();
-await page.click('.recb'); await page.waitForSelector('.recb.on'); await page.evaluate(() => window.__press(60)); await page.waitForTimeout(5200);
+await mic(); await page.waitForSelector('.recb.on'); await page.evaluate(() => window.__press(60)); await page.waitForTimeout(5200);
 spawnSync('pkill', ['-9', '-f', '--', '--user-data-dir=' + dir]);
 await ctx.close().catch(() => {});
 await open({ width: 412, height: 915 });
@@ -157,7 +160,7 @@ await page.waitForFunction(() => /0:01 \/ /.test(document.querySelector('.recrow
 ok(true, 'the recovered recording plays');
 await shot('8-recordings-phone');
 await song();
-await page.click('.recb'); await page.waitForSelector('.recb.on'); await page.waitForTimeout(1300); await shot('9-phone-recording');
+await mic(); await page.waitForSelector('.recb.on'); await page.waitForTimeout(1300); await shot('9-phone-recording');
 await page.click('.recb.on'); await waitSay(/Saved/);
 
 // the backup never carries the sound

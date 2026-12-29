@@ -1,6 +1,7 @@
 // Rhythm and Keyboard drills (0.21.0): Rhythm patterns tab, Shifts (Notes mode), Read notes answered on the piano, Notes Classic 1 min check.
 // Run: python3 -m http.server 8123 & node e2e/drills.mjs   (SHOTS=dir saves screenshots; W, H, DSF set the size)
 import { createRequire } from 'module';
+import { framed } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -15,7 +16,7 @@ await ctx.addInitScript(() => {
   Object.defineProperty(navigator, 'requestMIDIAccess', { value: undefined, configurable: true });
   if (!localStorage.getItem('piano.data.v1')) localStorage.setItem('piano.data.v1', JSON.stringify({ v: 2, items: {}, rounds: [], log: [], sessions: [], lessons: [], shift: { open: 1, steps: { 0: { bpm: 120, n: 2, hist: [] } } } }));
 });
-const page = await ctx.newPage();
+const page = framed(await ctx.newPage());
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });

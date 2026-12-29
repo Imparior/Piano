@@ -5,6 +5,7 @@
 // is dropped with a line, nothing logged, no Learning stop; 5 Listen goes on after a pause with its cursor on the sound.
 // Run: python3 -m http.server 8123 & node e2e/clocksync.mjs
 import { createRequire } from 'module';
+import { framed } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -27,7 +28,7 @@ const fake = () => {
 const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
 const ctx = await browser.newContext({ viewport: { width: 832, height: 655 }, colorScheme: 'dark', serviceWorkers: 'block' });
 await ctx.addInitScript(fake);
-const page = await ctx.newPage();
+const page = framed(await ctx.newPage());
 const errors = [];
 page.on('pageerror', (e) => errors.push(String(e)));
 await page.goto(URL + '#/songs');

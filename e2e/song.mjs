@@ -2,6 +2,7 @@
 // Run: python3 -m http.server 8123 & node e2e/song.mjs   (SHOTS=dir saves screenshots)
 import { createRequire } from 'module';
 import { writeMidi } from '../js/engine/midifile.js';
+import { counts, framed, stageOf, typeBpm } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -28,7 +29,7 @@ const W = +(process.env.W || 882), H = +(process.env.H || 690);
 const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: +(process.env.DSF || 1), hasTouch: true, colorScheme: 'dark' });
 await ctx.addInitScript(fakeMidi);
 await ctx.addInitScript(() => { const k = 'piano.settings', s = JSON.parse(localStorage.getItem(k) || '{}'); if (!s.song || !s.song.sv) { s.song = Object.assign(s.song || {}, { lview: 'tl', cview: 'blank', view: 'tl', sv: 1, sv2: 1 }); localStorage.setItem(k, JSON.stringify(s)); } }); // 0.26.0: this test checks the timeline / blank views (staff: e2e/staff.mjs)
-const page = await ctx.newPage();
+const page = framed(await ctx.newPage());
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
@@ -52,9 +53,9 @@ await shot('01-songs');
 await page.click('[data-act=song-open][data-ph="0"]');
 await sleep(250);
 // Notes mode is the default: it waits and checks keys only, so the 40 ms taps below are fine
-ok((await page.textContent('#modeSeg [aria-pressed=true]')) === 'Explore', 'a new range opens in Explore (0.45.0), Learn with notes');
-await page.click('#axLearn'); await sleep(200); // Practice: the runs below count for the level
-ok((await page.textContent('#modeSeg [aria-pressed=true]')) === 'Practice', 'Practice on his pick');
+ok((await stageOf(page)) === 'Explore', 'a new range opens in Explore (0.45.0), Learn with notes');
+await counts(page); await sleep(200); // Practice: the runs below count for the level
+ok((await stageOf(page)) === 'Practice', 'Practice on his pick');
 ok(!(await page.$('#hb')) && !(await page.$('[data-act=song-rhythm]')), 'no separate hold bar row and no Rhythm on/off button');
 ok((await page.textContent('#path')) === 'Not started', 'status pill shows Not started before any try (0.73.0 words): ' + (await page.textContent('#path')));
 let s = await sp();
@@ -124,8 +125,8 @@ await page.evaluate(() => { __fake.off(55); __fake.off(53); });
 
 // No letters on the timeline by default (0.44.0): they are drawn hidden and show only while the eye is held.
 // A new range opens in Explore, which always shows them (2026-12-15), so pick Practice first
-await page.click('#axLearn'); await sleep(200);
-ok((await page.textContent('#modeSeg [aria-pressed=true]')) === 'Practice', 'Practice on the new range');
+await counts(page); await sleep(200);
+ok((await stageOf(page)) === 'Practice', 'Practice on the new range');
 ok((await page.$$eval('#tl .nn.eyl', (a) => a.length)) > 0 && (await page.$eval('#tl .nn.eyl', (e) => getComputedStyle(e).visibility)) === 'hidden', 'no note names on the timeline without the eye');
 ok(!(await page.$('[data-act=song-hide]')), 'no Names switch any more');
 await page.evaluate(() => __piano.eyeHold());
@@ -143,9 +144,9 @@ await page.selectOption('[data-act=song-to]', { value: '6' });
 await sleep(150);
 s = await sp();
 ok(s.from === 2 && s.to === 6, 'custom bar range 3–6 (transition between phrases): ' + s.from + '-' + s.to);
-await page.$eval('[data-act=song-tempo]', (el) => { el.value = '55'; el.dispatchEvent(new Event('input', { bubbles: true })); });
-ok((await page.textContent('#tpv')) === '55%', 'tempo 55 % (46 bpm)');
-await page.click('[data-go=connect]:visible');
+await typeBpm(page, 46); // 55 % of the written 84
+ok((await page.textContent('#tpb')) === '46' && /46 bpm \(55 %\)/.test(await page.textContent('#phMeta')), 'tempo 55 % (46 bpm)');
+await page.evaluate(() => window.__piano.go('connect')); // the song screen shows Connect only without a piano (0.103.0)
 await page.waitForTimeout(150);
 await page.goBack();
 await sleep(200);
@@ -178,7 +179,7 @@ await page.click('[data-act=imp-go]');
 await sleep(300);
 s = await sp();
 ok(s && s.n === 16 && (await page.textContent('.top h1')) === 'Test tune', 'imported song opens for practice');
-ok((await page.textContent('#phMeta')).includes('bars 1–4'), 'phrases suggested from bars');
+ok(/Bars 1–4/.test(await page.textContent('#frange .phl')), 'phrases suggested from bars');
 await page.goto(URL + '#/songs');
 await sleep(200);
 ok((await page.$$eval('.blk .h2', (a) => a.map((x) => x.textContent))).some((t) => t.startsWith('Test tune')), 'imported song stays in the list');
@@ -190,7 +191,7 @@ await page.evaluate(() => window.__piano.openSong('shchedryk', null, 'B', { from
 await sleep(250);
 await page.click('[data-act=song-hands][data-v=L]');
 await sleep(200);
-await page.fill('#tpb', '120'); await page.press('#tpb', 'Enter'); await sleep(150); // quarter 120: the timings below
+await typeBpm(page, 120); // quarter 120: the timings below
 s = await sp();
 ok(s.hands === 'L' && s.n === 4 && s.from === 4, 'left hand phrase 2 (bars 5-8) has 4 long notes');
 const fillW = () => page.evaluate(() => Math.max(...[...document.querySelectorAll('#tl .nb.lh .fill')].map((r) => +r.getAttribute('width'))));
@@ -312,7 +313,7 @@ await page.evaluate(() => {
 });
 await sleep(300);
 const blk = () => page.evaluate(() => { const P = window.__piano.state().sp; return { runs: P.runs, cleans: P.cleans || 0, rn: P.rn, off: !!P.off, hands: P.hands }; });
-ok((await page.textContent('#modeSeg [aria-pressed=true]')) === 'Practice' && (await blk()).off === false, 'block opens the song in its mode; runs count');
+ok((await stageOf(page)) === 'Practice' && (await blk()).off === false, 'block opens the song in its mode; runs count');
 await playRun(); await sleep(1400);
 let bk = await blk();
 ok(bk.runs === 1 && bk.cleans === 1, 'block run counted: ' + JSON.stringify(bk));
@@ -339,7 +340,7 @@ await page.evaluate(() => { window.__piano.state().ses.on = false; window.__pian
 await sleep(200);
 await page.click('[data-act=song-open][data-ph="0"]');
 await sleep(200);
-ok((await page.evaluate(() => window.__piano.cfg().song.mode)) === (JSON.parse(cfgBefore).mode || 'notes') && (await page.textContent('#modeSeg [aria-pressed=true]')) === (/rhythm|perf/.test(JSON.parse(cfgBefore).mode) ? 'Perform' : 'Learn') && (await blk()).hands === JSON.parse(cfgBefore).hands, 'after the lesson the song opens with the player\'s own settings');
+ok((await page.evaluate(() => window.__piano.cfg().song.mode)) === (JSON.parse(cfgBefore).mode || 'notes') && (await stageOf(page)) === (/rhythm|perf/.test(JSON.parse(cfgBefore).mode) ? 'Perform' : 'Learn') && (await blk()).hands === JSON.parse(cfgBefore).hands, 'after the lesson the song opens with the player\'s own settings');
 
 // Schema 1 store from an older version: migrated on load, the raw string kept once as a backup
 {

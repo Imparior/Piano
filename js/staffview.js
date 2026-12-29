@@ -1,15 +1,22 @@
 // Songs on the staff (0.26.0, mockup approved by Viktor 2026-12-11 "Строить, по умолчанию Staff"): a grand staff per
-// system, right hand on the treble staff, left hand on the bass staff, ALWAYS, in the timeline's hand colours. Same units
-// and drawing as Read notes (views.js staff()): 5 units per step, noteheads rx 7.2 ry 5.2 rotated -20, the same clef
-// paths. Pure string builder, no DOM. Ported from the mockup's engraver (piano-staff/src/staff.js); notes are matched by
-// object identity (the app's song notes), not by key strings.
+// system, right hand on the treble staff, left hand on the bass staff, ALWAYS. The hand is the staff; the colour is the
+// state (0.103.0, new design "Да, как в макете"): ink = to play, copper = now (class cur), green = played (past), red =
+// wrong. 5 units per step (10 a staff space), clefs, accidentals and filled heads from the Bravura font (glyphs.js). Pure
+// string builder, no DOM; notes are matched by object identity (the app's song notes), not by key strings.
 import * as E from './engine/index.js';
+import { GLYPHS } from './glyphs.js';
 const EPS = 1 / 48;
 const KEYSIG = { 'C major': 0, 'A minor': 0, 'G major': 1, 'E minor': 1, 'D major': 2, 'B minor': 2, 'A major': 3, 'F♯ minor': 3, 'E major': 4, 'C♯ minor': 4, 'B major': 5, 'G♯ minor': 5, 'F♯ major': 6, 'D♯ minor': 6, 'F major': -1, 'D minor': -1, 'B♭ major': -2, 'G minor': -2, 'E♭ major': -3, 'C minor': -3, 'A♭ major': -4, 'F minor': -4, 'D♭ major': -5, 'B♭ minor': -5, 'G♭ major': -6, 'E♭ minor': -6 };
 const FL_ORD = 'BEADGCF', SH_ORD = 'FCGDAEB';
 const FL_T = [6, 9, 5, 8, 4, 7, 3], SH_T = [10, 7, 11, 8, 5, 9, 6];
 const LET = 'CDEFGAB';
 const ACC_CH = { '-1': '♭', 1: '♯', 0: '♮' };
+const ACC_GL = { '♭': 'accidentalFlat', '♯': 'accidentalSharp', '♮': 'accidentalNatural' };
+// a glyph at x (its left edge), y (its line or space): the outlines are drawn 360 units a staff space, a space is 10 here
+const f1 = (v) => Math.round(v * 10) / 10;
+const glyph = (name, x, y, cls, k = 1) => `<path class="${cls}" transform="translate(${f1(x)},${f1(y)}) scale(${((10 / 360) * k).toFixed(4)})" d="${GLYPHS[name].d}"/>`;
+const HW = 11.8; // a head's width
+const LET_IN = 1.3; // from this many px a unit (13 px a space) the letter fits in the head
 const MARK = { ok: '✓', early: '←', late: '→', miss: '✕', short: '⇤' };
 const escS = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -29,7 +36,7 @@ export function keyAlts(keyName) {
 
 
 // Bars per system that fit: natural widths in units.
-function onsetW(d) { return 11 + 15 * Math.sqrt(Math.max(0.25, d)); }
+function onsetW(d) { return 8 + 14 * Math.sqrt(Math.max(0.25, d)); }
 
 // Written note values (quarter = 1): a dotted whole (a 12/8 bar) down to a sixteenth.
 const STD = [6, 4, 3, 2, 1.5, 1, 0.75, 0.5, 0.25];
@@ -71,16 +78,16 @@ export function notePieces(a, z, B) {
 //      cursor (the Flow cursor, moved by the app with colAt),
 //      beats (Guided Flow: [{ t (song beat), part, text }] the count under the staves, lit by the app: .bt data-t),
 //      ribbon (Flow result: [{ i, from, to (beats), kind, label }] the timing of each move, a line under the staves),
-//      fitH, rows (play frame: the stage height in px and its rows; a range that fits them is drawn big enough to fill it) }
-// Returns { systems: [{ html, first, last, tFrom, tTo, xAt(t) }], bps, scale }; xAt gives the playhead x in the svg.
+//      fitH, rows (play frame: the stage height in px and the most lines it may show; the staff is made as big as both allow) }
+// Returns { systems: [{ html, first, last, tFrom, tTo, xAt(t) }], bps, scale, rows }; xAt gives the playhead x in the svg,
+// rows = how many lines the frame shows at once.
 const PED_H = 44; // the optional pedal line under a system (pedalview.js PED_H)
 const BEAT_H = 16; // the counted beats under a system (Guided Flow)
-const RIB_H = 34, HEAD_L = 7; // the Flow result's line under a system; a note head's half width
-const FIT = new Map(); // play frame: range + size -> the scale that fills the stage (0 = the usual one)
+const RIB_H = 34, HEAD_L = 6; // the Flow result's line under a system; a note head's half width
+const FIT = new Map(); // play frame: range + size -> { s: px a unit, mb: bars a line, rows, h: a line's height in units }
 export function songStaff(o) {
   const song = o.song, bs = o.bars, ks = keyAlts(song.keyName);
   let scale = o.widthPx < 600 ? 1.1 : o.widthPx < 1100 ? 1.28 : 1.4;
-  const sig = song.sigs[0];
   const rangeEnd = o.to >= bs.length ? 1e9 : bs[o.to].t;
   const all = song.notes.filter((n) => n.t >= bs[o.from].t - EPS && n.t < rangeEnd - EPS);
   // display pieces (0.29.0): a note held over a bar line is drawn once per bar, tied (Shchedryk's G3 held four bars);
@@ -130,7 +137,7 @@ export function songStaff(o) {
     const slots = on.map((t, i) => {
       const d = (i + 1 < on.length ? on[i + 1] : end) - t;
       const acc = ns.some((x) => Math.abs(x.t - t) < EPS && x.acc);
-      return { t, w: onsetW(d), pre: acc ? 9 : 0 };
+      return { t, w: onsetW(d), pre: acc ? 10 : 0 };
     });
     // the time signature (0.63.0): at the piece's start, where the metre changes, and at the start of the range of a piece
     // with more than one metre (Nuvole Bianche: 4/4 and 12/8)
@@ -139,7 +146,8 @@ export function songStaff(o) {
     barInfo.push({ b, B, ns, rests, slots, nat, tsig });
   }
   const kn = Math.abs(ks.n);
-  const head = (first) => (o.guides ? 22 : 4) + 40 + kn * 8 + (first ? 20 : 0) + 4;
+  const gut = () => (o.guides ? 24 : 4) / scale; // the room of the guide names, in px
+  const head = (first) => gut() + 35 + kn * 9.5 + (first ? 20 : 0) + 6;
   const fitsW0 = (grp) => head(grp[0].tsig) + grp.reduce((a, x, i) => a + x.nat + (i && x.tsig ? TSW : 0), 0);
   // wide screens: a bigger staff, up to 8 bars on a line
   if (o.widthPx >= 1100) { const nat8 = fitsW0(barInfo.slice(0, 8).map((x, i) => (i ? x : { ...x, tsig: true }))); scale = Math.max(1.4, Math.min(2, o.widthPx / (nat8 * 1.25))); }
@@ -163,42 +171,47 @@ export function songStaff(o) {
     }
     return { Wu, bps, systems };
   };
-  const draw = (L) => L.systems.map((grp, si) => drawSystem(o, grp, ks, head(grp[0].tsig), L.Wu, sig, L.bps, si, named));
-  let lay = group(Math.max(200, Math.floor(o.widthPx / scale)));
-  // Play frame (0.70.4, Viktor 2026-12-20 "Это что нахуй за поле серое снизу?"): a short range on one line left half of the
-  // stage empty. When the whole range fits in the frame's rows (o.rows lines in o.fitH px), the staff is made as big as the
-  // stage allows and fills its height: a bigger line, or the range on two lines. Cached per range and size (not per note).
-  if (o.fitH > 80 && lay.systems.length <= (o.rows || 2)) {
+  // a last line with fewer bars keeps the bar width of the lines above it
+  const draw = (L, opt = {}) => {
+    const st = (grp) => { const nat = grp.reduce((a, x, i) => a + x.nat + (i && x.tsig ? TSW : 0), 0), sl = grp.reduce((a, x) => a + x.slots.reduce((q, z) => q + z.w, 0), 0); return 1 + Math.max(0, L.Wu - head(grp[0].tsig) - nat) / sl; };
+    const full = L.systems.filter((g) => g.length === L.bps).map(st), avg = full.length ? full.reduce((a, x) => a + x, 0) / full.length : 1.5;
+    return L.systems.map((grp, si) => drawSystem(o, grp, ks, { H: head(grp[0].tsig), lx: gut(), Wu: L.Wu, f: grp.length < L.bps && grp[grp.length - 1].b === o.to - 1 ? Math.min(st(grp), avg) : st(grp), si, u: 1 / scale, ...opt }, named));
+  };
+  const wu = () => Math.max(200, Math.floor(o.widthPx / scale));
+  // Play frame: one size for every line. 8, 4 or 2 bars a line by the width (fewer when the notes are dense), the staff as
+  // big as the width allows for that, then as the height allows for two lines; when two would be too small, one line.
+  if (o.fitH > 80) {
     const ck = [song.id, o.from, o.to, o.hands, o.widthPx, o.fitH, o.rows, o.guides, o.fingers, o.lhChords, !!o.chords, o.mode, !!o.ribbon, !!o.beats, !!o.pedal].join('|');
-    let fs = FIT.get(ck);
-    if (fs == null) {
-      const rows = o.rows || 2, htOf = (sys) => Math.max(...sys.map((q) => +((q.html.match(/viewBox="0 0 [\d.]+ ([\d.]+)"/) || [])[1] || 1)));
-      const best = new Map(); // lines -> the biggest scale that lays the range on that many lines
-      for (let s2 = 2.4; s2 >= scale - 1e-6; s2 -= 0.1) { const L = group(Math.max(200, Math.floor(o.widthPx / s2))); const n = L.systems.length; if (n <= rows && !best.has(n)) best.set(n, s2); }
-      let pick = null;
-      for (const [n, s2] of best) {
-        const ht = htOf(draw(group(Math.max(200, Math.floor(o.widthPx / s2))))), e = Math.min(s2, o.fitH / (n * ht)), fill = (n * ht * e) / o.fitH;
-        const c = { s: e, fill, ok: fill >= 0.8, n };
-        if (!pick || (c.ok && (!pick.ok || c.s > pick.s)) || (!c.ok && !pick.ok && c.fill > pick.fill)) pick = c;
-      }
-      // the scale the height allows could lay the bars on fewer lines: keep the measured count (at most nb / n bars a line)
-      fs = pick && pick.s > scale ? { s: pick.s, mb: Math.ceil(nb / pick.n) } : 0;
+    let F = FIT.get(ck);
+    if (!F) {
+      const mb = o.widthPx >= 1500 ? 8 : o.widthPx >= 600 ? 4 : 2, low = o.widthPx < 600 ? 1 : 1.2;
+      scale = low;
+      const n0 = group(wu(), mb).systems.length;
+      for (let q = 2.4; q > low + 1e-6; q -= 0.1) { scale = q; if (group(wu(), mb).systems.length <= n0) break; scale = low; }
+      const ht = () => Math.max(...draw(group(wu(), mb), { probe: true }).map((q) => q.box.h));
+      const fit = (rows, from) => { let q = from; for (let i = 0; i < 6; i++) { scale = q; const k = o.fitH / (rows * ht() * q); if (k >= 0.999) return q; q *= k; } return q; };
+      const top = scale;
+      let rows = Math.min(o.rows || 2, n0), q = fit(rows, top);
+      if (rows === 2 && q < Math.min(1.1, top)) { rows = 1; q = fit(1, top); }
+      scale = q;
+      F = { s: q, mb, rows, h: Math.max(ht(), o.fitH / rows / q) };
       if (FIT.size > 200) FIT.clear();
-      FIT.set(ck, fs);
+      FIT.set(ck, F);
     }
-    if (fs) { scale = fs.s; lay = group(Math.max(200, Math.floor(o.widthPx / scale)), fs.mb); }
+    scale = F.s;
+    const lay = group(wu(), F.mb);
+    return { systems: draw(lay, { boxH: F.h }), bps: lay.bps, scale, rows: F.rows };
   }
-  return { systems: draw(lay), bps: lay.bps, scale };
+  const lay = group(wu());
+  return { systems: draw(lay), bps: lay.bps, scale, rows: 0 };
 }
 
-function drawSystem(o, grp, ks, H, Wu, sig, bps, si, named) {
+// g: { H (x of the first bar), lx (the staff's left edge), Wu (the line's width), f (stretch), si, u (units a screen px),
+//      boxH (play frame: the height every line gets: the staves move apart a little and the line stands in the middle),
+//      probe (only the height is asked) }
+function drawSystem(o, grp, ks, { H, lx, Wu, f, si, u, boxH, probe }, named) {
   const outWin = (t) => !!o.win && (t < o.win[0] - 1e-6 || t >= o.win[1] - 1e-6); // 0.42.0: outside the beat window
-  const natSum = grp.reduce((a, x, i) => a + x.nat + (i && x.tsig ? TSW : 0), 0);
-  const slotSum = grp.reduce((a, x) => a + x.slots.reduce((q, s) => q + s.w, 0), 0);
-  let f = 1 + Math.max(0, Wu - H - natSum) / slotSum;
-  const short = grp.length < bps && grp[grp.length - 1].b === o.to - 1;
-  if (short) f = Math.min(f, 1.5);
-  const W = short ? Math.min(Wu, H + natSum + slotSum * (f - 1)) : Math.max(Wu, H + natSum);
+  const letIn = 1 / u >= LET_IN, fs = Math.max(12, Math.min(17, 9.5 / u)) * u, rowH = fs * 1.18; // fingers: 12 to 17 px on the screen
   // x of every onset
   let x = H;
   const X = new Map(), barX = [];
@@ -209,7 +222,7 @@ function drawSystem(o, grp, ks, H, Wu, sig, bps, si, named) {
     x += 4;
   }
   barX.push(x);
-  const endX = x;
+  const endX = x, W = Math.max(Wu, x + 1);
   const tX = (t) => {
     const k = Math.round(t * 48);
     if (X.has(k)) return X.get(k);
@@ -228,36 +241,25 @@ function drawSystem(o, grp, ks, H, Wu, sig, bps, si, named) {
     const yS = h === 'R' ? (st) => (10 - st) * 5 : (st) => (-2 - st) * 5;
     const mid = h === 'R' ? 6 : -6;
     const g = [], over = [];
-    let minY = 0, maxY = 40;
+    let minY = -6, maxY = 46;
     const ext = (y) => { minY = Math.min(minY, y); maxY = Math.max(maxY, y); };
     // staff lines
-    for (let l = 0; l <= 40; l += 10) g.push(`<line class="sl" x1="${o.guides ? 22 : 4}" x2="${endX}" y1="${l}" y2="${l}"/>`);
-    // guides: G4 / F3 line brighter, C4 ledger stub
-    const gx = o.guides ? 22 : 4;
-    if (o.guides) {
-      const ly = h === 'R' ? yS(4) : yS(-4), lt = h === 'R' ? 'G4' : 'F3', cy = h === 'R' ? yS(0) : yS(0);
-      g.push(`<line class="gdl" x1="${gx}" x2="${gx + 44}" y1="${ly}" y2="${ly}"/><text class="gdt" x="${gx - 3}" y="${ly + 3.5}">${lt}</text>`);
-      g.push(`<line class="gdc" x1="${gx + 4}" x2="${gx + 22}" y1="${cy}" y2="${cy}"/><text class="gdt c4" x="${gx - 3}" y="${cy + 3.5}">C4</text>`);
-      ext(cy + 4); ext(cy - 4);
-    }
-    // clef
-    const cx = gx + 8;
-    if (h === 'R') g.push(`<path class="clef" transform="translate(${cx},0)" d="M9,54 C5,58 12,63 14,56 L10,-6 C9,-15 17,-17 17,-6 C17,5 2,13 2,27 C2,38 11,43 16,40 C23,36 21,26 14,25 C8,24 5,31 10,35"/>`);
-    else g.push(`<path class="clef" transform="translate(${cx},0)" d="M5,12 C4,4 15,1 19,9 C23,19 12,29 3,35"/><circle class="cd" cx="${cx + 5.5}" cy="12" r="2.8"/><circle class="cd" cx="${cx + 28}" cy="5" r="2.2"/><circle class="cd" cx="${cx + 28}" cy="15" r="2.2"/>`);
-    if (h === 'R') { ext(-17); ext(63); } else { ext(-1); ext(36); }
+    for (let l = 0; l <= 40; l += 10) g.push(`<line class="sl" x1="${f1(lx)}" x2="${f1(endX)}" y1="${l}" y2="${l}"/>`);
+    // clef, on its line: the G line, the F line
+    g.push(h === 'R' ? glyph('gClef', lx + 5, 30, 'clef') : glyph('fClef', lx + 5, 10, 'clef'));
     // key signature
-    let kx = cx + 33;
+    let kx = lx + 35;
     const kpos = ks.n < 0 ? FL_T : SH_T;
     for (let i = 0; i < Math.abs(ks.n); i++) {
       const st = kpos[i] - (h === 'L' ? 14 : 0);
-      g.push(`<text class="acc ks" x="${kx}" y="${yS(st) + (ks.n < 0 ? 4 : 5)}">${ks.n < 0 ? '♭' : '♯'}</text>`);
-      kx += 8;
+      g.push(glyph(ks.n < 0 ? 'accidentalFlat' : 'accidentalSharp', kx, yS(st), 'clef ks'));
+      kx += 9.5;
     }
     // time signature: at the line's start (kx) and after a bar line where the metre changes
     grp.forEach((bi, gi) => {
       if (!bi.tsig) return;
-      const tx = gi ? barX[gi] + 4 + TSW / 2 : kx + 8;
-      g.push(`<text class="tsg" x="${tx}" y="17">${bi.B.num}</text><text class="tsg" x="${tx}" y="37">${bi.B.den}</text>`);
+      const tx = gi ? barX[gi] + 4 + TSW / 2 : kx + 9;
+      g.push(`<text class="tsg" x="${f1(tx)}" y="17">${bi.B.num}</text><text class="tsg" x="${f1(tx)}" y="37">${bi.B.den}</text>`);
     });
     // notes: groups by onset
     const off = handOff(h);
@@ -301,14 +303,15 @@ function drawSystem(o, grp, ks, H, Wu, sig, bps, si, named) {
       const x0 = tX(G.t);
       // a held note a second away from a moving note of the same onset sits right of it (Shchedryk bar 29: G3 under F3)
       const twin = G.v2 && groups.find((Q) => Q !== G && !Q.v2 && Math.abs(Q.t - G.t) < EPS);
-      const xc = x0 + (twin && G.ns.some((a) => twin.ns.some((b) => Math.abs(a.st - b.st) <= 1)) ? 13 : 0);
+      const xc = x0 + (twin && G.ns.some((a) => twin.ns.some((b) => Math.abs(a.st - b.st) <= 1)) ? HW + 1 : 0);
       if (!vis.length) return;
       // song-book view: one slash on the middle line per hit of the left hand, the chord name above the staff
       if (o.lhChords && h === 'L') vis = [Object.assign({}, vis[0], { st: -6, acc: '' })];
       const beam = beamOf.get(i), dir = G.v2 ? 'd' : G.v1 ? 'u' : beam ? dirOf(beam) : dirOf([i]);
       const hollow = G.d >= 2 - EPS, whole = G.d >= 4 - EPS;
       const goff = off || outWin(G.t); // 0.42.0: notes outside the beat window are drawn dimmed, like the other hand
-      const cls = (xn) => ['nt', h === 'R' ? 'r' : 'l', o.ghost && o.ghost.has(xn.k) ? 'gh' : '', goff ? 'off' : '', o.past && o.past.has(xn.k) ? 'past' : '', o.hint && o.hint.has(xn.k) && !(o.past && o.past.has(xn.k)) ? 'hint' : '', o.bad && o.bad.has(xn.k) ? 'bad' : '', o.marks && o.marks.get(xn.k) ? 'j-' + o.marks.get(xn.k) : ''].filter(Boolean).join(' ');
+      const now = o.curT != null && o.mode !== 'recall' && !goff && Math.abs(G.t - o.curT) < EPS; // the notes to play now
+      const cls = (xn) => ['nt', h === 'R' ? 'r' : 'l', now ? 'cur' : '', o.ghost && o.ghost.has(xn.k) ? 'gh' : '', goff ? 'off' : '', o.past && o.past.has(xn.k) && !now ? 'past' : '', o.hint && o.hint.has(xn.k) && !(o.past && o.past.has(xn.k)) ? 'hint' : '', o.bad && o.bad.has(xn.k) ? 'bad' : '', o.marks && o.marks.get(xn.k) ? 'j-' + o.marks.get(xn.k) : ''].filter(Boolean).join(' ');
       // the ring of a wrong or missing key sits on its own head only, never on the whole chord; the group's class says there is one
       const badN = (xn) => !!(o.bad && o.bad.has(xn.k)), low = cls(vis[0]), gcls = vis.some(badN) && !badN(vis[0]) ? low + ' bad' : low;
       const parts = [];
@@ -316,34 +319,43 @@ function drawSystem(o, grp, ks, H, Wu, sig, bps, si, named) {
       let prevSt = null, prevShift = false;
       const heads = (dir === 'u' ? vis : [...vis].reverse()).map((xn) => {
         let sh = 0;
-        if (prevSt != null && Math.abs(xn.st - prevSt) === 1 && !prevShift) sh = dir === 'u' ? 10.5 : -10.5;
+        if (prevSt != null && Math.abs(xn.st - prevSt) === 1 && !prevShift) sh = dir === 'u' ? 10.8 : -10.8;
         prevShift = !!sh; prevSt = xn.st;
         return { xn, x: xc + sh, y: yS(xn.st) };
       });
       for (const hd of heads) {
         const { xn } = hd;
         headAt.set(xn, { x: hd.x, y: hd.y, dir });
-        // beside its head, on the side the stem is not; never part of the layout (no row, no height): the staff does not move
-        if (o.eye && !xn.tie && !(o.lhChords && h === 'L')) eyeT.push(`<text class="eyt ${h === 'R' ? 'r' : 'l'}" x="${hd.x + 10 + (hd.x - xc > 1 ? 11 : 0) + ([6, 3, 1.5, 0.75].some((v) => Math.abs(G.d - v) < EPS) ? 8 : 0)}" y="${hd.y + 3.5}">${escS(o.label(xn.n.m))}</text>`);
+        // in the head when the staff is big enough, else beside it; never part of the layout: the staff does not move
+        const dotted = [6, 3, 1.5, 0.75].some((v) => Math.abs(G.d - v) < EPS);
+        if (o.eye && !xn.tie && !(o.lhChords && h === 'L')) {
+          const nm = xn.letter, al = xn.alt ? ACC_CH[xn.alt] : '', cl = `${goff ? ' off' : ''}${o.past && o.past.has(xn.k) && !now ? ' past' : ''}${now ? ' cur' : ''}`;
+          if (letIn) {
+            const c = `eyt in${hollow || (o.ghost && o.ghost.has(xn.k)) ? ' hol' : ''}${cl}`;
+            eyeT.push(`<text class="${c}${al ? ' a' : ''}" data-n="${nm + al}" x="${f1(hd.x - (al ? 1.5 : 0))}" y="${f1(hd.y + (al ? 2.7 : 2.9))}">${nm}</text>${al ? glyph(ACC_GL[al], hd.x + 1.4, hd.y + 1.4, c, 0.34) : ''}`);
+          } else eyeT.push(`<text class="eyt out${cl}" data-n="${nm + al}" x="${f1(hd.x + 7.3 + (hd.x - xc > 1 || !dotted ? 0 : 7))}" y="${f1(hd.y + 4 * Math.max(1, u))}">${nm + al}</text>`);
+        }
         // ledger lines
         const led = [];
         if (h === 'R') { if (xn.st <= 0) for (let l = 0; l >= xn.st; l -= 2) led.push(l); if (xn.st >= 12) for (let l = 12; l <= xn.st; l += 2) led.push(l); }
         else { if (xn.st >= 0) for (let l = 0; l <= xn.st; l += 2) led.push(l); if (xn.st <= -12) for (let l = -12; l >= xn.st; l -= 2) led.push(l); }
-        for (const l of led) parts.push(`<line class="sl led" x1="${hd.x - 11}" x2="${hd.x + 11}" y1="${yS(l)}" y2="${yS(l)}"/>`);
-        if (xn.acc) parts.push(`<text class="acc na" x="${xc - 17}" y="${hd.y + (xn.acc === '♭' ? 4 : 5)}">${xn.acc}</text>`);
+        for (const l of led) parts.push(`<line class="sl led" x1="${f1(hd.x - 10)}" x2="${f1(hd.x + 10)}" y1="${yS(l)}" y2="${yS(l)}"/>`);
+        if (xn.acc) parts.push(glyph(ACC_GL[xn.acc], xc - 5.9 - 11.5 - (heads.some((q) => q.x < xc - 1) ? 10.8 : 0), hd.y, 'acc na'));
         if (o.lhChords && h === 'L') parts.push(`<path class="nh sl2${vis.some(badN) ? ' bad' : ''}" d="M${hd.x - 7} ${hd.y + 6} L${hd.x - 2} ${hd.y - 6} L${hd.x + 7} ${hd.y - 6} L${hd.x + 2} ${hd.y + 6} Z"/>`);
-        else parts.push(`<ellipse class="nh${hollow ? ' o' : ''}${badN(xn) ? ' bad' : ''}" cx="${hd.x}" cy="${hd.y}" rx="7.2" ry="5.2" transform="rotate(-20 ${hd.x} ${hd.y})"/>`);
+        else if (whole) parts.push(glyph('noteheadWhole', hd.x - 8.4, hd.y, 'nh' + (badN(xn) ? ' bad' : '')));
+        else if (hollow) parts.push(`<ellipse class="nh o${badN(xn) ? ' bad' : ''}" cx="${f1(hd.x)}" cy="${hd.y}" rx="5.3" ry="4" transform="rotate(-22 ${f1(hd.x)} ${hd.y})"/>`);
+        else parts.push(glyph('noteheadBlack', hd.x - HW / 2, hd.y, 'nh' + (badN(xn) ? ' bad' : '')));
         // dot
-        if ([6, 3, 1.5, 0.75].some((v) => Math.abs(G.d - v) < EPS)) parts.push(`<circle class="nh" cx="${hd.x + 12}" cy="${hd.y - (xn.st % 2 === 0 ? 5 : 0)}" r="1.9"/>`);
-        ext(hd.y - 7); ext(hd.y + 7);
+        if (dotted) parts.push(`<circle class="nh dot" cx="${f1(hd.x + (whole ? 12.5 : 10))}" cy="${hd.y - (xn.st % 2 === 0 ? 5 : 0)}" r="1.7"/>`);
+        ext(hd.y - 6); ext(hd.y + 6);
       }
       // stem
       const ys = heads.map((q) => q.y);
       let stemEnd = null;
       if (!whole) {
-        const sx = dir === 'u' ? xc + 6.4 : xc - 6.4;
+        const sx = dir === 'u' ? xc + 5.3 : xc - 5.3;
         const y0 = dir === 'u' ? Math.max(...ys) : Math.min(...ys);
-        const yTip = dir === 'u' ? Math.min(...ys) - 33 : Math.max(...ys) + 33;
+        const yTip = dir === 'u' ? Math.min(...ys) - 31 : Math.max(...ys) + 31;
         stemEnd = { sx, y0, yTip };
         stems.push({ i, sx, y0, yTip, dir, beam });
       }
@@ -373,8 +385,10 @@ function drawSystem(o, grp, ks, H, Wu, sig, bps, si, named) {
         const tip = s.dir === 'u' ? Math.min(...run.map((q) => q.yTip)) : Math.max(...run.map((q) => q.yTip));
         run.forEach((q) => { q.yTip = tip; });
         const a = run[0], z = run[run.length - 1];
-        const cl = (g.find((e) => e.includes(`data-t="${groups[(o.ghost ? z : a).i].t}"`)) || '').match(/class="([^"]+)"/);
-        g.push(`<path class="beam ${cl ? cl[1] : ''}" d="M${a.sx - 0.7} ${tip} L${z.sx + 0.7} ${tip} L${z.sx + 0.7} ${tip + (s.dir === 'u' ? 5 : -5)} L${a.sx - 0.7} ${tip + (s.dir === 'u' ? 5 : -5)} Z"/>`);
+        const cOf = (q) => ((g.find((e) => e.includes(`data-t="${groups[q.i].t}"`)) || '').match(/class="([^"]+)"/) || [])[1] || '';
+        // the beam of a pair that is half played stays ink; from memory it comes out with its last note
+        const c1 = cOf(a), same = run.every((q) => cOf(q) === c1), cl = o.ghost ? cOf(z) : same ? c1 : c1.replace(/\b(cur|past|hint)\b/g, '');
+        g.push(`<path class="beam ${cl}" d="M${a.sx - 0.7} ${tip} L${z.sx + 0.7} ${tip} L${z.sx + 0.7} ${tip + (s.dir === 'u' ? 5 : -5)} L${a.sx - 0.7} ${tip + (s.dir === 'u' ? 5 : -5)} Z"/>`);
       }
     }
     for (const s of stems) {
@@ -424,12 +438,12 @@ function drawSystem(o, grp, ks, H, Wu, sig, bps, si, named) {
     // after-run list can use the same drawing; live = the key just played at the current step (o.wrong).
     const inGrp = (t) => t != null && grp.some((bi) => t >= bi.B.t - EPS && t < bi.B.t + bi.B.len - EPS);
     const wl = (o.wrongs || []).concat(o.wrong && o.curT != null ? [{ t: o.wrong.t != null ? o.wrong.t : o.curT, m: o.wrong.m, h: o.wrong.h }] : []);
-    for (const q of wl) if (q.h === h && inGrp(q.t)) wrongHead(q.m, tX(q.t) + 17 + (parseName(o.label(q.m)).alt ? 9 : 0) + (q.k || 0) * 15, q.sel); // an accidental needs room before the head
+    for (const q of wl) if (q.h === h && inGrp(q.t)) wrongHead(q.m, tX(q.t) + 17 + (parseName(o.label(q.m)).alt ? 10 : 0) + (q.k || 0) * 14, q.sel); // an accidental needs room before the head
     function wrongHead(m, wx, sel) {
       const w = parseName(o.label(m)), wy = yS(w.st), led = [];
       if (h === 'R') { if (w.st <= 0) for (let l = 0; l >= w.st; l -= 2) led.push(l); if (w.st >= 12) for (let l = 12; l <= w.st; l += 2) led.push(l); }
       else { if (w.st >= 0) for (let l = 0; l <= w.st; l += 2) led.push(l); if (w.st <= -12) for (let l = -12; l >= w.st; l -= 2) led.push(l); }
-      over.push(`<g class="wrg${sel ? ' sel' : ''}">${led.map((l) => `<line class="sl led" x1="${wx - 10}" x2="${wx + 10}" y1="${yS(l)}" y2="${yS(l)}"/>`).join('')}${w.alt ? `<text class="acc na" x="${wx - 14}" y="${wy + 4}">${ACC_CH[w.alt]}</text>` : ''}<ellipse class="nh" cx="${wx}" cy="${wy}" rx="6.4" ry="4.7" transform="rotate(-20 ${wx} ${wy})"/><text class="wl" x="${wx + 10}" y="${wy - 7}">${escS(o.label(m))}</text></g>`);
+      over.push(`<g class="wrg${sel ? ' sel' : ''}">${led.map((l) => `<line class="sl led" x1="${f1(wx - 10)}" x2="${f1(wx + 10)}" y1="${yS(l)}" y2="${yS(l)}"/>`).join('')}${w.alt ? glyph(ACC_GL[ACC_CH[w.alt]], wx - 17.4, wy, 'acc na') : ''}${glyph('noteheadBlack', wx - HW / 2, wy, 'nh')}<text class="wl" x="${f1(wx + 9)}" y="${f1(wy + 5 * u)}">${w.letter + (w.alt ? ACC_CH[w.alt] : '')}</text></g>`);
       ext(wy - 16); ext(wy + 8);
     }
     blocks[h] = { g, over, minY, maxY, rows, eye: eyeT };
@@ -438,59 +452,63 @@ function drawSystem(o, grp, ks, H, Wu, sig, bps, si, named) {
   const R = blocks.R, L = blocks.L;
   const hasChords = o.chords && o.chords.length;
   const cnt = (list) => Math.max(1, ...list.map((q) => q.t.filter((v) => v !== '' && v != null).length));
-  const rh = (list) => 10 * cnt(list) + 3;
-  let y = 13; // bar numbers and chord names baseline
+  const rh = (list) => 10 * cnt(list) + 3, fh = (list) => rowH * cnt(list) + 3;
+  const px12 = 12 * u;
+  // the first row: bar numbers, with the first line of fingers; chord names get a row of their own
+  let y = 4 * u + px12;
+  const chRow = hasChords && !o.lhChords && ((o.show === 'all' && !o.ghost) || o.chordsAlways);
   const topRow = y;
   const fingR = o.fingers && R.rows.fing.some((q) => q.t.some(Boolean));
-  y += 4;
-  if (fingR) y += rh(R.rows.fing);
-  const fingRy = fingR ? y - 4 : null;
-  const TT = y - R.minY + 2;
-  let yb = TT + R.maxY + 4;
-  const nameRy = o.names && R.rows.name.length ? yb + 9 : null;
-  if (nameRy) yb += rh(R.rows.name);
-  const markRy = R.rows.mark.length ? yb + 10 : null;
-  if (markRy) yb += 15;
-  const BT = yb - L.minY + (o.lhChords ? 16 : 6);
-  let yz = BT + L.maxY + 4;
-  const nameLy = o.names && !o.lhChords && L.rows.name.length ? yz + 9 : null;
-  if (nameLy) yz += rh(L.rows.name);
-  const markLy = L.rows.mark.length ? yz + 10 : null;
-  if (markLy) yz += 15;
+  if (fingR) y += (chRow ? rowH : 0) + rowH * Math.max(chRow ? 0 : 1, cnt(R.rows.fing) - 1);
+  const fingRy = fingR ? y : null;
+  let TT = y + 5 * u - R.minY;
+  const markRm = R.rows.mark.length ? 15 : 0, nameRm = o.names && R.rows.name.length ? rh(R.rows.name) : 0;
+  let gap = Math.max(26, R.maxY - 40 + 4 + nameRm + markRm - L.minY + (o.lhChords ? 12 + px12 : 2));
+  const nameLm = o.names && !o.lhChords && L.rows.name.length ? rh(L.rows.name) : 0, markLm = L.rows.mark.length ? 15 : 0;
   const fingL = o.fingers && !o.lhChords && L.rows.fing.some((q) => q.t.some(Boolean));
-  const fingLy = fingL ? yz + 9 : null;
-  if (fingL) yz += rh(L.rows.fing);
-  const Ht = yz + 6 + (o.beats ? BEAT_H : 0) + (o.ribbon ? RIB_H : 0) + (o.pedal ? PED_H : 0);
-  const out = [`<svg class="staff song" viewBox="0 0 ${Math.ceil(W)} ${Math.ceil(Ht)}" style="width:${Math.round((W / Wu) * 100)}%" data-sys="${si}" role="img" aria-label="Bars ${grp[0].b + 1} to ${grp[grp.length - 1].b + 1}, grand staff">`];
-  // the current step: a column like the timeline's
+  const foot = L.maxY + 4 + nameLm + markLm + (fingL ? fh(L.rows.fing) + 2 * u : 0) + 4 + (o.beats ? BEAT_H : 0) + (o.ribbon ? RIB_H : 0) + (o.pedal ? PED_H : 0);
+  let Ht = TT + 40 + gap + foot;
+  if (boxH > Ht) gap += Math.min(22, (boxH - Ht) * 0.45); // room to spare: the staves stand a little apart
+  const nameRy = nameRm ? TT + R.maxY + 13 : null, markRy = markRm ? TT + R.maxY + 14 + nameRm : null;
+  const BT = TT + 40 + gap;
+  let yz = BT + L.maxY + 4;
+  const nameLy = nameLm ? yz + 9 : null;
+  yz += nameLm;
+  const markLy = markLm ? yz + 10 : null;
+  yz += markLm;
+  const fingLy = fingL ? yz + fs * 0.8 + 2 * u : null;
+  if (fingL) yz += fh(L.rows.fing) + 2 * u;
+  Ht = BT + foot;
+  if (probe) return { box: { h: Ht } };
+  const VH = Math.max(Ht, boxH || 0), off = (VH - Ht) / 2;
+  const out = [`<svg class="staff song" viewBox="0 ${f1(-off)} ${Math.ceil(W)} ${Math.ceil(VH)}" style="width:${Math.round((W / Wu) * 100)}%;--u:${u.toFixed(4)}px;--fs:${fs.toFixed(2)}px" data-sys="${si}" role="img" aria-label="Bars ${grp[0].b + 1} to ${grp[grp.length - 1].b + 1}, grand staff">`];
+  // the notes to play now: a narrow copper column
+  const colY = topRow - px12, colH = yz - colY, colOf = (t) => ({ x: tX(t) - 11, w: 22 });
   if (o.curT != null && o.mode !== 'recall') {
     const inSys = grp.some((bi) => o.curT >= bi.B.t - EPS && o.curT < bi.B.t + bi.B.len - EPS);
-    if (inSys) {
-      const ks2 = [...X.keys()].sort((a, b) => a - b), k = Math.round(o.curT * 48), nx = ks2.find((q) => q > k);
-      const lastBar = grp[grp.length - 1].B;
-      const x0 = tX(o.curT) - 13, x1 = Math.min((nx != null ? X.get(nx) : endX) - 13, endX - 2);
-      out.push(`<rect class="col" x="${x0}" y="${topRow + 4}" width="${Math.max(26, x1 - x0)}" height="${Ht - topRow - 8}" rx="8"/>`);
-    }
+    if (inSys) out.push(`<rect class="col" x="${f1(colOf(o.curT).x)}" y="${f1(colY)}" width="22" height="${f1(colH)}" rx="${f1(8 * u)}"/>`);
   }
   // the Flow cursor (F3): the same column, moved by the app without redrawing the staff (colAt)
-  if (o.cursor) out.push(`<rect class="col fcur" x="0" y="${topRow + 4}" width="26" height="${Ht - topRow - 8}" rx="8" visibility="hidden"/>`);
-  // brace-like hand bars at the left, in hand colours (the hand label)
-  const lx = o.guides ? 22 : 4;
-  out.push(`<line class="hbar r${handOff('R') ? ' off' : ''}" x1="${lx - 2.5}" x2="${lx - 2.5}" y1="${TT}" y2="${TT + 40}"/><line class="hbar l${handOff('L') ? ' off' : ''}" x1="${lx - 2.5}" x2="${lx - 2.5}" y1="${BT}" y2="${BT + 40}"/>`);
-  out.push(`<line class="sl" x1="${lx}" x2="${lx}" y1="${TT}" y2="${BT + 40}"/>`);
+  if (o.cursor) out.push(`<rect class="col fcur" x="0" y="${f1(colY)}" width="22" height="${f1(colH)}" rx="${f1(8 * u)}" visibility="hidden"/>`);
+  out.push(`<line class="sl" x1="${f1(lx)}" x2="${f1(lx)}" y1="${f1(TT)}" y2="${f1(BT + 40)}"/>`);
+  // names of the lines he learned first: G4, F3 and middle C, left of the staff
+  if (o.guides) {
+    const c1 = TT + 50, c2 = BT - 10, gd = [[TT + 30, 'G4'], [c1, 'C4'], [BT + 10, 'F3'], ...(c2 - c1 > 12 * u ? [[c2, 'C4']] : [])];
+    for (const [yy, t] of gd) out.push(`<text class="gdt" x="${f1(lx - 5 * u)}" y="${f1(yy + 4 * u)}">${t}</text>`);
+  }
   // bar lines through both staves, bar numbers, chord names
   grp.forEach((bi, i) => {
     const bx = barX[i + 1];
-    out.push(`<line class="sl bl" x1="${bx}" x2="${bx}" y1="${TT}" y2="${BT + 40}"/>`);
-    out.push(`<text class="bno${o.hlBar === bi.b ? ' on' : ''}" x="${barX[i] + (i === 0 ? H - barX[0] + 2 : 4)}" y="${topRow}">${bi.b + 1}</text>`);
+    out.push(`<line class="sl bl" x1="${f1(bx)}" x2="${f1(bx)}" y1="${f1(TT)}" y2="${f1(BT + 40)}"/>`);
+    out.push(`<text class="bno${o.hlBar === bi.b ? ' on' : ''}" x="${f1(barX[i] - (u > 0.9 ? 3 * u : 0))}" y="${f1(topRow)}">${bi.b + 1}</text>`);
   });
-  if (hasChords && !o.lhChords && ((o.show === 'all' && !o.ghost) || o.chordsAlways)) {
+  if (chRow) {
     let prev = null;
     for (const c of o.chords) {
       const bi = grp.find((q) => c.t >= q.B.t - EPS && c.t < q.B.t + q.B.len - EPS);
       if (!bi) { prev = c.c; continue; }
       const atBar = Math.abs(c.t - bi.B.t) < EPS;
-      if (c.c !== prev || atBar) out.push(`<text class="chn2" x="${tX(c.t) - 4 + (atBar ? 12 : 0)}" y="${topRow}">${escS(c.c)}</text>`);
+      if (c.c !== prev || atBar) out.push(`<text class="chn2" x="${f1(tX(c.t) - 4)}" y="${topRow}">${escS(c.c)}</text>`);
       prev = c.c;
     }
   }
@@ -505,7 +523,7 @@ function drawSystem(o, grp, ks, H, Wu, sig, bps, si, named) {
   const fgTxt = (list, y0, up) => list.map((q) => {
     const ns = q.ns.filter((n) => E.fOf(n));
     if (!ns.length) return '';
-    return `<text class="fgr ${q.cls}" x="${q.x}" y="${up ? y0 - (ns.length - 1) * 10 : y0}">${ns.map((n, i) => `<tspan x="${q.x}" dy="${i ? 10 : 0}"${n.pf || (o.fsel && o.fsel.has(n)) ? ` class="${[n.pf ? 'mine' : '', o.fsel && o.fsel.has(n) ? 'sel' : ''].filter(Boolean).join(' ')}"` : ''}>${E.fOf(n)}</tspan>`).join('')}</text>`;
+    return `<text class="fgr ${q.cls}" x="${q.x}" y="${f1(up ? y0 - (ns.length - 1) * rowH : y0)}">${ns.map((n, i) => `<tspan x="${q.x}" dy="${i ? f1(rowH) : 0}"${n.pf || (o.fsel && o.fsel.has(n)) ? ` class="${[n.pf ? 'mine' : '', o.fsel && o.fsel.has(n) ? 'sel' : ''].filter(Boolean).join(' ')}"` : ''}>${E.fOf(n)}</tspan>`).join('')}</text>`;
   }).join('');
   if (fingRy) out.push(fgTxt(R.rows.fing, fingRy, true));
   if (nameRy) out.push(rowTxt(R.rows.name, nameRy, 'nml'));
@@ -523,7 +541,7 @@ function drawSystem(o, grp, ks, H, Wu, sig, bps, si, named) {
       const on = o.fsel && q.ns.some((n) => o.fsel.has(n));
       out.push(`<rect class="ftap${on ? ' on' : ''}" data-act="sg" data-x="fing" data-v="${si}:${h}:${taps[h].length - 1}" x="${a}" y="${y0}" width="${Math.max(6, z - a)}" height="${y1 - y0}" rx="6"><title>Change the finger</title></rect>`);
     });
-    if (fingR) col(R.rows.fing, 'R', fingRy - rh(R.rows.fing) + 2, TT + R.maxY);
+    if (fingR) col(R.rows.fing, 'R', fingRy - fh(R.rows.fing) + 2, TT + R.maxY);
     if (fingL) col(L.rows.fing, 'L', BT + L.minY, fingLy + 4);
   }
   const mkRow = (list, y0) => list.map((q) => `<text class="mk ${q.j}" x="${q.x}" y="${y0}">${MARK[q.j]}</text>`).join('');
@@ -562,8 +580,7 @@ function drawSystem(o, grp, ks, H, Wu, sig, bps, si, named) {
   if (o.pedal) out.push(o.pedal({ lx, endX, yP: yz + 4 + (o.beats ? BEAT_H : 0) + (o.ribbon ? RIB_H : 0), barX, first: grp[0].b, last: grp[grp.length - 1].b, tFrom: grp[0].B.t, tTo: grp[grp.length - 1].B.t + grp[grp.length - 1].B.len, x: tX }));
   if (o.ph) out.push(`<line class="ph" x1="0" x2="0" y1="${TT - 14}" y2="${BT + 54}" visibility="hidden"/>`);
   out.push('</svg>');
-  const cols = o.cursor ? [...X.keys()].sort((a, b) => a - b) : null;
-  const colAt = (t) => { const nx = cols.find((q) => q > Math.round(t * 48)), x0 = tX(t) - 13; return { x: x0, w: Math.max(26, Math.min((nx != null ? X.get(nx) : endX) - 13, endX - 2) - x0) }; };
+  const colAt = colOf;
   const tFrom = grp[0].B.t, tTo = grp[grp.length - 1].B.t + grp[grp.length - 1].B.len;
   return { html: out.join(''), taps, first: grp[0].b, last: grp[grp.length - 1].b, tFrom, tTo, xAt: (t) => tX(Math.max(tFrom, Math.min(t, tTo - EPS))) - 8, colAt, box: { barX: barX.slice(), top: topRow, mid: (TT + 40 + BT) / 2, bottom: yz, w: W, h: Ht } };
 }

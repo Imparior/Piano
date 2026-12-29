@@ -7,6 +7,7 @@ import { createRequire } from 'module';
 import { SHCHEDRYK as SONG } from '../js/songs/shchedryk.js';
 import { bars, sliceNotes, steps as songSteps } from '../js/engine/song.js';
 import { songHash } from '../js/engine/attempts.js';
+import { framed } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -57,7 +58,7 @@ const errors = [];
 async function fresh(log) {
   const ctx = await browser.newContext({ viewport: { width: W, height: H }, hasTouch: true, colorScheme: 'dark', serviceWorkers: 'block' });
   await ctx.addInitScript(fakeMidi);
-  const page = await ctx.newPage();
+  const page = framed(await ctx.newPage());
   page.on('pageerror', (e) => errors.push(e.stack.split('\n').slice(0, 4).join(' ')));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   await page.goto(URL + '#/songs');
@@ -153,7 +154,7 @@ if (RUN(2)) {
   const log = [];
   for (let k = 0; k < 6; k++) log.push(run(NOW - 2 * DAY + k * 200000, 0, 4, { bpm: 72 }), run(NOW - 2 * DAY + k * 200000 + 100000, 4, 8, { bpm: 72 }));
   let page = await fresh(log);
-  const bpmShown = async (p) => { await p.evaluate(() => { const c = window.__piano.cfg().song; c.mode = 'rhythm'; window.__piano.openSong('shchedryk', 0, 'B'); window.__piano.paintSong(); }); await p.waitForTimeout(300); return p.evaluate(() => ({ bpm: +document.getElementById('tpb').value, own: window.__piano.cfg().song.tempo.shchedryk })); };
+  const bpmShown = async (p) => { await p.evaluate(() => { const c = window.__piano.cfg().song; c.mode = 'rhythm'; window.__piano.openSong('shchedryk', 0, 'B'); window.__piano.paintSong(); }); await p.waitForTimeout(300); return p.evaluate(() => ({ bpm: +document.getElementById('tpb').textContent, own: window.__piano.cfg().song.tempo.shchedryk })); };
   let st = await bpmShown(page);
   ok(st.own === undefined && st.bpm >= 60 && st.bpm <= 64, `with his Learn runs at 72 bpm the piece opens at ${st.bpm} bpm (85 % of his tempo), not 50`);
   await page.evaluate(() => { const c = window.__piano.cfg().song; c.tempo.shchedryk = 70; window.__piano.paintSong(); });

@@ -5,6 +5,7 @@
 // own tempo; Alone without the staff = blank; two clean runs offer the next help. Fold 832x655 (W, H to change).
 // Run: python3 -m http.server 8123 & node e2e/rttrain.mjs
 import { createRequire } from 'module';
+import { framed } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -34,7 +35,7 @@ const fakeMidi = () => {
 const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
 const ctx = await browser.newContext({ viewport: { width: W, height: H }, hasTouch: true, colorScheme: 'dark', serviceWorkers: 'block' });
 await ctx.addInitScript(fakeMidi);
-const page = await ctx.newPage();
+const page = framed(await ctx.newPage());
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.stack.split('\n').slice(0,4).join(' ')));
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });

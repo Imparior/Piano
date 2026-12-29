@@ -1,6 +1,8 @@
 // Metronome on piano (0.13.0, trial) with a fake Roland FP-10 that answers SysEx like the FP-30 protocol, 30 ms each way.
 // Run: python3 -m http.server 8123 & node e2e/pianometro.mjs   (SHOTS=dir saves screenshots)
 import { createRequire } from 'module';
+import { framed, tempoSheet } from './ui.mjs';
+const sheetText = async (page) => { await tempoSheet(page); const t = await page.textContent('[data-ms=metro]'); await tempoSheet(page, false); return t; }; // 0.103.0: who clicks stands in Tempo and click
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -64,7 +66,7 @@ const errors = [];
 async function open(opts) {
   const ctx = await browser.newContext({ viewport: { width: +(process.env.W || 882), height: +(process.env.H || 690) }, deviceScaleFactor: +(process.env.DSF || 1), hasTouch: true, colorScheme: 'dark' });
   await ctx.addInitScript(fakeRoland, opts);
-  const page = await ctx.newPage();
+  const page = framed(await ctx.newPage());
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   await page.goto(URL + '#/settings');
@@ -110,9 +112,9 @@ await sleep(6200);
 ok(!(await P()).on, 'Test: off again after 8 clicks');
 
 // 4. Rhythm run with the piano's metronome: tempo and beat sent at Start, no app clicks, the line on the piano's beat
-await page.evaluate(() => { const c = window.__piano.cfg(); c.song.tempo.shchedryk = 100; c.song.metro = true; window.__piano.openSong('shchedryk', 0, 'L', { from: 0, to: 4, mode: 'rhythm' }); });
+await page.evaluate(() => { const c = window.__piano.cfg(); c.metro.src = 'piano'; c.song.tempo.shchedryk = 100; c.song.metro = true; window.__piano.openSong('shchedryk', 0, 'L', { from: 0, to: 4, mode: 'rhythm' }); });
 await sleep(300);
-ok((await page.getAttribute('.metro', 'title') || '').includes('The piano clicks'), 'song screen: the metronome switch says the piano clicks (title)');
+ok(/The FP-10 clicks the beats/.test(await sheetText(page)), 'song screen: Tempo and click says that the piano clicks');
 const oscBefore = (await P()).oscs;
 await page.click('[data-act=song-start]');
 await sleep(400);
@@ -191,7 +193,7 @@ const n0 = (await sysex()).length, o0 = (await P()).oscs;
 await page.evaluate(() => window.__piano.openSong('shchedryk', 0, 'L', { from: 0, to: 4, mode: 'notes' }));
 await sleep(600);
 ok((await sysex()).length === n0 && (await P()).oscs > o0, 'option off: the app clicks, nothing goes to the piano');
-ok(!(await page.getAttribute('.metro', 'title')), 'option off: no piano note on the switch');
+ok(!/The FP-10 clicks/.test(await sheetText(page)), 'option off: no piano note on the switch');
 
 // 10. SysEx refused: switch goes back off, plain MIDI keeps working
 const p2 = await open({ refuse: true });

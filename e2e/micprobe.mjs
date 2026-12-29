@@ -4,6 +4,7 @@ import { createRequire } from 'module';
 import http from 'http';
 import fs from 'fs';
 import path from 'path';
+import { framed } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const ROOT = new URL('..', import.meta.url).pathname;
@@ -51,7 +52,7 @@ const fakes = () => {
 const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
 const ctx = await browser.newContext({ viewport: { width: 412, height: 915 }, hasTouch: true });
 await ctx.addInitScript(fakes);
-const page = await ctx.newPage();
+const page = framed(await ctx.newPage());
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 const shot = async (n) => { if (shots) await page.screenshot({ path: path.join(shots, n + '.png'), fullPage: true }); };
@@ -95,7 +96,7 @@ await page.reload();
 await page.waitForFunction(() => document.getElementById('folderState').textContent.includes('Close the app completely'));
 ok(!(await page.textContent('#report')).includes('after reopen'), 'a reload inside the open app is not counted as a restart');
 ok(await page.locator('audio').count() === 0, 'the audio is gone after leaving the page');
-const again = await ctx.newPage(); // a new tab has a new session, as a restarted app does
+const again = framed(await ctx.newPage()); // a new tab has a new session, as a restarted app does
 again.on('pageerror', (e) => errors.push(e.message));
 await again.goto(URL_ + 'mic.html');
 await again.waitForFunction(() => document.getElementById('report') && document.getElementById('report').textContent.includes('still allowed'));

@@ -2,6 +2,7 @@
 // drill, a session ended before playing stores nothing. (The 24-lesson flow was replaced by the session in 0.19.0.)
 // Run: python3 -m http.server 8123 & node e2e/lesson.mjs   (SHOTS=dir saves screenshots; W, H set the size)
 import { createRequire } from 'module';
+import { framed } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -24,7 +25,7 @@ const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: +(process.env.DSF || 1), hasTouch: true });
 await ctx.addInitScript(fakeMidi);
 await ctx.addInitScript((pal) => { if (!localStorage.getItem('piano.settings')) localStorage.setItem('piano.settings', JSON.stringify({ theme: pal, round: 10 })); }, PAL);
-const page = await ctx.newPage();
+const page = framed(await ctx.newPage());
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
@@ -32,7 +33,7 @@ const sleep = (ms) => page.waitForTimeout(ms);
 let over = [];
 const shot = async (n) => {
   // nothing may stick out of the screen sideways
-  const o = await page.evaluate(() => [...document.querySelectorAll('.main *')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.right > innerWidth + 1 && !e.closest('.tlbox,.seg,.code'); }).length);
+  const o = await page.evaluate(() => [...document.querySelectorAll('.main *')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && e.checkVisibility({ visibilityProperty: true }) && r.right > innerWidth + 1 && !e.closest('.tlbox,.seg,.code'); }).length);
   if (o) over.push(n + ':' + o);
   if (shots) await page.screenshot({ path: `${shots}/${n}-${W}-${PAL}.png` });
 };

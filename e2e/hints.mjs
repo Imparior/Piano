@@ -2,6 +2,7 @@
 // rhythm verdict and the sheet at the end of a block, with a fake Web MIDI piano.
 // Run: python3 -m http.server 8123 & node e2e/hints.mjs   (SHOTS=dir saves screenshots; W, H, DSF set the size)
 import { createRequire } from 'module';
+import { framed } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -24,7 +25,7 @@ const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: +(process.env.DSF || 1), hasTouch: true });
 await ctx.addInitScript(fakeMidi);
 await ctx.addInitScript(() => { if (!localStorage.getItem('piano.settings')) localStorage.setItem('piano.settings', JSON.stringify({ theme: 'graphite', round: 10, song: { lview: 'tl', cview: 'blank', view: 'tl', sv: 1 } })); }); // 0.26.0: the song part checks the Timeline view (staff: e2e/staff.mjs)
-const page = await ctx.newPage();
+const page = framed(await ctx.newPage());
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
@@ -232,26 +233,26 @@ await off([63, 67, 70]);
 // ---------- Songs
 await page.evaluate(() => { const P = window.__piano; P.openSong('shchedryk', 0, 'R'); });
 await sleep(500);
-ok((await text('sfb')) === 'Play the first note to start. No rush: the next note waits for you. It is a black key.', 'first key is black, the line does not name it (0.44.0): ' + (await text('sfb')));
+ok((await text('sfb')) === 'Start with the copper note. It waits for you.', 'first key is black, the line does not name it (0.44.0): ' + (await text('sfb')));
 await page.evaluate(() => window.__piano.eyeHold()); // fingers on the keys and the legend come with the eye
 await sleep(80);
-ok((await page.evaluate(() => !document.getElementById('fleg').hidden)) && /^Fingers: 1 thumb/.test(await text('fleg')), 'finger legend while hints are on');
+ok(/1 is the thumb, 5 the little finger/.test(await page.textContent('#fsetup .frow:has([data-x=fingers])')), 'the finger legend stands at its switch (0.103.0)');
 const fin = await page.evaluate(() => [...window.__piano.kb().svg.querySelectorAll('text.fn')].filter((t) => t.getAttribute('visibility') === 'visible').map((t) => t.textContent));
 ok(fin.length >= 1, 'a finger number sits on the lit key, the letter stays: ' + fin.join(',') + ' / ' + (await labels()).join(' '));
 await shot('song-fingers');
 await page.evaluate(() => window.__piano.eyeRelease());
-ok((await text('phName')).startsWith('Phrase 1'), 'phrase title');
+ok((await page.textContent('#phMeta')).includes('right hand'), 'the plate names the hand of the phrase');
 await page.evaluate(() => { const P = window.__piano; P.setRange(2, 3); });
 await sleep(200);
 ok((await text('phName')) === 'Bar 3', 'one bar is "Bar 3", not "Bars 3–3": ' + (await text('phName')));
 // hidden hints: the note is named after the second miss
 await page.evaluate(() => { const P = window.__piano; P.cfg().song.hide = true; P.openSong('ode', 0, 'R'); P.cfg().song.hide = true; P.paintSong(); });
 await sleep(300);
-ok((await text('sfb')) === 'Play the first note to start. No rush: the next note waits for you.', 'start line without a name: ' + (await text('sfb')));
+ok((await text('sfb')) === 'Start with the copper note. It waits for you.', 'start line without a name: ' + (await text('sfb')));
 await tap(62); // wrong D4, E4 expected
 await sleep(60);
 // 0.40.3: the run moves on after a wrong key; 0.44.0: the line says how far the key was, never which note it was or comes next
-ok((await text('sfb')) === 'You played D4 (red) · one white key too low. Play on.', 'mistake: how far, never the wanted note (0.44.0): ' + (await text('sfb')));
+ok((await text('sfb')) === 'Wrong key, one step too low. Play on, the copper note is next.', 'mistake: how far, never the wanted note (0.44.0): ' + (await text('sfb')));
 // ladder label
 await page.evaluate(() => { const P = window.__piano; P.cfg().song.hide = false; P.openSong('ode', 0, 'B'); });
 await sleep(300);

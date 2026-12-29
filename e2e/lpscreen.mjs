@@ -6,6 +6,7 @@
 // Run: python3 -m http.server 8123 & node e2e/lpscreen.mjs   (W=412|840|1280, SHOTS=dir, DSF=2)
 import { createRequire } from 'module';
 import { lpFixture } from './lpfix.mjs';
+import { counts, framed, stageOf } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -30,7 +31,7 @@ for (const W of process.env.W ? [+process.env.W] : [412, 840, 1280]) {
   const H = W < 600 ? 915 : W < 1000 ? 1000 : 900;
   const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: +(process.env.DSF || 1), hasTouch: true, colorScheme: 'dark', serviceWorkers: 'block' });
   await ctx.addInitScript(fakeMidi);
-  const page = await ctx.newPage();
+  const page = framed(await ctx.newPage());
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   const shot = async (n, sel) => { if (!shots) return; if (sel) { const el = await page.$(sel); if (el) { await el.scrollIntoViewIfNeeded(); await sleep(150); } } await page.screenshot({ path: `${shots}/${n}-${W}.png` }); };
@@ -44,18 +45,19 @@ for (const W of process.env.W ? [+process.env.W] : [412, 840, 1280]) {
   await sleep(700);
 
   // ---------- the switches ----------
-  ok((await text('#modeSeg [aria-pressed=true]')) === 'Practice' && (await text('#showSeg [aria-pressed=true]')) === 'Notes', W + ': opens in Practice + Notes (this range has finished tries)');
-  ok(!(await page.$('#modeSeg [data-v=perf]')) && (await page.$$('#modeSeg button')).length === 3, W + ': stage switch Explore | Practice | Perform (0.45.0)');
-  ok(/Learn: the next note waits for you/.test(await text('.mline')), W + ': mode line: ' + (await text('.mline')).slice(0, 60));
-  const combos = [['#shMemory', 'recall', 'Practice', 'From memory'], ['#axPerform', 'perf', 'Perform', 'From memory'], ['#shNotes', 'rhythm', 'Perform', 'Notes'], ['#axLearn', 'notes', 'Practice', 'Notes']];
+  ok((await stageOf(page)) === 'Practice' && (await text('#showSeg [aria-pressed=true]')) === 'Notes', W + ': opens in Practice + Notes (this range has finished tries)');
+  ok((await page.$$eval('#modeSeg button', (a) => a.map((b) => b.textContent).join())) === 'Learn,Flow,Rhythm,Perform', W + ': the tabs Learn | Flow | Rhythm | Perform (0.103.0)');
+  ok(/They wait for you/.test(await text('#sfb')), W + ': the line says that the notes wait: ' + (await text('#sfb')).slice(0, 60));
+  const combos = [['#shMemory', 'recall', 'Practice', 'From memory'], ['#axPerform', 'perf', 'Perform', ''], ['#axRhythm', 'rhythm', 'Perform', ''], ['#axLearn', 'notes', 'Practice', 'Notes']];
   for (const [sel, mode, a, b] of combos) {
     await page.click(sel); await sleep(300);
     const s = await sp();
-    ok(s.mode === mode && (await text('#modeSeg [aria-pressed=true]')) === a && (await text('#showSeg [aria-pressed=true]')) === b, W + `: ${a} + ${b} = ${mode}`);
+    ok(s.mode === mode && (await stageOf(page)) === a && ((await page.$('#showSeg [aria-pressed=true]')) ? await text('#showSeg [aria-pressed=true]') : '') === b, W + `: ${a} + ${b} = ${mode}`);
   }
   await page.evaluate(() => window.__piano.setRange(16, 20)); await sleep(300);
 
   // ---------- map ----------
+  await page.click('#phBtn'); await sleep(300); // 0.103.0: the map stands in the plate of the bars
   const cells = await page.$$eval('#stripw .mgrid .mc', (a) => a.map((e) => ({ c: e.className, mark: e.querySelector('i') ? e.querySelector('i').className : '' })));
   ok(cells.length === 69, W + ': open map has a cell per bar: ' + cells.length);
   ok(cells[0].mark === 'ring' && cells[5].mark === 'dot', W + ': bars 1-4 kept after a break (ring), 5-8 confirmed (dot): ' + cells[0].mark + ' ' + cells[5].mark);
@@ -107,8 +109,8 @@ for (const W of process.env.W ? [+process.env.W] : [412, 840, 1280]) {
 
   // ---------- a Perform try (Perform + Notes = Rhythm) ----------
   await page.evaluate(() => { window.__piano.cfg().song.tempo.shchedryk = 90; window.__piano.setRange(16, 20); }); await sleep(200);
-  await page.click('#axPerform'); await sleep(300);
-  ok((await sp()).mode === 'rhythm', W + ': Perform + Notes');
+  await page.click('#axRhythm'); await sleep(300);
+  ok((await sp()).mode === 'rhythm', W + ': the Rhythm tab');
   await page.click('#runBtn'); await sleep(300);
   await page.evaluate(() => {
     const P = window.__piano.state().sp, bm = P.bm, start = P.t0 + (P.lat || 0); // the first bar on the clock (count-in before it, 0.64.0)

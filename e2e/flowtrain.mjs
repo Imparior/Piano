@@ -6,6 +6,7 @@ import { createRequire } from 'module';
 import fs from 'fs';
 import * as E from '../js/engine/index.js';
 import { SHCHEDRYK as SONG } from '../js/songs/shchedryk.js';
+import { framed } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -65,7 +66,7 @@ const browser = await chromium.launch();
 async function open(from, to, { mode = 'notes', w = 882, h = 740, flow = true, cfg = null } = {}) {
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: true, colorScheme: 'dark', serviceWorkers: 'block' });
   await ctx.addInitScript(init, { mode, cfg });
-  const page = await ctx.newPage(), errors = [];
+  const page = framed(await ctx.newPage()), errors = [];
   page.setDefaultTimeout(8000);
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
@@ -198,7 +199,7 @@ async function steps() {
   ok((await p.page.locator('.flcard:not(.fltrcard)').count()) === 1, 'and Back shows that result again');
   // Learn has the whole bars, not the window
   await p.page.click('[data-v="mode:trans"]'); await p.page.waitForSelector('#fltr .fltri'); await tr(p, 'open:16>17'); await tr(p, 'step:2'); await p.sleep(300);
-  await p.page.click('[data-act=fsetup]'); await p.page.click('#fsetup [data-v=practice]'); await p.sleep(400);
+  await p.page.click('#axLearn'); await p.sleep(400);
   const st = await p.page.evaluate(() => { const s = window.__piano.state().sp; return [s.from, s.to, s.win, !!s.trn].join(); });
   ok(st === '14,18,,false', 'Practice after the trainer: the bars he had, no window: ' + st);
   await p.close();

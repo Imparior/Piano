@@ -2,6 +2,7 @@
 // Run: SITE=/tmp/site node e2e/pwa.mjs  (python3 -m http.server 8124 -d $SITE in background; playwright needed)
 import { createRequire } from 'module';
 import fs from 'fs';
+import { framed } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const SITE = process.env.SITE || '/tmp/site';
@@ -13,7 +14,7 @@ let fails = 0;
 const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
 const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: 700, height: 860 }, hasTouch: true });
-const page = await ctx.newPage();
+const page = framed(await ctx.newPage());
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 await page.goto(BASE + '#/settings');

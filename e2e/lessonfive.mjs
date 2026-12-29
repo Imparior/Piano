@@ -4,6 +4,7 @@
 // Run: python3 -m http.server 8123 & node e2e/lessonfive.mjs   (SHOTS=dir screenshots, W H = size, DSF, STATE=dir of data.json + progress.json)
 import { createRequire } from 'module';
 import fs from 'fs';
+import { framed } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const shots = process.env.SHOTS || '', W = +(process.env.W || 882), H = +(process.env.H || 800);
@@ -34,7 +35,7 @@ await ctx.addInitScript((x) => {
     await nap(700);
   };
 }, seed);
-const page = await ctx.newPage(), errors = [];
+const page = framed(await ctx.newPage()), errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 const sleep = (ms) => page.waitForTimeout(ms);
 await page.goto(process.env.URL || 'http://localhost:8123/'); await sleep(500);

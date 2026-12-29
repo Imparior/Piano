@@ -8,6 +8,7 @@ import { createRequire } from 'module';
 import fs from 'fs';
 import * as E from '../js/engine/index.js';
 import { SHCHEDRYK as SONG } from '../js/songs/shchedryk.js';
+import { framed } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -68,7 +69,7 @@ const browser = await chromium.launch();
 async function open(from, to, { mode = 'notes', w = 882, h = 740, flow = true, cfg = null } = {}) {
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: true, colorScheme: 'dark', serviceWorkers: 'block' });
   await ctx.addInitScript(init, { mode, cfg });
-  const page = await ctx.newPage(), errors = [];
+  const page = framed(await ctx.newPage()), errors = [];
   page.setDefaultTimeout(8000);
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
@@ -184,11 +185,12 @@ async function broken() {
   await p.page.evaluate(() => __fake.play([[0, 74, 80]])); await p.sleep(100);
   await p.page.click('#runBtn'); await p.sleep(100);
   ok((await p.log()).length === 1, 'one brushed key is no try');
-  await p.play(some); await p.page.click('.fltop [data-go=songs]'); await p.sleep(200);
+  await p.play(some); await p.page.click('.ftop [data-go=songs]'); await p.sleep(200);
   l = await p.log();
   ok(l.length === 2 && l[1].end === 'left', 'leaving the screen keeps the pass');
-  await p.page.click('[data-act=song-open][data-id=shchedryk]'); await p.page.waitForSelector('#flLoop'); await p.bars(16, 20);
-  ok(await p.page.$('#flLoop'), 'the piece opens in Flow again');
+  await p.page.click('[data-act=song-open][data-id=shchedryk]'); await p.page.waitForSelector('#axFlow');
+  ok(!(await p.page.$('#flLoop')), '‹ turned Flow off: the piece opens in Learn (0.103.0)');
+  await p.page.click('#axFlow'); await p.page.waitForSelector('#flLoop'); await p.bars(16, 20);
   await p.play(some); await p.page.evaluate(() => __fake.unplug()); await p.sleep(200);
   l = await p.log();
   ok(l.length === 3 && l[2].end === 'left' && /The piano disconnected/.test(await p.text('sfb')), 'the cable out: the pass is kept, the line says it: ' + (await p.text('sfb')));
@@ -198,7 +200,7 @@ async function broken() {
 /* ---------- from memory with the eye held; the strict modes ---------- */
 async function eyeAndStrict() {
   const p = await open(16, 18, { mode: 'recall', w: 412, h: 915 }), keys = part(16, 18, 60);
-  const fit = await p.page.evaluate(() => { const m = document.querySelector('.fltop'); return [document.documentElement.scrollWidth, innerWidth, document.querySelector('#runBtn').getBoundingClientRect().right, innerWidth - 8, m.scrollWidth, m.clientWidth]; });
+  const fit = await p.page.evaluate(() => { const m = document.querySelector('.ftop'); return [document.documentElement.scrollWidth, innerWidth, document.querySelector('#runBtn').getBoundingClientRect().right, innerWidth - 8, m.scrollWidth, m.clientWidth]; });
   ok(fit[0] <= fit[1] && fit[2] <= fit[3] && fit[4] <= fit[5], 'the phone screen fits: ' + fit);
   const run = p.play(keys);
   await p.sleep(1300);
@@ -221,10 +223,10 @@ async function eyeAndStrict() {
 
 /* ---------- the result on the sheet (F4): the line under the notes, the tapped move, Practice, an old try ---------- */
 const ribbon = (p) => p.page.evaluate(() => [...document.querySelectorAll('#tl svg.song')].map((svg) => {
-  const heads = [...svg.querySelectorAll('g.nt ellipse.nh')].map((e) => +e.getAttribute('cx'));
+  const heads = [...svg.querySelectorAll('g.nt ellipse.nh, g.nt path.nh')].map((e) => (e.hasAttribute('cx') ? +e.getAttribute('cx') : +/translate\(([-\d.]+)/.exec(e.getAttribute('transform'))[1] + 5.9));
   const pieces = [...svg.querySelectorAll('.rib')].map((g) => ({ k: g.getAttribute('class'), x: +g.querySelector('.rb').getAttribute('x') }));
   // a piece that starts left of the first head is the lead of a move from the line before
-  return { n: pieces.length, first: pieces.length ? [...pieces].sort((a, b) => a.x - b.x)[0] : null, off: pieces.filter((q) => q.x > heads[0] - 8 && !heads.some((h) => Math.abs(h - 7 - q.x) <= 1)).length };
+  return { n: pieces.length, first: pieces.length ? [...pieces].sort((a, b) => a.x - b.x)[0] : null, off: pieces.filter((q) => q.x > heads[0] - 8 && !heads.some((h) => Math.abs(h - 7 - q.x) <= 1.2)).length };
 }));
 const reachable = (p) => p.page.evaluate(() => { const r = document.querySelector('#tl .rib.k-pause .rbhit').getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; });
 
@@ -555,7 +557,7 @@ async function gstop() {
   ok((await p.log()).length === 2 && e.end === 'left' && (await job(p)) === null, 'the app put away: the click stops, the pass is kept');
   await p.page.evaluate(() => __fake.hide(false));
   await p.page.click('#runBtn'); await p.sleep(300);
-  await p.page.click('.fltop [data-go=songs]'); await p.sleep(400);
+  await p.page.click('.ftop [data-go=songs]'); await p.sleep(400);
   ok((await job(p)) === null, 'leaving the song stops the click');
   await p.close();
 }
@@ -563,7 +565,7 @@ async function gstop() {
 const PARTS = { reference, slow, places, loop, broken, eyeAndStrict, sizes, tapped, hear, long, guided, glate, gloop, gpiano, gguide, gstop, adapt, steps, raised }, pick = (process.env.ONLY || '').split(',').filter(Boolean); // ONLY=slow,loop runs those parts
 // six pages at a time: eighteen at once on a busy machine miss their own clicks
 const todo = Object.keys(PARTS).filter((k) => !pick.length || pick.includes(k));
-await Promise.all(Array.from({ length: 6 }, async () => { for (let k; (k = todo.shift());) await PARTS[k]().catch((e) => ok(false, k + ': ' + e.message.split('\n')[0])); }));
+await Promise.all(Array.from({ length: 6 }, async () => { for (let k; (k = todo.shift());) await PARTS[k]().catch((e) => ok(false, k + ': ' + e.message.split('\n').slice(0, 3).join(' | '))); }));
 await browser.close();
 console.log(fails ? fails + ' FAILED' : 'all passed');
 process.exit(fails ? 1 : 0);

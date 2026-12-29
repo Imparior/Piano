@@ -5,6 +5,7 @@
 // the messages still go out and the screen says the piano did not confirm. Without MUTE it answers like the FP-10.
 // Run: python3 -m http.server 8123 & node e2e/pmall.mjs && MUTE=1 node e2e/pmall.mjs
 import { createRequire } from 'module';
+import { framed } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -54,7 +55,7 @@ await ctx.addInitScript(() => {
   if (!localStorage.getItem('piano.data.v1')) localStorage.setItem('piano.data.v1', JSON.stringify({ v: 2, items: {}, rounds: [], log: [], sessions: [], lessons: [],
     rc: { seeded: 1, ex: {}, u: { halves: { at: 0, bpm: 90 }, quarters: { at: 0, bpm: 90 } } } }));
 });
-const page = await ctx.newPage();
+const page = framed(await ctx.newPage());
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 const sleep = (ms) => page.waitForTimeout(ms);

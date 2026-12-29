@@ -4,6 +4,7 @@
 // 0.24.1: the same drills as blocks of a Today session (ONLY=session): skill rows, runs, block results, log.
 // Run: python3 -m http.server 8123 & node e2e/blind.mjs   (W, H set the size; SHOTS=dir saves screenshots; ONLY=moves,groups,chords,changes,scales,session)
 import { createRequire } from 'module';
+import { framed } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -27,7 +28,7 @@ async function open(data) {
     Object.defineProperty(navigator, 'requestMIDIAccess', { value: undefined, configurable: true });
     if (!localStorage.getItem('piano.data.v1')) localStorage.setItem('piano.data.v1', JSON.stringify(d));
   }, data);
-  const page = await ctx.newPage();
+  const page = framed(await ctx.newPage());
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });

@@ -27,7 +27,7 @@ import { songMode } from './songact.js';
 import { comparePlay, compareStop, ownBm, pianoOut, playing, targetBm } from './replay.js';
 import { paintSong } from './songpaint.js';
 import { noteError } from './diary.js';
-import { show } from './screens.js';
+import { platesShut, show } from './screens.js';
 import { tryOff, tryOn } from './tries.js';
 import { loadVoice } from './transport.js';
 import { guideAt, guideCfg, guideSet, guided, guidedKey, guidedRetune, guidedStart, guidedStop, guidedTick, guidedUp, guideRecord, kill, clickPiano, setGuideBpm, tempoCfg, tempoInfo } from './flowguide.js';
@@ -48,7 +48,7 @@ export function flowEnter() {
   cfg.flow.on = true;
   Object.assign(P, { win: null, drill: null, join: null, jn: null, loop: null, mst: null, nx: null, res: '', lres: '', fb: '', fbc: '', fsel: null, flow: null });
   const m = smode();
-  if (m === 'rhythm' || m === 'perf') { songMode(m === 'rhythm' ? 'notes' : 'recall'); return; }
+  if (m === 'rhythm' || m === 'perf') { songMode(P.learnAs || 'notes'); return; } // Notes or From memory, as Learn had it
   saveCfg();
   show('song');
 }
@@ -295,9 +295,7 @@ function showTry(id) {
   while (reach + 1 < to && sbars()[reach + 1].t <= (r.reach ?? r.from) + 1e-6) reach++;
   F.res = asResult(P, { r, errs: row.errs || 0, missed: (row.missed || []).length, from, to, bar: reach, end: row.ab ? row.end || 'left' : null, mode, stored: true, t: row.t, row, hands: row.hands, keys: row.keys, ped: row.ped, ...(row.clk ? { guide: { bpm: row.bpm, set: row.clk.set || row.bpm, from: row.bpm, to: row.bpm } } : {}) });
   Object.assign(F, { resK: resKey(P), show: true, wait: 'after', sel: null, hist: null, note: '', cmp: null });
-  S.fsetup = false;
-  const panel = document.getElementById('fsetup');
-  if (panel) panel.classList.remove('open');
+  platesShut();
   ST.dirty = true;
   paintSong();
 }

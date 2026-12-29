@@ -2,6 +2,7 @@
 // hands, Bass line). Clean runs must move the block on as the line says, and the line must say one rule.
 // Fake Web MIDI piano. Run: python3 -m http.server 8123 & node e2e/recallrun.mjs   (SHOTS=dir screenshots)
 import { createRequire } from 'module';
+import { framed } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -24,7 +25,7 @@ const ctx = await browser.newContext({ viewport: { width: W, height: H }, hasTou
 await ctx.addInitScript(fakeMidi);
 await ctx.addInitScript(() => { if (!localStorage.getItem('piano.data.v1')) localStorage.setItem('piano.data.v1', JSON.stringify({ v: 2, items: {}, rounds: [], log: [], sessions: [], lessons: [] })); });
 await ctx.addInitScript(() => { const k = 'piano.settings', s = JSON.parse(localStorage.getItem(k) || '{}'); if (!s.song || !s.song.sv) { s.song = Object.assign(s.song || {}, { lview: 'tl', cview: 'blank', view: 'tl', sv: 1 }); localStorage.setItem(k, JSON.stringify(s)); } }); // 0.26.0: this test checks the timeline / blank views (staff: e2e/staff.mjs)
-const page = await ctx.newPage();
+const page = framed(await ctx.newPage());
 page.on('pageerror', (e) => errors.push(e.message));
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
 await page.goto(URL);
@@ -75,7 +76,7 @@ s = await sp();
 await press([s.ids[0] + 1]);
 await playRun(); await sleep(700);
 s = await sp(); b = await blk();
-ok(/1 wrong key .* not clean/.test(s.fb), 'a run with a wrong key says so at once: ' + s.fb);
+ok(/1 wrong key .* Not clean yet/.test(s.fb), 'a run with a wrong key says so at once: ' + s.fb);
 ok(s.from === 4 && s.to === 6, 'not clean: the block stays on bars 5-6');
 ok(/B♭4/.test(await tlText()) && (await page.$$('#tl .bad, #tl [class*=bad]')).length > 0, 'after the run the review shows the bars, the wrong key marked: ' + (await page.$$('#tl [class*=bad]')).length);
 if (shots) await page.screenshot({ path: shots + '/b-wrong-' + W + '.png' });
