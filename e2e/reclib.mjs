@@ -175,10 +175,10 @@ await page.click('#sheet [data-x="share"]');
 await page.waitForFunction(() => window.__shared.length === 1);
 const sh = await page.evaluate(() => window.__shared[0]);
 ok(sh.type === 'audio/ogg' && sh.size > 10000, 'share: ' + JSON.stringify(sh));
-// one tap on the row itself; a row with no sound has no such button
-await page.click(`.recrow[data-rec="${r.id}"] .recshare`);
-await page.waitForFunction(() => window.__shared.length === 2);
-ok(await page.locator('.recrow[data-rec="try:old1"] .recshare').count() === 0, 'Keys only: nothing to share');
+// a row with no sound has nothing to share: its ⋯ offers no such item
+await page.click('.recrow[data-rec="try:old1"] .recdots');
+ok(await page.locator('#sheet [data-x="share"]').count() === 0, 'Keys only: nothing to share');
+await page.click('#sheet [data-act="sheet"][data-v=""]');
 
 // the phone folder
 await page.evaluate(() => { window.showDirectoryPicker = async () => (await navigator.storage.getDirectory()).getDirectoryHandle('Piano', { create: true }); });

@@ -2,6 +2,7 @@
 // the Settings cards. Strings only; js/app/recording.js holds the state and paints. Look: the approved mockup of 2026-12-25.
 import { db, quantile } from './mic/analyze.js';
 import { dayN, lenOf, timeOf } from './rec/keep.js';
+import { ICON } from './frameparts.js';
 
 export { dayN };
 
@@ -9,7 +10,6 @@ export const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '
 const MIC = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg>';
 const PLAY = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.2v11.6a.6.6 0 0 0 .9.5l9.300-5.800a.6.6 0 0 0 0-1L4.900 1.700A.6.6 0 0 0 4 2.200z"/></svg>';
 const STOP = '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3.500" y="3.500" width="9" height="9" rx="1.500"/></svg>';
-const SHARE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5.5a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0M4 12a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0M15 18.500a2.5 2.5 0 1 0 5 0 2.500 2.500 0 1 0-5 0M8.800 10.800l6.400-4.100M8.800 13.200l6.400 4.100"/></svg>';
 const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.600l2.600 5.300 5.800.8-4.200 4.100 1 5.800-5.200-2.700-5.200 2.700 1-5.800-4.200-4.100 5.800-.8z"/></svg>';
 const BIN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V4.500h4V7M7 7l1 12.500h8L17 7M10.500 11v5M13.500 11v5"/></svg>';
 
@@ -75,17 +75,21 @@ const playBtn = (x, play) => {
 };
 const dayText = (t) => new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 
-function weekCard(w, play) {
+// one row a week: the best full take, or what is still missing
+function weekRow(w, play) {
   const x = w.take;
-  if (!x) return `<div class="reccard nx"><span class="wn">Week ${w.n}</span>${w.next ? `<span class="wd">From ${w.next}</span>` : ''}<span class="wn">${w.next || w.now ? 'The best full take of the week lands here by itself' : 'No full take'}</span></div>`;
-  return `<div class="reccard">${act('popen', x.r.id, `<span class="wn">Week ${w.n}</span><span class="wd">Day ${dayN(timeOf(x.r))}</span><span class="wn">${dayText(timeOf(x.r))}</span>`, 'wopen', ` aria-label="Open ${esc(x.r.name)}"`)}<span class="wf">${playBtn(x, play)}${clock(x.len)}${x.r.keysOnly ? KEYSTAG : ''}</span></div>`;
+  if (!x) return `<div class="reccard nx"><span class="wn">Week ${w.n}</span><span class="meta">${w.next ? `From ${w.next}. The best full take of the week lands here by itself` : w.now ? 'The best full take of the week lands here by itself' : 'No full take'}</span></div>`;
+  const r = x.r, st = !!(r.star || r.wk);
+  return `<div class="reccard">${playBtn(x, play)}${act('popen', r.id, `<span class="nm">${esc(r.name)}${r.keysOnly ? KEYSTAG : ''}</span><span class="meta"><span class="wn">Week ${w.n}</span> · <span class="wd">Day ${dayN(timeOf(r))}</span> · ${dayText(timeOf(r))}</span>`, 'wopen', ` aria-label="Open ${esc(r.name)}"`)}<span class="v len">${clock(x.len)}</span>${starBtn(r, st)}${act('more', r.id, DOTS, 'recib recdots', ` aria-label="More about ${esc(r.name)}"`)}<i class="prg"></i></div>`;
 }
+
+const starBtn = (r, st) => (r.keysOnly ? '<span class="recib"></span>' : act('star', r.id, STAR, 'recib' + (st ? ' st1' : ''), ` aria-pressed="${st}" aria-label="${st ? 'Remove the star from' : 'Star'} ${esc(r.name)}"`));
 
 function recRow(x, play) {
   const r = x.r, st = !!(r.star || r.wk), n = (r.tries || []).length;
   const bits = [`${when(timeOf(r))} · day ${dayN(timeOf(r))}`, n > 1 ? `${n} tries` : '', !r.keysOnly && !x.keys ? 'sound only' : ''].filter(Boolean);
-  const small = [clock(x.len), errText(x.errs), x.bpm ? `${x.bpm} bpm` : ''].filter(Boolean).join(' · ');
-  return `<div class="recrow" data-rec="${esc(r.id)}">${playBtn(x, play)}<button class="g recopen" data-act="rec" data-x="popen" data-v="${esc(r.id)}"><div class="nm">${esc(r.name)}${r.keysOnly ? KEYSTAG : ''}</div><div class="meta">${r.wk ? `<span class="recwk">Week ${r.wk}</span>` : ''}${esc(bits.join(' · '))}</div><div class="meta recmob">${esc(small)}</div>${CUT[r.why] ? `<div class="meta recwhy">Ended early: ${CUT[r.why]}</div>` : ''}</button><span class="v len">${clock(x.len)}</span><span class="v wide">${x.errs ?? ''}</span><span class="v wide">${x.bpm ? `${x.bpm} bpm` : ''}</span>${r.keysOnly ? '<span class="recib"></span>' : act('star', r.id, STAR, 'recib' + (st ? ' st1' : ''), ` aria-pressed="${st}" aria-label="${st ? 'Remove the star from' : 'Star'} ${esc(r.name)}"`)}${r.keysOnly ? '<span class="recib"></span>' : act('share', r.id, SHARE, 'recib recshare', ` aria-label="Share the sound of ${esc(r.name)}"`)}${act('more', r.id, DOTS, 'recib recdots', ` aria-label="More about ${esc(r.name)}"`)}<i class="prg"></i></div>`;
+  const small = [errText(x.errs), x.bpm ? `${x.bpm} bpm` : ''].filter(Boolean).join(', ');
+  return `<div class="recrow" data-rec="${esc(r.id)}">${playBtn(x, play)}<button class="g recopen" data-act="rec" data-x="popen" data-v="${esc(r.id)}"><div class="nm">${esc(r.name)}${r.keysOnly ? KEYSTAG : ''}</div><div class="meta">${r.wk ? `<span class="recwk">Week ${r.wk}</span>` : ''}${esc(bits.join(' · ') + (small ? `. ${small}` : ''))}</div>${CUT[r.why] ? `<div class="meta recwhy">Ended early: ${CUT[r.why]}</div>` : ''}</button><span class="v len">${clock(x.len)}</span>${starBtn(r, st)}${act('more', r.id, DOTS, 'recib recdots', ` aria-label="More about ${esc(r.name)}"`)}<i class="prg"></i></div>`;
 }
 
 const FILTERS = [['all', 'All'], ['full', 'Full pieces'], ['star', 'Starred'], ['ses', 'By hand']];
@@ -98,12 +102,12 @@ export function recsHtml(v) {
   const cap = v.lim ? Math.min(100, Math.max(1, (v.used / (v.lim * 1073741824)) * 100)) : 0;
   const f = v.folder;
   const where = f.waiting ? `${f.waiting} wait for the phone folder.` : f.name ? 'Copied to the phone folder.' : 'Only on this phone.';
-  return `<div class="blk"><p class="cap">One take a week</p><div class="recweeks">${v.weeks.map((w) => weekCard(w, v.play)).join('')}</div>${takes && v.weeks.some((w) => w.take && w.take.r.keysOnly) ? '<p class="meta recp">Keys only: played before there was a microphone. The FP-10 plays them back itself.</p>' : ''}</div>
-   <div class="seg recfilt">${FILTERS.map(([k, n]) => `<button aria-pressed="${k === v.filt}" data-act="rec" data-x="filt" data-v="${k}">${n}</button>`).join('')}</div>
-   <div class="blk flush">${list ? `<div class="rechd"><span class="sp1"></span><span class="g"></span><span class="v">Length</span><span class="v wide">Mistakes</span><span class="v wide">Tempo</span><span class="sp2"></span><span class="sp2"></span></div>${list}` : `<div class="row"><div class="g meta">${v.ready ? NONE[v.filt] : 'Opening…'}</div></div>`}</div>
-   <div class="blk"><div class="recl"><div class="g"><div class="t" style="font-size:15px">${size(v.used)} of recordings</div><div class="meta">${v.lim ? `Limit ${v.lim} GB. ` : ''}${where}${v.free ? ` Room for about ${Math.max(1, Math.round(v.free / 1920000 / 60))} more hours.` : ''} The sound is not sent to GitHub and is not in the backup file.</div></div>${f.waiting ? act('fold', 'allow', 'Allow', 'btn pri') : ''}${act('settings', 'store', 'Storage')}</div>${cap ? `<div class="recbar"><i style="width:${cap}%"></i></div>` : ''}</div>`;
+  return `<section><p class="cap">Best take of each week</p><div class="recweeks">${v.weeks.map((w) => weekRow(w, v.play)).join('')}</div>${takes && v.weeks.some((w) => w.take && w.take.r.keysOnly) ? '<p class="meta recp">Keys only: played before there was a microphone. The FP-10 plays them back itself.</p>' : ''}</section>
+   <section><p class="cap">All takes</p><div class="reclist">${list || `<div class="row"><div class="g meta">${v.ready ? NONE[v.filt] : 'Opening…'}</div></div>`}</div></section>
+   <section class="recstore"><div class="recl"><div class="g"><div class="t">${size(v.used)} of recordings</div><div class="meta">${v.lim ? `Limit ${v.lim} GB. ` : ''}${where}${v.free ? ` Room for about ${Math.max(1, Math.round(v.free / 1920000 / 60))} more hours.` : ''} The sound is not sent to GitHub and is not in the backup file.</div></div>${f.waiting ? act('fold', 'allow', 'Allow', 'btn pri') : ''}${act('settings', 'store', 'Storage')}</div>${cap ? `<div class="recbar"><i style="width:${cap}%"></i></div>` : ''}</section>`;
 }
-export const vRecs = (chip, v) => `<div class="top"><button class="btn sq" data-go="songs" aria-label="Back">‹</button><h1>Recordings</h1>${chip}</div><div class="scroll" id="recsBox">${recsHtml(v)}</div>`;
+export const recsTabs = (filt) => `<div class="seg recfilt" id="recFilt">${FILTERS.map(([k, n]) => `<button aria-pressed="${k === filt}" data-act="rec" data-x="filt" data-v="${k}">${n}</button>`).join('')}</div>`;
+export const vRecs = (chip, v) => `<div class="top rectop"><button class="ib" data-go="songs" aria-label="Back">${ICON.back}</button><h1>Recordings</h1>${recsTabs(v.filt)}<span class="sp"></span>${chip}</div><div class="scroll" id="recsBox">${recsHtml(v)}</div>`;
 
 /* ---------- the sheets of one recording ---------- */
 const panel = (title, body) => `<div class="ms rs" role="dialog" aria-label="${esc(title)}"><div class="ms-h"><div class="h2">${esc(title)}</div><span class="sp"></span><button class="btn sq ghost" data-act="sheet" data-v="" aria-label="Close">×</button></div><div class="recsheet">${body}</div></div>`;

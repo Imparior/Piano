@@ -80,8 +80,8 @@ const P = () => page.evaluate(() => ({ ...__fake.P, log: __fake.P.log.map((x) =>
 const sysex = async () => (await P()).log.filter((x) => x.startsWith('f0'));
 
 // 1. Settings: off by default, no SysEx asked
-ok((await page.textContent('body')).includes('Metronome on piano'), 'Settings › Piano has Metronome on piano');
-ok((await page.getAttribute('[data-act=pm-tog]', 'aria-checked')) === 'false', 'it is off by default');
+ok((await page.textContent('body')).includes('Click comes from'), 'Settings › Piano has Click comes from Piano / Phone');
+ok((await page.getAttribute('[data-act=pm-tog][data-v=piano]', 'aria-pressed')) === 'false', 'it is off by default');
 let f = await P();
 ok(f.sysexAsked.every((x) => !x) && !(await sysex()).length, 'off: MIDI opened without SysEx, nothing sent to the piano');
 await shot('01-settings-off');
@@ -187,7 +187,7 @@ ok((await toggles()) === tg0 && (await P()).on, 'screens change: no toggle sent 
 // 9. option off: app clicks again, no SysEx in songs
 await page.evaluate(() => { __fake.button(); window.__piano.show('settings'); });
 await sleep(200);
-await page.click('[data-act=pm-tog]');
+await page.click('[data-act=pm-tog][data-v=phone]');
 await sleep(200);
 const n0 = (await sysex()).length, o0 = (await P()).oscs;
 await page.evaluate(() => window.__piano.openSong('shchedryk', 0, 'L', { from: 0, to: 4, mode: 'notes' }));

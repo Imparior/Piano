@@ -17,6 +17,7 @@ import { whyClick, whyCtx } from './explain.js';
 import { flowKnown, flowRecords } from './flowhist.js';
 import { lessonTry } from './flowtrain.js';
 import { compareStop, playing, takeStart } from './replay.js';
+import { openCuts } from '../barmap.js';
 
 /* ---------- Guided Learning (0.52.0, plan "Guided learning", thread E) ----------
    Viktor 2026-12-16 "Как советуешь. Запускай все": Start Learning replaces the Lesson button; three sitting types
@@ -130,6 +131,21 @@ function gdOpen(id) {
   go('guide');
 }
 
+// A lesson of this song is paused or running (a lesson of the day's plan is Today's, not the song's)
+export const gdLive = (id) => gdOn() && G.song === id && !G.sesRun;
+
+// The picked bar of the Songs screen: its word, measures and joins, for the hands shown (stage 6 of the new look).
+export function gdBarInfo(s, hands, sel) {
+  try {
+    const ctx = gdCtx(s.id), h = hands || ctx.fin;
+    const bar = sel != null && sel >= 0 && sel < ctx.bs.length && (ctx.F.bars[sel] || {})[h] ? sel : E.defaultBar(ctx, h);
+    const d = E.barDetail(ctx, bar, h), w = d && songWords(s)[h][bar];
+    if (w) d.name = E.WORD_NAME[w];
+    if (w === 'attention') d.reasons = facetsOf(s).bars[bar][h].reasons;
+    return d ? { bar, d } : null;
+  } catch (err) { addLog('guide bar: ' + err.message); return null; }
+}
+
 // The bar map and the bar detail name a bar with the word every screen uses (barword.js).
 function gdBars(s, ctx, open) {
   const W = songWords(s), fin = ctx.fin;
@@ -162,9 +178,7 @@ export function gdStartInfo() {
     rows = E.guideRows(p); total = p.total; forecast = p.forecast;
     if (!rows.length) empty = gdEmpty(c.type);
   }
-  const fin = ctx.fin, open = new Set();
-  for (const [, r] of ctx.F.seams) if (r.hands === fin && r.state === 'open' && r.bar > 0) open.add(r.bar - 1);
-  const bars = gdBars(s, ctx, open);
+  const bars = gdBars(s, ctx, openCuts(ctx.F, ctx.fin));
   const was = live ? '' : gdEarlier(s.id, ctx.today), prev = was ? { title: 'Another lesson today', text: was } : null;
   const sel = gdSel(ctx);
   const detail = gdDetail(s, ctx, sel);

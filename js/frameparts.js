@@ -5,6 +5,8 @@ export const txt = (s) => esc(s).replace(/(\d)-(\d)/g, '$1–$2');
 const svg = (d, cls = '') => `<svg viewBox="0 0 24 24" aria-hidden="true"${cls ? ` class="${cls}"` : ''}>${d}</svg>`;
 export const ICON = {
   back: svg('<path d="M15 5l-7 7 7 7"/>'),
+  plus: svg('<path d="M12 5v14M5 12h14"/>'),
+  lock: svg('<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>', 'li'),
   right: svg('<path d="M9 5l7 7-7 7"/>', 'li'),
   down: svg('<path d="M7 10l5 5 5-5"/>', 'li'),
   x: svg('<path d="M6 6l12 12M18 6L6 18"/>', 'li'),

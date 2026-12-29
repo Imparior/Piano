@@ -87,7 +87,7 @@ function view() {
 export const recsBody = () => { loadHist(); return RV.vRecs(V.chip(S.midi), view()); };
 export function repaintRecs() {
   const el = $('recsBox');
-  if (ctx && S.screen === 'recs' && el) el.innerHTML = RV.recsHtml(view());
+  if (ctx && S.screen === 'recs' && el) { const v = view(), t = $('recFilt'); el.innerHTML = RV.recsHtml(v); if (t) t.outerHTML = RV.recsTabs(v.filt); }
   if (ctx && S.screen === 'recplay') ctx.paintPlayer(); // a star or a new name shows in its top line
 }
 

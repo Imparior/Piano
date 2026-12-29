@@ -8,7 +8,7 @@ import { createRequire } from 'module';
 import fs from 'fs';
 import * as E from '../js/engine/index.js';
 import { SHCHEDRYK as SONG } from '../js/songs/shchedryk.js';
-import { framed } from './ui.mjs';
+import { framed, openSong } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -75,7 +75,7 @@ async function open(from, to, { mode = 'notes', w = 882, h = 740, flow = true, c
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   await page.goto(URL + '#/songs');
   await page.evaluate(() => window.__piano.arcReady);
-  await page.click('[data-act=song-open][data-id=shchedryk]');
+  await openSong(page, 'shchedryk');
   if (flow) await page.click('#axFlow');
   const p = {
     page, errors,
@@ -200,7 +200,7 @@ async function broken() {
   await p.play(some); await p.page.click('.ftop [data-go=songs]'); await p.sleep(200);
   l = await p.log();
   ok(l.length === 2 && l[1].end === 'left', 'leaving the screen keeps the pass');
-  await p.page.click('[data-act=song-open][data-id=shchedryk]'); await p.page.waitForSelector('#axFlow');
+  await openSong(p.page, 'shchedryk'); await p.page.waitForSelector('#axFlow');
   ok(!(await p.page.$('#flLoop')), '‹ turned Flow off: the piece opens in Learn (0.103.0)');
   await p.page.click('#axFlow'); await p.page.waitForSelector('#flLoop'); await p.bars(16, 20);
   await p.play(some); await p.page.evaluate(() => __fake.unplug()); await p.sleep(200);

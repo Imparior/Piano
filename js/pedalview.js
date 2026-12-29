@@ -1,6 +1,8 @@
 // Optional pedal practice, what is drawn (0.90.0, stage 2; mockup approved by Viktor 2026-12-24). Pure strings: the
 // state is app/pedalui.js, the rules are engine/pedal.js. No note letters in any pedal text (eye rule).
 
+import { ICON } from './frameparts.js';
+
 export const PED_H = 44; // room under a staff system / the timeline for the line, the verdict marks and their words
 export const PED_NOTE = '<div class="meta">Pedal: shows under the notes where to press and lift it, and tells you after the pass how the changes went. Never graded.</div>';
 export const PED_FOOT = '<span class="foot" id="pfoot" hidden><i></i><span>Pedal up</span></span>';
@@ -107,7 +109,7 @@ export function resultCard(res, bar, left) {
 
 /* ---------- the sheets (the app's one sheet) ---------- */
 
-const head = (t) => `<div class="sh-top"><div class="h2">${esc(t)}</div><button class="btn sq" data-act="sheet" data-v="" aria-label="Close">×</button></div>`;
+const head = (t) => `<div class="sh-top"><div class="h2">${esc(t)}</div><button class="ib" data-act="sheet" data-v="" aria-label="Close">${ICON.x}</button></div>`;
 
 export function howHtml({ seen, source }) {
   const r = (x, w, y, c, o = '') => `<rect x="${x}" y="${y}" width="${w}" height="12" rx="4" fill="${c}" ${o}/>`;

@@ -5,7 +5,7 @@
 import { createRequire } from 'module';
 import * as E from '../js/engine/index.js';
 import { SHCHEDRYK as SONG } from '../js/songs/shchedryk.js';
-import { framed } from './ui.mjs';
+import { framed, openSong } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -77,7 +77,7 @@ async function open({ w = 900, h = 800, cfg = null, mode = 'notes', flow = true 
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   await page.goto(URL + '#/songs');
   await page.evaluate(() => window.__piano.arcReady);
-  await page.click('[data-act=song-open][data-id=shchedryk]');
+  await openSong(page, 'shchedryk');
   await page.waitForSelector('[data-act=song-to]', { state: 'attached' }); // the screen comes a moment after the tap
   if (flow) await page.click('#axFlow');
   const set = (sel, v) => page.evaluate(([s, x]) => { const e = document.querySelector(s); e.value = x; e.dispatchEvent(new Event('change', { bubbles: true })); }, [sel, String(v)]);

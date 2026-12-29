@@ -5,7 +5,7 @@
 import { createRequire } from 'module';
 import * as E from '../js/engine/index.js';
 import { SHCHEDRYK as SONG } from '../js/songs/shchedryk.js';
-import { framed } from './ui.mjs';
+import { framed, openSong, planSong } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -87,7 +87,7 @@ if (await page.$('[data-act=midi-connect]')) await page.click('[data-act=midi-co
 await sleep(300);
 await page.evaluate(() => window.__piano.go('songs'));
 await sleep(300);
-await page.click('[data-act=gd][data-x=open][data-v=shchedryk]');
+await planSong(page, 'shchedryk');
 await page.click('[data-act=gd][data-x=type][data-v=flow]');
 await page.click('[data-act=gd][data-x=len][data-v="15"]');
 await page.waitForFunction(() => /without a pause/.test(document.getElementById('gplan').textContent), null, { timeout: 20000 });
@@ -163,7 +163,7 @@ ok(!spots.includes('16>17'), 'the same connection is not asked twice on one day:
 await page.click('[data-act=gd][data-x=finish]');
 await sleep(400);
 await page.evaluate(() => window.__piano.go('songs'));
-await page.click('[data-act=song-open][data-id=shchedryk]');
+await openSong(page, 'shchedryk');
 await sleep(300);
 ok(await page.$('#lhead') === null && await page.$('#axFlow') !== null, 'afterwards the song opens as usual');
 ok(!errors.length, 'no page errors: ' + errors.join(' | '));

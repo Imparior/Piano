@@ -1,5 +1,6 @@
 // Songs modes (0.16.0): Learn, Recall, Rhythm (start variant C), Performance, Next card, bar sheet, delay calibration.
 // Fake Web MIDI piano, Galaxy Z Fold open size. Run: python3 -m http.server 8123 & node e2e/songmodes.mjs   (SHOTS=dir)
+import { pickSong, songMore } from './ui.mjs';
 import { createRequire } from 'module';
 import { counts, framed, stageOf, tempoSheet } from './ui.mjs';
 const require = createRequire(import.meta.url);
@@ -48,16 +49,18 @@ const lastLog = () => page.evaluate(() => { const l = window.__piano.prog().log;
 const text = (sel) => page.$eval(sel, (e) => e.textContent).catch(() => '');
 
 // ---------- Songs list ----------
-ok((await page.$$('.strip.sm')).length >= 4, 'every song card has a small bar strip');
-ok(/Right hand \(11 patterns in 69 bars\)/.test(await text('.blk')), 'Shchedryk card: 11 right-hand patterns in 69 bars');
-// 0.61.0 (audit P2-8): one advice on the card, the block Start Learning plays first; Continue keeps the old next step
-ok(/Next · Start Learning/.test(await text('.cardnx')) && /^New: bars/.test(await text('.cardnx .t')), 'one advice on the card: Start Learning, new material: ' + (await text('.cardnx')));
-ok(/Bar 1/.test(await page.$eval('[data-act=sg][data-x=go]', (e) => e.title)), 'Continue keeps the old next step (Learn bar 1) in its title');
-ok(/Performance: not tried yet/.test(await text('.blk')), 'Performance line on the card');
+await pickSong(page, 'shchedryk');
+ok((await page.$$('.sgrow .ribs')).length >= 4, 'every song row has a small bar strip');
+ok(/Right hand \(11 patterns in 69 bars\)/.test(await text('.sgsum')), 'Shchedryk: 11 right-hand patterns in 69 bars');
+// 0.61.0 (audit P2-8): one advice on the screen, the block Start lesson plays first; Continue keeps the old next step
+ok(/^Next/.test(await text('.cardnx')) && /^New: bars/.test(await text('.cardnx .t')), 'one advice on the screen: the lesson, new material: ' + (await text('.cardnx')));
+ok(/Performed/.test(await text('.dpane')) && /Not tried yet/.test(await text('.dpane')), 'Performance line on the song');
 await shot('01-songs');
 
 // ---------- Continue: Learn bar 1, the pattern that repeats ----------
-await page.click('[data-act=sg][data-x=go]');
+await songMore(page, 'shchedryk');
+ok(/Bar 1/.test(await text('#sheet [data-act=sg][data-x=go]')), 'Continue keeps the old next step (Learn bar 1) in its title');
+await page.click('#sheet [data-act=sg][data-x=go]');
 await sleep(300);
 let s = await sp();
 ok(s.mode === 'notes' && s.from === 0 && s.to === 1, 'Continue opens Learn on bar 1: ' + JSON.stringify(s));

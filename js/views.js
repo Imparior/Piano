@@ -5,9 +5,10 @@ import * as BK from './backup.js';
 import * as LS from './lessonview.js';
 import * as TV from './todayview.js';
 import { dframe, dkb, psec } from './drillframe.js';
+import { ICON, plateBody } from './frameparts.js';
 import * as DR from './drillsview.js';
 
-export const APP_VERSION = '0.106.0';
+export const APP_VERSION = '0.107.0';
 export const KIND_LABEL = { feel: 'Notes by feel', note: 'Notes', interval: 'Intervals', chord: 'Chords', build: 'Build a chord', weak: 'Weak points', mix: 'Mixed drills', again: 'Repeat of missed', read: 'Read notes', staff: 'Play from the staff', keys: 'Keyboard step by step', pat: 'Rhythm pattern', shift: 'Shifts', readp: 'Read notes on the piano', check: 'Notes · 1 min check' };
 const I = {
   home: '<path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>',
@@ -24,7 +25,7 @@ export const NAV_OF = { home: 'home', path: 'home', connect: 'home', train: 'hom
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 export const fmt = (ms) => (ms / 1000).toFixed(1).replace('.', ',') + ' s';
 const pct = (a, b) => (b ? Math.round((a / b) * 100) + '%' : '—');
-const when = (t) => new Date(t).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+export const when = (t) => new Date(t).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
 // Controls
 export const seg = (path, opts, cur) =>
@@ -137,24 +138,12 @@ export const vSesDone = (S, D, rows) => top('Lesson' + (D.rec.done === false ? '
 export const vGuideDone = (x) => top('Lesson', '<button class="btn sq" data-act="gd" data-x="back" aria-label="Back">‹</button>', '') + TV.vSitEnd(x);
 
 // Skill map: six tracks, the steps around the current one (or all), a legend; tap a skill for its sheet.
-const ST_NAME = { r: 'Retained', p: 'Practiced', i: 'Introduced', n: 'Ready', w: 'Waits' };
-const stChip = (c) => (c === 'w' ? `<span class="sc w">${LOCK_I}Waits</span>` : `<span class="sc ${c}">${ST_NAME[c]}</span>`);
-export function vSkills(S, M) {
-  const legend = `<div class="blk"><p class="cap">How a skill moves</p><div class="lgnd"><div><span class="sc i">Introduced</span><span>Done once, with help</span></div><div><span class="sc p">Practiced</span><span>A control series without help. This opens new skills</span></div><div><span class="sc r">Retained</span><span>First try right after a break, twice: next day and 4+ days later. Never blocks anything</span></div><div><span class="sc w">${LOCK_I}Waits</span><span>Waits for the skills it needs to be Practiced</span></div></div></div>`;
-  const tracks = M.tracks.map((t) => `<div class="blk" id="tr-${t.id}"><p class="cap">${esc(t.title)} · step ${t.cur} of 5</p>${t.steps.map((st) => `<div class="stp">Step ${st.step} · ${esc(st.title)}</div>${st.skills.map((s) => `<button class="srow2${s.code === 'w' ? ' lockd' : ''}" data-act="skill" data-v="${esc(s.id)}"><div class="g"><div class="t">${esc(s.title)}${s.today ? '<span class="today-dot"></span>' : ''}</div><div class="meta">${esc(s.x)}</div></div>${stChip(s.code)}</button>`).join('')}`).join('')}${t.hidden ? `<div class="meta" style="margin-top:6px">${t.hidden} more on other steps</div>` : ''}</div>`).join('');
-  return top('Skills', back(), `<button class="btn" data-act="map-all">${M.all ? 'Near steps' : 'All steps'}</button>`) + `<div class="scroll">${legend}<div class="mapgrid">${tracks}</div><div class="meta" style="padding:0 4px">Steps do not lock each other: each skill waits only for what it needs. Reading blocks nothing. A piece you pick ahead of the map pulls its skills forward as short drills.</div></div>`;
-}
 export function vSkillSheet(x) {
   return `<p class="cap" style="margin:0">${esc(x.track)} · step ${x.s.step} · ${esc(x.stepTitle)}</p><div class="h2">${esc(x.s.title)}</div><div class="lad lad2">${x.ladder.map((l, i) => `<div class="lstep ${l.c}"><span class="lnum">${l.c === 'done' ? '✓' : l.c === 'lock' ? LOCK_I : i + 1}</span><div class="g"><div class="t">${l.t}</div>${l.m ? `<div class="meta">${esc(l.m)}</div>` : ''}</div></div>`).join('')}</div>
    <div class="meta"><b style="color:var(--ink);font-weight:500">Practiced when:</b> ${esc(x.series)}</div>${x.opens.length ? `<div class="meta"><b style="color:var(--ink);font-weight:500">Opens:</b> ${esc(x.opens.join(', '))}</div>` : ''}
    <div class="btns eq"><button class="btn" data-act="sheet" data-v="">Close</button><button class="btn pri" data-act="skill-go" data-v="${esc(x.s.id)}" ${x.can ? '' : 'disabled'}>Practice now</button></div>`;
 }
 
-// History: map sessions and the old numbered lessons (marked Old course), newest first.
-export function vHistory(S, H) {
-  return top('History', back(), '') + `<div class="scroll">${H.days.length ? `<div class="grid g2">${H.days.map((d) => `<div class="blk"><p class="cap">${esc(d.day)}</p>${d.rows.map((r) => r.plain ? `<div class="hrow"><div class="g"><div class="t">${esc(r.t)}</div><div class="meta">${esc(r.m)}</div></div></div>` : `<button class="hrow" data-act="${r.old ? 'hist-old' : 'hist-ses'}" data-v="${r.i}"><div class="g"><div class="t">${esc(r.t)}${r.old ? '<span class="oldc">Old course</span>' : ''}</div><div class="meta">${esc(r.m)}</div></div><span class="chev">›</span></button>`).join('')}</div>`).join('')}</div>` : '<div class="blk"><div class="empty">No lessons yet.</div></div>'}
-   <div class="meta" style="padding:0 4px">Lessons of the old 24-lesson course stay here as they were. Their pass marks do not decide any skill: the map uses your attempts.</div></div>`;
-}
 export function vOldSheet(rec, title) {
   const res = (b) => { const r = b.res; return !r ? 'not reached' : r.n !== undefined ? r.ok + ' of ' + r.n : r.runs !== undefined ? r.runs + ' tries, ' + (r.clean || 0) + ' clean' : '—'; };
   return `<p class="cap" style="margin:0">Old course · ${esc(when(rec.t))}</p><div class="h2">Lesson ${rec.n}${title ? ' · ' + esc(title) : ''}</div><div class="rows" style="margin:0">${(rec.blocks || []).map((b) => `<div class="row"><div class="g"><div class="t">${esc(b.title || b.id)}</div><div class="meta">${esc(b.text || '')}</div></div><span class="meta">${esc(res(b))}</span></div>`).join('')}</div><div class="meta">Recorded by the old course and kept as it was. ${rec.extra ? 'Extra lesson.' : rec.passed ? 'Passed.' : rec.done === false ? 'Ended early.' : 'Not passed.'}</div><div class="btns eq"><button class="btn" data-act="sheet" data-v="">Close</button></div>`;
@@ -196,7 +185,6 @@ export function vPath(S, path) {
 }
 
 // a round since 0.16.0 also has ni / oki (independent answers only): that share is shown; older rounds show their own
-const roundRow = (r) => row(KIND_LABEL[r.kind] || r.kind, when(r.t) + (r.ni !== undefined && r.ni < r.n ? ` · ${r.n - r.ni} not on your own` : ''), `<div class="num">${r.ni !== undefined ? pct(r.oki, r.ni) : pct(r.ok, r.n)}</div><div class="meta num" style="width:48px;text-align:right">${r.med ? fmt(r.med) : '—'}</div>`);
 
 export function vConnect(S) {
   const m = S.midi;
@@ -283,10 +271,13 @@ export function vPractice(S, cfg, data, X = {}) {
 
 export function vPlay(S) {
   const m = S.midi;
-  return topChip('Free play', m) + `<div class="scroll"><div class="blk" style="padding:12px"><div class="kb" id="kbw"></div></div>
-   <div class="grid g2"><div class="blk"><p class="cap">Chord</p><div class="kpi" id="pc">—</div><div class="chips" id="ph" style="margin-top:10px;min-height:28px"></div></div>
-   <div class="blk"><p class="cap">Diagnostics</p><div class="meta" id="pstat" style="margin-bottom:8px"></div><div class="code" id="pl" style="max-height:170px"></div><div class="btns" style="margin-top:10px"><button class="btn" data-act="midi-test">Test output</button><button class="btn" data-act="clear">Clear stuck notes</button><button class="btn" data-act="copylog">Copy log</button></div></div></div></div>`;
+  return topChip('Free play', m) + `<div class="scroll fplay"><div class="fpname"><div class="fpbig" id="pc">Play any keys</div><div class="chips" id="ph"></div></div>
+   <div class="kb" id="kbw"></div>
+   <button class="tlink fpconn" data-act="sheet" data-v="freeconn" aria-haspopup="dialog"><span id="pconn">Connection: ${esc(midiOk(m) ? midiName(m) : 'No piano')}</span>${ICON.right}</button></div>`;
 }
+
+// Free play › Connection: what the piano sends, and the three actions on it.
+export const connSheet = () => plateBody('freeconn', 'Connection', `<p class="meta" id="pstat"></p><div class="code" id="pl" style="max-height:40vh"></div><div class="btns"><button class="btn" data-act="midi-test">Test output</button><button class="btn" data-act="clear">Clear stuck notes</button><button class="btn" data-act="copylog">Copy log</button></div>`);
 
 export function playStatus(m) {
   if (!m.supported) return 'Web MIDI is not available in this browser. On-screen keys and QWERTY still work.';
@@ -300,83 +291,6 @@ export function dur(ms) {
   if (m < 1) return ms > 0 ? '<1 min' : '0 min';
   return m >= 60 ? Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0') + ' min' : m + ' min';
 }
-const DAY_MS = 86400000;
-const dayTitle = (day, today) => {
-  const n = Math.round((Date.parse(today) - Date.parse(day)) / DAY_MS);
-  const nm = new Date(day + 'T00:00:00Z').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
-  return n === 0 ? 'Today · ' + nm : n === 1 ? 'Yesterday · ' + nm : nm;
-};
-const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
-
-// Practice time block: total, last 7 days, days in a row, bars for the last 14 days, one row per day.
-export function practiceBlock(S, rep, today) {
-  if (rep.days.every((x) => !x.ms && !x.keys && !x.tasks && !x.n && !x.runs && !x.lessons)) return `<div class="blk"><p class="cap">Practice time</p><div class="empty">Play something and the time you practise is counted here, day by day.</div></div>`;
-  const tn = Date.parse(today);
-  const byDay = new Map(rep.days.map((x) => [x.day, x]));
-  const last = [];
-  for (let i = 13; i >= 0; i--) { const day = new Date(tn - i * DAY_MS).toISOString().slice(0, 10); last.push(byDay.get(day) || { day, ms: 0 }); }
-  const mx = Math.max(60000, ...last.map((x) => x.ms));
-  // one bar per day: piano time, app-only time, time before the split was measured (0.25.0), bottom to top
-  const seg = (x) => { const p = x.pianoMs || 0, a = (x.splitMs || 0) - p, u = x.ms - (x.splitMs || 0), f = (v) => (x.ms ? (v / x.ms) * 100 : 0).toFixed(1);
-    return (p > 0 ? `<b class="sp" style="height:${f(p)}%"></b>` : '') + (a > 0 ? `<b class="sa" style="height:${f(a)}%"></b>` : '') + (u > 0 ? `<b class="su" style="height:${f(u)}%"></b>` : ''); }; // column-reverse: first = bottom
-  const tip = (x) => (x.splitMs ? ` · piano ${dur(x.pianoMs)} · app ${dur(x.splitMs - x.pianoMs)}` : '');
-  const bars = last.map((x) => `<div class="db${x.day === today ? ' now' : ''}" title="${esc(dayTitle(x.day, today))} · ${dur(x.ms)}${tip(x)}"><i style="height:${x.ms ? Math.max(4, Math.round((x.ms / mx) * 100)) : 0}%">${x.ms ? seg(x) : ''}</i><span>${+x.day.slice(8)}</span></div>`).join('');
-  const anySplit = rep.splitMs > 0, anyOld = rep.totalMs > rep.splitMs;
-  const legend = anySplit ? `<div class="dleg meta"><span><i class="sp"></i>Piano</span><span><i class="sa"></i>App only</span>${last.some((x) => x.ms > (x.splitMs || 0)) ? '<span><i class="su"></i>Not split</span>' : ''}</div>` : '';
-  const splitLine = (p, sp, all) => (sp ? `<div class="meta ptsplit">Piano <b class="num">${dur(p)}</b> · app only <b class="num">${dur(sp - p)}</b>${all > sp ? ` · ${dur(all - sp)} not split` : ''}</div>` : '');
-  const shown = S.daysAll ? rep.days : rep.days.slice(0, 14);
-  const rows = shown.map((x) => {
-    const parts = [], cnt = x.tasks || x.n || 0;
-    if (cnt) parts.push(plural(cnt, 'task') + (x.n ? ' · ' + Math.round((x.ok / x.n) * 100) + '%' : ''));
-    if (x.runs) parts.push(x.runs + (x.runs === 1 ? ' song try' : ' song tries'));
-    if (x.lessons) parts.push(plural(x.lessons, 'lesson'));
-    const split = x.splitMs ? ' · piano ' + dur(x.pianoMs) + (x.splitMs > x.pianoMs ? ' · app ' + dur(x.splitMs - x.pianoMs) : '') + (x.ms > x.splitMs ? ' · ' + dur(x.ms - x.splitMs) + ' not split' : '') : '';
-    return row(esc(dayTitle(x.day, today)), (parts.length ? parts.join(' · ') : x.keys ? 'Keys only' : 'No exercises') + split, `<span class="num dtime">${x.estMs ? '~' : ''}${dur(x.ms)}</span>`);
-  }).join('');
-  const more = rep.days.length > 14 ? `<button class="btn" data-act="days-all" style="margin:8px 0 10px">${S.daysAll ? 'Show last 14 days' : 'Show all ' + rep.days.length + ' days'}</button>` : '';
-  return `<div class="grid g3 ptime">
-   <div class="blk"><p class="cap">Practice time · total</p><div class="kpi num" id="ptTotal">${dur(rep.totalMs)}</div><div class="meta">${plural(rep.activeDays, 'day')} since ${esc(dayTitle(rep.since, today).replace(/^(Today|Yesterday) · /, ''))}</div>${rep.estimatedMs ? `<div class="meta">${dur(rep.estimatedMs)} of it is an estimate (~)</div>` : ''}${anySplit ? splitLine(rep.pianoMs, rep.splitMs, rep.totalMs) : '<div class="meta ptsplit">Piano and app time are split from now on</div>'}</div>
-   <div class="blk"><p class="cap">Last 7 days</p><div class="kpi num">${dur(rep.weekMs)}</div><div class="meta">${rep.weekMs ? 'about ' + dur(Math.round(rep.weekMs / 7)) + ' a day' : 'nothing yet'}</div>${splitLine(rep.weekPianoMs, rep.weekSplitMs, rep.weekMs)}</div>
-   <div class="blk"><p class="cap">Days in a row</p><div class="kpi num">${rep.streak}</div><div class="meta">${rep.today ? 'including today' : rep.streak ? 'practise today to keep it' : 'practise today to start'}</div></div></div>
-   <div class="blk"><p class="cap">Minutes per day · 14 days</p><div class="dbars" role="img" aria-label="Practice minutes per day, last 14 days">${bars}</div>${legend}</div>
-   <div class="blk flush"><p class="cap" style="padding-top:10px">By day</p>${rows}${more}<div class="meta" style="padding:4px 0 10px">Counts only active time: keys or taps in any mode (free play, lessons, songs). A pause over 1 min between them, or time with the app in the background, is not counted. Piano = time between keys of the real piano, up to 1 min apart; app only = the rest (taps, letter buttons, on-screen keys, reading). Time from before piano and app were measured apart counts as piano. Each day is by this device's clock.${rep.estimatedMs ? ' ~ = before time was measured: estimated from saved answers and song tries.' : ''}</div></div>`;
-}
-
-export function vProgress(S, d, cfg) {
-  const now = Date.now();
-  const rep = E.practiceReport(d, now, (t) => new Date(t).getTimezoneOffset());
-  const today = E.dayLabel(E.dayOf(now, (t) => new Date(t).getTimezoneOffset()));
-  const wk = d.rounds.filter((r) => now - r.t < 7 * 86400000);
-  // First try on your own: only answers that were not a retry, a repeat of the task before, hinted or a teaching repeat (log dep)
-  const wlog = (d.log || []).filter((a) => now - a.t < 7 * 86400000 && a.mode !== 'feel' && a.kind !== 'drill'), ind = wlog.filter((a) => !(a.dep && a.dep.length));
-  const acc = ind.filter((a) => a.first).length, tot = ind.length;
-  // the same answers as the first-try KPI: By feel rounds (0.9 s at a fast beat) are not mixed into this median (0.23.1)
-  const med = E.median(wk.filter((r) => r.med && r.kind !== 'feel').map((r) => r.med));
-  const other = !tot && (wk.length || (d.log || []).some((a) => now - a.t < 7 * 86400000)); // only By feel or drills this week
-  const empty = !d.rounds.length;
-  const last = d.rounds.filter((r) => (r.ni ?? r.n) > 0).slice(-8), rOk = (r) => (r.ni !== undefined ? r.oki : r.ok), rN = (r) => (r.ni !== undefined ? r.ni : r.n);
-  const pts = last.map((r, i) => `${last.length < 2 ? 150 : 4 + (i * 288) / (last.length - 1)},${52 - (rOk(r) / rN(r)) * 46}`);
-  const colr = ['var(--dim)', 'var(--neg)', 'var(--acc)', 'var(--pos)'];
-  const heat = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((pc) => `<div style="background:${colr[E.mastery(d.items['note:' + pc])]}">${E.SHARP[pc]}</div>`).join('');
-  const kinds = [['note', 'Notes'], ['interval', 'Intervals'], ['chord', 'Chords']].map(([k, l]) => {
-    const all = E.poolFor(k, { ...cfg, notes: { keys: 'All' }, intervals: { max: 12, dir: 'Both' }, chords: { major: true, minor: true, dom7: !!cfg.chords.dom7 } });
-    return row(l, '', `<span class="meta num">${all.filter((x) => E.mastery(d.items[x]) === 3).length} of ${all.length} solid</span>`);
-  }).join('');
-  // Weak points: only items that are weak on their own answers (under 90 % first try, none yet, or slow); until 0.22.5 every
-  // item not solid yet was listed, so a beginner saw six "weak points" at 100 % (1 of 1 first try).
-  const isWeak = (s) => { const a = E.indAcc(s); return a === null || a < 0.9 || s.avg > 2500; };
-  const weak = E.weakest(d.items, 40).filter((k) => isWeak(d.items[k])).slice(0, 6);
-  return topChip('Progress', S.midi) + `<div class="scroll">${practiceBlock(S, rep, today)}<div class="grid g3">
-   <div class="blk"><p class="cap">First try on your own · 7 days</p><div class="kpi num" id="indAcc">${pct(acc, tot)}</div><div class="meta">${tot ? `${acc} of ${tot} tasks` + (wlog.length > tot ? ` · ${wlog.length - tot} retries, repeats and hinted tasks not counted` : '') : other ? 'Counts Notes, Read notes, Intervals and Chords tasks: none this week. By feel and the drills show in their own results.' : 'Play a round to see it.'}</div><svg class="spark" viewBox="0 0 300 56">${last.length ? `<polyline points="${pts.join(' ')}" fill="none" stroke="var(--acc)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>` : ''}</svg></div>
-   <div class="blk"><p class="cap">Median time · 7 days</p><div class="kpi num">${med ? fmt(med) : '—'}</div><div class="meta">${empty ? 'Play a round to see it.' : med ? 'per answer, the tasks of the KPI before' : 'no task rounds this week'}</div></div>
-   <div class="blk"><p class="cap">Rounds</p><div class="kpi num">${d.rounds.length}</div><div class="meta">${wk.length} this week</div></div></div>
-   <div class="grid g2"><div class="blk"><p class="cap">Notes · mastery</p>${empty && !Object.keys(d.items).length ? '<div class="empty">Notes appear here after your first round.</div>' : `<div class="heat">${heat}</div><div class="meta" style="margin-top:10px;display:flex;gap:12px;flex-wrap:wrap"><span>Grey new</span><span style="color:var(--neg)">Red weak</span><span style="color:var(--acc)">Amber learning</span><span style="color:var(--pos)">Green solid</span></div>`}</div>
-   <div class="blk flush"><p class="cap" style="padding-top:10px">Coverage</p>${kinds}</div></div>
-   <div class="grid g2"><div class="blk flush"><p class="cap" style="padding-top:10px">Weak points</p>${weak.length ? weak.map((k) => { const s = d.items[k], i = s.ind || { n: 0, first: 0 }; return row(esc(E.itemLabel(k, cfg.blackNames)), i.n ? `${i.first} of ${i.n} first try on your own` : 'no answer on your own yet', `<span class="meta num">${pct(i.first, i.n)} · ${s.avg ? fmt(s.avg) : '—'}</span>`); }).join('') : '<div class="empty">Nothing weak yet.</div>'}</div>
-   <div class="blk flush"><p class="cap" style="padding-top:10px">History</p>${empty ? '<div class="empty">No rounds yet.</div>' : d.rounds.slice(-10).reverse().map(roundRow).join('')}</div></div>
-   <div class="btns"><button class="btn" data-act="sheet" data-v="export">Back up progress</button><button class="btn" data-act="sheet" data-v="import">Restore</button><button class="btn" data-act="export-stats">Export full stats</button></div></div>`;
-}
-
 function installRow(S) {
   const i = S.install ? S.install() : {};
   if (i.standalone) return row('Install app', 'Running as an installed app', '<span class="meta">Installed</span>');
@@ -385,12 +299,12 @@ function installRow(S) {
   return row('Install app', 'Use the browser menu › Install app or Add to Home screen', '');
 }
 
-// Metronome on piano (0.13.0, trial): one switch, a status line, and a test once a Roland piano answered.
+// Metronome on piano (0.13.0, trial): who clicks, a status line, and a test once a Roland piano answered.
 function pianoMetroRows(S, cfg) {
   const m = S.midi, p = S.pm ? S.pm() : { phase: 'off' };
-  const sw2 = `<button class="sw" role="switch" aria-checked="${!!cfg.pianoMetro}" data-act="pm-tog" aria-label="Metronome on piano"></button>`;
+  const from = [['piano', 'Piano'], ['phone', 'Phone']].map(([v, n]) => `<button data-act="pm-tog" data-v="${v}" aria-pressed="${(v === 'piano') === !!cfg.pianoMetro}">${n}</button>`).join('');
   let meta;
-  if (!cfg.pianoMetro) meta = m.sysexErr ? 'Piano control was not allowed. Tap the lock icon next to the address › Permissions › MIDI › Allow, then switch this on again.' : 'Trial, Roland pianos: songs use the piano\'s own metronome instead of the app click. The app sets its tempo and switches it on and off.';
+  if (!cfg.pianoMetro) meta = m.sysexErr ? 'Piano control was not allowed. Tap the lock icon next to the address › Permissions › MIDI › Allow, then pick Piano again.' : 'Piano is a trial for Roland pianos: songs use its own metronome, and the app sets the tempo.';
   else if (!m.supported || !m.access) meta = 'Connect the piano first.';
   else if (!m.sysex) meta = 'Waiting for piano control permission.';
   else if (!midiOk(m) || !m.outputId) meta = 'Choose the piano as input and output.';
@@ -398,7 +312,7 @@ function pianoMetroRows(S, cfg) {
   else if (p.phase === 'none') meta = 'No Roland piano answered. Songs use the app click.';
   else if (p.ready) meta = esc(p.name) + ' answered' + (p.rtt != null ? ' · round trip ' + p.rtt + ' ms' : '') + (p.read != null ? ' · its metronome reads ' + (p.read ? 'on' : 'off') : '') + '. Songs: the Metronome switch now uses the piano.';
   else meta = 'Waiting for the piano.';
-  return row('Metronome on piano', meta, sw2) + (cfg.pianoMetro && p.ready ? tapRow('data-act="pm-test"', 'Test piano metronome', '8 clicks at 80 bpm on the piano', '<span class="meta">›</span>') : '');
+  return row('Click comes from', meta, `<div class="seg" role="group" aria-label="Click comes from">${from}</div>`) + (cfg.pianoMetro && p.ready ? tapRow('data-act="pm-test"', 'Test the piano click', '8 clicks at 80 bpm', '<span class="meta">›</span>') : '');
 }
 
 const midiErr = (e) => e === 'InvalidStateError'
@@ -408,14 +322,25 @@ const midiErr = (e) => e === 'InvalidStateError'
     : 'Access failed: ' + esc(e) + '. Allow MIDI in the site settings of this browser, then try again.';
 
 export function vSettings(S, cfg) {
-  return topChip('Settings', S.midi) + `<div class="scroll"><div class="grid g2"><div class="grid">
-   <div class="blk flush"><p class="cap" style="padding-top:10px">Training</p>${row('Auto-next', 'Move on after a correct answer', sw('autoNext', cfg.autoNext))}${row('Break offer', 'Suggest a short break when playing gets worse', sw('breakOffer', cfg.breakOffer !== false))}${row('Chord window', 'Time allowed between key presses', seg('window', [[150, '150'], [250, '250'], [400, '400 ms']], cfg.window))}${row('Black key names', '', seg('blackNames', [['sharp', '♯'], ['flat', '♭'], ['both', 'Both']], cfg.blackNames))}${row('Round length', '', seg('round', [[10, '10'], [20, '20'], [30, '30']], cfg.round))}${row('Song stage is passed after', 'Clean tries in a row, for Notes and for Rhythm', seg('song.solid', [[2, '2'], [3, '3'], [5, '5'], [8, '8']], cfg.song.solid))}</div>
-   ${S.recSet ? S.recSet() : ''}
-   </div>
-   <div class="grid"><div class="blk flush"><p class="cap" style="padding-top:10px">Piano</p>${row('Device', '', chip(S.midi))}${pianoMetroRows(S, cfg)}${tapRow('data-act="mictest"', 'Microphone test', 'Check how this phone records the piano', '<span class="meta">›</span>')}</div>
-   <div class="blk flush"><p class="cap" style="padding-top:10px">App</p>${installRow(S)}${tapRow('data-act="check-update"', 'Check for updates', S.checking ? 'Checking…' : 'Version ' + APP_VERSION, '<span class="meta">' + (S.newVersion ? 'Update ready' : '›') + '</span>')}${S.newVersion ? tapRow('data-act="reload"', 'Update now', 'Reload with the new version', '<span class="meta">›</span>') : ''}</div>
-   ${S.recSet2 ? S.recSet2() : ''}
-   ${BK.blockHtml(S.bk, S)}<div class="blk flush"><p class="cap" style="padding-top:10px">Data</p>${tapRow('data-act="sheet" data-v="export"', 'Back up progress', 'Copy as JSON', '<span class="meta">›</span>')}${tapRow('data-act="export-stats"', 'Export full stats', 'Every attempt and setting as JSON, for analysis', '<span class="meta">›</span>')}${tapRow('data-act="sheet" data-v="import"', 'Restore', 'Paste JSON or open a file, merge with this device', '<span class="meta">›</span>')}${row('Key history', arcLine(S.arcInfo), '')}</div></div></div></div>`;
+  const h = (t) => `<div class="sech"><h2>${t}</h2></div>`, go = '<span class="meta">›</span>';
+  const tap = (act, t, m) => tapRow(act, t, m, go);
+  const lat = cfg.lat && cfg.lat.ms != null ? `${cfg.lat.ms} ms, measured` : 'Not measured. Do it once for each device';
+  const left = h('Lessons') + row('Go on after a right answer', '', sw('autoNext', cfg.autoNext)) + row('Offer a break', 'When playing gets worse', sw('breakOffer', cfg.breakOffer !== false))
+    + row('Notes in a round', '', seg('round', [[10, '10'], [20, '20'], [30, '30']], cfg.round)) + row('Black keys', '', seg('blackNames', [['sharp', 'C♯'], ['flat', 'D♭'], ['both', 'Both']], cfg.blackNames))
+    + row('Chord keys may be apart', '', seg('window', [[150, '150'], [250, '250'], [400, '400 ms']], cfg.window)) + row('A song step is done after', 'Clean tries in a row, for Notes and for Rhythm', seg('song.solid', [[2, '2'], [3, '3'], [5, '5'], [8, '8']], cfg.song.solid))
+    + (S.recSet ? S.recSet() : '');
+  const dev = midiOk(S.midi);
+  const right = h('Piano') + tapRow('data-go="connect"', `<span class="dot ${dev ? '' : 'off'}"></span> ${esc(dev ? (midiName(S.midi) || 'Piano') + ' is connected' : 'No piano')}`, '', go)
+    + pianoMetroRows(S, cfg)
+    + row('Sound delay', '<span id="latMeta">' + lat + '</span>', '<button class="btn" data-act="sg" data-x="cal">Measure</button>')
+    + tap('data-act="mictest"', 'Test the microphone', 'Check how this phone records the piano')
+    + (S.recSet2 ? S.recSet2() : '')
+    + h('Data') + BK.blockHtml(S.bk, S)
+    + tap('data-act="sheet" data-v="export"', 'Back up as a file', 'Copy as JSON or save a file') + tap('data-act="sheet" data-v="import"', 'Restore', 'Adds to what is here, deletes nothing')
+    + tap('data-act="export-stats"', 'Export all statistics', 'Every attempt and setting as JSON, for analysis') + row('Key history', arcLine(S.arcInfo), '')
+    + h('App') + installRow(S) + row('Version ' + APP_VERSION, S.checking ? 'Checking…' : S.newVersion ? 'Update ready' : 'Up to date', '<button class="btn" data-act="check-update">Check</button>')
+    + (S.newVersion ? tap('data-act="reload"', 'Update now', 'Reload with the new version') : '');
+  return topChip('Settings', S.midi) + `<div class="scroll two sgx"><div class="pn">${left}</div><div class="pn">${right}</div></div>`;
 }
 
 // Settings › Data (0.39.0): where the song attempts are kept on this device.

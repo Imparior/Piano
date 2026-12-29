@@ -1,6 +1,7 @@
 // 0.73.0 big check F8 (claim z02): one set of status words and colours. The same bar (both hands) carries the same word on
 // the Songs card, the song screen (bar map, pill, bar sheet) and the Start Learning map, and one colour means one word.
 // Run: python3 -m http.server 8123 & node e2e/words.mjs   (W=832, SHOTS=dir, DSF=2)
+import { pickSong, planSong } from './ui.mjs';
 import { createRequire } from 'module';
 import { lpFixture } from './lpfix.mjs';
 import { framed } from './ui.mjs';
@@ -24,14 +25,16 @@ await page.goto(URL + '#/songs'); await sleep(600);
 ok((await page.evaluate(lpFixture, { now: Date.now() })) > 40, 'fixture history stored');
 await page.reload(); await sleep(900);
 
-// Songs card: the Both row of the first piece, and its counts
-const card = await page.$$eval('.strip.sm', (s) => [...s[0].querySelectorAll(':scope > .sr')].filter((r) => r.querySelector('.sl').textContent === 'Both')[0] && [...[...s[0].querySelectorAll(':scope > .sr')].pop().querySelectorAll('.c')].map((c) => ({ cls: c.className, bg: getComputedStyle(c).backgroundColor })));
-ok(!!card && card.length === 69, 'Songs card: a Both row with 69 bars');
-await shot('songs-card', '.blk:has(.strip.sm)');
+// Songs: the map of the piece, both hands
+await pickSong(page, 'shchedryk');
+await page.click('[data-x=sghands][data-v=B]').catch(() => {}); await sleep(200);
+const card = await page.$$eval('.sgmap .bc', (a) => a.map((e) => ({ cls: e.className, label: e.getAttribute('aria-label').replace(/^Bar \d+, /, ''), bg: getComputedStyle(e).backgroundImage })));
+ok(card.length === 69, 'Songs map: 69 bars');
+await shot('songs-card', '.sgmap');
 
 // Start Learning map
-await page.click('[data-act=gd][data-x=open]'); await sleep(500);
-const guide = await page.$$eval('.gmap i', (a) => a.map((i) => ({ cls: i.className, title: i.title.replace(/^Bar \d+: /, ''), bg: getComputedStyle(i).backgroundColor })));
+await planSong(page, 'shchedryk'); await sleep(500);
+const guide = await page.$$eval('.gmap i', (a) => a.map((i) => ({ cls: i.className, title: i.title.replace(/^Bar \d+: /, ''), bg: getComputedStyle(i).backgroundImage })));
 ok(guide.length === 69, 'Start Learning map: 69 bars');
 await shot('start-learning');
 
@@ -40,13 +43,13 @@ await page.click('[data-act=gd][data-x=free]'); await sleep(500);
 await page.click('#handSeg [data-v=B]').catch(() => {}); await sleep(200);
 await page.click('#phBtn'); await sleep(300); // 0.103.0: the map stands in the plate of the bars
 await page.evaluate(() => window.__piano.setRange(0, 1)); await sleep(300);
-const map = await page.$$eval('#stripw .mgrid .mc', (a) => a.map((e) => ({ cls: e.className, label: e.getAttribute('aria-label').replace(/^Bar \d+, /, ''), bg: getComputedStyle(e).backgroundColor })));
+const map = await page.$$eval('#stripw .mgrid .mc', (a) => a.map((e) => ({ cls: e.className, label: e.getAttribute('aria-label').replace(/^Bar \d+, /, ''), bg: getComputedStyle(e).backgroundImage })));
 ok(map.length === 69, 'song screen map: 69 bars');
 await shot('song-map', '#stripw');
 
 const split = [];
 for (let b = 0; b < 69; b++) if (!(word(card[b].cls) && word(card[b].cls) === word(guide[b].cls) && word(guide[b].cls) === word(map[b].cls) && guide[b].title === map[b].label)) split.push([b + 1, word(card[b].cls), word(guide[b].cls), word(map[b].cls)]);
-ok(!split.length, 'every bar: the same word on the Songs card, Start Learning and the song map ' + JSON.stringify(split.slice(0, 5)));
+ok(!split.length, 'every bar: the same word on the Songs map, Start Learning and the song map ' + JSON.stringify(split.slice(0, 5)));
 const colours = {};
 for (const x of [...card, ...guide, ...map]) (colours[word(x.cls)] = colours[word(x.cls)] || new Set()).add(x.bg);
 const bg = Object.values(colours).map((s) => [...s].join());

@@ -1,6 +1,7 @@
 // Old takes (audio stage 0): the Songs card lists a piece's finished long tries and Play sends one to the piano exactly
 // as recorded; Stop, Close and leaving cut it with no key left down.
 // Run: python3 -m http.server 8123 & node e2e/takes.mjs   (SHOTS=dir for screenshots)
+import { pickSong } from './ui.mjs';
 import { createRequire } from 'module';
 import { framed } from './ui.mjs';
 const require = createRequire(import.meta.url);
@@ -35,8 +36,9 @@ for (const [W, H] of process.env.W ? [[+process.env.W, +(process.env.H || 727)]]
   ok(!(await page.$('[data-act=takes]')), 'no long tries yet: no button');
   await page.addInitScript((log) => { if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.setItem('piano.songs.v1', JSON.stringify({ v: 2, up: 3, songs: {}, log })); } }, [row(-86400000, '0-24'), row(-1000, '0-8'), row(0, '0-69')]);
   await page.reload(); await sleep(1200);
+  await pickSong(page, 'shchedryk');
   const btn = '[data-act=takes][data-id=shchedryk]';
-  ok((await page.textContent(btn).catch(() => '')) === 'Old takes · 2', 'the card counts the two long tries');
+  ok(/^Old takes\s*2 takes$/.test(await page.textContent(btn).catch(() => '')), 'the song counts the two long tries');
   await page.click(btn); await sleep(300);
   const rows = () => page.$$eval('#sheet .take', (l) => l.map((r) => r.textContent));
   const list = await rows();

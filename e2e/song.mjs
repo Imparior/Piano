@@ -2,7 +2,7 @@
 // Run: python3 -m http.server 8123 & node e2e/song.mjs   (SHOTS=dir saves screenshots)
 import { createRequire } from 'module';
 import { writeMidi } from '../js/engine/midifile.js';
-import { counts, framed, stageOf, typeBpm } from './ui.mjs';
+import { counts, framed, openSong, pickSong, stageOf, typeBpm } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -46,11 +46,12 @@ const press = async (ids, hold = 40) => {
 };
 const playRun = async () => { for (let k = 0; k < 200; k++) { const s = await sp(); if (!s.ids) break; await press(s.ids); } };
 
-ok((await page.textContent('.blk .h2')).includes('Shchedryk'), 'song list shows Shchedryk');
-ok((await page.textContent('[data-act=song-open][data-ph="0"]')) === 'Open', 'each song has Open (and Continue for its next step)');
+await pickSong(page, 'shchedryk');
+ok((await page.textContent('.dpane h2')).includes('Shchedryk'), 'song list shows Shchedryk');
+ok((await page.textContent('[data-act=song-open][data-ph="0"]')) === 'Play it myself', 'each song has Play it myself (Continue for its next step is in the menu)');
 await shot('01-songs');
 
-await page.click('[data-act=song-open][data-ph="0"]');
+await openSong(page, 'shchedryk');
 await sleep(250);
 // Notes mode is the default: it waits and checks keys only, so the 40 ms taps below are fine
 ok((await stageOf(page)) === 'Explore', 'a new range opens in Explore (0.45.0), Learn with notes');
@@ -182,7 +183,7 @@ ok(s && s.n === 16 && (await page.textContent('.top h1')) === 'Test tune', 'impo
 ok(/Bars 1–4/.test(await page.textContent('#frange .phl')), 'phrases suggested from bars');
 await page.goto(URL + '#/songs');
 await sleep(200);
-ok((await page.$$eval('.blk .h2', (a) => a.map((x) => x.textContent))).some((t) => t.startsWith('Test tune')), 'imported song stays in the list');
+ok((await page.$$eval('.sgrow .t', (a) => a.map((x) => x.textContent))).some((t) => t.startsWith('Test tune')), 'imported song stays in the list');
 
 // note fill: in Notes mode the note block itself fills while the key is held; a short note is not a mistake
 await page.goto(URL + '#/songs');
@@ -338,7 +339,7 @@ lastRun = await page.evaluate(() => window.__piano.prog().log.slice(-1)[0]);
 ok(lastRun.ab === 1 && lastRun.errs === 1 && mR.streak === 0 && mR.n.streak === 0 && mR.ab === 1 && bk.runs === 2 && bk.cleans === 1, 'restart after a wrong key = failed attempt: streak 0, ab 1, block 1 clean of 2: ' + JSON.stringify({ streak: mR.streak, ab: mR.ab, bk }));
 await page.evaluate(() => { window.__piano.state().ses.on = false; window.__piano.show('songs'); });
 await sleep(200);
-await page.click('[data-act=song-open][data-ph="0"]');
+await openSong(page, 'shchedryk');
 await sleep(200);
 ok((await page.evaluate(() => window.__piano.cfg().song.mode)) === (JSON.parse(cfgBefore).mode || 'notes') && (await stageOf(page)) === (/rhythm|perf/.test(JSON.parse(cfgBefore).mode) ? 'Perform' : 'Learn') && (await blk()).hands === JSON.parse(cfgBefore).hands, 'after the lesson the song opens with the player\'s own settings');
 

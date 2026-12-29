@@ -14,19 +14,19 @@ import * as SV from '../songview.js';
 import * as HV from '../harmonyview.js';
 import * as STF from '../staffview.js';
 import { buildKeyboard, rangeForWidth, attachPointers } from '../keyboard.js';
-import { $, S, allSongs, appEl, cfg, findSong, held, realSongs, saveCfg, th } from './store.js';
+import { $, S, allSongs, appEl, cfg, held, realSongs, saveCfg, th } from './store.js';
 import { ST } from './state.js';
-import { histInfo, kindsInfo, mainPiece, mapInfo, prereqFor, skillInfo, stepOptions, todayInfo, tzNow } from './today.js';
-import { gdDoneInfo, gdInfo, gdNextLine, gdOn, gdStartInfo, gdWhyInfo } from './guided.js';
+import { kindsInfo, mapInfo, prereqFor, skillInfo, stepOptions, todayInfo } from './today.js';
+import { gdDoneInfo, gdInfo, gdOn, gdStartInfo, gdWhyInfo } from './guided.js';
 import { lesFoot, lesHead, lesOn, planClosed, planHtml } from './lessonui.js';
 import { drillInfo, rhyMount, rhyPause } from './drills.js';
 import { lhTm, lhmModel, lhmMount } from './lhmemory.js';
-import { cal, calSheetHtml, calStop, songPerfLine, stageNow } from './songact.js';
+import { cal, calSheetHtml, calStop, stageNow } from './songact.js';
 import { rtInfo } from './rtrainer.js';
 import { songWords } from './songpaint.js';
 import { metroSheetFor, sheetLeave } from './metrosheet.js';
-import { chordSheetHtml, lhBase, lhInfo, patStates, songLhLine } from './accomp.js';
-import { PV, SC, abandon, flowOff, flowOn, kbOff, memInfo, mountSong, nxSlot, scored, smode, sview, tempoPct } from './songcore.js';
+import { chordSheetHtml, lhBase, lhInfo, patStates } from './accomp.js';
+import { SC, abandon, flowOff, flowOn, kbOff, memInfo, mountSong, nxSlot, scored, smode, sview, tempoPct } from './songcore.js';
 import { note, pianoClick, pm, pmFree, releaseVirtual } from './hub.js';
 import { ladInfo, paintSesTime, sesLine, stopPreview } from './ladder.js';
 import { metro, stopListen } from './listen.js';
@@ -46,17 +46,21 @@ import { srIntroPaint, srKbRange, srMountKb, srNextTask, srPaint } from './staff
 import { kcKb, kcNextTask, kcPaint } from './keycourse.js';
 import { whyClose, whyPaint } from './explain.js';
 import { rtSheetHtml } from './rtstage.js';
-import { takesOf, takesSheetHtml, takesStop } from './takes.js';
+import { takesSheetHtml, takesStop } from './takes.js';
 import { recLine, recMount, recSheetHtml, recSheetLeave, recsBody, recsLeave } from './recording.js';
 import { playMount, playScreen } from './recplayer.js';
 import { compareMount, compareScreen } from './reccompare.js';
+import * as SGV from '../songsview.js';
+import { songSheetInfo, songsInfo } from './songscreen.js';
+import * as PGV from '../progressview.js';
+import { historyInfo, progressInfo } from './progressinfo.js';
 
 /* ---------- screens ---------- */
 const BODY = {
   home: () => V.vHome(S, todayInfo()),
   sesdone: () => V.vSesDone(S, S.sesDone, E.recordRows(S.sesDone.rec, allSongs())),
-  skills: () => V.vSkills(S, mapInfo()),
-  history: () => V.vHistory(S, histInfo()),
+  skills: () => PGV.vSkills(S, mapInfo()),
+  history: () => PGV.vHistory(S, historyInfo()),
   path: () => V.vPath(S, E.pathState({ items: ST.data.items, prog: ST.prog, songs: realSongs().filter((s) => !s.songOnly), th: th() })),
   lessons: () => V.vLessons(S, todayInfo()),
   warmups: () => V.vWarmups(S, E.warmupGroups([...WARMUPS.slice(0, 4), E.circleNext(CIRCLE, ST.prog, th()), ...WARMUPS.slice(4)])),
@@ -92,9 +96,9 @@ const BODY = {
   lhm: () => LV.vLhm(S, lhmModel()),
   checkdone: () => DV.vCheckDone(S),
   play: () => V.vPlay(S),
-  progress: () => V.vProgress(S, ST.data, cfg),
+  progress: () => PGV.vProgress(S, progressInfo()),
   settings: () => V.vSettings(S, cfg),
-  songs: () => SV.vSongs(S, realSongs().map((s) => findSong(s.id)), { main: (s) => !!mainPiece() && mainPiece().id === (s.base || s.id), model: (s) => E.stripModel(s, PV(s)), words: (s) => songWords(s), next: (s) => E.nextStep(s, PV(s), Date.now(), { tzMin: tzNow() }), perf: songPerfLine, takes: (s) => takesOf(s).length, lh: songLhLine, gl: (s) => scored(s) && !s.warm, gnext: gdNextLine }),
+  songs: () => SGV.vSongs(S, songsInfo()),
   song: () => { S.pianoClick = pianoClick(); const P = S.sp; return SV.vSong(S, { ...cfg, song: SC() }, { letters: !!cfg.song.letters, pedal: S.ses.on || !P || P.gd || P.gflow ? null : !!cfg.song.pedal, mode: smode(), stage: stageNow(P), flow: P.gflow ? true : scored(P.song) && !P.o && !P.gd && !S.ses.on ? flowOn() : undefined, sit: !!P.gflow, guided: !P.gflow && cfg.flow.mode === 'guided', trans: !P.gflow && cfg.flow.mode === 'trans', scored: scored(P.song), words: scored(P.song) ? songWords(P.song)[P.hands] : null, recLine: recLine(), lh: lhInfo(P.song), sec: P.sec, stp: P.stp, stpOn: !!P.stp && P.from === P.stp.from && P.to === P.stp.to, perfAll: P.perfAll, view: sview(), ladder: ladInfo(), guide: gdInfo(), les: lesOn('song'), gl: scored(P.song) && !P.song.warm && !S.ses.on && !gdOn(), kbCan: V.midiOk(S.midi), kbOff: kbOff(), mem: memInfo(P), nxp: nxSlot(P), rt: rtInfo(P), tempoPct: tempoPct(P.song) }); },
   hsum: () => HV.vHSum(S.hsum, E.H_BUILD),
   beat: () => HV.vBeat(S.beat, V.chip(S.midi)),
@@ -105,7 +109,6 @@ const BODY = {
 };
 
 export const banner = () => (S.newVersion ? '<div class="banner" style="margin-top:8px"><div class="g">New version · tap to update</div><button class="btn" data-act="reload">Update</button></div>' : '');
-
 
 function unmount() {
   releaseVirtual();
@@ -129,7 +132,6 @@ function unmount() {
   if (S.sr) clearTimeout(S.sr.tm);
   ST.kb = null; ST.kbInput = null;
 }
-
 
 export function show(name) {
   if (!BODY[name]) name = 'home';
@@ -161,6 +163,8 @@ export function show(name) {
   recsLeave(name);
   if (name !== 'song') S.fsetup = S.frange = false; // the plates open closed on the next piece
   if (S.screen === 'song' && name === 'songs' && S.sp && !S.sp.gflow && flowOn()) { flowOff(); saveCfg(); } // ‹ leaves in one tap: the piece opens in Learn next time
+  if (S.screen === 'song' && name === 'songs' && S.sp) S.sgSel = S.sp.song.base || S.sp.song.id; // back on the list: the song just left is picked
+  if (name === 'songs' && !['songs', 'song', 'guide', 'lhm', 'recs'].includes(S.screen)) S.sgDet = false; // from another screen a phone shows the list
   S.screen = name;
   document.title = 'Piano';
   appEl.innerHTML = V.shell(name, BODY[name](), banner(), lesOn(name) ? { head: lesHead(name), foot: lesFoot(name) } : null);
@@ -178,7 +182,6 @@ export function show(name) {
   if (name === 'play') { mountKb(); paintPlay(); }
   if (name === 'feel') { if (S.feel.started) feelPaint(); else feelCount(); }
   if (name === 'beat') { mountKb(); beatPaint(); beatLoop(); }
-  if (name === 'skills' && S.mapTrack) { const el = $('tr-' + S.mapTrack); S.mapTrack = ''; if (el) el.scrollIntoView({ block: 'start' }); }
   if (name === 'rhy') rhyMount();
   if (name === 'rcx') rcMount();
   if (name === 'shift') { if (S.sh.started) shPaint(); else shCount(); }
@@ -229,6 +232,7 @@ export function closeOnTop() {
   const dp = $('dplate');
   if (dp && dp.classList.contains('open')) { dp.classList.remove('open'); return true; }
   if (S.screen === 'practice' && S.det && !S.sheet && matchMedia(PHONE_Q).matches) { S.det = false; show('practice'); return true; }
+  if (S.screen === 'songs' && S.sgDet && !S.sheet && matchMedia(PHONE_Q).matches) { S.sgDet = false; show('songs'); return true; }
   if (S.sheet) {
     if (['lesnext', 'early', 'stepback', 'prereq'].includes(S.sheet)) return false;
     if (S.why) whyClose(); else { S.sheet = null; paintSheet(); }
@@ -249,7 +253,6 @@ window.addEventListener('hashchange', () => {
   }
   show(location.hash.replace('#/', '') || 'home');
 });
-
 
 export function paintSheet() {
   if (S.sheet !== 'lesplan') planClosed();
@@ -272,13 +275,17 @@ export function paintSheet() {
   if (S.sheet === 'rtres' && S.sp && S.sp.rtj) { $('sheet').innerHTML = bg(rtSheetHtml(S.sp)); return; } // Rhythm Trainer result (W2-E)
   if (['rec', 'reclim', 'recmore', 'recren', 'recexp', 'recpick', 'recsync'].includes(S.sheet)) { $('sheet').innerHTML = bg(recSheetHtml()); return; } // the microphone (audio stage 3)
   if (S.sheet === 'takes') { $('sheet').innerHTML = bg(takesSheetHtml()); return; } // old tries of a piece (stage 0 of recordings)
+  if (S.sheet === 'songmore' || S.sheet === 'songfing') { const x = songSheetInfo(); if (x) { $('sheet').innerHTML = bg(S.sheet === 'songmore' ? SGV.moreSheet(x) : SGV.fingersSheet(x)); return; } S.sheet = null; }
+  if (S.sheet === 'progmore') { $('sheet').innerHTML = bg(PGV.moreSheet()); return; }
+  if (S.sheet === 'freeconn') { $('sheet').innerHTML = bg(V.connSheet()); paintPlay(); return; }
+  if (S.sheet === 'progans') { $('sheet').innerHTML = bg(PGV.answersSheet(ST.data, cfg)); return; }
+  if (S.sheet === 'songsabout') { $('sheet').innerHTML = bg(SGV.aboutSheet()); return; }
   if (S.sheet === 'songhow') { $('sheet').innerHTML = bg(STF.howToHtml()); const K = STF.HOWTO_KEYS, h = $('hkb'); if (h) buildKeyboard(h, K.lo, K.hi, 110).paint(K.states, K.labels, {}); return; }
   if (S.sheet === 'songpat' && S.sp && S.sp.song.base) { $('sheet').innerHTML = bg(SV.patSheet(lhBase(S.sp.song), patStates(S.sp.song), S.sp.song.pat, S.patSel || S.sp.song.pat)); return; }
   if (S.sheet === 'songchords' && S.sp && S.sp.song.base) { $('sheet').innerHTML = bg(chordSheetHtml(S.sp.song)); return; }
   const ss = sesSheet();
   $('sheet').innerHTML = ss ? `<div class="sheetbg"${ss.bg ? ' data-act="sheet" data-v="" data-bg' : ''}><div class="sheet">${ss.html}</div></div>` : S.sheet === 'songimp' && S.imp ? `<div class="sheetbg" data-act="sheet" data-v="" data-bg><div class="sheet">${SV.vImportSheet(S)}</div></div>` : V.vSheet(S, ST.data);
 }
-
 
 // Sheets of Today, the session, the skill map and history.
 function sesSheet() {
@@ -294,7 +301,6 @@ function sesSheet() {
   if (k === 'oldrec') { const rec = (ST.data.lessons || [])[S.oldSel]; return rec ? { html: V.vOldSheet(rec, (E.LESSONS.find((l) => l.n === rec.n) || {}).title || ''), bg: true } : null; }
   return null;
 }
-
 
 export function mountKb(range, plain) {
   const host = $('kbw');
@@ -318,7 +324,6 @@ window.addEventListener('resize', () => {
   }, 150);
 });
 
-
 /* ---------- free play ---------- */
 export function paintPlay() {
   if (!ST.kb) return;
@@ -331,9 +336,13 @@ export function paintPlay() {
   const nameOf = (m) => sp[m % 12] || E.SHARP[m % 12];
   held.forEach((_, m) => (labels[m] = nameOf(m)));
   ST.kb.paint(o, labels);
-  $('pc').textContent = E.chordLabel(c) || '—';
-  const names = [...held.keys()].sort((a, b) => a - b).map((m) => `<span class="chip">${nameOf(m)}${E.octaveOf(m)}</span>`).join('');
-  $('ph').innerHTML = names || '<span class="meta">Play any keys. Names appear here.</span>';
-  $('pl').textContent = S.log.slice(0, 12).join('\n') || 'Waiting for events…';
-  $('pstat').textContent = V.playStatus(S.midi);
+  const keys = [...held.keys()].sort((a, b) => a - b);
+  const names = keys.map((m) => `<span class="chip">${nameOf(m)}${E.octaveOf(m)}</span>`).join('');
+  $('pc').textContent = keys.length ? E.chordLabel(c) || keys.map(nameOf).join(' ') : 'Play any keys';
+  $('ph').innerHTML = names || '<span class="meta">The name of the note or chord appears here.</span>';
+  $('pconn').textContent = 'Connection: ' + (V.midiOk(S.midi) ? V.midiName(S.midi) : 'No piano');
+  if ($('pl')) {
+    $('pl').textContent = S.log.slice(0, 12).join('\n') || 'Waiting for events…';
+    $('pstat').textContent = V.playStatus(S.midi);
+  }
 }

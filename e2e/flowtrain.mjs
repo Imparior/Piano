@@ -6,7 +6,7 @@ import { createRequire } from 'module';
 import fs from 'fs';
 import * as E from '../js/engine/index.js';
 import { SHCHEDRYK as SONG } from '../js/songs/shchedryk.js';
-import { framed } from './ui.mjs';
+import { framed, openSong } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -72,7 +72,7 @@ async function open(from, to, { mode = 'notes', w = 882, h = 740, flow = true, c
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   await page.goto(URL + '#/songs');
   await page.evaluate(() => window.__piano.arcReady);
-  await page.click('[data-act=song-open][data-id=shchedryk]');
+  await openSong(page, 'shchedryk');
   if (flow) await page.click('#axFlow');
   const p = {
     page, errors,
@@ -172,7 +172,7 @@ async function steps() {
   ok((await p.page.evaluate(() => window.__piano.state().sp.flow.g)) === null && (await p.text('runBtn')) === 'Start', 'Stop stops the click');
   // the step is kept: reload, open it again
   await p.page.reload(); await p.page.evaluate(() => window.__piano.arcReady);
-  await p.page.click('[data-act=song-open][data-id=shchedryk]');
+  await openSong(p.page, 'shchedryk');
   await p.page.waitForSelector('#fltr .fltri', { timeout: 15000 });
   await tr(p, 'open:16>17'); await p.sleep(300);
   ok(/4\. With the pulse/.test(await head(p)) && parseInt(await p.text('trBpmN'), 10) === bpm + 4, 'after a reload: the same step and tempo');
