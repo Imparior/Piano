@@ -123,13 +123,13 @@ await page.evaluate(() => window.__piano.go('home'));
 await sleep(100);
 await page.evaluate(() => window.__piano.go('practice'));
 await sleep(200);
-ok(!(await page.$('.whyfab')), 'no ? on the Practice list itself');
+ok(!(await page.$('[data-act=why]')), 'no ? on the Drills list itself');
 // Read notes (letter buttons): untimed, the fab opens its entry; By feel is paused while the sheet is open
 await page.evaluate(() => window.__piano.readStart());
 await sleep(400);
 ok((await S(() => window.__piano.state().screen)) === 'read', 'Read notes started');
-ok(await page.isVisible('.whyfab'), 'Read notes has the round ?');
-await page.click('.whyfab'); await sleep(200);
+ok(await page.isVisible('.dhead [data-act=why]'), 'Name the note has the ? in its header');
+await page.click('.dhead [data-act=why]'); await sleep(200);
 ok(/Читать ноты/.test(await sheetText()), 'its entry opens: ' + (await sheetText()).slice(0, 40));
 await shot('x9-drill-why');
 await page.click('[data-act=why-next]'); await sleep(100);
@@ -141,7 +141,7 @@ await page.evaluate(() => window.__piano.feelStart(1));
 await sleep(5200);
 const fs0 = await S(() => { const D = window.__piano.state().feel; return D && D.started && !D.paused; });
 if (fs0) {
-  await page.click('.whyfab'); await sleep(250);
+  await page.click('.dhead [data-act=why]'); await sleep(250);
   ok(await S(() => window.__piano.state().feel.paused), 'By feel is paused while the explanation is open');
   await page.click('.sheet [data-act=why-close]'); await sleep(150);
   ok(await S(() => window.__piano.state().feel.paused), 'and stays paused (Continue is on the screen)');

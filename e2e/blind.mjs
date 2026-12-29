@@ -4,7 +4,7 @@
 // 0.24.1: the same drills as blocks of a Today session (ONLY=session): skill rows, runs, block results, log.
 // Run: python3 -m http.server 8123 & node e2e/blind.mjs   (W, H set the size; SHOTS=dir saves screenshots; ONLY=moves,groups,chords,changes,scales,session)
 import { createRequire } from 'module';
-import { framed } from './ui.mjs';
+import { framed, drill } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -93,9 +93,7 @@ async function play(page, which, ms = 120000) {
 // ---------------- Moves ----------------
 async function movesFor(name, steps, rounds) {
   const { ctx, page, errors } = await open(BASE());
-  await page.click('[data-act="ptab"][data-v="notes"]'); await page.clock.runFor(100);
-  await page.click('[data-p="notes.mode"][data-v="feel"]'); await page.clock.runFor(100);
-  await page.click('[data-p="feel.kind"][data-v="moves"]'); await page.clock.runFor(100);
+  await drill(page, 'moves'); await page.clock.runFor(100);
   ok((await page.locator('.lstep').count()) === 5, `${name}: Moves ladder has 5 steps`);
   ok(/50 bpm now/.test(await page.textContent('.lstep.now')), `${name}: step 1 starts 20 below By feel step 1 (70 → 50)`);
   ok(await fits(page), `${name}: setup fits ${W}px`);
@@ -196,18 +194,16 @@ if (ONLY.includes('groups')) { console.log('--- Move and group screens'); await 
 async function chords() {
   // not open: two chords Practiced
   let { ctx, page, errors } = await open(BASE({ harmony: { ch: H5(['C', 'G']), pairs: {}, chains: {}, dirs: {}, build: { now: 1, res: [] } } }));
-  await page.click('[data-act="ptab"][data-v="chords"]'); await page.clock.runFor(100);
-  await page.click('[data-p="harmony.cmode"][data-v="feel"]'); await page.clock.runFor(100);
+  await drill(page, 'cfeel'); await page.clock.runFor(100);
   const t0 = await page.textContent('.scroll');
-  ok(/Opens when 3 chords are Practiced/.test(t0) && /F/.test(t0) && /Chords › Steps · F/.test(t0), 'Chords › By feel locked: names what is missing and opens Steps of F');
+  ok(/Opens when 3 chords are Practiced/.test(t0) && /F/.test(t0) && /Chord steps · F/.test(t0), 'Chords › By feel locked: names what is missing and opens Steps of F');
   await shot(page, 'cf-locked');
   await page.click('[data-act="cf-steps"]'); await page.clock.runFor(150);
-  ok((await page.getAttribute('[data-p="harmony.cmode"][data-v="steps"]', 'aria-pressed')) === 'true', 'the button opens Chords › Steps');
+  ok((await page.getAttribute('[data-act="drill"][data-v="steps"]', 'aria-current')) === 'true', 'the button opens Chord steps');
   await ctx.close();
   for (const name of (process.env.PERS || 'viktor,fast,slow,sloppy').split(',')) {
     ({ ctx, page, errors } = await open(BASE()));
-    await page.click('[data-act="ptab"][data-v="chords"]'); await page.clock.runFor(100);
-    await page.click('[data-p="harmony.cmode"][data-v="feel"]'); await page.clock.runFor(100);
+    await drill(page, 'cfeel'); await page.clock.runFor(100);
     if (name === 'viktor') { ok((await page.locator('.lstep').count()) === 4 && /40 bpm now/.test(await page.textContent('.lstep.now')), 'Chords by feel: 4 steps, starts at 40 (Changes 60 − 20)'); ok(await fits(page), 'chords setup fits'); await shot(page, 'cf-setup'); }
     await bot(page, 'chords', PERSONAS[name], 3 + name.length);
     const out = [];

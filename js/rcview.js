@@ -3,7 +3,8 @@
 // steps (real rhythm notes with the count under each note, the lit count, no running line), "which one", the result.
 // Pure string builders; app.js owns the clock and the state (S.rc).
 import * as E from './engine/index.js';
-import { segH, LOCK } from './drillviews.js';
+import { LOCK } from './drillviews.js';
+import { dframe } from './drillframe.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const row = (t, m, right) => `<div class="row"><div class="g"><div class="t">${t}</div>${m ? `<div class="meta">${m}</div>` : ''}</div>${right || ''}</div>`;
@@ -128,22 +129,19 @@ export function staffHtml(P, st = {}, width = 1000) {
   return rows.join('');
 }
 
-/* ================= course list (Practice › Rhythm › Course) ================= */
-export function vRcCourse(S, cfg, X, tabRow) {
+/* ================= course list (Drills › Rhythm course) ================= */
+export function vRcCourse(S, cfg, X) {
   const { course, lat } = X;
   const rows = course.map((u) => {
     const cur = u.st === 'now';
     const dash = cur ? `<div class="sd">${u.steps.map((s, i) => `<i class="${u.done[s] || i < u.at ? 'ok' : i === u.at ? 'cur' : ''}"></i>`).join('')}</div>` : '';
-    const right = cur ? '<span class="btn pri">Continue</span>' : u.st === 'lock' ? `<span class="meta">${LOCK} locked</span>` : u.st === 'done' ? `<span class="meta">${u.bpm}${u.bpm < u.max ? ' → ' + u.max : ''} bpm</span>` : '';
+    const right = cur ? '' : u.st === 'lock' ? `<span class="meta">${LOCK} locked</span>` : u.st === 'done' ? `<span class="meta">${u.bpm}${u.bpm < u.max ? ' → ' + u.max : ''} bpm</span>` : '';
     return `<button class="th ${u.st}" data-act="rc-unit" data-v="${u.id}"><span class="num">${u.st === 'done' ? '✓' : u.n}</span><span class="g"><span class="t">${esc(u.title)}</span><span class="meta">${esc(u.meta)}</span>${dash}</span>${right}</button>`;
   }).join('');
-  const left = `<div class="blk flush">
-    ${row('Rhythm', 'Course: from zero, theme by theme', segH('rhythm.src', [['course', 'Course'], ['basics', 'Basics'], ['piece', 'Shchedryk'], ['random', 'Random']], 'course'))}
-    ${row('Delay', lat.guess ? 'Not measured yet: ' + lat.ms + ' ms is a guess. Measure it once per device (and again for Bluetooth)' : 'Measured: ' + lat.ms + ' ms between the click you hear and the key the app gets. It is taken off every press', `<button class="btn" data-act="rc-cal">${lat.guess ? 'Measure' : 'Again'}</button>`)}
-  </div>`;
-  const list = `<div class="blk rccourse"><p class="cap">Drills › Rhythm › Course</p>${rows}
-    <p class="meta" style="margin:10px 0 0">Every theme: hear it, pick it by ear, repeat it, play it from the notes with the lit count, then without it. Tempo goes up by itself after clean tries.</p></div>`;
-  return `<div class="scroll"><div class="grid g21"><div class="grid">${tabRow}${left}</div>${list}</div></div>`;
+  const delay = `<div class="blk flush"><p class="cap">Settings</p>${row('Delay', lat.guess ? 'Not measured yet: ' + lat.ms + ' ms is a guess. Measure it once per device (and again for Bluetooth)' : 'Measured: ' + lat.ms + ' ms between the click you hear and the key the app gets. It is taken off every press', `<button class="btn" data-act="rc-cal">${lat.guess ? 'Measure' : 'Again'}</button>`)}</div>`;
+  const list = `<div class="blk rccourse"><p class="cap">Themes</p>${rows}</div>`;
+  const now = course.find((u) => u.st === 'now') || course[0];
+  return { text: 'Every theme: hear it, pick it by ear, repeat it, play it from the notes with the lit count, then without it. Tempo goes up by itself after clean tries.', start: now ? `<button class="btn pri" data-act="rc-unit" data-v="${now.id}">Continue</button>` : '', note: now ? 'Theme ' + now.n + ' · ' + now.title : '', body: list + delay };
 }
 
 /* ================= a theme ================= */
@@ -167,8 +165,8 @@ export function vRc(S, data, width) {
   const learned = !!st.learned, chips = learned && !u.key ? [...steps, 'keep'] : steps;
   const chipsHtml = `<div class="rcsteps">${chips.map((s, i) => { const ok = !!st.done[s] || (s !== 'keep' && i < st.at); return `<button data-act="rc-step" data-v="${s}" class="${ok ? 'done' : ''}" aria-current="${R.step === s}"><i>${ok ? '✓' : s === 'keep' ? '+' : i + 1}</i>${STEP_LBL(s)}</button>`; }).join('')}</div>`;
   const idx = steps.indexOf(R.step);
-  const head = `<div class="rchead"><div class="g"><p class="cap">Theme ${u.n} · ${esc(u.title)} · ${idx >= 0 ? 'step ' + (idx + 1) + ' of ' + steps.length : 'after the theme'}</p><div class="h2">${esc(E.RC_STEP[R.step].title)}</div>
-    <p class="do">${esc(E.rcDo(u, R.step))}</p><p class="meta" style="margin:6px 0 0">${u.sig}/4 · ${P.bpm} bpm${R.step === 'which' ? '' : u.key ? ' · the notes shown' : ' · any key'}${R.step === 'alone' || R.step === 'keep' ? ' · no lit count' : ''}</p></div>
+  const head = `<div class="rchead"><div class="g"><p class="cap">Theme ${u.n} · ${idx >= 0 ? 'step ' + (idx + 1) + ' of ' + steps.length : 'after the theme'}</p>
+    <p class="do">${esc(E.rcDo(u, R.step))}</p>${R.step === 'alone' || R.step === 'keep' ? '<p class="meta">no lit count</p>' : ''}</div>
     ${R.step !== 'which' ? `<div class="rcbig2${(() => { const c = bigCount(P, null); return c.cls; })()}" id="rcbig"><div class="n">${bigCount(P, null).n}</div><div class="w">${bigCount(P, null).w}</div></div>` : ''}</div>`;
   let body = '';
   if (R.step === 'which') body = whichHtml(R, u);
@@ -178,13 +176,15 @@ export function vRc(S, data, width) {
     body = `<div class="rcstaff" id="rcstaff">${staffHtml(res ? res.plan : P, ss, width)}</div>${legend(P)}<div class="rcfb ${R.fb ? R.fb[0] : 'm'}" id="rcfb">${R.fb ? esc(R.fb[1]) : '&nbsp;'}</div>`;
     if (res) body += resHtml(R, res, data);
     else if (R.res && R.res.listen) body += `<div class="rcres"><b>That was ${esc(u.key ? u.title.replace(/^Shchedryk on the notes: /, '') : [...new Set(u.hear.map((p) => E.RC_PATS[p].say))].join(', then '))}.</b><div class="meta">${esc(u.tip)} Next: ${u.which ? 'pick it out by ear' : 'repeat it after the app'}.</div></div>`;
-    body += `<div class="btns">${btns(R, u, steps, st)}</div>`;
   }
   const mi = S.midi && S.midi.inputId && (S.midi.inputs || []).find((i) => i.id === S.midi.inputId && i.connected);
   const pad = R.step !== 'hear' && R.step !== 'which' ? `<button class="tapbtn" id="rctap">${mi ? esc(mi.name) + ' connected: play ' + (u.key ? 'the notes' : 'any key') + '.<br>' : ''}No piano? Hold here or press Space</button>` : '';
   const sub = E.rcPlan(u, { step: 'read', song: S.rcSong }).sub ? `<button class="btn${R.subOn ? ' pri' : ''}" data-act="rc-sub" id="rcsub" aria-pressed="${R.subOn}">&amp; click</button>` : '';
-  return `<div class="top"><button class="btn sq" data-act="rc-close" aria-label="Close">×</button><h1>Rhythm · ${esc(u.title)}</h1>${sub}<button class="btn sq" data-act="why" aria-label="I don't understand" title="I don't understand">?</button><span class="chip num">${P.bpm} bpm</span></div>
-  <div class="scroll"><div class="rcwrap">${chipsHtml}<div class="blk rcrun">${head}${body}<div id="rcover">${overHtml(R)}</div></div>${pad}</div></div>`;
+  return dframe({
+    close: 'data-act="rc-close"', title: esc(E.RC_STEP[R.step].title), goal: `${esc(u.title)} · ${u.sig}/4 · ${R.step === 'which' ? 'by ear' : u.key ? 'the notes shown' : 'any key'}`, chip: `${sub}<span class="chip num">${P.bpm} bpm</span>`, why: true, bar: false,
+    stage: `<div class="rcwrap">${chipsHtml}<div class="blk rcrun">${head}${body}<div id="rcover">${overHtml(R)}</div></div>${pad}</div>`,
+    right: R.step === 'which' ? '' : btns(R, u, steps, st),
+  });
   function btns(R, u, steps, st) {
     if (run) return '<button class="btn lg" data-act="rc-stop">Stop</button>';
     const ses = R.sesRun && R.st === 'done', cont = ses ? '<button class="btn pri lg" data-act="rc-cont">Continue</button>' : '';

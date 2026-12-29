@@ -26,7 +26,8 @@ import { joinMove, joinPick } from './joinhands.js';
 import { metroMark, rhythmStart } from './rhythmmode.js';
 import { rtAct } from './rtrainer.js';
 import { paintSong } from './songpaint.js';
-import { lhmAct } from './lhmemory.js';
+import { lhmAct, lhmDrill } from './lhmemory.js';
+import { PICK } from '../drillsview.js';
 import { startRun } from './songrun.js';
 import { backupFile, exportStats, merge, pickRestoreFile } from './datafile.js';
 import { applyUpdate, checkUpdate, installApp } from './update.js';
@@ -66,6 +67,9 @@ window.addEventListener('blur', () => eyeOff());
 
 document.addEventListener('visibilitychange', () => { if (document.hidden) eyeOff(); });
 
+// Esc closes the plate of a drill
+document.addEventListener('keydown', (e) => { const p = e.key === 'Escape' && $('dplate'); if (p) p.classList.remove('open'); });
+
 document.addEventListener('pointerdown', wakeAudio, true);
 
 document.addEventListener('keydown', wakeAudio, true);
@@ -75,7 +79,7 @@ document.addEventListener('click', async (e) => {
   const t = e.target.closest('[data-act],[data-go]');
   if (!t) return;
   if (t.dataset.bg !== undefined && e.target !== t) return; // clicks inside the sheet do not close it
-  if (t.dataset.go) { go(t.dataset.go); return; }
+  if (t.dataset.go) { if (t.dataset.go === 'practice' && t.classList.contains('nav')) S.det = false; go(t.dataset.go); return; } // the Drills tab opens the list
   const a = t.dataset.act, v = t.dataset.v;
   switch (a) {
     case 'cfg': if (t.dataset.p === 'lesLen') S.lenOnce = 0; setCfg(t.dataset.p, v); break;
@@ -86,7 +90,10 @@ document.addEventListener('click', async (e) => {
       else show(S.screen);
       break;
     }
-    case 'ptab': S.ptab = v; show('practice'); break;
+    case 'drill': { const [tab, set] = PICK[v]; S.ptab = tab; for (const [path, val] of Object.entries(set)) setPath(cfg, path, val); saveCfg(); S.det = true; show('practice'); break; }
+    case 'drill-back': S.det = false; show('practice'); break;
+    case 'dplate': { const p = $('dplate'); if (p) p.classList.toggle('open'); break; }
+    case 'lhm-piece': lhmDrill(); break;
     case 'feel-step': { const lad = E.feelLadder(ST.data.feel, cfg.feel.keys); if (+v >= lad.open) toast('Opens after a round with at most ' + E.FEEL.SLIP + ' miss at ' + E.FEEL.GOAL + ' bpm on step ' + lad.open); else { S.feelSel = +v; show('practice'); } break; }
     case 'feel-start': feelStart(+v); break;
     case 'feel-pause': feelPause(); break;

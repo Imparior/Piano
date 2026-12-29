@@ -2,7 +2,7 @@
 // (direction in the error, Skip shows the answer, Listen is a hint, missed task comes back, staff, progression, mixed).
 // Run: python3 -m http.server 8123 & node e2e/learn.mjs   (SHOTS=dir saves screenshots; W, H, PAL set size and theme)
 import { createRequire } from 'module';
-import { framed } from './ui.mjs';
+import { framed, drill } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -113,11 +113,12 @@ await page.click('[data-act=start-again]');
 await sleep(200);
 s = await st();
 ok(s.kind === 'again' && s.total === 2, 'Practice these now: a round of the 2 missed items');
-await page.click('.top .btn.sq');
+await page.click('.dhead .dclose');
 await sleep(100);
 
 // ---- Staff prompt
 await go('practice');
+await drill(page, 'find');
 await page.click('[data-act=cfg][data-p="notes.prompt"][data-v=Staff]');
 await page.click('[data-act=start]');
 await sleep(200);
@@ -128,24 +129,23 @@ await shot('07-staff');
 await answer();
 await sleep(60);
 ok(/[A-G]\d/.test(await page.textContent('#tt')), 'staff: the name appears after the answer: ' + (await page.textContent('#tt')));
-await page.click('.top .btn.sq');
+await page.click('.dhead .dclose');
 await go('practice');
 await page.click('[data-act=cfg][data-p="notes.prompt"][data-v=Letter]');
 
 // ---- Intervals: named, staff option
-await page.click('[data-act=ptab][data-v=build]'); await page.click('[data-act=cfg][data-p="harmony.bmode"][data-v=int]'); // 0.17.0: Intervals = Build a chord › All intervals
+await drill(page, 'ivl'); // 0.17.0: Intervals = Build a chord › All intervals
 await page.click('[data-act=cfg][data-p="intervals.prompt"][data-v=Staff]');
 await page.click('[data-act=start]');
 await sleep(200);
 ok((await page.$$eval('#tstaff .nh', (a) => a.length)) === 2 && / (up|down) from [A-G]/.test(await page.textContent('#tt')), 'interval: name in the prompt, both notes on the staff: ' + (await page.textContent('#tt')));
 ok(/^Start on any [A-G] · then \d+ semitones? (up|down) \(count black keys too\)$/.test(await page.textContent('#ts')), 'interval: first step is the first note: ' + (await page.textContent('#ts')));
 await shot('08-interval');
-await page.click('.top .btn.sq');
+await page.click('.dhead .dclose');
 
 // ---- Chords: tones hidden until a hint, error names what does not belong, C F G7 first
 await go('practice');
-await page.click('[data-act=ptab][data-v=chords]');
-await page.click('[data-act=cfg][data-p="harmony.cmode"][data-v=free]'); // 0.17.0: the old trainer is Chords › Free
+await drill(page, 'free'); // 0.17.0: the old trainer is Chords › Free
 await page.click('[data-act=start]');
 await sleep(200);
 s = await st();
@@ -167,11 +167,11 @@ ok(/one move/.test((await st()).fb), 'chord built key by key is accepted with a 
 await page.evaluate((a) => a.forEach((m) => __fake.off(m)), cm);
 const cl = await page.evaluate(() => window.__piano.data().log.slice(-1)[0]);
 ok(cl.gaps && cl.gaps.length === cm.length - 1 && cl.gaps[0] > 700, 'log: gaps between the chord tones: ' + JSON.stringify(cl.gaps));
-await page.click('.top .btn.sq');
+await page.click('.dhead .dclose');
 
 // ---- Progression
 await go('practice');
-await page.click('[data-act=ptab][data-v=chords]');
+await drill(page, 'free');
 await page.click('[data-act=cfg][data-p="chords.mode"][data-v=Progression]');
 await page.click('[data-act=start]');
 await sleep(200);
@@ -180,9 +180,9 @@ await tap([60, 64, 67]);
 await sleep(60);
 ok((await page.textContent('#tt')) === 'F' && (await page.$$eval('#tp .done', (a) => a.length)) === 1, 'progression moves to F after C');
 await shot('10-progression');
-await page.click('.top .btn.sq');
+await page.click('.dhead .dclose');
 await go('practice');
-await page.click('[data-act=ptab][data-v=chords]');
+await drill(page, 'free');
 await page.click('[data-act=cfg][data-p="chords.mode"][data-v=Single]');
 
 // The lesson itself (blocks, timer, summary) is checked in e2e/lesson.mjs.

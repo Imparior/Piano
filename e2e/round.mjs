@@ -1,6 +1,6 @@
 // End-to-end check with a fake Web MIDI piano. Run: node e2e/round.mjs  (needs a static server on :8123 and playwright)
 import { createRequire } from 'module';
-import { framed } from './ui.mjs';
+import { framed, drill } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -67,6 +67,7 @@ ok((await page.textContent('#pc')) === '—', 'chord cleared after release');
 
 // 3. note round: 20 correct answers in another octave, auto-next, label never stale
 await page.click('.bbar [data-go=practice]');
+await drill(page, 'find');
 await page.click('[data-act=start]');
 await sleep(200);
 await shot('04-train-note');
@@ -116,12 +117,11 @@ await page.evaluate((m) => __fake.on(m), gm);   // held across the next task bou
 await waitFor(async () => (await st()).done, 500);
 await page.evaluate((m) => __fake.off(m), gm);
 // leave round via close
-await page.click('.top .btn.sq');
+await page.click('.dhead .dclose');
 
 // 6. chord round: sequential presses with 100 ms gaps (inside the 250 ms window) and a staccato chord
 await page.click('.bbar [data-go=practice]');
-await page.click('[data-act=ptab][data-v=chords]');
-await page.click('[data-act=cfg][data-p="harmony.cmode"][data-v=free]'); // 0.17.0: the old trainer is Chords › Free
+await drill(page, 'free'); // 0.17.0: the old trainer is Chords › Free
 await page.click('[data-act=start]');
 await sleep(200);
 await shot('06-train-chord');
@@ -146,11 +146,11 @@ ok(!(await st()).done, 'chord with an extra note held is not accepted');
 await page.evaluate((m) => __fake.off(m), extra);
 ok(await waitFor(async () => (await st()).done, 500), 'chord completes once the extra note is released');
 await page.evaluate((arr) => arr.forEach((x) => __fake.off(x)), cm);
-await page.click('.top .btn.sq');
+await page.click('.dhead .dclose');
 
 // 7. interval round with the reference note pressed first (neutral)
 await page.click('.bbar [data-go=practice]');
-await page.click('[data-act=ptab][data-v=build]'); await page.click('[data-act=cfg][data-p="harmony.bmode"][data-v=int]'); // 0.17.0: Intervals = Build a chord › All intervals
+await drill(page, 'ivl'); // 0.17.0: Intervals = Build a chord › All intervals
 await page.click('[data-act=start]');
 await sleep(200);
 for (let i = 0; i < 4; i++) {
@@ -178,9 +178,9 @@ for (let i = 0; i < 4; i++) {
 await shot('07-train-interval');
 
 // 8. on-screen keys by pointer, while task changes
-await page.click('.top .btn.sq');
+await page.click('.dhead .dclose');
 await page.click('.bbar [data-go=practice]');
-await page.click('[data-act=ptab][data-v=notes]');
+await drill(page, 'find');
 await page.click('[data-act=start]');
 await sleep(200);
 s = await st();
@@ -191,16 +191,16 @@ if (box) {
   ok(await waitFor(async () => (await st()).done, 1000), 'tap on an on-screen white key is accepted');
   await waitFor(async () => !(await st()).done, 2500);
 }
-await page.click('.top .btn.sq');
+await page.click('.dhead .dclose');
 
 // 9. hint ladder
-await page.click('.bbar [data-go=practice]'); await page.click('[data-act=start]'); await sleep(200);
+await page.click('.bbar [data-go=practice]'); await drill(page, 'find'); await page.click('[data-act=start]'); await sleep(200);
 await page.click('#hintBtn'); await page.click('#hintBtn'); await page.click('#hintBtn');
 ok((await page.textContent('#hintBtn')).includes('3/3'), 'hint ladder reaches step 3');
 ok((await page.$$eval('#kbw .tgt', (a) => a.length)) >= 1, 'hint 3 lights the target key');
 await shot('08-hint3');
 await page.click('[data-act=skip]');
-await page.click('.top .btn.sq');
+await page.click('.dhead .dclose');
 
 // 10. progress + backup/merge + undo
 await page.click('.bbar [data-go=progress]'); await sleep(100);

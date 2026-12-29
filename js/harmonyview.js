@@ -1,6 +1,7 @@
 // Harmony drills (redesign stage 4): markup of the Chords tab (Steps, Changes), the Build a chord tab, the round
 // summaries and the chords-on-the-beat screen. Pure string builders, as in the approved Harmony mockup.
 // H = hModel() from js/engine/harmony.js.
+import { dframe, dkb, psec, pnum } from './drillframe.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const fmt = (ms) => (ms / 1000).toFixed(1).replace('.', ',') + ' s';
@@ -37,9 +38,7 @@ function stepWhat(c, i) {
   ][i];
 }
 
-// ---------- Practice › Chords ----------
-export const chordsModeRow = (cfg) => `<div class="blk flush">${row('Mode', { steps: 'Learn chords one by one, six steps each. Basics first', changes: 'Change between chords to the metronome', feel: 'Any chord you know, by name only, no keys on the screen', free: 'Any chord, as today. Answers count in the same statistics' }[cfg.harmony.cmode] || '', seg('harmony.cmode', [['steps', 'Steps'], ['changes', 'Changes'], ['feel', 'By feel'], ['free', 'Free']], cfg.harmony.cmode))}</div>`;
-
+// ---------- Drills › Chord steps, Chord changes, Build a chord: each returns { text, start, note, body } ----------
 export function chordSteps(S, H) {
   const sel = Math.max(0, Math.min(H.chords.length - 1, S.hsel == null ? defaultChord(H) : S.hsel));
   const list = H.chords.map((c, i) => {
@@ -48,7 +47,7 @@ export function chordSteps(S, H) {
     const dots = STEP_T.map((_, j) => `<i class="${j + 1 < now ? 'on' : j + 1 === now ? 'now' : ''}"></i>`).join('');
     return `<button class="crow${i === sel ? ' sel' : ''}" data-act="h-csel" data-v="${i}"><span class="cname">${c.id}</span><span class="g"><span class="sdots">${dots}</span><div class="meta">${now > 6 ? 'All six steps done' : 'Step ' + now + ' · ' + STEP_T[now - 1]}</div></span><span class="state ${stCls(c.state)}">${c.state}</span></button>`;
   }).join('');
-  const left = `<div class="blk flush"><p class="cap" style="padding-top:10px">Chords · basics first</p>${list}<p class="meta" style="margin:4px 0 12px">Root position only: the root is the lowest key. A chord is Practiced after step 4. Other chords stay in Free.</p></div>`;
+  const left = `<div class="blk flush"><p class="cap">Chords · basics first</p>${list}<p class="meta">Root position only: the root is the lowest key. A chord is Practiced after step 4. Other chords are under Any chord.</p></div>`;
   const c = H.chords[sel];
   const cur = Math.max(1, Math.min(6, S.hssel || Math.min(c.now, 6)));
   const steps = STEP_T.map((s, j) => {
@@ -63,14 +62,14 @@ export function chordSteps(S, H) {
   const cold = c.cold ? `<p class="meta" style="margin:0 0 12px">${esc(c.cold)}</p>` : '';
   const kind = c.seventh ? 'Seventh' : c.minor ? 'Minor' : 'Major';
   let btn;
-  if (!open) btn = `<button class="btn pri lg" style="width:100%;opacity:.5" aria-disabled="true" data-act="h-toast" data-v="${esc('Opens after step ' + (cur - 1) + ': ' + STEP_PASS[cur - 2].toLowerCase())}">${LOCK} Step ${cur}</button>`;
-  else if (cur === 6 && c.piece && c.piece.need) btn = `<button class="btn pri lg" style="width:100%;opacity:.5" aria-disabled="true" data-act="h-toast" data-v="${esc(needText(c))}">Open in Songs</button>`;
-  else if (cur === 6 && !c.piece) btn = `<button class="btn pri lg" style="width:100%;opacity:.5" aria-disabled="true" data-act="h-toast" data-v="${esc('None of your pieces uses ' + c.id + ' yet. Step 6 opens when one does')}">Open in Songs</button>`;
-  else btn = `<button class="btn pri lg" style="width:100%" data-act="h-cstart" data-v="${cur}" data-id="${c.id}">${startLbl}</button>`;
-  const right = `<div class="blk" style="align-self:start" id="ccard"><div style="display:flex;align-items:center;gap:12px"><div class="bigc">${c.id}</div><div class="g" style="flex:1"><div class="meta">${kind} · root position</div></div><span class="state ${stCls(c.state)}">${c.state}</span></div>
+  if (!open) btn = `<button class="btn" style="opacity:.5" aria-disabled="true" data-act="h-toast" data-v="${esc('Opens after step ' + (cur - 1) + ': ' + STEP_PASS[cur - 2].toLowerCase())}">${LOCK} Step ${cur}</button>`;
+  else if (cur === 6 && c.piece && c.piece.need) btn = `<button class="btn" style="opacity:.5" aria-disabled="true" data-act="h-toast" data-v="${esc(needText(c))}">Open in Songs</button>`;
+  else if (cur === 6 && !c.piece) btn = `<button class="btn" style="opacity:.5" aria-disabled="true" data-act="h-toast" data-v="${esc('None of your pieces uses ' + c.id + ' yet. Step 6 opens when one does')}">Open in Songs</button>`;
+  else btn = `<button class="btn pri" data-act="h-cstart" data-v="${cur}" data-id="${c.id}">${startLbl}</button>`;
+  const right = `<div class="blk" id="ccard"><div style="display:flex;align-items:center;gap:12px"><div class="bigc">${c.id}</div><div class="g" style="flex:1"><div class="meta">${kind} · root position</div></div><span class="state ${stCls(c.state)}">${c.state}</span></div>
    <div class="tones">${c.tones.map((n, j) => `<span class="${j === 0 ? 'r' : ''}">${esc(n)}<small>${roles(c)[j]}</small></span>`).join('')}</div>
-   <div class="lad" style="margin:8px 0 10px">${steps}</div>${cold}${btn}</div>`;
-  return [left, right];
+   <div class="lad">${steps}</div>${cold}</div>`;
+  return { text: 'Learn chords one by one, six steps each. Basics first.', start: btn, note: c.id + ' · step ' + cur, body: right + left };
 }
 
 const dirChip = (a, b, d) => `<span class="dir ${d.n && d.on / d.n >= 0.875 ? 'ok' : d.n ? 'weak' : ''}">${a} → ${b} · ${d.n ? d.on + ' of ' + d.n : '—'}</span>`;
@@ -86,20 +85,21 @@ export function changesSetup(S, cfg, H) {
   const chains = H.chains.map((c, i) => c.lock
     ? `<button class="crow lock" data-act="h-toast" data-v="${esc(c.seq.join('–') + ': ' + c.lock.toLowerCase())}"><span class="cname" style="width:120px;font-size:18px">${c.seq.join('–')}</span><span class="g"><span class="meta">${esc(c.lock)}</span></span>${LOCK}</button>`
     : `<button class="crow${psel === 'c' + i ? ' sel' : ''}" data-act="h-psel" data-v="c${i}"><span class="cname" style="width:120px;font-size:18px">${c.seq.join('–')}</span><span class="g"><span class="meta">${c.last ? 'Last round ' + c.last.on + ' of ' + c.last.n : 'Not played yet'}</span></span><span class="r meta num">${c.bpm} bpm</span></button>`).join('');
-  const left = `<div class="blk flush">${row('Hand', hc.hand === 'l' ? 'Left hand first: it plays the chords in your pieces' : hc.hand === 'r' ? 'Right hand, an octave higher. A warm-up: not counted' : 'Both hands, the same chord an octave apart', seg('harmony.hand', [['l', 'Left'], ['r', 'Right'], ['b', 'Both']], hc.hand))}${row('Chord every', +hc.every === 2 ? '2 beats: the change comes on beats 1 and 3' : '4 beats: one chord per bar, more time to move. A warm-up: not counted', seg('harmony.every', [[4, '4 beats'], [2, '2 beats']], hc.every))}</div>
-   <div class="blk flush"><p class="cap" style="padding-top:10px">Pairs · both directions count apart</p>${pairs}</div>
-   <div class="blk flush"><p class="cap" style="padding-top:10px">Chains</p>${chains}<p class="meta" style="margin:4px 0 12px">Only chords from step 3 up are used here: you play them from memory.</p></div>`;
+  const settings = `<div class="blk flush"><p class="cap">Settings</p>${row('Hand', hc.hand === 'l' ? 'Left hand first: it plays the chords in your pieces' : hc.hand === 'r' ? 'Right hand, an octave higher. A warm-up: not counted' : 'Both hands, the same chord an octave apart', seg('harmony.hand', [['l', 'Left'], ['r', 'Right'], ['b', 'Both']], hc.hand))}${row('Chord every', +hc.every === 2 ? '2 beats: the change comes on beats 1 and 3' : '4 beats: one chord per bar, more time to move. A warm-up: not counted', seg('harmony.every', [[4, '4 beats'], [2, '2 beats']], hc.every))}</div>`;
+  const lists = `<div class="blk flush"><p class="cap">Pairs · both directions count apart</p>${pairs}</div>
+   <div class="blk flush"><p class="cap">Chains</p>${chains}<p class="meta">Only chords from step 3 up are used here: you play them from memory.</p></div>`;
   const R = H.rules.beat, how = `${hc.every === 2 || +hc.every === 2 ? 'a chord every 2 beats' : 'a chord every 4 beats'} · ${handWord(hc.hand)}`;
   const easy = +hc.every !== 2 || hc.hand === 'r';
   const tempoRule = easy ? 'This is a warm-up (' + (+hc.every !== 2 ? 'a chord every 4 beats' : 'right hand') + '): the round is not counted and the tempo stays. Counted rounds are a chord every 2 beats, left or both hands.'
     : 'A round with 7 of 8 on the beat goes straight to ' + R.goal + ' bpm. Half or more off the beat: the next round is ' + R.down + ' bpm slower.';
-  let right;
+  let right, start = '', note = '';
   if (typeof psel === 'string') {
     const c = H.chains[+psel.slice(1)];
     if (!c || c.lock) right = `<div class="blk" style="align-self:start"><div class="empty">${esc(c ? c.lock : 'Pick a pair or a chain')}</div></div>`;
     else right = `<div class="blk" style="align-self:start"><div style="display:flex;align-items:center;gap:12px"><div class="bigc" style="font-size:36px">${c.seq.join(' – ')}</div><span class="sp"></span><span class="state ${stCls(c.state)}">${c.state}</span></div><div class="meta" style="margin:6px 0 12px">Round the chain: 8 changes · ${c.bpm} bpm · ${how}</div>
      <p class="cap" style="margin-top:6px">Last 8 changes of each · on the beat · change time</p>${c.dirs.map((d) => dbar(d.a, d.b, d)).join('')}
-     <p class="meta" style="margin:12px 0 14px">${c.state === 'Practiced' && !easy ? 'Practiced at ' + R.goal + ' bpm. Rounds now keep it fresh.' : tempoRule + (easy ? '' : ' 7 of 8 at ' + R.goal + ' bpm and the chain is Practiced.')} Each change also counts for its own pair and direction, unless the chain is slower than that pair already is. Start whenever you like: the click runs, the first chord you play sets the start.</p><button class="btn pri lg" style="width:100%" data-act="h-beat" data-v="chain" data-i="${psel.slice(1)}">Start</button></div>`;
+     <p class="meta">${c.state === 'Practiced' && !easy ? 'Practiced at ' + R.goal + ' bpm. Rounds now keep it fresh.' : tempoRule + (easy ? '' : ' 7 of 8 at ' + R.goal + ' bpm and the chain is Practiced.')} Each change also counts for its own pair and direction, unless the chain is slower than that pair already is. Start whenever you like: the click runs, the first chord you play sets the start.</p></div>`;
+    if (c && !c.lock) { start = `<button class="btn pri" data-act="h-beat" data-v="chain" data-i="${psel.slice(1)}">Start</button>`; note = c.seq.join(' – ') + ' · ' + c.bpm + ' bpm'; }
   } else {
     const p = H.pairs[psel];
     if (!p || p.lock) right = `<div class="blk" style="align-self:start"><div class="empty">${esc(p ? p.a + ' ⇄ ' + p.b + ': ' + p.lock : 'Pick a pair or a chain')}. Pairs open when both chords reach step 3 in Steps.</div></div>`;
@@ -110,19 +110,16 @@ export function changesSetup(S, cfg, H) {
      <div class="meta" style="margin:6px 0 10px">8 changes · ${p.bpm} bpm · ${how}</div>
      <p class="cap" style="margin-top:6px">Last 8 changes of each · on the beat · change time</p>${dbar(p.a, p.b, p.ab)}${dbar(p.b, p.a, p.ba)}
      <p class="meta" style="margin:12px 0 6px">On the beat: within ${tol} ms of the click. Change time: from lifting the last key of one chord to the whole next chord down.</p>
-     <p class="meta" style="margin:0 0 14px">${goal} Start whenever you like: the click runs, the first chord you play sets the start.</p>
-     <button class="btn pri lg" style="width:100%" data-act="h-beat" data-v="pair" data-i="${psel}">Start</button></div>`;
+     <p class="meta">${goal} Start whenever you like: the click runs, the first chord you play sets the start.</p></div>`;
+      start = `<button class="btn pri" data-act="h-beat" data-v="pair" data-i="${psel}">Start</button>`; note = p.a + ' ⇄ ' + p.b + ' · ' + p.bpm + ' bpm';
     }
   }
-  return [left, right];
+  return { text: 'Change between chords to the metronome.', start, note, body: right + lists + settings };
 }
 
-// Free mode: the old Single / Progression trainer; only the round card text differs.
-export const freeCard = (round) => `<div class="blk" style="align-self:start"><p class="cap">Round</p><div class="h2" style="margin-bottom:4px">${round} tasks</div><p class="meta" style="margin:0 0 14px">Free practice, unchanged from today. Answers after a hint or a miss are logged but do not count as first try.</p><button class="btn pri lg" data-act="start" data-kind="chord" style="width:100%">Start</button></div>`;
-
-// ---------- Practice › Build a chord ----------
-export const buildModeRow = (cfg) => `<div class="blk flush">${row('Mode', cfg.harmony.bmode === 'int' ? 'Every interval up to an octave, in three steps, as today. Not part of the course' : 'Play two or three keys at once from a given note', seg('harmony.bmode', [['build', 'Build a chord'], ['int', 'All intervals']], cfg.harmony.bmode))}</div>`;
-export const intervalsCard = (round) => `<div class="blk" style="align-self:start"><p class="cap">Round</p><div class="h2" style="margin-bottom:4px">${round} tasks</div><p class="meta" style="margin:0 0 14px">The old Intervals drill, kept for rare intervals. Answers count in the same statistics.</p><button class="btn pri lg" data-act="start" data-kind="interval" style="width:100%">Start</button></div>`;
+// Any chord (the old Single / Progression trainer) and All intervals: a Start and a line, their settings are in drillsview.js.
+export const freeSetup = (round) => ({ text: 'Free practice. Answers after a hint or a miss are logged but do not count as first try.', start: '<button class="btn pri" data-act="start" data-kind="chord">Start</button>', note: round + ' tasks', body: '' });
+export const intervalsSetup = (round) => ({ text: 'Every interval up to an octave, in three steps. Kept for rare intervals; answers count in the same statistics.', start: '<button class="btn pri" data-act="start" data-kind="interval">Start</button>', note: round + ' tasks', body: '' });
 
 // A small static keyboard for the example (same drawing as js/keyboard.js).
 function miniKb(st, lb, lo = 48, hi = 71, h = 130) {
@@ -150,16 +147,15 @@ export function buildSetup(S, H, BUILD) {
     const rt = r ? r.first + ' of ' + r.n : '';
     return `<button class="lstep ${st}${n === bsel ? ' sel' : ''}" data-act="h-bsel" data-v="${n}"><span class="lnum">${st === 'done' ? '✓' : n}</span><span class="g"><span class="t">${b.t}</span><div class="meta">${esc(b.what)}</div></span><span class="r">${st === 'lock' ? LOCK : st === 'done' ? esc(rt || 'done') : esc(rt ? 'last: ' + rt : 'next')}</span></button>`;
   }).join('');
-  const left = `<div class="blk flush"><p class="cap" style="padding-top:10px">Steps</p><div class="lad">${steps}</div><p class="meta" style="margin:4px 0 12px">The next step opens after 10 of 12 first try. Triad comes before the first chords, so C, F, G and Am are built, not memorised.</p></div>`;
+  const left = `<div class="blk flush"><p class="cap">Steps</p><div class="lad">${steps}</div><p class="meta">The next step opens after 10 of 12 first try. Triad comes before the first chords, so C, F, G and Am are built, not memorised.</p></div>`;
   const b = BUILD[bsel - 1], st = {}, lb = {};
   b.ex.forEach((m, j) => { st[m] = j ? 'tgt' : 'root'; lb[m] = PCN[m % 12] === 'E♭' && j ? 'D♯' : PCN[m % 12]; });
   if (b.id === 'thirds') lb[b.ex[1]] = 'F♯';
   const open = bsel <= now;
-  const right = `<div class="blk" style="align-self:start"><p class="cap">Step ${bsel} of ${BUILD.length}</p><div class="h2">${b.t}</div><div class="meta" style="margin:2px 0 10px">${esc(b.what)}</div>
-   <div class="blk" style="background:var(--blk2);padding:10px;border-radius:14px">${miniKb(st, lb)}<div class="meta" style="margin-top:6px">Example · ${esc(b.exText)}</div></div>
-   <p class="meta" style="margin:12px 0 14px">The app names a note and lights it. Play all keys together: one action. Hint gives the rule, then lights the keys; a hinted answer does not count.</p>
-   ${open ? `<button class="btn pri lg" style="width:100%" data-act="h-bdstart" data-v="${bsel}">${H.rules.build.n} tasks · Start</button>` : `<button class="btn pri lg" style="width:100%;opacity:.5" aria-disabled="true" data-act="h-toast" data-v="${esc('Opens after 10 of 12 first try on step ' + (bsel - 1))}">${LOCK} Step ${bsel}</button>`}</div>`;
-  return [left, right];
+  const right = `<div class="blk"><p class="cap">Step ${bsel} of ${BUILD.length} · ${b.t}</p><p class="meta">${esc(b.what)}</p>
+   ${miniKb(st, lb)}<p class="meta">Example · ${esc(b.exText)}. The app names a note and lights it. Play all keys together: one action. Hint gives the rule, then lights the keys; a hinted answer does not count.</p></div>`;
+  const start = open ? `<button class="btn pri" data-act="h-bdstart" data-v="${bsel}">Start</button>` : `<button class="btn" style="opacity:.5" aria-disabled="true" data-act="h-toast" data-v="${esc('Opens after 10 of 12 first try on step ' + (bsel - 1))}">${LOCK} Step ${bsel}</button>`;
+  return { text: 'Play two or three keys at once from a given note.', start, note: H.rules.build.n + ' tasks', body: left + right };
 }
 
 // ---------- task drills: answers log and summary ----------
@@ -198,12 +194,13 @@ export function vHSum(M, BUILD) {
 
 // ---------- chords on the beat ----------
 export function vBeat(D, chip) {
-  return `<div class="top"><button class="btn sq" data-act="h-close" aria-label="Close">×</button><div class="bar"><i id="pbar" style="width:0%"></i></div><span class="meta num" id="pcount"></span><span class="chip acc num">${D.bpm} bpm</span><button class="btn" data-act="h-bend">End</button>${chip}</div>
-  <div class="scroll"><div class="train"><div class="grid">
-   <div class="blk chg" id="chg"></div>
-   <div class="blk${D.type === 'step5' ? '' : ' kbhide'}" style="padding:12px" id="kbblk"><div class="kb" id="kbw"></div></div>
-   <div class="btns eq"><button class="btn" data-act="h-bhint" id="bhint">Hint</button></div>
-  </div><div class="side2"><div class="blk"><p class="cap">This round</p><div class="kpi num" id="sOn">—</div><div class="meta">${D.type === 'step5' ? 'landings on the beat' : 'changes on the beat'}</div><div class="kpi num" id="sMs" style="margin-top:12px">—</div><div class="meta">${D.type === 'step5' ? 'median distance from the click' : 'median change time'}</div></div><div class="blk"><p class="cap">How it is judged</p><p class="meta" style="margin:0">${D.type === 'step5' ? '' : 'No keys on the screen while the click runs: they show for two beats after a wrong chord or a Hint. '}On the beat: within ${Math.round(D.tol)} ms of the click.${D.type === 'step5' ? ' Lift the hand after each chord.' : ' Change time: from lifting the last key of one chord to the whole next chord down.'} The first chord only sets the start.${D.easy ? ' Warm-up (' + (D.every !== 2 ? 'a chord every 4 beats' : 'right hand') + '): this round is not counted.' : ''}</p></div></div></div></div>`;
+  const five = D.type === 'step5';
+  return dframe({
+    close: 'data-act="h-close"', title: five ? 'Land each chord on the beat' : 'Change chords on the beat', goal: '<span id="pcount" class="num"></span> · the first chord sets the start', chip: `<span class="chip acc num">${D.bpm} bpm</span>${chip}`,
+    stage: '<div class="blk chg" id="chg"></div>', kb: dkb('kbblk', five ? '' : 'kbhide'),
+    left: '<button class="btn" data-act="h-bhint" id="bhint">Hint</button>', right: '<button class="btn" data-act="h-bend">End</button>',
+    plate: psec('', pnum('sOn', five ? 'Landings on the beat' : 'Changes on the beat') + pnum('sMs', five ? 'Median distance from the click' : 'Median change time')) + psec('How it is judged', `<p class="meta">${D.type === 'step5' ? '' : 'No keys on the screen while the click runs: they show for two beats after a wrong chord or a Hint. '}On the beat: within ${Math.round(D.tol)} ms of the click.${D.type === 'step5' ? ' Lift the hand after each chord.' : ' Change time: from lifting the last key of one chord to the whole next chord down.'} The first chord only sets the start.${D.easy ? ' Warm-up (' + (D.every !== 2 ? 'a chord every 4 beats' : 'right hand') + '): this round is not counted.' : ''}</p>`),
+  });
 }
 
 export function beatPanel(D, names) {

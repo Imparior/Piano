@@ -2,6 +2,7 @@
 // a fragment from the real notes, and the exercises on them. Pure string builders, like views.js; app.js (section "Left hand
 // memory") paints the live parts (prompt, keyboard, feedback) by id.
 import { chip } from './views.js';
+import { dframe, dkb } from './drillframe.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -17,16 +18,17 @@ export function vLhm(S, M) {
   const nav = (M.block.prev || M.block.next) ? `<div class="lhn"><button class="btn sm ghost" data-act="lhm-block" data-v="-1"${M.block.prev ? '' : ' disabled'} aria-label="Earlier bars">‹</button><button class="btn sm ghost" data-act="lhm-block" data-v="1"${M.block.next ? '' : ' disabled'} aria-label="Later bars">›</button></div>` : '';
   const open = M.open
     ? `<div class="blk lhopen"><div class="prompt"><div class="k">${esc(M.open.k)}</div><div class="big sm">${esc(M.open.title)}</div><div class="s">${esc(M.open.line)}</div></div><div class="btns"><button class="btn pri" data-act="lhm-open-ex">${esc(M.open.btn)}</button></div><p class="meta" style="margin:0">Opens the existing practice screen on these bars. Nothing about the notes changes.</p></div>`
-    : `<div class="blk lhtask"><div class="prompt lhp"><div class="k" id="lhk"></div><div class="big sm" id="lhbig"></div><div class="s" id="lhs2"></div><div class="fb" id="lhfb">&nbsp;</div></div>
-    <div class="kb" id="kbw"></div><div id="lhres"></div>
-    <div class="btns eq"><button class="btn" data-act="lhm-hint" id="lhhint">Hint</button><button class="btn" data-act="lhm-listen" id="lhlisten">Listen</button><button class="btn" data-act="lhm-next" id="lhnext">Next</button></div></div>`;
-  return `<div class="top"><button class="btn sq" data-act="lhm-back" aria-label="Back">‹</button><h1>Left hand memory</h1>${chip(S.midi)}</div>
-  <div class="scroll"><div class="lhm">
-   <div class="blk"><div class="lhh"><p class="cap" style="margin:0" title="${esc(M.title)}">Positions by bar · ${esc(M.block.text)}</p>${nav}</div>
-    <div class="lhs" id="lhs">${strip}</div><p class="meta" style="margin:8px 0 0">${esc(M.note)}</p></div>
+    : `<div class="blk lhtask"><div class="prompt lhp"><div class="k" id="lhk"></div><div class="big sm" id="lhbig"></div><div class="s" id="lhs2"></div></div><div id="lhres"></div></div>`;
+  return dframe({
+    close: 'data-act="lhm-back"', label: 'Back', title: 'Left hand from memory', goal: `${esc(M.title)} · ${esc(M.block.text)}`, chip: chip(S.midi), bar: false,
+    stage: `<div class="lhm">
+   <div class="blk"><div class="lhh"><p class="cap">Positions by bar</p>${nav}</div>
+    <div class="lhs" id="lhs">${strip}</div><p class="meta">${esc(M.note)}</p></div>
    <div class="lhxs" role="group" aria-label="Exercises">${exs}</div>
    ${open}
-  </div></div>`;
+  </div>`,
+    ...(M.open ? {} : { line: '<div class="fb" id="lhfb">&nbsp;</div>', kb: dkb(), left: '<button class="btn" data-act="lhm-hint" id="lhhint">Hint</button><button class="btn" data-act="lhm-listen" id="lhlisten">Listen</button>', right: '<button class="btn" data-act="lhm-next" id="lhnext">Next</button>' }),
+  });
 }
 
 // Rebuild result: one row per position, what was asked and, when it was wrong, what was played. rows = [{ ok, bar, name, got }]

@@ -3,7 +3,7 @@
 // session strip. Fake Web MIDI piano, synthetic data only.
 // Run: python3 -m http.server 8123 & node e2e/sread.mjs   (SHOTS=dir saves screenshots; W, H set the size)
 import { createRequire } from 'module';
-import { framed } from './ui.mjs';
+import { framed, drill } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -48,7 +48,7 @@ async function intros(wrongAt) {
 // ---- 1. Practice › Read notes opens the Course for a new learner
 await page.goto(URL + '#/practice');
 await sleep(400);
-await page.click('[data-act="ptab"][data-v="read"]');
+await drill(page, 'read');
 await sleep(250);
 ok(!!(await page.$('[data-act="sr-start"]')), 'Read notes tab shows the staff course with Start');
 ok(/C4/.test(await page.textContent('body')), 'course ladder names the first notes');

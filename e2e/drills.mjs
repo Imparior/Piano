@@ -1,7 +1,7 @@
 // Rhythm and Keyboard drills (0.21.0): Rhythm patterns tab, Shifts (Notes mode), Read notes answered on the piano, Notes Classic 1 min check.
 // Run: python3 -m http.server 8123 & node e2e/drills.mjs   (SHOTS=dir saves screenshots; W, H, DSF set the size)
 import { createRequire } from 'module';
-import { framed } from './ui.mjs';
+import { framed, drill } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -31,17 +31,16 @@ await page.goto(URL + '#/practice');
 await sleep(400);
 
 // ---- Rhythm patterns
-await page.click('[data-act="ptab"][data-v="rhythm"]'); await sleep(150);
-await page.click('[data-p="rhythm.src"][data-v="basics"]'); await sleep(150); // 0.32.0: the tab opens on Course (e2e/rcourse.mjs)
+await drill(page, 'basics'); await sleep(150);
 ok(/Patterns/.test(await page.textContent('.scroll')) && /Metronome/.test(await page.textContent('.scroll')), 'Rhythm tab: Patterns and Metronome rows');
 ok((await page.getAttribute('[data-p="rhythm.drop"][data-v="drop"]', 'aria-pressed')) === 'true', 'metronome drops out by default');
 ok((await page.locator('.lstep.lock').count()) >= 4, 'later basics are locked');
 ok(await fits(), 'Rhythm setup fits the width');
 await shot('01-rhythm');
-await page.click('[data-p="rhythm.src"][data-v="piece"]'); await sleep(150);
+await drill(page, 'piece'); await sleep(150);
 ok(/Quarter, 2 eighths, quarter/.test(await page.textContent('.scroll')), 'Shchedryk patterns listed by rhythm');
 await shot('02-rhythm-piece');
-await page.click('[data-p="rhythm.src"][data-v="basics"]'); await sleep(100);
+await drill(page, 'basics'); await sleep(100);
 await page.click('[data-act="rp-start"]'); await sleep(200);
 ok(page.url().endsWith('#/rhy'), 'Start opens the run');
 // quarters, 6 bars, played on the clicks (bar 1 = the first key, snapped to the nearest click)
@@ -63,8 +62,7 @@ await shot('04-rhythm-pass');
 
 // ---- Shifts
 await page.goto(URL + '#/practice'); await sleep(300);
-await page.click('[data-act="ptab"][data-v="notes"]'); await sleep(100);
-await page.click('[data-p="notes.mode"][data-v="shift"]'); await sleep(150);
+await drill(page, 'shifts'); await sleep(150);
 ok((await page.locator('.lstep').count()) === 5 && /120 bpm now/.test(await page.textContent('.lstep.now')), 'Shifts: 5 steps, step 1 at 120 bpm');
 ok(/\+10 bpm/.test(await page.textContent('.scroll')), 'tempo rule shown');
 await shot('05-shift-setup');
@@ -99,10 +97,9 @@ await shot('07-shift-done');
 
 // ---- Read notes on the piano
 await page.goto(URL + '#/practice'); await sleep(300);
-await page.click('[data-act="ptab"][data-v="read"]'); await sleep(150);
-ok((await page.getAttribute('[data-p="read.input"][data-v="Course"]', 'aria-pressed')) === 'true', 'Read notes: the staff course by default (0.31.0)');
-await page.click('[data-p="read.input"][data-v="Piano"]'); await sleep(150);
-ok((await page.getAttribute('[data-p="read.input"][data-v="Piano"]', 'aria-pressed')) === 'true', 'Read notes: Piano one tap away');
+ok((await page.evaluate(() => window.__piano.cfg().read.input)) === 'Course', 'reading: the staff course by default (0.31.0)');
+await drill(page, 'readp'); await sleep(150);
+ok((await page.getAttribute('[data-act="drill"][data-v="readp"]', 'aria-current')) === 'true', 'Phrases on the piano is one tap away');
 ok((await page.locator('.lstep').count()) === 4, '4 steps');
 await shot('08-read-setup');
 await page.click('[data-act="rp2-start"]'); await sleep(300);
@@ -143,10 +140,9 @@ await page.click('[data-act="rp2-close"]'); await sleep(200);
 
 // ---- Notes Classic: 1 minute check
 await page.goto(URL + '#/practice'); await sleep(300);
-await page.click('[data-act="ptab"][data-v="notes"]'); await sleep(100);
-await page.click('[data-p="notes.mode"][data-v="classic"]'); await sleep(100);
+await drill(page, 'find'); await sleep(100);
 await page.click('[data-p="notes.zone"][data-v="new"]'); await sleep(100);
-await page.click('[data-p="notes.len"][data-v="1min"]'); await sleep(100);
+await drill(page, 'min'); await sleep(100);
 ok(/Black keys, octaves 2 and 6/.test(await page.textContent('.scroll')), 'check card: new zones');
 await shot('12-check-setup');
 await page.click('[data-act="ck-start"]'); await sleep(300);

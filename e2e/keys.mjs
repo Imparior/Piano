@@ -53,7 +53,7 @@ async function answer(page, wrong = false) {
 // ---- A: a new user, Practice › Notes › Learn ----
 {
   const { ctx, page, errors } = await open(EMPTY, '#/practice', null);
-  await page.evaluate(() => { const P = window.__piano; P.state().ptab = 'notes'; P.cfg().notes.mode = 'course'; P.show('practice'); });
+  await page.evaluate(() => { const P = window.__piano; P.state().ptab = 'notes'; P.state().det = true; P.cfg().notes.mode = 'course'; P.show('practice'); });
   await page.waitForTimeout(200);
   const txt = await page.textContent('.scroll');
   ok(/Black key groups/.test(txt) && /C4 D4 E4 F4 G4/.test(txt) && /Without looking/.test(txt), 'setup lists the steps in his order');
@@ -116,7 +116,7 @@ async function answer(page, wrong = false) {
   it['note:10'] = { n: 2, first: 1, err: 1, hints: 0, streak: 1, avg: 2500, last: Date.now() - 86400000, box: 1, conf: {}, ind: { n: 2, first: 1, last: Date.now() - 86400000 } };
   const d = { ...EMPTY, items: it, skills: { 'kb.landmarks': { s: 'P', i: 1, p: Date.now() - 3 * 86400000, ok: 0, c: Date.now(), d: 0 }, 'kb.white': { s: 'P', i: 1, p: Date.now() - 2 * 86400000, ok: 0, c: Date.now(), d: 0 } } };
   const { ctx, page, errors } = await open(d, '#/practice', null);
-  await page.evaluate(() => { const P = window.__piano; P.syncSk && P.syncSk(true); P.state().ptab = 'notes'; P.cfg().notes.mode = 'course'; P.show('practice'); });
+  await page.evaluate(() => { const P = window.__piano; P.syncSk && P.syncSk(true); P.state().ptab = 'notes'; P.state().det = true; P.cfg().notes.mode = 'course'; P.show('practice'); });
   await page.waitForTimeout(200);
   const st = await page.evaluate(() => [...document.querySelectorAll('.lstep')].map((b) => b.className.replace('lstep ', '').split(' ')[0]));
   ok(st.slice(0, 5).every((x) => x === 'done') && st[5] === 'now', 'steps 1-5 done from his stats, step 6 now: ' + st.join(','));

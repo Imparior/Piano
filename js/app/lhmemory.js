@@ -1,7 +1,8 @@
 // js/app/lhmemory.js: Left hand memory.. Split out of js/app.js (0.60.1), no behaviour change.
 import * as E from '../engine/index.js';
 import * as LV from '../lhview.js';
-import { $, S, saveData } from './store.js';
+import { $, S, findSong, realSongs, saveData, toast } from './store.js';
+import { mainPiece } from './today.js';
 import { go, mountKb, show } from './screens.js';
 import { PV, openSong } from './songcore.js';
 import { ST } from './state.js';
@@ -33,10 +34,19 @@ export function lhmOpen() {
   if (!P || !lhmOk() || !lhmInit(P.song, P.from)) return;
   go('lhm');
 }
+// Drills > Left hand memory: the main piece, or else the first piece that has a left hand.
+const leftOf = (s) => !!s && !s.songOnly && !s.warm && !s.scale && s.notes.some((n) => n.h === 'L');
+export const lhmSong = () => [mainPiece(), ...realSongs()].find(leftOf) || null;
+export function lhmDrill() {
+  const s = lhmSong();
+  if (!s || !lhmInit(findSong(s.id), 0)) return toast('No piece with a left hand yet');
+  S.lh.from = 'practice';
+  go('lhm');
+}
 
 const lhmEnd = () => { clearTimeout(lhTm); };
 
-function lhmBack() { lhmEnd(); go(S.sp ? 'song' : 'songs'); }
+function lhmBack() { lhmEnd(); go(S.lh && S.lh.from === 'practice' ? 'practice' : S.sp ? 'song' : 'songs'); }
 
 const lhmCap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 

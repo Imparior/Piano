@@ -153,8 +153,8 @@ export function show(name) {
   if ((name === 'train' && (!S.round || S.round.finished)) || (name === 'summary' && !(S.round && S.round.finished))) name = 'home';
   if ((name === 'hsum' && !S.hsum) || (name === 'bsum' && !S.bsum) || (name === 'beat' && (!S.beat || S.beat.done))) name = 'practice';
   if (S.screen === 'beat' && name !== 'beat' && S.beat) { S.beat.done = true; pmFree(S.beat); } // leaving a round of changes ends it, nothing is counted
-  const sc = appEl.querySelector('.scroll');
-  const keep = sc && S.screen === name ? sc.scrollTop : 0;
+  const sc = appEl.querySelector('.scroll'), dl = appEl.querySelector('.dlist');
+  const keep = sc && S.screen === name ? sc.scrollTop : 0, keepList = dl && S.screen === name ? dl.scrollTop : 0;
   eyeOff(true); // the eye never stays on across a screen
   unmount();
   if (name !== 'warmups') stopPreview();
@@ -165,8 +165,12 @@ export function show(name) {
   document.title = 'Piano';
   appEl.innerHTML = V.shell(name, BODY[name](), banner(), lesOn(name) ? { head: lesHead(name), foot: lesFoot(name) } : null);
   paintSesTime();
-  const sc2 = appEl.querySelector('.scroll');
+  const sc2 = appEl.querySelector('.scroll'), dl2 = appEl.querySelector('.dlist');
   if (sc2 && keep) sc2.scrollTop = keep;
+  if (dl2 && keepList) dl2.scrollTop = keepList;
+  // in a lesson the lesson's own header stands, and its Skip joins the drill's dock
+  const ld = $('ldock'), dk = appEl.querySelector('.ddock');
+  if (ld && dk) dk.append(ld);
   paintSheet();
   if (name === 'song') mountSong();
   if (name === 'read') { if (!S.read.task) readNext(); else paintRead(); }
@@ -204,6 +208,9 @@ export function go(name) {
 // pushed one would be skipped by the next Back). The session's own sheets are not closed: they wait for an answer.
 let stay = ''; // the hash Back is being undone to
 
+// Under this width the Drills list and the picked drill are two pages (css .dpage)
+export const PHONE_Q = '(max-width:599px)';
+
 // The two plates over the notes (bars at the left, Options at the right) open and close in place: the run is not touched
 export function plateSet(id, on) {
   const key = id === 'frange' ? 'frange' : 'fsetup', el = $(id), b = $(id === 'frange' ? 'phBtn' : 'setupBtn');
@@ -219,6 +226,9 @@ export function platesShut() {
 }
 
 export function closeOnTop() {
+  const dp = $('dplate');
+  if (dp && dp.classList.contains('open')) { dp.classList.remove('open'); return true; }
+  if (S.screen === 'practice' && S.det && !S.sheet && matchMedia(PHONE_Q).matches) { S.det = false; show('practice'); return true; }
   if (S.sheet) {
     if (['lesnext', 'early', 'stepback', 'prereq'].includes(S.sheet)) return false;
     if (S.why) whyClose(); else { S.sheet = null; paintSheet(); }
