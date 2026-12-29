@@ -394,6 +394,17 @@ function ladBackSoon(P) {
 }
 
 // Learn and Recall: the run is clean when no wrong key was pressed. Note lengths are not judged here.
+// Right notes with a pause are not "Clean" (0.100.1: 11 of 14 tries of bars 12-13 paused 0.7-2.7 s before bar 13, the line said Clean and the
+// lesson asked again): where the longest stop was and how long, over his own pace. A lesson step passes without a stop.
+function stopLine(e, n) {
+  const x = (e.ev || []).reduce((m, y) => ((y[3] || 0) > (m ? m[3] : 0) ? y : m), null);
+  if (!x) return 'Right notes, with a stop';
+  const bs = sbars();
+  let b = 0;
+  while (b + 1 < bs.length && bs[b + 1].t <= x[0] + 1e-6) b++;
+  return `Right notes · ${n === 1 ? 'a stop' : n + ' stops, the longest'} of ${(x[3] / 1000).toFixed(1)} s ${Math.abs(bs[b].t - x[0]) < 1e-6 ? 'before' : 'in'} bar ${b + 1}`;
+}
+
 function finishRun(t) {
   const P = S.sp, s = P.song, mode = smode();
   P.live = false;
@@ -435,9 +446,9 @@ function finishRun(t) {
     if (P.loop && !P.nx) loopAgain(P, 1600);
     return;
   }
-  P.fb = P.errs ? `${wn || P.errs + ' wrong ' + (P.errs === 1 ? 'key' : 'keys')} (red, list below) · play the first note to go again` : P.gd ? 'Clean' : `Clean · ${st.n.streak} in a row`;
+  P.fb = P.errs ? `${wn || P.errs + ' wrong ' + (P.errs === 1 ? 'key' : 'keys')} (red, list below) · play the first note to go again` : stops ? stopLine(e, stops) : P.gd ? 'Clean' : `Clean · ${st.n.streak} in a row`;
   if (exEnd) P.fb += ' · Full pass done: now in Practice';
-  P.fbc = P.errs ? 'bad' : 'ok';
+  P.fbc = P.errs ? 'bad' : stops ? 'warn' : 'ok';
   P.resKeep = t + 2500;
   if (!P.errs && !P.off) P.cleans = (P.cleans || 0) + 1;
   if (s.warm && !s.scale && !P.errs) warmVerdict(P);

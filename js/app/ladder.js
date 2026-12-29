@@ -13,7 +13,7 @@ import { feelResume } from './byfeel.js';
 import { nextTask } from './trainer.js';
 import { readNext } from './readnotes.js';
 import { rp2Next } from './readpiano.js';
-import { G, gdStop } from './guided.js';
+import { G, gdForecast, gdStop } from './guided.js';
 
 /* ---------- piece lesson ladder (0.26.0): listen, remind, new bars, from memory, join, from the start ----------
    The plan "Fix abrupt song block in lessons", approved by Viktor 2026-12-11 1:07 PM ET ("Да: лесенка в сессии +
@@ -246,7 +246,8 @@ export function sesEnd(done) {
   const { rec, gen, results } = st;
   let next = null;
   try { next = genSession(sesLen()); } catch (_) { /* summary without "next time" */ }
-  rec.sum = E.sessionSummary(gen, results, { changes, next, songs: planSongs() });
+  const np = next && next.parts.find((p) => p.part === 'piece' && p.ladder), nf = np && gdForecast(np.song, np.min || 10, 'song');
+  rec.sum = E.sessionSummary(gen, results, { changes, next, songs: planSongs(), opens: nf ? E.barsText(nf.from, nf.to) : null });
   rec.moved = E.movedLines(changes).map(({ id, text }) => ({ id, text }));
   cfg.sesDone = rec.t;
   saveCfg();

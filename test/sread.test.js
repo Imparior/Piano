@@ -260,6 +260,7 @@ test('wrong key words: steps on the staff, octave, black keys', () => {
   assert.equal(E.srWrongText(64, 60), '2 steps too low: you played C4, the note is E4');
   assert.equal(E.srWrongText(60, 72), 'An octave too high: you played C5, the note is C4');
   assert.match(E.srWrongText(65, 66), /You played F♯4\. The note is F4/);
+  assert.equal(E.srWrongText(61, 62, 'D♭4'), 'You played D4. The note is D♭4'); // as the staff writes it, not C♯4
 });
 
 // ---------- 0.41.3: the range of Shchedryk ----------

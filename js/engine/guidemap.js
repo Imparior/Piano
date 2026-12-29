@@ -110,8 +110,8 @@ export function sittingChanges(before, after, o = {}) {
   // what is still open in the bars he played: a seam he stops at, a bar that needs attention
   const played = (b) => !o.ranges || o.ranges.some(([f, t]) => b >= f && b < t);
   const warn = [];
-  for (const [, r] of after.F.seams) if (r.hands === fin && r.bar >= 1 && r.state === 'open' && (played(r.bar) || played(r.bar - 1))) warn.push({ b: r.bar, title: `Bar ${r.bar} into ${r.bar + 1}: you still stop here`, sub: 'First block next time' });
-  after.bs.forEach((_, b) => { const a = at(after, b); if (a && a.attention && played(b) && !warn.some((w) => w.b === b || w.b === b + 1)) warn.push({ b, title: `Bar ${b + 1} still needs attention`, sub: 'First block next time' }); });
+  for (const [, r] of after.F.seams) if (r.hands === fin && r.bar >= 1 && r.state === 'open' && (played(r.bar) || played(r.bar - 1))) warn.push({ b: r.bar, title: `Bar ${r.bar} into ${r.bar + 1}: you still stop here`, sub: 'It comes back in a later lesson' });
+  after.bs.forEach((_, b) => { const a = at(after, b); if (a && a.attention && played(b) && !warn.some((w) => w.b === b || w.b === b + 1)) warn.push({ b, title: `Bar ${b + 1} still needs attention`, sub: 'It comes back in a later lesson' }); });
   warn.sort((x, y) => x.b - y.b);
   const keep = rows.sort((x, y) => x.rank - y.rank);
   const out = [...keep.slice(0, Math.max(1, max - Math.min(1, warn.length))), ...warn.slice(0, 1).map((w) => ({ title: w.title, sub: w.sub, mark: 'warn' }))];

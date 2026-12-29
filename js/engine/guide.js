@@ -217,7 +217,9 @@ export function guideCandidates(ctx, sit = {}) {
     // he crosses it clean now (the last two crossings, not open): no Transition block for it (0.70.1, Viktor 2026-12-18
     // "Непонятно что оно и так выходит?"); a seam never crossed in one run, or one he stops at, still gets one
     if (r.state !== 'open' && r.last.length >= 2 && r.last.slice(-2).every((x) => x.ok)) continue;
-    const u = r.state === 'open' ? 1 + Math.min(r.stops + r.errAfter, 6) / 12 : r.restarts >= 2 ? 1 : r.state === 'new' ? 0.7 : 0.6;
+    // the longest pause of now first (0.100.1: it was the count of all stops ever, full at 6, so every open join was equal
+    // and the first bar in the piece won: 12 into 13 asked every day with a pause of 0.7 s, the joins of bars 21-29 never)
+    const u = r.state === 'open' ? 1 + Math.min(seamLoss(r), 6) / 12 : r.restarts >= 2 ? 1 : r.state === 'new' ? 0.7 : 0.6;
     seams.push({ r, u });
   }
   seams.sort((x, y) => y.u - x.u || x.r.bar - y.r.bar);
@@ -427,10 +429,10 @@ const elapsedMin = (sit) => Math.max(0, ((sit.now ?? 0) - (sit.start ?? sit.now 
 export const REVIEW = ['cold', 'recheck', 'seam', 'lh', 'tempo', 'rhythm', 'flow'];
 export const reviewCap = (minutes) => (minutes == null ? GUIDE.reviewNoLimit : Math.max(1, Math.ceil(minutes / GUIDE.reviewEvery)));
 // The blocks to pick from: while there is something forward to do, review stops at its cap. Light is review by design.
-function withCap(list, done, minutes, type) {
+function withCap(list, done, minutes, type, fill) { // fill: bars that cost him time now are waiting (fillBlock), as good as forward work
   if (type === 'light') return list;
   const forward = list.filter((c) => !c.review);
-  return forward.length && done.filter((d) => d.review).length >= reviewCap(minutes) ? forward : list;
+  return (forward.length || (fill && fill.loss)) && done.filter((d) => d.review).length >= reviewCap(minutes) ? forward : list;
 }
 
 // The next block of a sitting, or null when it is over (or nothing is due: the screen offers Finish).
@@ -449,10 +451,11 @@ export function guideNext(ctx, sit = {}) {
   const withCtl = GUIDE.control && minutes != null && minutes >= GUIDE.controlFrom;
   const ctl = controlBlock(ctx, done);
   const ctlDone = done.some((d) => d.kind === 'control');
-  // 5 minutes: one goal, a seam or a memory check
+  const fill = type !== 'light' ? fillBlock(ctx, sit, done) : null;
+  // 5 minutes: one goal, never one try of a few seconds while bars that cost him time are waiting
   if (minutes != null && minutes <= 5) {
     if (done.length) return null;
-    const one = pick(notDone.filter((c) => c.unfinished)) || pick(notDone.filter((c) => !c.review)) || pick(notDone);
+    const one = pick(notDone.filter((c) => c.unfinished)) || pick(notDone.filter((c) => !c.review)) || (fill && fill.loss ? fill : null) || pick(notDone) || fill;
     return one ? finish({ ...one, minutes }, ctx) : null; // the one goal of a short sitting takes all of it (a Rhythm block too, 0.70.0)
   }
   const reserve = withCtl && !ctlDone ? GUIDE.est.control : 0;
@@ -474,10 +477,11 @@ export function guideNext(ctx, sit = {}) {
   const cap = reviewCap(minutes);
   const held = !costs && cap >= 2 && !done.some((d) => d.kind === 'flow') && done.filter((d) => d.review).length >= cap - 1 && notDone.some((c) => c.kind === 'flow');
   const open = held ? notDone.filter((c) => !c.review || c.kind === 'flow') : notDone;
-  const pool = withCap(late && !costs ? open : open.filter((c) => c.kind !== 'flow'), done, minutes, type);
+  const pool = withCap(late && !costs ? open : open.filter((c) => c.kind !== 'flow'), done, minutes, type, fill);
   // cold tries first in a sitting (never right after their own practice); unfinished ones before all
   const early = done.every((d) => d.kind === 'cold' || d.kind === 'break');
   let c = pick(pool.filter((x) => x.unfinished)) || (early ? pick(pool.filter((x) => x.kind === 'cold')) : null) || pick(pool);
+  if (!c) c = fill;
   if (!c) {
     if (withCtl && !ctlDone && ctl && done.length) return finish({ ...ctl, minutes: Math.min(GUIDE.est.control, Math.max(1, Math.floor(left))) }, ctx);
     return null;
@@ -486,6 +490,41 @@ export function guideNext(ctx, sit = {}) {
   if (minutes != null) m = Math.min(m, left - reserve);
   m = Math.max(GUIDE.minBlock, Math.floor(m * 2) / 2);
   return finish({ ...c, minutes: m });
+}
+// Seconds a join costs him now: the mean pause of its last crossings (a wrong first key = 1 s).
+const seamLoss = (r) => (r.last.length ? r.last.reduce((s, x) => s + (x.ms || 0) / 1000 + (x.err ? 1 : 0), 0) / r.last.length : 0);
+// Seconds each bar costs him now: pauses over his own pace (one counts for 5 s at most) and wrong keys (1 s each), the
+// mean of the last LOSS.of tries through the bar with the piece's hands. Whole runs of the piece count like lesson tries:
+// a bar that went clean once in a lesson and falls apart in the piece has a loss again.
+const LOSS = { of: 3, cap: 5000, key: 1000, min: 1 };
+export function barLoss(ctx) {
+  if (ctx.loss) return ctx.loss;
+  const got = ctx.bs.map(() => []);
+  for (const a of ctx.list) {
+    if (!a.counted || a.kind !== 'learn' || a.hands !== ctx.fin || a.win || a.join || !a.events) continue;
+    const ms = {};
+    for (const x of a.events) if (a.bars[x.bar]) ms[x.bar] = (ms[x.bar] || 0) + Math.min(LOSS.cap, x.hes || 0) + (x.problem ? LOSS.key : 0);
+    for (const b of Object.keys(a.bars)) if (got[b]) got[b].push(ms[b] || 0);
+  }
+  ctx.loss = got.map((v) => { const w = v.slice(-LOSS.of); return w.length ? w.reduce((s, x) => s + x, 0) / w.length / 1000 : 0; });
+  return ctx.loss;
+}
+const lossOf = (ctx, p) => barLoss(ctx).slice(p.from, p.to).reduce((s, x) => s + x, 0);
+const lastPlayed = (ctx, p) => ctx.list.reduce((t, a) => (overlaps(a, p.from, p.to) ? Math.max(t, a.t) : t), 0);
+// Nothing is due and minutes are left (0.100.1, Viktor 2026-12-28: "Я жал 10 мин а оно через 2 закончилось": four one-try
+// connections took a minute, every bar had gone clean once): go on with the bars that cost him the most time now (his
+// whole runs of Dec 24-28 lost 60-90 s each, half of it in bars 21-29; no lesson had asked bars 21-28 since Dec 22), then with
+// those he has not played for the longest, the end of the piece before its start. Never bars this sitting has worked on, nor a Go on / New material that went
+// clean within the hour.
+function fillBlock(ctx, sit, done) {
+  const now = sit.now ?? ctx.now;
+  const free = ctx.frags.filter((p) => p.f.shown !== 'not-started' && !done.some((d) => isWork(d) && overlaps(d, p.from, p.to))
+    && !dayBlocks(ctx, sit).some((b) => isWork(b) && b.ok === true && overlaps(b, p.from, p.to) && now - (b.t || 0) < GUIDE.cleanHourMin * MIN));
+  if (!free.length) return null;
+  const by = free.map((p) => ({ p, loss: lossOf(ctx, p), t: lastPlayed(ctx, p) }));
+  const { p, loss } = by.reduce((m, x) => ((x.loss >= LOSS.min || m.loss >= LOSS.min ? x.loss > m.loss : x.t <= m.t) ? x : m));
+  const why = `${cap(label(p.from, p.to))}: ${loss >= LOSS.min ? `stops and wrong keys cost you about ${Math.round(loss)} s here in the last tries` : 'you know them and have not played them for the longest time'}. One clean run and you move on.`;
+  return { kind: 'learn', from: p.from, to: p.to, hands: ctx.fin, mode: 'learn', fill: true, loss: loss >= LOSS.min ? Math.round(loss) : 0, minutes: GUIDE.est.learn, steps: [{ id: ctx.fin }], score: 0, why, wrongKey: wrongKeyRule({ kind: 'learn', stage: 'practice' }) };
 }
 // a break between blocks in long sittings (offered, never forced)
 function breakDue(ctx, done, minutes, el, left) {

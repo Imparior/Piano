@@ -7,7 +7,7 @@ import { ST } from './state.js';
 import { tzNow } from './today.js';
 import { addLog } from './hub.js';
 import { go, paintSheet, show } from './screens.js';
-import { abandon, openSong, setTempo, tempoPct } from './songcore.js';
+import { abandon, openSong, setTempo, tempoPct, offBlock } from './songcore.js';
 import { facetsOf, paintSong, songWords } from './songpaint.js';
 import { audio, startListen, stopListen } from './listen.js';
 import { rtAct } from './rtrainer.js';
@@ -225,6 +225,7 @@ function gdStepOpen() {
   if (!P) return;
   if (s.rt === 'listen') P.rtOnce = true; // Listen plays the bars through once, the step is done when it ends
   P.gdId = G.id; P.gd = G.blk.kind; P.gstage = mode === 'notes' ? s.stage || 'practice' : null;
+  P.off = offBlock(P); // the first run was set up by openSong, before the screen was the sitting's (0.100.1)
   G.hands0 = P.hands; // the hands the step opened with: only runs with these count
   if (G.sesRun) P.sesRun = G.sesRun;
   G.r0 = P.runs || 0; G.c0 = P.cleans || 0; G.seen = 0; G.okSeen = 0;
