@@ -306,11 +306,12 @@ ok(ses.length >= 1 && ses[0].keys > 20 && ses[0].runs >= 5 && ses[0].in === 'Rol
 // Lesson block (1b): its settings live in the song screen only; only runs of the block's bars, hands and mode count;
 // a run broken off after a mistake is a failed attempt
 const cfgBefore = await page.evaluate(() => JSON.stringify(window.__piano.cfg().song));
-await page.evaluate(() => {
+await page.evaluate(async () => {
   const S = window.__piano.state();
+  const run = { type: 'song', song: 'shchedryk', from: 4, to: 8, hands: 'R', mode: 'notes', hide: false, metro: false };
   S.ses = { on: true, wait: false, over: false, block: 0, n: 3, plan: { extra: false }, res: [], bEnd: performance.now() + 600000,
-    blocks: [{ id: 'song', title: 'Song', text: 'Shchedryk · bars 5–8 · right hand', min: 10, run: { type: 'song', song: 'shchedryk', from: 4, to: 8, hands: 'R', mode: 'notes', hide: false, metro: false } }] };
-  window.__piano.openSong('shchedryk', null, 'R', { from: 4, to: 8, mode: 'notes', hide: false, metro: false });
+    blocks: [{ id: 'song', title: 'Song', text: 'Shchedryk · bars 5–8 · right hand', min: 10, p: { part: 'piece' }, run, runs: [run] }] };
+  (await import('./js/app/today.js')).runStart(run); // as the lesson opens it: the screen is tagged as the lesson's
 });
 await sleep(300);
 const blk = () => page.evaluate(() => { const P = window.__piano.state().sp; return { runs: P.runs, cleans: P.cleans || 0, rn: P.rn, off: !!P.off, hands: P.hands }; });

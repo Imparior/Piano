@@ -16,7 +16,7 @@ import * as STF from '../staffview.js';
 import { buildKeyboard, rangeForWidth, attachPointers } from '../keyboard.js';
 import { $, S, allSongs, appEl, cfg, held, realSongs, saveCfg, th } from './store.js';
 import { ST } from './state.js';
-import { kindsInfo, mapInfo, prereqFor, skillInfo, stepOptions, todayInfo } from './today.js';
+import { inSes, kindsInfo, mapInfo, prereqFor, skillInfo, stepOptions, todayInfo } from './today.js';
 import { gdDoneInfo, gdInfo, gdOn, gdStartInfo, gdWhyInfo } from './guided.js';
 import { lesFoot, lesHead, lesOn, planClosed, planHtml } from './lessonui.js';
 import { drillInfo, rhyMount, rhyPause } from './drills.js';
@@ -99,7 +99,7 @@ const BODY = {
   progress: () => PGV.vProgress(S, progressInfo()),
   settings: () => V.vSettings(S, cfg),
   songs: () => SGV.vSongs(S, songsInfo()),
-  song: () => { S.pianoClick = pianoClick(); const P = S.sp; return SV.vSong(S, { ...cfg, song: SC() }, { letters: !!cfg.song.letters, pedal: S.ses.on || !P || P.gd || P.gflow ? null : !!cfg.song.pedal, mode: smode(), stage: stageNow(P), flow: P.gflow ? true : scored(P.song) && !P.o && !P.gd && !S.ses.on ? flowOn() : undefined, sit: !!P.gflow, guided: !P.gflow && cfg.flow.mode === 'guided', trans: !P.gflow && cfg.flow.mode === 'trans', scored: scored(P.song), words: scored(P.song) ? songWords(P.song)[P.hands] : null, recLine: recLine(), lh: lhInfo(P.song), sec: P.sec, stp: P.stp, stpOn: !!P.stp && P.from === P.stp.from && P.to === P.stp.to, perfAll: P.perfAll, view: sview(), ladder: ladInfo(), guide: gdInfo(), les: lesOn('song'), gl: scored(P.song) && !P.song.warm && !S.ses.on && !gdOn(), kbCan: V.midiOk(S.midi), kbOff: kbOff(), mem: memInfo(P), nxp: nxSlot(P), rt: rtInfo(P), tempoPct: tempoPct(P.song) }); },
+  song: () => { S.pianoClick = pianoClick(); const P = S.sp; return SV.vSong(S, { ...cfg, song: SC() }, { letters: !!cfg.song.letters, pedal: !P || inSes(P) || P.gd || P.gflow ? null : !!cfg.song.pedal, mode: smode(), stage: stageNow(P), flow: P.gflow ? true : scored(P.song) && !P.o && !P.gd && !S.ses.on ? flowOn() : undefined, sit: !!P.gflow, guided: !P.gflow && cfg.flow.mode === 'guided', trans: !P.gflow && cfg.flow.mode === 'trans', scored: scored(P.song), words: scored(P.song) ? songWords(P.song)[P.hands] : null, recLine: recLine(), lh: lhInfo(P.song), sec: P.sec, stp: P.stp, stpOn: !!P.stp && P.from === P.stp.from && P.to === P.stp.to, perfAll: P.perfAll, view: sview(), ladder: ladInfo(), guide: gdInfo(), les: lesOn('song'), gl: scored(P.song) && !P.song.warm && !S.ses.on && !gdOn(), kbCan: V.midiOk(S.midi), kbOff: kbOff(), mem: memInfo(P), nxp: nxSlot(P), rt: rtInfo(P), tempoPct: tempoPct(P.song) }); },
   hsum: () => HV.vHSum(S.hsum, E.H_BUILD),
   beat: () => HV.vBeat(S.beat, V.chip(S.midi)),
   recs: () => recsBody(),

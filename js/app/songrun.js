@@ -17,13 +17,13 @@ import { rtKey, rtOwns, rtStop } from './rtrainer.js';
 import { drillTurn, learnRes, paintSong } from './songpaint.js';
 import { wkMake, wrongLearnText } from './wrongkey.js';
 import { chordNudgeSong, lhBase, patLearned, pedalPd, pedalRows, pedalSeed } from './accomp.js';
-import { runStart, sesBlockDone, tzNow } from './today.js';
+import { inSes, runStart, sesBlockDone, tzNow } from './today.js';
 import { ladBlock, paintSesStrip } from './ladder.js';
 import { rtTag, rtWin } from './rtstage.js';
 import { flowKey, flowReady } from './flowmode.js';
 import { tryOff, tryOn } from './tries.js';
 
-export const runRes = (P) => ({ ...rtTag(P), ctx: P.o && P.o.wait ? 'wait' : 'on', ...(P.win ? { win: P.win } : {}), ...(P.join ? { join: P.join } : {}), ...(S.ses.on || !scored(P.song) ? {} : { stage: stageNow(P) }), hands: P.hands, mode: smode(), src: S.ses.on ? 'lesson' : P.gd ? 'guide' : 'free', ...(P.gd ? { g: P.gd } : {}), ...(P.lo && P.lo.length ? { lo: P.lo } : {}), hide: !!SC().hide, metro: !!SC().metro, loop: !!P.loop, ...(P.drill ? { drill: { bar: P.drill.spot.bar, lv: P.drill.lv, spot: P.drill.spot.kind } } : {}), ...(P.off ? { off: 1 } : {}), ...(smode() === 'recall' && P.help ? { hint: 1 } : {}), ...(smode() === 'recall' && (fadeId() !== 'off' || P.mst) ? { mem: { fade: fadeId(), ...(P.mst ? { start: P.mst.k, bar: P.mst.bar } : {}) } } : {}), ...(timed() && P.lat ? { lat: P.lat } : {}), tempo: tempoPct(P.song), bpm: Math.round((P.song.bpm * tempoPct(P.song)) / 10) / 10, solidStreak: cfg.song.solid, keys: P.keys, ...eyeSeal(P), ...(P.pm ? { pm: { rtt: P.pmRtt, snap: P.snap ?? null } } : {}) });
+export const runRes = (P) => ({ ...rtTag(P), ctx: P.o && P.o.wait ? 'wait' : 'on', ...(P.win ? { win: P.win } : {}), ...(P.join ? { join: P.join } : {}), ...(inSes(P) || !scored(P.song) ? {} : { stage: stageNow(P) }), hands: P.hands, mode: smode(), src: S.ses.on ? 'lesson' : P.gd ? 'guide' : 'free', ...(P.gd ? { g: P.gd } : {}), ...(P.lo && P.lo.length ? { lo: P.lo } : {}), hide: !!SC().hide, metro: !!SC().metro, loop: !!P.loop, ...(P.drill ? { drill: { bar: P.drill.spot.bar, lv: P.drill.lv, spot: P.drill.spot.kind } } : {}), ...(P.off ? { off: 1 } : {}), ...(smode() === 'recall' && P.help ? { hint: 1 } : {}), ...(smode() === 'recall' && (fadeId() !== 'off' || P.mst) ? { mem: { fade: fadeId(), ...(P.mst ? { start: P.mst.k, bar: P.mst.bar } : {}) } } : {}), ...(timed() && P.lat ? { lat: P.lat } : {}), tempo: tempoPct(P.song), bpm: Math.round((P.song.bpm * tempoPct(P.song)) / 10) / 10, solidStreak: cfg.song.solid, keys: P.keys, ...eyeSeal(P), ...(P.pm ? { pm: { rtt: P.pmRtt, snap: P.snap ?? null } } : {}) });
 
 
 // keepPm: the next Rhythm run starts right away (Start, a bar loop), so the piano's metronome may keep going
@@ -75,7 +75,7 @@ export function startRun(keepPm, skip) {
 function memStart(P) {
   P.hinted = false;
   const rs = SC().rstart;
-  if (flowOn() || smode() !== 'recall' || (rs !== 'random' && rs !== 'lead') || S.ses.on || P.loop || P.drill || P.join || P.win || P.o) return; // P.o: a lesson or Guided Learning block brings its own bars
+  if (flowOn() || smode() !== 'recall' || (rs !== 'random' && rs !== 'lead') || inSes(P) || P.loop || P.drill || P.join || P.win || P.o) return; // P.o: a lesson or Guided Learning block brings its own bars
   const bar = E.pickStart(P.song, sbars(), P.from, P.to, P.hands, Math.random, P.mstPrev);
   if (bar == null) return;
   P.mstPrev = bar;
@@ -128,7 +128,7 @@ export const FINGER = ['', 'thumb', 'index finger', 'middle finger', 'ring finge
 function sesHold(P) {
   if (P.gdId && G && P.gdId === G.id) return !!G.pend || !!G.over; // Guided Learning: keys wait while its next step opens
   const ses = S.ses;
-  if (!ses.on || ses.wait) return false; // between blocks the song screen is his own (runs are logged off the block)
+  if (!inSes(P) || ses.wait) return false; // a paused lesson and between blocks the song screen is his own (runs are logged off the block)
   const b = ses.blocks[ses.block], r = P.sesRun;
   if (b && b.lad) return !!b.lad.pend || !!b.lad.st.end; // a lesson: keys wait while the next step opens (ladMove)
   if (ses.over) return true;
@@ -305,7 +305,7 @@ export function afterRun(P, ok) {
   if (P.recent.length > 40) P.recent.splice(0, P.recent.length - 40);
   P.nx = null;
   if (P.drill && P.loop && P.loop.drill) { drillTurn(P, ok); return; } // 0.45.0: the drill decides the next window itself
-  if (!scored(P.song) || S.ses.on || P.gd) return; // a session or a Guided Learning sitting picks the next bars itself
+  if (!scored(P.song) || inSes(P) || P.gd) return; // a session or a Guided Learning sitting picks the next bars itself
   // 0.101.0: the whole piece with the notes or from memory: one button, the places that cost him most in this run
   if (!P.loop && !P.win && !timed()) {
     const at = gdWork(P.song.id, (ST.prog.log[ST.prog.log.length - 1] || {}).t);
@@ -362,8 +362,9 @@ function loopAgain(P, ms) {
   const mine = P;
   P.tm = setTimeout(() => {
     if (S.sp !== mine || S.screen !== 'song' || timed()) return;
-    if (S.ses.on && S.ses.over && !ladBlock()) { sesBlockDone(); return; }
-    const lb = ladBlock();
+    const les = inSes(P); // a paused lesson holds nothing back on his own screen
+    if (les && S.ses.over && !ladBlock()) { sesBlockDone(); return; }
+    const lb = les ? ladBlock() : null;
     if (lb && (lb.lad.pend || lb.lad.st.end)) return; // a lesson's next step opens instead
     startRun(); paintSong();
   }, ms);
@@ -419,7 +420,7 @@ function finishRun(t) {
   const key = E.rangeKey(P.from, P.to);
   // The first full pass of a range that opened in Explore ends the automatic Explore: this pass and later ones are Practice (audit F1).
   // His own tap on Explore wins.
-  const exEnd = mode === 'notes' && scored(s) && !S.ses.on && !P.gd && !P.drill && !P.join && stageNow(P) === 'explore' && !stagePickOf(P);
+  const exEnd = mode === 'notes' && scored(s) && !inSes(P) && !P.gd && !P.drill && !P.join && stageNow(P) === 'explore' && !stagePickOf(P);
   if (exEnd) { P.stageAuto = 'practice'; const b = $('axExplore'); if (b) { b.setAttribute('aria-checked', 'false'); b.dataset.v = 'explore'; } }
   const row = { ...runRes(P), ...pedalRows(P), errs: P.errs, ms: Math.round(t - (P.t0 || t)), missed: [...new Set(P.missed)] };
   if (timed()) Object.assign(row, pedalPd(P, { ...row, range: key }));
@@ -460,7 +461,7 @@ function finishRun(t) {
   if (ladBackSoon(P)) return;
   // 0.28.0: a run with wrong keys stays on screen (the notes, what was played, the Wrong keys card) until the first note
   // or Restart starts the next one. A clean run restarts by itself as before; so does a session block that moves on.
-  if (P.errs && wk.groups.length && !sesHold(P) && !(S.ses.on && S.ses.over)) { P.lrev = true; return; }
+  if (P.errs && wk.groups.length && !sesHold(P) && !(inSes(P) && S.ses.over)) { P.lrev = true; return; }
   loopAgain(P, s.warm ? 1800 : NEXT_TRY_MS);
 }
 

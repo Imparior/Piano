@@ -14,7 +14,7 @@ import { ladInfo } from './ladder.js';
 import { eyeTap } from './eye.js';
 import { clickSrc } from './rhythmmode.js';
 import { PM_NONE, pianoClick, pmFree, pmGo, pmGrid } from './hub.js';
-import { tzNow } from './today.js';
+import { inSes, tzNow } from './today.js';
 import { ST } from './state.js';
 import { beatStart } from './harmony.js';
 import { flowEnter } from './flowmode.js';
@@ -299,7 +299,7 @@ export function stageNow(P) {
   if (m === 'rhythm' || m === 'perf') return 'perform';
   if (flowOn()) return 'practice';
   if (P.gstage && m === 'notes') return P.gstage; // a Guided Learning step: Explore on the first passes of a new fragment (0.52.0)
-  if (m === 'recall' || S.ses.on) return 'practice';
+  if (m === 'recall' || inSes(S.sp)) return 'practice';
   if (P.drill || P.join) return 'practice'; // a trouble drill and Join steps are practice, whatever their own bars have (audit F2)
   const pick = stagePickOf(P);
   if (pick) return pick === 'explore' ? 'explore' : 'practice';
@@ -352,13 +352,13 @@ export function triHtml(P) {
   const ins = E.insights(bs, E.transitions(bk, s, { hands: P.hands, barList: sbars() }), null);
   const st = stageNow(P);
   let offer = null;
-  if (!S.ses.on && kind === 'learn') {
+  if (!inSes(P) && kind === 'learn') {
     const fr = c.status.fragment(P.from, P.to, P.hands);
     if (st === 'explore' && bk.some((a) => a.done)) offer = { text: 'Full pass done. Practice counts every try for your level; nothing is locked.', btn: 'Go to Practice', stage: 'practice' };
     else if (st === 'practice' && fr && (fr.status === 'consistent' || fr.status === 'ready')) offer = { text: 'Clean in Practice. Perform is worth a try; nothing is locked.', btn: 'Try Perform', stage: 'perform' };
   }
   // the tapped try can be laid on the notes (Flow result, F4) when its keys are stored
-  const pick = P.triSel != null && !S.ses.on && !P.o && !P.gd ? bs.window[P.triSel] : null;
+  const pick = P.triSel != null && !inSes(P) && !P.o && !P.gd ? bs.window[P.triSel] : null;
   const row = pick && !pick.empty ? songLog().find((e) => e && E.attemptId(e) === pick.id) : null;
   const look = row && row.keys && E.flowOfRow(row, s) ? pick.id : null;
   return LP.attemptsBlock({ win: bs.window, sel: P.triSel ?? null, insights: ins, offer, hands: P.hands, look });
