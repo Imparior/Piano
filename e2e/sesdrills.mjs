@@ -37,7 +37,7 @@ const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= d
 const screen = () => page.evaluate(() => window.__piano.state().screen);
 const waitFor = async (fn, ms = 4000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await fn()) return true; await sleep(40); } return false; };
 const ses = () => page.evaluate(() => { const s = window.__piano.state().ses, b = s.blocks[s.block]; return { on: s.on, block: s.block, wait: s.wait, n: b.n, ok: b.ok, u: b.u, ms: b.ms, ri: b.ri, type: b.run && b.run.type, h: b.run && b.run.h, sheet: window.__piano.state().sheet }; });
-const strip = async () => !!(await page.$('.ses2')) && /Session/.test(await page.textContent('.ses2'));
+const strip = async () => !!(await page.$('.ses2')) && /Lesson/.test(await page.textContent('.ses2'));
 const tapKeys = async (ms, hold = 80) => { for (const m of ms) await page.evaluate((m) => __fake.on(m), m); await sleep(hold); for (const m of ms) await page.evaluate((m) => __fake.off(m), m); await sleep(40); };
 const T = () => page.evaluate(() => { const R = window.__piano.state().round; return R && { key: R.task && R.task.key, rep: R.task && R.task.rep, step: R.task && R.m.step, si: R.task && R.m.stepIndex, done: R.done, fin: R.finished, h: R.h }; });
 const answer = (s) => (s.step.exact ? s.step.ids : s.step.ids.map((pc) => 60 + ((pc - s.step.ids[0] + 12) % 12) + s.step.ids[0]));
@@ -197,7 +197,7 @@ ok((await screen()) === 'sesdone', 'session ends on its summary');
 const txt = await page.textContent('.scroll');
 ok(/4 of 4 first try/.test(txt), 'summary: Harmony first tries');
 ok(/(7|8) of 8 changes on the beat/.test(txt), 'summary: changes on the beat');
-ok(/1 of 1 run passed/.test(txt), 'summary: rhythm run passed');
+ok(/1 of 1 try passed/.test(txt), 'summary: rhythm run passed');
 ok(/16 of 16 moves clean/.test(txt), 'summary: shifts moves');
 ok(/10 of 10 first try/.test(txt), 'summary: phrases');
 ok(await fits(), 'summary fits the width');
@@ -209,7 +209,7 @@ ok(rec.course === 2 && rec.blocks.map((b) => b.u || '').join() === ',beat,pass,m
 await page.evaluate(() => window.__piano.go('warmups'));
 await sleep(300);
 const caps = await page.$$eval('.scroll .blk .cap', (a) => a.map((x) => x.textContent));
-ok(caps.slice(0, 4).join('|') === 'For your current skills|Scales|Left-hand patterns|Free Practice only', 'Warm-ups grouped (Scales since 0.24.1): ' + caps.join('|'));
+ok(caps.slice(0, 4).join('|') === 'For your current skills|Scales|Left-hand patterns|Only in Drills', 'Warm-ups grouped (Scales since 0.24.1): ' + caps.join('|'));
 ok((await page.$$eval('.wurow', (a) => a.length)) === 15 && (await page.$$eval('.wurow [data-act=preview]', (a) => a.length)) === 15 && (await page.$$eval('.wurow [data-act=song-open]', (a) => a.length)) === 15, 'every warm-up keeps Listen and Play (15 with the scales G, Am, F of 0.24.0)');
 ok(/Waltz Step 4.*Offered with Waltz pattern/s.test(await page.textContent('.scroll')), 'Waltz row: step and the skill that offers it');
 ok(await fits(), 'Warm-ups fit the width');

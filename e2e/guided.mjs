@@ -143,7 +143,7 @@ await playRun();
 await sleep(1600);
 s = await sp();
 ok(s.from === 0 && s.to === 4 && s.hands === 'B', 'then the whole step again: ' + JSON.stringify([s.from, s.to, s.hands]));
-ok(/One clean run without stops and you move on/.test(await text('#gdc') || ''), 'the card says one clean run without stops is enough');
+ok(/One clean try without stops and you move on/.test(await text('#gdc') || ''), 'the card says one clean run without stops is enough');
 ok(await page.$('#gdMem') === null, 'no From memory button before these bars were played');
 // 0.100.0: a run with a stop does not pass; the card says why
 await playRun({ stopAt: 3 });

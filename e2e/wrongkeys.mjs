@@ -121,12 +121,12 @@ for (const W of process.env.W ? [+process.env.W] : [412, 882]) {
   s = await sp();
   const wantR = s.ids[0];
   await press([up1(wantR)]);
-  ok(/^You played [A-G][♭♯]?\d \(red\) · not that note\. Play on; the list after the run shows it\./.test(await text('#sfb')), 'Recall live: ' + (await text('#sfb')));
+  ok(/^You played [A-G][♭♯]?\d \(red\) · not that note\. Play on; the list after the try shows it\./.test(await text('#sfb')), 'Recall live: ' + (await text('#sfb')));
   ok(/\bbad\b/.test(await kbClass(up1(wantR))) && !(await count('#kbw .rh, #kbw .tgt')), 'Recall: the key played red, the right key not shown');
   await shot('04-recall-live');
   await playRun({});
   await sleep(200);
-  ok(/^Run done · 1 wrong key on 1 note \(red, list below\) · not clean, play it again/.test(await text('#sfb')), 'Recall review line: ' + (await text('#sfb')));
+  ok(/^Try done · 1 wrong key on 1 note \(red, list below\) · not clean, play it again/.test(await text('#sfb')), 'Recall review line: ' + (await text('#sfb')));
   await page.click('#sres [data-x=wkopen][data-v="1"]').catch(() => {}); await sleep(100);
   ok((await count('#sres .wk .wkr')) === 1 && (await count('#tl .wpill')) === 1, 'Recall review: card and pill');
   await shot('05-recall-review');

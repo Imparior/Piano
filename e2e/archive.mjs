@@ -118,7 +118,7 @@ const download = async (page, sel) => { const [dl] = await Promise.all([page.wai
 {
   const { ctx, page, errors } = await open({ noIdb: true });
   const set = await page.textContent('.scroll');
-  ok(/This browser keeps no archive: only the newest 2000 runs are kept/.test(set), 'no IndexedDB: Settings says so');
+  ok(/This browser keeps no archive: only the newest 2000 tries are kept/.test(set), 'no IndexedDB: Settings says so');
   const p = await page.evaluate(() => { const prog = window.__piano.prog(); return { sch: prog.sch || null, n: prog.log.length }; });
   ok(p.sch === null && p.n === 2000, 'no IndexedDB: progress loads as before, no pass without a place for its copy');
   await page.click('[data-act="export-stats"]');

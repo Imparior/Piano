@@ -88,7 +88,7 @@ for (const [name, vp] of [['fold', { width: 832, height: 655 }], ['phone', { wid
   ok(await page.evaluate((n) => window.__starts.length === n, hs2), 'Stop ends the clicks');
   // accent off: no first click at the bar accent pitch (beep 1600 / wood 1900)
   // 5. count-in setting: Rhythm run with 2 bars, then Off
-  await page.click('[data-act=sheet][data-bg], [data-bg]', { position: { x: 4, y: 4 } }).catch(() => {});
+  await page.click('#sheet .sheet [data-act=sheet][data-v=""]');
   await sleep(200);
   await page.evaluate(() => { const c = window.__piano.cfg(); c.song.metro = true; c.metro.cin = 2; window.__piano.setRange(8, 10); window.__piano.rhythmStart(); window.__piano.paintSong(); });
   await sleep(80);

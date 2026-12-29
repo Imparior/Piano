@@ -76,7 +76,7 @@ s = await sp();
 ok(s.rev && s.done, 'Recall run done, its review on screen');
 await click('[data-act=song-listen]');
 await sleep(150);
-ok(/next run is kept but does not count/.test(await text('#sfb')), 'Listen during the review says the next run does not count: ' + (await text('#sfb')));
+ok(/next try is kept but does not count/.test(await text('#sfb')), 'Listen during the review says the next run does not count: ' + (await text('#sfb')));
 await click('[data-act=song-listen]'); // stop it
 await sleep(100);
 await press(s.first);
@@ -138,7 +138,7 @@ const tp = await page.evaluate(() => ({ set: window.__piano.cfg().song.tempo.ode
 ok(tp.set === 60 && tp.label === '60%' && tp.slider === '60', 'two passes at 60 %: the tempo stays (no silent +10 %): ' + JSON.stringify(tp));
 await rhythmRun();
 const offer = await page.$('#sumBtns [data-act=song-tempo-to]'); // 0.67.0: the offer is a button on the short line, its why in the Result sheet
-ok(!!offer && /Try 64 bpm/.test(await offer.textContent()) && /3 clean runs in a row at 60 bpm/.test(await page.evaluate(() => window.__piano.state().sp.rtj.offer.why)), 'three clean runs: an offer "Try 64 bpm": ' + (offer ? await offer.textContent() : 'none'));
+ok(!!offer && /Try 64 bpm/.test(await offer.textContent()) && /3 clean tries in a row at 60 bpm/.test(await page.evaluate(() => window.__piano.state().sp.rtj.offer.why)), 'three clean runs: an offer "Try 64 bpm": ' + (offer ? await offer.textContent() : 'none'));
 if (offer) await offer.click();
 await sleep(200);
 const tp2 = await page.evaluate(() => ({ set: window.__piano.cfg().song.tempo.ode, label: document.getElementById('tpv').textContent }));

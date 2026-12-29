@@ -385,9 +385,9 @@ async function open({ W = 412, H = 915, seed = null, settings = {} } = {}) {
   const A = await open({ W: 832, H: 655, seed: { items: { 'note:0': it(1, 1, 1200), 'note:4': it(1, 1, 1300), 'note:7': it(3, 1, 1500) }, rounds: [{ t: T - 60000, kind: 'note', n: 3, ok: 2, med: 1800, ni: 3, oki: 2 }, { t: T - 30000, kind: 'feel', n: 20, ok: 20, med: 600, ni: 20, oki: 20 }, { t: T - 20000, kind: 'feel', n: 20, ok: 20, med: 600, ni: 20, oki: 20 }] } });
   await A.page.evaluate(() => { location.hash = '#/progress'; }); await A.run(400);
   const all = await A.text('.scroll');
-  const weak = all.slice(all.indexOf('WEAK POINTS'), all.indexOf('HISTORY'));
+  const weak = all.slice(all.search(/weak points/i), all.search(/history/i));
   ok(/G/.test(weak) && !/1 of 1 first try/.test(weak), 'Progress: Weak points lists G (1 of 3), not C and E at 1 of 1: ' + weak);
-  ok(/MEDIAN TIME · 7 DAYS 1,8 s/.test(all), 'Progress: Median time is the task rounds\' 1,8 s, not mixed with By feel 0,6 s');
+  ok(/median time · 7 days 1,8 s/i.test(all), 'Progress: Median time is the task rounds\' 1,8 s, not mixed with By feel 0,6 s');
   await A.ctx.close();
 }
 {
