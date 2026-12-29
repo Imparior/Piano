@@ -8,7 +8,7 @@ import { dframe, dkb, psec } from './drillframe.js';
 import { ICON, plateBody } from './frameparts.js';
 import * as DR from './drillsview.js';
 
-export const APP_VERSION = '0.107.0';
+export const APP_VERSION = '0.107.1';
 export const KIND_LABEL = { feel: 'Notes by feel', note: 'Notes', interval: 'Intervals', chord: 'Chords', build: 'Build a chord', weak: 'Weak points', mix: 'Mixed drills', again: 'Repeat of missed', read: 'Read notes', staff: 'Play from the staff', keys: 'Keyboard step by step', pat: 'Rhythm pattern', shift: 'Shifts', readp: 'Read notes on the piano', check: 'Notes · 1 min check' };
 const I = {
   home: '<path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>',
@@ -161,8 +161,8 @@ export function vLessons(S, T) {
 export function vWarmups(S, groups) {
   const name = (w) => (w.circle !== undefined ? 'Circle progression' : w.title);
   const what = (w) => (w.circle !== undefined ? w.chords.join(' – ') + ' · ' + w.what : w.what);
-  const rowOf = ({ w, tag, line }) => `<div class="wurow"><div><div class="t">${esc(name(w))}${tag ? ` <span class="stag">${esc(tag)}</span>` : ''}</div><div class="d">${esc(what(w))}</div><div class="d">${esc(line)}</div></div><div class="btns"><button class="btn${S.pv && S.pv.id === w.id ? '' : ' pri'}" data-act="preview" data-id="${esc(w.id)}">${S.pv && S.pv.id === w.id ? 'Stop' : 'Listen'}</button><button class="btn" data-act="song-open" data-id="${esc(w.id)}" data-hands="${w.hands || 'R'}" data-warm="1">Play</button></div></div>`;
-  return top('Warm-ups', back(), '') + `<div class="scroll"><div class="grid g2">${groups.map((g) => `<div class="blk"><p class="cap">${esc(g.title)}</p>${g.rows.map(rowOf).join('')}</div>`).join('')}
+  const rowOf = ({ w, tag, line }) => `<div class="wurow"><div><div class="t">${esc(name(w))}${tag ? ` <span class="stag">${esc(tag)}</span>` : ''}</div><div class="d">${esc(what(w))}</div><div class="d">${esc(line)}</div></div><div class="btns"><button class="btn" data-act="preview" data-id="${esc(w.id)}">${S.pv && S.pv.id === w.id ? 'Stop' : 'Listen'}</button><button class="btn" data-act="song-open" data-id="${esc(w.id)}" data-hands="${w.hands || 'R'}" data-warm="1">Play</button></div></div>`;
+  return top('Warm-ups', back(), '') + `<div class="scroll plain"><div class="grid g2">${groups.map((g) => `<div class="blk"><p class="cap">${esc(g.title)}</p>${g.rows.map(rowOf).join('')}</div>`).join('')}
    <div class="blk"><p class="cap">How warm-ups are picked</p><div class="meta">A lesson's warm-up follows the skill you work on or the pattern your piece needs next. All warm-ups stay open in Drills › Warm-ups; nothing is removed.</div></div></div>
    <div class="meta" style="padding:0 4px">Warm-ups are not scored. Play with the metronome; after two even rounds the tempo goes up by itself. Listen plays through your piano when a MIDI output is selected, otherwise through this device.</div></div>`;
 }
@@ -201,7 +201,7 @@ export function vConnect(S) {
     body = `<div class="blk"><div style="display:flex;align-items:center;gap:10px"><span class="dot ${midiOk(m) ? '' : 'off'}"></span><div class="h2">${esc(midiName(m) || 'No input selected')}</div></div><div class="meta" style="margin:4px 0 12px">${midiOk(m) ? 'Input ready' + (m.outputId ? ', output ready' : ', no output') : 'Choose an input below.'}</div><div class="btns"><button class="btn" data-act="midi-test" ${m.outputId ? '' : 'disabled'}>Test sound</button><button class="btn" data-go="play">Open diagnostics</button></div></div>
     <div class="blk flush">${row('Input', '', `<select data-act="midi-in" aria-label="MIDI input">${opt(m.inputs, m.inputId)}</select>`)}${row('Output', 'Used by Test sound', `<select data-act="midi-out" aria-label="MIDI output"><option value="">None</option>${opt(m.outputs, m.outputId)}</select>`)}</div>`;
   }
-  return top('Connect piano', back(), '') + `<div class="scroll"><div class="grid g2"><div class="grid">${body}<div class="blk"><p class="cap">No piano</p><div class="meta">Tap the on-screen keys, or press A S D F G H J (C4 to B4) and W E T Y U (black keys) on a keyboard.</div></div></div></div></div>`;
+  return top('Connect piano', back(), '') + `<div class="scroll plain"><div class="grid g2"><div class="grid">${body}<div class="blk"><p class="cap">No piano</p><div class="meta">Tap the on-screen keys, or press A S D F G H J (C4 to B4) and W E T Y U (black keys) on a keyboard.</div></div></div></div></div>`;
 }
 
 // what to do, by the kind of round

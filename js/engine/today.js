@@ -508,7 +508,7 @@ export function practiceOutside({ lessons = [], sessions = [], guide = {}, log =
 
 const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
 const practiceMin = (p) => (p.ms >= 30000 ? Math.max(1, Math.round(p.ms / 60000)) : 0);
-const practiceCount = (p) => [p.blocks ? plural(p.blocks, 'Start Learning step') : '', p.runs ? p.runs + (p.runs === 1 ? ' try' : ' tries') : ''].filter(Boolean).join(' · ');
+const practiceCount = (p) => [p.blocks ? plural(p.blocks, 'lesson step') : '', p.runs ? p.runs + (p.runs === 1 ? ' try' : ' tries') : ''].filter(Boolean).join(' · ');
 
 // The Home card when he practiced after the last lesson: the same three lines, from that day.
 export function practiceSum(p) {
@@ -519,6 +519,9 @@ export function practiceSum(p) {
   };
 }
 
+// Records written before 0.100.1 name the check block "bars NaN–undefined": shown right, the stored line stays.
+export const sumText = (s) => String(s || '').replace(/bars NaN–undefined/g, 'Check without help');
+
 // History: newest day first. Old lessons are the old course. practice = practiceOutside(): rows that open nothing.
 export function historyDays(hist = [], { now = 0, tzMin = 0, practice = [] } = {}) {
   const days = new Map();
@@ -526,7 +529,7 @@ export function historyDays(hist = [], { now = 0, tzMin = 0, practice = [] } = {
     const d = dayOf(x.t, tzMin);
     if (!days.has(d)) days.set(d, { day: (d === dayOf(now, tzMin) ? 'Today · ' : d === dayOf(now, tzMin) - 1 ? 'Yesterday · ' : '') + fmtDay(x.t, tzMin), rows: [] });
     const min = Math.max(1, Math.round((x.ms || 0) / 60000));
-    if (isNew(x)) days.get(d).rows.push({ i, t: (x.min || min) + ' min lesson', m: fmtTime(x.t, tzMin) + ' · ' + (x.sum ? x.sum.good + (x.sum.bad && !/^Nothing/.test(x.sum.bad) ? '; ' + x.sum.bad : '') : min + ' min') });
+    if (isNew(x)) days.get(d).rows.push({ i, t: (x.min || min) + ' min lesson', m: fmtTime(x.t, tzMin) + ' · ' + (x.sum ? sumText(x.sum.good) + (x.sum.bad && !/^Nothing/.test(x.sum.bad) ? '; ' + sumText(x.sum.bad) : '') : min + ' min') });
     else days.get(d).rows.push({ i, old: true, t: 'Lesson ' + x.n + (x.title ? ' · ' + x.title : ''), m: fmtTime(x.t, tzMin) + ' · ' + min + ' min · ' + (x.extra ? 'extra' : x.passed ? 'passed' : x.done === false ? 'ended early' : 'not passed') });
   });
   const label = (d, t) => (d === dayOf(now, tzMin) ? 'Today · ' : d === dayOf(now, tzMin) - 1 ? 'Yesterday · ' : '') + fmtDay(t, tzMin);
@@ -541,7 +544,7 @@ export function historyDays(hist = [], { now = 0, tzMin = 0, practice = [] } = {
 // ---------- skill map ----------
 const STATE_CODE = { R: 'r', P: 'p', I: 'i' };
 export const SERIES_TEXT = {
-  tasks: (c) => (c.of === SERIES.name.of ? 'Note by name: ' + c.need + ' of ' + c.of + ' first try, median under ' + c.med / 1000 + ' s.' : c.each ? 'By name, mixed with two others: ' + c.need + ' of ' + c.of + ', each under ' + c.each / 1000 + ' s.' : c.allow ? 'Three times right without a hint.' : c.need + ' of ' + c.of + ' first try, mixed with known ones.'),
+  tasks: (c) => (c.med ? 'Note by name: ' + c.need + ' of ' + c.of + ' first try, median under ' + c.med / 1000 + ' s.' : c.each ? 'By name, mixed with two others: ' + c.need + ' of ' + c.of + ', each under ' + c.each / 1000 + ' s.' : c.allow ? 'Three times right without a hint.' : c.need + ' of ' + c.of + ' first try, mixed with known ones.'),
   feel: (c) => 'A By feel round of ' + c.n + ' with at most ' + c.miss + ' miss at ' + c.bpm + ' bpm.',
   drill: (c) => (c.need ? c.n + ' changes at ' + c.bpm + ' bpm, ' + c.need + ' of ' + c.n + ' on the beat.' : 'A round of ' + c.n + ' at ' + c.bpm + ' bpm with at most ' + c.miss + ' miss.'),
   pattern: (c) => (c.same ? 'Two tries in a row at 85 % on the beat.' : 'Two different patterns in a row at 85 % on the beat.'),

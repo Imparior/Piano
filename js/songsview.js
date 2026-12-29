@@ -2,6 +2,7 @@
 // the right (Start lesson, Play it myself, its bar map and the picked bar, what was performed). On a phone the list is one
 // page and the song opens over it (S.sgDet). Pure HTML from app/songscreen.js songsInfo().
 import { barGrid, barLegend } from './barmap.js';
+import { barsText } from './engine/index.js';
 import { REASON, markLegend } from './lpview.js';
 import { ICON, plateBody, esc, txt } from './frameparts.js';
 import { ribs, sec } from './todayview.js';
@@ -24,7 +25,9 @@ function barInfo(x) {
   const why = (d.reasons || []).map((k) => REASON[k]).filter(Boolean).join(' ') || d.advice;
   const rows = d.rows.map((r) => `<div class="gm"><span class="gml">${esc(r.label)}</span><span class="gmb"><i class="${r.level}" style="width:${r.pct == null ? 0 : Math.max(4, r.pct)}%"></i></span><span class="meta gmv">${esc(r.text)}</span></div>`).join('');
   const seams = d.seams.map((q) => `<span>${esc(q.label)}</span><span>${esc(q.text)}</span>`).join('');
-  return `<div id="sgbar">${sec(`${esc(d.title)}: ${esc(d.name.toLowerCase())}`, x.practice ? `<button class="tlink on" data-act="sg" data-x="go"${attrs(x.practice)}>Practice</button>` : '')}<p class="sgwhy">${txt(why)}</p>${rows}${seams ? `<div class="kv gseams">${seams}</div>` : ''}</div>`;
+  const acts = (x.loop ? `<button class="tlink" data-act="sg" data-x="go"${attrs(x.loop)}>Loop ${barsText(x.loop.from, x.loop.to)}</button>` : '')
+    + (x.practice ? `<button class="tlink on" data-act="sg" data-x="go"${attrs(x.practice)}>Practice</button>` : '');
+  return `<div id="sgbar">${sec(`${esc(d.title)}: ${esc(d.name.toLowerCase())}`, acts ? `<span class="sgacts">${acts}</span>` : '')}<p class="sgwhy">${txt(why)}</p>${rows}${seams ? `<div class="kv gseams">${seams}</div>` : ''}</div>`;
 }
 
 export function vSongs(S, x) {

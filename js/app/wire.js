@@ -14,7 +14,7 @@ import { readAnswer, readSkip, readStart } from './readnotes.js';
 import { prereqGo, sesBlockDone, sesGo, sesMore, sesStart, stepBack, stepOptions, tzNow } from './today.js';
 import { ladAct, pieceGo, preview, sesEarlyNext, sesEnd, sesResume, sesResumeGo, sesSkip, skillGo } from './ladder.js';
 import { ST } from './state.js';
-import { gdAct } from './guided.js';
+import { gdAct, gdOn } from './guided.js';
 import { lesAct } from './lessonui.js';
 import { hAct, hintTask } from './harmony.js';
 import { whyClick, whyClose, whyExample, whyLang, whyPlay, whyStep } from './explain.js';
@@ -152,7 +152,7 @@ document.addEventListener('click', async (e) => {
     case 'song-trouble': { const [a, z] = v.split('-').map(Number); S.frange = false; setRange(a, z); break; }
     case 'song-exact': { const P = S.sp; if (t.dataset.x === 'song-from') { const a = P.from + +v; setRange(a, Math.max(P.to, a + 1)); } else setRange(P.from, P.to + +v); break; }
     case 'rshide': { const r = $('rsheet'), b = $('rsShow'); if (r) { const min = r.classList.toggle('min'); if (b) { b.classList.remove('new'); b.setAttribute('aria-expanded', String(!min)); } } break; } // the result sheet folds to a small Results button
-    case 'why': whyClick(); break;
+    case 'why': if (S.screen === 'song' && S.sp && S.sp.gdId && gdOn()) gdAct('why'); else whyClick(); break; // a lesson step explains itself (Listen, Understand, Break)
     case 'why-close': whyClose(); break;
     case 'why-next': whyStep(1); break;
     case 'why-prev': whyStep(-1); break;

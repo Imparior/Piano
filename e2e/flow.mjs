@@ -501,7 +501,7 @@ const ADAPT = { flow: { on: false, mode: 'free', loop: false, bpm: { shchedryk: 
 
 async function adapt() {
   const p = await guidedOpen({ cfg: ADAPT }, 16, 24);
-  ok(/The click follows a gradual change, not your pauses/.test(await p.text('sfb')), 'adaptive is the way Guided opens: ' + await p.text('sfb'));
+  ok(/The click follows a gradual change, not your waits/.test(await p.text('sfb')), 'adaptive is the way Guided opens: ' + await p.text('sfb'));
   await p.page.click('#flTempo');
   ok(await p.page.evaluate(() => document.querySelector('#flsheet [data-v="tm:adaptive"]').getAttribute('aria-pressed') === 'true'), 'the Tempo sheet shows Adaptive');
   await p.page.click('#flsheet [data-v=close]');

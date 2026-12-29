@@ -44,13 +44,13 @@ export function vGuideStart(x) {
   const live = x.live;
   const go = live
     ? `<div class="blk gprev"><b>Lesson in progress · ${esc(live.clock)}</b><span class="meta">${esc(live.now)}</span><div class="btns" style="margin-top:10px"><button class="btn" data-act="gd" data-x="finish">Finish now</button><button class="btn pri" data-act="gd" data-x="resume">Resume</button></div></div>`
-    : `<button class="btn pri lg gstart" data-act="gd" data-x="start" ${x.rows.length ? '' : 'disabled'}>Start lesson</button><p class="meta gfoot">${x.type === 'flow' ? 'One try moves on. A connection stays until one time across without a pause. You can stop at any moment.' : 'The plan changes during the lesson: one clean try moves on, after three failed ones the app takes the bars that stop you, then the whole again.'}</p>`;
+    : `<button class="btn pri lg gstart" data-act="gd" data-x="start" ${x.rows.length ? '' : 'disabled'}>Start lesson</button><p class="meta gfoot">${x.type === 'flow' ? 'One try moves on. A join stays until one time across without a wait. You can stop at any moment.' : 'The plan changes during the lesson: one clean try moves on, after three failed ones the app takes the bars that stop you, then the whole again.'}</p>`;
   const plan = x.rows.length
     ? x.rows.map(row).join('') + (x.forecast ? '<div class="meta" style="margin-top:6px">No limit: the next step is chosen when one ends. This is the first half hour.</div>' : '')
     : `<div class="meta">${esc(x.empty || 'Nothing to plan right now.')}</div>`;
   return `<div class="top"><button class="ib" data-act="gd" data-x="back" aria-label="Back">${ICON.back}</button><h1>${esc(x.title)}</h1><button class="tlink" data-act="gd" data-x="free">Free practice</button></div>
   <div class="scroll gstart-sc"><div class="grid g21"><div class="grid">
-    <div class="blk"><p class="cap">Where you are · ${x.bars.length} bars · tap a bar</p>${barMap(x.bars, x.sel)}</div>
+    <div class="blk gmapblk"><p class="cap">Where you are · ${x.bars.length} bars · tap a bar</p>${barMap(x.bars, x.sel)}</div>
     <div class="blk"><p class="cap">How long now · your last choice is kept</p><div class="seg glen">${lens}</div>
       <div class="seg gtypes">${types}</div><p class="meta" style="margin:8px 0 0">${esc(tinfo)}</p></div>
     ${go}

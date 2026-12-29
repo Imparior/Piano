@@ -82,7 +82,7 @@ export function connectionBlock(ctx, c) {
   return {
     kind: 'flow', from: r.from, to: r.to, win: r.win, hands: ctx.fin, mode: 'learn', minutes: FLOWSIT.est.flow,
     spot: { id: c.id, at: s.at, bar: s.bar, fromBar: s.fromBar, line: s.line, prev: s.prev },
-    why: `You pause ${where}: ${c.halts} of the last ${c.of} times${long}.`,
+    why: `You wait ${where}: ${c.halts} of the last ${c.of} times${long}.`,
   };
 }
 
@@ -139,7 +139,7 @@ function make(ctx, sit, kind) {
       for (let from = s.from; from < s.to; from += n) wins.push({ ...at(from), near: 0 });
     }
     const p = pick(wins.filter((w) => !taken.has(w.from + '-' + w.to) && sounds(ctx, w)), (w) => -w.near, (w) => playedAt(ctx, sit, w), (w) => w.from);
-    return p ? oneTry(ctx, kind, p, 'learn', `${cap(label(p.from, p.to))} in one go: the connections inside the music.`) : null;
+    return p ? oneTry(ctx, kind, p, 'learn', `${cap(label(p.from, p.to))} in one go: the joins inside the music.`) : null;
   }
   const s = pick(stretches(ctx).filter((x) => sounds(ctx, x)), (x) => x.from - x.to, (x) => x.from);
   return s && s.to - s.from >= 2 ? oneTry(ctx, 'flowplay', s, 'learn', `${cap(label(s.from, s.to))}: play them as you like. Nothing is judged.`) : null;

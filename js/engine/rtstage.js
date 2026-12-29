@@ -70,9 +70,16 @@ export function learnWatch(o) {
     while (i < W.length) {
       const w = W[i], e = exp(w) + phase();
       if (now < e + half) return null;
-      // keys around this onset that no earlier onset took
-      const near = [];
-      keys.forEach((k, j) => { if (!used.has(j) && Math.abs(kt(k) - e) <= half) near.push(j); });
+      // keys around this onset that no earlier onset took. An eighth played a little early is half a beat before the next
+      // one, so it would be in reach here too: a key of the next onset that is nearer to it is left for it, unless this
+      // onset asks for the same key and has none yet.
+      const near = [], nx = W[i + 1], en = nx ? exp(nx) + phase() : 0;
+      keys.forEach((k, j) => {
+        const t = kt(k), m = km(k);
+        if (used.has(j) || Math.abs(t - e) > half) return;
+        if (nx && nx.ms.has(m) && Math.abs(t - en) < Math.abs(t - e) && (!w.ms.has(m) || near.some((x) => km(keys[x]) === m))) return;
+        near.push(j);
+      });
       const right = near.filter((j) => w.ms.has(km(keys[j])));
       // 0.70.0 (stage G P1 3): nothing matched yet and the right keys came about one click early (on the last click of the
       // count-in, the commonest first-timer slip): an early entry, said as such, not two notes "not played"

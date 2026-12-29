@@ -89,6 +89,20 @@ test('Learning watch: wrong keys for a chord stop; one wrong key on time does no
   assert.equal(r.t, 3);
 });
 
+test('Learning watch: eighths a touch early keep their own keys, so the stop is at the note he missed', () => {
+  const line = [{ t: 0, d: 0.5, m: 70, h: 'R' }, { t: 0.5, d: 0.5, m: 69, h: 'R' }, { t: 1, d: 1, m: 67, h: 'R' }, { t: 2, d: 1, m: 65, h: 'R' }];
+  const W = E.learnWatch({ notes: line, beatMs: bm, t0: 1000, fromBeat: 0 });
+  const keys = [{ t: at(0, -10), m: 70 }, { t: at(0.5, -10), m: 69 }]; // then he stops playing
+  assert.equal(W.step(keys, at(1.5) + 10), null, 'one onset missed is not a stop yet');
+  const r = W.step(keys, at(2.6));
+  assert.equal(r && r.why, 'miss');
+  assert.equal(r.t, 1, 'the first note he did not play, not an eighth he did');
+  const again = [{ t: 0, d: 0.5, m: 70, h: 'R' }, { t: 0.5, d: 0.5, m: 70, h: 'R' }, { t: 1, d: 1, m: 67, h: 'R' }]; // the same key twice
+  const W2 = E.learnWatch({ notes: again, beatMs: bm, t0: 1000, fromBeat: 0 });
+  assert.equal(W2.step([{ t: at(0, -10), m: 70 }, { t: at(0.5, -10), m: 70 }, { t: at(1, -10), m: 67 }], at(1.6)), null);
+  assert.equal(W2.settled(), 3);
+});
+
 test('restart bar: the bar of the slip, or the bar before for the move into a bar; never before the range', () => {
   const bars = [{ t: 0, len: 3 }, { t: 3, len: 3 }, { t: 6, len: 3 }];
   assert.equal(E.restartBar(bars, 4, 0), 1);

@@ -85,7 +85,7 @@ export function vSesEnd(rec, rows, { fresh, moved, when = '' }) {
   const sum = rec.sum || {}, min = Math.max(1, Math.round((rec.ms || 0) / 60000)), of = rec.min && rec.min !== min ? rec.min : 0, piece = rec.kind === 'piece', lad = rec.ladder;
   const done = rows.filter((r) => r.res !== 'not reached').length;
   const line = `${when ? when + '. ' : ''}${done === rows.length ? (rows.length === 1 ? 'The step is done.' : `All ${rows.length} steps done.`) : `${done} of ${rows.length} steps done.`}${sum.next ? ' ' + String(sum.next).replace(/\.?$/, '.') : ''}`;
-  const facts = [...(sum.fresh ? [{ t: 'New today', s: sum.fresh }] : []), { t: 'Worked', s: sum.good, ok: true }, { t: 'Not yet', s: sum.bad, ok: /^Nothing/.test(sum.bad || '') ? undefined : false }].filter((r) => r.s);
+  const facts = [...(sum.fresh ? [{ t: 'New today', s: sum.fresh }] : []), { t: 'Worked', s: E.sumText(sum.good), ok: true }, { t: 'Not yet', s: sum.bad, ok: /^Nothing/.test(sum.bad || '') ? undefined : false }].filter((r) => r.s);
   return two(`<div class="hero">${heroMin(min, of)}</div><p class="tline">${txt(line)}</p>
       <div class="btns tgo"><button class="btn pri" data-go="home">Done</button>${!fresh ? '' : piece ? `<button class="btn" data-act="gd" data-x="open" data-v="${esc(rec.song || (lad && lad.song) || '')}">Start lesson</button>` : '<button class="btn" data-act="ses-again">Another 10 min</button>'}</div>
       ${group('How it went', facts)}${group('Steps', rows.map((r) => ({ t: r.title, s: r.sub.replace(' · ', ', '), res: r.res.replace(' · ', ', '), ok: well(r.res) })))}`,
