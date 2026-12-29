@@ -7,7 +7,7 @@ import * as V from '../views.js';
 import { ST } from './state.js';
 import { S, cfg, findSong, saveCfg, saveProg } from './store.js';
 import { go, mountKb, show } from './screens.js';
-import { tzNow } from './today.js';
+import { inSes, tzNow } from './today.js';
 import { metro, metroOn, stopListen } from './listen.js';
 import { runRes, startRun } from './songrun.js';
 import { pedalRows } from './accomp.js';
@@ -80,7 +80,7 @@ export const smode = () => { const m = SC().mode, P = S.sp; if (P && !scored(P.s
 // Free Flow (stage F3, cfg.flow.on): his own tempo, the sheet follows him, nothing waits. A way to play Learn's two sides
 // (Notes | From memory) in free practice; a lesson, a session block and Start Learning keep their own steps.
 // P.gflow = a Flow step of Start Learning (stage F10): Flow is on for that screen whatever his own choice is
-export const flowOn = () => { const P = S.sp, m = P && smode(); return !!P && (!!P.gflow || (!!cfg.flow.on && !P.o && !P.gd && !S.ses.on)) && scored(P.song) && (m === 'notes' || m === 'recall'); };
+export const flowOn = () => { const P = S.sp, m = P && smode(); return !!P && (!!P.gflow || (!!cfg.flow.on && !P.o && !P.gd && !inSes(P))) && scored(P.song) && (m === 'notes' || m === 'recall'); };
 export const flowOff = () => { if (cfg.flow.on) { cfg.flow.on = false; if (S.sp) { trainLeave(S.sp); S.sp.flow = null; } } }; // the caller saves; a pass that is going must be ended before
 
 export const timed = () => smode() === 'rhythm' || smode() === 'perf'; // the line moves (timing.js); else the next note waits (matcher)
@@ -97,7 +97,7 @@ export const MODE_CODE = { notes: 'n', recall: 'c', rhythm: 'r', perf: 'p' };
 // the app plays the bar before first). The next left-hand position (previewAt) shows in the last beat before a seam.
 export const fadeId = () => { const f = SC().fade; return smode() === 'recall' && !flowOn() && E.FADE_IDS.includes(f) ? f : 'off'; };
 
-export const memInfo = (P) => smode() !== 'recall' || flowOn() || !scored(P.song) || P.o || S.ses.on ? null : { fade: fadeId(), auto: !!SC().fadeAuto, start: ['random', 'lead'].includes(SC().rstart) ? SC().rstart : 'start', canStart: !S.ses.on && !P.o && !P.loop && !P.drill && !P.join && (!P.win || !!P.mst) && E.startBars(P.song, E.bars(P.song), P.from, P.to, P.hands).length > 0, line: memLine() };
+export const memInfo = (P) => smode() !== 'recall' || flowOn() || !scored(P.song) || P.o || inSes(P) ? null : { fade: fadeId(), auto: !!SC().fadeAuto, start: ['random', 'lead'].includes(SC().rstart) ? SC().rstart : 'start', canStart: !S.ses.on && !P.o && !P.loop && !P.drill && !P.join && (!P.win || !!P.mst) && E.startBars(P.song, E.bars(P.song), P.from, P.to, P.hands).length > 0, line: memLine() };
 
 // the slot above the staff for the next left-hand position: only where it can show (Learn and Rhythm on the staff, a left hand to move)
 export const nxSlot = (P) => (smode() === 'notes' || smode() === 'rhythm') && sview() === 'staff' && P.hands !== 'R' && scored(P.song) && P.song.notes.some((n) => n.h === 'L');
@@ -176,7 +176,7 @@ export function setRange(from, to, loop = null, win = null) {
   S.sp.win = E.clipWin(win, from, to, sbars());
   // in a lesson runs / cleans / evens are the block's counts (only runs that match the block): other bars do not reset them;
   // a Guided sitting reads them the same way (a change of hands lost the next run)
-  Object.assign(S.sp, S.ses.on || S.sp.gdId ? {} : { runs: 0, cleans: 0, evens: 0 }, { from, to, rn: 0, evenRow: 0, next: null, loop, loopRow: 0, loopFail: 0, rclean: 0, fb: '', fbc: '', nx: null, res: '', lres: '', mapSel: null, triSel: null, heard: false, resKeep: 0 });
+  Object.assign(S.sp, inSes(S.sp) || S.sp.gdId ? {} : { runs: 0, cleans: 0, evens: 0 }, { from, to, rn: 0, evenRow: 0, next: null, loop, loopRow: 0, loopFail: 0, rclean: 0, fb: '', fbc: '', nx: null, res: '', lres: '', mapSel: null, triSel: null, heard: false, resKeep: 0 });
   show('song');
 }
 
@@ -261,15 +261,15 @@ export function abandon(why = 'stopped') {
   saveProg();
 }
 
-// Off the lesson block: a lesson is on and this run is not the block's song, bars, hands and mode (or the block is over).
-// Such runs are logged with off: 1 and not counted in the block's result. Decided when the run starts.
+// Off the lesson block: a run on the lesson's own screen that is not the block's song, bars, hands and mode (or the block is
+// over). Such runs are logged with off: 1 and not counted in the block's result. Decided when the run starts.
+// A screen that is not the lesson's (the lesson is paused and he practises on his own) is never off, and neither is a Start
+// Learning sitting, the lesson's piece block or his own: the sitting checks bars, hands and mode itself (gdWatch). Viktor
+// 2026-12-29: a sitting started over a paused lesson logged every clean run as off, so no step ever passed.
 export function offBlock(P) {
   const ses = S.ses;
-  if (!ses.on) return false;
+  if (P.gdId || !inSes(P)) return false;
   const b = ses.blocks[ses.block], r = b && b.run;
-  // 0.100.1 (Viktor 2026-12-28, bars 12-13 played 14 times): the piece block is a Guided sitting. Its runs count, and the
-  // sitting itself checks bars, hands and mode (gdWatch); every one of them was off, so no step ever passed
-  if (r && r.type === 'guide' && !ses.wait && P.gdId) return false;
   return !!(ses.wait || !r || r.type !== 'song' || (findSong(r.song) || {}).id !== P.song.id || r.from !== P.from || r.to !== P.to || r.hands !== P.hands || r.mode !== smode() || !!P.win !== !!r.win);
 }
 

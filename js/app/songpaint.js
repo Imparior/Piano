@@ -12,7 +12,7 @@ import { PV, SC, armed, barAt, beatMsOf, fadeId, finH, flowOn, goStep, hesc, kbO
 import { addLog, pianoClick, pm } from './hub.js';
 import { clickSrc, rhythmEnd } from './rhythmmode.js';
 import { show } from './screens.js';
-import { tzNow } from './today.js';
+import { inSes, tzNow } from './today.js';
 import { lettersShown, paintFp, stageNow, triHtml } from './songact.js';
 import { chordText, startLine, startLineStaff, wkCardHtml, wkOn, wkPill } from './wrongkey.js';
 import { eye, eyeOff } from './eye.js';
@@ -583,7 +583,7 @@ export function paintSong() {
       const d = P.drill, l = P.loop;
       let h = d && l ? SV.drillPanel({ title: d.spot.title, why: d.spot.why, chips: d.levels.map((x, i) => ({ label: x.label || 'whole fragment', on: i === d.lv })), row: d.row, need: d.need, grew: d.grew, last: d.lv === d.levels.length - 1, back: l.win ? winText(l.win).replace(/^b/, 'B') : SV.barsText(l.from, l.to) }) : '';
       // bars that are not joined yet: one button each, the drill's own ladder (1 beat each side, 1 bar, 2 bars, the fragment)
-      if (!h && !d && scored(P.song) && !S.ses.on && !P.o && !P.win && !P.join && (mode === 'notes' || mode === 'recall') && P.to - P.from >= 2) {
+      if (!h && !d && scored(P.song) && !inSes(P) && !P.o && !P.win && !P.join && (mode === 'notes' || mode === 'recall') && P.to - P.from >= 2) {
         const sps = dspotsOf(P).filter((x) => x.kind === 'seam' && x.u != null);
         if (sps.length) h = SV.seamRow(sps);
       }
