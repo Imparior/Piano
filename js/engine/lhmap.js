@@ -6,7 +6,7 @@
 // A position = the keys under the left hand until it has to move: the onsets of a bar are merged while the keys stay inside
 // LHM.SPAN semitones (or inside the span of the first chord, when that is wider). The sound the hand lands on in a bar
 // (its first onset) is what the exercises ask for.
-import { bars as songBars, noteLabel } from './song.js';
+import { bars as songBars, beatLen, clipWin, noteLabel } from './song.js';
 import { patterns } from './piece.js';
 
 export const LHM = {
@@ -88,6 +88,17 @@ export function lhChanges(map, from, to) {
     else out.push({ bar: i, bars: [i], keys: k });
   }
   return out;
+}
+// The left hand over one bar line: its last sound in the bar before and its first one in `bar`, when they differ (0.101.0: a
+// join is taught with this move alone first). null = it stays, or it does not play on one side.
+// -> { keys: [before, after], win: [a, z] (beats, from the first of the two sounds to a beat after the second) }
+export function lhJump(song, bar, bs = songBars(song), map = lhBars(song, bs)) {
+  const A = map[bar - 1], B = map[bar];
+  if (!A || !B || !A.groups.length || !B.groups.length) return null;
+  const x = A.groups[A.groups.length - 1], y = B.groups[0];
+  if (same(x.keys, y.keys)) return null;
+  const at = B.t + y.at, end = B.groups[1] ? B.t + B.groups[1].at : B.t + B.len;
+  return { keys: [x.keys, y.keys], win: clipWin([A.t + x.at, Math.min(at + beatLen(B), end)], bar - 1, bar + 1, bs) };
 }
 // The index of the change that holds a bar (the nearest one before it when the bar is a rest).
 export function lhChangeAt(ch, bar) {

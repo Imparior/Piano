@@ -208,7 +208,7 @@ test('planner: a fragment memorized on an earlier day comes first as a cold chec
   assert.equal(b.wrongKey, 'wait');
 });
 
-test('planner: a seam stop between learned bars becomes a seam block with its ladder', () => {
+test('planner: a seam stop between learned bars becomes a seam block with 3 tries (0.101.0)', () => {
   // bars 1-4 and 5-8 learned apart, then 1-8 with a stop before bar 5 ("learned 1-4 and 5-8, cannot join them")
   const log = [];
   for (let d = 0; d < 2; d++) for (let k = 0; k < 4; k++) log.push(run(day(d, 0, k * 3), 0, 4), run(day(d, 0, k * 3 + 1), 4, 8));
@@ -218,7 +218,8 @@ test('planner: a seam stop between learned bars becomes a seam block with its la
   const s = plan.blocks.find((b) => b.kind === 'seam');
   assert.ok(s, plan.blocks.map((b) => b.kind).join());
   assert.equal(s.bar, 4);
-  assert.deepEqual(s.ladder.map((l) => [l.from, l.to]), [[3, 5], [3, 5], [2, 6], [0, 8]]);
+  assert.equal(s.tries, 3);
+  assert.ok(!s.once && s.review);
   assert.match(s.why, /stop before bar 5/);
 });
 

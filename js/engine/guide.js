@@ -48,12 +48,13 @@ import { dayOf } from './session.js';
 import { understandLines } from './needs.js';
 import { startPct, tempoUp } from './tempo.js';
 import { rhythmNeed, rtBlockSteps, rtKey, rtMinutes } from './rtplan.js';
+import { lhBars, lhJump } from './lhmap.js';
 import { FLOW_KINDS, connectionBlock, dueConnections, flowSitNext, spotIdOf } from './flowsit.js';
 
 export const GUIDE = {
   lengths: [5, 10, 15, 20, 30, 45, 60, null], // null = no limit
   types: ['normal', 'flow', 'light', 'song'],
-  est: { cold: 2, recheck: 2, seam: 5, lh: 5, join: 6, learn: 6, new: 8, tempo: 3, rhythm: 3, control: 2, break: 3, flow: 2 }, // minutes per block
+  est: { cold: 2, recheck: 2, seam: 2, lh: 5, join: 6, learn: 6, new: 8, tempo: 3, rhythm: 3, control: 2, break: 3, flow: 2 }, // minutes per block
   weights: {
     // tempo and rhythm 0: Viktor 2026-12-18 "Я не хочу чтобы ритм предлагало, убери его из обязательных" (no Rhythm or
     // Tempo block, no rhythm step in Go on; the Rhythm Trainer stays in Songs). GUIDE.rhythm turns the whole path back on.
@@ -77,6 +78,9 @@ export const GUIDE = {
   breakEvery: 25, breakFrom: 45, // 45+ minutes and no limit: a break offered after every 25 minutes of blocks
   forecastMin: 30, // the forecast of a sitting with no limit
   seamsMax: 3, // seam candidates per plan
+  joinTries: 3, // a join is taught: up to 3 tries a step (left hand alone, then both hands), one clean one is enough (0.101.0)
+  afterRun: 1, // after a whole run of the piece a lesson starts with this many of the places that cost him most in it (0.101.0)
+  fewNotes: 2, // a hand with this many notes or fewer in a fragment gets no step alone (bars 65-69: one chord)
   minBlock: 2, // a block shorter than 2 minutes is not started
   inBlock: { moveOn: 1, offerAfter: 3 }, // one clean run: next; 3 failed in a row: one offer, one tap
 };
@@ -224,15 +228,15 @@ export function guideCandidates(ctx, sit = {}) {
   }
   seams.sort((x, y) => y.u - x.u || x.r.bar - y.r.bar);
   const seamPush = (r, u, why) => {
-    const L = ctx.two ? seamOf(ctx.F.seams, r.bar, 'L') : null;
-    const lMoves = ctx.pat.L && ctx.pat.L.bar[r.bar] >= 0 && ctx.pat.L.bar[r.bar] !== ctx.pat.L.bar[r.bar - 1];
-    const lhFirst = ctx.two && ((L && L.state === 'open') || (lMoves && r.state === 'open'));
+    if (ctx.lhBars === undefined) ctx.lhBars = ctx.two ? lhBars(ctx.song, ctx.bs) : null;
+    const jump = ctx.lhBars && lhJump(ctx.song, r.bar, ctx.bs, ctx.lhBars);
     const fa = ctx.frags.find((p) => r.bar - 1 >= p.from && r.bar - 1 < p.to), fb = ctx.frags.find((p) => r.bar >= p.from && r.bar < p.to);
     const n = ctx.bs.length;
     push({
-      kind: 'seam', bar: r.bar, from: r.bar - 1, to: r.bar + 1, mode: 'learn', u, lhFirst: !!lhFirst,
-      // the seam ladder (thread F): last beat to first beat, 4-5, 3-6, the two fragments whole; left hand first when needed
-      ladder: [{ win: true, from: r.bar - 1, to: r.bar + 1 }, { from: r.bar - 1, to: r.bar + 1 }, { from: Math.max(0, r.bar - 2), to: Math.min(n, r.bar + 2) }, ...(fa && fb && fa !== fb ? [{ from: fa.from, to: fb.to }] : [])],
+      kind: 'seam', bar: r.bar, from: r.bar - 1, to: r.bar + 1, mode: 'learn', u, lhFirst: !!jump, once: false, tries: GUIDE.joinTries,
+      // 0.101.0 (Viktor 2026-12-28 "Все пять", point 2; 32 into 33 was asked 5 times in one evening, "Not yet" each time): one
+      // try measured the join and taught nothing. Now the left hand alone over the bar line, when it changes there, then
+      // both hands over the join: up to 3 tries each, one clean one is enough
       why: `Join bar ${r.bar} to bar ${r.bar + 1}: ${why || seamWhy(r)}.`,
     });
   };
@@ -406,6 +410,7 @@ function newSteps(ctx, p) {
   const both = ctx.two && p.R && p.L && p.R.bars.length > 0 && p.L.bars.length > 0;
   for (const h of both && !fNotes ? ['R', 'L'] : []) {
     const f = p[h];
+    if (sliceNotes(ctx.song, p.from, p.to, h, ctx.bs).length <= GUIDE.fewNotes) continue; // one chord: nothing to learn alone (0.101.0)
     if (p['clean' + h] || (f && shownRank(f.shown) >= shownRank('notes'))) continue;
     // every bar class of this hand already played clean elsewhere: one confirming pass
     const pat = ctx.pat[h];
@@ -452,10 +457,11 @@ export function guideNext(ctx, sit = {}) {
   const ctl = controlBlock(ctx, done);
   const ctlDone = done.some((d) => d.kind === 'control');
   const fill = type !== 'light' ? fillBlock(ctx, sit, done) : null;
+  const run = type !== 'light' ? runBlock(ctx, sit, done) : null; // what stopped him in his last whole run comes first
   // 5 minutes: one goal, never one try of a few seconds while bars that cost him time are waiting
   if (minutes != null && minutes <= 5) {
     if (done.length) return null;
-    const one = pick(notDone.filter((c) => c.unfinished)) || pick(notDone.filter((c) => !c.review)) || (fill && fill.loss ? fill : null) || pick(notDone) || fill;
+    const one = run || pick(notDone.filter((c) => c.unfinished)) || pick(notDone.filter((c) => !c.review)) || (fill && fill.loss ? fill : null) || pick(notDone) || fill;
     return one ? finish({ ...one, minutes }, ctx) : null; // the one goal of a short sitting takes all of it (a Rhythm block too, 0.70.0)
   }
   const reserve = withCtl && !ctlDone ? GUIDE.est.control : 0;
@@ -480,7 +486,7 @@ export function guideNext(ctx, sit = {}) {
   const pool = withCap(late && !costs ? open : open.filter((c) => c.kind !== 'flow'), done, minutes, type, fill);
   // cold tries first in a sitting (never right after their own practice); unfinished ones before all
   const early = done.every((d) => d.kind === 'cold' || d.kind === 'break');
-  let c = pick(pool.filter((x) => x.unfinished)) || (early ? pick(pool.filter((x) => x.kind === 'cold')) : null) || pick(pool);
+  let c = run || pick(pool.filter((x) => x.unfinished)) || (early ? pick(pool.filter((x) => x.kind === 'cold')) : null) || pick(pool);
   if (!c) c = fill;
   if (!c) {
     if (withCtl && !ctlDone && ctl && done.length) return finish({ ...ctl, minutes: Math.min(GUIDE.est.control, Math.max(1, Math.floor(left))) }, ctx);
@@ -497,17 +503,48 @@ const seamLoss = (r) => (r.last.length ? r.last.reduce((s, x) => s + (x.ms || 0)
 // mean of the last LOSS.of tries through the bar with the piece's hands. Whole runs of the piece count like lesson tries:
 // a bar that went clean once in a lesson and falls apart in the piece has a loss again.
 const LOSS = { of: 3, cap: 5000, key: 1000, min: 1 };
-export function barLoss(ctx) {
-  if (ctx.loss) return ctx.loss;
+export function barLoss(ctx, since = 0) { // since: only the tries from this time on
+  if (!since && ctx.loss) return ctx.loss;
   const got = ctx.bs.map(() => []);
   for (const a of ctx.list) {
-    if (!a.counted || a.kind !== 'learn' || a.hands !== ctx.fin || a.win || a.join || !a.events) continue;
+    if (a.t < since || !a.counted || a.kind !== 'learn' || a.hands !== ctx.fin || a.win || a.join || !a.events) continue;
     const ms = {};
     for (const x of a.events) if (a.bars[x.bar]) ms[x.bar] = (ms[x.bar] || 0) + Math.min(LOSS.cap, x.hes || 0) + (x.problem ? LOSS.key : 0);
     for (const b of Object.keys(a.bars)) if (got[b]) got[b].push(ms[b] || 0);
   }
-  ctx.loss = got.map((v) => { const w = v.slice(-LOSS.of); return w.length ? w.reduce((s, x) => s + x, 0) / w.length / 1000 : 0; });
-  return ctx.loss;
+  const loss = got.map((v) => { const w = v.slice(-LOSS.of); return w.length ? w.reduce((s, x) => s + x, 0) / w.length / 1000 : 0; });
+  if (!since) ctx.loss = loss;
+  return loss;
+}
+// The last whole run: a try of the piece's hands, wrong keys and stops allowed, that got through WHOLE of its bars.
+const WHOLE = 0.75;
+export function wholeRun(ctx) {
+  for (let i = ctx.list.length - 1; i >= 0; i--) {
+    const a = ctx.list[i];
+    if (a.counted && a.kind === 'learn' && a.hands === ctx.fin && !a.win && !a.join && a.events && Object.keys(a.bars).length >= ctx.bs.length * WHOLE) return a;
+  }
+  return null;
+}
+// The fragments that cost him most in his last whole run (and in what he played there since), most first:
+// [{ p, loss (s) }]. A fragment played clean since then is not one of them.
+export function runPlaces(ctx, run = wholeRun(ctx)) {
+  if (!run) return [];
+  const loss = barLoss(ctx, run.t);
+  const fixed = (p) => ctx.list.some((a) => a.t > run.t && a.clean && a.counted && a.hands === ctx.fin && !a.win && !a.join && a.from <= p.from && a.to >= p.to);
+  return ctx.frags.filter((p) => !fixed(p)).map((p) => ({ p, loss: Math.round(loss.slice(p.from, p.to).reduce((s, x) => s + x, 0)) })).filter((x) => x.loss >= LOSS.min).sort((x, y) => y.loss - x.loss);
+}
+// 0.101.0 (Viktor 2026-12-28 "Все пять", point 3; his whole runs lost 58-89 s, half of it in bars 21-29, and no lesson asked them): when he
+// has played the whole piece since the last lesson, the lesson starts with the place that cost him most there, before any
+// review. sit.work = how many of them (the button under the run's result asks for 3).
+function runBlock(ctx, sit, done) {
+  const run = wholeRun(ctx);
+  if (!run) return null;
+  const days = Object.values((ctx.guide && ctx.guide.days) || {}).flatMap((d) => (d && d.blocks) || []);
+  if (!sit.work && days.some((b) => (b.t || 0) > run.t && b.kind !== 'break' && worked(b))) return null;
+  if (done.filter((d) => d.run).length >= (sit.work || GUIDE.afterRun)) return null;
+  const x = runPlaces(ctx, run).find(({ p }) => !done.some((d) => isWork(d) && overlaps(d, p.from, p.to)));
+  if (!x) return null;
+  return { ...workBlock(ctx, x.p, x.loss, `your last whole run lost about ${x.loss} s here`), run: true };
 }
 const lossOf = (ctx, p) => barLoss(ctx).slice(p.from, p.to).reduce((s, x) => s + x, 0);
 const lastPlayed = (ctx, p) => ctx.list.reduce((t, a) => (overlaps(a, p.from, p.to) ? Math.max(t, a.t) : t), 0);
@@ -523,8 +560,12 @@ function fillBlock(ctx, sit, done) {
   if (!free.length) return null;
   const by = free.map((p) => ({ p, loss: lossOf(ctx, p), t: lastPlayed(ctx, p) }));
   const { p, loss } = by.reduce((m, x) => ((x.loss >= LOSS.min || m.loss >= LOSS.min ? x.loss > m.loss : x.t <= m.t) ? x : m));
-  const why = `${cap(label(p.from, p.to))}: ${loss >= LOSS.min ? `stops and wrong keys cost you about ${Math.round(loss)} s here in the last tries` : 'you know them and have not played them for the longest time'}. One clean run and you move on.`;
-  return { kind: 'learn', from: p.from, to: p.to, hands: ctx.fin, mode: 'learn', fill: true, loss: loss >= LOSS.min ? Math.round(loss) : 0, minutes: GUIDE.est.learn, steps: [{ id: ctx.fin }], score: 0, why, wrongKey: wrongKeyRule({ kind: 'learn', stage: 'practice' }) };
+  return { ...workBlock(ctx, p, loss >= LOSS.min ? Math.round(loss) : 0, loss >= LOSS.min ? `stops and wrong keys cost you about ${Math.round(loss)} s here in the last tries` : 'you know them and have not played them for the longest time'), fill: true };
+}
+// Bars he has started, once more: one clean run with the piece's hands.
+function workBlock(ctx, p, loss, text) {
+  const why = `${cap(label(p.from, p.to))}: ${text}. One clean run and you move on.`;
+  return { kind: 'learn', from: p.from, to: p.to, hands: ctx.fin, mode: 'learn', loss, minutes: GUIDE.est.learn, steps: [{ id: ctx.fin }], score: 0, why, wrongKey: wrongKeyRule({ kind: 'learn', stage: 'practice' }) };
 }
 // a break between blocks in long sittings (offered, never forced)
 function breakDue(ctx, done, minutes, el, left) {

@@ -116,8 +116,16 @@ await playRun({ wrongAt: 2 });
 if (process.env.DBG) console.log(await dbg());
 await playRun({ wrongAt: 2 });
 if (process.env.DBG) console.log(await dbg());
+// 0.101.0: after three the app itself cuts to the 1-2 bars that stop him; back on the whole step, three more bring the offer
+await sleep(1500);
+g = await gd(); s = await sp();
+ok(!g.offer && s.to - s.from <= 2 && await page.$('#gdWhole') !== null, 'three failed runs: the app cuts to 1-2 bars itself: ' + JSON.stringify([s.from, s.to, g.offer]));
+await click('#gdWhole'); await sleep(700);
+s = await sp();
+ok(s.from === 0 && s.to === 4, 'Whole again: bars 1-4: ' + JSON.stringify([s.from, s.to]));
+for (let i = 0; i < 3; i++) await playRun({ wrongAt: 2 });
 g = await gd();
-ok(g.offer && g.offer.includes('smaller') && !g.offer.includes('hands'), 'three failed runs: one offer line: ' + JSON.stringify(g.offer) + ' tries ' + g.tries);
+ok(g.offer && g.offer.includes('smaller') && !g.offer.includes('hands'), 'three more failed runs: no second cut, one offer line: ' + JSON.stringify(g.offer) + ' tries ' + g.tries);
 ok(await page.$('#gdc .goffer [data-v=smaller]') !== null, 'offer chips on the card');
 if (shots) { await page.evaluate(() => document.querySelectorAll('.scroll').forEach((e) => e.scrollTo(0, 0))); await page.screenshot({ path: shots + '/guide-offer-' + W + '.png' }); }
 await click('#gdc .goffer [data-v=smaller]');

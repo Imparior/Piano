@@ -43,7 +43,7 @@ export function vGuideStart(x) {
   const live = x.live;
   const go = live
     ? `<div class="blk gprev"><b>Lesson in progress · ${esc(live.clock)}</b><span class="meta">${esc(live.now)}</span><div class="btns" style="margin-top:10px"><button class="btn" data-act="gd" data-x="finish">Finish now</button><button class="btn pri" data-act="gd" data-x="resume">Resume</button></div></div>`
-    : `<button class="btn pri lg gstart" data-act="gd" data-x="start" ${x.rows.length ? '' : 'disabled'}>Start Learning</button><p class="meta gfoot">${x.type === 'flow' ? 'One try moves on. A connection stays until one time across without a pause. You can stop at any moment.' : 'The plan changes during the lesson: one clean try moves on, three failed ones bring an easier step to pick.'}</p>`;
+    : `<button class="btn pri lg gstart" data-act="gd" data-x="start" ${x.rows.length ? '' : 'disabled'}>Start Learning</button><p class="meta gfoot">${x.type === 'flow' ? 'One try moves on. A connection stays until one time across without a pause. You can stop at any moment.' : 'The plan changes during the lesson: one clean try moves on, after three failed ones the app takes the bars that stop you, then the whole again.'}</p>`;
   const plan = x.rows.length
     ? x.rows.map(row).join('') + (x.forecast ? '<div class="meta" style="margin-top:6px">No limit: the next step is chosen when one ends. This is the first half hour.</div>' : '')
     : `<div class="meta">${esc(x.empty || 'Nothing to plan right now.')}</div>`;
@@ -63,7 +63,7 @@ export function vGuideStart(x) {
 // The sitting card above the bars of the song screen. g = app.js gdInfo().
 export function guideCard(g) {
   const mem = g.mem ? `<button class="btn" data-act="gd" data-x="memory" id="gdMem">From memory · ${esc(g.mem)}</button>` : '';
-  const chips = g.steps.map((s, i) => `<span class="chip ${i === g.si ? 'now' : i < g.si ? 'done' : ''}${s.aid ? ' aid' : ''}">${i < g.si ? '✓ ' : ''}${esc(s.title)}</span>`).join('');
+  const chips = g.steps.map((s, i) => `<span class="chip ${i === g.si ? 'now' : i < g.si && !s.nope ? 'done' : ''}${s.aid ? ' aid' : ''}">${i < g.si && !s.nope ? '✓ ' : ''}${esc(s.title)}</span>`).join('');
   const s = g.step || {};
   let body = '';
   if (g.paused && s.mode !== 'break') body = `<div class="gsay">Paused</div><div class="gsub">The clock stands still. Nothing is lost.</div><div class="btns gbtns"><button class="btn pri" data-act="gd" data-x="pause">Go on</button></div>`;
@@ -80,9 +80,10 @@ export function guideCard(g) {
   else if (s.rt === 'listen') body = `<div class="gsub">The app plays these bars once, with the click and the count. Notes light up where they sit on the clicks.</div><div class="btns gbtns"><button class="btn" data-act="gd" data-x="skiprhythm">Skip rhythm</button></div>`;
   else {
     const need = Math.max(1, s.need || 1);
-    body = `<div class="gcount">${s.once ? (s.mode === 'recall' ? 'One try, from memory' : 'One try, with the notes') : s.rt === 'tap' ? `Clean taps in a row: ${g.row} of ${need}` : need === 1 ? 'One clean try without stops and you move on' : `Clean in a row: ${g.row} of ${need}`}${g.timeUp ? ' · <span class="warn">time is up: the next clean try ends this step</span>' : ''}</div>`;
+    body = `<div class="gcount">${s.once ? (s.mode === 'recall' ? 'One try, from memory' : 'One try, with the notes') : s.rt === 'tap' ? `Clean taps in a row: ${g.row} of ${need}` : s.max ? `One clean try is enough · try ${Math.min(s.max, (g.tries || 0) + (g.pend ? 0 : 1))} of ${s.max}` : need === 1 ? 'One clean try without stops and you move on' : `Clean in a row: ${g.row} of ${need}`}${g.timeUp ? ' · <span class="warn">time is up: the next clean try ends this step</span>' : ''}</div>`;
     if (g.msg) body += `<div class="gsub gmsg" id="gmsg" role="status">${esc(g.msg)}</div>`;
-    if (s.mine) body += `<div class="btns gbtns"><button class="btn" data-act="gd" data-x="unmemory" id="gdUnmem">Back to notes</button></div>`;
+    if (s.cut) body += `<div class="btns gbtns"><button class="btn" data-act="gd" data-x="whole" id="gdWhole">Whole again</button></div>`;
+    else if (s.mine) body += `<div class="btns gbtns"><button class="btn" data-act="gd" data-x="unmemory" id="gdUnmem">Back to notes</button></div>`;
     else if (mem) body += `<div class="btns gbtns">${mem}</div>`;
     if (s.mode === 'rhythm') body += `<div class="btns gbtns"><button class="btn" data-act="gd" data-x="skiprhythm">Skip rhythm</button></div>`;
     if (g.offer && g.offer.length) body += `<div class="goffer"><span>Three tries not clean. An easier step?</span><div class="chips">${g.offer.map((o) => `<button class="chip" data-act="gd" data-x="offer" data-v="${o}">${esc(E.OFFER_TITLE[o])}</button>`).join('')}<button class="chip" data-act="gd" data-x="nooffer">Keep trying</button></div></div>`;
@@ -100,6 +101,7 @@ export function moreSheet(g) {
   return `<div class="h2">This lesson · ${esc(g.clock)}</div>
     <div class="g3">${b('pause', g.paused ? 'Go on' : 'Pause')}${b('add', '+5 min', '', '5')}${b('add', '+10 min', '', '10')}</div>
     <div class="g3">${b('easier', 'Easier')}${b('harder', 'Harder')}${b('skip', 'Skip this')}</div>
+    ${g.easier && g.easier.length > 1 ? `<div class="g3">${g.easier.map((o) => b('offer', esc(E.OFFER_TITLE[o]), '', o)).join('')}</div>` : ''}
     ${b('again', 'Practice this more')}
     ${b('why', '? I don’t understand')}
     ${b('finish', 'Finish now · everything is saved', ' pri')}
