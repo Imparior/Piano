@@ -214,7 +214,7 @@ ok(/^Clean/.test((await sp()).fb), 'Notes mode: short taps on the right keys mak
 // sheet (0.65.0+), a two-bar loop, abandoned runs. Four notes are too few for a rhythm number (the judge needs 8).
 await page.evaluate((m) => window.__piano.songMode(m), 'rhythm');
 await sleep(200);
-ok((await page.textContent('#runBtn')) === 'Start' && /Press Start/.test(await page.textContent('#sfb')), 'Rhythm mode waits for Start');
+ok((await page.textContent('#runBtn')) === 'Start' && /Play the first note: the count starts with it/.test(await page.textContent('#sfb')), 'Rhythm mode waits for Start');
 ok((await page.$$eval('.legend.tlg span', (a) => a.length)) === 5, 'legend explains the five marks');
 const rs = () => page.evaluate(() => { const P = window.__piano.state().sp; return { rs: P.rs, wait: P.t0 - performance.now(), bm: P.bm, fb: P.fb, fbc: P.fbc, from: P.from, to: P.to, loop: !!P.loop, runs: P.runs }; });
 // plan = [[bar, offset ms, hold ms]]: one left-hand note per bar (3 beats of 500 ms at 100 %)
@@ -245,23 +245,23 @@ await shot('10-rhythm-run');
 ok((await page.evaluate(() => window.__clicks)) === 3, 'metronome off: the first bar after the first note clicks (3 beats), then quiet: ' + (await page.evaluate(() => window.__clicks)));
 await sleep(4600);
 r = await rs();
-const FEW = 'notes 4/4 · too few notes to judge the rhythm';
-ok(r.rs === 'done' && r.fbc === 'ok' && r.fb === 'Pass · ' + FEW, 'four notes on time and held: passed: ' + r.fb);
+const FEW = '4 of 4 notes right. Too few notes to judge the rhythm.', passed = () => page.evaluate(() => window.__piano.state().sp.rtj.pass);
+ok(r.rs === 'done' && r.fbc === 'ok' && r.fb === FEW && (await passed()), 'four notes on time and held: passed: ' + r.fb);
 ok((await page.$$eval('#tl .mk.ok', (a) => a.length)) === 4, 'every note carries a ✓ mark');
 // second run: bar 2 late by 110 ms, bar 3 released after 0.4 s of 1.5 s
 r = await playRhythm([[0, 0, 1350], [1, 110, 1250], [2, 0, 400], [3, 0, 1350]]);
 await sleep(r.wait + 6500);
 r = await rs();
-ok(r.rs === 'done' && r.fbc === 'warn' && r.fb === 'Not yet · ' + FEW + ' · 75 % on time (85 % passes)', 'a late note: not passed, the line says why: ' + r.fb);
+ok(r.rs === 'done' && r.fbc === 'warn' && !(await passed()) && r.fb === FEW + ' Not yet: 75 % on time (85 % passes).', 'a late note: not passed, the line says why: ' + r.fb);
 ok((await page.$$eval('#tl .mk.late', (a) => a.length)) === 1 && (await page.$$eval('#tl .mk.short', (a) => a.length)) === 1, 'marks → late and ⇤ released early are on the notes');
 await shot('11-rhythm-summary');
-ok((await page.textContent('#sumBtns')).includes('Loop 5–6'), 'offers to loop the two bars of the slip');
+ok((await page.textContent('#nxd')) === 'Loop 5–6', 'offers to loop the two bars of the slip');
 await page.click('[data-act=rte][data-x=res]');
 await sleep(150);
 ok((await page.textContent('.sheet')).includes('Practise the move: bars 5–6'), 'the Result sheet names the bars to practise');
-await page.click('.sheet button.btn[data-act=sheet]');
+await page.click('.sheet .rtx[data-act=sheet]');
 await sleep(150);
-await page.click('[data-act=rte][data-x=loop2]');
+await page.click('#nxd [data-act=rte][data-x=loop2]');
 await sleep(150);
 r = await rs();
 ok(r.from === 4 && r.to === 6 && r.loop && r.rs === 'wait', 'Loop 5–6: two bars, armed at once, waits for the first note');
@@ -295,9 +295,9 @@ ok(abl && abl.bar === 4 && abl.loop === true, 'stopped run is logged as abandone
 // three clean runs in a row: Rhythm stage passes for the left hand (hands apart are solid after Rhythm)
 for (let k = 0; k < 3; k++) { r = await playRhythm([[0, 0, 1350], [1, 0, 1350], [2, 0, 1350], [3, 0, 1350]]); await sleep(r.wait + 6500); }
 r = await rs();
-ok(r.fbc === 'ok' && r.fb === 'Pass · ' + FEW, 'three passed Rhythm runs in a row: ' + r.fb);
+ok(r.fbc === 'ok' && r.fb === FEW && (await passed()), 'three passed Rhythm runs in a row: ' + r.fb);
 ok(/confirmed by Perform|kept after a break/.test(await page.textContent('#path')), 'left hand: Rhythm passes at 100 % confirm bars 5-8 (status pill): ' + (await page.textContent('#path')));
-ok(!(await page.textContent('#sumBtns')).includes('Tempo'), 'no faster tempo is offered at 100 %');
+ok(!/Tempo|Try \d/.test((await page.textContent('#sumBtns')) + (await page.textContent('#nxd'))), 'no faster tempo is offered at 100 %');
 await shot('12-rhythm-solid');
 const ses = await page.evaluate(() => window.__piano.data().sessions);
 ok(ses.length >= 1 && ses[0].keys > 20 && ses[0].runs >= 5 && ses[0].in === 'Roland FP-10' && ses[0].dev.w === W && ses[0].lag.n > 20, 'session log: keys, runs, device, MIDI input and delay: ' + JSON.stringify(ses[0]));

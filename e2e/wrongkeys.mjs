@@ -160,7 +160,7 @@ for (const W of process.env.W ? [+process.env.W] : [412, 882]) {
     window.__fake.play(ns.map((n, i) => ({ m: i === 3 || i === 9 ? n.m + 2 : n.m, at: start + (n.t - b0) * bm, hold: Math.max(60, n.d * bm * 0.8) })));
   });
   for (let k = 0; k < 80 && (await sp()).rs !== 'done'; k++) await sleep(250);
-  ok(/: 2 wrong keys on 2 notes \(see Details\)\./.test(await text('#sfb')), 'Performance line: ' + (await text('#sfb')));
+  { const rows = await page.$$eval('#tl .phero .prow2 .meta', (a) => a.map((e) => e.textContent)); ok(rows.length === 2 && rows.every((x) => /a wrong key: [A-G]\S* for [A-G]/i.test(x)), 'Perform, Where: the two wrong keys with their notes: ' + rows.join(' | ')); }
   await page.click('#sres [data-x=wkopen][data-v="1"]').catch(() => {}); await sleep(100);
   ok((await count('#sres .wk .wkr')) === 2 && !(await count('#tl .wpill')), 'Performance: the card, no pills in the box');
   ok(!!(await page.$('#sres .wk [data-x=barloop]')), 'Performance card has Loop (the bar sheet Loop)');

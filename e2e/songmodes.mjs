@@ -136,7 +136,7 @@ ok(bc && bc.clean === 1 && bc.runs === 1, 'per-bar Recall stats count only the c
 await page.evaluate(() => { const c = window.__piano.cfg(); c.song.metro = true; c.lat = { ms: 0 }; c.song.tempo.shchedryk = 60; });
 await page.evaluate((m) => window.__piano.songMode(m), 'rhythm');
 await sleep(250);
-ok(/Press Start: one bar is counted in/.test(await text('#sfb')), 'Rhythm idle text: ' + (await text('#sfb')));
+ok(/Play with the click\. A big slip stops it/.test(await text('#sfb')), 'Rhythm idle text: ' + (await text('#sfb')));
 await page.click('#runBtn');
 await sleep(300);
 s = await sp();
@@ -153,7 +153,7 @@ for (let k = 0; k < 160 && (await sp()).rs !== 'done'; k++) await sleep(250);
 lg = await lastLog();
 ok(lg.mode === 'rhythm' && lg.pass === true && lg.sc && lg.sc.on === 16 && lg.sc.total === 16, 'graded Rhythm pass logged: ' + JSON.stringify(lg.sc));
 // 0.67.0 (Rhythm Trainer W2-E, Viktor 2026-12-17 no card after a try): one short line + Result sheet
-ok(/^Pass · notes 16\/16 · on time 16\/16/.test(await text('#sfb')) && !(await text('#sres')).trim(), 'short line, no card: ' + (await text('#sfb')));
+ok(/^16 of 16 in time\./.test(await text('#sfb')) && (await page.evaluate(() => window.__piano.state().sp.rtj.pass)) && !(await text('#sres')).trim(), 'short line, no card: ' + (await text('#sfb')));
 ok(/data-x="res"/.test(await page.evaluate(() => document.getElementById('sumBtns').innerHTML)), 'Result button on the line (no silent tempo jump: the bpm stays)');
 await shot('07-rhythm-pass');
 
@@ -164,7 +164,7 @@ await page.evaluate((m) => window.__piano.songMode(m), 'perf');
 await sleep(250);
 s = await sp();
 ok(s.from === 0 && s.to === 4 && s.hands === 'B', 'Performance takes the open bars with both hands: ' + JSON.stringify([s.from, s.to, s.hands]));
-ok(/first one today/.test(await text('#tl .blank')), 'Performance idle panel says the next run is the first try today');
+ok(/first try of the day is the one that counts/.test(await text('#sfb')), 'Performance idle panel says the next run is the first try today');
 await page.click('#runBtn');
 await sleep(300);
 const playPerf = (skipBar) => page.evaluate((skip) => {

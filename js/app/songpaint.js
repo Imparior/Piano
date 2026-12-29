@@ -17,17 +17,19 @@ import { lettersShown, paintFp, stageNow, triHtml } from './songact.js';
 import { chordText, startLine, startLineStaff, wkCardHtml, wkOn, wkPill } from './wrongkey.js';
 import { eye, eyeOff } from './eye.js';
 import { lesInfo, paintLes } from './lessonui.js';
+import { G, gdOn, gdStep } from './guided.js';
 import * as LS from '../lessonview.js';
 import { nm, stepNames } from './songrun.js';
 import { joinInfo } from './joinhands.js';
 import { lhmOk } from './lhmemory.js';
-import { rtOwns, rtPaint } from './rtrainer.js';
+import { laneLight, laneOf, ownNext, rstOf, rtOwns, rtPaint } from './rtrainer.js';
+import { stageSay } from '../rtview.js';
 import { metroSheetSync } from './metrosheet.js';
 import { flowBack, flowModel, flowTick, flowView } from './flowmode.js';
 import { trainHead, trainList, trainTitle } from '../flowtrainview.js';
 import { countPaint, countsOf, guideFrame } from './flowguide.js';
 import * as FLV from '../flowview.js';
-import { rtBtns, rtEnd, rtKeys, rtePaint, rtTick, runClock } from './rtstage.js';
+import { rtBtns, rtEnd, rtKeys, rtNext, rtOn, rtc, rtePaint, rtTick, runClock, stopGo, stopSay, stopTwice } from './rtstage.js';
 
 // Runs while the song screen is open: moves the Rhythm line, schedules clicks, and repaints while a note fills.
 export function songFrame() {
@@ -257,6 +259,9 @@ function rsSync(fresh) {
   if (fresh || !has) r.classList.add('min');
   b.classList.toggle('new', has && (fresh || b.classList.contains('new')));
   if (b.hidden === has) b.hidden = !has;
+  // Rhythm has its own Details on the line: this button then opens what is left for the sheet, the pedal
+  const own = document.querySelector('#sumBtns [data-x=res]'), tx = !own ? 'Details' : /ped/.test($('sres').innerHTML) ? 'Pedal' : 'More';
+  if (b.firstChild && b.firstChild.nodeType === 3 && b.firstChild.data !== tx) b.firstChild.data = tx;
   b.setAttribute('aria-expanded', String(!r.classList.contains('min')));
 }
 
@@ -270,8 +275,8 @@ function frameFit(box) { fitH = box.clientHeight; return box.closest('.frame') ?
 // flat (a Flow result): nothing is being read, two lines in the order of the sheet; a longer range scrolls under the finger
 function frameRows(box, svgs, k, flat = false) {
   const n = svgs.length, one = frameRows1(box) || n === 1 || (!flat && !!ST.stfC && ST.stfC.r.rows === 1); // one line only: it gets the whole stage (no empty half)
-  // a narrow screen: two lines in half a stage each would be too small to tap, so they keep the full width and scroll
-  const scroll = flat && (n > (one ? 1 : 2) || (box.clientWidth < 600 && !one && linesHeight(box, svgs) > box.clientHeight * 1.1));
+  // two lines in half a stage each would be too small to tap (a narrow screen) or shrink to under two thirds: they keep the full width and scroll
+  const scroll = flat && (n > (one ? 1 : 2) || (!one && linesHeight(box, svgs) > box.clientHeight * (box.clientWidth < 600 ? 1.1 : 1.6)));
   box.classList.toggle('scr', scroll);
   if (scroll) { scrollRows(box, svgs, k); return; }
   for (const g of svgs) if (g.style.height) g.style.height = '';
@@ -320,6 +325,15 @@ function triesText(P) {
   return triC.v;
 }
 
+// What stands in the line before he presses Start in Rhythm and Perform
+function idleSay(P, mode) {
+  const s = P.song;
+  if (mode === 'perf') return (E.firstTry(PV(s), s.id, P.from, P.to, P.hands, Date.now(), tzNow()) ? 'The first try of the day is the one that counts.' : 'The first try today is done: more tries are practice.') + (SC().metro ? (pianoClick() ? ' The click runs, come in on any click.' : ' One bar is counted in.') : '');
+  const st = rstOf(P), own = rtOwns(P), learned = own || !scored(s) || E.rangeRuns(PV(s), s.id, P.from, P.to, 'n', P.hands).length || E.rangeRuns(PV(s), s.id, P.from, P.to, 'c', P.hands).length;
+  const c = own ? null : rtc();
+  return stageSay({ st, err: c && c.err[st], click: !!SC().metro }) + (!own && SC().metro && clickSrc() !== 'phone' ? ' Come in on any click.' : '') + (learned ? '' : ' Learn the notes first: here nothing waits.');
+}
+
 // The dock's copper button after a try: the first button of the step's card (nextCard, the left-hand and way-back cards)
 function nextBtn(P) {
   const n = P.nx, b = (attrs, t) => `<button class="btn pri" ${attrs}>${hesc(t)}</button>`, bars = SV.barsText(n.from, n.to).toLowerCase();
@@ -328,6 +342,30 @@ function nextBtn(P) {
   if (n.kind === 'back') return b('data-act="song-unloop"', 'Back to ' + bars);
   if (n.drill) return b(`data-act="sg" data-x="hpair" data-v="${hesc(n.drill.join('>'))}"`, 'Drill ' + n.drill.join(' → '));
   return b('data-act="sg" data-x="next" id="nxBtn"', SV.stepWords(n).btn);
+}
+
+// The notes of the staff by class: at (a beat: the notes there are copper), done (a Set of beats: green), clock (the click's own
+// line: the note it is on). Only what changed is touched.
+function noteLight(box, at, done, clock = null, P = null) {
+  if (at == null && clock != null && P) { let i = P.steps.findLastIndex((q) => q.t <= clock + 0.02); if (i < 0) i = 0; at = P.steps[i] ? P.steps[i].t : null; }
+  const k = [box.dataset.sk, at, done ? done.size : 0].join('|');
+  if (box._nl === k) return;
+  box._nl = k;
+  const hit = new Set(done ? [...done].map((t) => Math.round(t * 48)) : []), cur = at == null ? null : Math.round(at * 48);
+  for (const e of box.querySelectorAll('svg.staff.song :is(.nt, .stem, .beam)[data-t]')) {
+    const t = Math.round(+e.dataset.t * 48), off = e.classList.contains('off');
+    e.classList.toggle('lcur', !off && t === cur && !e.classList.contains('beam'));
+    e.classList.toggle('lpast', !off && t !== cur && hit.has(t));
+  }
+}
+// The join of a lesson's step (guided.js, step.seam = the bar it goes into): what is wanted, then what the last try made of it
+function seamArc(P) {
+  const st = P.gd && gdOn() ? gdStep() : null;
+  if (!st || st.seam == null || st.seam <= P.from || st.seam >= P.to) return null;
+  const line = sbars()[st.seam].t, a = P.steps.findLast((q) => q.t < line - 1e-6), z = P.steps.find((q) => q.t >= line - 1e-6);
+  if (!a || !z) return null;
+  const last = G.tries.length && !(P.live && P.keys.length) ? (P.rlog || []).at(-1) : null, ev = last && last.e && (last.e.ev || []).find((x) => Math.abs(x[0] - z.t) < 1e-6);
+  return [{ from: a.t, to: z.t, s: !last || last.help ? 'want' : ev && ev[3] ? 'stop' : ev && ev[1] ? 'want' : 'ok', t: ev && ev[3] ? (ev[3] / 1000).toFixed(1) + ' s' : '' }];
 }
 
 export function paintSong() {
@@ -347,7 +385,10 @@ export function paintSong() {
   ST.pedAt = fl ? flv.clock ?? flv.at : phT != null ? phT : cur ? cur.t : null;
   const fing = c.fingers !== false;
   const blank = (k, big, sub, extra = '', cls = '') => `<div class="blank"><span class="k">${k}</span><span class="big${cls}">${big}</span><span class="s">${sub}</span>${extra}</div>`;
+  const perfWords = (big, sub, extra = '') => `<div class="blank pbig"><span class="big">${big}</span><span class="s">${sub}</span>${extra}</div>`;
   let html, ovl = '', stf = null;
+  const lane = mode === 'rhythm' && !fl ? laneOf(P) : null; // the blocks under the notes (0.105.0)
+  const pr = mode === 'perf' && P.rs === 'done' && P.playT == null && P.res && P.pr && P.pr.res === P.res ? P.pr : null; // Perform: the result in words
   const sv = sview();
   // the letters (0.103.0, one button): on by his tap or by themselves (lettersShown), or while the button is held (the eye)
   { const eb = $('eyebar'), can = sv !== 'perf' && sv !== 'blank', on = can && lettersShown(P);
@@ -367,12 +408,13 @@ export function paintSong() {
     let at = P.T.beatAt(nowT);
     if (!runClock(P)) { const k = P.keys.findLast((x) => x[5] === 1 && x[4] != null); at = k ? k[4] : sbars()[P.from].t; }
     const nb = P.to - P.from, cb = Math.max(0, Math.min(nb - 1, barAt(at) - P.from));
-    html = blank('Performance', 'Bar ' + (P.from + cb + 1), 'of ' + nb + (P.from ? ' · bars ' + (P.from + 1) + '–' + P.to : ''), `<div class="pips">${Array.from({ length: nb }, (_, i) => `<i class="${i < cb ? 'on' : i === cb ? 'cur' : ''}"></i>`).join('')}</div>`);
+    html = perfWords('Bar ' + (P.from + cb + 1), 'Nothing helps, nothing waits. If you slip, go on.', `<div class="pips">${Array.from({ length: nb }, (_, i) => `<i class="${i < cb ? 'on' : i === cb ? 'cur' : ''}"></i>`).join('')}</div>`);
   } else if (mode === 'perf' && P.rs === 'idle' && P.playT == null) {
     const n = bs.length, whole = P.from === 0 && P.to === n, pc = E.pieceCheck(s, PV(s), Date.now(), tzNow());
     const ch = E.rangeChips(s, PV(s), P.from, P.to, P.hands);
-    const st = whole && P.hands === finH(s) ? (pc.learned ? 'Learned: the first try of the day passed on two days.' : pc.passed ? 'Passed twice in a row. Learned check ' + pc.days.length + ' of 2' + '.' : 'Not passed yet. Learned = first try of the day passes twice, the next day and 4+ days later.') : ch.perf.runs ? 'Passes in a row: ' + ch.perf.streak + '.' : 'Not tried yet.';
-    html = blank('Performance', whole ? 'Whole piece' : SV.barsText(P.from, P.to), (P.to - P.from) + ' bars · ' + SV.HAND_LABEL[P.hands] + ' · ' + Math.round(songBpm(s)) + ' bpm', `<span class="meta" style="margin-top:6px">${hesc(st)}${E.firstTry(PV(s), s.id, P.from, P.to, P.hands, Date.now(), tzNow()) ? ' The next try is the first one today: it counts.' : ' First try today is done: more tries are practice.'}</span>`);
+    const st = whole && P.hands === finH(s) ? (pc.learned ? 'Learned: the first try of the day passed on two days.' : pc.passed ? 'Passed twice in a row. Learned check ' + pc.days.length + ' of 2.' : 'Learned when the first try of the day passes twice, the next day and 4 or more days later.') : ch.perf.streak ? 'Passed ' + ch.perf.streak + ' in a row.' : '';
+    const hl = SV.HAND_LABEL[P.hands];
+    html = perfWords(whole ? 'The whole piece' : SV.barsText(P.from, P.to), hl[0].toUpperCase() + hl.slice(1) + ', ' + Math.round(songBpm(s)) + ' bpm. No notes on the screen.', st ? `<span class="s">${hesc(st)}</span>` : '');
   } else if (sv === 'staff') {
     // Songs on the staff (0.26.0): grand staff, built only when something on it changed (stfC); the playhead moves below
     const lhC = !!(s.base && scored(s) && cfg.song.lhv === 'chords' && (mode === 'notes' || mode === 'rhythm'));
@@ -387,8 +429,8 @@ export function paintSong() {
     const wrongs = wkG ? wkG.flatMap((g, i) => g.played.slice(0, 2).map((m, k) => ({ t: g.t, m, h: g.h, k, sel: i === P.wkSel }))) : null;
     const fd = mode === 'recall' ? fadeId() : 'off', fo = E.fadeOf(fd); // Recall help level (thread F): what the staff shows while the try is on
     const fshow = fd === 'off' || !live ? null : fo.notes === 'all' ? 'all' : new Set([...E.firstOnsets(s, bs, P.from, P.to, P.hands, P.win), ...played]);
-    const o = { song: s, bars: bs, label: (m) => E.songLabel(s, m), from: P.from, to: P.to, hands: P.hands, win: P.win, widthPx: box.clientWidth || 360, ...frameFit(box), names: false, eye: true, fingers: ((mode === 'notes' || fl) && fing) || (fd !== 'off' && fo.fingers && fing), guides: c.guides !== false, chords: s.base && scored(s) ? E.harmSegs(s) : null, lhChords: lhC, mode: mode === 'recall' ? 'recall' : mode === 'rhythm' ? 'rhythm' : 'learn', ph: true, cursor: fl, fedit: mode === 'notes' && fing && !lhC && !(fl && flv.rib), ribbon: fl && flv.rib && !(pedOpt && pedOpt.marks) ? flv.rib.pieces : null, pedal: pedOpt ? pedOpt.draw : null, beats: fl && flm.guided && flm.guide.beats ? countsOf(P).flatMap((b) => b.items) : null, fsel: P.fsel ? new Set(P.fsel.ns) : null, curT, wrong, ghost, show: fl ? 'all' : fshow || (live ? played : 'all'), past: fl || mode === 'rhythm' || (mode === 'recall' && !live) ? new Set() : played, hint, bad: wkG && !tm ? new Set(wkG.map((g) => g.n)) : (mode === 'recall' && P.rev) || (mode === 'notes' && P.live) ? P.bad : null, marks: mode === 'rhythm' ? marks : null, wrongs };
-    const key = [pedOpt ? pedOpt.sig : '', s.id, fl ? 'flow' + (ghost ? ghost.size : '') + (flv.rib ? ':' + flv.rib.id : '') + (flm.guided && flm.guide.beats ? 'b' : '') : '', P.from, P.to, P.hands, P.win ? P.win.join('-') : '', o.widthPx, o.fitH, o.rows, mode, fd, o.names, o.fingers, o.guides, lhC, ST.fpRev, P.fsel ? P.fsel.k : '', curT, wrong ? wrong.m + wrong.h + wrong.t : '', live, P.rev, [...played].map((n) => s.notes.indexOf(n)).join('.'), [...hint].length && P.hint, P.rev || (mode === 'notes' && P.live) ? P.bad.size : 0, [...marks.values()].join(''), wrongs ? wrongs.map((q) => q.t + ':' + q.m + (q.sel ? '*' : '')).join(',') : ''].join('|');
+    const o = { song: s, bars: bs, label: (m) => E.songLabel(s, m), from: P.from, to: P.to, hands: P.hands, win: P.win, widthPx: box.clientWidth || 360, ...frameFit(box), names: false, eye: true, fingers: ((mode === 'notes' || mode === 'rhythm' || fl) && fing) || (fd !== 'off' && fo.fingers && fing), guides: c.guides !== false, chords: s.base && scored(s) ? E.harmSegs(s) : null, lhChords: lhC, mode: mode === 'recall' ? 'recall' : mode === 'rhythm' ? 'rhythm' : 'learn', ph: true, cursor: fl || !!lane, lane, arcs: fl ? flv.arcs || null : seamArc(P), fedit: mode === 'notes' && fing && !lhC && !(fl && flv.rib), ribbon: fl && flv.rib && !(pedOpt && pedOpt.marks) ? flv.rib.pieces : null, pedal: pedOpt ? pedOpt.draw : null, beats: fl && flm.guided && flm.guide.beats ? countsOf(P).flatMap((b) => b.items) : null, fsel: P.fsel ? new Set(P.fsel.ns) : null, curT, wrong, ghost, show: fl ? 'all' : fshow || (live ? played : 'all'), past: fl ? flv.right || new Set() : mode === 'rhythm' || (mode === 'recall' && !live) ? new Set() : played, hint, bad: fl ? flv.miss || null : wkG && !tm ? new Set(wkG.map((g) => g.n)) : (mode === 'recall' && P.rev) || (mode === 'notes' && P.live) ? P.bad : null, marks: mode === 'rhythm' ? marks : null, wrongs };
+    const key = [pedOpt ? pedOpt.sig : '', s.id, o.arcs ? o.arcs.map((a) => a.to + a.s + a.t).join() : '', fl ? 'flow' + (ghost ? ghost.size : '') + (flv.rib ? ':' + flv.rib.id + (flv.right ? 'r' : '') : '') + (flm.guided && flm.guide.beats ? 'b' : '') : '', P.from, P.to, P.hands, P.win ? P.win.join('-') : '', o.widthPx, o.fitH, o.rows, mode, fd, o.names, o.fingers, o.guides, lhC, lane ? lane.k : '', ST.fpRev, P.fsel ? P.fsel.k : '', curT, wrong ? wrong.m + wrong.h + wrong.t : '', live, P.rev, lane ? '' : [...played].map((n) => s.notes.indexOf(n)).join('.'), [...hint].length && P.hint, P.rev || (mode === 'notes' && P.live) ? P.bad.size : 0, [...marks.values()].join(''), wrongs ? wrongs.map((q) => q.t + ':' + q.m + (q.sel ? '*' : '')).join(',') : ''].join('|');
     if (!ST.stfC || ST.stfC.k !== key) ST.stfC = { k: key, r: STF.songStaff(o), si: -1 };
     html = `<div class="stbox${ST.stfC.r.systems.length > 2 ? ' many' : ''}">${ST.stfC.r.systems.map((q) => q.html).join('')}</div>`;
     stf = { t: phT != null ? phT : fl && flv.clock != null ? flv.clock : P.playT, cur: fl ? flv.look : curT };
@@ -417,7 +459,8 @@ export function paintSong() {
     const wkG = wkOn(P) && mode !== 'perf' ? P.wk.groups : null, pills = new Map();
     if (wkG) wkG.forEach((g, i) => pills.set(g.n, { text: wkPill(g), sel: i === P.wkSel }));
     else if (mode === 'notes' && P.wrongM != null && (P.wrongN || cur)) pills.set(P.wrongN || E.nearestNote(cur.notes, P.wrongM), { text: '✗ ' + nm(P.wrongM) });
-    html = SV.timeline(s, { ...lhv, pedal: pedOpt ? pedOpt.draw : null, from: P.from, to: P.to, hands: P.hands, win: P.win, curT: mode === 'notes' && P.playT == null && cur ? cur.t : null, names: false, eye: true, fingers: mode === 'notes' && fing, playT: P.playT, wrongT: mode === 'notes' ? P.wrongT : null, bad: wkG && !tm ? new Set(wkG.map((g) => g.n)) : mode === 'recall' || (mode === 'notes' && P.live) ? P.bad : null, pills, width: box.clientWidth, st: P.st, now: nowT, beatMs: P.T ? P.bm : beatMsOf(s), phT, blank: !showNotes });
+    html = SV.timeline(s, { ...lhv, pedal: pedOpt ? pedOpt.draw : null, from: P.from, to: P.to, hands: P.hands, win: P.win, curT: mode === 'notes' && P.playT == null && cur ? cur.t : null, names: false, eye: true, fingers: mode === 'notes' && fing, playT: P.playT, wrongT: mode === 'notes' ? P.wrongT : null, bad: wkG && !tm ? new Set(wkG.map((g) => g.n)) : mode === 'recall' || (mode === 'notes' && P.live) ? P.bad : null, pills, width: box.clientWidth - (pr ? 34 : 0), st: P.st, now: nowT, beatMs: P.T ? P.bm : beatMsOf(s), phT, blank: !showNotes });
+    if (pr) html = LP.performHero(pr) + `<div class="sech"><h2>Every note</h2></div><div class="prtl">${html}</div>`;
     if (P.rs === 'click' && P.gr) {
       const g = P.gr, per = g.per, k = Math.floor((now - g.t) / g.bm), on = k >= 0 ? ((k % per) + per) % per : -1;
       ovl = `<div class="ovl"><div class="bts">${Array.from({ length: per }, (_, i) => `<span class="${on === i ? 'on' + (i === 0 ? ' a1' : '') : ''}">${i + 1}</span>`).join('')}</div><div class="s"><b>The click is running.</b><br>Come in on any click when ready. Your first note is placed on the nearest click.</div></div>`;
@@ -460,17 +503,22 @@ export function paintSong() {
       if (!ln) return;
       if (inS(q, stf.t)) { const x = q.xAt(stf.t).toFixed(1); ln.setAttribute('x1', x); ln.setAttribute('x2', x); ln.setAttribute('visibility', 'visible'); } else if (ln.getAttribute('visibility') !== 'hidden') ln.setAttribute('visibility', 'hidden');
     });
-    // the Flow cursor stands on the notes his hands are on; it moves by itself, the staff is not drawn again
-    if (fl) sys.forEach((q, i) => {
+    // the copper column stands on the notes his hands are on (Rhythm: on the block of the moment); it moves by itself, the staff
+    // is not drawn again
+    const ln = lane ? laneLight(P, box, lane, phT ?? P.playT) : null, colT = fl ? flv.at : ln ? ln.at : null;
+    if (ln && stf.cur == null) stf.cur = ln.look;
+    if (fl || ln) sys.forEach((q, i) => {
       const c = svgs[i] && svgs[i].querySelector('.fcur');
       if (!c) return;
-      if (!inS(q, flv.at)) { if (c.getAttribute('visibility') !== 'hidden') c.setAttribute('visibility', 'hidden'); return; }
-      const p = q.colAt(flv.at), x = p.x.toFixed(1), w = p.w.toFixed(1);
+      if (!inS(q, colT)) { if (c.getAttribute('visibility') !== 'hidden') c.setAttribute('visibility', 'hidden'); return; }
+      const p = q.colAt(colT), x = p.x.toFixed(1), w = p.w.toFixed(1);
       if (c.getAttribute('x') !== x) c.setAttribute('x', x);
       if (c.getAttribute('width') !== w) c.setAttribute('width', w);
       if (c.getAttribute('visibility') !== 'visible') c.setAttribute('visibility', 'visible');
     });
-    if (fl) for (const g of box.querySelectorAll('.rib')) g.classList.toggle('sel', flv.sel != null && g.dataset.i === String(flv.sel)); // the tapped move, without a redraw
+    // the notes under his hands are copper, the ones he has played green: by class, the staff is not drawn again
+    noteLight(box, colT ?? null, ln ? ln.done : fl && (flm.live || flv.clock != null) ? flv.hits : null, fl ? flv.clock : null, P);
+    if (fl) for (const g of box.querySelectorAll('.rib, .arcg')) g.classList.toggle('sel', flv.sel != null && g.dataset.i === String(flv.sel)); // the tapped move, without a redraw
     // more than two lines: the box scrolls inside and keeps the line with the current note (or the playhead) in view
     const t = stf.t != null ? stf.t : stf.cur, si = sys.findIndex((q) => inS(q, t)), sb = box.querySelector('.stbox');
     // (an svg has no offsetTop: measure with getBoundingClientRect; 0.29.1, the box never moved before)
@@ -483,10 +531,10 @@ export function paintSong() {
       if (sc && P && (running(P) || (P.live && P.keys.length)) && (r.bottom > vb || r.top < cr.top)) sc.scrollTop += r.bottom > vb ? Math.min(r.bottom - vb + 8, r.top - cr.top - 8) : r.top - cr.top - 8;
     }
     if (si >= 0) { ST.stfC.si = si; box.dataset.si = String(si); if (box._stf) box._stf.si = si; }
-    if (box.closest('.frame')) frameRows(box, svgs, si >= 0 ? si : !tm && P.steps.length && P.idx >= P.steps.length ? 0 : Math.max(0, ST.stfC.si), fl && flv.at == null); // a finished Learn try starts again at the first line
-  } else {
+    if (box.closest('.frame')) frameRows(box, svgs, si >= 0 ? si : !tm && P.steps.length && P.idx >= P.steps.length ? 0 : Math.max(0, ST.stfC.si), (fl && flv.at == null) || (!!ln && ln.at == null)); // a finished Learn try starts again at the first line
+  } else if (!pr || box._pr !== html) { // a result in words keeps its place under the finger
     box.innerHTML = html + ovl;
-    box.dataset.sk = ''; box._stf = null;
+    box.dataset.sk = ''; box._stf = null; box._pr = pr ? html : '';
     box.classList.remove('stf');
     box.scrollLeft = sl;
   }
@@ -558,18 +606,21 @@ export function paintSong() {
     if (lc && lc.dataset.k !== lh) { lc.dataset.k = lh; lc.innerHTML = lh; const fr = lc.closest('.frame'); if (fr) fr.classList.toggle('lbreak', !!gi && gi.step.mode === 'break'); }
   }
   const f = $('sfb');
-  let txt = P.fb, cls = P.fbc;
+  let txt = P.fb, cls = P.fbc, rich = ''; // rich: the same line with its colours
   if (tm && P.rs !== 'done') {
     cls = P.steps.length ? '' : P.fbc;
     txt = !P.steps.length ? P.fb
-      : P.rs === 'idle' && P.rtStop ? '' // the stop banner says where it counts in from (0.70.0)
-      : P.rs === 'idle' ? (mode === 'rhythm' && scored(s) && !E.rangeRuns(PV(s), s.id, P.from, P.to, 'n', P.hands).length && !E.rangeRuns(PV(s), s.id, P.from, P.to, 'c', P.hands).length ? 'Rhythm does not wait for you. Learn the notes first: there the next note waits. ' : '') + (mode === 'perf' ? (SC().metro ? (pianoClick() ? 'Press Start: the click runs, come in on any click. Nothing stops until the last bar.' : 'Press Start: one bar is counted in, then play from the first note. Nothing stops until the last bar.') : 'Press Start, then play the first note. Nothing stops until the last bar.') : SC().metro && clickSrc() === 'phone' ? 'Press Start: one bar is counted in, then come in with the first note.' : SC().metro ? 'Press Start: the click runs at once. Come in on any click when ready.' : 'Press Start, then play the first note: the line starts with it.')
+      : P.rs === 'idle' && P.rtStop ? '\u00a0' // what stopped it, below (0.70.0)
+      : P.rs === 'idle' ? idleSay(P, mode)
       : P.rs === 'click' ? 'The click is running. Come in on any click when ready.'
       : P.rs === 'wait' ? (P.pm ? 'The piano is clicking. Start on a click when you are ready: the line starts with your first note.' : 'Play the first note when you are ready. The line starts with it.')
       : P.cinEnd && now - (P.lat || 0) < P.cinEnd ? 'Count-in: count ' + E.barClicks(sbars()[P.rb ?? P.from]).map((c) => c.k + 1).join(' ') + ' with the clicks, then play on the next 1 (bar ' + ((P.rb ?? P.from) + 1) + ').'
-      : P.snap != null && !P.pm ? `First note ${Math.abs(P.snap)} ms ${P.snap > 0 ? 'before' : 'after'} a click: placed on it.` : mode === 'perf' ? 'Keep going: nothing stops.' : 'Keep going, the line does not wait.';
+      : P.snap != null && !P.pm ? `First note ${Math.abs(P.snap)} ms ${P.snap > 0 ? 'before' : 'after'} a click: placed on it.` : mode === 'perf' ? 'Recording.' : 'Keep going. Nothing waits.';
+    if (mode === 'perf' && P.rs !== 'idle') cls = 'mut';
+    if (P.rs === 'idle' && P.rtStop) rich = stopSay(P);
   } else if (!txt) txt = mode === 'recall' ? (P.help ? 'Hint used in this try: it does not count.' : P.idx ? 'Keep going.' : 'Start with the first note when ready.') : cur && P.idx === 0 && !P.rn ? (sv === 'staff' ? startLineStaff(cur) : startLine(cur)) : ' ';
-  if (rtOwns(P)) { txt = P.rtFb || ' '; cls = P.rtFbc || ''; } // Rhythm Trainer Listen / See / Tap (0.67.0): their own line
+  if (rtOwns(P)) { txt = P.rtFb || idleSay(P, mode); cls = P.rtFbc || ''; const h = P.rtTap && P.rtTap.res && txt.indexOf('. ') + 1; if (h > 0) rich = `<span class="${P.rtTap.res.passRhythm ? 'pos' : 'neg'}">${hesc(txt.slice(0, h))}</span>${hesc(txt.slice(h))}`; } // Rhythm Trainer Listen / See / Tap (0.67.0): their own line
+  else if (rtOn(P) && P.rs === 'done' && P.rtj && P.rtj.line) { const q = P.rtj.line; rich = `<span class="${q.cls}">${hesc(q.head)}</span>${q.rest ? ' ' + hesc(q.rest) : ''}`; }
   if (say && say.t != null) { txt = say.t || ' '; cls = say.cls; }
   else if (li && li.off) { txt = /· back to step \d/.test(P.fb || '') ? P.fb : li.off; cls = 'warn'; } // a run of other bars just ended: its line says the lesson goes back
   else if (li && !txt.trim()) txt = li.warn || (li.listen ? 'The bars play once by themselves.' : '');
@@ -577,8 +628,8 @@ export function paintSong() {
     if (lb && lb.dataset.k !== h) { lb.dataset.k = h; lb.innerHTML = h; }
     if (lb) lb.closest('.fline').classList.toggle('offer', !!(gi && gi.offer && gi.offer.length && !gi.pend)); }
   if (fl && say && say.t) { f.className = 'fb ' + cls; if (f.dataset.k !== txt) { f.dataset.k = txt; f.textContent = txt; } }
-  else if (fl) { let h = FLV.flowLine(flm); if (pedOpt && h.includes('Start when you want')) h = pedalHint(P) || h; f.className = 'fb'; if (f.dataset.k !== h) { f.dataset.k = h; f.innerHTML = h; } }
-  else { f.className = 'fb ' + cls; f.textContent = txt; }
+  else if (fl) { let h = FLV.flowLine(flm); if (pedOpt && h === FLV.FREE) h = pedalHint(P) || h; f.className = 'fb'; if (f.dataset.k !== h) { f.dataset.k = h; f.innerHTML = h; } }
+  else { if (say && say.t != null) rich = ''; f.className = 'fb ' + (rich ? '' : cls); const h = rich || hesc(txt); if (f.dataset.k !== h) { f.dataset.k = h; f.innerHTML = h; } }
   if (les) { const h = gi ? LS.triesMarks(gi) : li && !li.listen ? LS.triesMarks({ list: li.list }) : li ? '' : hesc(triesText(P)), e = $('sst'); if (e.dataset.k !== h) { e.dataset.k = h; e.innerHTML = h; } }
   else { const tx = fl ? (P.rn ? P.rn + (P.rn === 1 ? ' pass' : ' passes') : '') : triesText(P), e = $('sst'); if (e.textContent !== tx) e.textContent = tx; }
   const bt = [];
@@ -587,35 +638,39 @@ export function paintSong() {
     if (mode === 'rhythm' && P.sumBar != null && P.to - P.from > 1) bt.push(`<button class="btn" data-act="song-loop" data-v="${P.sumBar}">Loop bar ${P.sumBar + 1}</button>`);
     if (!scored(s) && P.fbc === 'ok' && P.rclean >= c.solid && tempoPct(s) < 100) bt.push(`<button class="btn pri" data-act="song-tempo-up">Tempo ${Math.min(100, Math.round(tempoPct(s)) + 10)} %</button>`);
     if (!P.nx && !scored(s)) bt.push('<button class="btn" data-act="song-start">Again</button>'); // scored: the result block has Again
-    bt.push(...rtBtns(P)); // the trainer (W2-E): Result, a tempo or help offer, a 2-bar loop
+    bt.push(...rtBtns(P)); // the trainer (W2-E): Details
   }
+  const halt = mode === 'rhythm' && P.rs === 'idle' && P.rtStop; // Learning stopped the click: go on from that bar
+  if (halt) { bt.push(stopTwice(P)); if (les) bt.push(stopGo(P)); }
   if (fl && flowBack(P)) { const q = flowBack(P); bt.push(`<button class="btn" data-act="flow" data-v="back">Back to ${SV.barsText(q.from, q.to).toLowerCase()}</button>`); }
   if (P.loop && P.loop.from != null) bt.push('<button class="btn" data-act="song-unloop">Back to ' + (P.loop.win ? winText(P.loop.win) : SV.barsText(P.loop.from, P.loop.to).toLowerCase()) + '</button>');
   else if (P.win && !(fl && flm.tr) && !P.gflow) bt.push('<button class="btn" data-act="song-nowin">Whole ' + SV.barsText(P.from, P.to).toLowerCase() + '</button>'); // 0.42.0: leave the beat window
   const sbn = $('sumBtns'), want = bt.join('');
   if (sbn.dataset.k !== want) { sbn.dataset.k = want; sbn.innerHTML = want; }
   // the copper button of the dock is the next thing to do; what it is about stands under Details (0.101.0, 0.103.0)
-  const nd = $('nxd'), nh = nd && P.nx && !fl && !(P.live && P.keys.length) && !running(P) && !armed(P) ? nextBtn(P) : '';
-  const lnh = !les ? nh : gi ? LS.stepNext(gi) : li && li.listen ? '<button class="btn" data-act="lad" data-v="again">Play again</button><button class="btn pri" data-act="lad" data-v="skip">I remember, skip</button>' : LS.nextStep({ ...les, over: les.stepOver });
+  const nd = $('nxd'), nh = nd && P.nx && !fl && !(P.live && P.keys.length) && !running(P) && !armed(P) ? nextBtn(P) : nd && !fl && mode === 'rhythm' ? (halt ? stopGo(P) : rtOwns(P) ? ownNext(P) : rtNext(P)) : '';
+  const lnh = !les ? (fl ? FLV.flowNextBtn({ ...flm, pedal: pedalFlow(P) }) : nh) : gi ? LS.stepNext(gi) : li && li.listen ? '<button class="btn" data-act="lad" data-v="again">Play again</button><button class="btn pri" data-act="lad" data-v="skip">I remember, skip</button>' : LS.nextStep({ ...les, over: les.stepOver });
   // the fill of the copper button starts anew only with another step, not with every repaint
   const nk = gi && gi.pend ? 'pend' + gi.n + '.' + gi.si + gi.nextT : lnh;
   if (nd && nd.dataset.k !== nk) { nd.dataset.k = nk; nd.innerHTML = lnh; }
   { const ck = $('clkBtn'), on = String(!!SC().metro); if (ck && ck.getAttribute('aria-pressed') !== on) ck.setAttribute('aria-pressed', on); }
   const rb = $('runBtn');
-  if (tm && !rtOwns(P)) { const tx = running(P) || armed(P) ? 'Stop' : 'Start'; if (rb.textContent !== tx) { rb.textContent = tx; } rb.classList.toggle('pri', tx === 'Start' && !nh); }
-  if (fl && les) rb.classList.toggle('pri', !(gi && gi.pend)); // one copper button at a time
+  if (tm && !rtOwns(P)) { const tx = running(P) || armed(P) ? 'Stop' : P.rs === 'done' && !les ? 'Again' : 'Start'; if (rb.textContent !== tx) { rb.textContent = tx; } rb.classList.toggle('pri', tx !== 'Stop' && !nh); }
+  else if (rtOwns(P)) rb.classList.toggle('pri', !(nh || /^(Stop|Pause)$/.test(rb.textContent)));
+  if (fl) rb.classList.toggle('pri', les ? !(gi && gi.pend) : !lnh); // one copper button at a time
   if (fl) {
-    const c = flm.cmp, go = c ? flm.playing : flm.live || flm.wait === 'go', tx = go ? 'Stop' : !c && flm.show ? 'Play again' : 'Play', lb = $('flLoop');
+    const c = flm.cmp, go = c ? flm.playing : flm.live || flm.wait === 'go', tx = go ? 'Stop' : !c && flm.show ? 'Play again' : flm.guided && !c ? 'Start' : 'Play', lb = $('flLoop');
     if (rb.textContent !== tx) rb.textContent = tx;
     // Compare (F5): the dock keeps the eye, More, Back and Play
     const hide = (id, h) => { const e = $(id); if (e && e.hidden !== h) e.hidden = h; };
-    hide('flLoop', !!c); hide('flCmp', !!c || !flm.show || !flm.res || !(flm.res.keys || []).length);
+    hide('flLoop', !!c); hide('flListen', !!c);
+    { const hb2 = $('flListen'), t2 = flm.hearing ? 'Stop' : 'Listen'; if (hb2) { if (hb2.textContent !== t2) hb2.textContent = t2; if (hb2.disabled !== !!flm.live) hb2.disabled = !!flm.live; } }
     hide('flMore', !c); hide('flBack', !c);
     // Guided: while the click runs only Stop and the eye are left
     const running = !!flm.run;
     if (flm.tr) paintTrain(flm, running);
     else if (flm.guided) {
-      hide('flLoop', !!c || running); hide('flTempo', !!c || running); hide('flGuide', !!c || running);
+      hide('flLoop', !!c || running); hide('flListen', !!c || running); hide('flStep', !!c || running);
       const tb = $('flTempo'), tx2 = flm.tempo.bpm + ' bpm';
       if (tb && tb.textContent !== tx2) tb.textContent = tx2;
       const cr = $('flcount');
@@ -623,7 +678,7 @@ export function paintSong() {
     }
     const mb = $('flMore');
     if (mb && c && mb.getAttribute('aria-expanded') !== String(!!c.more)) mb.setAttribute('aria-expanded', String(!!c.more));
-    if (lb && lb.getAttribute('aria-pressed') !== String(flm.loop)) { lb.setAttribute('aria-pressed', String(flm.loop)); lb.textContent = flm.loop ? 'Loop on' : 'Loop off'; }
+    if (lb && lb.getAttribute('aria-pressed') !== String(flm.loop)) { lb.setAttribute('aria-pressed', String(flm.loop)); lb.textContent = flm.loop ? 'Loop on' : 'Loop'; }
   }
   const hb = $('hintBtn');
   if (hb) hb.disabled = P.rev || !P.steps.length;
@@ -709,7 +764,8 @@ function paintTrain(m, running) {
   fill('fltr', !one, one ? '' : trainList(t));
   fill('fltrh', one, one ? trainHead(t) : '');
   const small = one && t.step <= 5, idle = one && !running;
-  show('trList', idle); show('trCtx', idle && small); show('trLead', idle && small); show('trListen', idle); show('trSkip', idle && t.step < 7);
+  show('trList', idle); show('trCtx', small); show('trLead', small); show('trListen', idle); show('trSkip', one && t.step < 7);
+  { const e = $('trListen'); if (e) e.classList.toggle('pri', one && t.k === 'listen' && !t.ready && !t.listening); }
   show('trBack', t.result && !running);
   show('trBpm', idle && t.click);
   show('runBtn', one && t.click);

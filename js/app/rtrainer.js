@@ -17,7 +17,7 @@ import * as SV from '../songview.js';
 import { $, S, cfg, saveCfg, saveData } from './store.js';
 import { ST } from './state.js';
 import * as TR from './transport.js';
-import { SC, armed, latMs, running, sbars, smode, songBpm, tid, winA } from './songcore.js';
+import { SC, armed, latMs, pidOf, running, sbars, smode, songBpm, sview, tid, winA } from './songcore.js';
 import { audio, stopListen } from './listen.js';
 import { paintSong } from './songpaint.js';
 import { show } from './screens.js';
@@ -43,12 +43,18 @@ export function rstOf(P = S.sp) {
 export const rtOwns = (P = S.sp) => !!P && smode() === 'rhythm' && RV.RT_OWN.includes(rstOf(P));
 
 // The suggested stage (a dot on its chip, never forced): Listen until the bars were heard once, then Tap until one clean
-// Tap run, then Guided. My rule, from the plan's order; stage F may read the same data for Guided Practice.
+// Tap run, then Along until one try with the app, then With click (0.105.0: Along is the next tab, as in the mockup).
 export function rtSuggest(P = S.sp) {
   const d = rtData(P);
   if (!d.l) return 'listen';
   if (!d.tok) return 'tap';
-  return 'guided';
+  return ranAlong(P) ? 'guided' : 'along';
+}
+let along = { k: '', v: false };
+function ranAlong(P) {
+  const log = (ST.prog && ST.prog.log) || [], k = rtKeyOf(P) + ':' + log.length;
+  if (along.k !== k) along = { k, v: log.some((e) => e && e.ts && e.ts.s === 'along' && e.song === pidOf(P) && e.range === E.rangeKey(P.from, P.to) && e.hands === P.hands && !e.ab) };
+  return along.v;
 }
 function rtData(P) {
   const all = ST.data.rt || {};
@@ -68,7 +74,7 @@ export function setRst(v) {
   rstOf(P);
   P.rst = v;
   if (!(S.ses.on || P.o)) { (cfg.song.rst || (cfg.song.rst = {}))[rstKey(P)] = v; saveCfg(); }
-  P.rtTap = null; P.rtFb = ''; P.rtFbc = '';
+  P.rtTap = null; P.rtFb = ''; P.rtFbc = ''; P.rtSeen = '';
   show('song');
 }
 
@@ -81,7 +87,7 @@ export function rtInfo(P = S.sp) {
   return { st, own, on: !(P.o && !P.o.rtst) && !S.ses.on && !P.drill && !P.join, sug: rtSuggest(P), lane: laneOn(P), main: own ? mainLabel(P, st) : null,
     line: own ? RV.rtLine({ st, bars: SV.barsText(P.from, P.to).toLowerCase(), lh, tap: tm, hands: P.hands }) : '', pad: st === 'tap' };
 }
-const mainLabel = (P, st) => { const on = !!P.rtJob && TR.running(P.rtJob.J); if (st === 'see') return on && P.rtJob.kind === 'see' ? 'Pause' : 'Play'; return on && P.rtJob.kind === st ? 'Stop' : st === 'listen' ? 'Listen' : 'Start'; };
+const mainLabel = (P, st) => { const on = !!P.rtJob && TR.running(P.rtJob.J); if (st === 'see') return on && P.rtJob.kind === 'see' ? 'Pause' : 'Play'; return on && P.rtJob.kind === st ? 'Stop' : st === 'listen' ? 'Listen' : P.rtTap && P.rtTap.res ? 'Again' : 'Start'; };
 
 // the lane shows in every stage of the trainer; in Along / Guided / Alone it can be hidden (cfg.song.rlane false, or an
 // Alone help switched off by stage E: S.sp.rtHide.lane)
@@ -153,7 +159,7 @@ function listen(P) {
   const t0 = winA(P), mid = t0 > bs[P.from].t + EPS;
   begin(P, 'listen', { bs, from: P.from, to: P.to, start: t0, end: endOf(P, bs), loop: !P.rtOnce, mpb, notes, out: viaMidi() ? 'midi' : 'phone', cin: mid ? 0 : 'auto', sub: TR.subOf(notes, bs[P.from], mpb), click: () => true, lead: 80 }, { lh });
   rtCount(P, 'l');
-  P.rtFb = 'Listen to where the notes sit on the clicks. Count along: ' + countLine(bs[P.from], laneSubOf(P)) + '.'; P.rtFbc = '';
+  P.rtFb = 'Count along: ' + countLine(bs[P.from], laneSubOf(P)) + '.'; P.rtFbc = ''; P.rtSeen = 'listen';
   paintSong();
 }
 const countLine = (bar, sub) => E.barClicks(bar, sub).map((c) => RV.countLabel(c)).filter(Boolean).join(' ');
@@ -166,6 +172,7 @@ function seePlay(P) {
   let at = P.rtSeek != null && P.rtSeek >= a - EPS && P.rtSeek < z - 0.05 ? P.rtSeek : a;
   begin(P, 'see', { bs, from: P.from, to: P.to, start: at, end: z, loop: true, mpb, notes, out: viaMidi() ? 'midi' : 'phone', cin: 0, sub: TR.subOf(notes, bs[P.from], mpb), click: () => true, lead: 60 });
   rtCount(P, 's');
+  P.rtSeen = 'see';
 }
 
 // one beat of See: its notes and its click (notes that started before it and still sound are not played again)
@@ -193,7 +200,7 @@ function tapStart(P) {
   const R = begin(P, 'tap', { bs, from: P.from, to: P.to, start: t0, end, loop: false, mpb, notes: [], metroOnly: true, cin: mid ? 0 : 'auto', sub, click: () => true, lead: 150, onLost: tapLost }, { targets, taps: [], mode, mpb, end, b0: bs[P.from].t, lat: E.runLatency(cfg.lat, 'phone', S.latGuess) });
   if (!R) return;
   P.rtTap = { mode, marks: [], res: null, live: true };
-  P.rtFb = 'Count-in: listen to one bar of clicks, then tap ' + (mode === 'beats' ? 'every click' : mode === 'both' ? 'the rhythm of both hands' : 'the ' + (mode === 'R' ? 'right' : 'left') + ' hand rhythm') + '.';
+  P.rtFb = 'One bar of clicks, then tap ' + (mode === 'beats' ? 'every click' : mode === 'both' ? 'the rhythm of both hands' : 'the ' + (mode === 'R' ? 'right' : 'left') + ' hand rhythm') + '.';
   P.rtFbc = '';
   paintSong();
 }
@@ -218,7 +225,7 @@ export function tapNow(t = performance.now(), m = 60, fromPad = false) {
   P.rtTap.marks.push({ t: best, ms, ok: Math.abs(ms) <= win });
   P.rtTap.last = { ms, ok: Math.abs(ms) <= win, at: performance.now() };
   const pad = $('rtpad');
-  if (pad) { pad.classList.add('hit'); setTimeout(() => pad.classList.remove('hit'), 90); pad.textContent = (Math.abs(ms) <= win ? 'On time' : ms < 0 ? 'Early' : 'Late') + ' · ' + (ms > 0 ? '+' : '') + ms + ' ms'; }
+  if (pad) { pad.classList.add('hit'); setTimeout(() => pad.classList.remove('hit'), 90); pad.textContent = (Math.abs(ms) <= win ? 'In time' : ms < 0 ? 'Early' : 'Late') + ', ' + Math.abs(ms) + ' ms'; }
   ST.rtMarkK = '';
 }
 
@@ -250,7 +257,7 @@ function tapEnd(P, R) {
   P.rtTap.marks = j.onsets.map((o) => (o.v === 'miss' ? { t: o.t, miss: true } : { t: o.t, ms: o.d, ok: o.v === 'ok' || Math.abs(o.d) <= win, hitch: o.v === 'hitch' }));
   ST.rtMarkK = '';
   const pass = !!j.passRhythm;
-  P.rtFb = RV.tapResult(j) + (pass ? ' Clean: try Guided, with the notes.' : '');
+  P.rtFb = RV.tapResult(j);
   P.rtFbc = pass ? 'ok' : '';
   rtCount(P, 't');
   if (pass) rtCount(P, 'tok');
@@ -325,18 +332,86 @@ function beatOfPointer(svg, e) {
   return M.beatAt((e.clientX - r.left) * k, (e.clientY - r.top) * k);
 }
 
+// ---------- the one lane under the staff (0.105.0): a block per thing to play, the count under it ----------
+// Staff view: the lane is part of the staff (staffview.js o.lane). See, Timeline and Blank keep the lane below them (#rtlane).
+export const laneInStaff = (P = S.sp) => laneOn(P) && rstOf(P) !== 'see' && sview() === 'staff';
+const k48 = (t) => Math.round(t * 48);
+let laneC = { k: '', v: null };
+export function laneOf(P) {
+  if (!laneInStaff(P)) return null;
+  const st = rstOf(P), bs = sbars(), sub = laneSubOf(P), tm = st === 'tap' ? tapMode(P) : '';
+  const k = [P.song.id, P.from, P.to, P.hands, P.win ? P.win.join('-') : '', tm, sub, ST.fpRev].join('|');
+  if (laneC.k === k) return laneC.v;
+  const notes = E.winNotes(E.sliceNotes(P.song, P.from, P.to, P.hands, bs), P.win), end = endOf(P, bs);
+  const len = new Map();
+  for (const n of notes) len.set(k48(n.t), Math.max(len.get(k48(n.t)) || 0, n.d));
+  const ts = tm ? RV.tapTargets(P.song, bs, P.from, P.to, P.win, P.hands, tm) : [...len.keys()].sort((a, b) => a - b).map((x) => x / 48);
+  const blocks = ts.map((t, i) => ({ i, t, d: Math.min((ts[i + 1] ?? end) - t, tm === 'beats' ? 99 : len.get(k48(t)) || 99) }));
+  const has = new Set(ts.map(k48)), counts = [], a = winA(P);
+  for (let i = P.from; i < Math.min(P.to, bs.length); i++) {
+    for (const c of E.barClicks(bs[i], sub)) {
+      const t = bs[i].t + c.b, w = RV.countLabel(c), beat = c.lvl < 3;
+      if (w && t >= a - EPS && t < end - EPS && (beat || has.has(k48(t)))) counts.push({ t, text: w === '&' && (c.parts || 2) === 2 ? 'and' : w, on: beat });
+    }
+  }
+  laneC = { k, v: { k, blocks, counts } };
+  return laneC.v;
+}
+// what became of each onset: by the taps, or by the notes of the run (the judge moves them after it)
+const RANK = { ok: 1, short: 2, early: 3, late: 3, miss: 4, slip: 5 };
+function laneStates(P) {
+  const out = new Map(), put = (t, s, w = '') => { const q = out.get(k48(t)); if (!q || RANK[s] >= RANK[q.s]) out.set(k48(t), { s, w }); };
+  const slip = (ms) => (ms > 0 ? '+' : '−') + (Math.abs(ms) / 1000).toFixed(1) + ' s';
+  if (rstOf(P) === 'tap' && rtOwns(P)) { for (const m of P.rtTap ? P.rtTap.marks : []) { if (m.miss) put(m.t, 'miss'); else if (m.hitch) put(m.t, 'slip', slip(m.ms)); else put(m.t, m.ok ? 'ok' : m.ms < 0 ? 'early' : 'late', m.ok ? '' : m.ms < 0 ? 'early' : 'late'); } return out; }
+  if (rtOwns(P) || P.rs === 'idle') return out;
+  for (const [n, x] of P.st || []) { if (x.j && RANK[x.j]) put(n.t, x.j, x.j === 'late' || x.j === 'early' ? x.j : ''); if (x.short && (!x.j || x.j === 'ok')) put(n.t, 'short', 'short'); }
+  if (P.rs === 'done') for (const m of P.rtMarks || []) if (m.hitch) put(m.t, 'slip', slip(m.ms));
+  return out;
+}
+// { at (the onset to play, or null), done (Set of onsets in time), look (the line to show) }: the blocks and the count are painted by class, the
+// staff takes the rest (its copper column and the colours of the notes)
+export function laneLight(P, box, L, t) {
+  const live = t != null, over = !live && (rtOwns(P) ? !!(P.rtTap && P.rtTap.res) || !!P.rtSeen : P.rs === 'done');
+  const from = P.rtStop ? sbars()[P.rtStop.from].t : -1, B = L.blocks;
+  let cur = live ? B.findLast((b) => b.t <= t + 0.02) || B[0] : over ? null : B.find((b) => b.t >= from - EPS) || null;
+  const st = laneStates(P), cnt = live ? L.counts.findLast((c) => c.t <= t + 0.02) : null, now = P.cinBeat != null && P.cinBeat < 0 ? null : cnt;
+  const sig = [box.dataset.sk, cur ? cur.i : '', now ? now.t : '', [...st].map(([k, q]) => k + q.s).join()].join('|');
+  if (box._ln !== sig) {
+    box._ln = sig;
+    for (const g of box.querySelectorAll('.lb')) {
+      const b = B[+g.dataset.b], q = b && st.get(k48(b.t)), s = q ? q.s : b && b === cur ? 'cur' : '', w = q && q.w.length <= +g.dataset.n ? q.w : '';
+      if (g.dataset.s !== s) { g.dataset.s = s; g.setAttribute('class', 'lb' + (s ? ' ' + s : '')); }
+      const e = g.lastElementChild;
+      if (e.textContent !== w) e.textContent = w;
+      if (q && q.w) g.setAttribute('aria-label', q.w); else g.removeAttribute('aria-label');
+    }
+    for (const e of box.querySelectorAll('.lct')) e.classList.toggle('now', !!now && +e.dataset.c === k48(now.t));
+  }
+  const done = new Set();
+  let bad = null; // the first onset that was not in time: a long result opens on its line
+  for (const b of B) { const q = st.get(k48(b.t)); if (q && (q.s === 'ok' || q.s === 'short')) done.add(b.t); else if (q && bad == null) bad = b.t; }
+  return { at: cur ? cur.t : null, done, look: cur ? cur.t : bad ?? (B[0] ? B[0].t : null) };
+}
+// The copper button after Listen, See or Tap: the next tab
+export function ownNext(P) {
+  const st = rstOf(P), on = P.rtJob && TR.running(P.rtJob.J);
+  if (on || !(st === 'tap' ? P.rtTap && P.rtTap.res && P.rtTap.res.passRhythm : P.rtSeen === st)) return '';
+  return stageBtn(st);
+}
+export const stageBtn = (st) => { const n = RV.nextStage(st); return n ? `<button class="btn pri" data-act="rt" data-x="stage" data-v="${n[0]}">Next: ${n[1]}</button>` : ''; };
+
 // ---------- the lane on screen (from paintSong) ----------
 const laneSubOf = (P) => { const bs = sbars(); return RV.laneSub(E.sliceNotes(P.song, P.from, P.to, P.hands, bs), bs[P.from], subSet()); };
 
 export function rtPaint(P = S.sp) {
   const box = $('rtlane');
   if (!box || !P) return;
-  const on = laneOn(P), st = rstOf(P);
+  const st = rstOf(P), on = laneOn(P) && !laneInStaff(P);
   if (box.hidden === on) box.hidden = !on;
   // the main button of Listen / See / Tap
   if (rtOwns(P)) {
     const rb = $('runBtn'), tx = mainLabel(P, st);
-    if (rb && rb.textContent !== tx) { rb.textContent = tx; rb.classList.toggle('pri', tx !== 'Stop' && tx !== 'Pause'); }
+    if (rb && rb.textContent !== tx) { rb.textContent = tx; const n = $('nxd'); rb.classList.toggle('pri', tx !== 'Stop' && tx !== 'Pause' && !(n && n.firstElementChild)); }
   }
   // the suggested stage can move after a run (its dot)
   const ch = $('rtchips');

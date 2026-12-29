@@ -237,7 +237,7 @@ function gdBlock(b) {
   gdStepOpen();
 }
 
-const gdStep = () => (G && G.steps ? G.steps[G.si] : null);
+export const gdStep = () => (G && G.steps ? G.steps[G.si] : null);
 
 // Opens the song screen for the current step (a break or Understand keeps the bars of the block on screen).
 function gdStepOpen() {

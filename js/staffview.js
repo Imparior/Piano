@@ -181,7 +181,7 @@ export function songStaff(o) {
   // Play frame: one size for every line. 8, 4 or 2 bars a line by the width (fewer when the notes are dense), the staff as
   // big as the width allows for that, then as the height allows for two lines; when two would be too small, one line.
   if (o.fitH > 80) {
-    const ck = [song.id, o.from, o.to, o.hands, o.widthPx, o.fitH, o.rows, o.guides, o.fingers, o.lhChords, !!o.chords, o.mode, !!o.ribbon, !!o.beats, !!o.pedal].join('|');
+    const ck = [song.id, o.from, o.to, o.hands, o.widthPx, o.fitH, o.rows, o.guides, o.fingers, o.lhChords, !!o.chords, o.mode, !!o.ribbon, !!o.beats, !!o.pedal, !!(o.arcs && o.arcs.length), !!o.lane].join('|');
     let F = FIT.get(ck);
     if (!F) {
       const mb = o.widthPx >= 1500 ? 8 : o.widthPx >= 600 ? 4 : 2, low = o.widthPx < 600 ? 1 : 1.2;
@@ -204,6 +204,51 @@ export function songStaff(o) {
   }
   const lay = group(wu());
   return { systems: draw(lay), bps: lay.bps, scale, rows: 0 };
+}
+
+/* ---------- the arc over the bar line (0.105.0): one join, from the last note before it to the first after ---------- */
+// a = { from, to (beats: the note left, the note reached), s 'want' | 'ok' | 'stop', t (words of a stop: "1.2 s"), i (the move of
+// a Flow result: it can be tapped) }. A join over a line break is half an arc at the end of one line and half at the start of
+// the next.
+const ARC_H = 34;
+function arcSvg(a, { tX, lx, endX, u, y, inLine }) {
+  const up = 17 * u, cls = `arc ${a.s}`, len = a.s === 'ok' ? ' pathLength="100"' : '', P = (d) => `<path class="${cls}"${len} d="${d}"/>`;
+  let x1, x2, out;
+  if (!inLine(a.to)) { // left here, reached on the next line
+    x1 = Math.min(tX(a.from), endX - 34 * u); x2 = endX;
+    out = P(`M${f1(x1)} ${f1(y)} Q${f1((x1 + x2) / 2)} ${f1(y - up)} ${f1(x2)} ${f1(y - up)}`);
+  } else if (!inLine(a.from)) { // reached here
+    x2 = tX(a.to);
+    const x0 = Math.max(lx - 6, x2 - 34 * u);
+    out = P(`M${f1(x0)} ${f1(y - up)} Q${f1((x0 + x2) / 2)} ${f1(y - up)} ${f1(x2)} ${f1(y)}`) + (a.s === 'stop' && a.t ? `<text class="at" x="${f1(x0)}" y="${f1(y - 22 * u)}">${escS(a.t)}</text>` : '');
+    x1 = x0;
+  } else {
+    x1 = tX(a.from); x2 = tX(a.to);
+    const min = 56 * u; // two notes close together: the arc keeps a size that can be seen
+    if (x2 - x1 < min) { const m = (x1 + x2) / 2; x1 = m - min / 2; x2 = m + min / 2; }
+    const m = (x1 + x2) / 2;
+    out = a.s === 'stop' ? P(`M${f1(x1)} ${f1(y)} Q${f1((x1 + m) / 2)} ${f1(y - up)} ${f1(m - 12 * u)} ${f1(y - up)}`) + P(`M${f1(m + 12 * u)} ${f1(y - up)} Q${f1((x2 + m) / 2)} ${f1(y - up)} ${f1(x2)} ${f1(y)}`) + (a.t ? `<text class="at m" x="${f1(m)}" y="${f1(y - 22 * u)}">${escS(a.t)}</text>` : '')
+      : P(`M${f1(x1)} ${f1(y)} Q${f1(m)} ${f1(y - 2 * up)} ${f1(x2)} ${f1(y)}`);
+  }
+  const hit = a.i != null ? `<rect class="rbhit" data-act="flow" data-v="gap:${a.i}" x="${f1(x1 - 4)}" y="0" width="${f1(x2 - x1 + 8)}" height="${f1(y + 8 * u)}"><title>Timing of this join</title></rect>` : '';
+  return `<g class="arcg" data-to="${a.to}">${out}${hit}</g>`;
+}
+
+/* ---------- the rhythm under the notes (0.105.0): one block per note to play, on the x of its head, the count under it ---------- */
+// lane = { blocks [{ i, t, d }], counts [{ t, text, on }] } (js/app/rtrainer.js laneOf); the app paints what became of a block by
+// class (state: ok | cur | late | early | miss | slip | short) and its word, without a redraw
+const LANE_H = 58;
+function laneSvg(lane, { tX, grp, barX, u, y }) {
+  const a = grp[0].B.t, z = grp[grp.length - 1].B.t + grp[grp.length - 1].B.len, inG = (t) => t >= a - EPS && t < z - EPS, out = [];
+  const bs = lane.blocks.filter((b) => inG(b.t));
+  bs.forEach((b, i) => {
+    const gi = grp.findIndex((q) => b.t < q.B.t + q.B.len - EPS), end = b.t + b.d, barEnd = barX[gi + 1];
+    const nx = bs[i + 1] && bs[i + 1].t < end + EPS ? tX(bs[i + 1].t) - 6 : end >= z - EPS ? barEnd + 1 : end >= grp[gi].B.t + grp[gi].B.len - EPS ? barEnd + (grp[gi + 1] ? 6 : 0) : tX(end) - 6;
+    const x = tX(b.t) - 6, w = Math.max(10, nx - x - 3);
+    out.push(`<g class="lb" data-b="${b.i}" data-n="${Math.floor((w / u - 9) / 7)}"><rect x="${f1(x)}" y="${f1(y)}" width="${f1(w)}" height="${f1(30 * u)}" rx="${f1(Math.min(6 * u, w / 3))}"/><text class="lw" x="${f1(x + 7 * u)}" y="${f1(y + 20 * u)}"></text></g>`);
+  });
+  for (const c of lane.counts) if (inG(c.t)) out.push(`<text class="lct${c.on ? ' on' : ''}" data-c="${Math.round(c.t * 48)}" x="${f1(tX(c.t))}" y="${f1(y + 48 * u)}">${c.text}</text>`);
+  return `<g class="lanes">${out.join('')}</g>`;
 }
 
 // g: { H (x of the first bar), lx (the staff's left edge), Wu (the line's width), f (stretch), si, u (units a screen px),
@@ -370,11 +415,11 @@ function drawSystem(o, grp, ks, { H, lx, Wu, f, si, u, boxH, probe }, named) {
       // rows: names / fingers / marks collected with x
       // names and fingers once per note: not again under a tied piece; two voices at one onset share one column
       const fresh = vis.filter((q) => !q.tie).map((q) => q.n);
-      const addRow = (list, vals) => { if (!fresh.length) return; const same = list.find((q) => Math.abs(q.x - x0) < 0.5); if (same) { same.ns = same.ns.concat(fresh).sort((a, b) => b.m - a.m); same.t = same.ns.map(vals); } else { const ns2 = fresh.slice().sort((a, b) => b.m - a.m); list.push({ x: x0, ns: ns2, t: ns2.map(vals), cls: gcls }); } };
+      const addRow = (list, vals) => { if (!fresh.length) return; const same = list.find((q) => Math.abs(q.x - x0) < 0.5); if (same) { same.ns = same.ns.concat(fresh).sort((a, b) => b.m - a.m); same.t = same.ns.map(vals); } else { const ns2 = fresh.slice().sort((a, b) => b.m - a.m); list.push({ x: x0, at: G.t, ns: ns2, t: ns2.map(vals), cls: gcls }); } };
       addRow(rows.name, (n) => o.label(n.m));
       addRow(rows.fing, (n) => E.fOf(n) || ''); // the player's own finger first (0.37.0)
       const mk = vis.map((q) => o.marks && o.marks.get(q.k)).filter(Boolean);
-      if (mk.length) { const was = rows.mark.find((q) => Math.abs(q.x - x0) < 0.5), j = mk.find((q) => q !== 'ok') || 'ok'; if (!was) rows.mark.push({ x: x0, j }); else if (j !== 'ok') was.j = j; }
+      if (mk.length && !o.lane) { const was = rows.mark.find((q) => Math.abs(q.x - x0) < 0.5), j = mk.find((q) => q !== 'ok') || 'ok'; if (!was) rows.mark.push({ x: x0, j }); else if (j !== 'ok') was.j = j; }
     });
     // stems and beams (beams flat at the extreme tip of the run)
     const done = new Set();
@@ -388,12 +433,12 @@ function drawSystem(o, grp, ks, { H, lx, Wu, f, si, u, boxH, probe }, named) {
         const cOf = (q) => ((g.find((e) => e.includes(`data-t="${groups[q.i].t}"`)) || '').match(/class="([^"]+)"/) || [])[1] || '';
         // the beam of a pair that is half played stays ink; from memory it comes out with its last note
         const c1 = cOf(a), same = run.every((q) => cOf(q) === c1), cl = o.ghost ? cOf(z) : same ? c1 : c1.replace(/\b(cur|past|hint)\b/g, '');
-        g.push(`<path class="beam ${cl}" d="M${a.sx - 0.7} ${tip} L${z.sx + 0.7} ${tip} L${z.sx + 0.7} ${tip + (s.dir === 'u' ? 5 : -5)} L${a.sx - 0.7} ${tip + (s.dir === 'u' ? 5 : -5)} Z"/>`);
+        g.push(`<path class="beam ${cl}" data-t="${groups[z.i].t}" d="M${a.sx - 0.7} ${tip} L${z.sx + 0.7} ${tip} L${z.sx + 0.7} ${tip + (s.dir === 'u' ? 5 : -5)} L${a.sx - 0.7} ${tip + (s.dir === 'u' ? 5 : -5)} Z"/>`);
       }
     }
     for (const s of stems) {
       const cl = (g.find((e) => e.includes(`data-t="${groups[s.i].t}"`)) || '').match(/class="([^"]+)"/);
-      g.push(`<line class="stem ${cl ? cl[1] : ''}" x1="${s.sx}" x2="${s.sx}" y1="${s.y0}" y2="${s.yTip}"/>`);
+      g.push(`<line class="stem ${cl ? cl[1] : ''}" data-t="${groups[s.i].t}" x1="${s.sx}" x2="${s.sx}" y1="${s.y0}" y2="${s.yTip}"/>`);
       ext(s.yTip);
     }
     // the 3 of a triplet, past the stems' tips (stems of one triplet share it)
@@ -455,7 +500,10 @@ function drawSystem(o, grp, ks, { H, lx, Wu, f, si, u, boxH, probe }, named) {
   const rh = (list) => 10 * cnt(list) + 3, fh = (list) => rowH * cnt(list) + 3;
   const px12 = 12 * u;
   // the first row: bar numbers, with the first line of fingers; chord names get a row of their own
-  let y = 4 * u + px12;
+  // the arcs over the bar lines stand above everything else, in a row of their own
+  const inLine = (t) => t >= grp[0].B.t - EPS && t < grp[grp.length - 1].B.t + grp[grp.length - 1].B.len - EPS;
+  const arcs = (o.arcs || []).filter((a) => inLine(a.to) || inLine(a.from)), arcY = 31 * u;
+  let y = 4 * u + px12 + (o.arcs && o.arcs.length ? ARC_H * u : 0);
   const chRow = hasChords && !o.lhChords && ((o.show === 'all' && !o.ghost) || o.chordsAlways);
   const topRow = y;
   const fingR = o.fingers && R.rows.fing.some((q) => q.t.some(Boolean));
@@ -466,7 +514,7 @@ function drawSystem(o, grp, ks, { H, lx, Wu, f, si, u, boxH, probe }, named) {
   let gap = Math.max(26, R.maxY - 40 + 4 + nameRm + markRm - L.minY + (o.lhChords ? 12 + px12 : 2));
   const nameLm = o.names && !o.lhChords && L.rows.name.length ? rh(L.rows.name) : 0, markLm = L.rows.mark.length ? 15 : 0;
   const fingL = o.fingers && !o.lhChords && L.rows.fing.some((q) => q.t.some(Boolean));
-  const foot = L.maxY + 4 + nameLm + markLm + (fingL ? fh(L.rows.fing) + 2 * u : 0) + 4 + (o.beats ? BEAT_H : 0) + (o.ribbon ? RIB_H : 0) + (o.pedal ? PED_H : 0);
+  const foot = L.maxY + 4 + nameLm + markLm + (fingL ? fh(L.rows.fing) + 2 * u : 0) + 4 + (o.beats ? BEAT_H : 0) + (o.ribbon ? RIB_H : 0) + (o.lane ? LANE_H * u : 0) + (o.pedal ? PED_H : 0);
   let Ht = TT + 40 + gap + foot;
   if (boxH > Ht) gap += Math.min(22, (boxH - Ht) * 0.45); // room to spare: the staves stand a little apart
   const nameRy = nameRm ? TT + R.maxY + 13 : null, markRy = markRm ? TT + R.maxY + 14 + nameRm : null;
@@ -523,7 +571,7 @@ function drawSystem(o, grp, ks, { H, lx, Wu, f, si, u, boxH, probe }, named) {
   const fgTxt = (list, y0, up) => list.map((q) => {
     const ns = q.ns.filter((n) => E.fOf(n));
     if (!ns.length) return '';
-    return `<text class="fgr ${q.cls}" x="${q.x}" y="${f1(up ? y0 - (ns.length - 1) * rowH : y0)}">${ns.map((n, i) => `<tspan x="${q.x}" dy="${i ? f1(rowH) : 0}"${n.pf || (o.fsel && o.fsel.has(n)) ? ` class="${[n.pf ? 'mine' : '', o.fsel && o.fsel.has(n) ? 'sel' : ''].filter(Boolean).join(' ')}"` : ''}>${E.fOf(n)}</tspan>`).join('')}</text>`;
+    return `<text class="fgr ${q.cls}" data-t="${q.at}" x="${q.x}" y="${f1(up ? y0 - (ns.length - 1) * rowH : y0)}">${ns.map((n, i) => `<tspan x="${q.x}" dy="${i ? f1(rowH) : 0}"${n.pf || (o.fsel && o.fsel.has(n)) ? ` class="${[n.pf ? 'mine' : '', o.fsel && o.fsel.has(n) ? 'sel' : ''].filter(Boolean).join(' ')}"` : ''}>${E.fOf(n)}</tspan>`).join('')}</text>`;
   }).join('');
   if (fingRy) out.push(fgTxt(R.rows.fing, fingRy, true));
   if (nameRy) out.push(rowTxt(R.rows.name, nameRy, 'nml'));
@@ -571,18 +619,21 @@ function drawSystem(o, grp, ks, { H, lx, Wu, f, si, u, boxH, probe }, named) {
     for (const q of o.ribbon) {
       if (q.to < a - EPS || q.to >= z - EPS) continue;
       const x1 = tX(q.to) - HEAD_L - 4, x0 = q.from >= a - EPS ? Math.min(tX(q.from) - HEAD_L, x1 - 6) : Math.max(lx + 2, x1 - 30);
+      // the colour of a note and the arc over the bar line say most of it; in words only what they cannot: a little late or
+      // early, and a wait inside a bar (q.arc = the arc over the bar line says this one)
       const red = q.kind === 'pause' || q.kind === 'stop', mid = (x0 + x1) / 2;
-      const tail = red ? `<path class="rbk" d="M${x0 + 2} ${y + 14} v4 H${x1 - 2} v-4"/><text class="rbt" x="${mid}" y="${y + 30}">${escS(q.label)}</text>`
-        : q.label ? `<text class="rbt" x="${mid}" y="${y + 20}">${escS(q.label)}</text>` : '';
+      const tail = q.label && !q.arc ? `<text class="rbt" x="${red ? mid : x1 + HEAD_L + 4}" y="${y + 14 * u}">${escS(q.label)}</text>` : '';
       out.push(`<g class="rib k-${q.kind}" data-i="${q.i}"><rect class="rb" x="${x0}" y="${y + (red ? 0 : 3)}" width="${x1 - x0}" height="${red ? 12 : 6}" rx="3"/>${tail}<rect class="rbhit" data-act="flow" data-v="gap:${q.i}" x="${x0 - 2}" y="${y - 6}" width="${Math.max(24, x1 - x0 + 4)}" height="42"><title>Timing of this move</title></rect></g>`);
     }
   }
-  if (o.pedal) out.push(o.pedal({ lx, endX, yP: yz + 4 + (o.beats ? BEAT_H : 0) + (o.ribbon ? RIB_H : 0), barX, first: grp[0].b, last: grp[grp.length - 1].b, tFrom: grp[0].B.t, tTo: grp[grp.length - 1].B.t + grp[grp.length - 1].B.len, x: tX }));
+  for (const a of arcs) out.push(arcSvg(a, { tX, lx, endX, u, y: arcY, inLine }));
+  if (o.lane) out.push(laneSvg(o.lane, { tX, grp, barX, u, y: yz + 4 * u }));
+  if (o.pedal) out.push(o.pedal({ lx, endX, yP: yz + 4 + (o.beats ? BEAT_H : 0) + (o.ribbon ? RIB_H : 0) + (o.lane ? LANE_H * u : 0), barX, first: grp[0].b, last: grp[grp.length - 1].b, tFrom: grp[0].B.t, tTo: grp[grp.length - 1].B.t + grp[grp.length - 1].B.len, x: tX }));
   if (o.ph) out.push(`<line class="ph" x1="0" x2="0" y1="${TT - 14}" y2="${BT + 54}" visibility="hidden"/>`);
   out.push('</svg>');
   const colAt = colOf;
   const tFrom = grp[0].B.t, tTo = grp[grp.length - 1].B.t + grp[grp.length - 1].B.len;
-  return { html: out.join(''), taps, first: grp[0].b, last: grp[grp.length - 1].b, tFrom, tTo, xAt: (t) => tX(Math.max(tFrom, Math.min(t, tTo - EPS))) - 8, colAt, box: { barX: barX.slice(), top: topRow, mid: (TT + 40 + BT) / 2, bottom: yz, w: W, h: Ht } };
+  return { html: out.join(''), taps, first: grp[0].b, last: grp[grp.length - 1].b, tFrom, tTo, xAt: (t) => tX(Math.max(tFrom, Math.min(t, tTo - EPS))) - 8, colAt, box: { barX: barX.slice(), top: topRow, arc: arcs.length ? arcY : null, mid: (TT + 40 + BT) / 2, bottom: yz, w: W, h: Ht } };
 }
 
 // "How to read" sheet (staff view only): two staves two hands; where octave 4 is (G4 / F3 / C4 and a keyboard, mounted

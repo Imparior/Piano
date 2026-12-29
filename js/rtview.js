@@ -12,7 +12,7 @@ const EPS = 1e-6;
 const f1 = (x) => Math.round(x * 10) / 10;
 
 // The six stages of the trainer (plan "Rhythm Trainer inside Songs"). D builds Listen, See, Tap; E Along, Guided, Alone.
-export const RT_STAGES = [['listen', 'Listen'], ['see', 'See'], ['tap', 'Tap'], ['along', 'Along'], ['guided', 'Guided'], ['alone', 'Alone']];
+export const RT_STAGES = [['listen', 'Listen'], ['see', 'See'], ['tap', 'Tap'], ['along', 'Along'], ['guided', 'With click'], ['alone', 'Alone']];
 export const RT_IDS = RT_STAGES.map(([k]) => k);
 export const RT_OWN = ['listen', 'see', 'tap']; // the stages this file's painter runs (no judged run of the song)
 
@@ -25,19 +25,31 @@ const seg = (x, cur, opts) => `<span class="seg rtseg">${opts.map(([v, l]) => `<
 
 export const TAP_MODES = [['beats', 'Beats'], ['R', 'Right rhythm'], ['L', 'Left rhythm'], ['both', 'Both']];
 
-// The line under the lane for Listen / See / Tap. o: { st, bars (text), lh (listen hands), tap (tap mode), hands (screen hands) }
+// The one line of a stage before he plays (0.105.0). o: { st, err ('learn' | 'perf'), click (does anything click) }
+export function stageSay(o) {
+  if (o.st === 'listen') return 'Listen once. Follow the marks with your eyes.';
+  if (o.st === 'see') return 'Say the count aloud. Tap a beat or a note to hear it.';
+  if (o.st === 'tap') return 'Tap the rhythm on any key.';
+  if (o.st === 'along') return 'Play with the app.';
+  if (o.st === 'guided') return o.click === false ? 'Play the first note: the count starts with it.' : o.err === 'perf' ? 'Play with the click. Nothing stops it.' : 'Play with the click. A big slip stops it.';
+  return 'Play alone, without the app.';
+}
+// The stage after this one, in the order of the tabs (null after Alone)
+export const nextStage = (st) => RT_STAGES[RT_IDS.indexOf(st) + 1] || null;
+
+// ⋯ of Listen / See / Tap. o: { st, bars (text), lh (listen hands), tap (tap mode), hands (screen hands) }
 export function rtLine(o) {
-  if (o.st === 'listen') return `<span class="t">The app plays ${esc(o.bars)} with the click and the count, again and again until Stop. Nothing is judged.</span>${o.hands === 'B' ? seg('lh', o.lh, [['B', 'Both hands'], ['R', 'Right'], ['L', 'Left']]) : ''}<button class="btn sm" data-act="rt" data-x="mix">Volumes</button>`;
-  if (o.st === 'see') return '<span class="t">Notes on a thick line sound with a click. Notes on a thin line sound on the “&”, between clicks. Tap a beat to hear it, tap a note to hear it, drag to move.</span>';
+  if (o.st === 'listen') return `${o.hands === 'B' ? seg('lh', o.lh, [['B', 'Both hands'], ['R', 'Right'], ['L', 'Left']]) : ''}<button class="btn sm" data-act="rt" data-x="mix">Volumes</button><span class="t">The app plays ${esc(o.bars)} with the click and the count, again and again until Stop. Nothing is judged.</span>`;
+  if (o.st === 'see') return '<span class="t">Notes on a thick line sound with a click. Notes on a thin line sound on the “and”, between clicks. Drag to move.</span>';
   if (o.st === 'tap') {
     const modes = TAP_MODES.filter(([v]) => v === 'beats' || v === 'both' || o.hands === 'B' || o.hands === v);
-    return `<span class="t">Any one key, on the piano or here. Pitch does not matter: tap the rhythm.</span>${seg('tm', o.tap, modes)}`;
+    return `${seg('tm', o.tap, modes)}<span class="t">Pitch does not matter. Without the piano, tap the button at the bottom.</span>`;
   }
   return '';
 }
 
-// The tap pad (Tap stage): a big target for a finger when no piano is at hand; the piano's keys work too.
-export const tapPad = (txt = 'Tap here, or any key') => `<button class="rtpad" id="rtpad" data-rtpad aria-label="Tap the rhythm">${esc(txt)}</button>`;
+// The tap button of the dock (Tap): for a finger when no piano is at hand; the piano's keys work too.
+export const tapPad = (txt = 'Tap here') => `<button class="btn rtpad" id="rtpad" data-rtpad aria-label="Tap the rhythm">${esc(txt)}</button>`;
 
 // The count under a grid line: the beat number, or the subdivision ("&", "e & a", "& a").
 export function countLabel(c) {
@@ -183,7 +195,9 @@ export function tapResult(r) {
   const d = r.dMed; // median ms against the click of the taps on their onset
   const tend = d == null ? '' : Math.abs(d) < 15 ? 'On average right on the click.' : d > 0 ? `On average ${Math.round(d)} ms late.` : `On average ${Math.round(-d)} ms early.`;
   const miss = total - played;
-  const lines = [`${on} of ${total} on time${miss ? ` · ${miss} not tapped` : ''}${r.extraN ? ` · ${r.extraN} extra` : ''}${r.hitches && r.hitches.length ? ` · ${r.hitches.length} slip${r.hitches.length > 1 ? 's' : ''}` : ''}.`];
+  const lines = [`${on} of ${total} in time.`];
+  if (miss || r.extraN) lines.push([miss ? `${miss} not tapped` : '', r.extraN ? `${r.extraN} extra` : ''].filter(Boolean).join(', ') + '.');
+  if (r.hitches && r.hitches.length > 1) lines.push(`${r.hitches.length} slips.`);
   if (r.enough && tend) lines.push(tend);
   if (r.hitches && r.hitches[0]) {
     const hz = r.hitches[0], off = r.onsets ? r.onsets.filter((x) => x.t > hz.beat - 1e-6 && x.d != null && Math.abs(x.d) > N.okWin).length : 0;

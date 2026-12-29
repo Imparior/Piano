@@ -160,7 +160,7 @@ async function main() {
   await page.evaluate(() => document.querySelector('#tl .pbad').parentNode.querySelector('rect[data-x=peditem]').dispatchEvent(new MouseEvent('click', { bubbles: true })));
   await p.sleep(250);
   const det = await p.text('.sheet');
-  ok(/Pedal, bar 7 → 8/.test(det) && /after the new bass note/.test(det) && /Old bass/.test(det) && /Left hand \+ pedal/.test(det), 'the sheet of the red change: ' + det.slice(0, 120));
+  ok(/Pedal, bar 7 into 8/.test(det) && /after the new bass note/.test(det) && /Old bass/.test(det) && /Left hand \+ pedal/.test(det), 'the sheet of the red change: ' + det.slice(0, 120));
   ok(!/\b[A-G](♯|♭|#)?\d\b/.test(det), 'no note names in it');
   await p.shot('08-detail');
   await page.click('[data-x=pedsnd][data-v=mine]');
