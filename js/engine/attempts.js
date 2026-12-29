@@ -15,7 +15,8 @@
 //   ahead  a key of the NEXT step (one hand went on before the other): a coordination error, not a wrong note
 //   slip   1-2 semitones from a key of this step;  other  anything else.   Wrong notes = slip + other.
 // Per event: wrong presses, retries (each new try after a wrong key, or after all keys of the event were lifted),
-// hesitation (the gap before the event over 2.5 x the run's own pace per written beat and at least 700 ms).
+// hesitation (the gap before the event over 2.5 x the run's own pace per written beat and at least 700 ms;
+// never a gap shorter than the written note at the piece's own tempo).
 //   left   notes of the step nobody played while the player went on (run field lo).
 // Problem event = an event with a wrong note, an ahead key, a retry or a note left out. A clean Learn attempt = finished, no problem
 // event, no hesitation. Perform attempts are read from the graded result (rhythm issues, extra keys, pass, stops);
@@ -217,8 +218,10 @@ export function learnEvents(e, ctx = {}) {
     if (db > EPS && dt >= 0) gaps.push({ x: done[i], db, dt, r: dt / db });
   }
   const pr = median(gaps.map((g) => g.r));
+  // a gap shorter than the written note at the piece's own tempo is no hesitation, however fast the other keys came (0.100.1)
+  const full = ctx.song && ctx.song.bpm ? 60000 / ctx.song.bpm : 0;
   if (done.length >= MASTERY.hes.minEvents && gaps.length >= 3 && pr != null) {
-    for (const g of gaps) if (g.dt >= MASTERY.hes.minMs && g.dt >= MASTERY.hes.ratio * pr * g.db) g.x.hes = Math.round(g.dt - pr * g.db);
+    for (const g of gaps) if (g.dt >= MASTERY.hes.minMs && g.dt >= MASTERY.hes.ratio * pr * g.db && g.dt > full * g.db) g.x.hes = Math.round(g.dt - pr * g.db);
   }
   for (const x of ev.values()) x.problem = x.wrong > 0 || x.ahead > 0 || x.retries > 0 || x.left > 0;
   // real pace: written beats over the time taken, as a share of the original tempo
