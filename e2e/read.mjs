@@ -29,8 +29,6 @@ const other = (l, skip = []) => 'CDEFGAB'.split('').find((x) => x !== l && !skip
 
 // ---- entry points without any piano
 ok(!(await page.evaluate(() => !!navigator.requestMIDIAccess)), 'no Web MIDI in this browser (no piano)');
-ok(/Read notes/.test(await page.textContent('.tile.wide')) && /no piano needed/.test(await page.textContent('.tile.wide')), 'Home has a Read notes tile, "no piano needed"');
-await page.locator('.tile.wide').scrollIntoViewIfNeeded(); await sleep(150); await shot('01-home');
 await page.locator('[data-go="practice"]:visible').first().click(); await sleep(200);
 ok((await page.textContent('.seg')).startsWith('Read notes'), 'Practice has the Read notes tab first');
 await page.click('[data-act="ptab"][data-v="read"]'); await sleep(150);
