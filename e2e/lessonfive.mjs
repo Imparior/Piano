@@ -45,6 +45,9 @@ const shot = async (n) => { if (shots) await page.screenshot({ path: `${shots}/$
 const gd = () => page.evaluate(() => { const G = window.__piano.gd(); return G && { over: G.over, kind: G.blk && G.blk.kind, run: !!(G.blk && G.blk.run), from: G.blk && G.blk.from, to: G.blk && G.blk.to, si: G.si, steps: (G.steps || []).map((s) => [s.from + 1, s.to, s.hands, s.cut ? 'cut' : ''].join(' ')), tries: G.tries.length, msg: G.msg, done: G.done.map((d) => [d.kind, d.from + 1, d.to, d.ok].join(' ')) }; });
 const text = (sel) => page.evaluate((s) => { const e = document.querySelector(s); return e && e.offsetParent ? e.textContent.replace(/\s+/g, ' ').trim() : null; }, sel);
 const play = (o = {}) => page.evaluate((x) => window.__play(x), o);
+// the line of the last try stays on screen for 3 s, then the next step opens
+const setup = () => page.evaluate(() => (document.getElementById('fsetup') || {}).textContent || '');
+const idle = async () => { await sleep(400); await page.waitForFunction(() => { const G = window.__piano.gd(); return !G || G.over || !G.pend; }, null, { timeout: 8000 }); await sleep(500); };
 
 // 3: the whole piece in Learn, long stops before bars 25 and 57
 await page.evaluate(async () => { const { openSong } = await import('./js/app/songcore.js'); openSong('shchedryk', null, 'B', { from: 0, to: 69, mode: 'notes' }); });
@@ -60,21 +63,22 @@ ok(g && g.run && g.from === 24 && g.to === 28, 'its lesson opens on them: ' + JS
 
 // 1: three tries not clean, wrong at bar 28
 for (let k = 0; k < 3; k++) { await play({ wrong: [27] }); if (k < 2) { await page.evaluate(() => { const b = document.querySelector('#runBtn'); if (b && b.offsetParent) b.click(); }); await sleep(300); } }
-await sleep(1600);
+await sleep(500);
+ok(/Bar 28 stops you, only bars 27–28 now/.test(await text('#sfb') || ''), 'and says why: ' + await text('#sfb'));
+await idle();
 g = await gd();
 ok(g.steps.join() === '27 28 B cut,25 28 B ' && g.si === 0, 'after three the app takes bars 27-28 itself: ' + JSON.stringify(g.steps));
-ok(/Bar 28 stops you, only bars 27-28 now/.test(await text('#gdc') || ''), 'and says why: ' + await text('#gdc'));
 ok(await page.evaluate(() => { const P = window.__piano.state().sp; return P.from === 26 && P.to === 28; }), 'the staff shows them');
 await shot('cut');
-await play(); await sleep(1700);
+await play(); await idle();
 g = await gd();
 ok(g.si === 1 && g.tries === 0, 'one clean try and the whole step is back: ' + JSON.stringify(g));
-await page.click('#gdMore'); await sleep(200);
-ok(/Smaller piece/.test(await text('#sheet') || '') && /Hands apart/.test(await text('#sheet') || ''), 'the easier ways stay under More');
+await page.click('#setupBtn'); await sleep(300);
+ok(/Fewer bars/.test(await setup()) && /Hands apart/.test(await setup()), 'the easier ways stay under ⋯: ' + await setup());
 await shot('more');
-await page.evaluate(() => document.querySelector('#sheet [data-act=gd][data-x=pause]').click()); await sleep(200);
-await page.evaluate(() => document.querySelector('#gdc [data-x=pause]').click()); await sleep(300);
-await play(); await sleep(1800);
+await page.evaluate(() => document.querySelector('#lhead [data-act=les][data-v=leave]').click()); await sleep(500);
+await page.evaluate(() => document.querySelector('[data-act=gd][data-x=resume]').click()); await sleep(900);
+await play(); await idle();
 g = await gd();
 ok(g.done[0] === 'learn 25 28 true', 'the block ends clean: ' + JSON.stringify(g.done));
 ok(g.run, 'and the next place of the run follows: ' + JSON.stringify([g.from + 1, g.to]));
@@ -83,8 +87,9 @@ ok(g.run, 'and the next place of the run follows: ' + JSON.stringify([g.from + 1
 const open = (blk) => page.evaluate(async (b) => { const { gdAct } = await import('./js/app/guided.js'), P = window.__piano, G = P.gd(); clearTimeout(G.moveTm); G.blk = b; G.steps = P.E.blockSteps(b, P.state().sp.song); G.si = 0; G.tries = []; G.btries = []; G.bms = 0; G.pend = false; gdAct('resume'); }, blk);
 await open({ kind: 'learn', from: 56, to: 60, hands: 'B', mode: 'learn', minutes: 6, why: 'x', wrongKey: 'move', steps: [{ id: 'B' }] }); await sleep(900);
 for (let k = 0; k < 3; k++) { await play({ wrong: [59] }); if (k < 2) { await page.evaluate(() => { const b = document.querySelector('#runBtn'); if (b && b.offsetParent) b.click(); }); await sleep(300); } }
-await sleep(1600);
-ok(/Bar 60 stops you, only bars 59-60 now/.test(await text('#gdc') || ''), 'bars 57-60, wrong at 60: ' + await text('#gdc'));
+await sleep(500);
+ok(/Bar 60 stops you, only bars 59–60 now/.test(await text('#sfb') || ''), 'bars 57-60, wrong at 60: ' + await text('#sfb'));
+await idle();
 await page.click('#gdWhole'); await sleep(700);
 g = await gd();
 ok(g.steps.length === 1 && await page.evaluate(() => { const P = window.__piano.state().sp; return P.from === 56 && P.to === 60; }), 'Whole again opens bars 57-60: ' + JSON.stringify(g.steps));
@@ -94,20 +99,20 @@ const n0 = g.done.length;
 await open({ kind: 'seam', bar: 32, from: 31, to: 33, hands: 'B', mode: 'learn', minutes: 2, tries: 3, lhFirst: true, review: true, once: false, why: 'Join bar 32 to bar 33: a stop before bar 33 in 3 of the last 3 runs.', wrongKey: 'move' }); await sleep(900);
 g = await gd();
 ok(g.steps.join() === '32 33 L ,32 33 B ' && await page.evaluate(() => window.__piano.state().sp.steps.length === 2), 'the left hand alone: its two sounds over the bar line: ' + JSON.stringify(g.steps));
-ok(/try 1 of 3/.test(await text('#gdc') || ''), 'it says how many tries: ' + await text('#gdc'));
+ok(/[Tt]ry 1 of 3/.test(await text('.main') || ''), 'it says how many tries: ' + await text('#lhead') + ' | ' + await text('.fline'));
 await shot('join');
-await play(); await sleep(1700);
+await play(); await idle();
 g = await gd();
 ok(g.si === 1, 'clean once: both hands over the join');
 // a slip in the bar that leads in counts, a stop at the join does not
 await play({ stops: [32], wait: 2600 }); g = await gd();
 ok(g.tries === 1 && g.done.length === n0, 'a stop at the bar line is a try not clean: ' + g.msg);
-await sleep(1300);
+await idle();
 await play({ wrong: [31] }); await sleep(100); g = await gd();
 ok(g.done.length === n0 + 1 && /true$/.test(g.done[n0]), 'a slip in bar 32 only: the join counts: ' + JSON.stringify(g.done));
 await sleep(1500);
 await open({ kind: 'seam', bar: 32, from: 31, to: 33, hands: 'B', mode: 'learn', minutes: 2, tries: 3, lhFirst: true, review: true, once: false, why: 'x', wrongKey: 'move' }); await sleep(900);
-for (let k = 0; k < 6; k++) { await play({ wrong: [32] }); await page.evaluate(() => { const b = document.querySelector('#runBtn'), G = window.__piano.gd(); if (!G.pend && b && b.offsetParent) b.click(); }); await sleep(k === 2 ? 1700 : 300); }
+for (let k = 0; k < 6; k++) { await play({ wrong: [32] }); await page.evaluate(() => { const b = document.querySelector('#runBtn'), G = window.__piano.gd(); if (!G.pend && b && b.offsetParent) b.click(); }); await (k === 2 ? idle() : sleep(300)); }
 g = await gd();
 ok(g.done.length === n0 + 2 && /false$/.test(g.done[n0 + 1]), 'three and three not clean: Not yet, the lesson goes on: ' + JSON.stringify(g.done));
 ok(!errors.length, 'no page errors ' + errors.join(' | '));

@@ -336,11 +336,11 @@ async function session() {
   }, parts);
   await page.clock.runFor(300);
   const ses = () => page.evaluate(() => { const S = window.__piano.state(), s = S.ses, b = s.blocks[s.block]; return { screen: S.screen, block: s.block, n: b.n, ok: b.ok, u: b.u, type: b.run && b.run.type, run: b.run && { step: b.run.step, also: b.run.also, mode: b.run.mode, hands: b.run.hands, song: b.run.song }, sheet: S.sheet }; });
-  const strip = async () => !!(await page.$('.ses2')) && /Lesson/.test(await page.textContent('.ses2'));
+  const strip = async () => !!(await page.$('#lhead')) && /\d:\d\d|min left/.test(await page.textContent('#lhead'));
   // 1. Moves
   let s = await ses();
   ok(s.screen === 'moves' && s.type === 'moves' && s.run.step === 0, 'block 1 runs Moves step 1 ' + JSON.stringify(s));
-  ok(await strip(), 'session strip on Moves');
+  ok(await strip(), 'lesson header on Moves');
   await shot(page, 'ses-moves');
   await bot(page, 'moves', p, 11);
   for (let t = 0; t < 120000 && (await ses()).n === 0; t += 500) await page.clock.runFor(500);
@@ -357,7 +357,7 @@ async function session() {
   await page.clock.runFor(400);
   s = await ses();
   ok(s.screen === 'chfeel' && s.type === 'chfeel' && JSON.stringify(s.run.also) === '["C","F","G","Am"]', 'block 2 runs Chords by feel with the map chords ' + JSON.stringify(s));
-  ok(await strip(), 'session strip on Chords by feel');
+  ok(await strip(), 'lesson header on Chords by feel');
   const q = await page.evaluate(() => window.__piano.state().cf.q.filter((x) => !x.again).map((x) => x.id));
   ok(new Set(q).size === 4 && q.length >= 12, 'the round has C F G Am ' + q.join(' '));
   await shot(page, 'ses-chfeel');
@@ -373,7 +373,7 @@ async function session() {
   await page.clock.runFor(400);
   s = await ses();
   ok(s.screen === 'song' && s.type === 'song' && s.run.song === 'wu-scale-G' && s.run.hands === 'R' && s.run.mode === 'notes', 'block 3 opens the G scale, right hand, Learn ' + JSON.stringify(s));
-  ok(await strip(), 'session strip on the scale');
+  ok(await strip(), 'lesson header on the scale');
   await shot(page, 'ses-scale');
   const notes = await page.evaluate(() => window.__piano.state().sp.song.notes.filter((n) => n.h === 'R').map((n) => n.m));
   for (const m of notes) { await page.evaluate((m) => window.__piano.note(m, true, 'midi', 70, performance.now()), m); await page.clock.runFor(150); await page.evaluate((m) => window.__piano.note(m, false, 'midi', 0, performance.now()), m); await page.clock.runFor(150); }

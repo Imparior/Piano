@@ -6,8 +6,10 @@ import * as HV from './harmonyview.js';
 import * as KV from './keysview.js';
 import * as SRV from './sreadview.js';
 import * as BK from './backup.js';
+import * as LS from './lessonview.js';
+import * as TV from './todayview.js';
 
-export const APP_VERSION = '0.103.0';
+export const APP_VERSION = '0.104.0';
 export const KIND_LABEL = { feel: 'Notes by feel', note: 'Notes', interval: 'Intervals', chord: 'Chords', build: 'Build a chord', weak: 'Weak points', mix: 'Mixed drills', again: 'Repeat of missed', read: 'Read notes', staff: 'Play from the staff', keys: 'Keyboard step by step', pat: 'Rhythm pattern', shift: 'Shifts', readp: 'Read notes on the piano', check: 'Notes · 1 min check' };
 const I = {
   home: '<path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>',
@@ -40,42 +42,20 @@ const top = (t, left, right) => `<div class="top">${left || ''}<h1>${t}</h1>${ri
 const topChip = (t, m, left) => top(t, left, chip(m));
 const back = (to = 'home') => `<button class="btn sq" data-go="${to}" aria-label="Back">‹</button>`;
 
-// Session strip, shown above every drill screen while a session runs: the blocks, the block clock, Next step / End,
-// and a second line with what this block is and why.
-const PART_TAG = E.PART_TAG;
-const PART_CHIP = E.PART_CHIP;
-// "Shchedryk (Carol of the Bells), bars 7–8" -> "Shchedryk lesson"
-const lessonName = (t) => String(t || '').split(',')[0].split(' (')[0] + ' lesson';
-const HAND_NAME = { R: 'right hand', L: 'left hand', B: 'both hands' };
-// 0.40.4 (Viktor 2026-12-13 "Шапка слишком громадная"): one line by default: "6 of 7 · <block>", clock, Next / Finish,
-// End; tapping "6 of 7" opens the row of all blocks (ses.showPath, this session only). In a piece lesson whose ladder card
-// is on screen (o.ladc) the second line and the time-up note are left to the card (no duplicates).
-export function sesStrip(ses, hands, o = {}) {
-  const last = ses.block === ses.blocks.length - 1, b = ses.blocks[ses.block];
-  // the hand switched on the song screen is the one the strip names; the plan's hand stays in brackets
-  const r = b.run, swap = hands && r && r.type === 'song' && r.hands !== hands ? ' · now ' + HAND_NAME[hands] + ' (plan: ' + HAND_NAME[r.hands] + ')' : '';
-  const total = ses.blocks.reduce((a, x) => a + x.min, 0);
-  const path = ses.blocks.map((x, i) => `<span class="${i < ses.block ? 'done' : i === ses.block ? 'cur' : ''}">${esc(x.part === 'tech' ? x.title.split(' (')[0] : x.lad ? lessonName(x.title) : PART_CHIP[x.part])} · ${x.min}</span>`).join('');
-  const tag = b.part === 'tech' ? (b.role || 'Technique') + ' · ' + b.track : b.lad ? lessonName(b.title) : PART_TAG[b.part];
-  // over the planned minutes (0.26.0): one line says what finishes before the next block; nothing is cut off
-  const warn = !ses.over || (b.lad && o.ladc) ? '' : b.lad ? 'Planned time is up: this step finishes, then From the start.' : 'Planned ' + b.min + ' min ' + (b.min === 1 ? 'is' : 'are') + ' up: this ' + (b.run && b.run.type === 'song' ? 'try' : 'round') + ' finishes, then ' + (last ? 'the lesson ends.' : 'the next step.');
-  const r2 = b.lad ? (o.ladc ? (swap ? esc(swap.slice(3, 4).toUpperCase() + swap.slice(4)) : '') : `<b>${esc(lessonName(b.title))}</b> · ${esc(b.lad.L.goal + swap)}`) : `<b>${esc(b.title)}</b>${b.isNew ? '<span class="newb">New</span>' : ''} · ${esc((b.adj || b.text) + swap)} · <span class="wy">${esc(b.why2 || b.why)}</span>`;
-  const kind = (ses.gen && ses.gen.kind === 'piece' ? 'Piece lesson' : 'Lesson') + ' · ≈' + total + ' min';
-  return `<div class="ses2${ses.showPath ? ' popen' : ''}" data-l="${o.ladc ? 1 : 0}"><div class="r1"><button class="one" data-act="ses-path" aria-expanded="${!!ses.showPath}" title="${esc(kind)}: all steps"><span class="tag2 vh">${esc(kind)} · </span><span class="n">${ses.block + 1} of ${ses.blocks.length}</span> · ${esc(tag)}<span class="car">▾</span></button><span class="sp"></span><span class="clock${ses.over ? ' over' : ''}" id="sesT"></span><button class="btn pri${ses.over ? ' ring' : ''}" data-act="ses-next" id="sesNext">${last ? 'Finish' : 'Next step'}</button><button class="btn" data-act="ses-end">End</button></div>
-   ${ses.showPath ? `<div class="r0"><span class="kind">${esc(kind)}</span><div class="path">${path}</div></div>` : ''}${r2 || warn ? `<div class="r2">${r2}${warn ? `${r2 ? ' · ' : ''}<span class="swarn">${esc(warn)}</span>` : ''}</div>` : ''}</div>`;
-}
-// Between two blocks: what is done, more time on the same block, what comes next and why.
+// Words of a lesson's steps (its header and plan: lessonview.js)
+// "Shchedryk (Carol of the Bells), bars 7–8" -> "Shchedryk"
+const lessonName = (t) => String(t || '').split(',')[0].split(' (')[0];
 const nextLine = (nx) => (nx ? `<p class="meta" style="margin:0">Next: ${esc(nx.title)} · ${nx.min} min<br><span class="wy">${esc(nx.why)}</span></p>` : '');
-const nextBtns = (nx) => `<div class="btns eq"><button class="btn" data-act="ses-end">End lesson</button>${nx ? `<button class="btn pri lg" data-act="ses-cont">Next: ${esc(nx.title)}</button>` : '<button class="btn pri lg" data-act="ses-finish">Finish lesson</button>'}</div>`;
-// 0.26.0: the block ended at a natural point (a round or run that ended, a lesson's From the start); Keep going stays
-// in it until the next one. A piece lesson next: its ladder is listed.
-export function vSesNext(ses, line) {
-  const b = ses.blocks[ses.block], nx = ses.blocks[ses.block + 1];
-  const name = b.lad ? lessonName(b.title) : b.title;
-  const cap = ses.why === 'time' ? 'Planned ' + b.min + ' min · done · end of ' + (b.run && b.run.type === 'song' ? 'try' : 'round') : name + ' done';
-  const lad = nx && nx.lad ? `<p class="meta" style="margin:0">Next: ${esc(lessonName(nx.title))} · ≈${nx.min} min · ${esc(nx.lad.L.goal.replace(/^Today: /, 'today '))}</p><ol class="ladpre">${nx.lad.L.steps.map((x) => `<li>${esc(x.title)} · ${esc(x.sub)}</li>`).join('')}</ol>` : nextLine(nx);
-  const btn = nx ? (nx.lad ? 'Next: ' + lessonName(nx.title) : 'Next: ' + nx.title) : '';
-  return `<p class="cap" style="margin:0">${esc(cap)}</p><div class="h2">${esc(b.lad ? b.lad.L.goal : line)}</div>${b.lad ? `<p class="meta" style="margin:0">${esc(line)}</p>` : ''}${lad}<div class="btns eq"><button class="btn" data-act="ses-more">${b.lad && b.lad.st.end ? 'Another lesson' : 'Keep going'}</button></div><div class="btns eq"><button class="btn" data-act="ses-end">End lesson</button>${nx ? `<button class="btn pri lg" data-act="ses-cont">${esc(btn)}</button>` : '<button class="btn pri lg" data-act="ses-finish">Finish lesson</button>'}</div>`;
+// Between two steps: what is done, more of the same step, what comes next and why. 0.26.0: the step ended at a natural point (a
+// round or try that ended, a lesson's From the start); Keep going stays in it until the next one. 0.104.0: the copper button
+// fills and goes on by itself (auto ms), like the one after a clean try.
+export function vSesNext(ses, line, auto = 0, at = 0) {
+  const b = ses.blocks[ses.block], nx = ses.blocks[ses.block + 1], piece = (x) => x.lad || x.part === 'piece';
+  return LS.betweenSheet({
+    cap: (piece(b) ? lessonName(b.title) : b.title) + (ses.why === 'next' ? '' : ': done'), line: b.lad ? b.lad.L.goal + '. ' + line : line, auto, at,
+    more: b.lad && b.lad.st.end ? 'Another lesson' : 'Keep going',
+    next: nx ? { t: piece(nx) ? lessonName(nx.title) : nx.title, s: piece(nx) ? [nx.text, nx.why].filter(Boolean).join('. ') : nx.why || nx.text, min: nx.min, subs: nx.lad ? nx.lad.L.steps.map((x) => x.title + ', ' + x.sub) : null } : null,
+  });
 }
 // The block may close early (too easy, its series passed, six rounds of the same): its minutes go to the next block
 // (bonus = that block when it can use them, nx = the block that follows).
@@ -104,17 +84,18 @@ export const FRAME_Q = '(min-width:700px) and (orientation:landscape)';
 // The song screen is the play frame at every size since 0.103.0 (frameview.js).
 export const frameOn = () => typeof matchMedia === 'function' && matchMedia(FRAME_Q).matches;
 
-export function shell(screen, body, banner, strip) {
+// lesson = { head, foot }: a lesson runs on this screen (lessonview.js): its header stands above the step, its foot below a drill
+export function shell(screen, body, banner, lesson = null) {
   const cur = NAV_OF[screen];
   const mark = (n) => (n === 'settings' && markFn ? `<span class="smwrap">${ic('gear')}${markFn(false)}</span>` : null);
   const items = NAV.map((n) => `<button class="nav" data-go="${n[0]}" aria-label="${n[1]}" title="${n[1]}" ${cur === n[0] ? 'aria-current="page"' : ''}>${mark(n[0]) || ic(n[2])}<span class="lbl">${n[1]}</span></button>`).join('');
   // rcx (the rhythm lesson) and sread (the staff course) are drills too: no tab bar inside a drill (0.62.0, Fold landscape)
-  const full = ['train', 'song', 'read', 'feel', 'beat', 'rhy', 'shift', 'moves', 'chfeel', 'readp', 'check', 'keys', 'lhm', 'rcx', 'sread', 'srintro', 'recplay', 'reccmp'].includes(screen) || (strip && /ses2/.test(strip));
-  const fab = ['read', 'feel', 'rhy', 'shift', 'moves', 'chfeel', 'readp', 'sread', 'keys'].includes(screen) ? '<button class="whyfab" data-act="why" aria-label="I don\'t understand" title="I don\'t understand">?</button>' : '';
+  const full = ['train', 'song', 'read', 'feel', 'beat', 'rhy', 'shift', 'moves', 'chfeel', 'readp', 'check', 'keys', 'lhm', 'rcx', 'sread', 'srintro', 'recplay', 'reccmp'].includes(screen) || !!lesson;
+  const fab = !lesson && ['read', 'feel', 'rhy', 'shift', 'moves', 'chfeel', 'readp', 'sread', 'keys'].includes(screen) ? '<button class="whyfab" data-act="why" aria-label="I don\'t understand" title="I don\'t understand">?</button>' : '';
   // the foot of the rail: the piano (hub.js keeps it up to date when the piano comes or goes)
   const m = midiNow && midiNow(), on = !!m && midiOk(m), pname = on ? midiName(m) : 'No piano';
   const railDev = `<button class="nav dev" data-go="connect" data-rail aria-label="Piano: ${esc(pname)}" title="${esc(pname)}"><span class="dot${on ? '' : ' off'}"></span><span>${esc(railName(m))}</span></button>`;
-  return `<aside aria-label="Main" class="side${full ? ' sfull' : ''}">${items}${railDev}</aside><div class="main">${banner || ''}${strip || ''}${body}${fab}${full ? '' : `<nav class="bbar" aria-label="Main">${items}</nav>`}</div>`;
+  return `<aside aria-label="Main" class="side${full ? ' sfull' : ''}">${items}${railDev}</aside><div class="main${lesson ? ' les' : ''}">${banner || ''}${lesson ? lesson.head : ''}${body}${lesson ? lesson.foot : ''}${fab}${full ? '' : `<nav class="bbar" aria-label="Main">${items}</nav>`}</div>`;
 }
 
 // Grand staff with one or two notes. notes = [{ m: midi, name: 'E♭' }]; the name decides the line (E♭ sits on E).
@@ -145,58 +126,13 @@ export function staff(notes, clef = 'grand') {
   return o.join('') + '</svg>';
 }
 
-// Today (redesign stage 3): the generated plan with Start and its length, the piece card, the last session in three
-// lines, the next skill of each track, the tiles. T = todayInfo() in app.js.
+// Today (0.104.0): todayview.js
 const LOCK_I = '<svg class="lock-i" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
-const sumLines = (L) => [...(L.fresh ? [['New today', L.fresh]] : []), ['Worked', L.good], ['Not yet', L.bad], ['Next time', String(L.next || '').replace(/^Next time: /, '')]].map(([c, t]) => `<div class="sumrow"><small>${c}</small>${esc(t)}</div>`).join('');
-const planRows = (rows, ses) => rows.map((b, i) => {
-  const st = ses ? (i < ses.block ? ' done' : i === ses.block ? ' now' : '') : '';
-  const tag = b.part === 'tech' ? esc(b.role || 'Technique') + '<br><span style="color:var(--mut)">' + esc(b.track) + '</span>' : PART_TAG[b.part];
-  return `<div class="row prow${st}"><span class="ptag">${b.lesson || b.lad ? 'Piece lesson' : tag}</span><div class="g"><div class="t"><b>${esc(b.title)}</b>${b.isNew && b.role !== 'New' ? '<span class="newb">New</span>' : ''}</div><div class="meta">${esc(b.text)}</div><div class="wy">${esc(b.why)}</div></div><span class="meta num min">${b.lesson || b.lad ? '≈' : ''}${b.min} min</span></div>`;
-}).join('');
-export function vHome(S, d, cfg, T) {
-  const m = S.midi, on = T.ses.on, rows = T.rows, K = T.kind;
-  const total = rows.reduce((a, b) => a + b.min, 0);
-  const go = on
-    ? `<button class="btn" data-act="ses-end">End lesson</button><span class="sp"></span><span class="meta num">${T.ses.block} of ${rows.length} steps done</span><button class="btn pri lg" data-act="ses-resume">Resume lesson</button>`
-    : `${seg('lesLen', E.SESSION_LENGTHS.map((n, i, a) => [n, i === a.length - 1 ? n + ' min' : String(n)]), T.len)}<span class="sp"></span><button class="btn pri lg" data-act="ses-start" ${rows.length ? '' : 'disabled'}>Start</button>`;
-  const plan = `<div class="blk"><p class="cap">${esc(on ? 'Lesson in progress' : K.cap)} · ≈${total} min</p><div class="h1b" id="planTitle">${esc(T.title)}</div><div class="lesgo">${go}</div>${on ? '' : '<div class="meta guide">Minutes are a guide. Nothing stops in the middle of a round or a step.</div>'}
-    ${K.note && !on ? `<div class="note">${esc(K.note)}</div>` : ''}<div class="rows" id="planRows">${rows.length ? planRows(rows, on ? T.ses : null) : '<div class="empty">Nothing to plan yet. Pick a piece in Songs.</div>'}</div></div>`;
-  const P = T.piece;
-  // 0.55.0 (thread G): the main piece, chosen here or in Songs; lessons follow it
-  const mainTag = !P ? '' : P.main ? ' <button class="btn sm mainbtn" data-act="sg" data-x="main" data-id="' + esc(P.song) + '" aria-pressed="true" title="Lessons follow this piece. Tap to go back to the piece played last.">★ Main piece</button>' : ' <button class="btn ghost sm mainbtn" data-act="sg" data-x="main" data-id="' + esc(P.song) + '" aria-pressed="false" title="Lessons follow this piece">☆ Make main</button>';
-  const piece = !P ? `<div class="blk"><p class="cap">Your piece</p><div class="meta">No piece yet. Pick one in Songs; the lesson follows it.</div><div class="btns" style="margin-top:12px"><button class="btn" data-go="songs">Choose a piece</button></div></div>`
-    : K.kind === 'first' ? `<div class="blk" id="pieceCard"><p class="cap">Your piece${mainTag}</p><div class="h2">${esc(P.title)}</div><div class="meta" style="margin-top:4px">First piece. Pick another one in Songs any time; the lesson follows it.</div><div class="btns" style="margin-top:12px"><button class="btn" data-go="songs">Choose a piece</button></div></div>`
-      : `<div class="blk" id="pieceCard"><p class="cap">Your piece${mainTag}</p><div class="h2">${esc(P.title)}</div><div class="meta" style="margin-top:4px">${esc(P.step)}</div><div class="wy">${esc(P.why)}</div>
-      <div class="bstrip" style="grid-template-columns:repeat(${P.marks.length},1fr)" aria-label="Bars 1 to ${P.marks.length}">${P.marks.map((x, i) => `<i class="${x}${i === P.from ? ' now' : ''}"></i>`).join('')}</div><div class="meta">${esc(P.line)}</div>
-      <div class="btns" style="margin-top:12px">${on ? '' : `<button class="btn pri" data-act="gd" data-x="open" data-v="${esc(P.song)}">Start Learning</button>`}${P.lesson ? '' : `<button class="btn" data-act="piece-go">Continue the piece</button>`}<button class="btn" data-go="songs">Change piece</button></div>
-      <div class="meta" style="margin-top:8px">${on ? 'The lesson in progress has this piece.' : 'Only the piece: a plan from your last tries, 5 minutes to no limit.'}</div></div>`;
-  const lines = (L) => L.map(([c, t]) => `<div class="sumrow"><small>${c}</small>${esc(t)}</div>`).join('');
-  const last = T.practice
-    ? `<div class="blk"><p class="cap">Last practice · ${esc(T.practice.when)}${T.practice.min ? ', ' + T.practice.min + ' min' : ''}</p>${lines(T.practice.lines)}<div class="btns" style="margin-top:10px"><button class="btn" data-go="history">History</button></div></div>`
-    : T.last && T.last.sum
-    ? `<div class="blk"><p class="cap">Last lesson · ${esc(T.lastWhen)}, ${T.last.min} min</p>${sumLines(T.last.sum)}<div class="btns" style="margin-top:10px"><button class="btn" data-go="history">History</button></div></div>`
-    : `<div class="blk"><p class="cap">Last lesson</p><div class="meta">Nothing yet. After a lesson, three lines here say what worked, what not yet, and where the next one starts.</div>${(d.lessons || []).length ? '<div class="btns" style="margin-top:10px"><button class="btn" data-go="history">History</button></div>' : ''}</div>`;
-  const map = `<div class="blk"><p class="cap">Skills · next in each track</p>${T.tracks.map((t) => `<button class="trow" data-act="map" data-v="${t.id}"><div class="g"><div class="t">${esc(t.title)}</div><div class="meta">${esc(t.text)}</div></div><span class="chev">›</span></button>`).join('')}<div class="btns" style="margin-top:10px"><button class="btn" data-act="map">Skill map</button><button class="btn" data-go="history">History</button></div></div>`;
-  const rd = E.readProgress(d.items, cfg.read.clef);
-  const tiles = `<div class="tiles t2"><button class="tile wide" data-act="start" data-kind="read"><span class="rdic"><svg viewBox="0 0 24 24"><path d="M3 7h18M3 10h18M3 13h18M3 16h18M3 19h18"/><ellipse cx="14" cy="10" rx="2.6" ry="1.9" transform="rotate(-20 14 10)"/></svg></span><b>Read notes</b><span class="meta">${rd.done ? 'All ' + rd.all + ' notes known' : esc(rd.title) + ' · ' + rd.got + ' of ' + rd.of + ' known'} · no piano needed</span></button><button class="tile" data-go="practice"><b>Drills</b><span class="meta">Every drill, free</span></button><button class="tile" data-go="songs"><b>Songs</b><span class="meta">${T.songsIn ? T.songsIn + ' in progress' : 'Learn by phrases'}</span></button><button class="tile" data-go="warmups"><b>Warm-ups</b><span class="meta">Listen and play</span></button><button class="tile" data-go="play"><b>Free play</b><span class="meta">Chord names</span></button></div>`;
-  return topChip('Today', m) + (midiOk(m) ? '' : `<div class="banner neg"><div class="g"><b>Piano not connected.</b> Connect it, or play on the on-screen keys.</div><button class="btn" data-go="connect">Connect</button></div>`)
-    + `<div class="scroll"><div class="grid g21"><div class="grid">${plan}${piece}</div><div class="grid">${last}${map}${tiles}<div class="blk"><p class="cap">Before you play</p><div class="meta">Sit tall, wrists level, fingers curved. Stop before you get tired.</div></div></div></div></div>`;
-}
-
-// End of a session (or a past one opened from History): three lines, the blocks, the skills that moved.
-export function vSesDone(S, D, rows) {
-  const rec = D.rec, sum = rec.sum || { good: '', bad: '', next: '' }, moved = E.movedOf(rec);
-  const mins = Math.max(1, Math.round((rec.ms || 0) / 60000)), fresh = !!D.fresh;
-  const blocks = rec.reached !== undefined ? Math.min(rec.reached, rows.length) : rows.length;
-  const lesson = rec.kind === 'piece', lad = rec.ladder;
-  const capt = lesson && lad ? esc(lessonName(rec.titles ? rec.titles[rec.titles.length - 1] : '')) + ' · ' + mins + ' min · lesson ' + (rec.done === false ? 'ended early' : 'done') : mins + ' min · ' + blocks + ' ' + (blocks === 1 ? 'step' : 'steps');
-  const ladBlk = lad ? `<div class="blk"><p class="cap">Today's ladder${lad.lessons > 1 ? ' · ' + lad.lessons + ' lessons' : ''}</p><div class="ladone">${lad.rows.map((x) => `<div class="${x.k}"><span class="d">${x.k === 'done' ? '✓' : x.k === 'skip' ? '–' : '·'}</span>${esc(x.t)} · ${esc(x.sub)}</div>`).join('')}</div></div>` : '';
-  return top((lesson ? 'Lesson · ' : 'Lesson · ') + (rec.done === false ? 'ended early' : 'done'), back(), '') + `<div class="scroll"><div class="grid g21"><div class="blk"><p class="cap">${capt}</p>${sumLines(sum)}
-    <div class="btns" style="margin-top:14px"><button class="btn pri" data-go="home">Done</button>${fresh ? (lesson ? `<button class="btn" data-act="gd" data-x="open" data-v="${esc(rec.song || (lad && lad.song) || '')}">Start Learning</button>` : '<button class="btn" data-act="ses-again">Another 10 min</button>') : ''}</div><div class="meta" style="margin-top:10px">${lesson ? 'The next lesson starts where this one stopped.' : 'Another lesson today does not repeat what you did now.'}</div></div>
-   <div class="grid">${ladBlk}<div class="blk"><p class="cap">Steps</p><div class="rows" style="margin:0">${rows.map((r) => `<div class="row"><div class="g"><div class="t">${esc(r.title)}</div><div class="meta">${esc(r.sub)}</div></div><span class="meta rres">${esc(r.res)}</span></div>`).join('')}</div></div>
-   <div class="blk"><p class="cap">Skills that moved</p>${moved.length ? moved.map((x) => `<div class="row"><div class="g"><div class="t">${esc(x.title)}</div><div class="meta">${esc(x.track)}</div></div><span class="meta rres">${esc(x.text)}</span></div>`).join('') : '<div class="meta">None this time. A skill moves after a control series without help, or a first try on a later day.</div>'}</div></div></div></div>`;
-}
+const offline = (m) => (midiOk(m) ? '' : `<div class="banner neg"><div class="g"><b>Piano not connected.</b> Connect it, or play on the on-screen keys.</div><button class="btn" data-go="connect">Connect</button></div>`);
+export const vHome = (S, T) => topChip('Today', S.midi) + TV.vToday(S, T, offline(S.midi));
+// End of a lesson (or a past one opened from History), and of a sitting of one song
+export const vSesDone = (S, D, rows) => top('Lesson' + (D.rec.done === false ? ', ended early' : ''), back(D.fresh ? 'home' : 'history'), '') + TV.vSesEnd(D.rec, rows, { fresh: !!D.fresh, moved: E.movedOf(D.rec), when: D.fresh ? '' : E.whenText(D.rec.t, Date.now(), new Date(D.rec.t).getTimezoneOffset()) });
+export const vGuideDone = (x) => top('Lesson', '<button class="btn sq" data-act="gd" data-x="back" aria-label="Back">‹</button>', '') + TV.vSitEnd(x);
 
 // Skill map: six tracks, the steps around the current one (or all), a legend; tap a skill for its sheet.
 const ST_NAME = { r: 'Retained', p: 'Practiced', i: 'Introduced', n: 'Ready', w: 'Waits' };
@@ -348,7 +284,7 @@ export function vPractice(S, cfg, data, X = {}) {
     build: row('Up to', 'First note, second note, then both together', seg('intervals.max', [[2, '2nd'], [4, '3rd'], [7, '5th'], [12, 'Octave']], cfg.intervals.max)) + row('Direction', '', seg('intervals.dir', [['Up', 'Up'], ['Down', 'Down'], ['Both', 'Both']], cfg.intervals.dir)) + row('Show', 'Staff adds the two notes on the grand staff', seg('intervals.prompt', [['Name', 'Name'], ['Staff', 'Staff']], cfg.intervals.prompt)),
     chords: row('Task', prg ? 'I – IV – I – V7 – I in C, G and F, chord after chord' : 'One chord at a time', seg('chords.mode', [['Single', 'Single'], ['Progression', 'Progression']], cfg.chords.mode))
       + (prg ? '' : row('Major', '', sw('chords.major', cfg.chords.major)) + row('Minor', '', sw('chords.minor', cfg.chords.minor)) + row('Seventh', '', sw('chords.dom7', cfg.chords.dom7)) + row('Order', 'Basics first: C, F, G, Am, then G7, Dm, Em, then D, E, A; rarer chords after them', '<span class="chip acc">8 roots</span>')),
-    mix: row('Notes, intervals and chords in turn', 'With the settings of each tab. What is due comes first.', ''),
+    mix: row('Notes, intervals and chords in turn', 'With the settings of each tab. What is due comes first.', '') + row('Warm-ups', 'Listen and play', '<button class="btn sm" data-go="warmups">Open</button>'),
   }[t];
   const kind = { read: 'read', notes: 'note', build: 'interval', chords: 'chord', mix: 'mix' }[t];
   const tabRow = `<div class="seg ptabs">${tabs.map(([v, l]) => `<button aria-pressed="${v === t}" data-act="ptab" data-v="${v}">${l}</button>`).join('')}</div>`;

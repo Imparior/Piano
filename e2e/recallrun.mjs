@@ -38,7 +38,7 @@ const sleep = (ms) => page.waitForTimeout(ms);
 const sp = () => page.evaluate(() => { const P = window.__piano.state().sp; return P && { idx: P.idx, ids: P.steps[P.idx] && P.steps[P.idx].ids, from: P.from, to: P.to, hands: P.hands, done: P.m && P.m.done, live: P.live, fb: P.fb, help: P.help, rev: P.rev, runs: P.runs, cleans: P.cleans, mode: (P.o || window.__piano.cfg().song).mode }; });
 const press = async (ids) => { await page.evaluate((a) => a.forEach((m) => __fake.on(m)), ids); await sleep(40); await page.evaluate((a) => a.forEach((m) => __fake.off(m)), ids); await sleep(20); };
 const playRun = async () => { for (let k = 0; k < 300; k++) { const s = await sp(); if (!s || !s.ids || s.done) break; await press(s.ids); } };
-const blk = () => page.evaluate(() => { const S = window.__piano.state(), b = S.ses.blocks[S.ses.block]; return { res: b.res.map((x) => x.ok ? 1 : 0).join(''), adj: b.adj, why: b.why, run: b.run && { from: b.run.from, to: b.run.to, mode: b.run.mode, hands: b.run.hands }, sheet: S.sheet, head: (document.querySelector('.ses .r2, .sesbar .r2, .r2') || {}).textContent }; });
+const blk = () => page.evaluate(() => { const S = window.__piano.state(), b = S.ses.blocks[S.ses.block]; return { res: b.res.map((x) => x.ok ? 1 : 0).join(''), adj: b.adj, why: b.why, run: b.run && { from: b.run.from, to: b.run.to, mode: b.run.mode, hands: b.run.hands }, sheet: S.sheet, head: ['lesTitle', 'lesGoal'].map((i) => (document.getElementById(i) || {}).textContent).join(' | ') }; });
 // Shchedryk progress, played as a learner: phrases 1 and 2 (bars 1-8) clean in Learn with both hands, nothing from memory
 const step = () => page.evaluate(() => { const A = window.__piano, st = A.E.pieceStep(A.allSongs().find((s) => s.id === 'shchedryk'), A.planProg(), { now: Date.now(), tzMin: 0, drills: A.E.DRILLS_ALL }); return st && { chunk: st.chunk, mode: st.mode, from: st.from, to: st.to, hands: st.hands, kind: st.kind, why: st.why }; });
 for (let k = 0; k < 30; k++) {
@@ -86,8 +86,8 @@ await playRun(); await sleep(700);
 s = await sp(); b = await blk();
 ok(/Clean from memory · next: bars 7–8/.test(s.fb), 'the clean run says what comes next: ' + s.fb);
 ok(b.run.from === 6 && b.run.to === 8 && b.run.mode === 'recall', 'one clean run of bars 5-6 moves the block to bars 7-8 (as the line says): ' + JSON.stringify(b.run));
-ok(/Bars 7–8, from memory · Bass walks down from memory, two bars at a time: bars 7-8\. One clean try, then the whole phrase\.$/.test(b.head.trim()), 'the strip says one thing, the step it is on: ' + b.head);
-ok(!/bars 5-6/.test(b.head), 'no line about the step before stays: ' + b.head);
+ok(/7–8/.test(b.head) && /memory/.test(b.head), 'the header says one thing, the step it is on: ' + b.head);
+ok(!/bars 5[-–]6/i.test(b.head), 'no line about the step before stays: ' + b.head);
 if (shots) await page.screenshot({ path: shots + '/c-clean-' + W + '.png' });
 await sleep(1600);
 s = await sp();

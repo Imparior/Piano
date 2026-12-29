@@ -63,9 +63,9 @@ await click('[data-act=gd][data-x=start]');
 await sleep(500);
 let g = await gd();
 ok(g && /^listen/.test(g.steps[0]), 'sitting starts on Nuvole Bianche: ' + (g && g.steps[0]));
-await click('#gdc [data-x=got]'); await sleep(1500);
+await click('#nxd [data-x=got]'); await sleep(1500);
 g = await gd();
-if (/^understand/.test(g.steps[g.si])) { await click('#gdc [data-x=got]'); await sleep(1500); g = await gd(); }
+if (/^understand/.test(g.steps[g.si])) { await click('#nxd [data-x=got]'); await sleep(1500); g = await gd(); }
 const cls = await page.evaluate(() => document.querySelector('.songsc').className);
 ok(/inles/.test(cls) && !/ctlon/.test(cls), 'Guided sitting with lesCtl on: controls stay folded: ' + cls);
 ok(!(await vis('select[data-act=song-from]')), 'Bars selects are not on screen');
@@ -73,7 +73,7 @@ const step = g.steps[g.si].split(':');
 const s0 = await sp();
 ok(s0.from + '-' + s0.to === step[3], 'screen bars are the step bars: ' + s0.from + '-' + s0.to + ' / ' + step[3]);
 // bars moved by hand (a way that still exists): runs there do not count for the step
-await page.evaluate(() => { const P = window.__piano.state().sp; const b = document.querySelector('[data-act=song-ph][data-v="3"]'); if (b) b.click(); });
+await page.evaluate(() => { const s = window.__piano.state().sp.song.phrases[3]; window.__piano.setRange(s.from, s.to); });
 await sleep(300);
 const s1 = await sp();
 await playRun(); await playRun();

@@ -40,8 +40,9 @@ ok((await page.$$eval('.mainbtn', (a) => a.filter((x) => /★ Main piece/.test(x
 await shot('m02-songs-main');
 await page.evaluate(() => (location.hash = '#/home'));
 await sleep(500);
-const card = await text('#pieceCard');
-ok(/Shchedryk/.test(card) && /★ Main piece/.test(card), 'Today: the piece card says Main piece: ' + card.replace(/\s+/g, ' ').slice(0, 80));
+const songPane = () => page.$eval('.pn:nth-child(2)', (e) => e.innerText); // Your song: Main song, Change, the bars
+const card = await songPane();
+ok(/Shchedryk/.test(card) && /★ Main song/.test(card), 'Today: the piece card says Main piece: ' + card.replace(/\s+/g, ' ').slice(0, 80));
 await shot('m03-today-main');
 // Nuvole Bianche is "Songs only": it can be chosen, and Today follows it
 await page.evaluate(() => (location.hash = '#/songs'));
@@ -51,18 +52,18 @@ await sleep(300);
 ok((await cfgMain()) === 'nuvole-bianche', 'a Songs only piece can be the main piece');
 await page.evaluate(() => (location.hash = '#/home'));
 await sleep(600);
-const card2 = await text('#pieceCard');
-ok(/Nuvole/.test(card2) && /★ Main piece/.test(card2), 'Today follows it: ' + card2.replace(/\s+/g, ' ').slice(0, 80));
+const card2 = await songPane();
+ok(/Nuvole/.test(card2) && /★ Main song/.test(card2), 'Today follows it: ' + card2.replace(/\s+/g, ' ').slice(0, 80));
 await shot('m04-today-nuvole');
-let rows = await page.$$eval('#planRows .prow', (a) => a.map((x) => x.innerText.replace(/\s+/g, ' ')));
+let rows = await page.$$eval('#planRows .prow2', (a) => a.map((x) => x.innerText.replace(/\s+/g, ' ')));
 ok(rows.length >= 1 && rows.length <= 4, 'a lean lesson: at most 4 sections: ' + rows.length);
 // tap again on Today's card: back to the piece played last
-await page.click('#pieceCard .mainbtn');
+await page.click('.sech .mainbtn');
 await sleep(400);
 ok((await cfgMain()) === '', 'tapping the main piece again clears it');
 ok(!/Nuvole/.test(await text('#pieceCard')), 'Today no longer follows Nuvole');
 // a start of the lean lesson works
-await page.click('#pieceCard .mainbtn');
+await page.click('.sech .mainbtn');
 await sleep(300);
 const tag = await page.$('[data-act=ses-start]');
 ok(!!tag, 'Start is there');

@@ -111,6 +111,7 @@ export function recMount() {
   const top = document.querySelector('#app .main .top');
   if (!top) { if (live) { $('app').insertAdjacentHTML('beforeend', RV.micButton(view())); $('app').lastElementChild.classList.add('float'); } return; }
   const last = top.querySelector('.chip[data-chip]') || top.querySelector('.ib[data-act="why"]') || top.querySelector('[data-act$="-pause"]');
+  if (top.classList.contains('ftop') && top.closest('.lhead') && !live) return; // a lesson: "Record this try" in ⋯ or in the plan
   if (last) last.insertAdjacentHTML('beforebegin', RV.micButton(view())); else top.insertAdjacentHTML('beforeend', RV.micButton(view()));
 }
 let ticker = 0, was = 'idle';

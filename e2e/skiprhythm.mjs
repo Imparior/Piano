@@ -43,10 +43,10 @@ const mode = () => page.evaluate(() => { const G = window.__piano.gd(); return G
 let guard = 0;
 while ((await mode()) !== 'rhythm' && guard++ < 12) { await page.evaluate(() => window.__piano.gdAct('harder')); await sleep(300); }
 ok((await mode()) === 'rhythm', 'reached the Rhythm step');
-ok(await page.$('#gdc [data-x=skiprhythm]') !== null, 'Skip rhythm button on the Rhythm step');
+ok(await page.$('#nxd [data-x=skiprhythm]') !== null, 'Skip rhythm button on the Rhythm step');
 const before = await page.evaluate(() => { const G = window.__piano.gd(); return { si: G.si, tries: G.tries.length }; });
 if (shots) await page.screenshot({ path: shots + '/skiprhythm-' + W + '.png' });
-await page.click('#gdc [data-x=skiprhythm]'); await sleep(600);
+await page.click('#nxd [data-x=skiprhythm]'); await sleep(600);
 const after = await page.evaluate(() => { const G = window.__piano.gd(); return G && { si: G.si, tries: G.tries.length, mode: G.steps[G.si] && G.steps[G.si].mode, done: G.done.length }; });
 ok(after && (after.si === before.si + 1 || after.done > 0 || after.mode !== 'rhythm'), 'skip moves on: ' + JSON.stringify(after));
 ok(after && after.tries === before.tries, 'no try counted');

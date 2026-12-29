@@ -69,3 +69,20 @@ export async function typeBpm(page, v) {
   await page.fill('#mtBpm', String(v)); await page.press('#mtBpm', 'Enter'); await page.waitForTimeout(120);
   await tempoSheet(page, false);
 }
+
+// After a clean try (or a cut) the lesson goes on by itself in 3 s; a tap on the copper button goes now (0.104.0)
+export async function onward(page) {
+  const b = page.locator('#gdNext');
+  if (await b.waitFor({ state: 'visible', timeout: 1500 }).then(() => true, () => false)) await b.evaluate((x) => x.click());
+  await page.waitForTimeout(500);
+}
+
+// The plan of the running lesson (a tap on its title), as text; closed again
+export async function planText(page) {
+  await page.locator('#lhead .ltt').evaluate((b) => b.click());
+  await page.waitForTimeout(300);
+  const t = await page.locator('#lesPlan').evaluate((e) => e.innerText.replace(/\s+/g, ' ')).catch(() => '');
+  await page.locator('#sheet [aria-label=Close]').evaluate((b) => b.click()).catch(() => {});
+  await page.waitForTimeout(300);
+  return t;
+}

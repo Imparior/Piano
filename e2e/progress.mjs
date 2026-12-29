@@ -148,6 +148,7 @@ const shot = async (page, n) => { if (shots) await page.screenshot({ path: `${sh
 {
   const { ctx, page, errors } = await mk('legacy');
   await page.click('[data-go=progress]:visible');
+  await page.waitForFunction(() => /By day/.test(document.querySelector('.main').textContent), null, { timeout: 5000 });
   const rows = await page.$$eval('.blk.flush', (a) => [...a.find((b) => b.textContent.includes('By day')).querySelectorAll('.row')].map((r) => [r.querySelector('.t').textContent.trim(), r.querySelector('.meta').textContent.trim(), r.querySelector('.dtime').textContent.trim()]));
   const y = rows.find((r) => r[0].startsWith('Yesterday'));
   ok(y && y[2].startsWith('~') && /\d+ h|\d+ min/.test(y[2]), 'yesterday has an estimated time: ' + JSON.stringify(y));

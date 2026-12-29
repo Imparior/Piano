@@ -1,7 +1,6 @@
 // js/app/ladder.js: Piece lesson ladder: listen, remind, new bars, from memory, join, from the start.. Split out of js/app.js (0.60.1), no behaviour change.
 import * as E from '../engine/index.js';
-import * as V from '../views.js';
-import { $, S, allSongs, appEl, cfg, findSong, planSongs, saveCfg, saveData, toast } from './store.js';
+import { S, allSongs, cfg, findSong, planSongs, saveCfg, saveData, toast } from './store.js';
 import { SES_DRILLS, collectRun, genSession, planProg, runOver, runStart, runTally, sesBlockDone, sesGo, sesLen, sesRunDone, sesTm, stopActivity, syncSk, todayPlan, tzNow } from './today.js';
 import { ST } from './state.js';
 import { addLog, midi } from './hub.js';
@@ -157,7 +156,7 @@ export function ladInfo() {
   const P = S.sp, away = !st.end && !b.lad.pend && r.type === 'song' && offBlock(P);
   const off = away ? 'On screen: ' + E.ladBars(P.from, P.to).replace(/^B/, 'b') + (smode() === 'recall' ? ' from memory' : smode() === 'notes' ? ' with notes' : smode() === 'rhythm' ? ' in rhythm' : ', play-through') + ', not this step. Tries here do not move the lesson.' : '';
   return { off, rows: E.ladderRows(L, st), n, title: s.title + ': ' + (s.id === 'new' ? E.ladBars(s.from, s.to) + ' with notes' : s.id === 'join' ? E.ladBars(s.from, s.to) + ' in one go, from memory' : s.id === 'remind' && !st.warm && s.warm ? E.ladBars(s.from, s.to) : s.id === 'start' ? E.ladBars(r.from ?? s.from, r.to ?? s.to) : s.sub),
-    sub, count: st.end ? 'Lesson done' : E.ladderCount(L, st), why: s.why, warn, listen: !!r.listen && !st.end, goal: L.goal, open: !!cfg.song.ladOpen, ctl: !!cfg.song.lesCtl };
+    sub, count: st.end ? 'Lesson done' : E.ladderCount(L, st), why: s.why, warn, listen: !!r.listen && !st.end, goal: L.goal, list: b.res.filter((x) => x.id && !x.help).slice(-6).map((x) => !!x.ok) };
 }
 
 // Early close: the minutes left go to the next block.
@@ -256,25 +255,9 @@ export function sesEnd(done) {
   go('sesdone');
 }
 
-// The session strip again in place (the piece block moved on to another step while its run stays on screen).
-export function paintSesStrip() {
-  const el = appEl.querySelector('.ses2');
-  if (!el || !S.ses.on) return;
-  el.outerHTML = V.sesStrip(S.ses, S.screen === 'song' && S.sp ? S.sp.hands : null, { ladc: S.screen === 'song' && !!ladInfo() });
-  paintSesTime();
-}
-
-export function paintSesTime() {
-  const el = $('sesT');
-  if (!el || !S.ses.on) return;
-  const d = S.ses.bEnd - performance.now(), left = Math.max(0, d), over = S.ses.over || d < 0, x = over ? Math.max(0, -d) : left;
-  // over the planned minutes (0.26.0): +m:ss in the warning colour, Next block / Finish lights up; nothing is cut off
-  el.textContent = (over ? '+' : '') + Math.floor(x / 60000) + ':' + String(Math.floor(x / 1000) % 60).padStart(2, '0');
-  el.classList.toggle('low', !over && left < 30000);
-  el.classList.toggle('over', over);
-  const nb = $('sesNext');
-  if (nb) nb.classList.toggle('ring', over);
-}
+// The lesson's header again in place (the piece block moved on to another step while its run stays on screen); its clock.
+export const paintSesStrip = () => { if (ST.lesPaint) ST.lesPaint(); paintSesTime(); };
+export const paintSesTime = () => { if (ST.lesTime) ST.lesTime(); };
 
 // One line about a block for the sheets: "5 of 6 first try", "2 of 3 runs clean".
 export function sesLine(b) {
@@ -288,7 +271,7 @@ export function sesLine(b) {
 // Resume from Today: back to the drill screen of the running block, or the sheet between blocks.
 export function sesResumeGo() {
   const ses = S.ses;
-  if (ses.wait) { show('home'); S.sheet = 'lesnext'; paintSheet(); return; }
+  if (ses.wait) { ses.auto = 0; show('home'); S.sheet = 'lesnext'; paintSheet(); return; }
   const r = ses.blocks[ses.block].run, mine = (o) => o && o.sesRun === r && !o.finished;
   const scr = !r ? '' : r.type === 'round' && mine(S.round) ? 'train' : r.type === 'read' && mine(S.read) ? 'read' : r.type === 'feel' && mine(S.feel) ? 'feel' : r.type === 'song' && S.sp && S.sp.sesRun === r ? 'song'
     : r.type === 'beat' && S.beat && S.beat.sesRun === r && !S.beat.done ? 'beat' : r.type === 'pattern' && S.rr && S.rr.sesRun === r && !S.rr.done ? 'rhy' : r.type === 'rc' && S.rc && S.rc.sesRun === r ? 'rcx' : r.type === 'shift' && mine(S.sh) ? 'shift' : r.type === 'readp' && mine(S.rp2) ? 'readp' : r.type === 'sread' && mine(S.sri) ? 'srintro' : r.type === 'sread' && mine(S.sr) ? 'sread'

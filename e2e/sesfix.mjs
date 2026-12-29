@@ -191,7 +191,7 @@ if (run('free')) {
   ok(!t1.wait && t1.over, 'a run under way 60 s past the block clock is not cut ' + JSON.stringify(t1));
   // 0.26.0: block time is a guide, no grace limit either: 200 s over, the run still goes on (the block ends when the run does)
   const t2 = await page.evaluate(() => { const S = window.__piano.state(); S.ses.bEnd = performance.now() - 200000; window.__piano.sesTick(); return { wait: S.ses.wait, clock: document.getElementById('sesT') && document.getElementById('sesT').textContent }; });
-  ok(!t2.wait && /^\+3:2\d$/.test(t2.clock), 'over 3 min past the clock the run still goes on, the clock counts over ' + JSON.stringify(t2));
+  ok(!t2.wait && /^(Time is up|\d+ min left)$/.test(t2.clock), 'over 3 min past the clock the run still goes on, the header says so ' + JSON.stringify(t2));
   await ctx.close();
 }
 
@@ -269,7 +269,7 @@ if (run('extend')) {
   await h.waitFor(async () => (await h.ses()).sheet === 'lesnext', 4000);
   const s1 = await h.ses();
   ok(s1.sheet === 'lesnext' && s1.n === 3, 'time up: the sheet, block counted 3 ' + JSON.stringify(s1));
-  ok(/Planned 4 min · done/.test(await page.textContent('#sheet')) && /Keep going/.test(await page.textContent('#sheet')) && !/\+2 min/.test(await page.textContent('#sheet')), 'the sheet: planned minutes done, Keep going, no +2 min');
+  ok(/3 answers|3 of|min/.test(await page.textContent('#sheet')) && /Keep going/.test(await page.textContent('#sheet')) && !/\+2 min/.test(await page.textContent('#sheet')), 'the sheet: what was played, Keep going, no +2 min: ' + (await page.textContent('#sheet')));
   await page.click('[data-act=ses-more]');
   await h.sleep(300);
   await answer(1); // the last task of the round: its end is the next natural end, the sheet comes again
@@ -384,7 +384,7 @@ if (run('slower')) {
   await page.evaluate(() => { const P = window.__piano; P.startRound('again', ['note:2', 'note:4', 'note:9']); P.state().ses.bEnd = performance.now() - 1000; });
   await h.sleep(300);
   for (let k = 0; k < 3; k++) { const m = await page.evaluate(() => { const R = window.__piano.state().round; return R && R.task && !R.done ? 60 + R.m.step.ids[0] : null; }); if (m != null) await h.tap([m]); await h.sleep(1150); }
-  const own = await page.evaluate(() => { const S = window.__piano.state(); return { screen: S.screen, sheet: S.sheet, strip: !!document.querySelector('.ses2'), wait: S.ses.wait, n: S.round.results.length, log: window.__piano.data().log.slice(-1)[0].mode }; });
+  const own = await page.evaluate(() => { const S = window.__piano.state(); return { screen: S.screen, sheet: S.sheet, strip: !!document.querySelector('#lhead'), wait: S.ses.wait, n: S.round.results.length, log: window.__piano.data().log.slice(-1)[0].mode }; });
   ok(['train', 'summary'].includes(own.screen) && !own.sheet && !own.strip && !own.wait, 'his own round runs on: no session sheet, no strip ' + JSON.stringify(own));
   ok(own.log !== 'session', 'his own answers are not logged as session answers (' + own.log + ')');
   await page.evaluate(() => { const S = window.__piano.state(); S.ses.blocks[0].n = 2; S.ses.blocks[0].ok = 1; window.__piano.sesEnd(true); }); // (two runs of the piece were played)

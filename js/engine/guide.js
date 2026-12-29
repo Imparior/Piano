@@ -318,7 +318,7 @@ export function guideCandidates(ctx, sit = {}) {
   const next = ctx.frags.find((p) => p.f.shown === 'not-started' && !taken(p));
   const startedToday = new Set(blocks.filter((b) => b.kind === 'new').map((b) => b.from + '-' + b.to));
   if (next && inWork.length < GUIDE.learnMax && (startedToday.size < GUIDE.newPerDay || startedToday.has(next.from + '-' + next.to))) {
-    push({ kind: 'new', from: next.from, to: next.to, mode: 'learn', fresh: true, u: 1, steps: newSteps(ctx, next), understand: understandLines(ctx.song, next.from, next.to, ctx.bs), why: `New: ${label(next.from, next.to)} (${next.name}).` });
+    push({ kind: 'new', from: next.from, to: next.to, mode: 'learn', fresh: true, u: 1, steps: newSteps(ctx, next), understand: understandLines(ctx.song, next.from, next.to, ctx.bs), why: `Not played yet: ${next.name}.` });
   }
   // one short connection (Flow history), never more than one per started 15 minutes; Not now on its hint keeps it away too
   const flows = ((sit && sit.done) || []).filter((b) => b.kind === 'flow').length;

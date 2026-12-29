@@ -5,7 +5,8 @@
 // are the ones the painters (app/songpaint.js, app/flowprog.js) fill. Free Flow uses frameHead and the plates too.
 import * as E from './engine/index.js';
 import * as RV from './rtview.js';
-import { barsText, ladderCard, lhBar, memCtl } from './songview.js';
+import { barsText, lhBar, memCtl } from './songview.js';
+import { finishRow, stepBody, stepMenu } from './lessonview.js';
 import { PED_BTN, PED_FOOT } from './pedalview.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -73,7 +74,13 @@ const LEGEND = '<div class="legend tlg"><span><b class="mk ok">✓</b> on time</
 export const kbPart = (x) => `<div class="kbblk" id="kbblk"${x.kbOff ? ' hidden' : ''}><div class="kb" id="kbw"></div></div>`;
 export const subRow = (handSeg, right) => `<div class="fsub"><button class="fbars" data-act="frange" id="phBtn" title="Which bars"><b id="phName"></b>${DOWN}</button>${handSeg}<span class="sp"></span>${right}</div>`;
 
-// a: { S, s, c (cfg.song), m (mode), x (what vSong gets), bs, bpm, handSeg }
+// ⋯ This step (0.104.0): what the old lesson card, its More sheet and the row of bars and hands had. The step decides bars and hands; he
+// can change the hands here (another hand is saved and not counted), and in a Today step that is not a sitting everything else.
+export function stepPlate(x, handSeg, extra = '') {
+  return `${x.guide ? `<div id="lesMenu" style="display:contents">${stepMenu(x.guide)}</div>` : ''}${sec('Hands', `<div class="btns">${handSeg}</div>`)}${extra}`;
+}
+
+// a: { S, s, c (cfg.song), m (mode), x (what vSong gets), bs, bpm, handSeg }. x.les: a lesson runs here, its header is outside.
 export function songFrame({ S, s, c, m, x, bs, bpm, handSeg }) {
   const P = S.sp, perf = m === 'perf', own = m === 'rhythm' && x.rt && x.rt.own;
   const right = m === 'notes' || m === 'recall' ? (x.scored ? `<div class="seg" id="showSeg">${[['notes', 'Notes', 'shNotes'], ['recall', 'From memory', 'shMemory']].map(([v, l, id]) => `<button aria-pressed="${m === v}" data-act="song-mode" data-v="${v}" id="${id}">${l}</button>`).join('')}</div>` : '')
@@ -83,7 +90,7 @@ export function songFrame({ S, s, c, m, x, bs, bpm, handSeg }) {
   const L = m === 'notes' ? LISTEN + RESTART + stepper(bpm) + click(c.metro) + let_
     : m === 'recall' ? `${LISTEN}${RESTART}<button class="btn" data-act="sg" data-x="hint" id="hintBtn">Hint</button>${let_}`
     : own ? stepper(bpm) + let_ : perf ? stepper(bpm) + click(c.metro) : LISTEN + stepper(bpm) + click(c.metro) + let_;
-  const dock = `${L}${x.pedal ? PED_BTN : ''}<span class="sp"></span><span id="nxd"></span>${m === 'rhythm' || perf ? start : ''}`;
+  const dock = `${L}${x.pedal ? PED_BTN : ''}<span class="sp"></span><span id="nxd"></span>${m === 'rhythm' || perf ? (x.les ? start.replace('btn pri', 'btn') : start) : ''}`;
 
   const views = perf ? null : m === 'recall' ? [['staff', 'Staff'], ['blank', 'Blank']] : own && x.rt.st === 'see' ? null : [['staff', 'Staff'], ['tl', 'Timeline'], ...(m === 'rhythm' ? [['blank', 'Blank']] : [])];
   const stf = x.view === 'staff';
@@ -94,22 +101,24 @@ export function songFrame({ S, s, c, m, x, bs, bpm, handSeg }) {
     ${x.pedal == null || perf ? '' : line('Pedal marks', sw('sg', x.pedal, 'Pedal', ' data-x="pedal"'), 'Shown under the notes, never graded')}
     ${stf && !perf ? goRow('data-act="sg" data-x="howto" id="howBtn"', 'How to read this') : ''}
     ${m === 'recall' && x.mem ? memCtl(x.mem) : ''}`;
-  const setup = plate('fsetup', 'right', 'Options', 'fsetup', !!S.fsetup, `${x.gl ? `<div class="btns"><button class="btn gltop" data-act="gd" data-x="open" data-v="${esc(s.id)}">Start lesson</button></div>` : ''}
+  const free = x.les && !x.guide; // a step of Today's lesson that is not a sitting: its tab, bars and view can be changed for a try
+  const setup = plate('fsetup', 'right', x.les ? 'This step' : 'Options', 'fsetup', !!S.fsetup, `${x.les ? stepPlate(x, handSeg, free ? sec('Try it another way', `<div class="btns">${songTabs(tabOf(m, false), { flow: false, scored: x.scored })}</div><div class="btns">${right}</div><div class="btns"><button class="btn" data-act="frange" id="phBtn">Which bars</button></div>`) : '') : ''}${x.gl ? `<div class="btns"><button class="btn gltop" data-act="gd" data-x="open" data-v="${esc(s.id)}">Start lesson</button></div>` : ''}
     ${sec('Notes', notes)}
     ${sec('Tries', `${m === 'notes' && x.stage && !x.guide && !x.ladder ? line('Just trying', sw('song-stage', x.stage === 'explore', 'Just trying', ` data-v="${x.stage === 'explore' ? 'practice' : 'explore'}" id="axExplore"`), 'These tries are saved, but do not count') : ''}${goRow('data-act="rec" data-x="mic" id="recRow"', 'Record this try', esc(x.recLine || ''))}<div id="satw"></div>`)}
     ${sec('Practice another way', `<div id="joinw" class="joinw"></div><div id="seamw"></div>${x.lh ? lhBar(x.lh) : ''}`, 'pw')}
-    ${x.scored ? sec('Progress', '<div id="ppw"></div><div id="fprog"></div>') : '<div id="ppw"></div>'}`);
-  return `${frameHead(s.title, songTabs(tabOf(m, false), { flow: x.flow != null, scored: x.scored }), !!S.fsetup)}
-  <div class="scroll songsc frame${x.guide ? ' inles' : x.ladder ? ' inles' + (x.ladder.ctl ? ' ctlon' : '') : ''}${x.kbOff ? '' : ' kbon'}${rtCls(x)}">
-   ${subRow(handSeg, right)}
-   <div id="ladc">${x.guide ? x.guideHtml : x.ladder ? ladderCard(x.ladder) : ''}</div>
+    ${x.scored ? sec('Progress', '<div id="ppw"></div><div id="fprog"></div>') : '<div id="ppw"></div>'}${x.les ? finishRow() : ''}`);
+  const body = x.guide ? stepBody(x.guide) : '';
+  return `${x.les ? '' : frameHead(s.title, songTabs(tabOf(m, false), { flow: x.flow != null, scored: x.scored }), !!S.fsetup)}
+  <div class="scroll songsc frame${x.les ? ' inles' + (x.guide ? '' : ' ctlon') : ''}${x.guide && x.guide.step.mode === 'break' ? ' lbreak' : ''}${x.kbOff ? '' : ' kbon'}${rtCls(x)}">
+   ${x.les ? (x.rt && x.guide ? `<div class="fsub">${right}</div>` : '') : subRow(handSeg, right)}
+   <div id="ladc">${body}</div>
    <div id="drillbox"></div>
    <div class="fstage tlw" id="fstage"><div class="chln" id="chln" hidden></div>${x.nxp ? '<div class="nxslot" id="nxslot"></div>' : ''}<div class="tlbox" id="tl"></div>${x.rt ? `<div class="rtlane${x.rt.st === 'see' ? ' big' : ''}" id="rtlane"${x.rt.lane ? '' : ' hidden'}></div>` : ''}<div id="fpan"></div>${kbPart(x)}</div>
    ${x.rt ? `<div class="rtline" id="rtline">${x.rt.line}</div>${x.rt.pad ? RV.tapPad() : ''}` : ''}
-   <div class="fline"><span class="fb" id="sfb">&nbsp;</span>${x.scored && (m === 'notes' || m === 'recall') ? '<span id="fhint"></span>' : ''}${x.pedal ? PED_FOOT : ''}<span class="btns" id="sumBtns"></span><button class="btn sm" data-go="connect" id="noPiano"${x.kbCan ? ' hidden' : ''}>Connect the piano</button><span class="tries num" id="sst"></span><button class="btn sm rsshow" data-act="rshide" hidden id="rsShow" aria-expanded="false">Details</button></div>
+   <div class="fline"><span class="fb" id="sfb" aria-live="polite">&nbsp;</span>${x.les ? '<span class="btns lbtns" id="lesBtns"></span>' : ''}${x.scored && !x.les && (m === 'notes' || m === 'recall') ? '<span id="fhint"></span>' : ''}${x.pedal ? PED_FOOT : ''}<span class="btns" id="sumBtns"></span><button class="btn sm" data-go="connect" id="noPiano"${x.kbCan ? ' hidden' : ''}>Connect the piano</button><span class="tries num" id="sst"></span><button class="btn sm rsshow" data-act="rshide" hidden id="rsShow" aria-expanded="false">Details</button></div>
    <div class="dock ctl" id="ctl">${dock}</div>
    <aside class="rsheet min" id="rsheet" aria-label="This try"><div class="fshead"><h2>This try</h2><button class="ib rshide" data-act="rshide" aria-label="Close">${CROSS}</button></div><div class="fsbody"><div id="sres"></div><div id="snext"></div>${m === 'rhythm' ? LEGEND : ''}<button class="btn sm" data-act="fsetup" data-v="progress">Progress</button></div></aside>
-   ${rangePlate({ P, s, bs, words: x.words, open: !!S.frange })}
+   ${x.guide ? '' : rangePlate({ P, s, bs, words: x.words, open: !!S.frange })}
    ${setup}
    <div class="fdim" data-act="fclose"></div>
   </div>`;

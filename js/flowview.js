@@ -16,6 +16,7 @@ import { PED_BTN, PED_FOOT } from './pedalview.js';
 import * as FR from './frameview.js';
 import * as E from './engine/index.js';
 import { trainCard, trainDock, trainLine, trainMeta } from './flowtrainview.js';
+import { finishRow } from './lessonview.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const HAND = { R: 'right hand', L: 'left hand', B: 'both hands' };
@@ -295,27 +296,28 @@ export function flowSheet(m) {
 // screen's (frameview.js); the dock and the result are Flow's.
 export function flowFrame(a) {
   // sit = a Flow step of Start Learning (stage F10): the sitting card above the sheet; no Options, tabs or Loop
-  const { S, s: song, c, x, bs, handSeg, lh, guided = false, trans = false, sit = false } = a, open = !!S.fsetup && !sit;
+  // (0.104.0: the lesson's header stands above; ⋯ This step has the notes' switches and what the sitting can change)
+  const { S, s: song, c, x, bs, handSeg, lh, guided = false, trans = false, sit = false } = a, open = !!S.fsetup;
   const kind = `<div class="seg" id="flMode" role="group" aria-label="Free or with a click">${[['free', 'Free Flow'], ['guided', 'Guided'], ['trans', 'Joins']].map(([v, t]) => `<button data-act="flow" data-v="mode:${v}" aria-pressed="${v === (trans ? 'trans' : guided ? 'guided' : 'free')}">${t}</button>`).join('')}</div>`;
   const box = (t, h) => `<section class="fsec"><p class="cap">${t}</p>${h}</section>`;
   const line = (l, x2, on, sub = '') => FR.NOTELINE(l, `<button class="sw" role="switch" aria-checked="${!!on}" data-act="sg" data-x="${x2}" aria-label="${l}"></button>`, sub);
-  const setup = FR.plate('fsetup', 'right', 'Options', 'fsetup', open, `${x.gl ? `<div class="btns"><button class="btn gltop" data-act="gd" data-x="open" data-v="${esc(song.id)}">Start lesson</button></div>` : ''}
+  const setup = FR.plate('fsetup', 'right', sit ? 'This step' : 'Options', 'fsetup', open, `${sit ? FR.stepPlate(x, handSeg) : ''}${x.gl ? `<div class="btns"><button class="btn gltop" data-act="gd" data-x="open" data-v="${esc(song.id)}">Start lesson</button></div>` : ''}
     <div id="fhint"></div>
     ${box('Notes', `${sit ? '' : FR.NOTELINE('From memory', `<button class="sw" role="switch" aria-checked="${c.mode === 'recall'}" data-act="song-mode" data-v="${c.mode === 'recall' ? 'notes' : 'recall'}" id="shMemory" aria-label="From memory"></button>`, 'The notes appear as you play them')}${line('Fingers', 'fingers', c.fingers !== false, 'Tap a number or a note to change the finger')}${line('Line names G4, C4, F3', 'guides', c.guides !== false)}${line('Piano on the screen', 'kb', !x.kbOff)}${sit || x.pedal == null || trans ? '' : line('Pedal marks', 'pedal', x.pedal, 'Shown under the notes, never graded')}<button class="frow" data-act="sg" data-x="howto" id="howBtn"><span class="g">How to read this</span></button>`)}
     ${sit ? '' : box('Tries', FR.goRow('data-act="rec" data-x="mic" id="recRow"', 'Record this try', esc(x.recLine || '')))}
     ${lh ? box('Left hand', lh) : ''}
-    ${box('Progress', `<p class="meta">${FLOW_LINE}</p><div id="satw"></div><div id="ppw"></div><div id="fprog"></div>`)}`);
+    ${box('Progress', `<p class="meta">${FLOW_LINE}</p><div id="satw"></div><div id="ppw"></div><div id="fprog"></div>`)}${sit ? finishRow() : ''}`);
   const eyeBar = `<span id="eyebar">${FR.lettersBtn(x.letters)}</span>`;
-  return `${FR.frameHead(song.title, sit ? '' : FR.songTabs('flow'), open, !sit)}
-  <div class="scroll songsc frame flow${sit ? ' sit' : ''}${x.kbOff ? '' : ' kbon'}">
-   ${sit ? '<div class="fsub still"><b id="phName"></b><span class="meta" id="phMeta"></span></div><div id="ladc"></div>' : FR.subRow(handSeg, kind)}
+  return `${sit ? '' : FR.frameHead(song.title, FR.songTabs('flow'), open, true)}
+  <div class="scroll songsc frame flow${sit ? ' sit inles' : ''}${x.kbOff ? '' : ' kbon'}">
+   ${sit ? '<div id="ladc"></div>' : FR.subRow(handSeg, kind)}
    <div class="fstage tlw" id="fstage">${trans ? '<div class="fltr" id="fltr" hidden></div><div class="fltrh" id="fltrh" hidden></div>' : ''}${guided || trans ? '<div class="flcount" id="flcount" aria-hidden="true"></div>' : ''}<div class="chln" id="chln" hidden></div><div class="tlbox" id="tl"></div><div id="fpan"></div>${FR.kbPart(x)}</div>
    <div class="flres" id="sres"></div><div id="snext" hidden></div>
    <div class="flsheet" id="flsheet" role="dialog" aria-label="Timing details" hidden></div>
-   <div class="fline"><span class="fb" id="sfb">&nbsp;</span>${x.pedal && !sit && !trans ? PED_FOOT : ''}<span class="btns" id="sumBtns"></span><button class="btn sm" data-go="connect" id="noPiano"${x.kbCan ? ' hidden' : ''}>Connect the piano</button><span class="tries num" id="sst"></span></div>
-   <div class="dock ctl" id="ctl">${trans ? trainDock('') : sit ? `${eyeBar}<span class="sp"></span><button class="btn pri" data-act="flow" data-v="go" id="runBtn">Play</button>` : `${guided ? '<button class="btn num" data-act="flow" data-v="sheet:tempo" id="flTempo">Tempo</button><button class="btn" data-act="flow" data-v="sheet:guide" id="flGuide">Guide</button>' : ''}<button class="btn" data-act="flow" data-v="loop" id="flLoop" aria-pressed="false">Loop off</button>${x.pedal ? PED_BTN : ''}${eyeBar}<button class="btn" data-act="flow" data-v="cmpmore" id="flMore" aria-expanded="false" hidden>More</button><span class="sp"></span><button class="btn" data-act="flow" data-v="cmp" id="flCmp" hidden>Compare</button><button class="btn" data-act="flow" data-v="cmpoff" id="flBack" hidden>Back</button><button class="btn pri" data-act="flow" data-v="go" id="runBtn">Play</button>`}</div>
+   <div class="fline"><span class="fb" id="sfb" aria-live="polite">&nbsp;</span>${sit ? '<span class="btns lbtns" id="lesBtns"></span>' : ''}${x.pedal && !sit && !trans ? PED_FOOT : ''}<span class="btns" id="sumBtns"></span><button class="btn sm" data-go="connect" id="noPiano"${x.kbCan ? ' hidden' : ''}>Connect the piano</button><span class="tries num" id="sst"></span></div>
+   <div class="dock ctl" id="ctl">${trans ? trainDock('') : sit ? `<button class="btn" data-act="gd" data-x="flisten" id="gflisten">Listen</button>${eyeBar}<span class="sp"></span><span id="nxd"></span><button class="btn pri" data-act="flow" data-v="go" id="runBtn">Play</button>` : `${guided ? '<button class="btn num" data-act="flow" data-v="sheet:tempo" id="flTempo">Tempo</button><button class="btn" data-act="flow" data-v="sheet:guide" id="flGuide">Guide</button>' : ''}<button class="btn" data-act="flow" data-v="loop" id="flLoop" aria-pressed="false">Loop off</button>${x.pedal ? PED_BTN : ''}${eyeBar}<button class="btn" data-act="flow" data-v="cmpmore" id="flMore" aria-expanded="false" hidden>More</button><span class="sp"></span><button class="btn" data-act="flow" data-v="cmp" id="flCmp" hidden>Compare</button><button class="btn" data-act="flow" data-v="cmpoff" id="flBack" hidden>Back</button><button class="btn pri" data-act="flow" data-v="go" id="runBtn">Play</button>`}</div>
    ${sit ? '' : FR.rangePlate({ P: S.sp, s: song, bs, words: x.words, open: !!S.frange })}
-   ${sit ? '' : setup}
+   ${setup}
    <div class="fdim" data-act="fclose"></div>
   </div>`;
 }

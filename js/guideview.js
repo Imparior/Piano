@@ -60,54 +60,6 @@ export function vGuideStart(x) {
   </div></div></div>`;
 }
 
-// The sitting card above the bars of the song screen. g = app.js gdInfo().
-export function guideCard(g) {
-  const mem = g.mem ? `<button class="btn" data-act="gd" data-x="memory" id="gdMem">From memory · ${esc(g.mem)}</button>` : '';
-  const chips = g.steps.map((s, i) => `<span class="chip ${i === g.si ? 'now' : i < g.si && !s.nope ? 'done' : ''}${s.aid ? ' aid' : ''}">${i < g.si && !s.nope ? '✓ ' : ''}${esc(s.title)}</span>`).join('');
-  const s = g.step || {};
-  let body = '';
-  if (g.paused && s.mode !== 'break') body = `<div class="gsay">Paused</div><div class="gsub">The clock stands still. Nothing is lost.</div><div class="btns gbtns"><button class="btn pri" data-act="gd" data-x="pause">Go on</button></div>`;
-  else if (s.mode === 'understand') body = `<div class="gund">${(s.lines || []).map((l) => `<div class="row"><i class="gdot" style="background:${/^Left/.test(l) ? 'var(--lh)' : /^Right/.test(l) ? 'var(--rh)' : 'var(--warn)'}"></i><div class="g"><div class="t">${esc(l)}</div></div></div>`).join('')}</div><div class="btns gbtns">${mem}<button class="btn" data-act="song-listen">Listen</button><button class="btn pri" data-act="gd" data-x="got">Got it</button></div>`;
-  else if (s.mode === 'listen') body = `<div class="gsub">The bars play once by themselves. Keys light up as they sound.</div><div class="btns gbtns">${mem}<button class="btn" data-act="gd" data-x="listen">Listen again</button><button class="btn pri" data-act="gd" data-x="got">Next</button></div>`;
-  else if (s.mode === 'break') body = g.paused
-    ? `<div class="gsay">Break · ${esc(g.breakClock || '')}</div><div class="gsub">Stand up, stretch, shake out the hands.</div><div class="btns gbtns"><button class="btn pri" data-act="gd" data-x="breakdone">Go on</button></div>`
-    : `<div class="gsub">${esc(g.why || 'A short break: stand up, stretch, then go on.')}</div><div class="btns gbtns"><button class="btn" data-act="gd" data-x="breakskip">Skip the break</button><button class="btn pri" data-act="gd" data-x="breaktake">Take 3 min</button></div>`;
-  else if (s.mode === 'flow') {
-    // one Flow pass: nothing waits; what it showed stays here until the next one
-    const how = s.spot ? 'One time across without a pause and you move on' : s.free ? 'Play them as you like. Nothing is judged' : 'One time through. Nothing waits and nothing stops you';
-    body = `<div class="gcount">${how}</div>${g.msg ? `<div class="gsay gmsg" id="gmsg" role="status">${esc(g.msg)}</div>` : ''}<div class="btns gbtns">${g.moving ? '<button class="btn pri" data-act="gd" data-x="fnext">Next</button>' : `<button class="btn" data-act="gd" data-x="flisten" id="gflisten">${g.listening ? 'Stop' : 'Listen'}</button><button class="btn" data-act="gd" data-x="skip" id="gfskip">Skip</button>`}</div>`;
-  }
-  else if (s.rt === 'listen') body = `<div class="gsub">The app plays these bars once, with the click and the count. Notes light up where they sit on the clicks.</div><div class="btns gbtns"><button class="btn" data-act="gd" data-x="skiprhythm">Skip rhythm</button></div>`;
-  else {
-    const need = Math.max(1, s.need || 1);
-    body = `<div class="gcount">${s.once ? (s.mode === 'recall' ? 'One try, from memory' : 'One try, with the notes') : s.rt === 'tap' ? `Clean taps in a row: ${g.row} of ${need}` : s.max ? `One clean try is enough · try ${Math.min(s.max, (g.tries || 0) + (g.pend ? 0 : 1))} of ${s.max}` : need === 1 ? 'One clean try without stops and you move on' : `Clean in a row: ${g.row} of ${need}`}${g.timeUp ? ' · <span class="warn">time is up: the next clean try ends this step</span>' : ''}</div>`;
-    if (g.msg) body += `<div class="gsub gmsg" id="gmsg" role="status">${esc(g.msg)}</div>`;
-    if (s.cut) body += `<div class="btns gbtns"><button class="btn" data-act="gd" data-x="whole" id="gdWhole">Whole again</button></div>`;
-    else if (s.mine) body += `<div class="btns gbtns"><button class="btn" data-act="gd" data-x="unmemory" id="gdUnmem">Back to notes</button></div>`;
-    else if (mem) body += `<div class="btns gbtns">${mem}</div>`;
-    if (s.mode === 'rhythm') body += `<div class="btns gbtns"><button class="btn" data-act="gd" data-x="skiprhythm">Skip rhythm</button></div>`;
-    if (g.offer && g.offer.length) body += `<div class="goffer"><span>Three tries not clean. An easier step?</span><div class="chips">${g.offer.map((o) => `<button class="chip" data-act="gd" data-x="offer" data-v="${o}">${esc(E.OFFER_TITLE[o])}</button>`).join('')}<button class="chip" data-act="gd" data-x="nooffer">Keep trying</button></div></div>`;
-  }
-  return `<div class="blk gdc" id="gdc"><div class="grow1"><div class="g"><div class="gtt"><b>${esc(g.title)}</b> · ${esc(g.bars)}</div><div class="meta"><span id="gdclock">${esc(g.clock)}</span> · step ${g.n}${g.of ? ' of ≈' + g.of : ''}</div></div><button class="btn" data-act="gd" data-x="more" id="gdMore">⋯ More</button></div>
-    ${g.steps.length > 1 ? `<div class="chips gsteps">${chips}</div>` : ''}
-    ${g.steps.length > 1 ? `<div class="gsub gnow">${esc(s.sub || '')}</div>` : `<div class="gsay">${esc(s.title || '')}</div><div class="gsub">${esc(s.sub || '')}</div>`}
-    ${body}
-    ${g.why && s.mode !== 'break' ? `<div class="meta gwhy">${esc(g.why)}</div>` : ''}</div>`;
-}
-
-// The More sheet (part 14): one menu during a sitting.
-export function moreSheet(g) {
-  const b = (x, t, cls = '', v = '') => `<button class="btn${cls}" data-act="gd" data-x="${x}"${v ? ` data-v="${v}"` : ''}>${t}</button>`;
-  return `<div class="h2">This lesson · ${esc(g.clock)}</div>
-    <div class="g3">${b('pause', g.paused ? 'Go on' : 'Pause')}${b('add', '+5 min', '', '5')}${b('add', '+10 min', '', '10')}</div>
-    <div class="g3">${b('easier', 'Easier')}${b('harder', 'Harder')}${b('skip', 'Skip this')}</div>
-    ${g.easier && g.easier.length > 1 ? `<div class="g3">${g.easier.map((o) => b('offer', esc(E.OFFER_TITLE[o]), '', o)).join('')}</div>` : ''}
-    ${b('again', 'Practice this more')}
-    ${b('why', '? I don’t understand')}
-    ${b('finish', 'Finish now · everything is saved', ' pri')}
-    <p class="meta" style="margin:0;text-align:center">Finishing early is never counted as a failure.</p>`;
-}
-
 // "I don't understand": what these bars are made of, in words (needs.js), and why this block is here.
 export function whySheet(x) {
   return `<div class="h2">${esc(x.title)}</div><div class="meta" style="margin-top:4px">${esc(x.why)}</div>
@@ -116,15 +68,5 @@ export function whySheet(x) {
     <div class="btns" style="margin-top:12px"><button class="btn" data-act="song-listen">Listen</button><button class="btn pri" data-act="sheet" data-v="">Back to the piano</button></div>`;
 }
 
-// After the sitting. x = { title, min, rows, changes, bars, sel, detail, next, ended }
-export function vGuideDone(x) {
-  const ch = x.changes && x.changes.length ? `<p class="cap" style="margin-top:12px">What changed</p><div class="rows">${x.changes.map((c) => `<div class="row"><div class="g"><div class="t">${esc(c.title)}</div><div class="meta">${esc(c.sub)}</div></div><span class="meta rres" style="color:var(--${c.mark === 'ok' ? 'pos' : 'warn'})">${c.mark === 'ok' ? '✓' : '●'}</span></div>`).join('')}</div>` : '';
-  return `<div class="top"><button class="btn sq" data-act="gd" data-x="back" aria-label="Back">‹</button><h1>${esc(x.title)}</h1></div>
-  <div class="scroll"><div class="grid g21"><div class="grid"><div class="blk"><p class="cap">Lesson · ${x.min} min · ${x.ended ? 'ended by choice' : 'done'}</p>
-    <div class="rows">${x.rows.map((r) => `<div class="row"><div class="g"><div class="t">${esc(r.title)}</div><div class="meta">${esc(r.sub)}</div></div><span class="meta rres">${esc(r.res)}</span></div>`).join('') || '<div class="meta">No step was finished.</div>'}</div>
-    ${ch}
-    ${x.next ? `<div class="sumrow" style="margin-top:10px"><small>Next time</small>${esc(x.next)}</div>` : ''}
-    <div class="btns" style="margin-top:14px"><button class="btn pri" data-act="gd" data-x="home">Done</button><button class="btn" data-act="gd" data-x="ten">Another 10 min</button></div>
-    <div class="meta" style="margin-top:10px">Everything is saved. The next lesson today does not repeat what went clean now.</div></div></div>
-    <div class="grid"><div class="blk"><p class="cap">The piece now · tap a bar</p>${barMap(x.bars, x.sel)}</div>${barBlock(x.detail)}</div></div></div>`;
-}
+// The song as a map with one bar explained: the end of a lesson (todayview.js), the start screen
+export const songMap = (bars, sel, detail) => barMap(bars, sel) + barBlock(detail);
