@@ -260,7 +260,7 @@ ok(/Learn 0\/2.*Recall 0\/2.*Rhythm 60 % · 0\/2.*Performance/.test(await text('
 // Rhythm: idle line, verdict
 await page.evaluate(() => { const P = window.__piano; P.cfg().song.mode = 'rhythm'; P.show('song'); });
 await sleep(300);
-ok(/^Rhythm does not wait for you\. Learn the notes first/.test(await text('sfb')), 'Rhythm before Notes: the screen says it does not wait: ' + (await text('sfb')));
+ok(/Learn the notes first: here nothing waits\.$/.test(await text('sfb')), 'Rhythm before Notes: the screen says it does not wait: ' + (await text('sfb')));
 await shot('song-rhythm-idle');
 
 // Viktor's case: phrase 4, both hands, Rhythm at 30 %, played at his own pace instead of following the line
