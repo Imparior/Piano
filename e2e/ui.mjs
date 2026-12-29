@@ -94,3 +94,22 @@ export async function drill(page, id) {
   if (!(await row.isVisible())) await page.locator('.dback:visible').click();
   await row.click();
 }
+
+// Songs (new look): a list on the left, the picked song on the right; a phone shows one at a time.
+export async function pickSong(page, id) {
+  const row = page.locator(`[data-act=sg][data-x=pick][data-v="${id}"]`);
+  await page.waitForSelector('[data-x=pick]', { state: 'attached' });
+  if (!(await row.isVisible())) await page.click('[data-x=sgback]');
+  await row.click();
+}
+export async function openSong(page, id) { await pickSong(page, id); await page.click(`[data-act=song-open][data-id="${id}"]`); }
+export async function songMore(page, id) { await pickSong(page, id); await page.click('[data-v=songmore]'); }
+// the lesson plan (length, kind, what would come) of a piece
+export async function planSong(page, id) { await songMore(page, id); await page.click(`#sheet [data-act=gd][data-x=open][data-v="${id}"]`); }
+
+// Progress (new look): Back up, Restore, Export and Answers live in its ⋯.
+export async function progMore(page, what) {
+  if (await page.$('#sheet [aria-label=Close]')) await page.click('#sheet [aria-label=Close]');
+  await page.click('[data-v=progmore]');
+  await page.click(what === 'export-stats' ? '#sheet [data-act=export-stats]' : `#sheet [data-act=sheet][data-v=${what}]`);
+}

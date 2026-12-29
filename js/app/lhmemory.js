@@ -44,9 +44,17 @@ export function lhmDrill() {
   go('lhm');
 }
 
+// Songs > ⋯ > Left hand memory: that song, ‹ goes back to Songs
+export function lhmPiece(id) {
+  const s = findSong(id);
+  if (!s || !lhmInit(s, 0)) return toast('This song has no left hand');
+  S.lh.from = 'songs';
+  go('lhm');
+}
+
 const lhmEnd = () => { clearTimeout(lhTm); };
 
-function lhmBack() { lhmEnd(); go(S.lh && S.lh.from === 'practice' ? 'practice' : S.sp ? 'song' : 'songs'); }
+function lhmBack() { lhmEnd(); const f = S.lh && S.lh.from; go(f === 'practice' ? 'practice' : f === 'songs' ? 'songs' : S.sp ? 'song' : 'songs'); }
 
 const lhmCap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 

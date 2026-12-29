@@ -2,6 +2,7 @@
 // piano, plus the code review of 2026-12-11). One check per bug that was found; e2e/drills.mjs keeps the main flows.
 // The page runs on Playwright's clock, paused: only run() moves the app's time, so rhythm checks are exact and fast.
 // Run: python3 -m http.server 8123 & node e2e/drillcheck.mjs
+import { progMore } from './ui.mjs';
 import { createRequire } from 'module';
 import { framed, drill } from './ui.mjs';
 const require = createRequire(import.meta.url);
@@ -289,18 +290,19 @@ async function open({ W = 412, H = 915, seed = null, settings = {} } = {}) {
   const A = await open({ W: 832, H: 655, seed });
   const { page, run, st, text } = A;
   await page.evaluate(() => { location.hash = '#/progress'; }); await run(400);
-  const hist = await text('.scroll');
+  await progMore(page, 'progans');
+  const hist = await text('#sheet');
   ok(/Notes by feel[^%]*2 not on your own 90 ?%/.test(hist), 'Progress history: a By feel round shows its own first tries (18 of 20), not 20 of 22: ' + (hist.match(/Notes by feel.{0,60}/) || [''])[0]);
   ok(/^50 ?%$/.test(await text('#indAcc')) && /1 of 2 tasks · 1 retries/.test(hist), 'First try on your own counts the two independent tasks only: ' + (await text('#indAcc')) + ' · ' + (hist.match(/\d+ of \d+ tasks[^.]{0,60}/) || [''])[0]);
   // full stats export: drill runs have their own summary
-  await page.click('[data-act="export-stats"]'); await run(100);
+  await progMore(page, 'export-stats'); await run(100);
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('.sheet [data-act="export-stats"][data-v="90"]')]);
   const file = JSON.parse(require('fs').readFileSync(await dl.path(), 'utf8'));
   ok(file.summary.drill && file.summary.drill.runs === 3 && file.summary.drill.units === 58 && file.summary.drill.ok === 51 && file.summary.drill.passed === 1 && file.summary.drill.share === 0.879, 'export: drill runs are summed as runs / units / on the beat or landed: ' + JSON.stringify(file.summary.drill));
   ok(file.summary.note.attempts === 3 && file.summary.note.independent === 2, 'export: note tasks keep their summary: ' + JSON.stringify({ a: file.summary.note.attempts, i: file.summary.note.independent }));
   ok(file.shift && file.shift.open === 3 && file.pat && file.readp && file.harmony && file.skills && file.feel.White.steps[0].fell, 'export: the drills\' own state is in the file');
   // the backup text of this device
-  await page.click('[data-act="sheet"][data-v="export"]'); await run(200);
+  await progMore(page, 'export'); await run(200);
   const backup = await page.inputValue('#sheetText');
   await A.ctx.close();
 
@@ -308,7 +310,7 @@ async function open({ W = 412, H = 915, seed = null, settings = {} } = {}) {
   for (const [what, textIn] of [['backup', backup], ['full stats file', JSON.stringify(file)]]) {
     const B = await open({ W: 832, H: 655, seed: { shift: { open: 1, steps: { 0: { bpm: 35, n: 1, hist: [2000] } } }, skills: { 'kb.shifts': { s: 'I', i: T - 100, t: T - 50 } } } });
     await B.page.evaluate(() => { location.hash = '#/progress'; }); await B.run(400);
-    await B.page.click('[data-act="sheet"][data-v="import"]'); await B.run(200);
+    await progMore(B.page, 'import'); await B.run(200);
     await B.page.fill('#sheetText', textIn);
     await B.page.click('[data-act="merge"]'); await B.run(400);
     const d = await B.st('({ shift: data.shift, readp: data.readp, pat: data.pat, sk: data.skills["kb.shifts"], h: data.harmony, feel: data.feel, songs: data.songs, rounds: data.rounds.length })');
@@ -335,7 +337,7 @@ async function open({ W = 412, H = 915, seed = null, settings = {} } = {}) {
   }, T);
   await A.page.reload(); await A.run(600);
   await A.page.evaluate(() => { location.hash = '#/progress'; }); await A.run(400);
-  await A.page.click('[data-act="sheet"][data-v="export"]'); await A.run(200);
+  await progMore(A.page, 'export'); await A.run(200);
   const backup = await A.page.inputValue('#sheetText');
   const bo = JSON.parse(backup);
   ok(bo.songs && bo.songs.progress && bo.songs.progress.songs.ode && bo.settings && bo.settings.round === 40, 'backup: song progress and settings are in the text (were not until 0.22.5)');
@@ -345,7 +347,7 @@ async function open({ W = 412, H = 915, seed = null, settings = {} } = {}) {
   await B.page.evaluate((T) => localStorage.setItem('piano.songs.v1', JSON.stringify({ v: 2, up: 2, songs: { shchedryk: { ranges: { '0-2': { modes: { B: { runs: 9, last: T } } } }, bars: {} } }, log: [{ t: T - 1000, song: 'shchedryk', range: '0-2' }] })), T);
   await B.page.reload(); await B.run(600);
   await B.page.evaluate(() => { location.hash = '#/progress'; }); await B.run(400);
-  await B.page.click('[data-act="sheet"][data-v="import"]'); await B.run(200);
+  await progMore(B.page, 'import'); await B.run(200);
   await B.page.fill('#sheetText', backup);
   await B.page.click('[data-act="merge"]'); await B.run(400);
   const b = await B.page.evaluate(() => ({ prog: JSON.parse(localStorage.getItem('piano.songs.v1')), lib: JSON.parse(localStorage.getItem('piano.songs.lib') || '[]'), cfg: JSON.parse(localStorage.getItem('piano.settings')), msg: document.querySelector('.sheet') && document.querySelector('.sheet').innerText }));
@@ -385,10 +387,11 @@ async function open({ W = 412, H = 915, seed = null, settings = {} } = {}) {
   const it = (n, first, avg) => ({ n, first, err: n - first, hints: 0, streak: first, avg, last: T - 60000, box: 1, conf: {}, ind: { n, first, last: T - 60000 } });
   const A = await open({ W: 832, H: 655, seed: { items: { 'note:0': it(1, 1, 1200), 'note:4': it(1, 1, 1300), 'note:7': it(3, 1, 1500) }, rounds: [{ t: T - 60000, kind: 'note', n: 3, ok: 2, med: 1800, ni: 3, oki: 2 }, { t: T - 30000, kind: 'feel', n: 20, ok: 20, med: 600, ni: 20, oki: 20 }, { t: T - 20000, kind: 'feel', n: 20, ok: 20, med: 600, ni: 20, oki: 20 }] } });
   await A.page.evaluate(() => { location.hash = '#/progress'; }); await A.run(400);
-  const all = await A.text('.scroll');
+  await progMore(A.page, 'progans');
+  const all = await A.text('#sheet');
   const weak = all.slice(all.search(/weak points/i), all.search(/history/i));
   ok(/G/.test(weak) && !/1 of 1 first try/.test(weak), 'Progress: Weak points lists G (1 of 3), not C and E at 1 of 1: ' + weak);
-  ok(/median time · 7 days 1,8 s/i.test(all), 'Progress: Median time is the task rounds\' 1,8 s, not mixed with By feel 0,6 s');
+  ok(/median time · 7 days\s*1,8 s/i.test(all), 'Progress: Median time is the task rounds\' 1,8 s, not mixed with By feel 0,6 s');
   await A.ctx.close();
 }
 {

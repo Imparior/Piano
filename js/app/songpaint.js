@@ -30,6 +30,7 @@ import { trainHead, trainList, trainTitle } from '../flowtrainview.js';
 import { countPaint, countsOf, guideFrame } from './flowguide.js';
 import * as FLV from '../flowview.js';
 import { rtBtns, rtEnd, rtKeys, rtNext, rtOn, rtc, rtePaint, rtTick, runClock, stopGo, stopSay, stopTwice } from './rtstage.js';
+import { openCuts } from '../barmap.js';
 
 // Runs while the song screen is open: moves the Rhythm line, schedules clicks, and repaints while a note fills.
 export function songFrame() {
@@ -183,7 +184,7 @@ function mapHtml(P) {
   const s = P.song, c = mst(s), n = sbars().length;
   const dsp = P.mapSel != null ? dspotsOf(P).find((x) => x.bar === P.mapSel) : null;
   const W = songWords(s);
-  return LP.mapBox({ dr: dsp ? dsp.i : null, n, st: Array.from({ length: n }, (_, b) => barStOf(c, b, P.hands)), w: W[P.hands], marks: W.marks[P.hands], from: P.from, to: P.to, hands: P.hands, sel: P.mapSel ?? null, cur: { shown: curShown() }, cols: Math.max(8, Math.min(12, n)) });
+  return LP.mapBox({ cut: openCuts(facetsOf(s), P.hands), dr: dsp ? dsp.i : null, n, st: Array.from({ length: n }, (_, b) => barStOf(c, b, P.hands)), w: W[P.hands], marks: W.marks[P.hands], from: P.from, to: P.to, hands: P.hands, sel: P.mapSel ?? null, cur: { shown: curShown() }, cols: Math.max(8, Math.min(12, n)) });
 }
 
 // After a Learn try: this try against its bucket (same bars, hands, Learn, notes shown or not)

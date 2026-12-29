@@ -3,7 +3,7 @@
 // In 0.18.0-0.27.0 the Harmony rules sat on .strip and turned the song strip into one wrapped line of tiny cells.
 // Run: python3 -m http.server 8123 & node e2e/strips.mjs   (W=412|882, SHOTS=dir)
 import { createRequire } from 'module';
-import { framed } from './ui.mjs';
+import { framed, songMore } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -34,14 +34,15 @@ const songStrips = (sel) => page.$$eval(sel, (els) => els.map((s) => {
 
 await page.goto(URL + '#/songs');
 await page.waitForTimeout(500);
-const list = await songStrips('.strip.sm');
-ok(list.length >= 4, 'Songs list: a small strip on every card: ' + list.length);
-ok(list.every((s) => s.display === 'grid' && s.rows >= 2 && s.stacked && s.rowsFull), 'Songs list: Right / Left rows stacked, full width: ' + JSON.stringify(list[0]));
-ok(list.every((s) => s.labelPad === '0px'), 'Songs list: hand labels plain (no chip padding)');
-await shot('s1-songs-card', '.strip.sm');
+// Songs (new look): a row of one-bar ticks per song, its own classes (.ribs), not the .strip the Harmony rules touched
+const list = await page.$$eval('.sgrow .ribs', (els) => els.map((r) => { const c = [...r.children].map((i) => i.getBoundingClientRect()); return { display: getComputedStyle(r).display, n: c.length, w: r.getBoundingClientRect().width, row: r.closest('.sgrow').getBoundingClientRect().width, oneLine: c.every((x) => Math.abs(x.bottom - c[0].bottom) < 1) }; }));
+ok(list.length >= 4, 'Songs list: a small strip on every song row: ' + list.length);
+ok(list.every((s) => s.display === 'flex' && s.oneLine && s.w >= s.row * 0.8), 'Songs list: one line of ticks, the full width of the row: ' + JSON.stringify(list[0]));
+await shot('s1-songs-card', '.sgrow .ribs');
 await shot('s1-songs');
 
-await page.click('[data-act=sg][data-x=go]');
+await songMore(page, 'shchedryk');
+await page.click('#sheet [data-act=sg][data-x=go]');
 await page.waitForTimeout(400);
 await page.click('#phBtn'); // 0.103.0: the map stands in the plate of the bars
 await page.waitForTimeout(200);

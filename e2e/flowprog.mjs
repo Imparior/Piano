@@ -6,7 +6,7 @@ import { createRequire } from 'module';
 import fs from 'fs';
 import * as E from '../js/engine/index.js';
 import { SHCHEDRYK as SONG } from '../js/songs/shchedryk.js';
-import { framed } from './ui.mjs';
+import { framed, openSong } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -73,7 +73,7 @@ async function open(from, to, { mode = 'notes', w = 882, h = 740, flow = true, c
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   await page.goto(URL + '#/songs');
   await page.evaluate(() => window.__piano.arcReady);
-  await page.click('[data-act=song-open][data-id=shchedryk]');
+  await openSong(page, 'shchedryk');
   if (flow) await page.click('#axFlow');
   const p = {
     page, errors,
@@ -173,7 +173,7 @@ async function notNow() {
   ok(!(await hint(p)) && days > 6.9 && days <= 7, `Not now: quiet for ${days.toFixed(2)} days`);
   await p.page.reload();
   await p.page.evaluate(() => window.__piano.arcReady);
-  await p.page.click('[data-act=song-open][data-id=shchedryk]').catch(async () => { await p.page.goto(URL + '#/songs'); await p.page.click('[data-act=song-open][data-id=shchedryk]'); });
+  await openSong(p.page, 'shchedryk').catch(async () => { await p.page.goto(URL + '#/songs'); await openSong(p.page, 'shchedryk'); });
   await p.page.waitForSelector('[data-act=song-to]', { state: 'attached' });
   await p.bars(14, 18);
   await setup(p);

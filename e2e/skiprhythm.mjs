@@ -1,7 +1,7 @@
 // 0.61.1: the Rhythm step of Guided Learning has a visible Skip rhythm button.
 // Run: python3 -m http.server 8123 & node e2e/guided.mjs   (SHOTS=dir screenshots, W=width)
 import { createRequire } from 'module';
-import { framed } from './ui.mjs';
+import { framed, planSong } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -37,7 +37,7 @@ const sleep = (ms) => page.waitForTimeout(ms);
 await page.evaluate(() => window.__piano.guideRhythm(true)); // rhythm work in lessons is off since 0.70.1
 await page.evaluate(() => window.__piano.go('songs'));
 await sleep(300);
-await (await page.$('[data-act=gd][data-x=open][data-v=shchedryk]')).click(); await sleep(300);
+await planSong(page, 'shchedryk'); await sleep(300);
 await page.click('[data-act=gd][data-x=start]'); await sleep(500);
 const mode = () => page.evaluate(() => { const G = window.__piano.gd(); return G && G.steps[G.si] && G.steps[G.si].mode; });
 let guard = 0;

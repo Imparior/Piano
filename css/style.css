@@ -196,17 +196,6 @@ textarea.code{height:110px;resize:none;color:var(--ink)}
 .lgd{display:inline-block;width:7px;height:7px;border-radius:50%}
 .lgd.lv1{background:var(--acc)}.lgd.lv2{background:var(--pos)}
 /* Songs modes (0.16.0, redesign stage 2): strip, mode line, result, Next card, blank panels, click overlay, calibration */
-.strip{display:grid;gap:3px;min-width:0}
-.strip .sr{display:grid;grid-template-columns:44px 1fr;align-items:center;gap:6px}
-.strip .sl{font-size:11px;color:var(--dim);font-weight:500}
-.strip .cells{display:grid;gap:2px}
-.strip .c{height:17px;border-radius:5px;border:0;padding:0;background:var(--blk2);color:var(--dim);font-size:10.5px;font-weight:600;display:grid;place-items:center;position:relative;font-variant-numeric:tabular-nums;font-style:normal}
-.strip.sm .c{height:12px;font-size:0;border-radius:3px}
-.strip .c.rest{background:none;box-shadow:inset 0 0 0 1px var(--blk2)}
-.strip .c.in{box-shadow:0 0 0 1.5px var(--ink)}
-.strip .c.rep::after{content:"";position:absolute;left:3px;right:3px;bottom:2px;height:1.5px;border-radius:1px;background:currentColor;opacity:.35}
-.strip .bn{display:grid;gap:2px}
-.strip .bn span{font-size:9.5px;color:var(--dim);text-align:center;font-variant-numeric:tabular-nums}
 .meta b.hi{color:var(--ink);font-weight:500}
 .cardnx{margin-top:12px;padding:10px 12px;border-radius:12px;background:var(--blk2);display:flex;flex-direction:column;gap:2px}
 .cardnx .t{font-size:14.5px;font-weight:500}
@@ -244,7 +233,7 @@ textarea.code{height:110px;resize:none;color:var(--ink)}
 .taps i.on{background:var(--accfill)}
 .taps i.now{outline:2px solid var(--ink)}
 .cal .big{font-size:40px;font-weight:600;letter-spacing:-.02em;text-align:center;font-variant-numeric:tabular-nums}
-@media (max-width:599px){.strip .cells,.strip .bn{gap:1px}.strip .c{font-size:9px;border-radius:4px}.res .kpi{font-size:20px}.strip .sr{grid-template-columns:36px 1fr}}
+@media (max-width:599px){.res .kpi{font-size:20px}}
 .inp{display:block;width:100%;margin-top:4px;height:36px;border:0;border-radius:10px;background:var(--blk2);padding:0 10px;color:var(--ink);font:inherit;-webkit-user-select:text;user-select:text}
 /* train */
 .train{display:grid;gap:12px;flex:1;min-height:0}
@@ -543,30 +532,8 @@ textarea.code{height:110px;resize:none;color:var(--ink)}
 .opt[aria-checked="true"] .rd{box-shadow:inset 0 0 0 5px var(--acc)}
 .opts{display:flex;flex-direction:column;gap:6px}
 .sheet .h2{line-height:1.25}
-.sc{font-size:12px;padding:3px 8px;border-radius:8px;white-space:nowrap;font-weight:500;flex:none}
-.sc.r{background:color-mix(in srgb,var(--pos) 18%,transparent);color:var(--pos)}
-.sc.p{background:var(--accsoft);color:var(--acc)}
-.sc.i{box-shadow:inset 0 0 0 1px var(--line2);color:var(--mut)}
-.sc.n{color:var(--dim)}
-.sc.w{color:var(--dim);display:inline-flex;align-items:center;gap:4px}
-.mapgrid{display:grid;gap:12px;grid-template-columns:1fr}
-@media (min-width:600px){.mapgrid{grid-template-columns:1fr 1fr}}
-@media (min-width:1200px){.mapgrid{grid-template-columns:1fr 1fr 1fr}}
-.stp{font-size:11px;color:var(--dim);font-weight:500;padding:10px 0 2px;border-top:1px solid var(--line)}
-.cap+.stp{border-top:0;padding-top:0}
-.srow2{display:flex;align-items:center;gap:10px;min-height:46px;width:100%;background:none;border:0;padding:5px 0;text-align:left}
-.srow2 .g{flex:1;min-width:0}
-.srow2 .t{font-size:14.5px}
-.srow2.lockd .t{color:var(--mut)}
 .today-dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--acc);margin-left:6px;vertical-align:2px}
-.lgnd{display:grid;gap:6px;font-size:13px;color:var(--mut)}
-.lgnd div{display:flex;gap:10px;align-items:baseline}
-.lgnd .sc{width:84px;text-align:center}
 .lad2 .lstep{min-height:58px}
-.hrow{display:flex;align-items:center;gap:12px;min-height:56px;border-top:1px solid var(--line);width:100%;background:none;border-left:0;border-right:0;border-bottom:0;padding:8px 0;text-align:left}
-.cap+.hrow{border-top:0}
-.hrow .g{flex:1;min-width:0}
-.oldc{font-size:11.5px;padding:2px 7px;border-radius:7px;background:var(--blk2);color:var(--dim);margin-left:6px;font-weight:500}
 .rres{text-align:right;max-width:46%;flex:none}
 
 /* ---- Rhythm and Keyboard drills (redesign stage 5, mockup W1-F): Rhythm patterns, By feel tempo rule, Shifts, Read on the piano, 1-min check ---- */
@@ -924,23 +891,7 @@ svg.rcst .cn.on{font-size:17px;font-weight:600;fill:var(--accink)}
 @media (max-width:440px){.fpb{width:38px}.fpk{gap:5px}.fpan .btn.fpo{padding:0 10px}}
 /* Learn / Perform song screen (0.40.0, W2-E): status colours of the plan (grey not started, blue learning, orange needs
    attention, green steady; dot = confirmed by Perform, ring = kept after a break) */
-/* One set of status words and colours on every screen (0.73.0, barword.js): .w-<word> picks the colour, the rules below paint it. */
-:root{--w-not-started:#44464d;--w-learning:#6f9be6;--w-attention:#f29a4a;--w-notes:#e8cf5e;--w-memorized:#b99cf2;--w-connected:#4fc4bf;--w-rhythm:#ee9ac6;--w-ready:#7ed3a1}
-.w-not-started{--wbg:var(--w-not-started);--wink:#c9cbd2}.w-learning{--wbg:var(--w-learning);--wink:#0f2347}.w-attention{--wbg:var(--w-attention);--wink:#3a1d05}.w-notes{--wbg:var(--w-notes);--wink:#332b05}.w-memorized{--wbg:var(--w-memorized);--wink:#22124a}.w-connected{--wbg:var(--w-connected);--wink:#05302e}.w-rhythm{--wbg:var(--w-rhythm);--wink:#43092a}.w-ready{--wbg:var(--w-ready);--wink:#10301c}
-.gmap i[class*="w-"],.mc[class*="w-"],.strip .c[class*="w-"],.spill[class*="w-"],.lvchip[class*="w-"],.glegend i[class*="w-"],.mlg i.mc[class*="w-"]{background:var(--wbg);color:var(--wink)}
-.mgrid{display:grid;gap:3px}
-.mc{position:relative;height:24px;border:0;padding:0;border-radius:5px;display:grid;place-items:center;background:var(--w-not-started);color:#c9cbd2;font-size:10px;font-weight:600;font-variant-numeric:tabular-nums;min-width:0}
-.mc.rest{background:none;box-shadow:inset 0 0 0 1px var(--blk2);color:var(--dim)}
-.mc.in{box-shadow:0 0 0 1.5px var(--acc)}
-.mc.sel{box-shadow:0 0 0 2px var(--ink)}
-.mc>span{line-height:1}
-.mc>i{position:absolute;right:2px;top:2px;display:block;border-radius:50%}
-.mc>i.dot{width:5px;height:5px;background:#111214}
-.mc>i.ring{width:7px;height:7px;border:1.5px solid #111214;box-sizing:border-box}
-.mlg{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;margin-top:8px;font-size:12px;color:var(--mut)}
-.mlg>span{display:inline-flex;align-items:center;gap:5px}
-.mlg i.mc{width:14px;height:14px;border-radius:3px;display:inline-grid}
-.mlg i.mc>i{position:static}
+/* The word of a bar (.w-<word>, barword.js) is how full its cell is; the map itself: the stage 6 section at the end */
 .mline2{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:10px;background:var(--blk2);border-radius:12px;padding:10px 12px}
 .mline2 .mtx{flex:1 1 240px;min-width:0}
 .mline2 .t{font-weight:600;font-size:14px}
@@ -978,7 +929,6 @@ svg.rcst .cn.on{font-size:17px;font-weight:600;fill:var(--accink)}
 .ptrend i.cold{background:#c9dcf8}
 .pspot{display:flex;flex-wrap:wrap;align-items:center;gap:8px;border-top:1px solid var(--line);padding-top:6px;margin-top:6px}
 .pspot .ptx{flex:1 1 240px;min-width:0}
-@media (max-width:599px){.mc{height:22px;font-size:9px;border-radius:4px}.mgrid{gap:2px}}
 /* the eye button (0.44.0): letters on the song screen only while it is held. The letters are drawn all the time but hidden
    (visibility, never display), so showing them cannot move the staff or the timeline; the box takes the class `eye` */
 .staff.song .eyt{font:600 8px 'Inter Tight',sans-serif;fill:#17181b}
@@ -1020,12 +970,6 @@ svg.rcst .cn.on{font-size:17px;font-weight:600;fill:var(--accink)}
 .wkfold{display:flex;justify-content:space-between;align-items:baseline;gap:10px;width:100%;background:none;border:0;padding:6px 2px;text-align:left;color:inherit;font:inherit;cursor:pointer}
 .songsc{overflow-anchor:none}
 /* Guided Learning (0.52.0): start screen, sitting card on the song screen, More sheet */
-.gmap{display:grid;grid-template-columns:repeat(12,1fr);gap:3px}
-.gmap i{height:24px;border-radius:5px;font-style:normal;font-size:10px;line-height:24px;text-align:center;color:#111214;position:relative;font-variant-numeric:tabular-nums}
-.gmap i.seam::after{content:"";position:absolute;right:-3px;top:3px;bottom:3px;width:3px;background:var(--neg);border-radius:2px;z-index:1}
-.glegend{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:8px;font-size:12px;color:var(--mut)}
-.glegend span{display:inline-flex;align-items:center;gap:5px}.glegend i{width:10px;height:10px;border-radius:3px;display:inline-block}
-.glegend i.gseam{width:3px;background:var(--neg)}
 .glen{display:flex;width:100%}.glen button{flex:1 1 0;padding:6px 0;font-variant-numeric:tabular-nums}
 .chip.now{background:var(--acc);color:var(--accink);font-weight:600}
 .chip.done{color:var(--pos)}.chip.aid{border:1px dashed var(--line2)}
@@ -1094,7 +1038,6 @@ svg.rcst .cn.on{font-size:17px;font-weight:600;fill:var(--accink)}
 .nxslot{min-height:34px;display:flex;align-items:center}
 .seamrow{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin:4px 0}
 /* Piece map detail and sitting summary (0.59.0) */
-.gmap i[role=button]{cursor:pointer}.gmap i.sel{outline:2px solid var(--ink);outline-offset:1px}
 .gm{display:grid;grid-template-columns:92px 1fr 104px;gap:10px;align-items:center;padding:5px 0;font-size:14px}
 .gml{color:var(--mut)}.gmv{text-align:right;font-variant-numeric:tabular-nums}
 .gmb{height:8px;border-radius:4px;background:var(--line2);overflow:hidden}.gmb i{display:block;height:100%;border-radius:4px;background:var(--acc)}
@@ -1107,11 +1050,9 @@ svg.rcst .cn.on{font-size:17px;font-weight:600;fill:var(--accink)}
 .btn::before{inset:-4px -2px}.btn.sm::before{inset:-6px -2px}
 .seg button{min-height:44px}
 button.chip{height:44px}.lhx{min-height:44px}
-.gmap i{height:30px;line-height:30px}
 /* 0.61.0 audit P2-7: a grid item never grows past its column (the Songs card was 1040 px wide on a 412 px phone: its
    strip of 69 bars set the min-content of the card) */
 .grid>*{min-width:0}
-.strip.sm .sr{grid-template-columns:44px minmax(0,1fr)}.strip.sm .cells{gap:1px}
 /* 0.61.0 audit P2-10 d: on a phone the song title is not cut by Start Learning: the piano chip keeps only its dot there */
 @media (max-width:599px){.top:has(.gltop) .chip[data-chip]>span:last-child{display:none}.top:has(.gltop) .chip[data-chip]{width:44px;justify-content:center;padding:0}}
 .seg button{min-width:44px}
@@ -1219,7 +1160,6 @@ button.chip{height:44px}.lhx{min-height:44px}
 .fsec #joinw,.fsec #seamw,.fsec .stripw{padding-top:12px}.fsec #joinw:empty,.fsec #seamw:empty{display:none}
 .fsec .lhbar,.fsec .memrow{padding:12px 0 0;background:none}
 .fsec #satw,.fsec #ppw,.fsec #fprog{padding-top:12px}.fsec #satw:empty,.fsec #ppw:empty,.fsec #fprog:empty{display:none}
-.maph{margin-bottom:8px;font-size:13px;display:flex;flex-wrap:wrap;gap:2px 10px}.maph .mapw{color:var(--ink);font-variant-numeric:tabular-nums}
 .rsheet .atry,.rsheet .lres,.rsheet .pres,.rsheet .nextc{padding-left:0;padding-right:0;background:none}
 .fline:has(.fhint) .tries{display:none} /* a hint takes the place of the count */
 .rsheet #sres:empty,.rsheet #snext:empty{display:none}
@@ -1421,8 +1361,6 @@ button.chip{height:44px}.lhx{min-height:44px}
 .rtoffer{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:13px;border-top:1px solid var(--line);padding:10px 0}
 .rtoffer span{flex:1 1 200px}
 .sheet:has(.rtres){width:760px}
-.gmap i>b{position:absolute;right:2px;top:2px;display:block;border-radius:50%;box-sizing:border-box}
-.gmap i>b.dot{width:5px;height:5px;background:#111214}.gmap i>b.ring{width:7px;height:7px;border:1.5px solid #111214}
 .mklg{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:6px;font-size:12px;color:var(--mut)}
 .mkl{display:inline-flex;align-items:center;gap:5px}
 .mkl b{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--ink);box-sizing:border-box}
@@ -1634,25 +1572,9 @@ button.chip{height:44px}.lhx{min-height:44px}
 .reclim{max-height:46vh;overflow:auto}
 
 /* Recordings library (audio stage 5): one take a week, filters, columns, the sheets of one recording */
-.recweeks{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
-.reccard{background:var(--blk2);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:3px;min-height:104px;min-width:0}
-.reccard .wn{font-size:12.5px;color:var(--mut)}
-.reccard .wd{font-size:19px;font-weight:600;letter-spacing:-.01em}
-.reccard .wf{margin-top:auto;display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:12.5px;font-variant-numeric:tabular-nums}
-.reccard .recpl{width:40px;height:40px}
-.reccard.nx{background:none;box-shadow:inset 0 0 0 1px var(--line2,var(--line))}
 .rectag{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:6px;background:var(--blk2);color:var(--mut);font-size:11px;font-weight:500;vertical-align:1px;white-space:nowrap}
-.reccard .rectag{margin:0;background:var(--blk)}
 .recfilt button{min-height:44px;padding:5px 14px}
 .recrow .recopen{border:0;background:none;color:inherit;font:inherit;text-align:left;padding:6px 0;min-height:48px}
-.recrow .recmob{display:none}
-.recrow .v{display:block;width:66px}
-.recrow .v.wide{width:76px}
-.rechd{display:flex;align-items:center;gap:10px;min-height:28px;font-size:11.5px;color:var(--dim)}
-.rechd .g{flex:1}
-.rechd .v{flex:none;width:66px;text-align:right}.rechd .v.wide{width:76px}
-.rechd .sp1{flex:none;width:44px}.rechd .sp2{flex:none;width:40px}
-.rechd+.recrow{border-top:1px solid var(--line)}
 .recbar{height:4px;border-radius:2px;background:var(--blk2);overflow:hidden;margin-top:10px}
 .recbar i{display:block;height:100%;background:var(--acc)}
 .recfn{font-size:13.5px;font-weight:600;overflow-wrap:anywhere}
@@ -1664,12 +1586,8 @@ button.chip{height:44px}.lhx{min-height:44px}
 .recdel{color:var(--neg)}
 #recSet2 .row .btn{min-height:44px}
 @media (max-width:599px){
-  .recweeks{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .recrow .v,.rechd{display:none}
-  .rechd+.recrow{border-top:0}
   .recrow:has(.recpl.on) .v.len{display:block;width:auto}
   .recrow .nm{white-space:normal}
-  .recrow .recmob{display:block}
   .recrow span.recib{display:none}
 }
 
@@ -1827,3 +1745,134 @@ button.chip{height:44px}.lhx{min-height:44px}
 .dstage .lhx{padding:0;border-radius:0;border-bottom:2px solid transparent;background:none;color:var(--ink2);font-size:14px}
 .dstage .lhx.now{background:none;color:var(--ink);border-bottom-color:var(--acc)}
 @media (max-width:599px){.dhead [data-chip]>span:not(.dot){display:none}.dhead [data-chip]{padding:0 8px}}
+
+/* ---------- Songs, Progress, Settings, Skills, History, Recordings (new look, stage 6) ---------- */
+/* One bar map (js/barmap.js): 4 + 4 a row; the fill is how well the bar is known, copper = goes wrong lately, a copper tick =
+   he stops between these two bars. .w-<word> (barword.js) sets the height and colour of the fill: one look per word. */
+.w-not-started{--fh:0%}.w-learning{--fh:24%;--fc:rgba(255,255,255,.17)}.w-attention{--fh:32%;--fc:rgba(232,160,124,.55)}.w-notes{--fh:50%;--fc:rgba(255,255,255,.18)}
+.w-memorized{--fh:64%;--fc:rgba(255,255,255,.19)}.w-connected{--fh:78%;--fc:rgba(255,255,255,.2)}.w-rhythm{--fh:89%;--fc:rgba(255,255,255,.21)}.w-ready{--fh:100%;--fc:rgba(126,211,161,.34)}
+.bmap{display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) 8px repeat(4,minmax(0,1fr));gap:5px;align-items:center;padding-right:4px}
+.bc,.mc,.gmap i{position:relative;display:grid;place-items:center;min-width:0;height:32px;padding:0;border:0;border-radius:8px;background-color:rgba(255,255,255,.055);background-image:linear-gradient(to top,var(--fc,transparent) var(--fh,0%),transparent var(--fh,0%));color:var(--ink);font-family:inherit;font-size:13px;font-style:normal;font-weight:500;font-variant-numeric:tabular-nums}
+.gmap i[role=button]{cursor:pointer}
+.bc.rest,.mc.rest{background:none;box-shadow:inset 0 0 0 1px var(--line);color:var(--ink2)}
+.mc.in{box-shadow:inset 0 0 0 1.5px var(--line2)}
+.bc.sel,.mc.sel,.gmap i.sel{box-shadow:inset 0 0 0 2px var(--acc)}
+.bc.cut::after,.mc.cut::after,.gmap i.cut::after{content:"";position:absolute;right:-4px;top:4px;bottom:4px;width:3px;border-radius:2px;background:var(--acc)}
+.bc>i,.mc>i,.gmap i>b{position:absolute;right:3px;top:3px;display:block;border-radius:50%;box-sizing:border-box}
+.bc>i.dot,.mc>i.dot,.gmap i>b.dot{width:5px;height:5px;background:var(--ink)}
+.bc>i.ring,.mc>i.ring,.gmap i>b.ring{width:7px;height:7px;border:1.5px solid var(--ink)}
+.blgd{display:flex;flex-wrap:wrap;gap:4px 16px;padding-top:10px;font-size:13px;line-height:18px;color:var(--ink2)}
+.blgd span{display:inline-flex;align-items:center;gap:6px}
+.blgd i{position:relative;width:14px;height:14px;border-radius:4px;background:rgba(255,255,255,.055);overflow:hidden}
+.blgd i::after{content:"";position:absolute;left:0;right:0;bottom:0;height:60%;background:rgba(255,255,255,.3)}
+.blgd i.w::after{height:40%;background:rgba(232,160,124,.75)}
+.blgd i.j{width:3px;background:var(--acc)}.blgd i.j::after{display:none}
+.blgd .mkl{gap:6px}.blgd .mkl b{display:block;border-radius:50%}.blgd .mkl b.dot{width:5px;height:5px;background:var(--ink)}.blgd .mkl b.ring{width:7px;height:7px;border:1.5px solid var(--ink)}
+.mgrid{margin-top:4px}
+.mlg{margin-top:6px}
+/* the word of a bar in words, without its own colour */
+.spill[class*="w-"],.lvchip[class*="w-"]{background:none;color:var(--ink2);padding-left:0;padding-right:0}
+.spill.w-attention,.lvchip.w-attention{color:var(--acc)}
+
+/* Songs: the list and the picked song (the drill list's two panes, .dpage) */
+.sgpage{grid-template-columns:minmax(240px,1fr) minmax(0,1.15fr);max-width:1280px;width:100%}
+.sgpage>.dlist{padding-top:2px}
+.sgrow{display:flex;flex-direction:column;gap:8px;width:100%;min-height:84px;padding:12px 10px;border:0;border-bottom:1px solid var(--line);background:none;color:var(--ink);text-align:left}
+.sgrow.on{background:rgba(255,255,255,.06);border-radius:14px;border-bottom-color:transparent}
+.sgrow .ribs{margin-top:0}
+.sghead{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px}
+.sghead .t{flex:1 1 auto;font-size:15px;line-height:20px;font-weight:500}
+.sghead .meta{margin:0;font-size:13px;line-height:18px}
+.tag{padding:1px 8px;border-radius:8px;background:var(--key);font-size:12px;line-height:18px;font-weight:600}
+.sgpage .dpane.scroll{padding-top:8px;gap:10px}
+.sgpage .dtitle h2{min-width:0;font-size:28px;line-height:34px}
+.dtitle .sp{flex:1}
+.sgpage .dtext{margin:-6px 0 0;font-size:13px;line-height:18px}
+.sgpage .cardnx{display:block;margin:0;padding:0;background:none;font-size:13px;line-height:18px}
+.sgpage .cardnx .t{font-size:13px;font-weight:600;color:var(--ink)}
+.sgpage .cardnx>.meta:first-child::after{content:":"}
+.sgpage .cardnx .why{display:block;margin:2px 0 0}
+.sglh{margin:0}
+.sghands{align-self:flex-start;width:auto!important;margin:0}
+.sgsum{margin-top:8px}
+.sgwhy{margin:8px 0 2px;font-size:15px;line-height:21px}
+.sgabout .meta{font-size:13px;line-height:19px}
+.prow2.pick{align-items:center}.prow2.pick>.li{flex:none}
+@media (max-width:599px){
+  .sgpage .dpane.scroll{padding-left:16px;padding-right:16px}
+  .bc,.mc,.gmap i{height:36px}
+}
+
+/* Progress */
+.ptime .hero{margin:2px 0 4px}.ptime>.meta{margin:0;font-size:13px;line-height:18px}.ptime .ptsplit{margin-top:4px}
+.ptime .dbars{margin-top:14px;height:120px}.ptime .dleg{margin-top:6px}
+.dtime{flex:none;font-weight:600;font-size:15px;align-self:center}
+.hard{align-items:center}.hard>.btn{flex:none}
+.skl{align-items:center}.skl .g{flex:1}
+.mtr{display:block;flex:none;width:120px;height:6px;border-radius:3px;background:rgba(255,255,255,.14);overflow:hidden}
+.mtr i{display:block;height:100%;border-radius:3px;background:rgba(255,255,255,.6)}
+.skn{flex:none;width:58px;margin:0;text-align:right}
+.heat{margin-top:8px}.heatkey{margin:8px 0 0}
+/* History and the skill map: one column */
+.scroll.one{gap:0;max-width:880px;width:100%;margin:0 auto;padding-left:16px;padding-right:16px}
+.scroll.one>*{flex:none}
+.hrow{display:flex;gap:12px;align-items:center;width:100%;min-height:52px;padding:8px 0;border:0;border-bottom:1px solid var(--line);background:none;color:var(--ink);text-align:left}
+.hrow:last-child{border-bottom:0}
+.hrow .g{flex:1;min-width:0}.hrow .t,.hrow .meta{display:block}
+.hrow>.li{flex:none;width:18px;height:18px;color:var(--ink2)}
+.oldc{margin-left:8px}
+.sktabs{margin:0 16px;flex-wrap:wrap}
+.mapgrid{display:block}
+.mapgrid>.blk{background:none;padding:0;border-radius:0;box-shadow:none}
+.mapgrid>.blk>.cap{margin:14px 0 4px}
+.stp{margin:12px 0 0;font-size:13px;line-height:18px;font-weight:600;color:var(--ink2);border-bottom:1px solid var(--line);padding-bottom:6px}
+.srow2{display:flex;gap:12px;align-items:center;width:100%;min-height:54px;padding:8px 0;border:0;border-bottom:1px solid var(--line);background:none;color:var(--ink);text-align:left}
+.srow2 .g{flex:1;min-width:0}.srow2 .t{display:block;font-size:15px;line-height:20px;font-weight:500}.srow2 .meta{display:block;font-size:13px;line-height:18px}
+.srow2 .sc{background:none;padding:0;color:inherit;font:inherit}
+.srow2.lockd{color:var(--ink2)}.srow2>.li{flex:none;width:18px;height:18px;color:var(--ink2)}
+.srow2 .mtr{width:72px}
+
+/* Recordings (new look): rows, no cards; the filters sit in the header */
+.rectop{flex-wrap:wrap;height:auto;min-height:56px}
+.rectop h1{flex:none}
+.rectop .sp{flex:1}
+.reccard .wopen .meta,.reccard .wopen .nm{line-height:1.35;margin:0}
+.rectop .recfilt{flex:0 1 auto;min-width:0}
+.recweeks .reccard,.reclist>.recrow{display:flex;align-items:center;gap:10px;min-height:60px;padding:6px 0;border-top:1px solid var(--line);position:relative}
+.reccard .wopen{flex:1;min-width:0;display:flex;flex-direction:column;border:0;background:none;color:inherit;font:inherit;text-align:left;padding:6px 0;min-height:48px}
+.reccard .nm{font-size:15px;overflow:hidden;text-overflow:ellipsis}
+.reccard.nx{min-height:40px;align-items:baseline;gap:12px}
+.reccard.nx .wn{font-size:13.5px;color:var(--mut);flex:none}
+.reccard .v.len,.recrow .v.len{flex:none;width:auto;min-width:44px;text-align:right;font-size:15px;font-weight:600;font-variant-numeric:tabular-nums}
+.reccard .prg{position:absolute;left:50px;right:0;bottom:-1px;height:2px;background:var(--acc);transform-origin:left;transform:scaleX(0)}
+.recrow .recpl,.reccard .recpl{background:none}
+.recrow .recpl.on,.reccard .recpl.on{background:var(--acc)}
+.recstore{border-top:1px solid var(--line);padding-top:12px}
+@media (max-width:640px){.rectop .recfilt{order:9;width:100%}}
+/* Settings (new look): two panes of rows, the older cards lose their fill */
+.sgx .blk{background:none;border-radius:0;padding:0}
+.sgx .blk>.cap,.sgx .blk.flush>.cap{font-size:13px;line-height:18px;min-height:44px;margin:12px 0 0;padding:12px 0 0!important;border-bottom:1px solid var(--line)}
+.sgx .blk>.cap+.row{border-top:0}
+.sgx .sech+.row,.sgx .pn>.row:first-child{border-top:0}
+.sgx .row .dot{display:inline-block;margin-right:4px}
+.sgx .sech:has(+.blk){border-bottom:0}
+/* Free play (new look): the name in the middle, the keyboard at the bottom */
+.scroll.fplay{display:flex;flex-direction:column;gap:12px}
+.fpname{flex:1;min-height:120px;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:8px;text-align:center}
+.fpbig{font-size:30px;line-height:36px;font-weight:600;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+.fpname .chips{justify-content:center;min-height:28px}
+.fplay #kbw{flex:none}
+.fpconn{flex:none;align-self:flex-start;display:inline-flex;align-items:center;gap:6px;min-height:44px}
+/* Start of a song lesson (new look): rows, no cards */
+.gstart-sc .blk{background:none;border-radius:0;padding:0}
+.gstart-sc .blk>.cap{min-height:44px;display:flex;align-items:center;margin:0;border-bottom:1px solid var(--line)}
+.gstart-sc .blk .rows .row:first-child{border-top:0}
+.gstart-sc .gtypes{margin-top:4px}
+.gstart-sc .gstart{margin-top:4px}
+.gstart-sc .gwhy{text-align:left}
+.gstart-sc .blk>.cap+*{margin-top:8px}
+/* After a try (new look): one number a row, not a two column table */
+.rsheet .res{display:flex;flex-direction:column;gap:0}
+.rsheet .res>div{display:flex;flex-direction:row-reverse;align-items:baseline;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)}
+.rsheet .res .kpi{font-size:17px}
+.pedsheet details summary{min-height:44px;display:flex;align-items:center;font-size:13px;font-weight:600;color:var(--ink2);border-top:1px solid var(--line);cursor:pointer}

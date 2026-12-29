@@ -2,6 +2,7 @@
 // the song Listen when the screen changes, the warm-up Listen when the screen changes.
 // Counts browser notes still due (oscillators of open audio contexts that stop in the future) and piano notes sent.
 // Run: python3 -m http.server 8123 & node e2e/listenstop.mjs
+import { songMore } from './ui.mjs';
 import { createRequire } from 'module';
 import { framed } from './ui.mjs';
 const require = createRequire(import.meta.url);
@@ -37,7 +38,7 @@ const due = () => page.evaluate(() => window.__due());
 await page.goto(URL + '#/songs');
 await sleep(400);
 
-const openPicker = async () => { await page.click((await page.$('[data-x=pats]')) ? '[data-x=pats]' : '[data-x=lhlist][data-id=ode]'); await sleep(300); };
+const openPicker = async () => { if (await page.$('[data-x=pats]')) await page.click('[data-x=pats]'); else { await songMore(page, 'ode'); await page.click('#sheet [data-x=lhlist][data-id=ode]'); } await sleep(300); };
 const listen = async (pid) => { await page.click(`.sheet [data-x=plisten][data-v=${pid}]`); await sleep(250); };
 
 // ---------- pattern picker ----------

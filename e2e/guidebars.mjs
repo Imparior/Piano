@@ -3,7 +3,7 @@
 // on, three failed ones bring an offer), the More sheet (+5, Finish now), the summary, data.guide and run fields g / src.
 // Run: python3 -m http.server 8123 & node e2e/guided.mjs   (SHOTS=dir screenshots, W=width)
 import { createRequire } from 'module';
-import { framed } from './ui.mjs';
+import { framed, planSong } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -58,7 +58,7 @@ const text = (sel) => page.evaluate((s) => { const e = document.querySelector(s)
 const vis = (sel) => page.evaluate((q) => { const e = document.querySelector(q); return !!e && getComputedStyle(e).display !== 'none' && e.offsetParent !== null && e.checkVisibility({ visibilityProperty: true }); }, sel);
 await page.evaluate(() => window.__piano.go('songs'));
 await sleep(300);
-await (await page.$('[data-act=gd][data-x=open][data-v=nuvole-bianche]')).click(); await sleep(300);
+await planSong(page, 'nuvole-bianche'); await sleep(300);
 await click('[data-act=gd][data-x=start]');
 await sleep(500);
 let g = await gd();

@@ -2,6 +2,7 @@
 // plan), a sitting on the song screen (Listen, Understand, hands apart with a waiting wrong key, one clean run moves
 // on, three failed ones bring an offer), the More sheet (+5, Finish now), the summary, data.guide and run fields g / src.
 // Run: python3 -m http.server 8123 & node e2e/guided.mjs   (SHOTS=dir screenshots, W=width)
+import { pickSong, songMore } from './ui.mjs';
 import { createRequire } from 'module';
 import { framed, onward } from './ui.mjs';
 const require = createRequire(import.meta.url);
@@ -57,8 +58,11 @@ const text = (sel) => page.evaluate((s) => { const e = document.querySelector(s)
 // 1. Songs list: Start Learning on the piece opens the start screen
 await page.evaluate(() => window.__piano.go('songs'));
 await sleep(300);
-const btn = await page.$('[data-act=gd][data-x=open][data-v=shchedryk]');
-ok(!!btn, 'Songs list: Start Learning on Shchedryk');
+await pickSong(page, 'shchedryk');
+ok(!!(await page.$('[data-act=gd][data-x=start][data-v=shchedryk]')), 'Songs: Start lesson on Shchedryk');
+await songMore(page, 'shchedryk');
+const btn = await page.$('#sheet [data-act=gd][data-x=open][data-v=shchedryk]');
+ok(!!btn, 'Songs: the lesson plan of Shchedryk in its ⋯');
 await btn.click(); await sleep(300);
 ok(await page.evaluate(() => window.__piano.state().screen) === 'guide', 'start screen opens');
 const cells = await page.$$eval('.gmap i', (x) => x.length);

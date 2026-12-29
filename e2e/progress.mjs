@@ -1,5 +1,6 @@
 // Progress: practice time (0.9.0). Total time, last 7 days, days in a row, 14-day bars and a row per day, from data.sessions.
 // Run: python3 -m http.server 8123 & node e2e/progress.mjs   (SHOTS=dir saves screenshots; W, H, DSF set the size)
+import { progMore } from './ui.mjs';
 import { createRequire } from 'module';
 import { framed } from './ui.mjs';
 const require = createRequire(import.meta.url);
@@ -67,7 +68,7 @@ const shot = async (page, n) => { if (shots) await page.screenshot({ path: `${sh
 {
   const { ctx, page, errors } = await mk(false);
   await page.click('[data-go=progress]:visible');
-  await page.waitForSelector('.empty'); ok((await page.textContent('.scroll')).includes('Play something'), 'empty Progress explains where the time comes from');
+  await page.waitForSelector('.tnote'); ok((await page.textContent('.scroll')).includes('Play something'), 'empty Progress explains where the time comes from');
   await shot(page, 'p0-empty');
   await page.click('[data-go=play]:visible');
   await page.evaluate(() => __fake.on(60)); await page.waitForTimeout(120); await page.evaluate(() => __fake.off(60));
@@ -113,13 +114,13 @@ const shot = async (page, n) => { if (shots) await page.screenshot({ path: `${sh
   const total = await page.textContent('#ptTotal');
   ok(/^\d+ h \d\d min$/.test(total.trim()) && exp.totalMs > 3600000, 'total is shown as h min: ' + total.trim());
   ok(exp.activeDays >= 14 && exp.streak >= 3, 'seed: ' + exp.activeDays + ' days, streak ' + exp.streak);
-  ok((await page.$$eval('.ptime .kpi', (a) => a.map((x) => x.textContent.trim()))).length === 3, 'three tiles: total, 7 days, days in a row');
-  const rows = await page.$$eval('.blk.flush .row .t', (a) => a.map((x) => x.textContent.trim()));
+  ok(/in the last 7 days/.test(await page.textContent('.ptweek')) && /days? in a row/.test(await page.textContent('.ptime')), 'total, the last 7 days and days in a row');
+  const rows = await page.$$eval('.pdays .dayrow .t', (a) => a.map((x) => x.textContent.trim()));
   ok(rows[0].startsWith('Today ·') && rows[1].startsWith('Yesterday ·'), 'newest day first: ' + rows.slice(0, 3).join(' | '));
-  const dayRows = (await page.$$eval('.blk.flush', (a) => a.find((b) => b.textContent.includes('By day')).querySelectorAll('.row').length));
-  ok(dayRows === 14, 'by-day list shows 14 days first (' + dayRows + ')');
+  const dayRows = (await page.$$('.pdays .dayrow')).length;
+  ok(dayRows === 14, 'days list shows 14 days first (' + dayRows + ')');
   ok((await page.textContent('[data-act=days-all]')).startsWith('Show all'), 'button offers all days');
-  const meta = await page.$$eval('.blk.flush', (a) => a.find((b) => b.textContent.includes('By day')).querySelector('.row .meta').textContent);
+  const meta = await page.textContent('.pdays .dayrow .meta');
   ok(/\d+ tasks? · \d+%/.test(meta), 'day row has tasks and accuracy: ' + meta);
   const pt = await page.textContent('.ptime');
   ok(exp.pianoMs > 0 && exp.splitMs > exp.pianoMs && exp.totalMs === exp.splitMs && exp.oldMs > 0, 'report: piano ' + exp.pianoMs + ' (old ' + exp.oldMs + '), split ' + exp.splitMs + ', total ' + exp.totalMs);
@@ -129,13 +130,14 @@ const shot = async (page, n) => { if (shots) await page.screenshot({ path: `${sh
   ok(/piano \d+ min · app \d+ min/.test(meta), 'today row has piano and app time: ' + meta);
   await shot(page, 'p1-progress-top');
   await page.click('[data-act=days-all]');
-  const all = (await page.$$eval('.blk.flush', (a) => a.find((b) => b.textContent.includes('By day')).querySelectorAll('.row').length));
+  const all = (await page.$$('.pdays .dayrow')).length;
   ok(all === exp.days.length && all > 14, 'show all: ' + all + ' days');
   ok((await page.textContent('[data-act=days-all]')).startsWith('Show last 14'), 'button toggles back');
   await shot(page, 'p2-progress-all');
   ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'no sideways scroll');
-  // the older blocks of Progress are still there
-  const txt = await page.textContent('.scroll');
+  // the older blocks of Progress are still there, in its menu under Answers and rounds
+  await progMore(page, 'progans');
+  const txt = await page.textContent('#sheet');
   ok(['First try on your own · 7 days', 'Median time', 'Rounds', 'Notes · mastery', 'Coverage', 'Weak points', 'History'].every((x) => txt.includes(x)), 'earlier Progress blocks unchanged');
   // export carries the same days with answers and lessons
   const ex = await page.evaluate(() => JSON.parse(__piano.E.fullStatsJSON(__piano.data(), { tzMin: (t) => new Date(t).getTimezoneOffset() })));
@@ -148,14 +150,14 @@ const shot = async (page, n) => { if (shots) await page.screenshot({ path: `${sh
 {
   const { ctx, page, errors } = await mk('legacy');
   await page.click('[data-go=progress]:visible');
-  await page.waitForFunction(() => /By day/.test(document.querySelector('.main').textContent), null, { timeout: 5000 });
-  const rows = await page.$$eval('.blk.flush', (a) => [...a.find((b) => b.textContent.includes('By day')).querySelectorAll('.row')].map((r) => [r.querySelector('.t').textContent.trim(), r.querySelector('.meta').textContent.trim(), r.querySelector('.dtime').textContent.trim()]));
+  await page.waitForSelector('.pdays .dayrow', { timeout: 5000 });
+  const rows = await page.$$eval('.pdays', (a) => [...a[0].querySelectorAll('.dayrow')].map((r) => [r.querySelector('.t').textContent.trim(), r.querySelector('.meta').textContent.trim(), r.querySelector('.dtime').textContent.trim()]));
   const y = rows.find((r) => r[0].startsWith('Yesterday'));
   ok(y && y[2].startsWith('~') && /\d+ h|\d+ min/.test(y[2]), 'yesterday has an estimated time: ' + JSON.stringify(y));
   ok(y && /300 tasks/.test(y[1]) && /%/.test(y[1]) && /6 song tries/.test(y[1]) && !/Keys only/.test(y[1]), 'yesterday row shows tasks, accuracy and song runs: ' + (y && y[1]));
   await shot(page, 'p3-legacy-estimate');
   ok((await page.textContent('.ptime')).includes('estimate'), 'total says part of it is an estimate');
-  ok((await page.textContent('.scroll')).includes('~ = before time was measured'), 'the ~ is explained');
+  ok((await page.textContent('.ptime')).includes('~ = before time was measured'), 'the ~ is explained');
   const st = await page.evaluate(() => { const d = __piano.data(); return { est: d.est, n: d.sessions.filter((s) => s.est).length, saved: JSON.parse(localStorage.getItem('piano.data.v1')).est }; });
   ok(st.est === 1 && st.n >= 1 && st.saved === 1, 'estimated sessions are stored once: ' + JSON.stringify(st));
   await page.reload(); await page.waitForTimeout(400);
@@ -203,7 +205,8 @@ const shot = async (page, n) => { if (shots) await page.screenshot({ path: `${sh
   ok(st.cur.lessons[0].course === 1 && st.cur.lessons[0].extra === true, 'old lesson record: course 1, extra kept');
   await page.click('[data-go=progress]:visible');
   await page.waitForTimeout(200);
-  const kpi = (await page.textContent('#indAcc')).trim(), txt = await page.textContent('.scroll');
+  await progMore(page, 'progans');
+  const kpi = (await page.textContent('#indAcc')).trim(), txt = await page.textContent('#sheet');
   ok(kpi === '67%' && /4 of 6 tasks · 6 retries, repeats and hinted tasks not counted/.test(txt), 'Progress: first try on your own ' + kpi + ' (all answers would say 75 %)');
   ok(/0 of 2 first try on your own/.test(txt), 'weak points show the share on your own');
   await shot(page, 'p4-schema2');

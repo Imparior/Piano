@@ -53,6 +53,8 @@ await shot('02-connect');
 // 2. diagnostics: events, velocity, held list, chord detect
 await page.click('.bbar [data-go=play]');
 await sleep(100);
+await page.click('[data-v=freeconn]'); // the log is in the Connection sheet
+await sleep(100);
 await page.evaluate(() => { __fake.on(60, 71); __fake.on(64, 80); __fake.on(67, 90); });
 await sleep(50);
 let log = await page.textContent('#pl');
@@ -63,7 +65,8 @@ await shot('03-play-chord');
 await page.evaluate(() => { __fake.off(60); __fake.off(64); __fake.off(67); });
 log = await page.textContent('#pl');
 ok(/OFF\s+C4 60 held \d+ ms/.test(log), 'diagnostics logs Note Off with duration');
-ok((await page.textContent('#pc')) === '—', 'chord cleared after release');
+ok((await page.textContent('#pc')) === 'Play any keys', 'chord cleared after release');
+await page.click('#sheet [aria-label=Close]');
 
 // 3. note round: 20 correct answers in another octave, auto-next, label never stale
 await page.click('.bbar [data-go=practice]');
@@ -205,15 +208,18 @@ await page.click('.dhead .dclose');
 // 10. progress + backup/merge + undo
 await page.click('.bbar [data-go=progress]'); await sleep(100);
 await shot('09-progress');
-ok((await page.$$eval('.blk', (a) => (a.find((b) => b.textContent.includes('First try on your own')) || { textContent: '' }).querySelector('.kpi').textContent)).includes('%'), 'progress shows the first-try share on your own');
 ok(/^(<1 min|\d+ min)$/.test((await page.textContent('#ptTotal')).trim()), 'progress shows total practice time');
-await page.click('[data-act=sheet][data-v=export]');
+const more = async (v) => { await page.click('[data-v=progmore]'); await page.click(`#sheet [data-act=sheet][data-v=${v}]`); };
+await more('progans');
+ok((await page.textContent('#indAcc')).includes('%'), 'progress shows the first try accuracy');
+await page.click('#sheet [aria-label=Close]');
+await more('export');
 const json = await page.inputValue('#sheetText');
 ok(JSON.parse(json).v === 2, 'export gives valid JSON, schema 2');
 await page.click('.sheet [data-v=""]');
 await page.evaluate(() => { window.dispatchEvent(new Event('pagehide')); localStorage.setItem('piano.data.v1', JSON.stringify({ v: 1, items: {}, rounds: [] })); }); // taps mark data as unsaved, so flush first or the reload writes it back
 await page.reload(); await page.click('.bbar [data-go=progress]');
-await page.click('[data-act=sheet][data-v=import]');
+await more('import');
 await page.fill('#sheetText', json);
 await page.click('[data-act=merge]');
 await sleep(100);

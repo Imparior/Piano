@@ -131,8 +131,9 @@ document.addEventListener('click', async (e) => {
     case 'piece-go': pieceGo(); break;
     case 'gd': gdAct(t.dataset.x, v); break; // Guided Learning (0.52.0)
     case 'piece-lesson': if (S.ses.on) sesEnd(false); S.lenOnce = 0; sesStart('piece'); break; // Today's "Lesson: <piece>" (0.26.0)
-    case 'map': S.mapTrack = v || ''; go('skills'); break;
+    case 'map': if (v) S.skTab = v; go('skills'); break;
     case 'map-all': S.mapAll = !S.mapAll; show('skills'); break;
+    case 'sktab': S.skTab = v; show('skills'); break;
     case 'skill': S.skillSel = v; S.sheet = 'skill'; paintSheet(); break;
     case 'skill-go': skillGo(v); break;
     case 'hist-ses': { const rec = (ST.data.lessons || [])[+v]; if (rec) { S.sesDone = { rec, fresh: false }; go('sesdone'); } break; }
@@ -162,7 +163,7 @@ document.addEventListener('click', async (e) => {
     case 'skip': skip(); break;
     case 'next': nextTask(); break;
     case 'midi-connect': midi.connect(); break;
-    case 'pm-tog': await pmSet(!cfg.pianoMetro); show('settings'); break;
+    case 'pm-tog': await pmSet(v ? v === 'piano' : !cfg.pianoMetro); show('settings'); break;
     case 'pm-test': if (pmGo(80, 4)) { toast('The piano clicks 8 beats at 80 bpm'); setTimeout(() => { if (!metroOn() && !(S.sp && S.sp.pm)) pm.stop(); }, 6000); } break;
     case 'midi-scan': midi.refresh(); toast('Scanned'); break;
     case 'midi-test': if (!midi.sendNote(60)) toast('No MIDI output selected'); break;

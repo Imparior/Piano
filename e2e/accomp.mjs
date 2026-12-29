@@ -1,6 +1,7 @@
 // Accompaniment (0.20.0, redesign stage 6): left-hand patterns per piece, root position chords, chord feedback in Learn,
 // Chord names view, Chords sheet, pedal lane, Rhythm with chord changes on time + Balance + Pedal, progress per pattern.
 // Fake Web MIDI piano, Galaxy Z Fold open size. Run: python3 -m http.server 8123 & node e2e/accomp.mjs   (SHOTS=dir)
+import { pickSong, songMore } from './ui.mjs';
 import { createRequire } from 'module';
 import { framed } from './ui.mjs';
 const require = createRequire(import.meta.url);
@@ -45,14 +46,15 @@ const text = (sel) => page.$eval(sel, (e) => e.textContent).catch(() => '');
 const lastLog = () => page.evaluate(() => { const l = window.__piano.prog().log; return l[l.length - 1]; });
 
 // ---------- Songs list ----------
-const odeCard = await page.$('.blk:has(.h2:text-is("Ode to Joy"))');
-ok(!!odeCard && /Left hand: Bass note/.test(await odeCard.textContent()), 'Ode card: Left hand: Bass note');
-ok(!(await page.$('.blk:has(.h2:text-is("Ode to Joy · chords"))')), 'the old "Ode to Joy · chords" is not a separate song any more');
-ok(!!(await page.$('[data-x=lhlist][data-id=ode]')), 'Left hand… button on the Ode card');
+await pickSong(page, 'ode');
+ok(/Left hand: Bass note/.test(await text('.dpane')), 'Ode: Left hand: Bass note');
+ok(!(await page.$('.sgrow:has-text("Ode to Joy · chords")')), 'the old "Ode to Joy · chords" is not a separate song any more');
+await songMore(page, 'ode');
+ok(!!(await page.$('#sheet [data-x=lhlist][data-id=ode]')), 'Left hand pattern in the ⋯ of Ode');
 await shot('01-songs');
 
 // ---------- Pattern picker from the list ----------
-await page.click('[data-x=lhlist][data-id=ode]');
+await page.click('#sheet [data-x=lhlist][data-id=ode]');
 await sleep(300);
 ok((await page.$$('.sheet .prow')).length === 6, 'pattern sheet: 6 left-hand patterns for Ode');
 ok(/Bass note/.test(await text('.sheet .prow.cur')), 'Bass note is in use');

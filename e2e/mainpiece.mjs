@@ -1,6 +1,7 @@
 // Main piece (0.55.0, thread G): chosen in Songs and on Today (cfg.mainSong), lessons follow it, a Songs only piece can be
 // chosen, tapping it again goes back to the piece played last; the lesson with a main piece is lean.
 // Run: python3 -m http.server 8123 & node e2e/mainpiece.mjs   (SHOTS=dir saves screenshots; W, H set the size)
+import { songMore } from './ui.mjs';
 import { createRequire } from 'module';
 import { framed } from './ui.mjs';
 const require = createRequire(import.meta.url);
@@ -26,17 +27,22 @@ await page.goto(URL);
 await sleep(600);
 // default: no main piece, the card says "Your piece" or nothing yet
 ok((await cfgMain()) === '' || (await cfgMain()) === undefined, 'default: no main piece');
-// Songs: one button per piece
+// Songs: every piece has a "Main song" switch in its ⋯
 await page.evaluate(() => (location.hash = '#/songs'));
 await sleep(400);
-const btns = await page.$$eval('.mainbtn', (a) => a.map((x) => x.textContent.trim()));
-ok(btns.length >= 2 && btns.every((t) => /Make main/.test(t)), 'Songs: every piece has "Make main": ' + btns.join(' | '));
+const ids = await page.$$eval('[data-x=pick]', (a) => a.map((x) => x.dataset.v));
+const closeSheet = () => page.click('#sheet [aria-label=Close]');
+const mainOn = async (id) => { await songMore(page, id); const v = await page.getAttribute('#sheet .mainbtn', 'aria-checked'); await closeSheet(); return v; };
+const mainCount = async () => { let n = 0; for (const id of ids) if ((await mainOn(id)) === 'true') n++; return n; };
+const toggleMain = async (id) => { await songMore(page, id); await page.click('#sheet .mainbtn'); await sleep(300); if (await page.$('#sheet [aria-label=Close]')) await closeSheet(); };
+const sws = [];
+for (const id of ids) { await songMore(page, id); sws.push(await page.getAttribute('#sheet .mainbtn', 'aria-label')); await closeSheet(); }
+ok(ids.length >= 2 && sws.every((t) => t === 'Main song'), 'Songs: every piece has a "Main song" switch: ' + sws.join(' | '));
 await shot('m01-songs');
 // Shchedryk becomes the main piece
-await page.click('.mainbtn[data-id="shchedryk"]');
-await sleep(300);
-ok((await cfgMain()) === 'shchedryk', 'Make main stores cfg.mainSong');
-ok((await page.$$eval('.mainbtn', (a) => a.filter((x) => /★ Main piece/.test(x.textContent)).length)) === 1, 'exactly one piece is the main piece');
+await toggleMain('shchedryk');
+ok((await cfgMain()) === 'shchedryk', 'the switch stores cfg.mainSong');
+ok((await mainCount()) === 1, 'exactly one piece is the main piece');
 await shot('m02-songs-main');
 await page.evaluate(() => (location.hash = '#/home'));
 await sleep(500);
@@ -47,8 +53,7 @@ await shot('m03-today-main');
 // Nuvole Bianche is "Songs only": it can be chosen, and Today follows it
 await page.evaluate(() => (location.hash = '#/songs'));
 await sleep(300);
-await page.click('.mainbtn[data-id="nuvole-bianche"]');
-await sleep(300);
+await toggleMain('nuvole-bianche');
 ok((await cfgMain()) === 'nuvole-bianche', 'a Songs only piece can be the main piece');
 await page.evaluate(() => (location.hash = '#/home'));
 await sleep(600);

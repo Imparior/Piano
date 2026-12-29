@@ -99,7 +99,7 @@ ok((await page.$$('.trow')).length === 5, 'Skills card: the next skill of each t
 await shot('t01-first-day');
 await page.click('.trow[data-v=rd]');
 await sleep(300);
-ok((await text('.top h1')) === 'Skills' && (await page.$$('.mapgrid > .blk')).length === 6, 'a track row opens the skill map with six tracks');
+ok((await text('.top h1')) === 'Skill map' && (await page.$$('.mapgrid > .blk')).length === 6, 'a track row opens the skill map with six tracks');
 await shot('t02-map-first-day');
 
 // ---------- a learner after a few days

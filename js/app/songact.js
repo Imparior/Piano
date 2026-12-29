@@ -19,6 +19,7 @@ import { ST } from './state.js';
 import { beatStart } from './harmony.js';
 import { flowEnter } from './flowmode.js';
 import { lhBase, listenPattern, patStarted, usePattern } from './accomp.js';
+import { lhmPiece } from './lhmemory.js';
 
 /* Delay calibration (0.16.0; three steps since 0.64.0, plan "Rhythm Trainer" stage W1-A):
    sound: 8 clicks at 100 bpm from this device on the one clock; any key with each click. The median of key − click is
@@ -99,7 +100,7 @@ function calDone() {
   cal.old = cal.kind === 'pm' ? (cfg.lat && cfg.lat.pm != null ? cfg.lat.pm : 0) : latMs().ms;
   Object.assign(cal, r, { st: r.ok ? 'ok' : 'bad' });
   if (r.ok && cal.kind === 'pm') { cfg.lat = { ...(cfg.lat || {}), pm: r.ms, pmT: Date.now(), pmSpread: r.spread }; cal.ms = r.ms; saveCfg(); }
-  else if (r.ok) { cfg.lat = { ...(cfg.lat || {}), ms: Math.max(0, r.ms), t: Date.now(), spread: r.spread }; cal.ms = cfg.lat.ms; saveCfg(); const b = $('calBtn'); if (b) b.textContent = 'Delay ' + cfg.lat.ms + ' ms'; }
+  else if (r.ok) { cfg.lat = { ...(cfg.lat || {}), ms: Math.max(0, r.ms), t: Date.now(), spread: r.spread }; cal.ms = cfg.lat.ms; saveCfg(); const lm = $('latMeta'); if (lm) lm.textContent = cfg.lat.ms + ' ms, measured'; const b = $('calBtn'); if (b) b.textContent = 'Delay ' + cfg.lat.ms + ' ms'; }
   paintSheet();
 }
 
@@ -169,6 +170,14 @@ export function songAct(x, v, t) {
   const P = S.sp;
   if (/^f(ing|pk|po|pbar|pall|px)$/.test(x)) { fingAct(x, v); return; }
   switch (x) {
+    // Songs screen (new look, stage 6): pick a song or a bar, its hands, the ⋯ rows
+    case 'pick': S.sgSel = v; S.sgDet = true; S.sgBar = null; S.sgHands = ''; show('songs'); return;
+    case 'sgback': S.sgDet = false; show('songs'); return;
+    case 'sgbar': S.sgBar = +v; show('songs'); return;
+    case 'sghands': S.sgHands = v; show('songs'); return;
+    case 'sgfing': S.sheet = 'songfing'; paintSheet(); return;
+    case 'sghow': S.sheet = 'songsabout'; paintSheet(); return;
+    case 'sglhm': S.sheet = null; lhmPiece(t.dataset.id); return;
     case 'go': { // Continue on the Songs list: open the piece at its next step (a loop goes back to its phrase)
       const song = findSong(t.dataset.id), from = +t.dataset.from, to = +t.dataset.to, h = t.dataset.hands;
       if (!song) return;

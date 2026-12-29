@@ -116,8 +116,8 @@ const run = async (W, H, opt) => {
     await sleep(800);
     await page.evaluate(() => window.__piano.go('settings'));
     await sleep(300);
-    const set = await page.evaluate(() => { const b = document.querySelector('[data-act=pm-tog]'); return b && b.getAttribute('aria-checked'); });
-    ok(set === 'true', tag + ': Settings › Piano shows Metronome on piano on');
+    const set = await page.evaluate(() => { const b = document.querySelector('[data-act=pm-tog][data-v=piano]'); return b && b.getAttribute('aria-pressed'); });
+    ok(set === 'true', tag + ': Settings › Piano shows the click comes from Piano');
   }
   ok(!errors.length, tag + ': no page errors ' + errors.join(' | '));
   await ctx.close();

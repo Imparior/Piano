@@ -1,6 +1,6 @@
 // Learn / Perform song screen (0.40.0, plan "Learn vs Perform" stage W2-E, mockup approved by Viktor 2026-12-13 "Да да").
 // Pure string builders over the attempt engine (attempts.js, mastery.js, perform.js): no DOM access.
-//   mapBox(o)                   the bar map coloured by status (grey, blue, orange, green; dot = confirmed, ring = kept)
+//   mapBox(o)                   the bar map (barmap.js: fill = how well known, copper = wrong lately; dot = confirmed, ring = kept)
 //   learnResult(r)              the short block after every Learn try: this try, first 5 / last 5, hardest spot, streak
 //   performResult(r)            the nine separate numbers after a Perform try, the passes still needed for Confirmed
 //   progressPanel(r)            the folding Progress panel: status and the rule for the next one, numbers, trend,
@@ -8,6 +8,7 @@
 // Words on screen stay plain ("tries", "trouble spots", "steady", "confirmed"); the eight status names of the brief
 // are in the panel.
 import * as E from './engine/index.js';
+import { barGrid, barLegend } from './barmap.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 export const barsText = (from, to) => (to - from === 1 ? 'Bar ' + (from + 1) : 'Bars ' + (from + 1) + '–' + to);
@@ -68,16 +69,16 @@ export function mapBox(o) {
   const parts = [E.wordSummary(words) || 'not started', conf ? conf + ' confirmed by Perform' : ''].filter(Boolean);
   const sum = `<span class="mapw">${where}</span><span class="meta">${parts.join(' · ')}</span>`;
   const inR = (b) => o.from != null && b >= o.from && b < o.to;
-  const cells = looks.map((l, b) => `<button class="mc ${l.cls}${inR(b) ? ' in' : ''}${o.sel === b ? ' sel' : ''}" data-act="sg" data-x="mbar" data-v="${b}" aria-label="Bar ${b + 1}, ${esc(l.word)}"${o.sel === b ? ' aria-pressed="true"' : ''}><span>${b + 1}</span>${l.mark ? `<i class="${l.mark}"></i>` : ''}</button>`).join('');
-  const lg = E.WORDS.filter((w) => words.includes(w)).map((w) => `<span><i class="mc w-${w}"></i>${esc(E.WORD_NAME[w])}</span>`).join('') + markLegend(looks.map((l) => l.mark));
+  const cells = looks.map((l, b) => `<button class="mc ${l.cls}${inR(b) ? ' in' : ''}${o.sel === b ? ' sel' : ''}${o.cut && o.cut.has(b) ? ' cut' : ''}" data-act="sg" data-x="mbar" data-v="${b}" aria-label="Bar ${b + 1}, ${esc(l.word)}"${o.sel === b ? ' aria-pressed="true"' : ''}><span>${b + 1}</span>${l.mark ? `<i class="${l.mark}"></i>` : ''}</button>`);
+  const lg = barLegend(!!(o.cut && o.cut.size), markLegend(looks.map((l) => l.mark)));
   let line = '';
   if (o.sel != null && o.sel < o.n) {
     const f = barOffer(o.sel, o.st[o.sel], o.n, o.cur, o.w[o.sel]);
     line = `<div class="mline2"><div class="mtx"><div class="t">${esc(f.title)}</div><div class="meta">${esc(f.why)}</div></div><div class="btns">${f.btn ? `<button class="btn pri" data-act="sg" data-x="mgo" data-v="${f.go.mode}:${f.go.from}:${f.go.to}">${esc(f.btn)}</button>` : ''}${o.dr != null ? `<button class="btn" data-act="sg" data-x="dgo" data-v="${o.dr}">Practice this spot</button>` : ''}<button class="btn" data-act="sg" data-x="bar" data-v="${o.sel}">Details</button></div></div>`;
   }
   return `<div class="maph">${sum}</div>
-   <div class="mgrid" style="grid-template-columns:repeat(${o.cols},minmax(0,1fr))">${cells}</div>
-   <div class="mlg">${lg}<span class="meta">${esc(HANDS[o.hands] || '')} · tap a bar</span></div>${line}`;
+   ${barGrid(cells, 'mgrid')}
+   ${lg}<div class="meta mlg">${esc(HANDS[o.hands] || '')} · tap a bar</div>${line}`;
 }
 
 /* ---------- status pill (phrase header) ---------- */
