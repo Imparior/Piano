@@ -1,7 +1,7 @@
 // By feel (0.12.0): Practice > Notes > Mode By feel. Steps, the drill on a beat, pause, misses, summary, unlock.
 // Run: python3 -m http.server 8123 & node e2e/feel.mjs   (SHOTS=dir saves screenshots; W, H, DSF set the size)
 import { createRequire } from 'module';
-import { framed } from './ui.mjs';
+import { framed, drill } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -29,10 +29,10 @@ const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= d
 
 await page.goto(URL + '#/practice');
 await sleep(400);
-await page.click('[data-act="ptab"][data-v="notes"]'); await sleep(150);
-ok(/Mode/.test(await page.textContent('.blk.flush')) && (await page.getAttribute('[data-p="notes.mode"][data-v="classic"]', 'aria-pressed')) === 'true', 'Notes tab: Mode row on top, Classic by default');
+ok((await page.getAttribute('[data-act="drill"][data-v="find"]', 'aria-current')) === 'true', 'Drills opens on Find notes (the classic drill) by default');
+await drill(page, 'find'); await sleep(150);
 ok(/Octave/.test(await page.textContent('.blk.flush')) || /Hands/.test(await page.textContent('.blk.flush')), 'Classic keeps its rows');
-await page.click('[data-p="notes.mode"][data-v="feel"]'); await sleep(150);
+await drill(page, 'feel'); await sleep(150);
 ok((await page.locator('.lstep').count()) === 7, '7 steps');
 ok(/40 bpm now/.test(await page.textContent('.lstep.now')), 'step 1 is now, 40 bpm now');
 ok((await page.locator('.lstep.lock').count()) === 6, '6 steps locked');
@@ -135,7 +135,7 @@ await sleep(300); await shot('12-wait-lh');
 await page.click('[data-act="feel-close"]'); await sleep(200);
 ok(page.url().endsWith('#/practice'), 'Close goes back to Practice');
 // Classic mode still works
-await page.click('[data-p="notes.mode"][data-v="classic"]'); await sleep(150);
+await drill(page, 'find'); await sleep(150);
 await page.click('[data-act="start"][data-kind="note"]'); await sleep(300);
 ok(page.url().endsWith('#/train') && (await page.locator('#kbw svg').count()) === 1, 'Classic round still opens with the keyboard');
 ok(!errors.length, 'no console errors' + (errors.length ? ': ' + errors.join(' | ') : ''));

@@ -13,6 +13,8 @@ import { cfClose, cfDone, cfPause, cfResume, cfStart } from './chfeel.js';
 import { rp2Close, rp2Next, rp2Show, rp2Start } from './readpiano.js';
 import { ckSkip, ckStart, ckStop } from './minutecheck.js';
 import { courseInfo } from './staffcourse.js';
+import { drillOf } from '../drillsview.js';
+import { lhmSong } from './lhmemory.js';
 import { latGuess, latMs } from './songcore.js';
 import { audio, stopListen, tone } from './listen.js';
 import { PM_NONE, PM_UNSURE, pm, pmFree, pmGo, pmGrid, touch } from './hub.js';
@@ -78,7 +80,15 @@ export function drillAct(a, v) {
   return false;
 }
 
-export const drillInfo = () => { if (S.ptab === 'read' && cfg.read.input === 'Course') return { course: courseInfo() }; if (S.ptab !== 'rhythm') return {}; if (cfg.rhythm.src === 'course') { if (E.rcMigrate(ST.data, Date.now())) saveData(); return { rc: { course: E.rcCourse(ST.data), sel: S.rcSel, lat: latMs(), song: SHCHEDRYK } }; } const list = rpList(), sel = rpSelIx(list), p = list[sel]; return { rhy: { list, sel, bpm: p ? rpBpm(p) : E.PAT.START } }; };
+export const drillInfo = () => {
+  const d = drillOf(S, cfg);
+  const X = { h: ST.data.harmony || d === 'build' || d === 'steps' || d === 'chg' ? S.hmodel() : null }; // the chords' state is made when a chord drill is opened, as before
+  if (d === 'lhm') { const s = lhmSong(); X.lhm = s ? s.title : 'Add a piece with a left hand first'; }
+  if (d === 'read') X.course = courseInfo();
+  else if (d === 'rc') { if (E.rcMigrate(ST.data, Date.now())) saveData(); X.rc = { course: E.rcCourse(ST.data), sel: S.rcSel, lat: latMs(), song: SHCHEDRYK }; }
+  else if (d === 'basics' || d === 'piece' || d === 'random') { const list = rpList(), sel = rpSelIx(list), p = list[sel]; X.rhy = { list, sel, bpm: p ? rpBpm(p) : E.PAT.START }; }
+  return X;
+};
 
 
 /* Rhythm patterns: one key, the click from Start, the first key sets bar 1 on the nearest click (start rule C). */

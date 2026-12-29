@@ -4,9 +4,11 @@
 import * as E from './engine/index.js';
 import { GLYPHS } from './glyphs.js';
 import { chip, fmt } from './views.js';
+import { dframe, dkb, psec, pnum } from './drillframe.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const SP = 10, SC = SP / 250, HEAD = GLYPHS.noteheadWhole.w * SC, COL = 46, MIN_COLS = 4;
+// outlines are 360 units per staff space, the advance widths w are on 250
+const SP = 10, SC = SP / 360, HEAD = GLYPHS.noteheadWhole.w * SP / 250, COL = 46, MIN_COLS = 4;
 const LET = 'CDEFGAB';
 // Staff step of a note (white-key steps, 0 = C4) as written: the letter of its name decides (F♯4 sits on F).
 export function stepOfName(m, name) {
@@ -62,20 +64,20 @@ export function srStaff(o) {
     // notes a step apart in one column (a second) sit on both sides of the stem line, as in print
     placed.sort((a, b) => a.s - b.s);
     placed.forEach((n, k) => { n.dx = k && placed[k - 1].s === n.s - 1 && !placed[k - 1].dx ? HEAD - 1 : 0; });
+    const named = placed.filter((n) => n.label && !n.shift); // two names under one column stand side by side, low to high
     for (const n of placed) {
-      const hx = x - HEAD / 2 + (n.dx || 0) + (n.shift || 0);
+      const hx = x - HEAD / 2 + (n.dx || 0) + (n.shift || 0), side = named.length > 1 && named.includes(n) ? (named.indexOf(n) - (named.length - 1) / 2) * 18 - (n.dx || 0) : 0;
       for (const l of ledgers(n.clef, n.s)) out.push(`<line class="sl led" x1="${(hx - 4).toFixed(1)}" x2="${(hx + HEAD + 4).toFixed(1)}" y1="${yOf(n.clef, l, n.off)}" y2="${yOf(n.clef, l, n.off)}"/>`);
       const acc = n.acc || (/♯/.test(n.name || '') ? 'accidentalSharp' : /♭/.test(n.name || '') ? 'accidentalFlat' : /♮/.test(n.name || '') ? 'accidentalNatural' : '');
       if (acc && !n.noAcc) out.push(glyph(acc, hx - (acc === 'accidentalFlat' ? 11 : 13), n.y, n.cls));
       out.push(glyph('noteheadWhole', hx, n.y, 'nh' + (n.cls ? ' ' + n.cls : '')));
-      if (n.label) out.push(`<text class="nl ${n.cls || ''}" x="${(hx + HEAD / 2).toFixed(1)}" y="${n.labelY || (n.cls === 'bad' && n.shift ? labelY + 11 : labelY)}">${esc(n.label)}</text>`);
+      if (n.label) out.push(`<text class="nl ${n.cls || ''}" x="${(hx + HEAD / 2 + side).toFixed(1)}" y="${n.labelY || (n.cls === 'bad' && n.shift ? labelY + 11 : labelY)}">${esc(n.label)}</text>`);
     }
     if (o.caret === i) out.push(`<path class="car" d="M${x - 5} ${labelY + 9} L${x + 5} ${labelY + 9} L${x} ${labelY + 3} Z"/>`);
   });
   return out.join('') + '</svg>';
 }
 
-const closeBtn = (act) => `<button class="btn sq" data-act="${act}" aria-label="Close">×</button>`;
 const top = (t, left, right) => `<div class="top">${left || ''}<h1>${t}</h1>${right === undefined ? '' : right}</div>`;
 const row = (t, m, right) => `<div class="row"><div class="g"><div class="t">${t}</div>${m ? `<div class="meta">${m}</div>` : ''}</div>${right || ''}</div>`;
 // The six help stages of a note as dots: filled = reached.
@@ -84,13 +86,14 @@ export const levelDots = (lv) => `<span class="lvd" title="${esc(E.SR_LEVELS[lv]
 // The round screen. app.js fills #sk (what to do), #slv (the note's stage), #sst (staff), #ss (help line), #sf
 // (feedback), #sdir (Higher / Same / Lower for the direction drill), the keyboard and the side panel.
 export function vSread(S) {
-  return `<div class="top">${closeBtn('sr-close')}<div class="bar"><i id="pbar" style="width:0%"></i></div><span class="meta num" id="pcount"></span>${chip(S.midi)}</div>
-  <div class="scroll"><div class="train"><div class="grid">
-   <div class="blk"><div class="prompt"><div class="k" id="sk"></div><div class="srlv" id="slv"></div><div class="srbox" id="sst"></div><div class="s" id="ss"></div><div class="fb" id="sf">&nbsp;</div>
-    <div class="btns eq srdir" id="sdir" hidden><button class="btn" data-act="sr-dir" data-v="down">↓ Lower</button><button class="btn" data-act="sr-dir" data-v="same">= Same</button><button class="btn" data-act="sr-dir" data-v="up">↑ Higher</button></div></div></div>
-   <div class="blk" style="padding:12px"><div class="kb" id="kbw"></div></div>
-   <div class="btns eq"><button class="btn ghost" data-act="sr-show" id="sshow">Show me</button><button class="btn pri" data-act="sr-next" id="snext" hidden>Next</button></div>
-  </div><div class="side2"><div class="blk"><p class="cap">This round</p><div class="kpi num" id="sAcc">—</div><div class="meta">right first try, without help</div></div><div class="blk flush"><p class="cap" style="padding-top:10px">Help on each note</p><div id="snotes"></div></div></div></div></div>`;
+  return dframe({
+    close: 'data-act="sr-close"', why: true, title: 'Play the note you see', goal: '<span id="pcount" class="num"></span> · first try counts', chip: chip(S.midi),
+    stage: `<div class="blk"><div class="prompt"><div class="k" id="sk"></div><div class="srlv" id="slv"></div><div class="srbox" id="sst"></div><div class="s" id="ss"></div>
+    <div class="btns eq srdir" id="sdir" hidden><button class="btn" data-act="sr-dir" data-v="down">↓ Lower</button><button class="btn" data-act="sr-dir" data-v="same">= Same</button><button class="btn" data-act="sr-dir" data-v="up">↑ Higher</button></div></div></div>`,
+    line: '<div class="fb" id="sf">&nbsp;</div>', kb: '<div class="dkb"><div class="kb" id="kbw"></div></div>',
+    left: '<button class="btn ghost" data-act="sr-show" id="sshow">Show me</button>', right: '<button class="btn pri" data-act="sr-next" id="snext" hidden>Next</button>',
+    plate: psec('', pnum('sAcc', 'Right first try, without help')) + psec('Help on each note', '<div id="snotes"></div>'),
+  });
 }
 // The notes of the unit and their stage (side panel and result).
 export const notesList = (notes) => (notes.length ? notes.map((n) => row(esc(n.name), esc(E.SR_LEVELS[n.lv] || ''), levelDots(n.lv))).join('') : '<div class="empty" style="padding:12px 0">Notes you know, mixed.</div>');
@@ -98,12 +101,12 @@ export const notesList = (notes) => (notes.length ? notes.map((n) => row(esc(n.n
 // An explanation card. app.js paints #ik (step line), #ist (staff), #ii (instruction), #if (feedback) and the keys.
 export function vSreadIntro(S) {
   const I = S.sri, def = E.SR_INTROS.find((x) => x.id === I.id) || {};
-  return `<div class="top">${closeBtn('sr-iclose')}<h1>${esc(def.t || 'The staff')}</h1><span class="meta num">${I.k + 1} of ${I.ids.length}</span>${chip(S.midi)}</div>
-  <div class="scroll"><div class="train"><div class="grid">
-   <div class="blk"><div class="prompt"><div class="k" id="ik"></div><div class="srbox intro" id="ist"></div><div class="s" id="ii"></div><div class="fb" id="if">&nbsp;</div></div></div>
-   <div class="blk" style="padding:12px" id="ikb"><div class="kb" id="kbw"></div></div>
-   <div class="btns eq"><button class="btn ghost" data-act="sr-ilisten" id="ilisten">Listen</button><button class="btn pri" data-act="sr-inext" id="inext" disabled>Next</button></div>
-  </div></div></div>`;
+  return dframe({
+    close: 'data-act="sr-iclose"', title: esc(def.t || 'The staff'), goal: `<span class="num">${I.k + 1} of ${I.ids.length}</span>`, chip: chip(S.midi), bar: false,
+    stage: '<div class="blk"><div class="prompt"><div class="k" id="ik"></div><div class="srbox intro" id="ist"></div><div class="s" id="ii"></div></div></div>',
+    line: '<div class="fb" id="if">&nbsp;</div>', kb: dkb('ikb'),
+    left: '<button class="btn ghost" data-act="sr-ilisten" id="ilisten">Listen</button>', right: '<button class="btn pri" data-act="sr-inext" id="inext" disabled>Next</button>',
+  });
 }
 
 // The result of a round.
@@ -122,17 +125,15 @@ export function vSreadDone(S) {
   </div></div></div>`;
 }
 
-// Practice › Read notes › Course: units with their state, the explanations, Start.
-export function sreadSetup(C, tabRow, modeRow) {
+// Drills › Staff course: the units with their state, the explanations, Start ({ text, start, note, body }).
+export function sreadSetup(C) {
   const sel = C.units.find((u) => u.id === C.sel) || C.units[0];
   const lad = `<div class="lad">${C.units.map((u, i) => `<button class="lstep ${u.state === 'done' ? 'done' : u.state === 'lock' ? 'lock' : 'now'}${u.id === sel.id ? ' sel' : ''}" data-act="sr-unit" data-v="${u.id}"><span class="lnum">${u.state === 'done' ? '✓' : i + 1}</span><span class="g"><span class="t">${esc(u.t)}</span><div class="meta">${esc(E.srText(u))}</div></span><span class="r">${u.state === 'done' ? 'Practiced' : u.state === 'lock' ? 'Later' : u.of ? u.got + ' of ' + u.of : ''}</span></button>`).join('')}</div>`;
   const intros = E.SR_INTROS.map((x) => `<button class="chip${C.seen[x.id] ? '' : ' acc'}" data-act="sr-intro" data-v="${x.id}">${esc(x.t)}</button>`).join('');
-  const left = `<div class="blk flush">${modeRow}</div><div class="blk flush"><p class="cap" style="padding-top:10px">Staff course</p>${lad}</div>`;
-  const right = `<div class="blk" style="align-self:start"><p class="cap">${sel.state === 'done' ? 'Practiced · play it again any time' : sel.state === 'lock' ? 'Comes later · you can try it now' : 'Next'}</p><div class="h2">${esc(sel.t)}</div><div class="meta" style="margin:2px 0 12px">${esc(E.srText(sel))}</div>
-    ${sel.notes.length ? `<div style="margin:0 0 12px">${notesList(sel.notes)}</div>` : ''}
-    <p class="meta" style="margin:0 0 14px">Play on the piano. A new note shows its name and key first; the help goes away as you get it right and comes back after a miss. No clock.</p>
-    <button class="btn pri lg" style="width:100%" data-act="sr-start" data-v="${sel.id}">Start</button>
-    ${C.piece ? `<p class="cap" style="margin-top:16px">From your piece</p><button class="btn" style="width:100%" data-act="sr-start" data-v="pc">Notes from your piece · ${C.piece} ${C.piece === 1 ? 'note' : 'notes'}</button><p class="meta" style="margin:6px 0 0">${esc(E.srText(E.SR_PIECE))}</p>` : ''}
-    <p class="cap" style="margin-top:16px">How the staff works</p><div class="chips">${intros}</div></div>`;
-  return `<div class="scroll"><div class="grid g21"><div class="grid">${tabRow}${left}</div>${right}</div></div>`;
+  const about = `<div class="blk"><p class="cap">${sel.state === 'done' ? 'Practiced · play it again any time' : sel.state === 'lock' ? 'Comes later · you can try it now' : 'Next'} · ${esc(sel.t)}</p><p class="meta">${esc(E.srText(sel))}</p>
+    ${sel.notes.length ? notesList(sel.notes) : ''}<p class="meta">A new note shows its name and key first; the help goes away as you get it right and comes back after a miss. No clock.</p></div>`;
+  const units = `<div class="blk flush"><p class="cap">Staff course</p>${lad}</div>`;
+  const piece = C.piece ? `<div class="blk"><p class="cap">From your piece</p><div class="btns"><button class="btn" data-act="sr-start" data-v="pc">Notes from your piece · ${C.piece} ${C.piece === 1 ? 'note' : 'notes'}</button></div><p class="meta">${esc(E.srText(E.SR_PIECE))}</p></div>` : '';
+  const how = `<div class="blk"><p class="cap">How the staff works</p><div class="chips">${intros}</div></div>`;
+  return { text: 'See a note, play it on the piano. The help fades as you get them right.', start: `<button class="btn pri" data-act="sr-start" data-v="${sel.id}">Start</button>`, note: sel.t, body: about + units + piece + how };
 }

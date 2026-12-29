@@ -1,7 +1,7 @@
 // 0.8.0: same note with both hands, play the note from the staff on the piano, runs of one kind in mixed rounds.
 // Run: python3 -m http.server 8123 & node e2e/hands.mjs   (SHOTS=dir saves screenshots; W, H, DSF set the size)
 import { createRequire } from 'module';
-import { framed } from './ui.mjs';
+import { framed, drill } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -46,7 +46,7 @@ const go = async (hash) => { await page.evaluate((h) => window.__piano.go(h), ha
 // ---------- both hands
 await setCfg(() => { const c = window.__piano.cfg(); c.notes.hands = 'Both'; c.notes.prompt = 'Letter'; });
 await go('practice');
-await page.click('[data-act="ptab"][data-v="notes"]'); await sleep(150);
+await drill(page, 'find'); await sleep(150);
 ok(/Hands/.test(await page.textContent('.blk.flush')) && /left hand the lower/.test(await page.textContent('.blk.flush')), 'Notes tab has Hands: One / Both');
 await shot('h1-practice-hands');
 await page.evaluate(() => window.__piano.startRound('note')); await sleep(250);
@@ -92,9 +92,8 @@ await setCfg(() => { window.__piano.cfg().notes.hands = 'One'; });
 
 // ---------- play the note from the staff on the piano
 await go('practice');
-await page.click('[data-act="ptab"][data-v="read"]'); await sleep(150);
-await page.click('[data-act="cfg"][data-p="read.input"][data-v="Piano"]'); await sleep(150);
-ok(/Play what you see on the piano/.test(await page.textContent('.scroll')), 'Read notes tab: Answer with Piano / Buttons');
+await drill(page, 'readp'); await sleep(150);
+ok(/Play what you see on the piano/.test(await page.textContent('.scroll')), 'Phrases on the piano: its own drill');
 await shot('s1-read-tab-piano');
 // since 0.21.0 the piano answers are Read notes on the piano: step 1 = one landmark note on the staff (e2e/drills.mjs has the rest)
 await page.click('[data-act="rp2-start"]'); await sleep(300);
@@ -112,8 +111,8 @@ await shot('s3-staff-correct');
 await page.click('[data-act="rp2-close"]'); await sleep(200);
 // Notes tab, prompt Staff: same pool as Read notes
 await setCfg(() => { const c = window.__piano.cfg(); c.notes.prompt = 'Staff'; c.read.input = 'Buttons'; });
-await go('practice'); await page.click('[data-act="ptab"][data-v="notes"]'); await sleep(150);
-ok(/Clef/.test(await page.textContent('.blk.flush')) && /same notes as Read notes/i.test(await page.textContent('.blk.flush')), 'Notes tab, Prompt Staff: same notes and Clef as Read notes');
+await go('practice'); await drill(page, 'find'); await sleep(150);
+ok(/Clef/.test(await page.textContent('.blk.flush')) && /same notes as Name the note/i.test(await page.textContent('.blk.flush')), 'Notes tab, Prompt Staff: same notes and Clef as Read notes');
 ok((await page.evaluate(() => window.__piano.E.poolFor('note', window.__piano.cfg())[0])) === 'staff:67', 'Staff pool starts with the treble G');
 await setCfg(() => { window.__piano.cfg().notes.prompt = 'Letter'; });
 

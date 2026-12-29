@@ -2,6 +2,7 @@
 // Read notes answered on the piano, the Notes one-minute check. Pure string builders, like views.js; app.js paints live parts.
 import * as E from './engine/index.js';
 import { chip, fmt, staff } from './views.js';
+import { dframe, dkb, psec, pnum } from './drillframe.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const row = (t, m, right) => `<div class="row"><div class="g"><div class="t">${t}</div>${m ? `<div class="meta">${m}</div>` : ''}</div>${right || ''}</div>`;
@@ -13,7 +14,6 @@ export const NEW = '<span class="ntag">New</span>';
 export const LOCK = '<svg class="lock-i" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
 const pcent = (a, b) => (b ? Math.round((a / b) * 100) : 0) + ' %';
 const handTag = (h) => (h === 'r' ? '<span class="hand r">Right hand</span>' : h === 'l' ? '<span class="hand l">Left hand</span>' : '<span class="hand r">Both hands</span>');
-const closeBtn = (act) => `<button class="btn sq" data-act="${act}" aria-label="Close">×</button>`;
 const logRows = (a) => a.slice(-8).reverse().map(([t, ok, ms]) => `<div class="row" style="min-height:40px"><div class="g">${esc(t)}</div><span class="meta num">${ms ? fmt(ms) : ok === null ? 'skipped' : 'late'}</span><span style="color:var(--${ok ? 'pos' : 'neg'});width:14px;text-align:right">${ok ? '✓' : '×'}</span></div>`).join('');
 
 // A step list (By feel, Shifts, Read on the piano): done ✓, now, locked; right side text by the caller.
@@ -110,42 +110,42 @@ export function miniSvg(p) {
   return s.join('') + '</svg>';
 }
 const SRC_META = { basics: 'The rhythm values in teaching order', piece: 'Every different rhythm in Shchedryk, one bar each. Identical bars count once', random: 'New bars made only from values you have passed' };
-// list = patterns with { st: pass|now|open|lock, best, why, note }; sel = index; bpm = tempo of the selected pattern
-export function vRhySetup(S, cfg, list, sel, bpm, tabRow) {
+// list = patterns with { st: pass|now|open|lock, best, why, note }; sel = index; bpm = tempo of the selected pattern.
+// The setups of the Drills list (drillsview.js) return { text, start, note, body }.
+export function vRhySetup(S, cfg, list, sel, bpm) {
   const drop = cfg.rhythm.drop !== 'steady', src = cfg.rhythm.src, p = list[sel];
   const rows = list.map((x, i) => {
     const st = x.st, r = st === 'lock' ? esc(x.why) : st === 'pass' ? `pass · ${x.best} bpm` : esc(x.note || 'not tried');
     return `<button class="lstep ${st === 'pass' ? 'done' : st === 'now' ? 'now' : st === 'lock' ? 'lock' : ''}${i === sel ? ' sel' : ''}" data-act="rp-pat" data-v="${i}"><span class="lnum">${st === 'pass' ? '✓' : i + 1}</span><span class="g"><span class="t">${esc(x.name)}</span><span class="pm">${miniSvg(x)}</span><div class="meta">${x.where ? esc(x.where) + ' · ' : x.sig + '/4 · '}${r}</div></span>${st === 'lock' ? '<span class="r">' + LOCK + '</span>' : ''}</button>`;
   }).join('');
-  const left = `<div class="blk flush">
-    ${row('Patterns', SRC_META[src], segH('rhythm.src', [['course', 'Course'], ['basics', 'Basics'], ['piece', 'Shchedryk'], ['random', 'Random']], src))}
+  const settings = `<div class="blk flush"><p class="cap">Settings</p>
     ${row('Metronome', drop ? 'Bars 3 and 4 have no click and no moving line: keep the tempo yourself' : 'Clicks in every bar', segH('rhythm.drop', [['steady', 'Steady'], ['drop', 'Drops out']], drop ? 'drop' : 'steady'))}
-    ${row('Key', 'Play any one key, any hand. Only the timing counts here', '<span class="chip">Any key</span>')}
+    ${row('Key', 'Play any one key, any hand. Only the timing counts here', '<span class="meta">Any key</span>')}
     ${p ? row('Tempo', 'Quarter note = 1 beat', `<div class="btns" style="flex-wrap:nowrap;align-items:center"><button class="btn sq" data-act="rp-bpm" data-v="-5" aria-label="Slower">−</button><span class="num" style="min-width:64px;text-align:center;font-weight:600">${bpm} bpm</span><button class="btn sq" data-act="rp-bpm" data-v="5" aria-label="Faster">+</button></div>`) : ''}
-  </div>
-  <div class="blk flush plist"><p class="cap" style="padding-top:10px">${src === 'piece' ? 'Shchedryk · 3/4' : src === 'random' ? 'Random' : 'Basics'}</p>${list.length ? `<div class="lad">${rows}</div>` : '<div class="empty">Pass a pattern of Basics first: random bars use only what you have passed.</div>'}
-  ${src === 'random' ? (list.length ? '<div class="btns" style="margin:4px 0 12px"><button class="btn" data-act="rp-new">New pattern</button></div>' : '') : '<p class="meta" style="margin:4px 0 12px">Two different patterns passed in a row make the rhythm skill Practiced.</p>'}</div>`;
-  const right = p ? `<div class="blk" style="align-self:start"><p class="cap">Pattern · ${p.sig}/4</p><div class="h2">${esc(p.name)}</div>
+  </div>`;
+  const pats = `<div class="blk flush plist"><p class="cap">${src === 'piece' ? 'Patterns · Shchedryk · 3/4' : src === 'random' ? 'Patterns · random' : 'Patterns · basics'}</p>${list.length ? `<div class="lad">${rows}</div>` : '<div class="empty">Pass a pattern of Basics first: random bars use only what you have passed.</div>'}
+    ${src === 'random' ? (list.length ? '<div class="btns" style="margin:8px 0"><button class="btn" data-act="rp-new">New pattern</button></div>' : '') : '<p class="meta">Two different patterns passed in a row make the rhythm skill Practiced.</p>'}</div>`;
+  const look = p ? `<div class="blk"><p class="cap">${esc(p.name)} · ${p.sig}/4</p>
     <div class="pbig rbars" style="grid-template-columns:repeat(${p.bars.length},1fr)">${p.bars.map((b) => `<div class="rbar">${barSvg(b, p.sig)}</div>`).join('')}</div>
-    <p class="meta" style="margin:0 0 8px">${bpm} bpm · ${E.PAT.RUN_BARS} bars${drop ? ' · no click in bars 3 and 4' : ''}. Count out loud with the numbers under the notes.</p>
-    <p class="meta" style="margin:0 0 8px">The click starts at Start. Come in on beat 1 of any bar: your first note sets bar 1 on the nearest click.</p>
-    <p class="meta" style="margin:0 0 14px"><b style="color:var(--ink)">Pass:</b> every note played, at most 1 extra, at least 85 % on the beat. Two passes: tempo +10 %.</p>
-    ${p.st === 'lock' ? `<p class="meta" style="margin:0 0 10px">${LOCK} ${esc(p.why)}. You can still try it.</p>` : ''}
-    <div class="btns eq"><button class="btn" data-act="rp-listen">Listen</button><button class="btn pri lg" data-act="rp-start">Start</button></div></div>` : '';
-  return `<div class="scroll"><div class="grid g21"><div class="grid">${tabRow}${left}</div>${right}</div></div>`;
+    <p class="meta">${bpm} bpm · ${E.PAT.RUN_BARS} bars${drop ? ' · no click in bars 3 and 4' : ''}. Count out loud with the numbers under the notes. The click starts at Start. Come in on beat 1 of any bar: your first note sets bar 1 on the nearest click.</p>
+    <p class="meta"><b style="color:var(--ink)">Pass:</b> every note played, at most 1 extra, at least 85 % on the beat. Two passes: tempo +10 %.</p>
+    ${p.st === 'lock' ? `<p class="meta">${LOCK} ${esc(p.why)}. You can still try it.</p>` : ''}</div>` : '';
+  return { text: SRC_META[src] + '. Play them on one key, on the beat.', start: p ? '<button class="btn pri" data-act="rp-start">Start</button><button class="btn" data-act="rp-listen">Listen</button>' : '', body: look + pats + settings };
 }
 export function vRhy(S) {
   const D = S.rr, p = D.p;
-  return `<div class="top">${closeBtn('rp-close')}<div class="bar"><i id="rprog" style="width:0%"></i></div><span class="meta num" id="rcount"></span><span class="chip acc num bpm">${D.bpm} bpm</span><button class="btn" data-act="rp-pause" id="pauseBtn">Pause</button></div>
-  <div class="scroll"><div class="train"><div class="grid">
-   <div class="blk rrun"><div class="rhead"><div class="g"><div class="h2">${esc(p.name)}</div><div class="meta">${p.sig}/4 · any key · ${D.bpm} bpm</div></div><span class="mstate" id="mst"></span></div>
+  return dframe({
+    close: 'data-act="rp-close"', why: true, title: 'Play the rhythm', goal: `${esc(p.name)} · ${p.sig}/4 · any one key · <span class="num" id="rcount"></span>`, chip: `<span class="chip acc num bpm">${D.bpm} bpm</span>`, barId: 'rprog',
+    stage: `<div class="rrun"><div class="rhead"><span class="mstate" id="mst"></span></div>
    <div class="rbars" id="rbars"></div>
    <div class="rbeats" id="rbeats">${Array.from({ length: p.sig }, () => '<i></i>').join('')}</div>
-   <div class="fl m" id="rfl" style="margin-top:6px">&nbsp;</div>
    <div class="rlg"><span><i style="background:var(--pos)"></i>on the beat</span><span><i style="background:var(--warn)"></i>early, late or short</span><span><i style="background:var(--neg)"></i>missed or extra</span><span><i style="background:var(--ink);width:3px"></i>your note</span></div>
    <div id="rpause"></div></div>
-   <button class="tapbtn" id="tap">No piano? Tap here or press Space</button>
-  </div><div class="side2"><div class="blk"><p class="cap">This try</p><div class="kpi num" id="rk1">—</div><div class="meta">on the beat</div><div class="kpi num" id="rk2" style="margin-top:12px">—</div><div class="meta">lengths held</div></div><div class="blk"><p class="cap">${D.quiet.length ? 'Why bars 3 and 4 are quiet' : 'Metronome'}</p><p class="meta" style="margin:0">${D.quiet.length ? 'The click and the moving line stop for two bars. When the click comes back, the app checks how far your tempo drifted.' : 'Metronome is Steady: every bar clicks.'}</p></div></div></div></div>`;
+   <button class="tapbtn" id="tap">No piano? Tap here or press Space</button>`,
+    line: '<div class="fl m" id="rfl">&nbsp;</div>',
+    left: '<button class="btn" data-act="rp-pause" id="pauseBtn">Pause</button>',
+    plate: psec('This try', pnum('rk1', 'On the beat') + pnum('rk2', 'Lengths held')) + psec(D.quiet.length ? 'Why bars 3 and 4 are quiet' : 'Metronome', `<p class="meta">${D.quiet.length ? 'The click and the moving line stop for two bars. When the click comes back, the app checks how far your tempo drifted.' : 'Metronome is Steady: every bar clicks.'}</p>`),
+  });
 }
 // The bars of a running Rhythm pattern. D = run state (app.js), pos = beats since bar 1 (or -1 before the first key).
 export function rhyBarsHtml(D, pos) {
@@ -194,25 +194,23 @@ export function vRhyDone(S) {
 }
 
 /* ================= Shifts ================= */
-export function vShiftSetup(S, data, modeRowHtml, tabRow) {
+export function vShiftSetup(S, data) {
   const lad = E.shiftLadder(data.shift), sel = Math.max(0, Math.min(S.shiftSel == null ? lad.open - 1 : S.shiftSel, lad.open - 1)), s = E.SHIFT_STEPS[sel], bpm = E.shiftStep(lad, sel).bpm;
-  const left = `<div class="blk flush">${modeRowHtml}</div>
-    <div class="blk flush"><p class="cap" style="padding-top:10px">Steps</p>${ladderHtml(E.SHIFT_STEPS, lad.open, sel, 'sh-step', (i, st) => E.shiftStep(lad, i).bpm + (st === 'done' ? ' bpm' : ' bpm now'))}
-    <p class="meta" style="margin:4px 0 12px">The next step opens after a round with at most 1 miss at ${E.SHIFT.GOAL} bpm. Steps 3 to 5 are for the left hand and both hands: chords in the left hand need them.</p></div>`;
-  const right = `<div class="blk" style="align-self:start"><p class="cap">Step ${sel + 1} of ${E.SHIFT_STEPS.length}</p><div class="h2">${esc(s.t)}</div><div class="meta" style="margin:2px 0 12px">${esc(s.text)}</div>
-     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px"><div><div class="kpi num">${bpm}</div><div class="meta">bpm · a move every 2 beats</div></div><div><div class="kpi num">${E.SHIFT.MOVES}</div><div class="meta">moves</div></div></div>
-     <p class="meta" style="margin:0 0 8px">The screen shows where to go and what comes next. Look at the screen, not at your hand: move on the first beat, land on the second. ${s.key === 'bass' || s.key === 'roots' ? 'One key, the fifth finger.' : 'Both keys of the position must sound together; one key off means the hand landed wrong.'}</p>
-     <p class="cap" style="margin-top:10px">Tempo after a round</p>${ruleHtml(E.moveMs(bpm), 'the move time', E.SHIFT.START)}
-     <button class="btn pri lg" style="width:100%" data-act="sh-start" data-v="${sel}">Start</button></div>`;
-  return `<div class="scroll"><div class="grid g21"><div class="grid">${tabRow}${left}</div>${right}</div></div>`;
+  const steps = `<div class="blk flush"><p class="cap">Steps</p>${ladderHtml(E.SHIFT_STEPS, lad.open, sel, 'sh-step', (i, st) => E.shiftStep(lad, i).bpm + (st === 'done' ? ' bpm' : ' bpm now'))}
+    <p class="meta">The next step opens after a round with at most 1 miss at ${E.SHIFT.GOAL} bpm. Steps 3 to 5 are for the left hand and both hands: chords in the left hand need them.</p></div>`;
+  const about = `<div class="blk"><p class="cap">Step ${sel + 1} of ${E.SHIFT_STEPS.length} · ${esc(s.t)}</p><p class="meta">${esc(s.text)}</p>
+    <p class="meta">The screen shows where to go and what comes next. Look at the screen, not at your hand: move on the first beat, land on the second. ${s.key === 'bass' || s.key === 'roots' ? 'One key, the fifth finger.' : 'Both keys of the position must sound together; one key off means the hand landed wrong.'}</p>
+    <p class="cap">Tempo after a round</p>${ruleHtml(E.moveMs(bpm), 'the move time', E.SHIFT.START)}</div>`;
+  return { text: 'Move the whole hand without looking: land a position or a bass note on the beat.', start: `<button class="btn pri" data-act="sh-start" data-v="${sel}">Start</button>`, note: `${bpm} bpm · ${E.SHIFT.MOVES} moves`, body: steps + about };
 }
 export function vShift(S) {
   const D = S.sh;
-  return `<div class="top">${closeBtn('sh-close')}<div class="bar"><i id="pbar" style="width:0%"></i></div><span class="meta num" id="pcount"></span><span class="chip acc num bpm">${D.bpm} bpm</span><button class="btn" data-act="sh-pause" id="pauseBtn">Pause</button></div>
-  <div class="scroll"><div class="train"><div class="grid">
-   <div class="blk feel shift" id="feel"></div>
-   <div class="stats"><span id="sAcc"></span><span class="num">${D.bpm} bpm · a move every ${fmt(E.moveMs(D.bpm))}</span><span id="sMed"></span></div>
-  </div><div class="side2"><div class="blk"><p class="cap">This round</p><div class="kpi num" id="sAcc2">—</div><div class="meta">clean so far</div></div><div class="blk flush"><p class="cap" style="padding-top:10px">Moves</p><div id="alog"><div class="empty">Each move shows here with its time.</div></div></div></div></div></div>`;
+  return dframe({
+    close: 'data-act="sh-close"', why: true, title: 'Move there and land on the beat', goal: `<span id="pcount" class="num"></span> · a move every ${fmt(E.moveMs(D.bpm))}`, chip: `<span class="chip acc num bpm">${D.bpm} bpm</span>`,
+    stage: '<div class="blk feel shift" id="feel"></div>',
+    left: '<button class="btn" data-act="sh-pause" id="pauseBtn">Pause</button>',
+    plate: psec('', pnum('sAcc2', 'Clean so far') + '<div class="stats"><span id="sAcc"></span><span id="sMed"></span></div>') + psec('Moves', '<div id="alog"><div class="empty">Each move shows here with its time.</div></div>'),
+  });
 }
 const ring = (frac, cls) => `<svg viewBox="0 0 100 100"><circle class="tr" cx="50" cy="50" r="46"/><circle class="pr ${cls || ''}" cx="50" cy="50" r="46" stroke-dasharray="${FEEL_C}" stroke-dashoffset="${FEEL_C * (1 - frac)}" id="prg"/></svg>`;
 const FEEL_C = 2 * Math.PI * 46;
@@ -264,18 +262,16 @@ export function vShiftDone(S) {
 }
 
 /* ================= Read notes on the piano ================= */
-export function vReadPSetup(S, cfg, data, tabRow, inputRow) {
+export function vReadPSetup(S, cfg, data) {
   const lad = E.readpLadder(data.readp), sel = Math.max(0, Math.min(S.readpSel == null ? lad.open - 1 : S.readpSel, lad.open - 1)), st = E.READP_STEPS[sel];
-  const left = `<div class="blk flush">${inputRow}
-    ${row('Clef', 'Auto starts with the treble clef and adds the bass clef as the notes settle in', segH('read.clef', E.READ_CLEFS.map((c) => [c, c]), cfg.read.clef))}
-    ${row('Round', 'Phrases per round', segH('read.plen', [[10, '10'], [20, '20']], cfg.read.plen))}</div>
-    <div class="blk flush"><p class="cap" style="padding-top:10px">Steps ${NEW}</p>${ladderHtml(E.READP_STEPS, lad.open, sel, 'rp2-step', (i, s) => { const x = E.readpStep(lad, i); return s === 'done' ? 'done' : x.n ? x.best + ' of 10 first try' : 'not tried'; })}<p class="meta" style="margin:4px 0 12px">The next step opens after a round with 9 of 10 phrases right first try. Reading never blocks your pieces.</p></div>`;
   const clefTxt = sel === 3 ? 'treble clef, the right hand' : cfg.read.clef === 'Bass' ? 'bass clef, F2–C4' : sel === 0 ? (cfg.read.clef === 'Treble' ? 'treble clef' : 'treble and bass clef') : 'treble clef, C4–G5';
-  const right = `<div class="blk" style="align-self:start"><p class="cap">Step ${sel + 1} of ${E.READP_STEPS.length}</p><div class="h2">${esc(st.t)}</div><div class="meta" style="margin:2px 0 12px">${esc(st.text)} · ${clefTxt}</div>
-    <p class="meta" style="margin:0 0 8px">${sel === 0 ? 'One note on the staff: play that key, exact octave.' : sel === 3 ? 'Two bars of a melody at a time, every different line once. Play the notes left to right; each one turns green.' : 'A phrase shows 2 to 4 notes. Play them left to right; each one turns green.'} A wrong key shows where you were and waits for the right one.</p>
-    <p class="meta" style="margin:0 0 14px">No rhythm here and no clock: take the time to read. The time per note is recorded and shows in the summary.</p>
-    <button class="btn pri lg" style="width:100%" data-act="rp2-start" data-v="${sel}">Start</button></div>`;
-  return `<div class="scroll"><div class="grid g21"><div class="grid">${tabRow}${left}</div>${right}</div></div>`;
+  const steps = `<div class="blk flush"><p class="cap">Steps</p>${ladderHtml(E.READP_STEPS, lad.open, sel, 'rp2-step', (i, s) => { const x = E.readpStep(lad, i); return s === 'done' ? 'done' : x.n ? x.best + ' of 10 first try' : 'not tried'; })}<p class="meta">The next step opens after a round with 9 of 10 phrases right first try. Reading never blocks your pieces.</p></div>`;
+  const about = `<div class="blk"><p class="cap">Step ${sel + 1} of ${E.READP_STEPS.length} · ${esc(st.t)}</p><p class="meta">${esc(st.text)} · ${clefTxt}</p>
+    <p class="meta">${sel === 0 ? 'One note on the staff: play that key, exact octave.' : sel === 3 ? 'Two bars of a melody at a time, every different line once. Play the notes left to right; each one turns green.' : 'A phrase shows 2 to 4 notes. Play them left to right; each one turns green.'} A wrong key shows where you were and waits for the right one. No rhythm here and no clock: take the time to read.</p></div>`;
+  const settings = `<div class="blk flush"><p class="cap">Settings</p>
+    ${row('Clef', 'Auto starts with the treble clef and adds the bass clef as the notes settle in', segH('read.clef', E.READ_CLEFS.map((c) => [c, c]), cfg.read.clef))}
+    ${row('Round', 'Phrases per round', segH('read.plen', [[10, '10'], [20, '20']], cfg.read.plen))}</div>`;
+  return { text: 'Play what you see on the piano. Exact octave. This is what counts for reading.', start: `<button class="btn pri" data-act="rp2-start" data-v="${sel}">Start</button>`, note: `${cfg.read.plen} phrases`, body: steps + about + settings };
 }
 const LET = 'CDEFGAB';
 const stOf = (m, name) => { const li = LET.indexOf(name[0]), nat = [0, 2, 4, 5, 7, 9, 11][li], acc = /♯|#/.test(name) ? 1 : /♭/.test(name) ? -1 : 0; return (Math.round((m - acc - nat) / 12) - 5) * 7 + li; };
@@ -308,12 +304,14 @@ export function phraseStaff(notes, k, wrong, barAt = [], showNames = false, clef
   return o.join('') + '</svg>';
 }
 export function vReadP(S) {
-  return `<div class="top">${closeBtn('rp2-close')}<div class="bar"><i id="pbar" style="width:0%"></i></div><span class="meta num" id="pcount"></span>${chip(S.midi)}</div>
-  <div class="scroll"><div class="train"><div class="grid">
-   <div class="blk"><div class="prompt"><div class="k" id="rk"></div><div id="rstaff"></div><div class="s" id="rs"></div><div class="fb" id="rf">&nbsp;</div></div></div>
-   <div class="blk" style="padding:12px"><div class="kb" id="kbw"></div></div>
-   <div class="btns eq"><button class="btn ghost" data-act="rp2-show" id="rshow">Don't know</button><button class="btn pri" data-act="rp2-next" id="rnext" hidden>Next phrase</button></div>
-  </div><div class="side2"><div class="blk"><p class="cap">This round</p><div class="kpi num" id="sAcc2">—</div><div class="meta" id="sAccL">phrases right first try</div><div class="kpi num" id="sMed2" style="margin-top:12px">—</div><div class="meta">median per note</div></div><div class="blk flush"><p class="cap" style="padding-top:10px" id="alogCap">Phrases</p><div id="alog"></div></div></div></div></div>`;
+  return dframe({
+    close: 'data-act="rp2-close"', why: true, title: 'Play the notes, left to right', goal: '<span id="pcount" class="num"></span> · exact octave · first try counts', chip: chip(S.midi),
+    stage: '<div class="blk"><div class="prompt"><div class="k" id="rk"></div><div id="rstaff"></div><div class="s" id="rs"></div></div></div>',
+    line: '<div class="fb" id="rf">&nbsp;</div>', kb: dkb(),
+    left: '<button class="btn ghost" data-act="rp2-show" id="rshow">Don\'t know</button>', right: '<button class="btn pri" data-act="rp2-next" id="rnext" hidden>Next phrase</button>',
+    plate: psec('', '<div class="frow"><span class="g">Right first try<small id="sAccL">phrases right first try</small></span><span class="kpi num" id="sAcc2">—</span></div>' + pnum('sMed2', 'Median per note'))
+      + psec('', '<p class="cap" id="alogCap">Phrases</p><div id="alog"></div>'),
+  });
 }
 export const readpLog = (res) => logRows(res.map((r) => [r.title, r.first, r.skipped ? 0 : r.ms]));
 export function vReadPDone(S) {
@@ -339,20 +337,17 @@ export function checkCard(cfg, data) {
   const mid = [];
   for (let m = 48; m < 84; m++) if (E.isWhite(m)) { const s = data.items['pitch:' + m]; if (s && s.ind && s.ind.n) mid.push(s.ind); }
   const n = mid.reduce((a, s) => a + s.n, 0), f = mid.reduce((a, s) => a + s.first, 0);
-  const settled = nz && n >= 10 ? `<p class="meta" style="margin:0 0 14px">Your white keys in octaves 3 to 5: ${Math.round((f / n) * 10)} of 10 first try, so the check looks where you are less sure.</p>` : '';
-  return `<div class="blk" style="align-self:start"><p class="cap">Check · 1 minute</p><div class="h2" style="margin-bottom:4px">${nz ? 'Black keys, octaves 2 and 6' : exact ? 'All keys, ' + sp : 'Every note name, any octave'}</div>
-    <p class="meta" style="margin:0 0 10px">Only the first try counts. No Hint, no Listen; Skip if you don't know. The same key never comes twice in a row.</p>
-    ${settled || '<p class="meta" style="margin:0 0 14px">As many notes as fit in one minute. A wrong key shows the right one and the next note comes.</p>'}
-    <button class="btn pri lg" style="width:100%" data-act="ck-start">Start</button></div>`;
+  const settled = nz && n >= 10 ? `Your white keys in octaves 3 to 5: ${Math.round((f / n) * 10)} of 10 first try, so the check looks where you are less sure.` : 'As many notes as fit in one minute. A wrong key shows the right one and the next note comes.';
+  return { text: 'Only the first try counts. No Hint, no Listen; Skip if you don\'t know. The same key never comes twice in a row.', start: '<button class="btn pri" data-act="ck-start">Start</button>', note: '1 minute', body: `<div class="blk"><p class="cap">${nz ? 'Black keys, octaves 2 and 6' : exact ? 'All keys, ' + sp : 'Every note name, any octave'}</p><p class="meta">${settled}</p></div>` };
 }
 export function vCheck(S) {
-  return `<div class="top">${closeBtn('ck-close')}<div class="bar"><i id="pbar" style="width:0%"></i></div><span class="clock" id="ckclock">1:00</span>${chip(S.midi)}</div>
-  <div class="scroll"><div class="train"><div class="grid">
-   <div class="blk"><div class="prompt"><div class="k" id="tk"></div><div class="big" id="tt"></div><div class="s" id="ts"></div><div class="fb" id="tf">&nbsp;</div></div></div>
-   <div class="blk" style="padding:12px"><div class="kb" id="kbw"></div></div>
-   <div class="btns eq"><button class="btn" data-act="ck-skip" id="ckskip">Skip</button></div>
-   <div class="stats"><span id="sAcc"></span><span id="sMed"></span></div>
-  </div><div class="side2"><div class="blk"><p class="cap">This check</p><div class="kpi num" id="sAcc2">—</div><div class="meta">first try</div></div><div class="blk flush"><p class="cap" style="padding-top:10px">Answers</p><div id="alog"></div></div></div></div></div>`;
+  return dframe({
+    close: 'data-act="ck-close"', title: 'Play as many keys as you can', goal: 'One minute · only the first try counts', chip: '<span class="clock" id="ckclock">1:00</span>' + chip(S.midi),
+    stage: '<div class="blk"><div class="prompt"><div class="k" id="tk"></div><div class="big" id="tt"></div><div class="s" id="ts"></div></div></div>',
+    line: '<div class="fb" id="tf">&nbsp;</div>', kb: dkb(),
+    right: '<button class="btn" data-act="ck-skip" id="ckskip">Skip</button>',
+    plate: psec('', pnum('sAcc2', 'First try') + '<div class="stats"><span id="sAcc"></span><span id="sMed"></span></div>') + psec('Answers', '<div id="alog"></div>'),
+  });
 }
 export const checkLog = (res) => logRows(res.map((r) => [r.title, r.skipped ? null : r.ok, r.ok ? r.ms : 0]));
 export function vCheckDone(S) {
@@ -374,26 +369,25 @@ export function vCheckDone(S) {
 // Skill map rows of the Chords by feel steps (skills.js ha.feel.*)
 export const CHF_SKILL = ['C F G Am by feel, left hand', 'Chords by feel, right hand', 'Chords by feel, left hand over two octaves', 'G7, Dm and Em by feel'];
 export const MOVE_SKILL = ['Moves: a step from the last key', 'Moves: steps and skips', 'Moves up to a fifth, both hands (with step 4)', 'Moves up to a fifth, both hands (with step 3)', 'Groups of four notes by name'];
-export function vMovesSetup(S, data, modeRowHtml, kindRowHtml, tabRow) {
+export function vMovesSetup(S, data) {
   const lad = E.moveLadder(data.feel), sel = Math.max(0, Math.min(S.moveSel == null ? lad.open - 1 : S.moveSel, lad.open - 1)), s = E.MOVE_STEPS[sel], bpm = E.moveStep(lad, sel, data.feel).bpm, beat = 60000 / bpm, grp = !!s.group;
-  const left = `<div class="blk flush">${modeRowHtml}${kindRowHtml}${row('Keys', 'White keys only in Moves', '<span class="meta">White</span>')}</div>
-    <div class="blk flush"><p class="cap" style="padding-top:10px">Moves · steps</p>${ladderHtml(E.MOVE_STEPS, lad.open, sel, 'mv-step', (i, st) => E.moveStep(lad, i, data.feel).bpm + (st === 'done' ? ' bpm' : ' bpm now'))}
-    <p class="meta" style="margin:4px 0 12px">A step opens after a round with at most ${E.MOVE.SLIP} miss at ${E.MOVE.GOAL} bpm. Each step keeps the moves of the steps before it, so a round never goes back and forth between two keys.</p></div>`;
-  const right = `<div class="blk" style="align-self:start"><p class="cap">Step ${sel + 1} of ${E.MOVE_STEPS.length}</p><div class="h2">${esc(s.t)}</div><div class="meta" style="margin:2px 0 12px">${esc(s.text)}</div>
-     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px"><div><div class="kpi num">${bpm}</div><div class="meta">bpm · a beat is ${fmt(beat)}</div></div><div><div class="kpi num">${grp ? E.MOVE.GROUPS * E.MOVE.GROUP : E.MOVE.ROUND}</div><div class="meta">${grp ? 'notes · ' + E.MOVE.GROUPS + ' groups' : 'notes'}</div></div></div>
-     <p class="meta" style="margin:0 0 10px">${grp ? 'The screen shows four names. Play them one per beat, then the next four come. A wrong key ends the group; it comes back later in the round.' : 'The screen shows the next note and how far it is from the one you just played: <b>↑ step</b>, <b>↓ third</b>. Feel the distance, do not look for the key.'}</p>
-     <p class="cap" style="margin-top:4px">Tempo after a round · same as By feel</p>${ruleHtml(beat)}
-     <p class="meta" style="margin:0 0 14px">${lad.steps[sel] && lad.steps[sel].n ? '' : sel ? 'A step you never played starts 20 below the step before it. ' : 'Starts 20 below your By feel tempo on step 1. '}Counts for the skill <b>${esc(MOVE_SKILL[sel])}</b>: a round with at most ${E.MOVE.SLIP} miss at ${E.MOVE.PRACTICED} bpm.</p>
-     <button class="btn pri lg" style="width:100%" data-act="mv-start" data-v="${sel}">Start</button></div>`;
-  return `<div class="scroll"><div class="grid g21"><div class="grid">${tabRow}${left}</div>${right}</div></div>`;
+  const steps = `<div class="blk flush"><p class="cap">Steps</p>${ladderHtml(E.MOVE_STEPS, lad.open, sel, 'mv-step', (i, st) => E.moveStep(lad, i, data.feel).bpm + (st === 'done' ? ' bpm' : ' bpm now'))}
+    <p class="meta">A step opens after a round with at most ${E.MOVE.SLIP} miss at ${E.MOVE.GOAL} bpm. Each step keeps the moves of the steps before it, so a round never goes back and forth between two keys. White keys only.</p></div>`;
+  const about = `<div class="blk"><p class="cap">Step ${sel + 1} of ${E.MOVE_STEPS.length} · ${esc(s.t)}</p><p class="meta">${esc(s.text)}</p>
+    <p class="meta">${grp ? 'The screen shows four names. Play them one per beat, then the next four come. A wrong key ends the group; it comes back later in the round.' : 'The screen shows the next note and how far it is from the one you just played: <b>↑ step</b>, <b>↓ third</b>. Feel the distance, do not look for the key.'}</p>
+    <p class="cap">Tempo after a round · same as By feel</p>${ruleHtml(beat)}
+    <p class="meta">${lad.steps[sel] && lad.steps[sel].n ? '' : sel ? 'A step you never played starts 20 below the step before it. ' : 'Starts 20 below your By feel tempo on step 1. '}Counts for the skill <b>${esc(MOVE_SKILL[sel])}</b>: a round with at most ${E.MOVE.SLIP} miss at ${E.MOVE.PRACTICED} bpm.</p></div>`;
+  return { text: 'Each note is a step, a skip or a jump from the note before. Your hand travels, the eyes stay on the screen.', start: `<button class="btn pri" data-act="mv-start" data-v="${sel}">Start</button>`, note: `${bpm} bpm · ${grp ? E.MOVE.GROUPS * E.MOVE.GROUP : E.MOVE.ROUND} notes`, body: steps + about };
 }
 export function vMoves(S) {
   const D = S.mv;
-  return `<div class="top">${closeBtn('mv-close')}<div class="bar"><i id="pbar" style="width:0%"></i></div><span class="meta num" id="pcount"></span><span class="chip acc num bpm">${D.bpm} bpm</span><button class="btn" data-act="mv-pause" id="pauseBtn">Pause</button></div>
-  <div class="scroll"><div class="train"><div class="grid">
-   <div class="blk feel" id="feel"></div>
-   <div class="stats"><span id="sAcc"></span><span class="num">${D.bpm} bpm · beat ${fmt(60000 / D.bpm)}</span><span id="sMed"></span></div>
-  </div><div class="side2"><div class="blk"><p class="cap">This round</p><div class="kpi num" id="sAcc2">—</div><div class="meta">${D.grp ? 'groups clean' : 'clean so far'}</div><div class="kpi num" id="sFast" style="margin-top:12px">—</div><div class="meta">notes under 1 s</div></div><div class="blk flush"><p class="cap" style="padding-top:10px">${D.grp ? 'Groups' : 'Moves'}</p><div id="alog"><div class="empty">Each ${D.grp ? 'group' : 'move'} shows here with its time.</div></div></div></div></div></div>`;
+  return dframe({
+    close: 'data-act="mv-close"', why: true, title: D.grp ? 'Play four notes, one a beat' : 'Play each note on the beat', goal: `<span id="pcount" class="num"></span> · eyes on the screen`, chip: `<span class="chip acc num bpm">${D.bpm} bpm</span>`,
+    stage: '<div class="blk feel" id="feel"></div>',
+    left: '<button class="btn" data-act="mv-pause" id="pauseBtn">Pause</button>',
+    plate: psec('', pnum('sAcc2', D.grp ? 'Groups clean' : 'Clean so far') + pnum('sFast', 'Notes under 1 s') + `<div class="stats"><span id="sAcc"></span><span class="num">beat ${fmt(60000 / D.bpm)}</span><span id="sMed"></span></div>`)
+      + psec(D.grp ? 'Groups' : 'Moves', `<div id="alog"><div class="empty">Each ${D.grp ? 'group' : 'move'} shows here with its time.</div></div>`),
+  });
 }
 const pn = (m) => esc(E.pitchName(m));
 const pnSub = (m) => { const t = E.pitchName(m); return `${esc(t.replace(/-?\d+$/, ''))}<sub>${t.match(/-?\d+$/)[0]}</sub>`; };
@@ -456,33 +450,32 @@ export function vMovesDone(S) {
 /* ================= Chords by feel (0.24.0): Practice › Chords › By feel ================= */
 export function chfSetup(S, data) {
   const O = E.chfOpen(data);
+  const text = 'Any chord you know, by name only, no keys on the screen.';
   if (!O.open) {
-    const st = (now) => (now >= 5 ? ['Practiced', 'p', 'ready'] : now >= 3 ? ['Step ' + now + ' · ' + (now === 3 ? 'by name' : 'mixed'), 'i', 'step ' + now] : ['Step ' + now + (now === 2 ? ' · shape and fingers' : now === 1 ? ' · tones' : ''), '', 'step ' + now]);
+    const st = (now) => (now >= 5 ? ['Practiced', 'ready'] : now >= 3 ? ['Step ' + now + ' · ' + (now === 3 ? 'by name' : 'mixed'), 'step ' + now] : ['Step ' + now + (now === 2 ? ' · shape and fingers' : now === 1 ? ' · tones' : ''), 'step ' + now]);
     const first = O.all.find((c) => c.now < 5);
-    return [`<div class="blk" style="align-self:start"><p class="cap">Chords by feel</p><div class="h2">Opens when ${E.CHF.NEED} chords are Practiced</div><p class="meta" style="margin:4px 0 12px">By feel asks only chords you already play by name without help. A chord joins when it passes step 4 in Steps.</p>
-      ${O.all.map((c) => { const [t, cls, tag] = st(c.now); return row(esc(c.id), t, `<span class="mst ${cls}">${tag}</span>`); }).join('')}
-      ${first ? `<button class="btn pri lg" style="width:100%;margin-top:12px" data-act="cf-steps" data-v="${esc(first.id)}">Chords › Steps · ${esc(first.id)}</button>` : ''}</div>`, ''];
+    return { text, start: first ? `<button class="btn pri" data-act="cf-steps" data-v="${esc(first.id)}">Chord steps · ${esc(first.id)}</button>` : '', body: `<div class="blk flush"><p class="cap">Opens when ${E.CHF.NEED} chords are Practiced</p><p class="meta">By feel asks only chords you already play by name without help. A chord joins when it passes step 4 in Chord steps.</p>
+      ${O.all.map((c) => { const [t, tag] = st(c.now); return row(esc(c.id), t, `<span class="meta">${tag}</span>`); }).join('')}</div>` };
   }
   const lad = E.chfLadder(data), sel = Math.max(0, Math.min(S.chfSel == null ? lad.open - 1 : S.chfSel, lad.open - 1)), s = E.CHF_STEPS[sel], cur = E.chfStep(lad, sel, data), chords = E.chfChords(data, sel) || [];
   const later = E.H_CHORDS.map((c) => c.id).filter((id) => !chords.includes(id) && (sel === 3 || E.H_BASICS.includes(id)));
-  const left = `<div class="blk flush"><p class="cap" style="padding-top:10px">Steps</p>${ladderHtml(E.CHF_STEPS, lad.open, sel, 'cf-step', (i, st) => E.chfStep(lad, i, data).bpm + (st === 'done' ? ' bpm' : ' bpm now'))}
-    <p class="meta" style="margin:4px 0 12px">A step opens after a round with at most ${E.CHF.SLIP} miss at ${E.CHF.GOAL} bpm. Root position only, lead-sheet names.</p></div>`;
-  const right = `<div class="blk" style="align-self:start"><p class="cap">Step ${sel + 1} of ${E.CHF_STEPS.length}</p><div class="h2">${esc(s.t)}</div><div class="meta" style="margin:2px 0 12px">${esc(s.text)}</div>
-     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px"><div><div class="kpi num">${cur.bpm}</div><div class="meta">bpm · a chord every 2 beats</div></div><div><div class="kpi num">${Math.max(E.CHF.ROUND, Math.min(E.CHF.ROUND_MAX, chords.length * (chords.length - 1) + 1))}</div><div class="meta">chords</div></div></div>
-     <p class="meta" style="margin:0 0 8px">The screen shows the chord name and the next one. Move on the first beat, land all keys together on the second. Every change between your chords comes up in a round; never the same chord twice in a row.</p>
-     <p class="cap" style="margin-top:10px">Your chords</p><div class="chips" style="margin-bottom:12px">${chords.map((c) => `<span class="chip">${esc(c)}</span>`).join('')}${later.map((c) => `<span class="chip" style="opacity:.5">${esc(c)} · not Practiced yet</span>`).join('')}</div>
-     <p class="cap">Tempo after a round · same as Shifts</p>${ruleHtml(E.chordMs(cur.bpm), 'the chord time', E.CHF.MIN)}
-     <p class="meta" style="margin:0 0 14px">${lad.steps[sel] && lad.steps[sel].n ? '' : sel ? 'A step you never played starts 20 below the step before it. ' : `Starts at ${cur.bpm}: your Changes tempo minus 20, at least ${E.CHF.START}. `}Counts for the skill <b>${esc(CHF_SKILL[sel])}</b>: a round with at most ${E.CHF.SLIP} miss at ${E.CHF.PRACTICED} bpm.</p>
-     <button class="btn pri lg" style="width:100%" data-act="cf-start" data-v="${sel}">Start</button></div>`;
-  return [left, right];
+  const steps = `<div class="blk flush"><p class="cap">Steps</p>${ladderHtml(E.CHF_STEPS, lad.open, sel, 'cf-step', (i, st) => E.chfStep(lad, i, data).bpm + (st === 'done' ? ' bpm' : ' bpm now'))}
+    <p class="meta">A step opens after a round with at most ${E.CHF.SLIP} miss at ${E.CHF.GOAL} bpm. Root position only, lead-sheet names.</p></div>`;
+  const about = `<div class="blk"><p class="cap">Step ${sel + 1} of ${E.CHF_STEPS.length} · ${esc(s.t)}</p><p class="meta">${esc(s.text)}</p>
+    <p class="meta">The screen shows the chord name and the next one. Move on the first beat, land all keys together on the second. Every change between your chords comes up in a round; never the same chord twice in a row.</p>
+    <p class="cap">Your chords</p><div class="chips">${chords.map((c) => `<span class="chip">${esc(c)}</span>`).join('')}${later.map((c) => `<span class="chip" style="opacity:.5">${esc(c)} · not Practiced yet</span>`).join('')}</div>
+    <p class="cap">Tempo after a round · same as Shifts</p>${ruleHtml(E.chordMs(cur.bpm), 'the chord time', E.CHF.MIN)}
+    <p class="meta">${lad.steps[sel] && lad.steps[sel].n ? '' : sel ? 'A step you never played starts 20 below the step before it. ' : `Starts at ${cur.bpm}: your Changes tempo minus 20, at least ${E.CHF.START}. `}Counts for the skill <b>${esc(CHF_SKILL[sel])}</b>: a round with at most ${E.CHF.SLIP} miss at ${E.CHF.PRACTICED} bpm.</p></div>`;
+  return { text, start: `<button class="btn pri" data-act="cf-start" data-v="${sel}">Start</button>`, note: `${cur.bpm} bpm · ${Math.max(E.CHF.ROUND, Math.min(E.CHF.ROUND_MAX, chords.length * (chords.length - 1) + 1))} chords`, body: steps + about };
 }
 export function vChf(S) {
   const D = S.cf;
-  return `<div class="top">${closeBtn('cf-close')}<div class="bar"><i id="pbar" style="width:0%"></i></div><span class="meta num" id="pcount"></span><span class="chip acc num bpm">${D.bpm} bpm</span><button class="btn" data-act="cf-pause" id="pauseBtn">Pause</button></div>
-  <div class="scroll"><div class="train"><div class="grid">
-   <div class="blk feel shift" id="feel"></div>
-   <div class="stats"><span id="sAcc"></span><span class="num">${D.bpm} bpm · a chord every ${fmt(E.chordMs(D.bpm))}</span><span id="sMed"></span></div>
-  </div><div class="side2"><div class="blk"><p class="cap">This round</p><div class="kpi num" id="sAcc2">—</div><div class="meta">landed</div></div><div class="blk flush"><p class="cap" style="padding-top:10px">Changes</p><div id="alog"><div class="empty">Each chord shows here with its time.</div></div></div></div></div></div>`;
+  return dframe({
+    close: 'data-act="cf-close"', why: true, title: 'Play each chord on the beat', goal: `<span id="pcount" class="num"></span> · a chord every ${fmt(E.chordMs(D.bpm))}`, chip: `<span class="chip acc num bpm">${D.bpm} bpm</span>`,
+    stage: '<div class="blk feel shift" id="feel"></div>',
+    left: '<button class="btn" data-act="cf-pause" id="pauseBtn">Pause</button>',
+    plate: psec('', pnum('sAcc2', 'Landed') + '<div class="stats"><span id="sAcc"></span><span id="sMed"></span></div>') + psec('Changes', '<div id="alog"><div class="empty">Each chord shows here with its time.</div></div>'),
+  });
 }
 export function chfCard(D) {
   const s = E.CHF_STEPS[D.step];

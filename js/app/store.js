@@ -290,7 +290,7 @@ export const getPath = (o, path) => path.split('.').reduce((a, k) => a[k], o);
 
 
 /* ---------- state ---------- */
-export const S = { screen: '', midi: null, round: null, ptab: 'notes', sheet: null, mergeInfo: '', undo: null, log: [], newVersion: false, lesDone: null, pv: null, ses: { on: false, block: 0, blocks: [], res: [], bEnd: 0 }, arcInfo };
+export const S = { screen: '', midi: null, round: null, ptab: 'notes', det: false, sheet: null, mergeInfo: '', undo: null, log: [], newVersion: false, lesDone: null, pv: null, ses: { on: false, block: 0, blocks: [], res: [], bEnd: 0 }, arcInfo };
 
 export const held = new Map(); // midi -> { t, vel, src } for every key currently down (piano, screen, QWERTY)
 

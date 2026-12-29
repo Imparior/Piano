@@ -2,25 +2,25 @@
 // Pure string builders, like views.js; app.js paints the live parts (kcPaint).
 import * as E from './engine/index.js';
 import { chip, fmt } from './views.js';
+import { dframe, dkb, psec, pnum } from './drillframe.js';
 import { LOCK } from './drillviews.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const top = (t, left, right) => `<div class="top">${left || ''}<h1>${t}</h1>${right === undefined ? '' : right}</div>`;
-const closeBtn = (act) => `<button class="btn sq" data-act="${act}" aria-label="Close">×</button>`;
 
 // What each level means, short (the setup card and the side panel).
 export const LV_TEXT = ['', 'Name and the key lit', 'Name only', 'No keys on the screen, another place', 'Mixed with what you know'];
 // Four dots: how far the help has faded for one item.
 export const lvDots = (lv) => `<span class="kcdots" title="${esc(E.KC_LEVELS[lv] || 'New')}">${[1, 2, 3, 4].map((i) => `<i class="${i <= lv ? 'on' : ''}"></i>`).join('')}</span>`;
 
-// Practice › Notes › Mode Learn: the steps with their items, the step picked, Start.
-export function vKcSetup(S, data, modeRowHtml, tabRow) {
+// Drills › Learn the keys: the steps with their items, the step picked, Start ({ text, start, note, body }).
+export function vKcSetup(S, data) {
   const course = E.kcCourse(data), open = E.kcOpen(data);
   const sel = Math.max(0, Math.min(S.kcSel == null ? Math.min(open, course.length - 1) : S.kcSel, course.length - 1));
   const list = course.map((s) => {
     const st = s.state === 'done' ? 'done' : s.state === 'now' || s.state === 'open' ? 'now' : 'lock';
     const chips = s.items.length <= 7 ? `<div class="kcchips">${s.items.map((x) => `<span class="kcchip">${esc(x.name)}${lvDots(x.lv)}</span>`).join('')}</div>` : `<div class="meta">${s.items.filter((x) => x.lv >= 4).length} of ${s.items.length} mixed</div>`;
-    return `<button class="lstep ${st}${s.i === sel ? ' sel' : ''}" data-act="kc-step" data-v="${s.i}"><span class="lnum">${st === 'done' ? '✓' : s.i + 1}</span><span class="g"><span class="t">${esc(s.t)}</span><div class="meta">${esc(s.text)}</div>${chips}</span><span class="r">${st === 'lock' ? LOCK : s.mastered ? '<span class="chip acc">Practiced</span>' : ''}</span></button>`;
+    return `<button class="lstep ${st}${s.i === sel ? ' sel' : ''}" data-act="kc-step" data-v="${s.i}"><span class="lnum">${st === 'done' ? '✓' : s.i + 1}</span><span class="g"><span class="t">${esc(s.t)}</span><div class="meta">${esc(s.text)}</div>${chips}</span><span class="r">${st === 'lock' ? LOCK : s.mastered ? 'Practiced' : ''}</span></button>`;
   }).join('');
   const feel = `<button class="lstep ${open >= course.length ? 'now' : 'lock'}" data-act="kc-feel"><span class="lnum">${course.length + 1}</span><span class="g"><span class="t">${esc(E.KC_AFTER.t)}</span><div class="meta">${esc(E.KC_AFTER.text)}</div></span><span class="r">${open >= course.length ? '›' : LOCK}</span></button>`;
   const s = course[sel], left = s.items.filter((x) => x.lv < 4);
@@ -28,25 +28,22 @@ export function vKcSetup(S, data, modeRowHtml, tabRow) {
     : left.length ? `Next: <b>${esc(left[0].name)}</b>. Each new key is shown first, then the help fades one level after two right first tries in a row.`
       : 'Every key here is learned. A round mixes them: only first tries count, no time limit.';
   const levels = `<div class="kclv">${[1, 2, 3, 4].map((i) => `<div>${lvDots(i)}<span>${esc(LV_TEXT[i])}</span></div>`).join('')}</div>`;
-  const leftCol = `<div class="blk flush">${modeRowHtml}</div><div class="blk flush"><p class="cap" style="padding-top:10px">Keyboard · step by step</p><div class="lad">${list}${feel}</div>
-    <p class="meta" style="margin:4px 0 12px">What your answers already show is not taught again. Today's lesson takes the next step by itself.</p></div>`;
-  const right = `<div class="blk" style="align-self:start"><p class="cap">Step ${sel + 1} of ${course.length}</p><div class="h2">${esc(s.t)}</div><div class="meta" style="margin:2px 0 12px">${esc(s.text)}</div>
-    <p class="meta" style="margin:0 0 12px">${what}</p>
-    <p class="cap" style="margin-top:4px">How the help fades</p>${levels}
-    <p class="meta" style="margin:8px 0 14px">A miss brings one level of help back for a while. Show lights the key: that try does not count.</p>
-    ${s.state === 'locked' ? '' : `<button class="btn pri lg" style="width:100%" data-act="kc-start" data-v="${sel}">${left.length ? 'Start' : 'Mixed round'}</button>`}</div>`;
-  return `<div class="scroll"><div class="grid g21"><div class="grid">${tabRow}${leftCol}</div>${right}</div></div>`;
+  const about = `<div class="blk"><p class="cap">Step ${sel + 1} of ${course.length} · ${esc(s.t)}</p><p class="meta">${esc(s.text)}</p><p class="meta">${what}</p></div>`;
+  const steps = `<div class="blk flush"><p class="cap">Steps</p><div class="lad">${list}${feel}</div><p class="meta">What your answers already show is not taught again. Today's lesson takes the next step by itself.</p></div>`;
+  const help = `<div class="blk"><p class="cap">How the help fades</p>${levels}<p class="meta">A miss brings one level of help back for a while. Show lights the key: that try does not count.</p></div>`;
+  return { text: 'Every key by name, step by step from zero: shown first, then the help fades.', start: s.state === 'locked' ? '' : `<button class="btn pri" data-act="kc-start" data-v="${sel}">${left.length ? 'Start' : 'Mixed round'}</button>`, body: about + steps + help };
 }
 
 // The task screen: what is learned now (k), the name (big), what to do (s), the explanation (x), feedback (fb).
 export function vKc(S) {
   const R = S.kc;
-  return `<div class="top">${closeBtn('kc-close')}<div class="bar"><i id="pbar" style="width:0%"></i></div><span class="meta num" id="pcount"></span>${chip(S.midi)}</div>
-  <div class="scroll"><div class="train"><div class="grid">
-   <div class="blk"><div class="prompt kcp"><div class="k" id="tk"></div><div class="big" id="tt"></div><div class="s" id="ts"></div><div class="kcx" id="tx"></div><div class="fb" id="tf">&nbsp;</div></div></div>
-   <div class="blk" style="padding:12px" id="kbblk"><div class="kb" id="kbw"></div></div>
-   <div class="btns eq"><button class="btn" data-act="kc-listen" id="kclisten">Listen</button><button class="btn" data-act="kc-show" id="kcshow">Show</button></div>
-  </div><div class="side2"><div class="blk"><p class="cap">${R.check ? 'Check · first tries' : 'This key'}</p><div id="kclv"></div></div><div class="blk"><p class="cap">This round</p><div class="kpi num" id="sAcc2">—</div><div class="meta">first try on your own</div></div><div class="blk flush"><p class="cap" style="padding-top:10px">Answers</p><div id="alog"><div class="empty">Each key shows here.</div></div></div></div></div></div>`;
+  return dframe({
+    close: 'data-act="kc-close"', why: true, title: R.check ? 'Check: play the key that is named' : 'Play the key that is named', goal: '<span id="pcount" class="num"></span> · first try counts', chip: chip(S.midi),
+    stage: '<div class="blk"><div class="prompt kcp"><div class="k" id="tk"></div><div class="big" id="tt"></div><div class="s" id="ts"></div><div class="kcx" id="tx"></div></div></div>',
+    line: '<div class="fb" id="tf">&nbsp;</div>', kb: dkb(),
+    left: '<button class="btn" data-act="kc-listen" id="kclisten">Listen</button><button class="btn" data-act="kc-show" id="kcshow">Show</button>',
+    plate: psec(R.check ? 'Check · first tries' : 'This key', '<div id="kclv"></div>') + psec('', pnum('sAcc2', 'First try on your own')) + psec('Answers', '<div id="alog"><div class="empty">Each key shows here.</div></div>'),
+  });
 }
 // Side panel: the levels of the item asked now.
 export function kcLevelBox(T) {

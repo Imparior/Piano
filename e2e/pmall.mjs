@@ -96,7 +96,7 @@ f = await F();
 ok(!f.on && f.clicks === 0, tag + ': Which one bar over: piano off ' + JSON.stringify(f));
 
 // 3. Rhythm patterns: Listen, then a run with no keys (stopped)
-await page.evaluate(() => { const c = window.__piano.cfg(); c.rhythm.src = 'basics'; window.__piano.state().ptab = 'rhythm'; window.__piano.go('practice'); window.__piano.show('practice'); }); await sleep(300);
+await page.evaluate(() => { const c = window.__piano.cfg(); c.rhythm.src = 'basics'; window.__piano.state().ptab = 'rhythm'; window.__piano.state().det = true; window.__piano.go('practice'); window.__piano.show('practice'); }); await sleep(300);
 const p0 = await page.evaluate(() => { const l = window.__piano.rpList(); return l[0] && l[0].id; });
 await zero();
 const lis = await page.$('[data-act="rp-listen"]');

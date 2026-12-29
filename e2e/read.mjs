@@ -1,7 +1,7 @@
 // Read notes (0.8.0): staff reading with letter buttons, no piano and no MIDI at all.
 // Run: python3 -m http.server 8123 & node e2e/read.mjs   (SHOTS=dir saves screenshots; W, H, DSF set the size)
 import { createRequire } from 'module';
-import { framed } from './ui.mjs';
+import { framed, drill } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -30,9 +30,9 @@ const other = (l, skip = []) => 'CDEFGAB'.split('').find((x) => x !== l && !skip
 // ---- entry points without any piano
 ok(!(await page.evaluate(() => !!navigator.requestMIDIAccess)), 'no Web MIDI in this browser (no piano)');
 await page.locator('[data-go="practice"]:visible').first().click(); await sleep(200);
-ok((await page.textContent('.seg')).startsWith('Read notes'), 'Practice has the Read notes tab first');
-await page.click('[data-act="ptab"][data-v="read"]'); await sleep(150);
-ok(/Clef/.test(await page.textContent('.blk.flush')) && /Buttons/.test(await page.textContent('.blk.flush')), 'Read notes tab: Clef, Round, Input = Buttons');
+ok(!!(await page.$('[data-act="drill"][data-v="btn"]')), 'Drills lists Name the note (letter buttons)');
+await drill(page, 'btn'); await sleep(150);
+ok(/Clef/.test(await page.textContent('.blk.flush')) && /Round/.test(await page.textContent('.blk.flush')), 'Name the note: Clef and Round');
 await shot('02-practice-read');
 await page.click('[data-act="start"][data-kind="read"]'); await sleep(250);
 ok(page.url().endsWith('#/read'), 'Start opens the read screen');
@@ -127,7 +127,7 @@ await page.evaluate(() => { window.__piano.cfg().read.clef = 'Auto'; });
 
 // ---- the piano trainer is untouched
 await page.evaluate(() => window.__piano.go('practice')); await sleep(200);
-await page.click('[data-act="ptab"][data-v="notes"]'); await sleep(100);
+await drill(page, 'find'); await sleep(100);
 ok(/Prompt/.test(await page.textContent('.blk.flush')), 'Notes tab still has its Prompt Letter/Staff setting');
 
 ok(errors.length === 0, 'no console errors' + (errors.length ? ': ' + errors.join(' | ') : ''));

@@ -4,7 +4,7 @@
 // and the next one opens; a Today session block plays the course. Synthetic data only.
 // Run: python3 -m http.server 8123 & node e2e/rcourse.mjs   (SHOTS=dir saves screenshots; W, H, DSF set the size)
 import { createRequire } from 'module';
-import { framed } from './ui.mjs';
+import { framed, drill } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -55,10 +55,10 @@ async function play(off = () => 0, hold = () => 0.9, extra = [], shotAt = -1, sh
 
 await page.goto(URL + '#/practice');
 await sleep(400);
-await page.click('[data-act="ptab"][data-v="rhythm"]'); await sleep(250);
+ok((await page.evaluate(() => window.__piano.cfg().rhythm.src)) === 'course', 'Rhythm course is the default rhythm drill');
+await drill(page, 'rc'); await sleep(250);
 let txt = await page.textContent('.scroll');
 ok(/Beat and quarter notes/.test(txt) && /Half notes/.test(txt) && /Shchedryk motif/.test(txt) && /Read rhythms/.test(txt), 'Course lists the themes');
-ok((await page.getAttribute('[data-p="rhythm.src"][data-v="course"]', 'aria-pressed')) === 'true', 'Rhythm opens on Course');
 ok(/Delay/.test(txt), 'Delay row kept');
 const rows = await page.$$eval('.rccourse .th', (b) => b.map((x) => x.className.replace('th ', '')));
 ok(rows[0] === 'done' && rows[1] === 'now' && rows[2] === 'lock', 'quarters learned (moved from the old ladder), halves now, the rest locked ' + rows.slice(0, 3));
@@ -84,7 +84,7 @@ const big2 = await page.textContent('#rcbig .n');
 ok(lit1 === 1 && big1 !== big2, 'lit count: one digit lit, it jumps with the click (' + big1 + ' → ' + big2 + ')');
 ok(await page.$$eval('#rcstaff line', (x) => x.every((l) => l.getAttribute('class') !== 'now')), 'no running line');
 await waitFor(async () => (await rc()).st === 'idle' && !!(await rc()).res, 12000);
-txt = await page.textContent('.rcrun');
+txt = await page.textContent('.main');
 ok(/That was two half notes, then half, quarter, quarter/.test(txt) && /Next: Which/.test(txt), 'after hearing: what it was + Next: Which');
 ok((await state('halves')).done.hear > 0, 'hear done stored');
 
@@ -93,7 +93,7 @@ await page.click('[data-act="rc-step"][data-v="which"]'); await sleep(500);
 let W2 = await page.evaluate(() => window.__piano.state().rc.which);
 ok(W2 && W2.pair.length === 2 && (await page.$$eval('.rcwhich button', (x) => x.length)) === 2, 'two pictures to choose from');
 await page.click(`[data-act="rc-pick"][data-v="${1 - W2.ans}"]`); await sleep(150);
-txt = await page.textContent('.rcrun');
+txt = await page.textContent('.main');
 ok(/Not this one/.test(txt) && /Play both/.test(txt), 'wrong pick: Play both offered');
 await shot('rc-03-which-wrong');
 for (let k = 0; k < 3; k++) {
@@ -101,7 +101,7 @@ for (let k = 0; k < 3; k++) {
   W2 = await page.evaluate(() => window.__piano.state().rc.which);
   await page.click(`[data-act="rc-pick"][data-v="${W2.ans}"]`); await sleep(150);
 }
-ok(/Next: Repeat/.test(await page.textContent('.rcrun')) && (await state('halves')).done.which > 0, '3 right in a row: which done, Next: Repeat');
+ok(/Next: Repeat/.test(await page.textContent('.main')) && (await state('halves')).done.which > 0, '3 right in a row: which done, Next: Repeat');
 
 // ---- Echo: the app plays A, you A, the app B, you B
 await page.click('[data-act="rc-step"][data-v="echo"]'); await sleep(200);
@@ -118,7 +118,7 @@ await page.click('[data-act="rc-go"]');
 await play(() => 0, (i) => (i === 0 ? 0.4 : 0.9), [2.5], 2, 'rc-06-read-run');
 s = await rc();
 ok(s.res && s.res.short === 1 && s.res.extra === 1 && s.res.pass, 'read: one early release, one extra press, still a pass ' + JSON.stringify(s));
-txt = await page.textContent('.rcrun');
+txt = await page.textContent('.main');
 ok(/1 long note let go early/.test(txt) && /Details/.test(txt), 'result says it in words, ms under Details');
 ok(await page.$$eval('#rcstaff .xt', (x) => x.length) === 1, 'the extra press is a red tick');
 await shot('rc-07-read-result');
@@ -131,7 +131,7 @@ ok(await page.$$eval('#rcstaff rect.lit', (x) => x.length) === 0, 'alone: no dig
 await play(() => -30);
 s = await rc();
 ok(s.res && s.res.pass, 'alone passes');
-ok(/Theme learned/.test(await page.textContent('.rcrun')) && (await state('halves')).learned > 0, 'theme learned, next theme opens');
+ok(/Theme learned/.test(await page.textContent('.main')) && (await state('halves')).learned > 0, 'theme learned, next theme opens');
 await shot('rc-08-learned');
 const L = await log();
 ok(L.length === 3 && L.map((e) => e.step).join() === 'echo,read,alone' && L[0].dep[0] === 'teach' && L[1].dep[0] === 'hint' && !L[2].dep, 'log: echo teach, read hint, alone independent');
@@ -144,7 +144,7 @@ ok(s.u === 'wholes' && s.step === 'hear', 'Next theme: Whole notes at Hear');
 await page.click('[data-act="rc-step"][data-v="alone"]'); await sleep(150);
 for (let k = 0; k < 2; k++) { await page.click('[data-act="rc-go"]'); await play(() => 260); }
 s = await rc();
-ok(s.res && !s.res.pass && /Not yet/.test(await page.textContent('.rcrun')), 'late runs: Not yet');
+ok(s.res && !s.res.pass && /Not yet/.test(await page.textContent('.main')), 'late runs: Not yet');
 ok((await page.evaluate(() => window.__piano.E.rcStepNow(window.__piano.data(), 'wholes'))) === 'hear', 'a failed later step never moves a theme that is still at Hear');
 
 await page.setViewportSize({ width: 884, height: 1000 }); await sleep(200);

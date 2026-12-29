@@ -2,7 +2,7 @@
 // Chords › Changes (a pair on the beat), Build a chord, the old trainers in Free and All intervals.
 // Run: node e2e/harmony.mjs  (static server on :8123, playwright). SHOTS=dir saves screenshots (Fold 832x655 + phone 412x915).
 import { createRequire } from 'module';
-import { framed } from './ui.mjs';
+import { framed, drill } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -60,9 +60,9 @@ await sleep(200);
 
 // ---- Practice › Chords › Steps
 await go('practice');
-await page.click('[data-act=ptab][data-v=chords]');
+ok((await page.evaluate(() => window.__piano.cfg().harmony.cmode)) === 'steps', 'Chords start with Steps');
+await drill(page, 'steps');
 await sleep(100);
-ok(await page.$('[data-act=cfg][data-p="harmony.cmode"][data-v=steps][aria-pressed=true]'), 'Chords opens in Steps');
 ok((await page.$$eval('.crow .cname', (a) => a.map((x) => x.textContent).join(' '))) === 'C F G Am G7 Dm Em', 'chord list: basics first, then G7 Dm Em');
 ok((await page.$$eval('.crow.lock', (a) => a.length)) === 3, 'G7, Dm, Em locked');
 ok((await page.textContent('#ccard .bigc')) === 'C' && (await page.$$eval('#ccard .lstep', (a) => a.length)) === 6, 'C card with six steps');
@@ -167,7 +167,7 @@ ok(lg.every((e) => Array.isArray(e.dep) && e.mode === 'harmony'), 'harmony attem
 
 // ---- Changes: a pair on the beat (C and G brought to step 3 directly)
 await go('practice');
-await page.click('[data-act=cfg][data-p="harmony.cmode"][data-v=changes]');
+await drill(page, 'chg');
 await sleep(100);
 ok((await page.$$eval('.crow:not(.lock) .cname', (a) => a.map((x) => x.textContent).join(','))).includes('C ⇄ G'), 'pair C ⇄ G open');
 const ci = await page.$$eval('.crow', (a) => a.findIndex((x) => x.textContent.startsWith('C ⇄ G')));
@@ -211,7 +211,7 @@ ok((await screen()) === 'practice', 'End before the first chord goes back');
 // task starts are ghosts, so a root among them would not count and the wrong-key text would name other keys (the old flake)
 await waitFor(() => page.evaluate(() => window.__piano.held.size === 0), 5000);
 await go('practice');
-await page.click('[data-act=ptab][data-v=build]');
+await drill(page, 'build');
 await sleep(100);
 ok((await page.$$eval('.lstep', (a) => a.length)) === 5 && (await page.$$eval('.lstep.lock', (a) => a.length)) === 4, 'five steps, four locked');
 await shot('h11-build-fold');
@@ -239,7 +239,7 @@ ok(bl.length === 13 && bl.filter((e) => e.dep.includes('again')).length === 1, '
 // ... and it opens the next round of the step, as the summary says
 ok(JSON.stringify((await H()).build.res[0].miss) === JSON.stringify([missed]), 'the missed task is kept for the next round: ' + JSON.stringify((await H()).build.res[0].miss));
 await go('practice');
-await page.click('[data-act=ptab][data-v=build]');
+await drill(page, 'build');
 await sleep(100);
 ok((await page.textContent('.lstep.sel .t')) === 'Fifth' && !!(await page.$('[data-act=h-bdstart][data-v="2"]')), 'Practice shows the step that just opened, not the passed one');
 await page.evaluate(() => window.__piano.harmony.hRound('build', null, 1));
@@ -267,23 +267,22 @@ ok((await page.evaluate(() => window.__piano.data().items['build:third'].n)) >= 
 
 // ---- the old trainers: Free and All intervals
 await go('practice');
-await page.click('[data-act=cfg][data-p="harmony.bmode"][data-v=int]');
+await drill(page, 'ivl');
 await page.click('[data-act=start][data-kind=interval]');
 await sleep(250);
 ok((await st()).key.startsWith('int:'), 'All intervals = the old Intervals drill');
-await page.click('.top .btn.sq');
+await page.click('.dhead .dclose');
 await go('practice');
-await page.click('[data-act=ptab][data-v=chords]');
-await page.click('[data-act=cfg][data-p="harmony.cmode"][data-v=free]');
+await drill(page, 'free');
 await page.click('[data-act=start][data-kind=chord]');
 await sleep(250);
 ok((await st()).key.startsWith('chord:') && (await page.textContent('#ts')) === 'any octave, any order', 'Free = the old chord trainer');
-await page.click('.top .btn.sq');
+await page.click('.dhead .dclose');
 
 // ---- step 5 on the beat (C at step 5)
 await page.evaluate(() => { window.__piano.data().harmony.ch.C.now = 5; });
 await go('practice');
-await page.click('[data-act=cfg][data-p="harmony.cmode"][data-v=steps]');
+await drill(page, 'steps');
 await page.click('[data-act=h-csel][data-v="0"]');
 await page.click('[data-act=h-cstart][data-v="5"]');
 await sleep(300);
@@ -358,7 +357,7 @@ await go('practice');
 ok(/A warm-up: not counted/.test(await page.textContent('.scroll')) && /the round is not counted and the tempo stays/.test(await page.textContent('.scroll')), 'a chord every 4 beats: the setup says it is a warm-up');
 await page.evaluate(() => window.__piano.harmony.beatStart('pair', ['C', 'G']));
 await sleep(250);
-ok((await beatSt()).easy === true && /this round is not counted/.test(await page.textContent('.side2')), 'the round screen says it is not counted');
+ok((await beatSt()).easy === true && /this round is not counted/.test(await page.textContent('.dplate')), 'the round screen says it is not counted');
 await page.click('[data-act=h-close]');
 await page.evaluate(() => { window.__piano.cfg().harmony.every = 2; });
 await go('practice');
@@ -397,7 +396,7 @@ for (let k = 0; k < 30; k++) {
 }
 ok(sawBuild, 'the weak round served a Build a chord task');
 ok(wkeys.every((k, i) => !i || k !== wkeys[i - 1]), 'no item twice in a row in the weak round: ' + wkeys.map((k) => k.split(':').slice(0, 2).join(':')).join(' '));
-if ((await screen()) === 'train') await page.click('.top .btn.sq');
+if ((await screen()) === 'train') await page.click('.dhead .dclose');
 // a black-key answer keeps the spelling of the task: a minor third up from F is A♭ (it was labelled G♯3)
 await page.evaluate(() => window.__piano.startRound('again', ['build:third-minor@53', 'build:third-minor@53']));
 await sleep(300);
@@ -407,12 +406,12 @@ await tap([53, 56], 300);
 const labs = await page.$$eval('#kbw text', (a) => a.map((x) => x.textContent).filter(Boolean));
 ok(labs.includes('A♭') && !labs.some((x) => /G♯/.test(x)), 'the answer is labelled F and A♭, not G♯: ' + labs.join(' '));
 await sleep(200);
-if ((await screen()) === 'train') await page.click('.top .btn.sq');
+if ((await screen()) === 'train') await page.click('.dhead .dclose');
 
 // phone width: the setup screens fit
 await page.setViewportSize({ width: 412, height: 915 });
 await go('practice');
-await page.click('[data-act=ptab][data-v=chords]');
+await drill(page, 'steps');
 await shot('h14-steps-phone');
 const over = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
 ok(!over, 'no sideways scroll at 412 px');

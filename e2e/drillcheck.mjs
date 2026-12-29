@@ -3,7 +3,7 @@
 // The page runs on Playwright's clock, paused: only run() moves the app's time, so rhythm checks are exact and fast.
 // Run: python3 -m http.server 8123 & node e2e/drillcheck.mjs
 import { createRequire } from 'module';
-import { framed } from './ui.mjs';
+import { framed, drill } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -50,7 +50,7 @@ async function open({ W = 412, H = 915, seed = null, settings = {} } = {}) {
   const st = (expr) => page.evaluate((e) => { const S = window.__piano.state(), data = window.__piano.data(), E = window.__piano.E; return eval(e); }, expr);
   const text = (sel) => page.evaluate((s) => { const e = document.querySelector(s); return e ? e.innerText.replace(/\s+/g, ' ').trim() : ''; }, sel);
   const screen = async (name) => { for (let k = 0; k < 80 && (await st('S.screen')) !== name; k++) await run(20); return (await st('S.screen')) === name; };
-  const tab = async (t) => { await page.evaluate((t) => { const p = window.__piano; p.state().ptab = t; p.show('practice'); }, t); await run(150); };
+  const tab = async (t) => { await page.evaluate((t) => { const p = window.__piano; p.state().ptab = t; p.state().det = true; p.show('practice'); }, t); await run(150); };
   return { ctx, page, run, key, tap, st, text, screen, tab };
 }
 
@@ -61,7 +61,7 @@ async function open({ W = 412, H = 915, seed = null, settings = {} } = {}) {
   await tab('rhythm');
   const mini = await page.evaluate(() => Math.round(document.querySelector('.plist .pmini').getBoundingClientRect().height));
   ok(mini <= 20, 'pattern list: the small preview is small (was 66 px high for one-bar patterns): ' + mini + ' px');
-  await page.click('[data-p="rhythm.src"][data-v="basics"]'); await run(150);
+  await drill(page, 'basics'); await run(150);
   // Listen can be stopped and never stacks
   await page.click('[data-act="rp-listen"]'); await run(200);
   ok((await text('[data-act="rp-listen"]')) === 'Stop', 'Listen: the button turns into Stop');

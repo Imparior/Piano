@@ -1,15 +1,13 @@
 // HTML for every screen. Pure string builders: take state in, return markup. No DOM access, no side effects.
 import * as E from './engine/index.js';
 import * as DV from './drillviews.js';
-import * as RV from './rcview.js';
-import * as HV from './harmonyview.js';
-import * as KV from './keysview.js';
-import * as SRV from './sreadview.js';
 import * as BK from './backup.js';
 import * as LS from './lessonview.js';
 import * as TV from './todayview.js';
+import { dframe, dkb, psec } from './drillframe.js';
+import * as DR from './drillsview.js';
 
-export const APP_VERSION = '0.105.0';
+export const APP_VERSION = '0.106.0';
 export const KIND_LABEL = { feel: 'Notes by feel', note: 'Notes', interval: 'Intervals', chord: 'Chords', build: 'Build a chord', weak: 'Weak points', mix: 'Mixed drills', again: 'Repeat of missed', read: 'Read notes', staff: 'Play from the staff', keys: 'Keyboard step by step', pat: 'Rhythm pattern', shift: 'Shifts', readp: 'Read notes on the piano', check: 'Notes · 1 min check' };
 const I = {
   home: '<path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>',
@@ -84,6 +82,10 @@ export const FRAME_Q = '(min-width:700px) and (orientation:landscape)';
 // The song screen is the play frame at every size since 0.103.0 (frameview.js).
 export const frameOn = () => typeof matchMedia === 'function' && matchMedia(FRAME_Q).matches;
 
+// the drills played in the new frame, and the screens that end a round of one (new look, stage 5)
+const DPLAY = ['train', 'read', 'feel', 'beat', 'rhy', 'shift', 'moves', 'chfeel', 'readp', 'check', 'keys', 'lhm', 'rcx', 'rcxdone', 'sread', 'srintro'];
+const DEND = ['summary', 'readdone', 'feeldone', 'rhydone', 'shiftdone', 'movesdone', 'chfeeldone', 'readpdone', 'sreaddone', 'checkdone', 'keysdone', 'hsum', 'bsum'];
+
 // lesson = { head, foot }: a lesson runs on this screen (lessonview.js): its header stands above the step, its foot below a drill
 export function shell(screen, body, banner, lesson = null) {
   const cur = NAV_OF[screen];
@@ -91,11 +93,11 @@ export function shell(screen, body, banner, lesson = null) {
   const items = NAV.map((n) => `<button class="nav" data-go="${n[0]}" aria-label="${n[1]}" title="${n[1]}" ${cur === n[0] ? 'aria-current="page"' : ''}>${mark(n[0]) || ic(n[2])}<span class="lbl">${n[1]}</span></button>`).join('');
   // rcx (the rhythm lesson) and sread (the staff course) are drills too: no tab bar inside a drill (0.62.0, Fold landscape)
   const full = ['train', 'song', 'read', 'feel', 'beat', 'rhy', 'shift', 'moves', 'chfeel', 'readp', 'check', 'keys', 'lhm', 'rcx', 'sread', 'srintro', 'recplay', 'reccmp'].includes(screen) || !!lesson;
-  const fab = !lesson && ['read', 'feel', 'rhy', 'shift', 'moves', 'chfeel', 'readp', 'sread', 'keys'].includes(screen) ? '<button class="whyfab" data-act="why" aria-label="I don\'t understand" title="I don\'t understand">?</button>' : '';
+  const cls = lesson ? ' les' : DPLAY.includes(screen) ? ' dplay' : DEND.includes(screen) ? ' dend' : screen === 'practice' ? ' dmain' : '';
   // the foot of the rail: the piano (hub.js keeps it up to date when the piano comes or goes)
   const m = midiNow && midiNow(), on = !!m && midiOk(m), pname = on ? midiName(m) : 'No piano';
   const railDev = `<button class="nav dev" data-go="connect" data-rail aria-label="Piano: ${esc(pname)}" title="${esc(pname)}"><span class="dot${on ? '' : ' off'}"></span><span>${esc(railName(m))}</span></button>`;
-  return `<aside aria-label="Main" class="side${full ? ' sfull' : ''}">${items}${railDev}</aside><div class="main${lesson ? ' les' : ''}">${banner || ''}${lesson ? lesson.head : ''}${body}${lesson ? lesson.foot : ''}${fab}${full ? '' : `<nav class="bbar" aria-label="Main">${items}</nav>`}</div>`;
+  return `<aside aria-label="Main" class="side${full ? ' sfull' : ''}">${items}${railDev}</aside><div class="main${cls}">${banner || ''}${lesson ? lesson.head : ''}${body}${lesson ? lesson.foot : ''}${full ? '' : `<nav class="bbar" aria-label="Main">${items}</nav>`}</div>`;
 }
 
 // Grand staff with one or two notes. notes = [{ m: midi, name: 'E♭' }]; the name decides the line (E♭ sits on E).
@@ -214,16 +216,19 @@ export function vConnect(S) {
   return top('Connect piano', back(), '') + `<div class="scroll"><div class="grid g2"><div class="grid">${body}<div class="blk"><p class="cap">No piano</p><div class="meta">Tap the on-screen keys, or press A S D F G H J (C4 to B4) and W E T Y U (black keys) on a keyboard.</div></div></div></div></div>`;
 }
 
+// what to do, by the kind of round
+const TRAIN_T = { note: 'Play this note', interval: 'Play the two notes', chord: 'Play this chord', build: 'Build this chord', weak: 'Play your weak points', mix: 'Play what is asked', again: 'Play the ones you missed' };
 export function vTrain(S, cfg) {
   const R = S.round;
-  return `<div class="top"><button class="btn sq" data-go="home" aria-label="Close">×</button><div class="bar"><i id="pbar" style="width:0%"></i></div><span class="meta num" id="pcount"></span>${chip(S.midi)}</div>
-  <div class="scroll"><div class="train"><div class="grid">
-   <div class="blk"><div class="prompt"><div class="k" id="tk"></div><div id="th"></div><div id="tstaff"></div><div class="big" id="tt"></div><div class="pchips" id="tp"></div><div class="s" id="ts"></div><div class="fb" id="tf">&nbsp;</div></div></div>
-   <div class="blk" style="padding:12px"><div class="kb" id="kbw"></div></div>
-   <button class="btn pri whybtn" data-act="why" id="whyBtn" hidden>? I don't understand</button>
-   <div class="btns eq"><button class="btn" data-act="hint" id="hintBtn">Hint</button><button class="btn" data-act="listen" id="listenBtn">Listen</button><button class="btn" data-act="skip">Skip</button><button class="btn pri" data-act="next" id="nextBtn" hidden>Next</button></div>
-   <div class="stats"><span id="sAcc"></span><span id="sMed"></span><span style="display:flex;align-items:center;gap:8px">Auto-next ${sw('autoNext', cfg.autoNext)}</span></div>
-  </div><div class="side2"><div class="blk"><p class="cap">This round</p><div class="kpi num" id="sAcc2">—</div><div class="meta" id="sAccL">first-try accuracy</div></div><div class="blk flush"><p class="cap" style="padding-top:10px">Answers</p><div id="alog"></div></div></div></div></div>`;
+  return dframe({
+    close: 'data-go="practice"', title: TRAIN_T[R.kind] || KIND_LABEL[R.kind] || 'Play', goal: '<span id="pcount" class="num"></span> · first try counts', chip: chip(S.midi),
+    why: '<button class="ib q" data-act="why" id="whyBtn" aria-label="I don\'t understand" title="I don\'t understand" hidden>?</button>',
+    stage: '<div class="prompt"><div class="k" id="tk"></div><div id="th"></div><div id="tstaff"></div><div class="big" id="tt"></div><div class="pchips" id="tp"></div><div class="s" id="ts"></div></div>',
+    line: '<div class="fb" id="tf">&nbsp;</div>', kb: dkb(),
+    left: '<button class="btn" data-act="hint" id="hintBtn">Hint</button><button class="btn" data-act="listen" id="listenBtn">Listen</button>',
+    right: '<button class="btn" data-act="skip">Skip</button><button class="btn pri" data-act="next" id="nextBtn" hidden>Next</button>',
+    plate: psec('', `<div class="frow"><span class="g">Right first try<small id="sAccL">first-try accuracy</small></span><span class="kpi num" id="sAcc2">—</span></div><div class="stats"><span id="sAcc"></span><span id="sMed"></span></div><div class="frow"><span class="g">Auto-next<small>Move on after a correct answer</small></span>${sw('autoNext', cfg.autoNext)}</div>`) + psec('Answers', '<div id="alog"></div>'),
+  });
 }
 
 export function answersLog(results) {
@@ -246,12 +251,14 @@ export function vSummary(S, cfg) {
 
 // Read notes: the staff, the letter buttons, one line of feedback. Painted by paintRead (app.js), never re-rendered per answer.
 export function vRead(S, cfg) {
-  return `<div class="top"><button class="btn sq" data-go="home" aria-label="Close">×</button><div class="bar"><i id="pbar" style="width:0%"></i></div><span class="meta num" id="pcount"></span></div>
-  <div class="scroll"><div class="train rd"><div class="grid rdmain">
-   <div class="blk"><div class="prompt"><div class="k" id="rk"></div><div id="rstaff"></div><div class="s" id="rs"></div><div class="fb" id="rf">&nbsp;</div></div></div>
-   <div class="pad" id="rpad">${E.LETTERS.map((l) => `<button class="lt" data-act="read-ans" data-v="${l}" aria-label="${l}">${l}</button>`).join('')}</div>
-   <div class="stats"><span id="rAcc"></span><button class="btn ghost" data-act="read-skip" id="rskip">Don't know</button><span id="rMed"></span></div>
-  </div><div class="side2"><div class="blk"><p class="cap">This round</p><div class="kpi num" id="sAcc2">—</div><div class="meta">first-try accuracy</div></div><div class="blk flush"><p class="cap" style="padding-top:10px">Answers</p><div id="alog"></div></div></div></div></div>`;
+  return dframe({
+    close: 'data-go="practice"', title: 'Name the note', goal: '<span id="pcount" class="num"></span> · tap the letter, no piano needed', why: true,
+    stage: '<div class="prompt"><div class="k" id="rk"></div><div id="rstaff"></div><div class="s" id="rs"></div></div>',
+    line: '<div class="fb" id="rf">&nbsp;</div>',
+    kb: `<div class="pad" id="rpad">${E.LETTERS.map((l) => `<button class="lt" data-act="read-ans" data-v="${l}" aria-label="${l}">${l}</button>`).join('')}</div>`,
+    right: '<button class="btn" data-act="read-skip" id="rskip">Don\'t know</button>',
+    plate: psec('', `<div class="frow"><span class="g">Right first try</span><span class="kpi num" id="sAcc2">—</span></div><div class="stats"><span id="rAcc"></span><span id="rMed"></span></div>`) + psec('Answers', '<div id="alog"></div>'),
+  });
 }
 
 export function vReadDone(S, cfg, data) {
@@ -269,47 +276,10 @@ export function vReadDone(S, cfg, data) {
   </div></div></div>`;
 }
 
-// X = what app.js works out for the drills of stage 5: { rhy: { list, sel, bpm } }.
+// Drills: the list and the picked drill (drillsview.js). X = what app/drills.js works out: { h, sr, course, rc, rhy }.
 export function vPractice(S, cfg, data, X = {}) {
-  const t = S.ptab;
-  const tabs = [['read', 'Read notes'], ['notes', 'Notes'], ['rhythm', 'Rhythm' + DV.NW], ['build', 'Build a chord'], ['chords', 'Chords'], ['mix', 'Mixed']]; // Intervals live in Build a chord › All intervals
-  const stf = cfg.notes.prompt === 'Staff', hnd = cfg.notes.hands === 'Both', prg = cfg.chords.mode === 'Progression';
-  const canCheck = !stf && !hnd, nz = canCheck && cfg.notes.zone === 'new', check = canCheck && cfg.notes.len === '1min';
-  const body = {
-    read: readInput(cfg) + row('Clef', 'Auto starts with the treble clef and adds the bass clef as the notes settle in', seg('read.clef', E.READ_CLEFS.map((c) => [c, c]), cfg.read.clef))
-      + row('Round', 'Notes per round', seg('read.len', [[10, '10'], [20, '20'], [40, '40']], cfg.read.len)),
-    notes: feelRow(cfg) + row('Prompt', stf ? 'A note on the staff: play that key on the piano. The same notes as Read notes' : 'The note name', seg('notes.prompt', [['Letter', 'Letter'], ['Staff', 'Staff']], cfg.notes.prompt))
-      + (stf ? row('Clef', 'Auto adds the bass clef as the notes settle in', seg('read.clef', E.READ_CLEFS.map((c) => [c, c]), cfg.read.clef)) : row('Hands', hnd ? 'The same note in two octaves at once: left hand the lower, right hand the higher' : 'One note, one hand', seg('notes.hands', [['One', 'One'], ['Both', 'Both']], cfg.notes.hands)) + (canCheck ? row('Notes' + DV.NEW, nz ? 'Only where you are not sure yet: black keys and octaves 2 and 6' : 'Every key of the range', DV.segH('notes.zone', [['all', 'All'], ['new', 'New zones']], nz ? 'new' : 'all')) : '') + (nz ? '' : row('Keys', '', seg('notes.keys', [['White', 'White'], ['Black', 'Black'], ['All', 'All']], cfg.notes.keys))) + (hnd || nz ? '' : row('Octave', cfg.notes.octave === 'Exact' ? 'Find the key in the right octave, e.g. C4 or B6' : 'Any octave counts', seg('notes.octave', [['Any', 'Any'], ['Exact', 'Exact']], cfg.notes.octave))) + (!hnd && !nz && cfg.notes.octave === 'Exact' ? row('Range', 'Middle C is C4', seg('notes.span', [['near', 'C3–B5'], ['wide', 'C2–B6'], ['full', 'All 88']], cfg.notes.span)) : '') + row('Black key names', '', seg('blackNames', [['sharp', '♯'], ['flat', '♭'], ['both', 'Both']], cfg.blackNames)))
-      + (canCheck ? row('Round' + DV.NEW, check ? 'One minute, as many notes as fit. No hints. The same check opens a lesson' : cfg.round + ' tasks with hints, a missed task comes back', DV.segH('notes.len', [['20', cfg.round + ' tasks'], ['1min', '1 min check']], check ? '1min' : '20')) : ''),
-    build: row('Up to', 'First note, second note, then both together', seg('intervals.max', [[2, '2nd'], [4, '3rd'], [7, '5th'], [12, 'Octave']], cfg.intervals.max)) + row('Direction', '', seg('intervals.dir', [['Up', 'Up'], ['Down', 'Down'], ['Both', 'Both']], cfg.intervals.dir)) + row('Show', 'Staff adds the two notes on the grand staff', seg('intervals.prompt', [['Name', 'Name'], ['Staff', 'Staff']], cfg.intervals.prompt)),
-    chords: row('Task', prg ? 'I – IV – I – V7 – I in C, G and F, chord after chord' : 'One chord at a time', seg('chords.mode', [['Single', 'Single'], ['Progression', 'Progression']], cfg.chords.mode))
-      + (prg ? '' : row('Major', '', sw('chords.major', cfg.chords.major)) + row('Minor', '', sw('chords.minor', cfg.chords.minor)) + row('Seventh', '', sw('chords.dom7', cfg.chords.dom7)) + row('Order', 'Basics first: C, F, G, Am, then G7, Dm, Em, then D, E, A; rarer chords after them', '<span class="chip acc">8 roots</span>')),
-    mix: row('Notes, intervals and chords in turn', 'With the settings of each tab. What is due comes first.', '') + row('Warm-ups', 'Listen and play', '<button class="btn sm" data-go="warmups">Open</button>'),
-  }[t];
-  const kind = { read: 'read', notes: 'note', build: 'interval', chords: 'chord', mix: 'mix' }[t];
-  const tabRow = `<div class="seg ptabs">${tabs.map(([v, l]) => `<button aria-pressed="${v === t}" data-act="ptab" data-v="${v}">${l}</button>`).join('')}</div>`;
-  if (t === 'notes' && cfg.notes.mode === 'feel') return topChip('Drills', S.midi) + vFeelSetup(S, cfg, data, tabRow);
-  if (t === 'notes' && cfg.notes.mode === 'course') return topChip('Drills', S.midi) + KV.vKcSetup(S, data, feelRow(cfg), tabRow);
-  if (t === 'notes' && cfg.notes.mode === 'shift') return topChip('Drills', S.midi) + DV.vShiftSetup(S, data, feelRow(cfg), tabRow);
-  if (t === 'rhythm' && X.rc) return topChip('Drills', S.midi) + RV.vRcCourse(S, cfg, X.rc, tabRow); // 0.32.0 rhythm course
-  if (t === 'rhythm') return topChip('Drills', S.midi) + DV.vRhySetup(S, cfg, X.rhy.list, X.rhy.sel, X.rhy.bpm, tabRow);
-  if (t === 'read' && cfg.read.input === 'Course' && X.course) return topChip('Drills', S.midi) + SRV.sreadSetup(X.course, tabRow, readInput(cfg));
-  if (t === 'read' && cfg.read.input === 'Piano') return topChip('Drills', S.midi) + DV.vReadPSetup(S, cfg, data, tabRow, readInput(cfg));
-  // Harmony (stage 4): Chords › Steps | Changes | Free (Free = the trainer as before); Build a chord › Build a chord | All intervals (the old Intervals drill)
-  if (t === 'chords' || t === 'build') {
-    const H = S.hmodel(), hc = cfg.harmony;
-    let left, right;
-    if (t === 'chords' && hc.cmode === 'steps') [left, right] = HV.chordSteps(S, H);
-    else if (t === 'chords' && hc.cmode === 'changes') [left, right] = HV.changesSetup(S, cfg, H);
-    else if (t === 'chords' && hc.cmode === 'feel') [left, right] = DV.chfSetup(S, data);
-    else if (t === 'build' && hc.bmode !== 'int') [left, right] = HV.buildSetup(S, H, E.H_BUILD);
-    else [left, right] = [`<div class="blk flush">${body}</div>`, t === 'chords' ? HV.freeCard(cfg.round) : HV.intervalsCard(cfg.round)];
-    return topChip('Drills', S.midi) + `<div class="scroll"><div class="grid g21"><div class="grid">${tabRow}${t === 'chords' ? HV.chordsModeRow(cfg) : HV.buildModeRow(cfg)}${left}</div>${right}</div></div>`;
-  }
-  return topChip('Drills', S.midi) + `<div class="scroll"><div class="grid g21"><div class="grid">${tabRow}<div class="blk flush">${body}</div></div>
-  ${t === 'notes' && check ? DV.checkCard(cfg, data) : `<div class="blk" style="align-self:start"><p class="cap">Round</p><div class="h2" style="margin-bottom:4px">${t === 'read' ? cfg.read.len : cfg.round} ${t === 'read' ? 'notes' : 'tasks'}</div><p class="meta" style="margin:0 0 14px">Weaker items come up more often. A task you miss comes back two tasks later.</p><button class="btn pri lg" data-act="start" data-kind="${kind}" style="width:100%">Start</button></div>`}</div></div>`;
+  return topChip('Drills', S.midi) + DR.vDrills(S, cfg, data, X, feelSel);
 }
-const readInput = (cfg) => row('Mode', cfg.read.input === 'Course' ? 'Learn to read from zero, note by note, on the piano. Today\'s lessons use it too' : cfg.read.input === 'Piano' ? 'Play what you see on the piano. Exact octave. This is what counts for reading' : 'Tap the letter. No piano needed; one note at a time, to learn the names', seg('read.input', [['Course', 'Course'], ['Piano', 'Piano'], ['Buttons', 'Buttons']], cfg.read.input));
 
 export function vPlay(S) {
   const m = S.midi;
@@ -468,36 +438,19 @@ export function vSheet(S, d) {
   return `<div class="sheetbg" data-act="sheet" data-v="" data-bg><div class="sheet">${body}</div></div>`;
 }
 
-/* ---------- By feel (0.12.0): Practice > Notes > Mode By feel ---------- */
-const LOCK = '<svg class="lock-i" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
-const FEEL_MODES = { course: 'Step by step from zero: each key shown first, then the help fades', classic: 'Find the key, with hints and the on-screen keys', feel: 'Find keys without looking: one note per beat, no keys on the screen', shift: 'Move the whole hand without looking: land a position or a bass note on the beat' };
-const feelRow = (cfg) => { const m = FEEL_MODES[cfg.notes.mode] ? cfg.notes.mode : 'classic'; return row('Mode', FEEL_MODES[m], DV.segH('notes.mode', [['course', 'Learn' + DV.NW], ['classic', 'Classic'], ['feel', 'By feel'], ['shift', 'Shifts']], m)); };
+/* ---------- By feel (0.12.0): Drills > Find keys by feel ---------- */
 export const feelSel = (S, lad) => Math.max(0, Math.min(S.feelSel == null ? lad.open - 1 : S.feelSel, lad.open - 1));
-
-// Task Notes | Moves (0.24.0): Moves is a second ladder next to the seven octave steps (drillviews.js vMovesSetup)
-const kindRow = (cfg) => row('Task', cfg.feel.kind === 'moves' ? 'Each note is a step, a skip or a jump from the note before. Your hand travels, the eyes stay on the screen' : 'Any key of the step, in random order', DV.segH('feel.kind', [['notes', 'Notes'], ['moves', 'Moves' + DV.NW]], cfg.feel.kind === 'moves' ? 'moves' : 'notes'));
-function vFeelSetup(S, cfg, data, tabRow) {
-  if (cfg.feel.kind === 'moves') return DV.vMovesSetup(S, data, feelRow(cfg), kindRow(cfg), tabRow);
-  const F = E.FEEL, lad = E.feelLadder(data.feel, cfg.feel.keys), sel = feelSel(S, lad), s = E.LADDER[sel], cur = E.feelStep(lad, sel), white = cfg.feel.keys !== 'All', beat = 60000 / cur.bpm;
-  const left = `<div class="blk flush">${feelRow(cfg)}${kindRow(cfg)}${row('Keys', white ? 'White keys only. Black keys come later' : 'White and black keys', seg('feel.keys', [['White', 'White'], ['All', 'All']], white ? 'White' : 'All'))}${row('Black key names', '', seg('blackNames', [['sharp', '♯'], ['flat', '♭'], ['both', 'Both']], cfg.blackNames))}</div>
-    <div class="blk flush"><p class="cap" style="padding-top:10px">Steps</p>${DV.ladderHtml(E.LADDER, lad.open, sel, 'feel-step', (i, st) => E.feelStep(lad, i).bpm + (st === 'done' ? ' bpm' : ' bpm now'))}
-    <p class="meta" style="margin:4px 0 12px">The next step opens after a round with at most ${F.SLIP} miss at ${F.GOAL} bpm. You can go back to any open step.</p></div>`;
-  const right = `<div class="blk" style="align-self:start"><p class="cap">Step ${sel + 1} of ${E.LADDER.length}</p><div class="h2">${esc(s.t)}</div><div class="meta" style="margin:2px 0 12px">${s.range} · ${white ? 'white keys' : 'all keys'} · random order from the first note</div>
-     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px"><div><div class="kpi num">${cur.bpm}</div><div class="meta">bpm · a beat is ${fmt(beat)}</div></div><div><div class="kpi num">${F.ROUND}</div><div class="meta">notes</div></div></div>
-     <p class="cap" style="margin-top:4px">Tempo after a round ${DV.NEW}</p>${DV.ruleHtml(beat)}
-     <p class="meta" style="margin:0 0 14px">Counts for the skill Key without looking: a round with at most ${F.SLIP} miss at ${F.PRACTICED} bpm in these octaves.</p>
-     <button class="btn pri lg" style="width:100%" data-act="feel-start" data-v="${sel}">Start</button></div>`;
-  return `<div class="scroll"><div class="grid g21"><div class="grid">${tabRow}${left}</div>${right}</div></div>`;
-}
 
 // Drill screen: the frame only. app.js paints #feel (feelCard) and the counters on every beat.
 export function vFeel(S) {
   const D = S.feel;
-  return `<div class="top"><button class="btn sq" data-act="feel-close" aria-label="Close">×</button><div class="bar"><i id="pbar" style="width:0%"></i></div><span class="meta num" id="pcount"></span><span class="chip acc num bpm">${D.bpm} bpm</span><button class="btn" data-act="feel-pause" id="pauseBtn">Pause</button></div>
-  <div class="scroll"><div class="train"><div class="grid">
-   <div class="blk feel" id="feel"></div>
-   <div class="stats"><span id="sAcc"></span><span class="num">${D.bpm} bpm</span><span id="sMed"></span></div>
-  </div><div class="side2"><div class="blk"><p class="cap">This round</p><div class="kpi num" id="sAcc2">—</div><div class="meta">clean so far</div><div class="kpi num" id="sFast" style="margin-top:12px">—</div><div class="meta">under 1 s</div></div><div class="blk flush"><p class="cap" style="padding-top:10px">Answers</p><div id="alog"><div class="empty">Each answer shows here with its time.</div></div></div></div></div></div>`;
+  return dframe({
+    close: 'data-act="feel-close"', title: 'Play it on the beat, eyes on the screen', goal: `<span id="pcount" class="num"></span> · <span class="chip acc num bpm">${D.bpm} bpm</span>`, why: true,
+    stage: '<div class="blk feel" id="feel"></div>',
+    left: '<button class="btn" data-act="feel-pause" id="pauseBtn">Pause</button>',
+    plate: psec('', '<div class="frow"><span class="g">Clean so far</span><span class="kpi num" id="sAcc2">—</span></div><div class="frow"><span class="g">Under 1 s</span><span class="kpi num" id="sFast">—</span></div><div class="stats"><span id="sAcc"></span><span id="sMed"></span></div>')
+      + psec('Answers', '<div id="alog"><div class="empty">Each answer shows here with its time.</div></div>'),
+  });
 }
 
 const feelName = (m, bn) => E.pcName(m % 12, bn).replace(' / ', '/');

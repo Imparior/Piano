@@ -3,7 +3,7 @@
 // sound on. resume() is faked to hang, as on Android without a tap. Synthetic data only.
 // Run: python3 -m http.server 8123 & node e2e/rcsound.mjs
 import { createRequire } from 'module';
-import { framed } from './ui.mjs';
+import { framed, drill } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const browser = await chromium.launch();
@@ -23,7 +23,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
 const sleep = (ms) => page.waitForTimeout(ms);
 const st = () => page.evaluate(() => { const R = window.__piano.state().rc; return { st: R && R.st, ov: document.getElementById('rcover')?.textContent.trim().slice(0, 40), osc: window.__osc, ctx: window.__ctx.map((c) => c.state) }; });
 await page.goto((process.env.URL || 'http://localhost:8123/') + '#/practice'); await sleep(800);
-await page.click('[data-act="ptab"][data-v="rhythm"]'); await sleep(300);
+await drill(page, 'rc'); await sleep(300);
 await page.click('.rccourse .th.now'); await sleep(300); await page.click('[data-act="rc-go"]'); await sleep(1500);
 let s = await st(); ok(s.st === 'run' && s.osc > 0, 'normal Listen clicks ' + JSON.stringify(s));
 // 1) sound stopped mid-run (Android took it): the run stops and asks for a tap

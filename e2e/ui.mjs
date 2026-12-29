@@ -86,3 +86,11 @@ export async function planText(page) {
   await page.waitForTimeout(300);
   return t;
 }
+
+// Drills (0.106.0): one list of drills; picking a row shows it with Start and its settings (a page of its own on a phone)
+export async function drill(page, id) {
+  const row = page.locator(`[data-act="drill"][data-v="${id}"]`);
+  await page.locator('.dpage').first().waitFor(); // the hash may still be on its way to Drills
+  if (!(await row.isVisible())) await page.locator('.dback:visible').click();
+  await row.click();
+}
