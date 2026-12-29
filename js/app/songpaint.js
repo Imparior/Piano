@@ -17,6 +17,7 @@ import { lettersShown, paintFp, stageNow, triHtml } from './songact.js';
 import { chordText, startLine, startLineStaff, wkCardHtml, wkOn, wkPill } from './wrongkey.js';
 import { eye, eyeOff } from './eye.js';
 import { lesInfo, paintLes } from './lessonui.js';
+import { G, gdOn, gdStep } from './guided.js';
 import * as LS from '../lessonview.js';
 import { nm, stepNames } from './songrun.js';
 import { joinInfo } from './joinhands.js';
@@ -330,6 +331,30 @@ function nextBtn(P) {
   return b('data-act="sg" data-x="next" id="nxBtn"', SV.stepWords(n).btn);
 }
 
+// The notes of the staff by class: at (a beat: the notes there are copper), done (a Set of beats: green), clock (the click's own
+// line: the note it is on). Only what changed is touched.
+function noteLight(box, at, done, clock = null, P = null) {
+  if (at == null && clock != null && P) { let i = P.steps.findLastIndex((q) => q.t <= clock + 0.02); if (i < 0) i = 0; at = P.steps[i] ? P.steps[i].t : null; }
+  const k = [box.dataset.sk, at, done ? done.size : 0].join('|');
+  if (box._nl === k) return;
+  box._nl = k;
+  const hit = new Set(done ? [...done].map((t) => Math.round(t * 48)) : []), cur = at == null ? null : Math.round(at * 48);
+  for (const e of box.querySelectorAll('svg.staff.song :is(.nt, .stem, .beam)[data-t]')) {
+    const t = Math.round(+e.dataset.t * 48), off = e.classList.contains('off');
+    e.classList.toggle('lcur', !off && t === cur && !e.classList.contains('beam'));
+    e.classList.toggle('lpast', !off && t !== cur && hit.has(t));
+  }
+}
+// The join of a lesson's step (guided.js, step.seam = the bar it goes into): what is wanted, then what the last try made of it
+function seamArc(P) {
+  const st = P.gd && gdOn() ? gdStep() : null;
+  if (!st || st.seam == null || st.seam <= P.from || st.seam >= P.to) return null;
+  const line = sbars()[st.seam].t, a = P.steps.findLast((q) => q.t < line - 1e-6), z = P.steps.find((q) => q.t >= line - 1e-6);
+  if (!a || !z) return null;
+  const last = G.tries.length && !(P.live && P.keys.length) ? (P.rlog || []).at(-1) : null, ev = last && last.e && (last.e.ev || []).find((x) => Math.abs(x[0] - z.t) < 1e-6);
+  return [{ from: a.t, to: z.t, s: !last || last.help ? 'want' : ev && ev[3] ? 'stop' : ev && ev[1] ? 'want' : 'ok', t: ev && ev[3] ? (ev[3] / 1000).toFixed(1) + ' s' : '' }];
+}
+
 export function paintSong() {
   const P = S.sp;
   if (S.screen !== 'song' || !P || !ST.kb) return;
@@ -387,8 +412,8 @@ export function paintSong() {
     const wrongs = wkG ? wkG.flatMap((g, i) => g.played.slice(0, 2).map((m, k) => ({ t: g.t, m, h: g.h, k, sel: i === P.wkSel }))) : null;
     const fd = mode === 'recall' ? fadeId() : 'off', fo = E.fadeOf(fd); // Recall help level (thread F): what the staff shows while the try is on
     const fshow = fd === 'off' || !live ? null : fo.notes === 'all' ? 'all' : new Set([...E.firstOnsets(s, bs, P.from, P.to, P.hands, P.win), ...played]);
-    const o = { song: s, bars: bs, label: (m) => E.songLabel(s, m), from: P.from, to: P.to, hands: P.hands, win: P.win, widthPx: box.clientWidth || 360, ...frameFit(box), names: false, eye: true, fingers: ((mode === 'notes' || fl) && fing) || (fd !== 'off' && fo.fingers && fing), guides: c.guides !== false, chords: s.base && scored(s) ? E.harmSegs(s) : null, lhChords: lhC, mode: mode === 'recall' ? 'recall' : mode === 'rhythm' ? 'rhythm' : 'learn', ph: true, cursor: fl, fedit: mode === 'notes' && fing && !lhC && !(fl && flv.rib), ribbon: fl && flv.rib && !(pedOpt && pedOpt.marks) ? flv.rib.pieces : null, pedal: pedOpt ? pedOpt.draw : null, beats: fl && flm.guided && flm.guide.beats ? countsOf(P).flatMap((b) => b.items) : null, fsel: P.fsel ? new Set(P.fsel.ns) : null, curT, wrong, ghost, show: fl ? 'all' : fshow || (live ? played : 'all'), past: fl || mode === 'rhythm' || (mode === 'recall' && !live) ? new Set() : played, hint, bad: wkG && !tm ? new Set(wkG.map((g) => g.n)) : (mode === 'recall' && P.rev) || (mode === 'notes' && P.live) ? P.bad : null, marks: mode === 'rhythm' ? marks : null, wrongs };
-    const key = [pedOpt ? pedOpt.sig : '', s.id, fl ? 'flow' + (ghost ? ghost.size : '') + (flv.rib ? ':' + flv.rib.id : '') + (flm.guided && flm.guide.beats ? 'b' : '') : '', P.from, P.to, P.hands, P.win ? P.win.join('-') : '', o.widthPx, o.fitH, o.rows, mode, fd, o.names, o.fingers, o.guides, lhC, ST.fpRev, P.fsel ? P.fsel.k : '', curT, wrong ? wrong.m + wrong.h + wrong.t : '', live, P.rev, [...played].map((n) => s.notes.indexOf(n)).join('.'), [...hint].length && P.hint, P.rev || (mode === 'notes' && P.live) ? P.bad.size : 0, [...marks.values()].join(''), wrongs ? wrongs.map((q) => q.t + ':' + q.m + (q.sel ? '*' : '')).join(',') : ''].join('|');
+    const o = { song: s, bars: bs, label: (m) => E.songLabel(s, m), from: P.from, to: P.to, hands: P.hands, win: P.win, widthPx: box.clientWidth || 360, ...frameFit(box), names: false, eye: true, fingers: ((mode === 'notes' || fl) && fing) || (fd !== 'off' && fo.fingers && fing), guides: c.guides !== false, chords: s.base && scored(s) ? E.harmSegs(s) : null, lhChords: lhC, mode: mode === 'recall' ? 'recall' : mode === 'rhythm' ? 'rhythm' : 'learn', ph: true, cursor: fl, arcs: fl ? flv.arcs || null : seamArc(P), fedit: mode === 'notes' && fing && !lhC && !(fl && flv.rib), ribbon: fl && flv.rib && !(pedOpt && pedOpt.marks) ? flv.rib.pieces : null, pedal: pedOpt ? pedOpt.draw : null, beats: fl && flm.guided && flm.guide.beats ? countsOf(P).flatMap((b) => b.items) : null, fsel: P.fsel ? new Set(P.fsel.ns) : null, curT, wrong, ghost, show: fl ? 'all' : fshow || (live ? played : 'all'), past: fl ? flv.right || new Set() : mode === 'rhythm' || (mode === 'recall' && !live) ? new Set() : played, hint, bad: fl ? flv.miss || null : wkG && !tm ? new Set(wkG.map((g) => g.n)) : (mode === 'recall' && P.rev) || (mode === 'notes' && P.live) ? P.bad : null, marks: mode === 'rhythm' ? marks : null, wrongs };
+    const key = [pedOpt ? pedOpt.sig : '', s.id, o.arcs ? o.arcs.map((a) => a.to + a.s + a.t).join() : '', fl ? 'flow' + (ghost ? ghost.size : '') + (flv.rib ? ':' + flv.rib.id + (flv.right ? 'r' : '') : '') + (flm.guided && flm.guide.beats ? 'b' : '') : '', P.from, P.to, P.hands, P.win ? P.win.join('-') : '', o.widthPx, o.fitH, o.rows, mode, fd, o.names, o.fingers, o.guides, lhC, ST.fpRev, P.fsel ? P.fsel.k : '', curT, wrong ? wrong.m + wrong.h + wrong.t : '', live, P.rev, [...played].map((n) => s.notes.indexOf(n)).join('.'), [...hint].length && P.hint, P.rev || (mode === 'notes' && P.live) ? P.bad.size : 0, [...marks.values()].join(''), wrongs ? wrongs.map((q) => q.t + ':' + q.m + (q.sel ? '*' : '')).join(',') : ''].join('|');
     if (!ST.stfC || ST.stfC.k !== key) ST.stfC = { k: key, r: STF.songStaff(o), si: -1 };
     html = `<div class="stbox${ST.stfC.r.systems.length > 2 ? ' many' : ''}">${ST.stfC.r.systems.map((q) => q.html).join('')}</div>`;
     stf = { t: phT != null ? phT : fl && flv.clock != null ? flv.clock : P.playT, cur: fl ? flv.look : curT };
@@ -470,7 +495,9 @@ export function paintSong() {
       if (c.getAttribute('width') !== w) c.setAttribute('width', w);
       if (c.getAttribute('visibility') !== 'visible') c.setAttribute('visibility', 'visible');
     });
-    if (fl) for (const g of box.querySelectorAll('.rib')) g.classList.toggle('sel', flv.sel != null && g.dataset.i === String(flv.sel)); // the tapped move, without a redraw
+    // the notes under his hands are copper, the ones he has played green: by class, the staff is not drawn again
+    noteLight(box, fl ? flv.at ?? null : null, fl && (flm.live || flv.clock != null) ? flv.hits : null, fl ? flv.clock : null, P);
+    if (fl) for (const g of box.querySelectorAll('.rib, .arcg')) g.classList.toggle('sel', flv.sel != null && g.dataset.i === String(flv.sel)); // the tapped move, without a redraw
     // more than two lines: the box scrolls inside and keeps the line with the current note (or the playhead) in view
     const t = stf.t != null ? stf.t : stf.cur, si = sys.findIndex((q) => inS(q, t)), sb = box.querySelector('.stbox');
     // (an svg has no offsetTop: measure with getBoundingClientRect; 0.29.1, the box never moved before)
@@ -577,7 +604,7 @@ export function paintSong() {
     if (lb && lb.dataset.k !== h) { lb.dataset.k = h; lb.innerHTML = h; }
     if (lb) lb.closest('.fline').classList.toggle('offer', !!(gi && gi.offer && gi.offer.length && !gi.pend)); }
   if (fl && say && say.t) { f.className = 'fb ' + cls; if (f.dataset.k !== txt) { f.dataset.k = txt; f.textContent = txt; } }
-  else if (fl) { let h = FLV.flowLine(flm); if (pedOpt && h.includes('Start when you want')) h = pedalHint(P) || h; f.className = 'fb'; if (f.dataset.k !== h) { f.dataset.k = h; f.innerHTML = h; } }
+  else if (fl) { let h = FLV.flowLine(flm); if (pedOpt && h === FLV.FREE) h = pedalHint(P) || h; f.className = 'fb'; if (f.dataset.k !== h) { f.dataset.k = h; f.innerHTML = h; } }
   else { f.className = 'fb ' + cls; f.textContent = txt; }
   if (les) { const h = gi ? LS.triesMarks(gi) : li && !li.listen ? LS.triesMarks({ list: li.list }) : li ? '' : hesc(triesText(P)), e = $('sst'); if (e.dataset.k !== h) { e.dataset.k = h; e.innerHTML = h; } }
   else { const tx = fl ? (P.rn ? P.rn + (P.rn === 1 ? ' pass' : ' passes') : '') : triesText(P), e = $('sst'); if (e.textContent !== tx) e.textContent = tx; }
@@ -596,26 +623,27 @@ export function paintSong() {
   if (sbn.dataset.k !== want) { sbn.dataset.k = want; sbn.innerHTML = want; }
   // the copper button of the dock is the next thing to do; what it is about stands under Details (0.101.0, 0.103.0)
   const nd = $('nxd'), nh = nd && P.nx && !fl && !(P.live && P.keys.length) && !running(P) && !armed(P) ? nextBtn(P) : '';
-  const lnh = !les ? nh : gi ? LS.stepNext(gi) : li && li.listen ? '<button class="btn" data-act="lad" data-v="again">Play again</button><button class="btn pri" data-act="lad" data-v="skip">I remember, skip</button>' : LS.nextStep({ ...les, over: les.stepOver });
+  const lnh = !les ? (fl ? FLV.flowNextBtn({ ...flm, pedal: pedalFlow(P) }) : nh) : gi ? LS.stepNext(gi) : li && li.listen ? '<button class="btn" data-act="lad" data-v="again">Play again</button><button class="btn pri" data-act="lad" data-v="skip">I remember, skip</button>' : LS.nextStep({ ...les, over: les.stepOver });
   // the fill of the copper button starts anew only with another step, not with every repaint
   const nk = gi && gi.pend ? 'pend' + gi.n + '.' + gi.si + gi.nextT : lnh;
   if (nd && nd.dataset.k !== nk) { nd.dataset.k = nk; nd.innerHTML = lnh; }
   { const ck = $('clkBtn'), on = String(!!SC().metro); if (ck && ck.getAttribute('aria-pressed') !== on) ck.setAttribute('aria-pressed', on); }
   const rb = $('runBtn');
   if (tm && !rtOwns(P)) { const tx = running(P) || armed(P) ? 'Stop' : 'Start'; if (rb.textContent !== tx) { rb.textContent = tx; } rb.classList.toggle('pri', tx === 'Start' && !nh); }
-  if (fl && les) rb.classList.toggle('pri', !(gi && gi.pend)); // one copper button at a time
+  if (fl) rb.classList.toggle('pri', les ? !(gi && gi.pend) : !lnh); // one copper button at a time
   if (fl) {
-    const c = flm.cmp, go = c ? flm.playing : flm.live || flm.wait === 'go', tx = go ? 'Stop' : !c && flm.show ? 'Play again' : 'Play', lb = $('flLoop');
+    const c = flm.cmp, go = c ? flm.playing : flm.live || flm.wait === 'go', tx = go ? 'Stop' : !c && flm.show ? 'Play again' : flm.guided && !c ? 'Start' : 'Play', lb = $('flLoop');
     if (rb.textContent !== tx) rb.textContent = tx;
     // Compare (F5): the dock keeps the eye, More, Back and Play
     const hide = (id, h) => { const e = $(id); if (e && e.hidden !== h) e.hidden = h; };
-    hide('flLoop', !!c); hide('flCmp', !!c || !flm.show || !flm.res || !(flm.res.keys || []).length);
+    hide('flLoop', !!c); hide('flListen', !!c);
+    { const hb2 = $('flListen'), t2 = flm.hearing ? 'Stop' : 'Listen'; if (hb2) { if (hb2.textContent !== t2) hb2.textContent = t2; if (hb2.disabled !== !!flm.live) hb2.disabled = !!flm.live; } }
     hide('flMore', !c); hide('flBack', !c);
     // Guided: while the click runs only Stop and the eye are left
     const running = !!flm.run;
     if (flm.tr) paintTrain(flm, running);
     else if (flm.guided) {
-      hide('flLoop', !!c || running); hide('flTempo', !!c || running); hide('flGuide', !!c || running);
+      hide('flLoop', !!c || running); hide('flListen', !!c || running); hide('flStep', !!c || running);
       const tb = $('flTempo'), tx2 = flm.tempo.bpm + ' bpm';
       if (tb && tb.textContent !== tx2) tb.textContent = tx2;
       const cr = $('flcount');
@@ -623,7 +651,7 @@ export function paintSong() {
     }
     const mb = $('flMore');
     if (mb && c && mb.getAttribute('aria-expanded') !== String(!!c.more)) mb.setAttribute('aria-expanded', String(!!c.more));
-    if (lb && lb.getAttribute('aria-pressed') !== String(flm.loop)) { lb.setAttribute('aria-pressed', String(flm.loop)); lb.textContent = flm.loop ? 'Loop on' : 'Loop off'; }
+    if (lb && lb.getAttribute('aria-pressed') !== String(flm.loop)) { lb.setAttribute('aria-pressed', String(flm.loop)); lb.textContent = flm.loop ? 'Loop on' : 'Loop'; }
   }
   const hb = $('hintBtn');
   if (hb) hb.disabled = P.rev || !P.steps.length;
@@ -709,7 +737,8 @@ function paintTrain(m, running) {
   fill('fltr', !one, one ? '' : trainList(t));
   fill('fltrh', one, one ? trainHead(t) : '');
   const small = one && t.step <= 5, idle = one && !running;
-  show('trList', idle); show('trCtx', idle && small); show('trLead', idle && small); show('trListen', idle); show('trSkip', idle && t.step < 7);
+  show('trList', idle); show('trCtx', small); show('trLead', small); show('trListen', idle); show('trSkip', one && t.step < 7);
+  { const e = $('trListen'); if (e) e.classList.toggle('pri', one && t.k === 'listen' && !t.ready && !t.listening); }
   show('trBack', t.result && !running);
   show('trBpm', idle && t.click);
   show('runBtn', one && t.click);

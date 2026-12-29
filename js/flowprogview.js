@@ -44,7 +44,7 @@ function summary(s) {
 
 function line(o) {
   const g = o.line, d = o.days, shown = d.days.slice(-8), max = Math.max(1, ...shown.map((x) => x.usual));
-  const opts = o.lines.map((l) => `<option value="${l.key}"${l.key === g.key ? ' selected' : ''}>${l.from} → ${l.to}${l.weak ? ' · ' + pauseTxt(l.median) : ''}</option>`).join('');
+  const opts = o.lines.map((l) => `<option value="${l.key}"${l.key === g.key ? ' selected' : ''}>${l.from} into ${l.to}${l.weak ? ' · ' + pauseTxt(l.median) : ''}</option>`).join('');
   const today = o.today === d.days[d.days.length - 1].day;
   const facts = [`Usual pause <b>${pauseTxt(g.median)}</b>`, `best ${pauseTxt(g.best)}`, `first try ${today ? 'today' : 'on ' + dateTxt(g.t)} ${pauseTxt(g.firstToday)}`,
     g.lastClean ? `last without a pause ${dateTxt(g.lastClean)}` : 'never without a pause yet'];
@@ -55,7 +55,7 @@ function line(o) {
     <div class="ptx">${facts.join(' · ')}.</div><div class="meta">${lineState(g)}. ${g.tries} ${g.tries === 1 ? 'try' : 'tries'}, ${g.days} ${g.days === 1 ? 'day' : 'days'}.</div>
     <p class="cap">Usual pause by day</p>${rows}
     <div class="meta">${esc(modes)}</div>${bands ? `<div class="meta">${esc(bands)}</div>` : ''}
-    <button class="btn" data-act="fp" data-v="go:${g.key}">Practice ${g.from} → ${g.to}</button></div>`;
+    <button class="btn" data-act="fp" data-v="go:${g.key}">Fix ${g.from} into ${g.to}</button></div>`;
 }
 
 // o: null while the records are read | { hands, song: flowSong of these hands or null, lines, line, days, today }
