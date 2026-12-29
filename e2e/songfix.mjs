@@ -146,7 +146,7 @@ const tp2 = await page.evaluate(() => ({ set: window.__piano.cfg().song.tempo.od
 ok(tp2.set === 64 && tp2.label === '64', 'one tap takes the offer: ' + JSON.stringify(tp2));
 // one missed note still passes (Viktor 2026-12-11)
 await rhythmRun(3);
-{ const m = (await text('#sfb')).match(/^Pass · notes (\d+)\/(\d+)/); ok(!!m && +m[1] === +m[2] - 1, 'a run with one missed note passes: ' + (await text('#sfb'))); }
+{ const m = (await text('#sfb')).match(/^(\d+) of (\d+) notes right\./); ok(!!m && +m[1] === +m[2] - 1 && (await page.evaluate(() => window.__piano.state().sp.rtj.pass)), 'a run with one missed note passes: ' + (await text('#sfb'))); }
 // a loop raises its own ladder; Back restores the tempo the bars were played at
 await page.evaluate(() => window.__piano.setRange(1, 2, { from: 0, to: 2, hands: 'R', tempo: 70 }));
 await page.evaluate(() => { window.__piano.cfg().song.tempo.ode = 90; });

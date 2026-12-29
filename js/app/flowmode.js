@@ -345,7 +345,7 @@ export function flowAct(x) {
   else if (act === 'cmpmore' && C) C.more = !C.more;
   else if (act === 'out' && C) { C.out = arg === 'phone' ? 'phone' : null; if (playing()) comparePlay(P); }
   else if (act === 'whole' && C) { C.span = null; if (playing()) comparePlay(P); }
-  else if (act === 'cmpoff') { compareStop(); F.cmp = null; }
+  else if (act === 'cmpoff') { compareStop(); F.cmp = null; F.note = ''; }
   else if (act === 'gap' || act === 'more') {
     compareStop();
     const sel = act === 'more' ? 'more' : +arg;

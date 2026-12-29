@@ -45,23 +45,33 @@ await ev(() => { const P = window.__piano.state().sp; P.song.bpm && (window.__pi
 await sleep(300);
 
 // 1. chips: six, Guided on by default, a dot on Listen (nothing heard yet), the lane under the staff
-let st = await ev(() => ({ chips: [...document.querySelectorAll('#rtchips .rtc')].map((b) => b.textContent.replace(/^\d/, '')), on: document.querySelector('#rtchips .rtc.on')?.dataset.v, sug: document.querySelector('#rtchips .rtc.sug')?.dataset.v, lane: !!document.querySelector('#rtlane svg.lane') && !document.getElementById('rtlane').hidden, start: document.getElementById('runBtn').dataset.act }));
-ok(st.chips.join() === 'Listen,See,Tap,Along,Guided,Alone', 'six stage chips: ' + st.chips.join(' '));
+let st = await ev(() => ({ chips: [...document.querySelectorAll('#rtchips .rtc')].map((b) => b.textContent.replace(/^\d/, '')), on: document.querySelector('#rtchips .rtc.on')?.dataset.v, sug: document.querySelector('#rtchips .rtc.sug')?.dataset.v, lane: !!document.querySelector('#tl svg.staff .lanes') && document.getElementById('rtlane').hidden, start: document.getElementById('runBtn').dataset.act }));
+ok(st.chips.join() === 'Listen,See,Tap,Along,With click,Alone', 'six stage chips: ' + st.chips.join(' '));
 ok(st.on === 'guided' && st.start === 'song-start', 'Guided is the default and its Start is the old Rhythm run');
 ok(st.sug === 'listen', 'the dot suggests Listen first (' + st.sug + ')');
-ok(st.lane, 'the lane is under the staff in Guided');
-st = await ev(() => { const M = window.__piano.state().sp; const svg = document.querySelector('#rtlane svg.lane'); return { bars: svg.querySelectorAll('.lbn').length, rh: svg.querySelectorAll('.lnb.rh').length, lh: svg.querySelectorAll('.lnb.lh').length, counts: [...svg.querySelectorAll('.lc')].slice(0, 6).map((t) => t.textContent).join(' ') }; });
+ok(st.lane, 'the one lane is in the staff in With click (0.105.0)');
+const inStaff = () => ev(() => { const q = [...document.querySelectorAll('#tl .lb')]; return { n: q.length, cur: q.filter((g) => g.classList.contains('cur')).length, ok: q.filter((g) => g.classList.contains('ok')).length, miss: q.filter((g) => g.classList.contains('miss')).length, slip: q.filter((g) => g.classList.contains('slip')).map((g) => g.textContent).join(), counts: [...document.querySelectorAll('#tl .lct')].map((t) => t.textContent), now: [...document.querySelectorAll('#tl .lct.now')].map((t) => t.textContent), col: [...document.querySelectorAll('#tl .fcur')].filter((c) => c.getAttribute('visibility') === 'visible').length }; });
+st = await inStaff();
+ok(st.n === 16, 'one block per onset of both hands: ' + st.n);
+ok(st.cur === 1 && st.col === 1, 'the first block and its column are copper before the start');
+ok(st.counts.filter((t) => t === '1').length === 4 && st.counts.slice(0, 4).join(' ') === '1 2 and 3', 'the count under the notes: ' + st.counts.join(' '));
+// the Timeline view keeps the lane with both hands below it
+await page.click('#viewSeg [data-v=tl]');
+await sleep(250);
+st = await ev(() => { const svg = document.querySelector('#rtlane svg.lane'); return { bars: svg.querySelectorAll('.lbn').length, rh: svg.querySelectorAll('.lnb.rh').length, lh: svg.querySelectorAll('.lnb.lh').length, counts: [...svg.querySelectorAll('.lc')].slice(0, 6).map((t) => t.textContent).join(' ') }; });
 ok(st.bars === 4, '4 bars on the lane');
 ok(st.rh === 16 && st.lh >= 7, 'note bars: 16 right-hand, ' + st.lh + ' left-hand');
 ok(st.counts === '1 & 2 & 3 &', 'count under the bar: ' + st.counts);
+await page.click('#viewSeg [data-v=staff]');
+await sleep(250);
 await shot('d0-guided');
 
 // 2. Listen: the app plays with the click and the count-in, round and round; the lane lights the notes, the count moves
 await page.click('#rtchips .rtc[data-v=listen]');
 await sleep(250);
-st = await ev(() => ({ on: document.querySelector('#rtchips .rtc.on')?.dataset.v, saved: JSON.stringify(window.__piano.cfg().song.rst), btn: document.getElementById('runBtn').textContent, line: document.getElementById('rtline').textContent }));
+st = await ev(() => ({ on: document.querySelector('#rtchips .rtc.on')?.dataset.v, saved: JSON.stringify(window.__piano.cfg().song.rst), btn: document.getElementById('runBtn').textContent, line: document.getElementById('sfb').textContent, more: document.getElementById('rtline').textContent }));
 ok(st.on === 'listen' && /listen/.test(st.saved), 'Listen chip on and remembered for these bars ' + st.saved);
-ok(st.btn === 'Listen' && /with the click and the count/.test(st.line), 'dock: Listen; line: ' + st.line.slice(0, 50));
+ok(st.btn === 'Listen' && /Listen once/.test(st.line) && /with the click and the count/.test(st.more), 'dock: Listen; line: ' + st.line.slice(0, 50));
 // the trainer's dock keeps the metronome sheet (stage C); Volumes opens the same sheet
 ok(await page.isVisible('.dock #tpb[data-act=mt-open]'), 'the tempo of the Listen dock opens the metronome sheet');
 await page.click('#rtline [data-x=mix]');
@@ -74,14 +84,14 @@ ok(!(await ev(() => window.__piano.state().sheet)), 'the sheet closes');
 await ev(() => { window.__starts.length = 0; });
 await page.click('#runBtn');
 await sleep(400);
-st = await ev(() => { const P = window.__piano.state().sp; return { kind: P.rtJob && P.rtJob.kind, cnt: document.getElementById('rtcount').textContent, btn: document.getElementById('runBtn').textContent, cin: P.rtJob && P.rtJob.J.ci.bars }; });
+st = await ev(() => { const P = window.__piano.state().sp; return { kind: P.rtJob && P.rtJob.kind, ub: P.rtJob && P.rtJob.ub, now: document.querySelectorAll('#tl .lct.now').length, btn: document.getElementById('runBtn').textContent, cin: P.rtJob && P.rtJob.J.ci.bars }; });
 ok(st.kind === 'listen' && st.btn === 'Stop', 'Listen runs, the button says Stop');
-ok(/Count-in/.test(st.cnt) && st.cin >= 1, 'count-in shown: ' + st.cnt);
+ok(st.ub < 0 && !st.now && st.cin >= 1, 'count-in first, no count is lit yet: ' + st.ub);
 await sleep(1900);
-st = await ev(() => { const P = window.__piano.state().sp, b = document.getElementById('rtlane'); return { playT: P.playT, cur: [...b.querySelectorAll('.lcur')].filter((c) => c.getAttribute('visibility') === 'visible').length, lit: [...b.querySelectorAll('.lnf')].filter((r) => +r.getAttribute('width') > 0).length, cnt: document.getElementById('rtcount').innerHTML, clicks: window.__starts.filter((s) => s.f >= 1000).length, notes: window.__starts.filter((s) => s.f < 1000).length }; });
+st = await ev(() => { const P = window.__piano.state().sp; return { playT: P.playT, cur: [...document.querySelectorAll('#tl .fcur')].filter((c) => c.getAttribute('visibility') === 'visible').length, lit: document.querySelectorAll('#tl .lb.cur').length, notes1: document.querySelectorAll('#tl .nt.lcur').length, cnt: [...document.querySelectorAll('#tl .lct.now')].map((t) => t.textContent).join(), clicks: window.__starts.filter((s) => s.f >= 1000).length, notes: window.__starts.filter((s) => s.f < 1000).length }; });
 ok(st.playT != null && st.cur === 1, 'the cursor moves on the lane (beat ' + (st.playT && st.playT.toFixed(2)) + ')');
-ok(st.lit >= 1, st.lit + ' note bar(s) lit while they sound');
-ok(/<b>/.test(st.cnt), 'the count lights the beat sounding: ' + st.cnt.replace(/<[^>]+>/g, '|'));
+ok(st.lit === 1 && st.notes1 >= 1, 'the block and the notes that sound are copper: ' + st.lit + ', ' + st.notes1);
+ok(/^(\d|and)$/.test(st.cnt), 'the count lights the beat sounding: ' + st.cnt);
 ok(st.clicks >= 4 && st.notes >= 3, `clicks (${st.clicks}) and notes (${st.notes}) scheduled on the audio clock`);
 await shot('d1-listen');
 await sleep(6200); // past the end of the four bars: it goes round
@@ -175,26 +185,26 @@ const tapPlan = async (shifts, extra = []) => {
   return plan;
 };
 let plan = await tapPlan(Array(40).fill(0));
-st = await ev(() => { const P = window.__piano.state().sp, r = P.rtTap && P.rtTap.res; return { job: !!P.rtJob, n: r && r.numbers.rhy.total, on: r && r.numbers.rhy.on, pass: r && r.passRhythm, fb: document.getElementById('sfb').textContent, marks: document.querySelectorAll('#rtlane .lmd.ok').length}; });
+st = await ev(() => { const P = window.__piano.state().sp, r = P.rtTap && P.rtTap.res; return { job: !!P.rtJob, n: r && r.numbers.rhy.total, on: r && r.numbers.rhy.on, pass: r && r.passRhythm, fb: document.getElementById('sfb').textContent, marks: document.querySelectorAll('#tl .lb.ok').length, nxt: document.getElementById('nxd').textContent, run: document.getElementById('runBtn').textContent}; });
 ok(!st.job && st.n === plan.n && plan.n === 16, 'Both: ' + plan.n + ' onsets to tap in bars 9-12 (chords are one)');
 ok(st.on === st.n && st.pass, `exact taps with changing keys: ${st.on}/${st.n} on time, pass`);
-ok(/16 of 16 on time/.test(st.fb) && /right on the click/.test(st.fb) && /Guided/.test(st.fb), 'result line: ' + st.fb);
-ok(st.marks === 16, st.marks + ' green marks under the lane');
+ok(/16 of 16 in time/.test(st.fb) && /right on the click/.test(st.fb) && st.nxt === 'Next: Along' && st.run === 'Again', 'result line: ' + st.fb + ' [' + st.nxt + ', ' + st.run + ']');
+ok(st.marks === 16, st.marks + ' green blocks');
 st = await ev(() => { const s = document.querySelector('#rtchips .rtc.sug'); return s && s.dataset.v; });
-ok(st === 'guided', 'after a clean Tap run the dot moves to Guided (' + st + ')');
+ok(st === 'along', 'after a clean Tap run the dot moves to Along (' + st + ')');
 await shot('d4-tap-done');
 // one late move: from onset 9 on everything 300 ms late = ONE slip, not 8 late taps
 const sh = Array(16).fill(0).map((_, i) => (i >= 9 ? 300 : 0));
 plan = await tapPlan(sh);
-st = await ev(() => { const P = window.__piano.state().sp, r = P.rtTap.res; return { hitches: r.numbers.hitches, on: r.numbers.rhy.on, fb: document.getElementById('sfb').textContent, slip: [...document.querySelectorAll('#rtlane .lmt')].map((t) => t.textContent).join() }; });
+st = await ev(() => { const P = window.__piano.state().sp, r = P.rtTap.res; return { hitches: r.numbers.hitches, on: r.numbers.rhy.on, fb: document.getElementById('sfb').textContent, slip: [...document.querySelectorAll('#tl .lb.slip')].map((t) => t.dataset.b + ' ' + t.getAttribute('aria-label')).join() }; });
 ok(st.hitches === 1, 'a late move counts once: ' + st.hitches + ' slip, ' + st.on + ' on time');
-ok(/one slip/.test(st.fb) && /slip \+0\.\d\d s/.test(st.slip), 'line and lane name the slip: ' + st.slip + ' · ' + st.fb.slice(0, 150));
+ok(/one slip/.test(st.fb) && /^9 \+0\.3 s$/.test(st.slip), 'line and lane name the slip: ' + st.slip + ' · ' + st.fb.slice(0, 150));
 // two not tapped, one extra key
 const sh2 = Array(16).fill(0); sh2[4] = null; sh2[11] = null;
 plan = await tapPlan(sh2, [0]);
-st = await ev(() => { const P = window.__piano.state().sp, r = P.rtTap.res; return { miss: r.numbers.rhy.total - r.numbers.rhy.played, extra: r.extraN, fb: document.getElementById('sfb').textContent, x: document.querySelectorAll('#rtlane .lmx').length }; });
-ok(st.miss === 2 && st.x === 2, `2 onsets not tapped, 2 red rings (${st.miss}, ${st.x})`);
-ok(st.extra === 1 && /2 not tapped · 1 extra/.test(st.fb), 'extra key counted: ' + st.fb.slice(0, 80));
+st = await ev(() => { const P = window.__piano.state().sp, r = P.rtTap.res; return { miss: r.numbers.rhy.total - r.numbers.rhy.played, extra: r.extraN, fb: document.getElementById('sfb').textContent, x: document.querySelectorAll('#tl .lb.miss').length }; });
+ok(st.miss === 2 && st.x === 2, `2 onsets not tapped, 2 red blocks (${st.miss}, ${st.x})`);
+ok(st.extra === 1 && /2 not tapped, 1 extra/.test(st.fb), 'extra key counted: ' + st.fb.slice(0, 80));
 // Beats mode: every click of the four bars of 3/4
 await page.click('#rtline [data-x=tm][data-v=beats]');
 await sleep(150);
@@ -219,9 +229,9 @@ await sleep(250);
 await ev(() => { window.__piano.cfg().song.metro = true; });
 await page.click('#runBtn');
 await sleep(1900);
-st = await ev(() => { const P = window.__piano.state().sp; return { rs: P.rs, cur: [...document.querySelectorAll('#rtlane .lcur')].filter((c) => c.getAttribute('visibility') === 'visible').length, act: document.getElementById('runBtn').dataset.act }; });
+st = await ev(() => { const P = window.__piano.state().sp; return { rs: P.rs, cur: [...document.querySelectorAll('#tl .fcur')].filter((c) => c.getAttribute('visibility') === 'visible').length, act: document.getElementById('runBtn').dataset.act }; });
 ok(st.rs === 'run' && st.act === 'song-start', 'Guided Start is the Rhythm run (' + st.rs + ')');
-ok(st.cur === 1, 'the lane cursor follows the run');
+ok(st.cur === 1, 'the copper column follows the run');
 await page.click('#runBtn');
 await sleep(150);
 

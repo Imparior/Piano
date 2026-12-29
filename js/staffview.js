@@ -628,7 +628,7 @@ function drawSystem(o, grp, ks, { H, lx, Wu, f, si, u, boxH, probe }, named) {
   }
   for (const a of arcs) out.push(arcSvg(a, { tX, lx, endX, u, y: arcY, inLine }));
   if (o.lane) out.push(laneSvg(o.lane, { tX, grp, barX, u, y: yz + 4 * u }));
-  if (o.pedal) out.push(o.pedal({ lx, endX, yP: yz + 4 + (o.beats ? BEAT_H : 0) + (o.ribbon ? RIB_H : 0), barX, first: grp[0].b, last: grp[grp.length - 1].b, tFrom: grp[0].B.t, tTo: grp[grp.length - 1].B.t + grp[grp.length - 1].B.len, x: tX }));
+  if (o.pedal) out.push(o.pedal({ lx, endX, yP: yz + 4 + (o.beats ? BEAT_H : 0) + (o.ribbon ? RIB_H : 0) + (o.lane ? LANE_H * u : 0), barX, first: grp[0].b, last: grp[grp.length - 1].b, tFrom: grp[0].B.t, tTo: grp[grp.length - 1].B.t + grp[grp.length - 1].B.len, x: tX }));
   if (o.ph) out.push(`<line class="ph" x1="0" x2="0" y1="${TT - 14}" y2="${BT + 54}" visibility="hidden"/>`);
   out.push('</svg>');
   const colAt = colOf;

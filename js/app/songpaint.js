@@ -259,6 +259,9 @@ function rsSync(fresh) {
   if (fresh || !has) r.classList.add('min');
   b.classList.toggle('new', has && (fresh || b.classList.contains('new')));
   if (b.hidden === has) b.hidden = !has;
+  // Rhythm has its own Details on the line: this button then opens what is left for the sheet, the pedal
+  const own = document.querySelector('#sumBtns [data-x=res]'), tx = !own ? 'Details' : /ped/.test($('sres').innerHTML) ? 'Pedal' : 'More';
+  if (b.firstChild && b.firstChild.nodeType === 3 && b.firstChild.data !== tx) b.firstChild.data = tx;
   b.setAttribute('aria-expanded', String(!r.classList.contains('min')));
 }
 
@@ -272,8 +275,8 @@ function frameFit(box) { fitH = box.clientHeight; return box.closest('.frame') ?
 // flat (a Flow result): nothing is being read, two lines in the order of the sheet; a longer range scrolls under the finger
 function frameRows(box, svgs, k, flat = false) {
   const n = svgs.length, one = frameRows1(box) || n === 1 || (!flat && !!ST.stfC && ST.stfC.r.rows === 1); // one line only: it gets the whole stage (no empty half)
-  // a narrow screen: two lines in half a stage each would be too small to tap, so they keep the full width and scroll
-  const scroll = flat && (n > (one ? 1 : 2) || (box.clientWidth < 600 && !one && linesHeight(box, svgs) > box.clientHeight * 1.1));
+  // two lines in half a stage each would be too small to tap (a narrow screen) or shrink to under two thirds: they keep the full width and scroll
+  const scroll = flat && (n > (one ? 1 : 2) || (!one && linesHeight(box, svgs) > box.clientHeight * (box.clientWidth < 600 ? 1.1 : 1.6)));
   box.classList.toggle('scr', scroll);
   if (scroll) { scrollRows(box, svgs, k); return; }
   for (const g of svgs) if (g.style.height) g.style.height = '';
@@ -617,7 +620,7 @@ export function paintSong() {
     if (P.rs === 'idle' && P.rtStop) rich = stopSay(P);
   } else if (!txt) txt = mode === 'recall' ? (P.help ? 'Hint used in this try: it does not count.' : P.idx ? 'Keep going.' : 'Start with the first note when ready.') : cur && P.idx === 0 && !P.rn ? (sv === 'staff' ? startLineStaff(cur) : startLine(cur)) : ' ';
   if (rtOwns(P)) { txt = P.rtFb || idleSay(P, mode); cls = P.rtFbc || ''; const h = P.rtTap && P.rtTap.res && txt.indexOf('. ') + 1; if (h > 0) rich = `<span class="${P.rtTap.res.passRhythm ? 'pos' : 'neg'}">${hesc(txt.slice(0, h))}</span>${hesc(txt.slice(h))}`; } // Rhythm Trainer Listen / See / Tap (0.67.0): their own line
-  else if (rtOn(P) && P.rs === 'done' && P.rtj && P.rtj.line) { const q = P.rtj.line; rich = `<span class="${q.cls}">${hesc(q.head)}</span> ${hesc(q.rest)}`; }
+  else if (rtOn(P) && P.rs === 'done' && P.rtj && P.rtj.line) { const q = P.rtj.line; rich = `<span class="${q.cls}">${hesc(q.head)}</span>${q.rest ? ' ' + hesc(q.rest) : ''}`; }
   if (say && say.t != null) { txt = say.t || ' '; cls = say.cls; }
   else if (li && li.off) { txt = /· back to step \d/.test(P.fb || '') ? P.fb : li.off; cls = 'warn'; } // a run of other bars just ended: its line says the lesson goes back
   else if (li && !txt.trim()) txt = li.warn || (li.listen ? 'The bars play once by themselves.' : '');

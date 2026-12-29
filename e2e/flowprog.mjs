@@ -144,7 +144,7 @@ async function hintAndPanel() {
   ok(/Measured from [A-Z][a-z]{2} \d+\./.test(t), 'since when there is data');
   ok(!/Fastest steady tempo/.test(t), 'no steady tempo without 3 runs without a pause');
   const opts = await p.page.locator('#fprog select option').allTextContents();
-  ok(opts.some((x) => /^15 → 16$/.test(x)) && opts.some((x) => /^16 → 17 · 0\.\d s$/.test(x)), 'the bar lines: ' + opts.join(', '));
+  ok(opts.some((x) => /^15 into 16$/.test(x)) && opts.some((x) => /^16 into 17 · 0\.\d s$/.test(x)), 'the bar lines: ' + opts.join(', '));
   await p.page.locator('#fprog .fpline').scrollIntoViewIfNeeded();
   await shot(p, 'panel');
   await p.page.selectOption('#fprog select', '15>16');
@@ -157,7 +157,7 @@ async function hintAndPanel() {
   await p.page.waitForSelector('#fltrh:not([hidden])');
   await p.sleep(300);
   const head = await p.page.evaluate(() => document.body.innerText.slice(0, 200).replace(/\n/g, ' '));
-  ok(/Bar 16 → 17/.test(head) && /first 2 beats of bar 17/.test(await p.text('fltrh')), 'Practice opens the trainer on that connection: ' + head.slice(0, 90));
+  ok(/Bar 16 into 17/.test(head) && /first 2 beats of bar 17/.test(await p.text('fltrh')), 'Practice opens the trainer on that connection: ' + head.slice(0, 90));
   await shot(p, 'from-hint');
   await p.close();
 }

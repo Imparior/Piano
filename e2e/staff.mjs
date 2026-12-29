@@ -140,13 +140,13 @@ for (const W of process.env.W ? [+process.env.W] : [412, 882]) {
   ok(ph === 1, 'the line runs on the staff: ' + ph);
   await shot('05-rhythm-run');
   for (let k = 0; k < 40; k++) { s = await sp(); if (s.rs === 'done') break; await sleep(250); }
-  ok((await sp()).rs === 'done' && (await count('#tl .mk.miss')) > 0 && (await count('#tl .nt.j-miss')) > 0, 'after the run: marks under the staff, missed notes outlined red');
+  ok((await sp()).rs === 'done' && (await count('#tl .lb.miss')) > 0 && (await count('#tl .nt.j-miss')) > 0, 'after the run: red blocks under the staff, missed notes outlined red');
   await shot('06-rhythm-marks');
 
   // ---------- Performance unchanged ----------
   await page.evaluate((m) => window.__piano.songMode(m), 'perf');
   await sleep(300);
-  ok(!(await count('#tl svg.staff.song')) && !(await page.$('#viewSeg')) && /Performance/.test(await text('#tl')), 'Performance: blank as before, no View switch');
+  ok(!(await count('#tl svg.staff.song')) && !(await page.$('#viewSeg')) && /No notes on the screen/.test(await text('#tl')), 'Performance: blank as before, no View switch');
 
   // ---------- 0.29.1: the staff follows the current note (Viktor: "Это не двигается за актуальной нотой") ----------
   // bars 1-12 both hands = 3+ lines in a box that scrolls inside; before, it stayed on the first line (svg has no offsetTop)

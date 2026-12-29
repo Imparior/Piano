@@ -214,11 +214,12 @@ export function placeAt(t) {
   return `bar ${i + 1}, ${Math.abs(t - B.t - k * u) < 0.03 ? '' : 'after '}beat ${k + 1}`;
 }
 
-// on the line after a run: Details (the numbers, the timeline and every offer)
+// on the line after a run: a tempo offer that is not the copper button, and Details (the numbers, the timeline)
 export function rtBtns(P) {
   const R = P.rtj;
   if (!rtOn(P) || !R || P.rs !== 'done') return [];
-  return [`<button class="tlink det" data-act="rte" data-x="res">Details${ICON.right}</button>`];
+  const offer = R.offer && !rtNext(P).includes('song-tempo-to') ? [`<button class="tlink" data-act="song-tempo-to" data-v="${R.offer.to}">${R.offer.kind === 'down' ? 'Slower' : 'Try'} ${R.offer.to} bpm</button>`] : [];
+  return [...offer, `<button class="tlink det" data-act="rte" data-x="res">Details${ICON.right}</button>`];
 }
 // the copper button of the dock after a run: after a pass the next help off or the next tab, else the slower tempo or the two bars
 export function rtNext(P) {

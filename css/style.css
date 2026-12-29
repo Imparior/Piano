@@ -733,6 +733,8 @@ textarea.code{height:110px;resize:none;color:var(--ink)}
 .staff.song .lct{font:500 calc(13*var(--u,1px)) 'Inter Tight',sans-serif;fill:var(--ink2);text-anchor:middle}.staff.song .lct.on{fill:var(--ink);font-weight:600}.staff.song .lct.now{fill:var(--acc)}
 .staff.song .hl{font:600 calc(14*var(--u,1px)) 'Inter Tight',sans-serif;fill:var(--acc)}
 .staff.song .nt.j-miss .nh{fill:none;stroke:var(--neg);stroke-width:1.8}
+.staff.song .nt.j-miss .nh.dot{fill:var(--neg);stroke:none}
+.staff.song path.nh{vector-effect:non-scaling-stroke} /* the heads are scaled outlines: without it their line is too thin to see */
 .staff.song .wrg .nh,.staff.song .wrg .acc{fill:var(--neg)}
 .staff.song .wrg .led{stroke:var(--neg)}
 .staff.song .wl{font:600 calc(14*var(--u,1px)) 'Inter Tight',sans-serif;fill:var(--neg)}
@@ -1432,7 +1434,7 @@ button.chip{height:44px}.lhx{min-height:44px}
 .flow .dock .btn[aria-pressed="true"]{background:var(--accsoft);color:var(--acc)}
 .staff.song .col.fcur{pointer-events:none}
 .staff.song .gh{visibility:hidden}
-.flcmpbar,.flcmpmore{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;padding:0 4px 4px}
+.flcmpbar,.flcmpmore{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;padding:0 4px 4px 10px}
 .flcmpbar .seg button,.flcmpmore .seg button{min-height:44px}
 /* Guided (F6): the count above the sheet, the beat under the notes, the Tempo and Guide panels */
 @media (max-width:500px){.flow .dock:has(#flTempo){flex-wrap:wrap;height:auto;row-gap:8px;overflow:visible}} /* two more buttons: a second row */
@@ -1501,7 +1503,7 @@ button.chip{height:44px}.lhx{min-height:44px}
 .staff.song .rib .rbt{font:600 calc(13*var(--u,1px)) 'Inter Tight',sans-serif;text-anchor:middle;fill:var(--ink2)}
 .staff.song .rib.k-pause .rbt,.staff.song .rib.k-stop .rbt{fill:var(--neg)}
 .staff.song .rbhit{fill:transparent;cursor:pointer}
-.staff.song .rib.sel .rb{fill:var(--acc)}
+.staff.song .rib.sel .rb{fill:var(--accsoft);stroke:var(--acc)}
 .fstage .tlbox.scr .stbox{overflow-y:auto;overscroll-behavior:contain}
 .fstage .tlbox.scr .stbox>svg.staff.song[data-slot]{position:static;display:block;opacity:1;visibility:visible}
 .flow{position:relative}

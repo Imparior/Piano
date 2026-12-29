@@ -383,6 +383,7 @@ export function laneLight(P, box, L, t) {
       if (g.dataset.s !== s) { g.dataset.s = s; g.setAttribute('class', 'lb' + (s ? ' ' + s : '')); }
       const e = g.lastElementChild;
       if (e.textContent !== w) e.textContent = w;
+      if (q && q.w) g.setAttribute('aria-label', q.w); else g.removeAttribute('aria-label');
     }
     for (const e of box.querySelectorAll('.lct')) e.classList.toggle('now', !!now && +e.dataset.c === k48(now.t));
   }

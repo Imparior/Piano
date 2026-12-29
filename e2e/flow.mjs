@@ -83,6 +83,17 @@ async function open(from, to, { mode = 'notes', w = 882, h = 740, flow = true, c
     play: (keys) => page.evaluate((k) => __fake.play(k), keys),
     log: () => page.evaluate(() => window.__piano.prog().log),
     text: (id) => page.evaluate((i) => document.getElementById(i).textContent, id),
+    // the whole result (0.105.0): the line under the notes, the copper button, the numbers, and Details behind them
+    async res() {
+      const main = await page.evaluate(() => [document.getElementById('sfb').textContent, document.getElementById('nxd').textContent, ...[...document.querySelectorAll('#sres .stat > div')].map((d) => [...d.children].map((e) => e.textContent).join(' '))].join(' | '));
+      if (!(await page.$('#sres [data-v=more]'))) return main;
+      await page.click('#sres [data-v=more]');
+      const more = await page.evaluate(() => [...document.querySelectorAll('#flsheet p, #flsheet .prow2, #flsheet dt')].map((e) => (e.tagName === 'DT' ? e.textContent + ' ' + e.nextElementSibling.textContent : e.classList.contains('prow2') ? [...e.querySelectorAll('.t, .meta, .num')].map((x) => x.textContent).join(' ') : e.textContent)).join(' | '));
+      await page.click('#flsheet [data-v=close]');
+      return main + ' || ' + more;
+    },
+    nums: () => page.evaluate(() => document.querySelectorAll('#sres .stat > div').length),
+    async compare() { await page.click('#sres [data-v=more]'); await page.click('#flCmp'); },
     red: () => page.evaluate(() => document.querySelectorAll('#tl .bad, #tl .wrg, #tl .past').length),
     cursor: () => page.evaluate(() => { const c = document.querySelector('#tl .fcur[visibility=visible]'); return c ? { x: +c.getAttribute('x'), sys: c.closest('svg').dataset.sys } : null; }),
     done: (n) => page.waitForFunction((k) => window.__piano.prog().log.length >= k, n, { timeout: 12000 }),
@@ -101,16 +112,17 @@ const last = (l) => l[l.length - 1] || {};
 /* ---------- the reference try: the numbers of the hand-off on the screen ---------- */
 async function reference() {
   const p = await open(F.from, F.to, { mode: 'recall' });
-  ok(/Start when you want/.test(await p.text('sfb')) && (await p.text('runBtn')) === 'Play', 'the screen opens ready, no countdown');
+  ok(/Play when you want/.test(await p.text('sfb')) && (await p.text('runBtn')) === 'Play', 'the screen opens ready, no countdown');
   ok(await p.page.evaluate(() => { const g = [...document.querySelectorAll('#tl g.nt')]; return g.length > 10 && g.every((e) => getComputedStyle(e).visibility === 'hidden'); }), 'from memory the notes are hidden before he plays');
   const run = p.play(F.keys.map(([t, m, h]) => [t, m, h ?? 300]));
   await p.sleep(3500);
   const seen = await p.page.evaluate(() => { const g = [...document.querySelectorAll('#tl g.nt')], v = g.filter((e) => getComputedStyle(e).visibility !== 'hidden'); return [v.length, g.length]; });
   ok(seen[0] > 2 && seen[0] < seen[1] && (await p.text('runBtn')) === 'Stop' && !(await p.red()), 'notes come out as his hands reach them, nothing is red: ' + seen);
   await run; await p.done(1);
-  const res = await p.text('sres'), e = last(await p.log());
-  for (const s of ['100% notes', '92% rhythm', '81% no stopping', '0 of 3 bar lines smooth', '100% hands together', '85 bpm']) ok(res.includes(s), 'the result says ' + s);
-  ok(/You pause before every new bar/.test(res), 'and names the pauses: ' + res.slice(0, 120));
+  const res = await p.res(), e = last(await p.log());
+  for (const s of ['100 % right notes', '92 % in time', 'No stopping 81 %', '0 of 3 bar lines without a wait', '85 your bpm', 'All notes are right']) ok(res.includes(s), 'the result says ' + s);
+  ok(/Hands together [^|]*100 %/.test(res), 'the result says how the hands land together');
+  ok(/You wait before every new bar/.test(res), 'and names the pauses: ' + res.slice(0, 120));
   ok(e.mode === 'recall' && e.range === '16-20' && e.errs === 0 && !e.hint && !e.ab && e.metro === false && e.stage === 'practice' && e.fl.c === 'free' && Math.abs(e.fl.bpm - 85.2) < 0.25 && e.fl.rh === 0.92 && e.fl.co === 0.81, 'stored as a Recall try with its Flow numbers: ' + JSON.stringify(e.fl));
   ok(e.keys.length === F.keys.length && e.keys.every((k) => k[5] === 1 && k[3] != null), 'every key is stored right, with its hold time');
   const streak = await p.page.evaluate(() => { const x = window.__piano.prog().songs.shchedryk.ranges['16-20']; return x && x.modes.B.c; });
@@ -126,10 +138,10 @@ async function slow() {
   await p.sleep(wrong[0] + 250);
   ok(!(await p.red()) && /Playing/.test(await p.text('sfb')), 'a wrong key: nothing turns red, nothing stops');
   await run; await p.done(1);
-  const e = last(await p.log()), res = await p.text('sres');
-  ok(Math.abs(e.fl.bpm - 25) < 1.5 && e.fl.co === 1 && !/pause/.test(res.replace('No pauses', '')), '25 bpm is no pause: ' + JSON.stringify(e.fl) + ' ' + res.slice(0, 60));
+  const e = last(await p.log()), res = await p.res();
+  ok(Math.abs(e.fl.bpm - 25) < 1.5 && e.fl.co === 1 && /Waits none/.test(res) && !/You wait/.test(res), '25 bpm is no pause: ' + JSON.stringify(e.fl) + ' ' + res.slice(0, 60));
   ok(e.errs === 1 && e.keys.filter((k) => k[5] === 0).length === 1 && /1 extra key/.test(res), 'the wrong key is in the result');
-  ok(!/% rhythm|% no stopping/.test(res), 'a short pass shows no percentages but the notes');
+  ok(!/% in time|No stopping \d/.test(res), 'a short pass shows no percentages but the notes: ' + res);
   await p.close();
 }
 
@@ -137,8 +149,8 @@ async function slow() {
 async function places() {
   const p = await open(20, 24), a = part(20, 22, 110), b = part(21, 24, 110, { at: end(a) + 1500 });
   await p.play([...a, ...b]); await p.done(1);
-  let e = last(await p.log()), res = await p.text('sres');
-  ok(e.range === '20-24' && !e.ab && e.errs === 0 && /went back once/.test(res), 'going back a bar is no mistake: ' + JSON.stringify([e.range, e.errs]) + ' ' + res.slice(0, 160));
+  let e = last(await p.log()), res = await p.res();
+  ok(e.range === '20-24' && !e.ab && e.errs === 0 && /ou went back once/.test(res), 'going back a bar is no mistake: ' + JSON.stringify([e.range, e.errs]) + ' ' + res.slice(0, 160));
   const c = part(20, 21, 110), d = part(22, 24, 110, { at: end(c) + 545 });
   await p.play([...c, ...d]); await p.done(2);
   e = last(await p.log());
@@ -148,8 +160,8 @@ async function places() {
   await p.page.click('#runBtn');
   ok(/at any bar/.test(await p.text('sfb')) && (await p.text('runBtn')) === 'Stop', 'Play arms it');
   await p.play(part(21, 24, 110, { pause: { 23: 700 } })); await p.done(3);
-  e = last(await p.log()); res = await p.text('sres');
-  ok(e.range === '21-24' && e.errs === 0 && /1 pause: before bar 24/.test(res), 'a start at bar 22 is a try of bars 22-24: ' + e.range + ' ' + res.slice(0, 60));
+  e = last(await p.log()); res = await p.res();
+  ok(e.range === '21-24' && e.errs === 0 && /You wait before bar 24/.test(res), 'a start at bar 22 is a try of bars 22-24: ' + e.range + ' ' + res.slice(0, 60));
   await p.close();
 }
 
@@ -161,16 +173,16 @@ async function loop() {
   await p.play([0, 1, 2].flatMap((i) => part(16, 18, 120, { at: i * L }))); await p.done(3);
   const l = await p.log();
   ok(l.length === 3 && l.every((e) => e.errs === 0 && !e.ab && e.range === '16-18' && e.keys.length === one.length), 'three passes in a row are three tries');
-  ok((await p.text('sres')) === '' && /The next pass starts when you play/.test(await p.text('sfb')), 'the result does not stand in the way');
+  ok((await p.nums()) === 0 && !(await p.text('nxd')) && /The next pass starts when you play/.test(await p.text('sfb')), 'the result does not stand in the way');
   await p.page.click('#flRes');
-  ok(/100% notes/.test(await p.text('sres')), 'and opens with one tap');
+  ok(/100 % right notes/.test(await p.res()), 'and opens with one tap');
   const x0 = await p.cursor();
   await p.play(one.slice(0, 8)); await p.sleep(100);
   const x1 = await p.cursor();
   ok(x1 && (!x0 || x1.x > x0.x), 'the cursor is where his hands are');
   await p.page.click('#runBtn'); await p.sleep(100);
   const e = last(await p.log());
-  ok(e.ab === 1 && e.end === 'stopped' && e.step > 0 && e.step < e.steps && /You stopped in bar/.test(await p.text('sres')), 'Stop keeps what was played: ' + JSON.stringify([e.end, e.step, e.steps]));
+  ok(e.ab === 1 && e.end === 'stopped' && e.step > 0 && e.step < e.steps && /You stopped in bar/.test(await p.text('sfb')), 'Stop keeps what was played: ' + JSON.stringify([e.end, e.step, e.steps]));
   await p.close();
 }
 
@@ -250,26 +262,26 @@ async function tapped() {
   await p.page.click('#tl .rib.k-pause .rbhit');
   await p.page.waitForFunction(() => /Your last/.test(document.getElementById('flsheet').textContent), null, { timeout: 8000 });
   let t = await p.text('flsheet');
-  ok(/Bar 17 → 18/.test(t) && /You waited about 0\.5 s/.test(t) && /Your last 2 tries: 2 with a pause here/.test(t) && /Expected at your tempo704 ms/.test(t) && /Played1228 ms/.test(t), 'a tapped pause says what happened: ' + t.slice(0, 420));
+  ok(/Bar 17 into 18/.test(t) && /You waited about 0\.5 s/.test(t) && /Your last 2 tries: 2 with a wait here/.test(t) && /Expected at your tempo704 ms/.test(t) && /Played1228 ms/.test(t), 'a tapped pause says what happened: ' + t.slice(0, 420));
   ok(await p.page.evaluate(() => document.querySelectorAll('#tl .rib.sel').length === 1), 'and is marked under the notes');
   await p.page.click('#flsheet [data-v=close]');
   ok(!(await p.page.isVisible('#flsheet')), 'the panel closes');
   await p.page.click('#sres [data-v=more]');
   t = await p.text('flsheet');
-  ok(/Your tempo85 bpm/.test(t) && /Pauses3, 1\.7 s in total/.test(t) && /Longest part without a pause1 bar/.test(t), 'Details: ' + t.slice(0, 160));
+  ok(/Your tempo[^|]*85 bpm/.test(t) && /Waits3, 1\.7 s in total/.test(t) && /Longest part without a wait1 bar/.test(t), 'Details: ' + t.slice(0, 160));
   await p.page.click('#flsheet [data-v=close]');
-  ok((await p.text('sres')).includes('Practice 18 → 19'), 'the one recommendation is the longest pause');
-  await p.page.click('#sres [data-v=rec]'); await p.sleep(200);
-  ok((await p.text('phName')) === 'Bar 18 → 19' && /1\. Listen/.test(await p.text('fltrh')), 'Practice opens the Transition Trainer on that pause (F8): ' + (await p.text('phName')));
+  ok((await p.text('nxd')) === 'Fix 18 into 19', 'the one recommendation is the longest pause');
+  await p.page.click('#nxd [data-v=rec]'); await p.sleep(200);
+  ok((await p.text('phName')) === 'Bar 18 into 19' && /1\. Listen/.test(await p.text('fltrh')), 'Practice opens the Transition Trainer on that pause (F8): ' + (await p.text('phName')));
   await p.page.click('#trBack'); await p.sleep(300);
-  ok((await p.text('phName')) === 'Bars 17–20' && (await p.page.isVisible('#sres .flcard')), 'and Back returns to the result');
+  ok((await p.text('phName')) === 'Bars 17–20' && (await p.page.isVisible('#sres .stat')), 'and Back returns to the result');
   // an old try, from Progress: in the Flow screen's Setup, and on the strict screen under the staff
   for (const where of ['flow', 'strict']) {
     if (where === 'flow') await p.page.click('#setupBtn');
     else { await p.page.evaluate(() => document.getElementById('axLearn').click()); await p.sleep(200); ok(!(await p.page.$('#flLoop')), 'Practice is the strict screen'); }
     await p.page.locator('#satw .atb').first().click(); await p.sleep(200);
     await p.page.locator('#satw [data-v^="show:"]').click(); await p.sleep(400);
-    ok(await p.page.$('#tl .rib.k-pause') && /A try of /.test(await p.text('sfb')) && /You pause before every new bar/.test(await p.text('sres')), 'an old try is shown on the notes (' + where + '): ' + (await p.text('sfb')));
+    ok(await p.page.$('#tl .rib.k-pause') && /A try of /.test(await p.text('sfb')) && /You wait before every new bar/.test(await p.text('sfb')) && (await p.nums()) >= 4, 'an old try is shown on the notes (' + where + '): ' + (await p.text('sfb')));
   }
   await p.close();
 }
@@ -284,7 +296,7 @@ async function hear() {
   const ons = () => p.page.evaluate(() => window.__sent.filter(([d]) => d[0] === 0x90 && d[2] > 0).map(([d, t]) => [t, d[1], d[2]]));
   const offs = () => p.page.evaluate(() => window.__sent.filter(([d]) => d[0] === 0x80).map(([d, t]) => [t, d[1]]));
   const stopped = () => p.page.waitForFunction(() => document.getElementById('runBtn').textContent === 'Play', null, { timeout: 30000 });
-  await p.page.click('#flCmp'); await p.sleep(200);
+  await p.compare(); await p.sleep(200);
   ok(/My playing/.test(await line()) && (await run()) === 'Play' && (await p.page.$('#flLoop:visible')) == null && (await ons()).length === 0, 'Compare opens on Mine, nothing sounds by itself');
   await reset(); await p.page.evaluate(() => { window.__echo = true; });
   // the browser's guess of its sound delay moves while this plays (Chrome: 0 at first, then 32 ms): the piano must not feel it
@@ -324,11 +336,11 @@ async function hear() {
   await reset(); await p.page.click('.flcmpmore [data-v="what:over"]'); await p.sleep(1200);
   ok(/Together/.test(await line()) && (await run()) === 'Stop' && !(await ons()).length, 'Together, on the phone: nothing goes to the piano');
   await p.page.click('#flBack'); await p.sleep(200);
-  ok(!(await p.page.$('.flcmpbar')) && (await run()) === 'Play again' && /You pause/.test(await p.text('sres')), 'Back returns to the result');
+  ok(!(await p.page.$('.flcmpbar')) && (await run()) === 'Play again' && /You wait/.test(await p.text('sfb')) && (await p.nums()) >= 4, 'Back returns to the result: ' + [await run(), await p.text('sfb'), await p.nums()]);
   // one connection, from the card of a pause
   await p.page.locator('#tl .rib.k-pause').nth(1).click(); await p.sleep(200);
   await p.page.click('#flsheet [data-v=compare]'); await p.sleep(300);
-  ok(/Bar 18 → 19 · Now: yours/.test(await line()) && (await run()) === 'Stop', 'Compare on a pause plays that connection: ' + await line());
+  ok(/Bar 18 into 19: Now: yours/.test(await line()) && (await run()) === 'Stop', 'Compare on a pause plays that connection: ' + await line());
   await p.page.click('#runBtn'); await reset();
   await p.page.click('.flcmpmore [data-v="out:piano"]').catch(async () => { await p.page.click('#flMore'); await p.page.click('.flcmpmore [data-v="out:piano"]'); });
   await p.page.click('.flcmpbar [data-v="what:mine"]'); await stopped(); await p.sleep(300);
@@ -373,7 +385,7 @@ async function glate() {
   await run; await p.done(1); await p.sleep(200);
   let e = last(await p.log());
   ok(!e.ab && e.errs === 0 && e.keys.length === keys.length && e.fl.no === 1 && e.fl.ln[0] === 0, 'pausing before every bar on the click: no note is lost: ' + JSON.stringify([e.ab, e.errs, e.keys.length, keys.length, e.fl.ln]) + (await p.text('sfb')).slice(0, 160));
-  ok(/You pause before every new bar/.test(await p.text('sres')) && /Practice \d+ → \d+/.test(await p.text('sres')), 'and the result speaks of the pauses, not of missed notes');
+  ok(/You wait before every new bar/.test(await p.text('sfb')) && /^Fix \d+ into \d+$/.test(await p.text('nxd')), 'and the result speaks of the pauses, not of missed notes');
   await p.bars(16, 18); await p.page.click('#flLoop'); await p.page.click('#runBtn'); await job(p);
   const one = part(16, 18, 90, { pause: { 17: 600 } }), step = end(one) + 550;
   await onClick(p, [0, 1].flatMap((i) => one.map(([t, m, h]) => [t + i * step, m, h]))); await p.done(3); await p.sleep(100);
@@ -384,7 +396,7 @@ async function glate() {
 
 async function guided() {
   const p = await guidedOpen();
-  ok(/Guided, fixed tempo/.test(await p.text('sfb')) && (await p.text('flTempo')) === '64 bpm' && (await p.text('flcount')) === 'ONETWO-andTHREE', 'Guided opens with the tempo and the count of bar 17: ' + await p.text('flcount'));
+  ok(/One bar of clicks, then you\. The click never waits\./.test(await p.text('sfb')) && (await p.text('flTempo')) === '64 bpm' && (await p.text('flcount')) === 'ONETWO-andTHREE', 'Guided opens with the tempo and the count of bar 17: ' + await p.text('flcount'));
   ok(await p.page.evaluate(() => [...document.querySelectorAll('#tl .bt')].slice(0, 4).map((e) => e.textContent).join(' ') === '1 2 and 3'), 'the count stands under the notes');
   await p.page.click('#flTempo'); await p.page.click('#flsheet [data-v="bpm:5"]'); await p.page.click('#flsheet [data-v="bpm:5"]'); await p.page.click('#flsheet [data-v="bpm:1"]');
   ok((await p.text('flBpm')) === '75' && (await p.page.evaluate(() => JSON.parse(localStorage.getItem('piano.settings')).flow.bpm.shchedryk)) === 75, 'the tempo is set and kept: 75');
@@ -408,7 +420,7 @@ async function guided() {
   const l = await p.log(), e = last(l), missed = E.sliceNotes(SONG, 17, 19, 'B').length;
   ok(l.length === 1 && e.range === '16-20' && !e.ab && e.errs === missed && e.metro === true && e.bpm === 75 && e.fl.c === 'guided' && e.clk && e.clk.points.length === 2, 'one try of all four bars, the sat out notes missed: ' + JSON.stringify([e.errs, e.ab, e.bpm, e.fl]));
   ok(e.keys.every((k) => k[5] === 1) && e.keys.some((k) => k[4] >= BARS[19].t), 'his return is read at bar 20');
-  const res = await p.text('sres');
+  const res = await p.res();
   ok(/the click was 75 bpm/.test(res) && /75 bpm, the click/.test(res) && !/behind|ahead of/.test(res), 'the result names the click: ' + res.slice(40, 200));
   ok((await job(p)) === null && (await p.text('runBtn')) === 'Play again', 'at the end of the bars the click stops');
   // every click on the audio clock, to the millisecond: 3 count-in beats + eighths, then 4 bars of them
@@ -418,7 +430,7 @@ async function guided() {
   const words = await p.page.evaluate(() => window.__snd.filter((x) => x[1] === 'word').length);
   ok(words === 3 + 4 * 4, 'the count says "and" only where a note is: ' + words + ' words');
   // Listen: the correct one at the click's tempo
-  await p.page.click('#flCmp'); await p.page.click('.flcmpbar [data-v="what:own"]');
+  await p.compare(); await p.page.click('.flcmpbar [data-v="what:own"]');
   ok(/the click’s tempo, 75 bpm/.test(await p.text('sfb')), 'Correct plays at the click’s tempo: ' + await p.text('sfb'));
   await p.page.click('#runBtn'); await p.page.click('#flBack');
   // back to Free Flow: as it was
@@ -489,14 +501,14 @@ const ADAPT = { flow: { on: false, mode: 'free', loop: false, bpm: { shchedryk: 
 
 async function adapt() {
   const p = await guidedOpen({ cfg: ADAPT }, 16, 24);
-  ok(/Guided, adaptive tempo/.test(await p.text('sfb')), 'adaptive is the way Guided opens: ' + await p.text('sfb'));
+  ok(/The click follows a gradual change, not your pauses/.test(await p.text('sfb')), 'adaptive is the way Guided opens: ' + await p.text('sfb'));
   await p.page.click('#flTempo');
   ok(await p.page.evaluate(() => document.querySelector('#flsheet [data-v="tm:adaptive"]').getAttribute('aria-pressed') === 'true'), 'the Tempo sheet shows Adaptive');
   await p.page.click('#flsheet [data-v=close]');
   await p.page.click('#runBtn');
   await onClick(p, drift(16, 24, (n) => 60000 / (70 * (1 + 0.1 * Math.min(1, n / 4)))));
   await p.done(1); await p.sleep(400);
-  let e = last(await p.log()), res = await p.text('sres');
+  let e = last(await p.log()), res = await p.res();
   ok(e.errs === 0 && !e.ab && e.clk.points.length > 2 && e.clk.set === 70 && e.bpm > 71, 'he speeds up by a tenth: the click follows, one point per change: ' + JSON.stringify([e.errs, e.ab, e.bpm, e.clk.set, e.clk.points.length]));
   const moved = /the click went from 70 to (\d+) bpm/.exec(res);
   ok(moved && +moved[1] >= 73 && +moved[1] <= 80 && e.fl.co === 1, 'the result says so: ' + (moved && moved[0]) + ' ' + JSON.stringify(e.fl));
@@ -504,8 +516,8 @@ async function adapt() {
   await p.page.click('#runBtn');
   await onClick(p, drift(16, 24, () => 60000 / 70, 500));
   await p.done(2); await p.sleep(400);
-  e = last(await p.log()); res = await p.text('sres');
-  ok(e.clk.points.length === 2 && e.bpm === 70 && /the click was 70 bpm/.test(res) && /pause/.test(res), 'pauses never slow the click: ' + JSON.stringify([e.bpm, e.clk.points.length]) + ' ' + res.slice(0, 120));
+  e = last(await p.log()); res = await p.res();
+  ok(e.clk.points.length === 2 && e.bpm === 70 && /the click was 70 bpm/.test(res) && /You wait/.test(res), 'pauses never slow the click: ' + JSON.stringify([e.bpm, e.clk.points.length]) + ' ' + res.slice(0, 120));
   await p.close();
 }
 
@@ -515,12 +527,12 @@ async function steps() {
     await p.page.click('#runBtn');
     await onClick(p, part(16, 20, 70));
     await p.done(k); await p.sleep(400);
-    if (k < 3) ok(!/Try \d+ bpm/.test(await p.text('sres')), 'no step after ' + k + ' run(s)');
+    if (k < 3) ok(!/Try \d+ bpm/.test(await p.text('nxd')), 'no step after ' + k + ' run(s)');
   }
-  const res = await p.text('sres'), saved = () => p.page.evaluate(() => JSON.parse(localStorage.getItem('piano.settings')).flow.bpm.shchedryk);
-  ok(/Try 74 bpm/.test(res) && (await saved()) === 70, 'three clean runs: a faster click is suggested, not set: ' + res.slice(0, 200));
-  await p.page.click('#sres [data-v=rec]'); await p.sleep(200);
-  ok((await saved()) === 74 && /now 74 bpm/.test(await p.text('sres')) && (await p.text('flTempo')) === '74 bpm', 'taken with one tap');
+  const res = await p.res(), saved = () => p.page.evaluate(() => JSON.parse(localStorage.getItem('piano.settings')).flow.bpm.shchedryk);
+  ok((await p.text('nxd')) === 'Try 74 bpm' && (await saved()) === 70, 'three clean runs: a faster click is suggested, not set: ' + res.slice(0, 200));
+  await p.page.click('#nxd [data-v=rec]'); await p.sleep(200);
+  ok((await saved()) === 74 && /now 74 bpm/.test(await p.text('sfb')) && (await p.text('flTempo')) === '74 bpm', 'taken with one tap');
   // the sheet: suggestions on, raising off, three ways to be strict
   await p.page.click('#flTempo'); await p.page.click('#flsheet summary');
   const sw = await p.page.evaluate(() => [...document.querySelectorAll('#flsheet .sw')].map((x) => x.getAttribute('aria-label') + ':' + x.getAttribute('aria-checked')));
@@ -546,7 +558,7 @@ async function gstop() {
   const p = await guidedOpen({ cfg: BPM });
   await p.page.click('#runBtn'); await p.sleep(400);
   await p.page.click('#runBtn'); await p.sleep(200);
-  ok((await job(p)) === null && (await p.log()).length === 0 && (await p.text('runBtn')) === 'Play', 'Stop in the count-in stores nothing');
+  ok((await job(p)) === null && (await p.log()).length === 0 && (await p.text('runBtn')) === 'Start', 'Stop in the count-in stores nothing');
   await p.page.click('#runBtn');
   const run = onClick(p, part(16, 18, 90)); await run; await p.page.click('#runBtn'); await p.sleep(200);
   let e = last(await p.log());

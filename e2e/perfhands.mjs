@@ -97,7 +97,7 @@ const run = async (W, H) => {
   await sleep(300);
   let s = await sp();
   ok(s.hands === 'R' && s.mode === 'perf' && s.cfgHands === 'B' && (await pressed()) === 'R', W + ': Right picked: Performance of the right hand, Learn hands kept: ' + JSON.stringify(s));
-  ok(/right hand/.test(await page.$eval('#tl .blank', (e) => e.textContent)), W + ': idle panel names the right hand');
+  ok(/right hand/i.test(await page.$eval('#tl .blank', (e) => e.textContent)), W + ': idle panel names the right hand');
   let r = await playRun('R', 600);
   ok(r.mode === 'perf' && r.hands === 'R' && r.pass === true && !/miss|early|late/.test(r.marks), W + ': right hand on piano clicks 600 ms off the estimate: every note on time, pass: ' + JSON.stringify({ ...r, res: undefined }));
   ok(/with the right hand: passed/.test(r.res) && /Performance step is both hands/.test(r.res), W + ': result says one hand is practice for the piece');

@@ -140,7 +140,7 @@ export function detailHtml(d) {
     gap: `The sound stopped ${secs(d.ms)} before bar ${d.bar}: finger and foot both let go too early. Hold one of them until the new note.`,
     again: 'The foot did not go down again after the new note. Press again at once.',
   }[d.kind] || '';
-  return `${head(`Pedal, bar ${d.bar - 1} → ${d.bar}`)}<div class="pedsheet"><p>${text}</p>
+  return `${head(`Pedal, bar ${d.bar - 1} into ${d.bar}`)}<div class="pedsheet"><p>${text}</p>
   <svg class="zoom" viewBox="0 0 ${W} 92"><text x="0" y="22">Old bass</text><text x="0" y="46">New bass</text><text x="0" y="70">Your foot</text>${s}<path d="M${x(d.t)} 6V76" stroke="var(--acc)" stroke-width="1.4" stroke-dasharray="3 3"/><text x="${x(d.t)}" y="89" text-anchor="middle">bar ${d.bar}</text></svg>
   <div class="flacts"><button class="btn" data-act="sg" data-x="pedsnd" data-v="mine">Mine</button><button class="btn" data-act="sg" data-x="pedsnd" data-v="ok">Correct</button>${d.left ? btn('pedleft', 'Left hand + pedal') : ''}</div>
   <details><summary>Technical</summary><dl><dt>Foot up</dt><dd>${d.up == null ? 'not seen' : `${d.up > 0 ? '+' : ''}${Math.round(d.up)} ms from your note`}</dd><dt>Clean up to</dt><dd>+${d.late} ms</dd><dt>Measured from</dt><dd>your own keys, not the click</dd></dl></details></div>`;

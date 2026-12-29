@@ -77,16 +77,16 @@ await start();
 await waitCin();
 await playRun();
 await waitDone();
-st = await page.evaluate(() => { const P = window.__piano.state().sp; return { res: P.res, fb: document.getElementById('sfb').textContent, btns: document.getElementById('sumBtns').innerHTML, sres: document.getElementById('sres').innerHTML, rtj: !!P.rtj }; });
+st = await page.evaluate(() => { const P = window.__piano.state().sp; return { res: P.res, fb: document.getElementById('sfb').textContent, btns: document.getElementById('sumBtns').innerHTML, sres: document.getElementById('sres').innerHTML, rtj: !!P.rtj, pass: P.rtj && P.rtj.pass }; });
 ok(st.rtj && st.res === '' && st.sres.trim() === '', 'Guided: no card after the try (P.res empty, #sres empty)');
-ok(/^Pass · notes \d+\/\d+ · on time/.test(st.fb), 'short line: ' + st.fb);
+ok(st.pass && /^\d+ of \d+ in time\./.test(st.fb), 'short line: ' + st.fb);
 ok(/data-x="res"/.test(st.btns), 'Result button on the line');
 await page.click('[data-act="rte"][data-x="res"]');
 await sleep(150);
-st = await page.evaluate(() => ({ tiles: [...document.querySelectorAll('.rtm .k')].map((x) => x.textContent), svg: !!document.querySelector('svg.rttl'), rings: document.querySelectorAll('svg.rttl circle').length, h: document.querySelector('.rtres .h2') && document.querySelector('.rtres .h2').textContent }));
-ok(st.tiles.includes('Notes') && st.tiles.includes('Rhythm') && st.tiles.includes('Tempo') && st.tiles.includes('Holding') && st.tiles.includes('Stops'), 'sheet: numbers apart: ' + st.tiles.join(', '));
+st = await page.evaluate(() => ({ tiles: [...document.querySelectorAll('.rtm .k')].map((x) => x.firstChild.textContent), svg: !!document.querySelector('svg.rttl'), rings: document.querySelectorAll('svg.rttl circle').length, h: [...document.querySelectorAll('.rtres>.h2, .rtres>.meta')].map((e) => e.textContent).join(' ') }));
+ok(st.tiles.includes('Notes') && st.tiles.includes('In time') && st.tiles.includes('Tempo') && st.tiles.includes('Held long enough') && st.tiles.includes('Stops'), 'sheet: numbers apart: ' + st.tiles.join(', '));
 ok(st.svg && st.rings > 8, 'sheet: timeline of written and played onsets (' + st.rings + ' marks)');
-ok(/Bars 1–4 · right hand · \d+ bpm/.test(st.h || ''), 'sheet title: ' + st.h);
+ok(/^This try Bars 1–4 · right hand · \d+ bpm/.test(st.h || ''), 'sheet title: ' + st.h);
 if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + '/res-' + W + '.png' });
 await page.evaluate(() => { window.__piano.state().sheet = null; });
 await page.click('[data-act="sheet"][data-v=""]').catch(() => {});
@@ -100,8 +100,9 @@ await start();
 await waitCin();
 const stopP = playRun([7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]);
 await page.waitForFunction(() => !!window.__piano.state().sp.rtStop, null, { timeout: 12000 }).catch(() => {});
-st = await page.evaluate(() => { const P = window.__piano.state().sp; return { stop: P.rtStop, rs: P.rs, job: !!P.job, live: P.live }; });
+st = await page.evaluate(() => { const P = window.__piano.state().sp; return { stop: P.rtStop, rs: P.rs, job: !!P.job, live: P.live, fb: document.getElementById('sfb').textContent, go: document.getElementById('nxd').textContent }; });
 ok(!!st.stop && st.rs === 'idle' && !st.job && !st.live, 'Learning: two missed onsets stop the clock (' + JSON.stringify(st.stop) + ')');
+ok(/^Stopped in bar \d/.test(st.fb) && /^Go from bar \d/.test(st.go), 'the line says where, the copper button goes on from there: ' + st.fb + ' [' + st.go + ']');
 await stopP;
 const stopBar = st.stop ? st.stop.from : 0;
 await page.evaluate(() => window.__fake.on(60, 80));
@@ -112,8 +113,8 @@ await page.evaluate(() => window.__fake.off(60));
 await waitCin();
 await playRun();
 await waitDone();
-st = await page.evaluate(() => { const P = window.__piano.state().sp; return { fb: P.fb, j: P.rtj && P.rtj.J.numbers.rhy, rb: P.rtj && P.rtj.rb }; });
-ok(st.rb === stopBar && /^Pass/.test(st.fb), 'after the count-in the rest is judged from bar ' + (stopBar + 1) + ': ' + st.fb);
+st = await page.evaluate(() => { const P = window.__piano.state().sp; return { fb: P.fb, pass: P.rtj && P.rtj.pass, j: P.rtj && P.rtj.J.numbers.rhy, rb: P.rtj && P.rtj.rb }; });
+ok(st.rb === stopBar && st.pass, 'after the count-in the rest is judged from bar ' + (stopBar + 1) + ': ' + st.fb);
 const recs = await page.evaluate(() => window.__piano.prog().log.slice(-2));
 ok(recs[0] && recs[0].end === 'rtstop' && recs[1] && Array.isArray(recs[1].win) && recs[1].ts && recs[1].ts.s === 'guided' && recs[1].ts.e === 'l', 'logged: the stopped run (end rtstop), then the rest as a window run with ts guided/Learning');
 const logs = await page.evaluate(() => { const l = window.__piano.state().sp && window.__piano.progLog ? window.__piano.prog().log : null; return l; });
@@ -132,8 +133,8 @@ await start();
 await waitCin();
 await playRun([3, 4, 5]);
 await waitDone();
-st = await page.evaluate(() => { const P = window.__piano.state().sp; return { stop: P.rtStop, fb: P.fb }; });
-ok(!st.stop && /notes/.test(st.fb), 'Performance: nothing stops, the run is judged to the end: ' + st.fb);
+st = await page.evaluate(() => { const P = window.__piano.state().sp; return { stop: P.rtStop, fb: P.fb, pass: P.rtj && P.rtj.pass }; });
+ok(!st.stop && st.pass === false && /missed/.test(st.fb), 'Performance: nothing stops, the run is judged to the end: ' + st.fb);
 
 }
 if (RUN(4)) {
@@ -146,8 +147,8 @@ ok(st.hands === 'R' && st.n > 0 && st.allL && st.vol === 1, 'Along: the app play
 await waitCin();
 await playRun();
 await waitDone();
-st = await page.evaluate(() => { const P = window.__piano.state().sp; return { lv: P.rtLv, fb: P.fb, line: (document.getElementById('rtline') || {}).innerHTML || '' }; });
-ok(st.lv === 1 && /^Pass/.test(st.fb), 'Along: clean pass -> the app drops to 60 % (' + st.lv + ')');
+st = await page.evaluate(() => { const P = window.__piano.state().sp; return { lv: P.rtLv, fb: P.fb, pass: P.rtj && P.rtj.pass, line: (document.getElementById('rtline') || {}).innerHTML || '' }; });
+ok(st.lv === 1 && st.pass, 'Along: clean pass -> the app drops to 60 % (' + st.lv + ')');
 rec = await page.evaluate(() => { const l = window.__piano.prog().log; return l[l.length - 1]; });
 ok(rec && rec.ts && rec.ts.s === 'along' && rec.ts.a === 'appL' && !rec.hint && rec.hands === 'R', 'Along run logged with ts ' + JSON.stringify(rec && rec.ts) + ', hands R, not help');
 // App both = the app plays his part: logged as help
@@ -186,7 +187,7 @@ if (RUN(6)) {
 // 6. Alone: two clean runs with the same helps offer the next help
 await setup({ st: 'alone', rt: {} });
 for (let i = 0; i < 2; i++) { await sleep(150); await start(); await waitCin(); await playRun(); await waitDone(); }
-st = await page.evaluate(() => { const P = window.__piano.state().sp; return { help: P.rtj && P.rtj.help, btns: document.getElementById('sumBtns').innerHTML }; });
+st = await page.evaluate(() => { const P = window.__piano.state().sp; return { help: P.rtj && P.rtj.help, btns: document.getElementById('nxd').innerHTML }; });
 ok(st.help && st.help.k === 'sub' && /Turn off: Subdivision clicks/.test(st.btns), 'Alone: 2 clean runs -> offer "Turn off: Subdivision clicks"');
 await page.click('[data-act="rte"][data-x="helpoff"]');
 st = await page.evaluate(() => window.__piano.cfg().song.rt.helps);

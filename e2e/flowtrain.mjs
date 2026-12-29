@@ -118,7 +118,7 @@ async function steps() {
   for (let i = 0; i < 4; i++) { await p.play(part(14, 18, 110, { pause: { 16: 700 } })); await p.done(i + 1); await p.sleep(1500); }
   await p.page.click('[data-v="mode:trans"]');
   await p.page.waitForSelector('#fltr .fltri', { timeout: 15000 });
-  ok(/Bar 16 → 17/.test(await p.text('fltr')) && /Pause of about 0\.[6-8] s, in 4 of your last 4/.test(await p.text('fltr')), 'the list names the connection: ' + (await p.page.locator('#fltr .fltri').first().textContent()));
+  ok(/Bar 16 into 17/.test(await p.text('fltr')) && /A wait of about 0\.[6-8] s, in 4 of your last 4/.test(await p.text('fltr')), 'the list names the connection: ' + (await p.page.locator('#fltr .fltri').first().textContent()));
   await shot(p, 'list');
   await p.page.evaluate(() => window.__piano.songMode('recall')); await p.sleep(200); // from memory: the trainer still shows the notes
   await tr(p, 'open:16>17'); await p.sleep(300);
@@ -127,8 +127,8 @@ async function steps() {
   ok((await p.page.locator('#tl .nt.off').count()) > 0, 'the notes outside the window are dimmed');
   await p.page.click('#trListen'); await p.sleep(500);
   ok((await p.text('trListen')) === 'Stop' && (await p.page.evaluate(() => window.__sent.length)) > 0, 'Listen plays it on the piano');
-  await p.page.waitForFunction(() => document.querySelector('.fltrcard'), null, { timeout: 12000 });
-  ok(/Heard it/.test(await p.text('sres')), 'after Listen the next step is offered');
+  await p.page.waitForFunction(() => document.getElementById('trNext'), null, { timeout: 12000 });
+  ok(/Heard it/.test(await p.text('sfb')) && (await p.page.locator('#trNext').count()) === 1, 'after Listen the next step is offered');
   // playing moves past Listen; three good tries suggest, played one after another without a tap
   const n0 = (await p.log()).length;
   await p.play(one()); await p.done(n0 + 1); await settle(p);
@@ -136,18 +136,18 @@ async function steps() {
   const row = last(await p.log());
   ok(row.fl.c === 'trainer' && (row.mode || 'notes') === 'notes' && Array.isArray(row.win) && row.range === '15-17' && !row.errs, 'the try is stored with its beat window: ' + [row.fl.c, row.range, row.win]);
   await p.play([...one(), ...one({ delay: 4000 })]); await p.done(n0 + 3); await settle(p);
-  ok((await p.page.locator('.fltrcard').count()) === 1 && /right notes/.test(await p.text('sres')), 'three tries with the right notes suggest the next step');
+  ok((await p.page.locator('#trNext').count()) === 1 && /right notes/.test(await p.text('sfb')), 'three tries with the right notes suggest the next step');
   await tr(p, 'next'); await p.sleep(300);
   ok((await rec(p)).step === 3 && !(await rec(p)).w.length, 'Next step: without the pause');
   await p.play([[0, 41, 200]]); await p.sleep(1500);
   ok((await p.log()).length === n0 + 3, 'a key tried before the first note is not a try');
   await p.play(one({ more: 700 })); await p.done(n0 + 4); await settle(p);
-  ok(/A pause of 0\.[6-8] s before bar 17/.test(await p.text('sfb')) && (await rec(p)).w.at(-1) === 0, 'a pause is told and not counted as good: ' + (await p.text('sfb')));
+  ok(/You waited 0\.[6-8] s before bar 17/.test(await p.text('sfb')) && (await rec(p)).w.at(-1) === 0, 'a pause is told and not counted as good: ' + (await p.text('sfb')));
   await p.play([...one(), ...one({ delay: 4000 })]); await p.done(n0 + 6); await settle(p);
   await p.play(one({ wrong: true })); await p.done(n0 + 7); await settle(p);
   ok((await rec(p)).step === 3 && /missed or wrong/.test(await p.text('sfb')), 'a slip keeps the step');
   for (let i = 0; i < 3; i++) { await p.play(one()); await p.done(n0 + 8 + i); await settle(p); }
-  ok((await p.page.locator('.fltrcard').count()) === 1 && /without a pause/.test(await p.text('sres')) && (await rec(p)).ok.length === 1, 'three in a row without a pause');
+  ok((await p.page.locator('#trNext').count()) === 1 && /without a wait/.test(await p.text('sfb')) && (await rec(p)).ok.length === 1, 'three in a row without a pause');
   await shot(p, 'train');
   await tr(p, 'skip'); await p.sleep(200);
   ok((await rec(p)).step === 4 && (await p.text('runBtn')) === 'Start' && /bpm/.test(await p.text('trBpm')), 'Skip step: the pulse, with its own tempo and Start');
@@ -184,7 +184,7 @@ async function steps() {
   ok((await rec(p)).w.at(-1) === 1 && (await rec(p)).ctx.at(-1) === 1, 'no pause inside four bars counts, and marks the context');
   // the list shows how it goes in the piece; Free Flow comes back with the bars he had
   await p.page.click('#trList'); await p.page.waitForSelector('#fltr .fltri', { timeout: 15000 });
-  ok(/In the piece: 1 of 1 without a pause/.test(await p.text('fltr')), 'the list: how it went in the piece');
+  ok(/In the piece: 1 of 1 without a wait/.test(await p.text('fltr')), 'the list: how it went in the piece');
   await p.bars(14, 18); // after the reload the song opened on its first bars
   await p.page.click('[data-v="mode:free"]'); await p.sleep(300);
   ok((await p.page.evaluate(() => { const s = window.__piano.state().sp; return [s.from, s.to, s.win].join(); })) === '14,18,', 'Free Flow has his bars again, no window');
@@ -193,10 +193,10 @@ async function steps() {
   await p.play(part(14, 18, 110, { pause: { 16: 700 } })); await p.done(n3 + 1); await settle(p);
   ok((await rec(p)).ctx.at(-1) === 0, 'a pause in a later Flow pass is marked: ' + (await rec(p)).ctx);
   // from a result straight to the trainer, and back to it
-  await p.page.click('[data-act=flow][data-v=rec]'); await p.sleep(400);
-  ok(/Bar 16 → 17/.test(await p.text('phName')) && (await p.page.locator('#trBack:not([hidden])').count()) === 1, 'a result opens the trainer on its pause');
+  await p.page.click('#nxd [data-act=flow][data-v=rec]'); await p.sleep(400);
+  ok(/Bar 16 into 17/.test(await p.text('phName')) && (await p.page.locator('#trBack:not([hidden])').count()) === 1, 'a result opens the trainer on its pause');
   await p.page.click('#trBack'); await p.sleep(400);
-  ok((await p.page.locator('.flcard:not(.fltrcard)').count()) === 1, 'and Back shows that result again');
+  ok((await p.page.locator('#sres .stat').count()) === 1, 'and Back shows that result again');
   // Learn has the whole bars, not the window
   await p.page.click('[data-v="mode:trans"]'); await p.page.waitForSelector('#fltr .fltri'); await tr(p, 'open:16>17'); await tr(p, 'step:2'); await p.sleep(300);
   await p.page.click('#axLearn'); await p.sleep(400);
@@ -211,7 +211,7 @@ async function sizes() {
     const p = await open(0, 4, { w, h, flow: false, cfg: { flow: { on: true, mode: 'trans' } } });
     await p.page.waitForSelector('#fltr .fltrpick', { timeout: 15000 });
     for (let i = 0; i < 80; i++) await tr(p, 'pick:1');
-    ok(new RegExp(`Bar ${BARS.length - 1} → ${BARS.length}`).test(await p.text('fltr')), 'pick goes to the last connection');
+    ok(new RegExp(`Bar ${BARS.length - 1} into ${BARS.length}`).test(await p.text('fltr')), 'pick goes to the last connection');
     await shot(p, `pick-${w}`);
     await tr(p, 'picked'); await p.sleep(300);
     await tr(p, 'step:2'); await p.sleep(300);
