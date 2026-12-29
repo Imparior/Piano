@@ -36,13 +36,13 @@ await page.evaluate(async () => {
   G.blk = { kind: 'seam', bar: 12, from: 11, to: 13, hands: 'B', mode: 'learn', minutes: 3, once: true, review: true, why: 'x', wrongKey: 'move', ladder: [{ win: true, from: 11, to: 13 }, { from: 11, to: 13 }] };
   G.steps = P.E.blockSteps(G.blk, P.state().sp.song); G.si = 0; G.tries = []; G.btries = []; G.bms = 0; gdAct('resume');
 });
-const play = async (pauseAt = -1) => { // pauseAt = the step he stops before, 1.6 s
+const play = async (pauseAt = -1) => { // pauseAt = the step he stops before, 2.6 s: over a dotted half at 84 bpm (2.14 s), a shorter gap there is no stop
   await sleep(1000);
   const run0 = await page.evaluate(() => window.__piano.state().sp.rn);
   for (let k = 0; k < 60; k++) {
     const ids = await page.evaluate(() => { const P = window.__piano.state().sp; return P.steps[P.idx] ? P.steps[P.idx].ids : []; });
     if (await page.evaluate((n) => window.__piano.state().sp.rn > n, run0)) break; // the run is over
-    if (k === pauseAt) await sleep(1600);
+    if (k === pauseAt) await sleep(2600);
     await page.evaluate((a) => a.forEach((m) => __fake.on(m)), ids); await sleep(40);
     await page.evaluate((a) => a.forEach((m) => __fake.off(m)), ids); await sleep(130);
   }
