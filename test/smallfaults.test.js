@@ -26,8 +26,8 @@ test('practice outside lessons: Start Learning and Songs make a day of History, 
   assert.equal(p.blocks, 2);
   assert.equal(p.ms, 1500000);
   assert.equal(p.songs, 'Shchedryk, bars 1–16');
-  assert.deepEqual(p.clean, ['Cold check bars 5–8']);
-  assert.deepEqual(p.bad, ['Go on bars 13–16']);
+  assert.deepEqual(p.clean, ['First try of bars 5–8']);
+  assert.deepEqual(p.bad, ['Bars 13–16: keep going']);
   const H2 = E.historyDays([lesson], { now: t0 + H, tzMin: 0, practice: days });
   assert.deepEqual(H2.map((d) => d.day), ['Today · Dec 20', 'Yesterday · Dec 19']);
   assert.equal(H2[0].rows[0].plain, true);

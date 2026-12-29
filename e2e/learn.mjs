@@ -50,8 +50,8 @@ await page.goto(URL);
 await sleep(400);
 // ---- Today (0.19.0: the generated session) and Path (kept, no longer on Today)
 ok((await page.textContent('.top h1')) === 'Today', 'home is the Today screen');
-const rows = await page.$$eval('#planRows .prow', (a) => a.map((x) => x.textContent));
-ok(rows.length >= 3 && (await page.textContent('#planTitle')) === 'First sounds' && (await page.textContent('[data-act=ses-start]')) === 'Start', 'first day: the generated plan and one Start button: ' + rows.length + ' blocks');
+const rows = await page.$$eval('#planRows .prow2', (a) => a.map((x) => x.textContent));
+ok(rows.length >= 3 && /New|First|C D E|groups|Listen/i.test(rows.join(' ')) && (await page.textContent('[data-act=ses-start]')) === 'Start', 'first day: the generated plan and one Start button: ' + rows.join(' | '));
 await shot('01-today');
 await page.evaluate(() => (location.hash = '#/path'));
 await sleep(150);

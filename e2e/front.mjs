@@ -5,7 +5,7 @@
 // 1–4 in rhythm (on the piece itself; the one-key rhythm pattern is gone since 0.78.0), and end.
 // Fake Web MIDI piano. Run: python3 -m http.server 8123 & node e2e/front.mjs   (SHOTS=dir screenshots, W/H viewport)
 import { createRequire } from 'module';
-import { framed } from './ui.mjs';
+import { framed, planText } from './ui.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8123/';
@@ -61,17 +61,19 @@ ok(front === 16, 'seeded: bars 1–16 learned with the notes, the first bar not 
 await page.evaluate(() => window.__piano.go('home'));
 await sleep(400);
 const card = await page.$eval('#pieceCard', (e) => e.innerText.replace(/\s+/g, ' ')).catch(() => '');
-ok(/Next lesson: new material, bars 17-20/.test(card), 'Today\'s piece card names what Start Learning opens (F7): ' + card.slice(0, 140));
+const inIt = await page.$eval('#planRows', (e) => e.innerText.replace(/\s+/g, ' ')).catch(() => '');
+ok(/Shchedryk/.test(card) && /Shchedryk New: bars 17–20/.test(inIt), 'Today names the bars the lesson opens (F7): ' + inIt.slice(-90));
 await shot('f01-today');
 await page.evaluate(() => window.__piano.sesStart('piece')); // 0.54.0: no Lesson button (Start Learning); the ladder lesson is started by hand here
 await sleep(600);
 const lad = () => page.evaluate(() => { const S = window.__piano.state().ses, b = S.blocks[S.block]; return b && b.lad ? { kind: b.lad.L.kind, goal: b.lad.L.goal, i: b.lad.st.i, end: b.lad.st.end, step: b.lad.L.steps[b.lad.st.i] && b.lad.L.steps[b.lad.st.i].id, hi: b.lad.st.hi, run: b.run && { type: b.run.type, mode: b.run.mode, from: b.run.from, to: b.run.to, hands: b.run.hands, listen: !!b.run.listen, pat: b.run.pat } , part: b.p.part } : { part: b && b.p.part }; });
 // a 2-minute prep block may come first (a skill of bars 17–20 not met yet)
-for (let k = 0; k < 3 && (await lad()).part === 'tech'; k++) { await page.click('.ses2 [data-act=ses-next]'); await sleep(400); if (await page.$('#sheet [data-act=ses-cont]')) await page.click('#sheet [data-act=ses-cont]'); await sleep(900); }
+for (let k = 0; k < 3 && (await lad()).part === 'tech'; k++) { await page.click('#sesNext'); await sleep(400); if (await page.$('#sheet [data-act=ses-cont]')) await page.click('#sheet [data-act=ses-cont]'); await sleep(900); }
 let L = await lad();
 ok(L.kind === 'front' && L.goal === 'Today: bars 17–20 with notes, joined to 15–16', 'the lesson starts at the unlearned part: ' + L.goal);
 ok(L.run && L.run.listen && L.run.from === 14 && L.run.to === 20, 'first: Listen to bars 15–20 (two known bars lead in): ' + JSON.stringify(L.run));
-const ladc = () => page.$eval('#ladc', (e) => e.innerText.replace(/\s+/g, ' ')).catch(() => '');
+const ladc = () => planText(page); // the steps of the lesson: the plan behind its title (0.104.0)
+const line = () => page.$eval('.fline', (e) => e.innerText.replace(/\s+/g, ' ')).catch(() => ''); // under the notes
 ok(/Review/.test(await ladc()) && /Join/.test(await ladc()) && /New bars/.test(await ladc()) && /Right hand in rhythm/.test(await ladc()) && !/one key/.test(await ladc()), 'the ladder card lists review, join, new bars, rhythm: ' + (await ladc()).slice(0, 220));
 await shot('f02-listen');
 await page.click('[data-act=lad][data-v=skip]');
@@ -83,16 +85,16 @@ await sleep(1800);
   const st0 = await lad();
   await page.evaluate(() => window.__piano.setRange(18, 20));
   await sleep(300);
-  ok(/On screen: bars 19–20 with notes, not this step/.test(await ladc()) && !!(await page.$('#ladc [data-act=lad][data-v=back]')), 'off the step: the card says so and offers Back: ' + (await ladc()).slice(-160));
-  await page.click('#ladc [data-act=lad][data-v=back]');
+  ok(/On screen: bars 19–20 with notes, not this step/.test(await line()) && !!(await page.$('#lesBtns [data-act=lad][data-v=back]')), 'off the step: the line says so and offers Back: ' + (await line()).slice(0, 160));
+  await page.click('#lesBtns [data-act=lad][data-v=back]');
   await sleep(400);
   let s = await sp();
-  ok(s.from === st0.run.from && s.to === st0.run.to && !/On screen/.test(await ladc()), 'Back to step: the step\'s bars again: ' + JSON.stringify(s));
+  ok(s.from === st0.run.from && s.to === st0.run.to && !/On screen/.test(await line()), 'Back to step: the step\'s bars again: ' + JSON.stringify(s));
   await page.evaluate(() => window.__piano.setRange(18, 20));
   await sleep(300);
   await playRun();
   await sleep(400);
-  ok(/back to step 2/.test(await page.$eval('#sfb', (e) => e.textContent).catch(() => '')), 'after a run of other bars the line says the lesson goes back');
+  ok(/back to step 2/.test(await line()), 'after a run of other bars the line says the lesson goes back: ' + (await line()));
   ok(await waitFor(async () => { const x = await sp(); return x.from === st0.run.from && x.to === st0.run.to; }, 5000), 'the lesson went back to its step by itself');
   const st1 = await lad();
   ok(st1.i === st0.i, 'the run of other bars did not move the lesson');

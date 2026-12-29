@@ -97,8 +97,8 @@ test('summary rows and words: ended by choice is never a failure', () => {
   assert.equal(sitLine({ kind: 'seam', end: 'done', ok: true, tries: 4 }), 'Clean');
   assert.equal(sitLine({ kind: 'seam', end: 'skip' }), 'Skipped');
   const rows = sitRows([{ kind: 'seam', bar: 12, from: 11, to: 13, end: 'done', ok: true, tries: 3, ms: 150000 }]);
-  assert.equal(rows[0].title, 'Transitions'); assert.equal(rows[0].min, 2.5);
-  assert.match(gBlockLine({ kind: 'seam', bar: 12, from: 11, to: 13 }).sub, /Bar 12 into 13/);
+  assert.equal(rows[0].title, 'Join bars 12 and 13'); assert.equal(rows[0].min, 2.5);
+  assert.match(gBlockLine({ kind: 'seam', bar: 12, from: 11, to: 13 }).title, /bars 12 and 13/);
   const p = guidePlan(ctx0(), { minutes: 10, type: 'normal', now: T0 });
   const r = guideRows(p);
   assert.equal(r.length, p.blocks.length);

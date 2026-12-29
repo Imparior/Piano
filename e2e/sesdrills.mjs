@@ -38,7 +38,7 @@ const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= d
 const screen = () => page.evaluate(() => window.__piano.state().screen);
 const waitFor = async (fn, ms = 4000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await fn()) return true; await sleep(40); } return false; };
 const ses = () => page.evaluate(() => { const s = window.__piano.state().ses, b = s.blocks[s.block]; return { on: s.on, block: s.block, wait: s.wait, n: b.n, ok: b.ok, u: b.u, ms: b.ms, ri: b.ri, type: b.run && b.run.type, h: b.run && b.run.h, sheet: window.__piano.state().sheet }; });
-const strip = async () => !!(await page.$('.ses2')) && /Lesson/.test(await page.textContent('.ses2'));
+const strip = async () => !!(await page.$('#lhead')) && /\d:\d\d|min left/.test(await page.textContent('#lhead'));
 const tapKeys = async (ms, hold = 80) => { for (const m of ms) await page.evaluate((m) => __fake.on(m), m); await sleep(hold); for (const m of ms) await page.evaluate((m) => __fake.off(m), m); await sleep(40); };
 const T = () => page.evaluate(() => { const R = window.__piano.state().round; return R && { key: R.task && R.task.key, rep: R.task && R.task.rep, step: R.task && R.m.step, si: R.task && R.m.stepIndex, done: R.done, fin: R.finished, h: R.h }; });
 const answer = (s) => (s.step.exact ? s.step.ids : s.step.ids.map((pc) => 60 + ((pc - s.step.ids[0] + 12) % 12) + s.step.ids[0]));
@@ -82,7 +82,7 @@ await sleep(300);
 // ---- 1. Harmony: C by name = chord step 3, then step 4 in the same block
 let s = await ses();
 ok((await screen()) === 'train' && s.h && s.h.kind === 'chord' && s.h.id === 'C' && s.h.step === 3, 'block 1 runs Harmony chord C step 3 ' + JSON.stringify(s.h));
-ok(await strip(), 'session strip on the Harmony round');
+ok(await strip(), 'lesson header on the Harmony round');
 ok(/C · step 3 · By name|^Mixed in · build a chord from its root$/.test(await page.textContent('#tk')), 'the Harmony task header (a note task in the chord round says Mixed in): ' + (await page.textContent('#tk')));
 await shot('s01-harmony-step3');
 await answerRound();
@@ -101,7 +101,7 @@ await page.evaluate(() => window.__piano.sesGo(1));
 await sleep(400);
 s = await ses();
 ok((await screen()) === 'beat' && s.type === 'beat', 'block 2 runs Changes on the beat');
-ok(await strip(), 'session strip on Changes');
+ok(await strip(), 'lesson header on Changes');
 await shot('s02-changes');
 const plan = await page.evaluate(() => {
   const D = window.__piano.state().beat, C = [48, 52, 55], G = [43, 47, 50], first = D.t0 + Math.ceil((performance.now() + 300 - D.t0) / D.beatMs) * D.beatMs;
@@ -124,7 +124,7 @@ await sleep(400);
 s = await ses();
 const rr = await page.evaluate(() => { const D = window.__piano.state().rr; return { id: D.p.id, drop: D.drop, c: D.clickT0, beat: D.beat }; });
 ok((await screen()) === 'rhy' && rr.id === 'quarters' && rr.drop === false, 'block 3 runs Rhythm patterns: quarters, click steady ' + JSON.stringify(rr));
-ok(await strip(), 'session strip on Rhythm');
+ok(await strip(), 'lesson header on Rhythm');
 const base = rr.c + 4 * rr.beat + 30;
 for (let k = 0; k < 24; k++) {
   await page.evaluate(async ([at]) => { while (performance.now() < at) await new Promise((r) => setTimeout(r, 2)); window.__piano.rhyKey(-1, true, performance.now()); }, [base + k * rr.beat]);
@@ -144,7 +144,7 @@ ok((await page.evaluate(() => window.__piano.state().rr.done)) === true, 'the rh
 await page.evaluate(() => window.__piano.sesGo(3));
 await sleep(400);
 ok((await screen()) === 'shift' && (await ses()).type === 'shift', 'block 4 runs Shifts');
-ok(await strip(), 'session strip on Shifts');
+ok(await strip(), 'lesson header on Shifts');
 const SH = () => page.evaluate(() => { const D = window.__piano.state().sh; return D && { st: D.st, keys: D.cur && D.cur.keys, finished: D.finished, started: D.started }; });
 await sleep(300);
 await shot('s04-shifts');
@@ -172,7 +172,7 @@ await sleep(400);
 const RP = () => page.evaluate(() => { const R = window.__piano.state().rp2; return R && { step: R.step, notes: R.ph && R.ph.notes.map((n) => n.m), k: R.k, st: R.st, finished: R.finished }; });
 let r = await RP();
 ok((await screen()) === 'readp' && r.step === 1 && r.notes.length === 2, 'block 5 runs Read on the piano, step 2 notes ' + JSON.stringify(r));
-ok(await strip(), 'session strip on Read on the piano');
+ok(await strip(), 'lesson header on Read on the piano');
 await shot('s05-readp');
 const tap1 = (m) => page.evaluate((m) => { const P = window.__piano; P.note(m, true, 'midi', 70, performance.now()); P.note(m, false, 'midi', 0, performance.now() + 30); }, m);
 let early = '';

@@ -267,9 +267,6 @@ textarea.code{height:110px;resize:none;color:var(--ink)}
 .staff .acc{font:500 17px 'Inter Tight',sans-serif;text-anchor:middle}
 /* read notes */
 .tile.wide{grid-column:1/-1;position:relative;padding-left:58px;min-height:72px}
-.rdic{position:absolute;left:16px;top:50%;transform:translateY(-50%);display:flex}
-.rdic svg{width:28px;height:28px;stroke:var(--acc);fill:none;stroke-width:1.1}
-.rdic ellipse{fill:var(--acc);stroke:none}
 .staff.one{width:min(100%,460px)}
 .scroll:has(.rd){padding-bottom:calc(14px + env(safe-area-inset-bottom))}
 .rd .rdmain{grid-template-rows:minmax(0,1fr) auto auto;align-content:stretch}
@@ -316,9 +313,7 @@ textarea.code{height:110px;resize:none;color:var(--ink)}
 .scroll>*{flex-shrink:0}
 
 /* lessons (0.6.0) */
-.h1b{font-size:24px;font-weight:600;letter-spacing:-.02em;line-height:1.15}
 .newtag{color:var(--acc);font-weight:500}
-.lesgo{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:12px}
 .lds{display:inline-flex;gap:5px}
 .ld{width:12px;height:12px;border-radius:50%;background:var(--blk2)}
 .ld.on{background:var(--pos)}
@@ -535,42 +530,12 @@ textarea.code{height:110px;resize:none;color:var(--ink)}
 .nowc .n span{display:block}
 /* ---- Today, session frame, skill map, history (redesign stage 3, as in the approved mockup) ---- */
 .wy{font-size:12.5px;color:var(--acc);margin-top:2px}
-.ptag{font-size:10.5px;color:var(--dim);font-weight:500;width:78px;flex:none;align-self:flex-start;padding-top:4px}
-.prow{align-items:flex-start;padding:10px 0}
-.prow .t b{font-weight:600}
-.prow .min{padding-top:2px}
-.prow.done .t,.prow.done .meta{color:var(--dim)}.prow.done .wy{display:none}
-.prow.done .ptag{color:var(--pos)}
-.prow.now .ptag{color:var(--acc)}
-.newb{display:inline-block;font-size:11px;font-weight:600;color:var(--accink);background:var(--accfill);border-radius:6px;padding:1px 6px;margin-left:6px;vertical-align:1px}
 .note{margin-top:10px;padding:10px 12px;border-radius:12px;background:var(--blk2);font-size:13px;color:var(--mut)}
-.bstrip{display:grid;grid-template-columns:repeat(24,1fr);gap:3px;margin:10px 0 6px}
-.bstrip i{height:10px;border-radius:3px;background:var(--blk2)}
-.bstrip i.l{background:color-mix(in srgb,var(--acc) 45%,var(--blk2))}
-.bstrip i.m{background:var(--pos)}
-.bstrip i.now{outline:2px solid var(--acc);outline-offset:1px}
 .trow{display:flex;align-items:center;gap:10px;min-height:46px;border-top:1px solid var(--line);width:100%;background:none;border-left:0;border-right:0;border-bottom:0;padding:6px 0;text-align:left}
 .cap+.trow{border-top:0}
 .trow .g{flex:1;min-width:0}
 .trow .t{font-size:14.5px}
 .chev{color:var(--dim);font-size:18px}
-.ses2{flex:none;padding:8px 12px 10px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:6px}
-.ses2 .r1{display:flex;align-items:center;gap:8px}
-.ses2 .r2{font-size:13px;color:var(--mut);line-height:1.35}
-.ses2 .r2 b{color:var(--ink);font-weight:600}
-.ses2 .r2 .wy{display:inline;font-size:13px}
-.ses2 .clock{font-size:15px;font-weight:600;font-variant-numeric:tabular-nums;min-width:44px;text-align:right}
-.ses2 .clock.low{color:var(--warn)}
-.ses2 .one{display:inline-flex;align-items:center;gap:5px;min-width:0;min-height:40px;padding:0 4px;border:0;background:none;color:var(--mut);font:inherit;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
-.ses2 .one .n{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
-.ses2 .one .car{font-size:10px;opacity:.7;transition:transform .15s}
-.ses2.popen .one .car{transform:rotate(180deg)}
-.ses2 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-.ses2 .r0 .kind{font-size:11px;color:var(--dim);font-weight:500}
-.ses2 .r0{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.ses2 .r1 .sp{flex:1 1 0;min-width:0}
-@media (max-width:599px){.ses2 .r1{gap:6px}.ses2 .r1 .btn{padding:0 12px}.ladc:not(.open) .lstep.cur .s{display:none}}
-@media (min-width:900px){.ses2{padding:10px 20px 12px}}
 .opt{display:flex;align-items:center;gap:12px;min-height:50px;width:100%;border:0;background:var(--blk2);border-radius:12px;padding:8px 12px;text-align:left}
 .opt .g{flex:1}
 .opt .rd{width:18px;height:18px;border-radius:50%;box-shadow:inset 0 0 0 2px var(--dim);flex:none}
@@ -781,55 +746,8 @@ textarea.code{height:110px;resize:none;color:var(--ink)}
 .hkb{max-width:420px}
 .hkb svg{width:100%;height:auto;display:block}
 /* piece lesson ladder (0.26.0) */
-.ses2 .clock.over{color:var(--warn)}
-.ses2 .btn.ring{width:auto;aspect-ratio:auto;display:inline-flex;box-shadow:0 0 0 3px color-mix(in srgb,var(--warn) 55%,transparent)}
-.ses2 .r2 .swarn{color:var(--warn)}
-.lesgo + .guide{margin-top:8px}
-.ladc{display:flex;flex-direction:column;gap:10px;padding:12px}
-.ladc .lrow{display:flex;align-items:flex-start;gap:8px}
-.ladc .lsteps{display:flex;flex-wrap:wrap;gap:6px;flex:1 1 0;min-width:0;border:0;background:none;padding:0;font:inherit;color:inherit;text-align:left;cursor:pointer}
-.ladc .lgoal{display:none}
-.ladc .lwhy{border:0;background:none;padding:0;font:inherit;font-size:13px;text-align:left;color:var(--mut);cursor:pointer}
-.ladc .lctl{flex:none}
-.ladc .lstep{display:flex;align-items:center;gap:8px;padding:6px 10px 6px 6px;border-radius:12px;flex:1 1 100px;min-width:0;background:var(--blk2);color:var(--mut)}
-.ladc .lstep .d{width:24px;height:24px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;flex:none;background:#4a4c53;color:#d4d6dc}
-.ladc .lstep .g{display:flex;flex-direction:column;min-width:0;line-height:1.2}
-.ladc .lstep b{font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ladc .lstep .s{font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:.85}
-.ladc .lstep.done{background:rgba(126,211,161,.14);color:#7ed3a1}
-.ladc .lstep.done .d{background:#7ed3a1;color:#10301c}
-.ladc .lstep.cur{background:rgba(232,160,124,.14);color:#e8a07c;box-shadow:inset 0 0 0 2px #e8a07c}
-.ladc .lstep.cur .d{background:#e8a07c;color:#1a1209}
-.ladc .lstep.skip{opacity:.55}
-.ladc .lnow{display:flex;flex-direction:column;gap:4px}
-.ladc .lt{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
-.ladc .lt b{font-size:15px;font-weight:600;color:var(--ink)}
-.ladc .lsub{font-size:13px;color:#e8a07c}
-.ladc .lcount{font-size:13px;color:var(--mut);font-variant-numeric:tabular-nums}
-.ladc .lwarn{font-size:13px;color:var(--warn)}
-.ladc .btns{margin-top:4px}
-@media (max-width:599px){.ladc .lstep{flex:1 1 30%;padding:5px 8px 5px 5px}.ladc .lstep .s{display:none}}
 /* 0.40.4 (Viktor 2026-12-13 "Шапка слишком громадная"): folded lesson card = one line of steps (only the current one
    named), the goal beside it, the why on one line; .open = the full card. In a lesson the mode / bars / hands row folds. */
-.ladc:not(.open){gap:6px;padding:8px 12px}
-.ladc:not(.open) .lrow{align-items:center}
-.ladc:not(.open) .lsteps{flex-wrap:nowrap;align-items:center;gap:4px;min-height:32px}
-.ladc:not(.open) .lstep{flex:none;width:auto;min-height:0;border:0;padding:0;background:none;box-shadow:none}
-.ladc:not(.open) .lstep .g{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-.ladc:not(.open) .lstep .d{width:22px;height:22px;font-size:11px}
-.ladc:not(.open) .lstep.cur{padding:2px 10px 2px 2px;background:rgba(232,160,124,.14);box-shadow:inset 0 0 0 1.5px #e8a07c;border-radius:14px;flex:0 1 auto;min-width:0}
-.ladc:not(.open) .lstep.cur .g{position:static;width:auto;height:auto;clip:auto;display:flex;flex-direction:row;gap:6px;align-items:baseline;min-width:0}
-.ladc:not(.open) .lstep.cur .s{display:inline}
-.ladc:not(.open) .lgoal{display:block;flex:1 1 0;min-width:0;margin-left:6px;font-size:12.5px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ladc .lsteps>.car{flex:none;margin-left:auto;padding:0 4px;font-size:10px;color:var(--mut);align-self:center}
-.ladc.open .lsteps>.car{transform:rotate(180deg)}
-.ladc:not(.open) .lt b{font-size:14px}
-.ladc:not(.open) .lwhy{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12.5px}
-@media (max-width:599px){.ladc:not(.open) .lstep.cur .s,.ladc:not(.open) .lgoal{display:none}}
-ol.ladpre{margin:4px 0 0;padding-left:20px;font-size:13px;color:var(--mut);line-height:1.5}
-.ladone div{font-size:13.5px;padding:3px 0;color:var(--mut)}
-.ladone div.done{color:#7ed3a1}
-.ladone .d{display:inline-block;width:18px}
 /* 0.28.0 the wrong key: red pill on the note box with the key played, Wrong keys card after a run */
 .tl .wpill rect{fill:var(--neg);stroke:#3a1212;stroke-width:1}
 .tl .wpill text{font:700 11px 'Inter Tight',sans-serif;fill:#3a1212;text-anchor:middle}
@@ -1099,16 +1017,7 @@ svg.rcst .cn.on{font-size:17px;font-weight:600;fill:var(--accink)}
 .gdot{width:8px;height:8px;border-radius:50%;flex:none}
 .gprev{display:flex;flex-direction:column;gap:3px;background:var(--accsoft);border-radius:14px;padding:10px 14px;font-size:14px}
 .btn.gstart{width:100%}.gfoot{text-align:center;margin:0}
-.gdc{display:flex;flex-direction:column;gap:8px;padding:12px}
-.gdc .grow1{display:flex;align-items:center;gap:10px}.gdc .grow1 .g{flex:1;min-width:0}
-.gdc .gtt{font-size:14px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.gdc .gtt b{color:var(--ink);font-weight:600}
-.gdc .gsteps{gap:6px}.gdc .gsteps .chip{height:26px;font-size:12px}
-.gsay{font-size:17px;font-weight:600;text-align:center;line-height:1.3}
-.gsub{font-size:13px;color:var(--mut);text-align:center}.gsub.gnow{font-size:15px;color:var(--ink);font-weight:500}
-.gcount{font-size:13px;text-align:center;font-variant-numeric:tabular-nums}.gcount .warn{color:var(--warn)}
-.goffer{display:flex;flex-direction:column;gap:8px;align-items:center;background:var(--accsoft);border-radius:12px;padding:10px;font-size:13px}
-.goffer .chips{justify-content:center}
-.gbtns{justify-content:center}
+.gsub{font-size:13px;color:var(--mut);text-align:center}
 .gwhy{font-size:12.5px;text-align:center}
 .gund .row{padding:7px 0}.gund .row .t{font-size:14px}
 .g3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin:8px 0}
@@ -1211,9 +1120,6 @@ button.chip{height:44px}.lhx{min-height:44px}
 .fbars{display:flex;align-items:center;gap:4px;height:44px;padding:0;border:0;background:none;color:var(--ink);font-size:15px;line-height:20px;white-space:nowrap;min-width:0}
 .fbars b{font-weight:600;overflow:hidden;text-overflow:ellipsis}
 .fbars svg{flex:none;width:18px;height:18px;fill:none;stroke:var(--acc);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-.fsub.still b{font-weight:600}
-.songsc.inles:not(.ctlon) .fbars{cursor:default}.songsc.inles:not(.ctlon) .fbars svg{display:none}
-.songsc.inles:not(.ctlon) #showSeg,.main:has(.songsc.inles:not(.ctlon)) #modeSeg{display:none}
 @media (max-width:699px){
   .ftop h1,.ftop .recb:not(.on){display:none}
   .fsub{flex-wrap:wrap}
@@ -1222,22 +1128,6 @@ button.chip{height:44px}.lhx{min-height:44px}
 }
 @media (max-width:379px){.ftop .seg{gap:0}.fsub{column-gap:8px}.fsub .seg{gap:2px}}
 .frame>#ladc:empty,.frame>#drillbox:empty{display:none}
-.frame>#ladc{flex:none;margin-bottom:4px}
-.frame>#ladc .gdc,.frame>#ladc .ladc{padding:6px 12px;border-radius:14px}
-.frame #gdc{flex-direction:row;flex-wrap:wrap;align-items:center;gap:4px 10px}
-.frame #gdc .gsub,.frame #gdc .gcount,.frame #gdc .gsay{text-align:left}
-.frame #gdc .gbtns{justify-content:flex-start;margin-left:auto!important}
-.frame #gdc>*{margin:0!important}
-.frame #gdc .grow1{flex:1 1 240px;min-width:0}
-.frame #gdc .gsteps{flex:0 1 auto}
-.frame #gdc .gwhy{display:none}
-.frame #gdc .gsay{font-size:15px}
-.frame #gdc .gsub{font-size:12.5px}
-.frame #gdc .gmsg{flex:1 1 100%;font-size:14px}
-.frame #gdc .gbtns .btn{height:32px}
-.frame>#ladc,.frame>#drillbox{margin:4px 12px 0}
-.frame>#drillbox{flex:none}
-.frame>#drillbox>*{padding:6px 12px}
 .fstage{flex:1;min-height:0;position:relative;display:flex;flex-direction:column;margin:0 12px;overflow:hidden}
 .fstage>.tlbox{flex:1;min-height:0}
 .fstage>.tlbox.stf{overflow:hidden}
@@ -1322,19 +1212,81 @@ button.chip{height:44px}.lhx{min-height:44px}
 @media (max-width:699px){.rsheet{top:auto;left:0;width:100%;max-height:62%;border:0;border-top:1px solid var(--edge);border-radius:16px 16px 0 0;transform:translateY(102%)}}
 /* browse screens in landscape 700-899 px (the Fold open): a rail at the left instead of the tab bar at the bottom;
    inside a drill or a piece neither is shown (0.62.0) */
-/* lesson card and session strip in the play frame: one compact band; the steps button still opens the whole card */
-.frame>#ladc .ladc:not(.open){flex-direction:row;flex-wrap:wrap;align-items:center;gap:4px 10px}
-.frame>#ladc .ladc:not(.open) .lrow{flex:1 1 300px;min-width:0}
-.frame>#ladc .ladc:not(.open) .lnow{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;flex:1 1 300px}
-.frame>#ladc .ladc:not(.open) .lnow .lt{flex:1 1 auto}
-.frame>#ladc .ladc:not(.open) .lwhy{display:none}
-.frame>#ladc .ladc .lstep{padding:3px 8px 3px 4px}
-.frame>#ladc .ladc .btns .btn{height:32px}
-.frame>#ladc .ladc.open{max-height:46vh;overflow:auto}
-.fr .ses2{padding:3px 12px 4px;gap:2px}
-.fr .ses2 .r1 .btn{height:34px}
-.fr .ses2 .one{min-height:34px}
-.main:has(.songsc.frame) .ses2 .r2{display:none}
+/* ---------- The lesson (0.104.0, lessonview.js): header with the task, the line of steps, the line of tries, the way on ---------- */
+.lhead{flex:none;display:block}
+.ltt{flex:1 1 auto;min-width:0;padding:4px 0;border:0;background:none;color:var(--ink);text-align:left;border-radius:8px}
+.ltt h1{font-size:20px;line-height:26px;font-weight:600;letter-spacing:-.01em;margin:0;white-space:normal;text-wrap:balance}
+.lgoal{display:block;font-size:13px;line-height:18px;color:var(--ink2);text-wrap:pretty}
+.ltm{flex:none;min-height:44px;padding:0 8px;border:0;background:none;font-size:13px;line-height:18px;font-weight:600;color:var(--ink2);white-space:nowrap}
+.ltm.over{color:var(--ink)}
+.segs{display:flex;gap:4px;padding:0 16px 4px}
+.segs i{flex:var(--w,1);height:3px;border-radius:2px;background:rgba(255,255,255,.12)}
+.segs .d{background:rgba(255,255,255,.46)}.segs .n{background:var(--acc)}
+.fline .lbtns{flex-wrap:wrap}
+.fline.offer{flex-wrap:wrap}.fline.offer .fb{flex:1 1 100%;white-space:normal}.fline.offer .lbtns{flex:1 1 auto}.fline.offer .lbtns .btn{height:36px;font-size:14px}
+.fline .tries{display:flex;align-items:center;gap:6px}
+.try{width:18px;height:18px;border-radius:6px;display:grid;place-items:center;background:var(--key);color:var(--neg)}
+.try.ok{background:var(--pos);color:#0d2416}
+.try svg{width:12px;height:12px;stroke-width:2.6}
+.li{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.dock #nxd{display:flex;gap:8px;max-width:100%;margin-left:auto}.main.les .dock #nxd{order:2}
+.lnext{overflow:hidden}.lnext>span{position:relative;overflow:hidden;text-overflow:ellipsis}
+.lnext>.run{position:absolute;inset:0;background:rgba(26,18,9,.16);transform-origin:0 50%;animation:lrun var(--ms,3s) linear var(--at,0ms) both}
+@keyframes lrun{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+.lund{padding:6px 16px 10px;max-width:70ch}.lund p{margin:0;padding:8px 0;font-size:15px;line-height:22px;border-bottom:1px solid var(--line)}.lund p:last-child{border:0}
+.lbrk{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;padding:16px}
+.hero{font-size:34px;line-height:40px;font-weight:600;letter-spacing:-.02em}
+.frame.lbreak>#ladc{flex:1;display:flex}.frame.lbreak>.fstage,.frame.lbreak>.fline,.frame.lbreak .dock>:not(.sp):not(#nxd){display:none}
+.frame>#ladc{flex:none}
+.frame>#drillbox{flex:none;margin:4px 12px 0}.frame>#drillbox>*{padding:6px 12px}
+.main.les .feel{min-height:min(520px,calc(100dvh - 250px))}
+.ldock{padding-top:4px}.ldock .lsay{font-size:13px;line-height:18px;color:var(--ink2)}
+/* a drill inside a lesson: the header says what it is and leads out, the drill keeps its count, its bar and Pause */
+.main.les>.top:not(.ftop){height:40px;padding:0 16px}
+.main.les>.top:not(.ftop)>h1,.main.les>.top:not(.ftop)>.btn.sq,.main.les>.top:not(.ftop)>[data-chip]{display:none}
+.main.les>.scroll{padding-bottom:8px}
+/* the plan and other lists that lie at the left */
+.sheetbg.left{justify-content:flex-start}.sheetbg.left>.sheet{border-left:0;border-right:1px solid var(--edge);animation-name:inl}
+@keyframes inl{from{transform:translateX(-60px);opacity:0}}
+.shb{display:flex;flex-direction:column;gap:14px}
+.sheet>.ms-h{margin:-4px 0 0;top:-12px}
+.prow2{display:flex;gap:12px;padding:10px 0;border-bottom:1px solid var(--line);align-items:flex-start;width:100%;background:none;border-width:0 0 1px;color:var(--ink);text-align:left}
+.prow2:last-child{border-bottom:0}
+.prow2 .g{flex:1;min-width:0}.prow2 .t{font-size:15px;line-height:20px;font-weight:500}.prow2 .meta{font-size:13px;line-height:18px}
+.prow2 .no{flex:none;width:22px;font-size:15px;line-height:20px;font-weight:600;color:var(--ink2)}
+.prow2.d .no{color:var(--pos)}.prow2.no0 .no{color:var(--ink2)}.prow2 .no svg{width:18px;height:18px;margin-top:1px}
+.prow2 .num{flex:none;line-height:20px}
+.prow2.n{position:relative;border-color:transparent}.prow2.n::before{content:"";position:absolute;inset:0 -10px;border-radius:14px;background:rgba(255,255,255,.06)}.prow2.n>*{position:relative}
+.psub{list-style:none;margin:8px 0 0;padding:0;font-size:13px;line-height:18px;color:var(--ink2);display:grid;gap:6px}
+.psub li{display:flex;gap:8px;align-items:flex-start}.psub i{flex:none;width:6px;height:6px;border-radius:50%;background:rgba(255,255,255,.24);margin:6px 4px}.psub svg{flex:none;width:14px;height:14px;margin-top:2px;color:var(--pos)}
+.psub .n{color:var(--ink)}.psub .n i{background:var(--acc)}
+.h2.xl{font-size:20px;line-height:26px}
+/* ---------- Today and the end of a lesson (0.104.0, todayview.js): two halves, no boxes ---------- */
+.big{font-size:28px;line-height:34px;font-weight:600;letter-spacing:-.015em}
+.scroll.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-content:start;gap:0;padding:0 0 24px;max-width:1280px;width:100%}
+.pn{min-width:0;padding:4px 16px 0}.pn+.pn{border-left:1px solid var(--line)}
+.sech{display:flex;align-items:center;gap:16px;min-height:44px;margin-top:12px;border-bottom:1px solid var(--line)}
+.pn>.sech:first-child{margin-top:0}
+.sech h2{flex:1;margin:0;font-size:13px;line-height:18px;font-weight:600;color:var(--ink2)}
+.tlink{min-height:44px;padding:0;border:0;background:none;font-size:13px;line-height:18px;font-weight:600;color:var(--ink2)}.tlink.on{color:var(--acc)}
+.seg.lens{flex-wrap:nowrap;justify-content:space-between;max-width:420px;gap:0}.seg.lens button{flex:0 0 auto;padding-left:4px;padding-right:4px;min-width:32px}
+.tgo{margin:12px 0 6px;align-items:center}.tsub{margin:4px 0 0}.tnote{margin:0;padding:10px 0 4px;max-width:60ch}
+.pickb{display:inline-flex;align-items:center;gap:8px}.pickb svg{width:18px;height:18px}
+.prow2 .t,.prow2 .g>.meta{display:block}
+.prow2>.li{flex:none;width:18px;height:18px;margin-top:1px;color:var(--ink2);align-self:center}
+.okc,.prow2 .no.okc{color:var(--pos)}.prow2 .no.noc{color:var(--neg)}.okc svg{width:20px;height:20px}
+.prow2>.btn.sm{align-self:center;flex:none}.prow2 .rres{text-align:right;max-width:45%}
+.pick.n .okc{color:var(--acc)}
+.tsong{display:block;width:100%;padding:12px 0 14px;border:0;background:none;color:var(--ink);text-align:left}.tsong .big,.tsong .meta{display:block}
+.ribs{display:flex;align-items:flex-end;height:28px;gap:1px;width:100%;margin-top:14px}
+.ribs i{flex:1;min-width:1px;border-radius:1px;background:rgba(255,255,255,.34)}.ribs .w{background:var(--acc)}.ribs .z{background:rgba(255,255,255,.12)}.ribs .x{margin-right:2px}
+.wbars{display:flex;align-items:flex-end;gap:6px;height:112px;padding-top:12px}
+.wbars div{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px;font-size:12px;line-height:16px;color:var(--ink2);font-variant-numeric:tabular-nums}
+.wbars i{width:100%;max-width:44px;min-height:2px;border-radius:4px;background:rgba(255,255,255,.2)}.wbars .on{color:var(--ink)}.wbars .on i{background:var(--acc)}
+.tline{margin:4px 0 0;font-size:15px;line-height:22px;max-width:52ch}
+.pn .gmap{margin-top:12px}.pn .gwhy{text-align:left}.pn #gbar{background:none;border:0;padding:0;margin-top:16px;box-shadow:none}
+@media (max-width:699px),(orientation:portrait) and (max-width:799px){.scroll.two{display:block}.pn+.pn{border-left:0}}
+@media (max-width:699px){.ftop.top .ltt h1{display:block;font-size:18px;line-height:24px}.ltm{padding:0 4px}.lbtns{flex:1 1 100%}.lbtns:empty{display:none}}
 
 /* Metronome sheet, Find my tempo and the timing hub (0.66.0) */
 .ms{display:flex;flex-direction:column;gap:0;max-height:min(82vh,720px);overflow-y:auto;overscroll-behavior:contain;margin:-4px;padding:4px}

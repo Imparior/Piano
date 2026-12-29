@@ -6,9 +6,7 @@ import * as E from '../engine/index.js';
 import * as LP from '../lpview.js';
 import * as SV from '../songview.js';
 import * as STF from '../staffview.js';
-import * as GV from '../guideview.js';
-import * as V from '../views.js';
-import { $, S, appEl, cfg, held, histKey, saveCfg, songLog } from './store.js';
+import { $, S, cfg, held, histKey, saveCfg, songLog } from './store.js';
 import { ST } from './state.js';
 import { PV, SC, armed, barAt, beatMsOf, fadeId, finH, flowOn, goStep, hesc, kbOff, running, sbars, scored, smode, songBpm, sview, tempoPct, timed, winText } from './songcore.js';
 import { addLog, pianoClick, pm } from './hub.js';
@@ -18,11 +16,11 @@ import { tzNow } from './today.js';
 import { lettersShown, paintFp, stageNow, triHtml } from './songact.js';
 import { chordText, startLine, startLineStaff, wkCardHtml, wkOn, wkPill } from './wrongkey.js';
 import { eye, eyeOff } from './eye.js';
-import { ladInfo, paintSesStrip } from './ladder.js';
+import { lesInfo, paintLes } from './lessonui.js';
+import * as LS from '../lessonview.js';
 import { nm, stepNames } from './songrun.js';
 import { joinInfo } from './joinhands.js';
 import { lhmOk } from './lhmemory.js';
-import { G, gdInfo } from './guided.js';
 import { rtOwns, rtPaint } from './rtrainer.js';
 import { metroSheetSync } from './metrosheet.js';
 import { flowBack, flowModel, flowTick, flowView } from './flowmode.js';
@@ -503,17 +501,18 @@ export function paintSong() {
   const ph = s.phrases.findIndex((p) => p.from === P.from && p.to === P.to);
   const nBars = bs.length;
   // the button of the row names the bars; the phrase's own name, the hands and the tempo stand in its plate
-  $('phName').textContent = P.win && mode !== 'perf' ? (P.loop ? 'Loop ' : '') + (P.loop ? winText(P.win) : winText(P.win).replace(/^b/, 'B')) : mode === 'perf' && P.from === 0 && P.to === nBars ? 'Whole piece' : (P.loop && mode !== 'perf' ? 'Loop ' + SV.barsText(P.from, P.to).toLowerCase() : SV.barsText(P.from, P.to)); // 0.42.0: a beat window names its beats
+  const pn = $('phName') || {}; // a lesson's step has no such button: its header names the bars
+  pn.textContent = P.win && mode !== 'perf' ? (P.loop ? 'Loop ' : '') + (P.loop ? winText(P.win) : winText(P.win).replace(/^b/, 'B')) : mode === 'perf' && P.from === 0 && P.to === nBars ? 'Whole piece' : (P.loop && mode !== 'perf' ? 'Loop ' + SV.barsText(P.from, P.to).toLowerCase() : SV.barsText(P.from, P.to)); // 0.42.0: a beat window names its beats
   // Circle progression: the screen names the chord and says what each hand plays in it
   let chordLine = '';
   if (s.chords) {
     const st = !tm ? P.steps[Math.min(P.idx, P.steps.length - 1)] : null;
     const ci = Math.min(s.chords.length - 1, st ? barAt(st.t) : P.T && P.rs === 'run' ? barAt(P.T.beatAt(nowT)) : 0);
-    $('phName').textContent = 'Chord: ' + s.chords[ci];
+    pn.textContent = 'Chord: ' + s.chords[ci];
     chordLine = chordText(P, ci);
   }
   { const cl = $('chln'); if (cl.hidden !== !chordLine) cl.hidden = !chordLine; if (cl.textContent !== chordLine) cl.textContent = chordLine; }
-  if (fl) { $('phName').textContent = flm.tr ? trainTitle(flm.tr) : SV.barsText(P.from, P.to); }
+  if (fl) { pn.textContent = flm.tr ? trainTitle(flm.tr) : SV.barsText(P.from, P.to); }
   const pm2 = $('phMeta');
   if (pm2) pm2.textContent = fl ? FLV.flowMeta(flm) : (ph >= 0 ? (s.phrases[ph].name || 'Phrase ' + (ph + 1)) + ', ' : '') + SV.HAND_LABEL[P.hands] + ', ' + Math.round(songBpm(s)) + ' bpm (' + Math.round(tempoPct(s)) + ' %)';
   // the strip follows the runs (its bars and levels change only when a run is stored or the range changes)
@@ -548,16 +547,15 @@ export function paintSong() {
   // the lesson's ladder card (0.26.0): repainted when its step, count or warning changes
   const jw = $('joinw');
   if (jw) { const jh = SV.joinBlock(joinInfo(), lhmOk()); if (jw.dataset.k !== jh) { jw.dataset.k = jh; jw.innerHTML = jh; } }
-  const lc = $('ladc');
-  if (lc) {
-    const gi = gdInfo(), li = gi ? null : ladInfo(), lh = gi ? GV.guideCard(gi) : li ? SV.ladderCard(li) : '';
-    if (lc.dataset.k !== lh) { lc.dataset.k = lh; lc.innerHTML = lh; const c = $('gdclock'); if (c && G) c.textContent = GV.sitClock(G); }
-    // 0.40.4: in a lesson the mode / bars / hands row and its line fold away (Bars · hands opens them); the session strip
-    // leaves the lesson goal and the time-up note to this card
-    const sc = lc.closest('.songsc');
-    if (sc) { sc.classList.toggle('inles', !!(li || gi)); sc.classList.toggle('ctlon', !!cfg.song.lesCtl && !gi); } // a Guided sitting has no Bars · hands button: its bars are the block's (0.62.3, the ladder lesson's choice leaked into it)
-    const se = appEl.querySelector('.ses2');
-    if (se && se.dataset.l !== (li ? '1' : '0')) paintSesStrip();
+  // 0.104.0: a lesson's step in the frame: its header (above the frame), the words that take the place of the notes, and below, in
+  // one line, what the lesson says, the marks of the tries and the way on (lessonview.js)
+  const les = lesInfo(), gi = les && les.g, li = les && les.l, say = gi ? LS.stepSay(gi) : null;
+  if (les) {
+    paintLes();
+    const lc = $('ladc'), lh = gi ? LS.stepBody(gi) : '';
+    const lm = $('lesMenu'), mh = gi && lm ? LS.stepMenu(gi) : ''; // the open ⋯ follows the step
+    if (lm && mh && lm.dataset.k !== mh) { lm.dataset.k = mh; lm.innerHTML = mh; }
+    if (lc && lc.dataset.k !== lh) { lc.dataset.k = lh; lc.innerHTML = lh; const fr = lc.closest('.frame'); if (fr) fr.classList.toggle('lbreak', !!gi && gi.step.mode === 'break'); }
   }
   const f = $('sfb');
   let txt = P.fb, cls = P.fbc;
@@ -572,9 +570,17 @@ export function paintSong() {
       : P.snap != null && !P.pm ? `First note ${Math.abs(P.snap)} ms ${P.snap > 0 ? 'before' : 'after'} a click: placed on it.` : mode === 'perf' ? 'Keep going: nothing stops.' : 'Keep going, the line does not wait.';
   } else if (!txt) txt = mode === 'recall' ? (P.help ? 'Hint used in this try: it does not count.' : P.idx ? 'Keep going.' : 'Start with the first note when ready.') : cur && P.idx === 0 && !P.rn ? (sv === 'staff' ? startLineStaff(cur) : startLine(cur)) : ' ';
   if (rtOwns(P)) { txt = P.rtFb || ' '; cls = P.rtFbc || ''; } // Rhythm Trainer Listen / See / Tap (0.67.0): their own line
-  if (fl) { let h = FLV.flowLine(flm); if (pedOpt && h.includes('Start when you want')) h = pedalHint(P) || h; f.className = 'fb'; if (f.dataset.k !== h) { f.dataset.k = h; f.innerHTML = h; } }
+  if (say && say.t != null) { txt = say.t || ' '; cls = say.cls; }
+  else if (li && li.off) { txt = /· back to step \d/.test(P.fb || '') ? P.fb : li.off; cls = 'warn'; } // a run of other bars just ended: its line says the lesson goes back
+  else if (li && !txt.trim()) txt = li.warn || (li.listen ? 'The bars play once by themselves.' : '');
+  { const lb = $('lesBtns'), h = say && say.btns ? say.btns : li && li.off ? `<button class="btn sm" data-act="lad" data-v="back">Back to step ${li.n}</button>` : '';
+    if (lb && lb.dataset.k !== h) { lb.dataset.k = h; lb.innerHTML = h; }
+    if (lb) lb.closest('.fline').classList.toggle('offer', !!(gi && gi.offer && gi.offer.length && !gi.pend)); }
+  if (fl && say && say.t) { f.className = 'fb ' + cls; if (f.dataset.k !== txt) { f.dataset.k = txt; f.textContent = txt; } }
+  else if (fl) { let h = FLV.flowLine(flm); if (pedOpt && h.includes('Start when you want')) h = pedalHint(P) || h; f.className = 'fb'; if (f.dataset.k !== h) { f.dataset.k = h; f.innerHTML = h; } }
   else { f.className = 'fb ' + cls; f.textContent = txt; }
-  { const tx = fl ? (P.rn ? P.rn + (P.rn === 1 ? ' pass' : ' passes') : '') : triesText(P), e = $('sst'); if (e.textContent !== tx) e.textContent = tx; }
+  if (les) { const h = gi ? LS.triesMarks(gi) : li && !li.listen ? LS.triesMarks({ list: li.list }) : li ? '' : hesc(triesText(P)), e = $('sst'); if (e.dataset.k !== h) { e.dataset.k = h; e.innerHTML = h; } }
+  else { const tx = fl ? (P.rn ? P.rn + (P.rn === 1 ? ' pass' : ' passes') : '') : triesText(P), e = $('sst'); if (e.textContent !== tx) e.textContent = tx; }
   const bt = [];
   if (fl && flm.loop && flm.res && !flm.live && flm.wait === 'after') bt.push(`<button class="btn" data-act="flow" data-v="res" id="flRes">${flm.show ? 'Hide result' : 'Result'}</button>`);
   if (tm && P.rs === 'done') {
@@ -590,10 +596,14 @@ export function paintSong() {
   if (sbn.dataset.k !== want) { sbn.dataset.k = want; sbn.innerHTML = want; }
   // the copper button of the dock is the next thing to do; what it is about stands under Details (0.101.0, 0.103.0)
   const nd = $('nxd'), nh = nd && P.nx && !fl && !(P.live && P.keys.length) && !running(P) && !armed(P) ? nextBtn(P) : '';
-  if (nd && nd.dataset.k !== nh) { nd.dataset.k = nh; nd.innerHTML = nh; }
+  const lnh = !les ? nh : gi ? LS.stepNext(gi) : li && li.listen ? '<button class="btn" data-act="lad" data-v="again">Play again</button><button class="btn pri" data-act="lad" data-v="skip">I remember, skip</button>' : LS.nextStep({ ...les, over: les.stepOver });
+  // the fill of the copper button starts anew only with another step, not with every repaint
+  const nk = gi && gi.pend ? 'pend' + gi.n + '.' + gi.si + gi.nextT : lnh;
+  if (nd && nd.dataset.k !== nk) { nd.dataset.k = nk; nd.innerHTML = lnh; }
   { const ck = $('clkBtn'), on = String(!!SC().metro); if (ck && ck.getAttribute('aria-pressed') !== on) ck.setAttribute('aria-pressed', on); }
   const rb = $('runBtn');
   if (tm && !rtOwns(P)) { const tx = running(P) || armed(P) ? 'Stop' : 'Start'; if (rb.textContent !== tx) { rb.textContent = tx; } rb.classList.toggle('pri', tx === 'Start' && !nh); }
+  if (fl && les) rb.classList.toggle('pri', !(gi && gi.pend)); // one copper button at a time
   if (fl) {
     const c = flm.cmp, go = c ? flm.playing : flm.live || flm.wait === 'go', tx = go ? 'Stop' : !c && flm.show ? 'Play again' : 'Play', lb = $('flLoop');
     if (rb.textContent !== tx) rb.textContent = tx;

@@ -11,6 +11,8 @@
 //   withCut(steps, si, cut) / wholeAgain(steps, si)    those bars in front of the step / his tap on Whole again
 //   withOffer(steps, si, offer) -> { steps, si }      smaller | letters | hands: easier steps put in front of this one
 //   easierOffers(step) / gBlockLine(block) / sitRows(done) / sitLine(rec)
+//   stepWords(block, step) -> { title, goal }   the task as a sentence and what counts (the lesson's header, 0.104.0)
+//   cleanLine(block, step, next)                the line after a clean try
 //
 // The in-block cadence is guide.js blockStep (one clean run: next; 3 failed in a row and every 3 more: one offer; block
 // time is a guide). Every step passes on one clean run (Viktor 2026-12-23: no playing the same bars 3 times in every
@@ -25,11 +27,11 @@ import { seamWindow, bars as barList, sliceNotes } from './song.js';
 
 export const KIND_TITLE = { cold: 'Cold check', recheck: 'Recheck', seam: 'Transitions', lh: 'Left hand order', join: 'Join hands', learn: 'Go on', new: 'New material', tempo: 'Tempo', rhythm: 'Rhythm', control: 'Control', break: 'Break', flow: 'Connection', flowknown: 'Known part', flowlisten: 'Listen and play', flowlong: 'Longer part', flowplay: 'Play freely' };
 export const STEP_TITLE = { listen: 'Listen', rtlisten: 'Listen', rttap: 'Tap', rtguided: 'Play with the click', understand: 'Understand', R: 'Right hand', L: 'Left hand', B: 'Both hands', memory: 'Memory', rhythm: 'Rhythm', connect: 'Connect', mem: 'From memory', play: 'Play', jump: 'Jump' };
-export const TYPES = [['normal', 'Normal', 'A short look back, then new bars.'], ['flow', 'Flow', 'Play without stopping: the connections where you pause, in bars you already know.'], ['light', 'Light', 'Tired: play what you know, nothing new.'], ['song', 'Song only', 'Only this piece, no general drills.']];
-export const OFFER_TITLE = { smaller: 'Smaller piece', letters: 'With notes', hands: 'Hands apart' };
+export const TYPES = [['normal', 'Normal', 'A short look back, then new bars.'], ['flow', 'Without stopping', 'Bars you know: the places where you wait.'], ['light', 'Easy, nothing new', 'Bars you know, for a tired evening.'], ['song', 'Song only', 'Only this song, no general drills.']];
+export const OFFER_TITLE = { smaller: 'Fewer bars', letters: 'With notes', hands: 'Hands apart' };
 export const HAND_WORD = { R: 'right hand', L: 'left hand', B: 'both hands' };
 
-export const barsLabel = (from, to) => (to - from === 1 ? `Bar ${from + 1}` : `Bars ${from + 1}-${to}`);
+export const barsLabel = (from, to) => (to - from === 1 ? `Bar ${from + 1}` : `Bars ${from + 1}–${to}`);
 const low = (s) => s[0].toLowerCase() + s.slice(1);
 
 // "Bar 17 into 18" | "Into beat 2 of bar 17", from a block's spot or the stored spot id ('16>17' | '17@2')
@@ -41,28 +43,81 @@ export function spotWords(b) {
   return m ? `Into beat ${m[2]} of bar ${m[1]}` : barsLabel(b.from, b.to);
 }
 
-// The two lines of a block in a list (start screen, summary, the card on the song screen).
+// The two lines of a task in a list: what to do, as a sentence with its bars (new design, hand-off section 2, approved by
+// Viktor 2026-12-28 "Да, как в макете"), and how. No planner words: he read "Transitions · bar 12 into 13" and did not know what to do.
 export function gBlockLine(b) {
-  const bars = barsLabel(b.from, b.to);
-  const sub = {
-    cold: b.mode === 'learn' ? `${bars} with the notes, one try` : `${bars} from memory, one try`,
-    recheck: `${bars} from memory again, one try`,
-    control: b.mode === 'learn' ? `${bars} with the notes, one try` : `${bars} from memory, one try`,
-    seam: b.bar != null ? `Bar ${b.bar} into ${b.bar + 1}${b.once ? ', one try' : `${b.lhFirst ? ', left hand first' : ''}${b.tries ? `, up to ${b.tries} tries` : ''}`}` : bars,
-    lh: `${bars}: left hand positions in order`,
-    join: `${bars}, hands together, slowly`,
-    learn: `${bars}, the next steps`,
-    new: `${bars}: listen, understand, then play`,
-    tempo: b.bpm ? `${bars} in time at ${b.bpm} bpm` : b.tempo ? `${bars} in time at ${b.tempo} %` : `${bars} in time with the click`,
-    rhythm: `${bars}: listen, tap the rhythm, then play it with the click${b.bpm ? ` at ${b.bpm} bpm` : ''}`,
-    break: 'Stand up, stretch, then go on',
-    flow: `${spotWords(b)}, without stopping`,
-    flowknown: `${bars} ${b.mode === 'memory' ? 'from memory' : 'with the notes'}, one try`,
-    flowlisten: `${bars}: listen, then play`,
+  const bars = barsLabel(b.from, b.to), l = low(bars), j = b.bar != null ? `bars ${b.bar} and ${b.bar + 1}` : l;
+  const title = {
+    cold: `Do you still know ${l}?`,
+    recheck: `${bars} from memory, once more`,
+    control: `Check: ${l}`,
+    seam: `Join ${j}`,
+    lh: `Left hand: positions in ${l}`,
+    join: `${bars}, hands together`,
+    learn: `${bars}: keep going`,
+    new: `New: ${l}`,
+    tempo: b.bpm ? `${bars} at ${b.bpm} bpm` : `${bars} in time`,
+    rhythm: `Rhythm of ${l}`,
+    break: 'Take a break',
+    flow: `${spotWords(b)} without a pause`,
+    flowknown: `${bars} once through`,
+    flowlisten: `Listen, then play ${l}`,
     flowlong: `${bars} in one go`,
-    flowplay: `${bars}, as you like`,
+    flowplay: `Play ${l} as you like`,
   }[b.kind] || bars;
-  return { title: b.kind === 'cold' && b.mode === 'learn' ? 'Review' : KIND_TITLE[b.kind] || b.kind, sub, why: b.why || '' };
+  const sub = {
+    cold: b.mode === 'learn' ? 'With the notes, one try' : 'From memory, one try',
+    recheck: 'One try',
+    control: b.mode === 'learn' ? 'With the notes, one try' : 'From memory, one try',
+    seam: b.once ? 'One try' : [b.lhFirst ? 'Left hand first' : '', b.tries ? `up to ${b.tries} tries` : ''].filter(Boolean).join(', ').replace(/^u/, 'U') || 'Over the bar line without a stop',
+    lh: 'From memory, one after another',
+    join: 'Slowly, with the notes',
+    learn: 'The next steps',
+    new: 'Listen, look what changes, then play',
+    tempo: 'With the click',
+    rhythm: `First listen, tap the rhythm, then play it with the click${b.bpm ? ` at ${b.bpm} bpm` : ''}`,
+    break: 'Stand up, stretch, then go on',
+    flow: 'One time across and you move on',
+    flowknown: b.mode === 'memory' ? 'From memory, one try' : 'With the notes, one try',
+    flowlisten: 'The app plays first',
+    flowlong: 'One try, nothing stops you',
+    flowplay: 'Nothing is judged',
+  }[b.kind] || '';
+  return { title, sub, why: b.why || '' };
+}
+
+// The task of the step on screen (the header of the lesson): the sentence, and one line with the hands, what counts and
+// how many times.
+const HANDS_GO = { R: 'Right hand', L: 'Left hand', B: 'Both hands' };
+export function stepWords(b, s) {
+  const title = s && s.mine ? `${barsLabel(s.from, s.to)} from memory` : gBlockLine(b).title;
+  if (!s) return { title, goal: gBlockLine(b).sub };
+  const h = HANDS_GO[s.alone || s.hands] || 'Both hands', need = Math.max(1, s.need || 1), part = s.from !== b.from || s.to !== b.to ? `, only ${low(barsLabel(s.from, s.to))}` : '';
+  const count = s.once ? 'One try.' : need > 1 ? `${need} clean tries in a row.` : 'One clean try without stops.';
+  const goal = s.mode === 'break' ? 'Stand up, stretch, shake out the hands.'
+    : s.mode === 'listen' ? 'Listen once. The bars play by themselves.'
+    : s.mode === 'understand' ? 'What stays and what changes. Read it, then play.'
+    : s.rt === 'listen' ? 'Listen once, with the click and the count.'
+    : s.rt === 'tap' ? `Tap the rhythm on any key, no notes. ${count}`
+    : s.mode === 'flow' ? (s.spot ? `${h}. Play it once across without a pause.` : s.free ? 'Play them as you like. Nothing is judged.' : `${s.recall ? 'From memory' : h}. One time through, nothing stops you.`)
+    : s.cut ? `${h}. Only ${low(barsLabel(s.from, s.to))} now, then the whole again.`
+    : s.mode === 'rhythm' ? `${h}${part}, in time with the click. ${count}`
+    : s.seam != null && s.id === 'lvL' && s.win ? `Left hand alone: the last sound of bar ${s.seam}, then the first of bar ${s.seam + 1}.`
+    : s.seam != null && s.id === 'connect' ? `${h}, ${low(barsLabel(s.from, s.to))}.${s.from < s.seam ? ` Bar ${s.seam} only leads in: a slip there does not count.` : ` ${count}`}`
+    : s.seam != null && s.win ? `${h}. The last beat of bar ${s.seam}, then the first of bar ${s.seam + 1}.`
+    : s.seam != null ? `${h}. ${s.once ? 'One try,' : 'Play it once'} without stopping at the bar line.`
+    : s.mode === 'recall' ? `${s.hands === 'L' && b.kind === 'lh' ? 'Left hand from memory' : 'From memory'}${part}. ${count}`
+    : `${h}${part}${s.once ? ', with the notes' : ''}. ${count}`;
+  return { title, goal };
+}
+
+// The feedback line after the try that passed a step. next = the step that opens now, null = the task is done.
+export function cleanLine(b, s, next = null) {
+  if (s.cut) return `Clean. Now the whole again, ${low(barsLabel(next ? next.from : b.from, next ? next.to : b.to))}.`;
+  if (next) return `Clean. Next: ${low(next.title)}.`;
+  if (b.kind === 'seam' && b.bar != null) return `Clean. Bars ${b.bar} and ${b.bar + 1} are joined.`;
+  if (['cold', 'recheck', 'control'].includes(b.kind)) return `Clean. You still know ${low(barsLabel(b.from, b.to))}.`;
+  return `Clean. ${barsLabel(b.from, b.to)} done.`;
 }
 
 // A playing step with the block's wrong-key rule: 'wait' holds on a wrong key (first passes of a new fragment, memory),
@@ -271,7 +326,7 @@ export function sitRows(done = []) {
   // left = the steps a time-up block did not pass (guided.js)
   return done.map((d) => {
     const line = gBlockLine(d);
-    if (d.left && d.left.length) line.sub += ` · still to do: ${d.left.join(', ')}`;
+    if (d.left && d.left.length) line.sub += `${line.sub ? '. ' : ''}Still to do: ${d.left.join(', ').toLowerCase()}`;
     return { ...line, res: sitLine(d), min: Math.max(0, Math.round((d.ms || 0) / 6000) / 10) };
   });
 }

@@ -1,6 +1,6 @@
 // Offline cache. VERSION below must equal /VERSION and APP_VERSION in js/views.js (test/pwa.test.js checks it).
 // A new version installs in the background and waits; the app shows "New version" and sends SKIP_WAITING on tap.
-const VERSION = '0.103.0';
+const VERSION = '0.104.0';
 const CACHE = 'piano-' + VERSION;
 const FILES = [
   'css/style.css',
@@ -10,6 +10,9 @@ const FILES = [
   'icons/icon-maskable-512.png',
   'js/app.js',
   'js/frameview.js',
+  'js/frameparts.js',
+  'js/lessonview.js',
+  'js/todayview.js',
   'js/app/accomp.js',
   'js/app/byfeel.js',
   'js/app/chfeel.js',
@@ -24,6 +27,7 @@ const FILES = [
   'js/app/joinhands.js',
   'js/app/keycourse.js',
   'js/app/ladder.js',
+  'js/app/lessonui.js',
   'js/app/lhmemory.js',
   'js/app/listen.js',
   'js/app/transport.js',

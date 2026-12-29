@@ -37,7 +37,7 @@ test('1: three tries not clean, mostly at bar 60: bars 59-60, then the whole ste
   const r = stepAfter(block, whole57, t);
   assert.equal(r.act, 'cut');
   assert.deepEqual(r.cut, { from: 58, to: 60, bar: 59 });
-  assert.equal(cutLine(r.cut), 'Bar 60 stops you, only bars 59-60 now');
+  assert.equal(cutLine(r.cut), 'Bar 60 stops you, only bars 59–60 now');
   const w = withCut([whole57], 0, r.cut);
   assert.deepEqual(w.steps.map((s) => [s.from, s.to, s.need]), [[58, 60, 1], [56, 60, 1]]);
   assert.deepEqual(wholeAgain(w.steps, 0).steps.map((s) => [s.from, s.to]), [[56, 60]]);
@@ -73,7 +73,8 @@ test('2: a join: the left hand over the bar line when it changes, then both hand
   assert.equal(stepAfter(b, st[0], [no, yes]).act, 'pass');
   assert.deepEqual(stepAfter(b, st[1], [no, no, no]), { act: 'end', ok: false, why: 'tries' });
   assert.equal(stepAfter(b, st[1], [no, yes]).act, 'pass');
-  assert.match(gBlockLine(b).sub, /Bar 32 into 33, left hand first, up to 3 tries/);
+  assert.equal(gBlockLine(b).title, 'Join bars 32 and 33');
+  assert.match(gBlockLine(b).sub, /left hand first, up to 3 tries/i);
   // where the left hand stays there is no step for it alone
   const map = lhBars(SONG, BS), stay = BS.findIndex((_, i) => i > 0 && map[i].groups.length && map[i - 1].groups.length && !lhJump(SONG, i, BS, map));
   assert.ok(stay > 0);

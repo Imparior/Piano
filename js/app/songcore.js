@@ -131,6 +131,7 @@ export function openSong(id, ph, hands, o = {}) {
   S.sp = { o: ov, rn: 0, song, from: p.from, to: p.to, hands: (ov || cfg.song).hands, steps: [], notes: [], m: E.createMatcher({ windowMs: cfg.window, echoMs: E.ECHO_MS, moveOn: !o.wait }), idx: 0, errs: 0, missed: [], t0: 0, runs: 0, fb: '', fbc: '', wrongT: null, tm: 0, next: null, playT: null, st: new Map(), rs: 'idle', T: null, loop: o.loop || null, loopRow: 0, rclean: 0, keys: [], wr: [], down: new Map(), extra: new Set(), live: false, recent: [], nx: null, res: '', bad: new Set(), hint: -1, help: false, rev: false, perfAll: false, pre: null, sec: null, gflow: o.gflow || null };
   S.sp.win = E.clipWin(o.win, S.sp.from, S.sp.to, E.bars(song)); // 0.42.0: a beat window inside the bars (E / F threads pass it)
   if (song.scale) song.fin = S.sp.hands === 'L' ? 'L' : S.sp.hands === 'B' ? 'B' : 'R'; // a scale: one hand at a time (piece.js finalHands)
+  if (o.gd) { S.sp.gdId = o.gd.id; S.sp.gd = o.gd.kind; S.sp.gstage = o.gd.stage; if (o.gd.sesRun) S.sp.sesRun = o.gd.sesRun; } // a sitting's step: the screen is drawn as the lesson's from the first paint
   // Performance: bars named by the caller (a session block, Today's piece card, Continue) are the bars that open, with
   // its hands (0.23.0: the play-through block promised bars 1-8 and opened bars 1-4); else the step piece.js offers.
   if (smode() === 'perf') {

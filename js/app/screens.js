@@ -4,6 +4,7 @@ import * as V from '../views.js';
 import * as E from '../engine/index.js';
 import { WARMUPS, CIRCLE } from '../songs/lessonsongs.js';
 import * as GV from '../guideview.js';
+import * as TV from '../todayview.js';
 import * as DV from '../drillviews.js';
 import * as RV from '../rcview.js';
 import * as DSR from '../sreadview.js';
@@ -15,8 +16,9 @@ import * as STF from '../staffview.js';
 import { buildKeyboard, rangeForWidth, attachPointers } from '../keyboard.js';
 import { $, S, allSongs, appEl, cfg, findSong, held, realSongs, saveCfg, th } from './store.js';
 import { ST } from './state.js';
-import { SES_SCREENS, histInfo, inSes, mainPiece, mapInfo, prereqFor, sesObj, skillInfo, stepOptions, todayInfo, tzNow } from './today.js';
-import { G, gdDoneInfo, gdInfo, gdNextLine, gdOn, gdStartInfo, gdWhyInfo } from './guided.js';
+import { histInfo, kindsInfo, mainPiece, mapInfo, prereqFor, skillInfo, stepOptions, todayInfo, tzNow } from './today.js';
+import { gdDoneInfo, gdInfo, gdNextLine, gdOn, gdStartInfo, gdWhyInfo } from './guided.js';
+import { lesFoot, lesHead, lesOn, planClosed, planHtml } from './lessonui.js';
 import { drillInfo, rhyMount, rhyPause } from './drills.js';
 import { lhTm, lhmModel, lhmMount } from './lhmemory.js';
 import { cal, calSheetHtml, calStop, songPerfLine, stageNow } from './songact.js';
@@ -51,7 +53,7 @@ import { compareMount, compareScreen } from './reccompare.js';
 
 /* ---------- screens ---------- */
 const BODY = {
-  home: () => V.vHome(S, ST.data, cfg, todayInfo()),
+  home: () => V.vHome(S, todayInfo()),
   sesdone: () => V.vSesDone(S, S.sesDone, E.recordRows(S.sesDone.rec, allSongs())),
   skills: () => V.vSkills(S, mapInfo()),
   history: () => V.vHistory(S, histInfo()),
@@ -60,7 +62,7 @@ const BODY = {
   warmups: () => V.vWarmups(S, E.warmupGroups([...WARMUPS.slice(0, 4), E.circleNext(CIRCLE, ST.prog, th()), ...WARMUPS.slice(4)])),
   lesdone: () => V.vLessonDone(S, S.lesDone),
   guide: () => { const x = gdStartInfo(); return x ? GV.vGuideStart(x) : ''; },
-  guidedone: () => { const x = gdDoneInfo(); return x ? GV.vGuideDone(x) : ''; },
+  guidedone: () => { const x = gdDoneInfo(); return x ? V.vGuideDone(x) : ''; },
   connect: () => V.vConnect(S),
   train: () => V.vTrain(S, cfg),
   read: () => V.vRead(S, cfg),
@@ -93,7 +95,7 @@ const BODY = {
   progress: () => V.vProgress(S, ST.data, cfg),
   settings: () => V.vSettings(S, cfg),
   songs: () => SV.vSongs(S, realSongs().map((s) => findSong(s.id)), { main: (s) => !!mainPiece() && mainPiece().id === (s.base || s.id), model: (s) => E.stripModel(s, PV(s)), words: (s) => songWords(s), next: (s) => E.nextStep(s, PV(s), Date.now(), { tzMin: tzNow() }), perf: songPerfLine, takes: (s) => takesOf(s).length, lh: songLhLine, gl: (s) => scored(s) && !s.warm, gnext: gdNextLine }),
-  song: () => { S.pianoClick = pianoClick(); const P = S.sp; return SV.vSong(S, { ...cfg, song: SC() }, { letters: !!cfg.song.letters, pedal: S.ses.on || !P || P.gd || P.gflow ? null : !!cfg.song.pedal, mode: smode(), stage: stageNow(P), flow: P.gflow ? true : scored(P.song) && !P.o && !P.gd && !S.ses.on ? flowOn() : undefined, sit: !!P.gflow, guided: !P.gflow && cfg.flow.mode === 'guided', trans: !P.gflow && cfg.flow.mode === 'trans', scored: scored(P.song), words: scored(P.song) ? songWords(P.song)[P.hands] : null, recLine: recLine(), lh: lhInfo(P.song), sec: P.sec, stp: P.stp, stpOn: !!P.stp && P.from === P.stp.from && P.to === P.stp.to, perfAll: P.perfAll, view: sview(), ladder: ladInfo(), guide: gdInfo(), guideHtml: gdInfo() ? GV.guideCard(gdInfo()) : '', gl: scored(P.song) && !P.song.warm && !S.ses.on && !gdOn(), kbCan: V.midiOk(S.midi), kbOff: kbOff(), mem: memInfo(P), nxp: nxSlot(P), rt: rtInfo(P), tempoPct: tempoPct(P.song) }); },
+  song: () => { S.pianoClick = pianoClick(); const P = S.sp; return SV.vSong(S, { ...cfg, song: SC() }, { letters: !!cfg.song.letters, pedal: S.ses.on || !P || P.gd || P.gflow ? null : !!cfg.song.pedal, mode: smode(), stage: stageNow(P), flow: P.gflow ? true : scored(P.song) && !P.o && !P.gd && !S.ses.on ? flowOn() : undefined, sit: !!P.gflow, guided: !P.gflow && cfg.flow.mode === 'guided', trans: !P.gflow && cfg.flow.mode === 'trans', scored: scored(P.song), words: scored(P.song) ? songWords(P.song)[P.hands] : null, recLine: recLine(), lh: lhInfo(P.song), sec: P.sec, stp: P.stp, stpOn: !!P.stp && P.from === P.stp.from && P.to === P.stp.to, perfAll: P.perfAll, view: sview(), ladder: ladInfo(), guide: gdInfo(), les: lesOn('song'), gl: scored(P.song) && !P.song.warm && !S.ses.on && !gdOn(), kbCan: V.midiOk(S.midi), kbOff: kbOff(), mem: memInfo(P), nxp: nxSlot(P), rt: rtInfo(P), tempoPct: tempoPct(P.song) }); },
   hsum: () => HV.vHSum(S.hsum, E.H_BUILD),
   beat: () => HV.vBeat(S.beat, V.chip(S.midi)),
   recs: () => recsBody(),
@@ -161,7 +163,7 @@ export function show(name) {
   if (S.screen === 'song' && name === 'songs' && S.sp && !S.sp.gflow && flowOn()) { flowOff(); saveCfg(); } // ‹ leaves in one tap: the piece opens in Learn next time
   S.screen = name;
   document.title = 'Piano';
-  appEl.innerHTML = V.shell(name, BODY[name](), banner(), S.ses.on && SES_SCREENS.includes(name) && inSes(sesObj(name)) ? V.sesStrip(S.ses, name === 'song' && S.sp ? S.sp.hands : null, { ladc: name === 'song' && !!ladInfo() }) : '');
+  appEl.innerHTML = V.shell(name, BODY[name](), banner(), lesOn(name) ? { head: lesHead(name), foot: lesFoot(name) } : null);
   paintSesTime();
   const sc2 = appEl.querySelector('.scroll');
   if (sc2 && keep) sc2.scrollTop = keep;
@@ -240,6 +242,7 @@ window.addEventListener('hashchange', () => {
 
 
 export function paintSheet() {
+  if (S.sheet !== 'lesplan') planClosed();
   if (S.sheet !== 'songcal' && cal) calStop(); // the delay calibration ends with its sheet
   recSheetLeave(); // the Recording sheet's microphone is let go with it
   sheetLeave(); // the metronome sheet's own sound and Find my tempo's listening end with it
@@ -252,7 +255,8 @@ export function paintSheet() {
   if (S.sheet === 'why' && S.why) { whyPaint(); return; }
   if (/^ped/.test(S.sheet || '') && S.screen === 'song' && S.sp) { const h = pedalSheetHtml(S.sp); if (h) { $('sheet').innerHTML = bg(h); return; } S.sheet = null; }
   if (S.sheet === 'songbar' && S.sp && S.barInfo) { $('sheet').innerHTML = bg(SV.barSheet(S.sp.song, S.barInfo, songWords(S.sp.song))); return; }
-  if (S.sheet === 'gdmore' && gdOn()) { $('sheet').innerHTML = bg(GV.moreSheet({ clock: GV.sitClock(G), paused: G.paused, easier: (gdInfo() || {}).easier })); return; }
+  if (S.sheet === 'lesplan') { const h = planHtml(); if (h) { $('sheet').innerHTML = `<div class="sheetbg left" data-act="sheet" data-v="" data-bg><div class="sheet">${h}</div></div>`; return; } S.sheet = null; }
+  if (S.sheet === 'leskind') { $('sheet').innerHTML = `<div class="sheetbg left" data-act="sheet" data-v="" data-bg><div class="sheet">${TV.vKinds(kindsInfo())}</div></div>`; return; }
   if (S.sheet === 'gdwhy' && gdOn()) { $('sheet').innerHTML = bg(GV.whySheet(gdWhyInfo())); return; }
   if (S.sheet === 'songcal' && cal) { $('sheet').innerHTML = bg(calSheetHtml()); return; }
   if (S.sheet === 'rtres' && S.sp && S.sp.rtj) { $('sheet').innerHTML = bg(rtSheetHtml(S.sp)); return; } // Rhythm Trainer result (W2-E)
@@ -271,7 +275,7 @@ function sesSheet() {
   const k = S.sheet, ses = S.ses;
   if (ses.on && ['lesnext', 'early', 'stepback', 'prereq'].includes(k)) {
     const b = ses.blocks[ses.block], nx = ses.blocks[ses.block + 1];
-    if (k === 'lesnext') return { html: V.vSesNext(ses, sesLine(b)) };
+    if (k === 'lesnext') return { html: V.vSesNext(ses, sesLine(b), ses.auto || 0, Math.round(performance.now() - (ses.autoAt || 0))) };
     if (k === 'early') return { html: V.vSesEarly(ses, b.early || sesLine(b), Math.max(1, Math.round((ses.bEnd - (ses.sheetAt || performance.now())) / 60000)), nx && nx.p.part !== 'free' ? nx : null, b.earlyCap, nx) };
     if (k === 'stepback') return { html: V.vSesStep(stepOptions(b), S.pick || 0) };
     if (k === 'prereq') { const p = prereqFor(b); return p ? { html: V.vSesPrereq(p) } : null; }

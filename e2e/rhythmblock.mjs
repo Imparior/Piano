@@ -84,9 +84,9 @@ if (RUN(1)) {
   // Listen: the trainer's own stage, plays through once by itself, then the step is done
   ok(g.rtst === 'listen' && g.rst === 'listen' && g.mode === 'rhythm', 'step 1 opens the trainer on Listen (' + g.rtst + '/' + g.rst + ')');
   await page.waitForFunction(() => { const P = window.__piano.state().sp; return !!(P && P.rtJob && P.rtJob.kind === 'listen'); }, null, { timeout: 4000 }).catch(() => {});
-  let st = await page.evaluate(() => { const P = window.__piano.state().sp; return { job: !!(P.rtJob && P.rtJob.kind === 'listen'), once: P.rtOnce, card: (document.getElementById('gdc') || {}).textContent }; });
+  let st = await page.evaluate(() => { const P = window.__piano.state().sp; return { job: !!(P.rtJob && P.rtJob.kind === 'listen'), once: P.rtOnce, card: (document.getElementById('lhead') || {}).textContent + ' | ' + ((document.querySelector('.fline') || {}).textContent || '') }; });
   ok(st.job && st.once, 'Listen started by itself, once through (loop off)');
-  ok(/plays these bars once, with the click and the count/.test(st.card || ''), 'the card says what Listen does');
+  ok(/Listen once, with the click and the count/.test(st.card || ''), 'the header says what Listen does: ' + st.card);
   await sleep(1500); await shot(page, 'now-1-listen');
   await page.waitForFunction(() => { const G = window.__piano.gd(); return G.si >= 1; }, null, { timeout: 40000 }).catch(() => {});
   g = await gd(page);
@@ -114,6 +114,7 @@ if (RUN(1)) {
   ok(g.si === 2 && g.steps[2] === 'rtguided', 'two clean Tap runs: next step Guided (' + g.si + ')');
   st = await page.evaluate(() => { const d = window.__piano.data().rt || {}; return { rt: d['shchedryk:0-4:B'] || null, tap: (window.__piano.data().rtap || []).length }; });
   ok(st.rt && st.rt.l >= 1 && st.rt.t >= 2 && st.rt.tok >= 2 && st.tap >= 2, 'data.rt counts the trainer work: ' + JSON.stringify(st));
+  await page.waitForFunction(() => !window.__piano.gd().pend, null, { timeout: 8000 }); await sleep(600); // the next step opens 3 s after a clean try
   // Guided: the Rhythm run with the click at the block's tempo, 2 clean
   st = await page.evaluate(() => { const P = window.__piano.state().sp, c = window.__piano.cfg().song; return { mode: P.o.mode, pct: c.tempo.shchedryk, rst: P.rst, metro: P.o.metro }; });
   const G0 = await gd(page);

@@ -41,7 +41,7 @@ test('time up on a step that is not passed is not a clean block', () => {
   assert.deepEqual(r, { act: 'end', ok: null, why: 'time' });
   assert.equal(sitLine({ end: 'time', ok: null, tries: 1 }), 'Time is up');
   const [row] = sitRows([{ ...blk, end: 'time', tries: 1, left: ['Right hand', 'Memory'] }]);
-  assert.match(row.sub, /still to do: Right hand, Memory$/);
+  assert.match(row.sub, /still to do: right hand, memory$/i);
   assert.equal(row.res, 'Time is up');
 });
 

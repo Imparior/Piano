@@ -12,9 +12,10 @@ import { feelClose, feelDone, feelPause, feelResume, feelStart } from './byfeel.
 import { listenTask, nextTask, paintTrain, skip, startRound } from './trainer.js';
 import { readAnswer, readSkip, readStart } from './readnotes.js';
 import { prereqGo, sesBlockDone, sesGo, sesMore, sesStart, stepBack, stepOptions, tzNow } from './today.js';
-import { ladAct, paintSesStrip, pieceGo, preview, sesEarlyNext, sesEnd, sesResume, sesResumeGo, sesSkip, skillGo } from './ladder.js';
+import { ladAct, pieceGo, preview, sesEarlyNext, sesEnd, sesResume, sesResumeGo, sesSkip, skillGo } from './ladder.js';
 import { ST } from './state.js';
 import { gdAct } from './guided.js';
+import { lesAct } from './lessonui.js';
 import { hAct, hintTask } from './harmony.js';
 import { whyClick, whyClose, whyExample, whyLang, whyPlay, whyStep } from './explain.js';
 import { addLog, copyText, midi, pm, pmGo, qDown } from './hub.js';
@@ -100,13 +101,13 @@ document.addEventListener('click', async (e) => {
     case 'start-again': startRound('again', [...new Set(S.round.results.filter((r) => !r.first).map((r) => r.key))]); break;
     case 'ses-start': sesStart(); break;
     case 'ses-resume': sesResumeGo(); break;
-    case 'ses-next': sesBlockDone(true); break;
+    case 'ses-next': if (S.sheet === 'lesplan') { S.sheet = null; paintSheet(); } sesBlockDone(true); break;
+    case 'les': lesAct(v); break; // the lesson's header and plan (0.104.0)
     case 'ses-more': sesMore(); break;
     case 'lad': ladAct(v); break;
     case 'ses-finish': sesEnd(true); break;
     case 'ses-cont': sesGo(S.ses.block + 1); break;
     case 'ses-end': sesEnd(false); break;
-    case 'ses-path': S.ses.showPath = !S.ses.showPath; paintSesStrip(); break; // all blocks of the session, folded by default (0.40.4)
     case 'ses-early': sesEarlyNext(); break;
     case 'ses-keep': sesResume(); break;
     case 'ses-pick': { // the button takes the picked option (it kept the first one before)

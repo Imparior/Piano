@@ -4,7 +4,9 @@ import { ST } from './state.js';
 import { S, allSongs, cfg, findSong, histKey, planSongs, realSongs, saveCfg, saveData, songLog, toast } from './store.js';
 import { addLog, pm, pmFree } from './hub.js';
 import { srOwn, srPoolOf, srStart } from './staffcourse.js';
-import { G, gdAct, gdCan, gdForecast, gdKept, gdOn, gdStart, gdStop } from './guided.js';
+import { G, SIT_TYPE, gdAct, gdCan, gdForecast, gdKept, gdOn, gdPlan, gdStart, gdStop, gdTodayPlan, gdWaiting } from './guided.js';
+import { leftText, sesLeft } from './lessonui.js';
+import { songWords } from './songpaint.js';
 import { hRound, startRound } from './trainer.js';
 import { beatStart, beatStop } from './harmony.js';
 import { rhyStop, rpStart } from './drills.js';
@@ -130,16 +132,29 @@ export function todayInfo() {
     const c = gdKept(), f = gdForecast(card.song, c.minutes, c.type);
     if (f) card = { ...card, step: 'Next lesson: ' + lowFirst(f.title) + ', ' + lowFirst(f.sub), why: f.why, from: f.from, to: f.to };
   }
+  // 0.104.0 (new design stage 3): the rows as the new screen draws them, the kind of lesson, a sitting that waits, his week
+  const base = card && findSong(card.song), W = base ? songWords(base) : null, wait = on ? null : gdWaiting();
+  const lesKind = card && SIT_TYPE[cfg.lesKind] ? cfg.lesKind : 'full';
+  const list = rows.map((b, i) => {
+    const piece = b.part === 'piece' || b.lad || b.lesson, st = !on ? '' : i < S.ses.block ? 'd' : i === S.ses.block ? 'n' : '', none = st === 'd' && !b.n;
+    return { st, no: none, t: piece ? songShort(songs, (b.p || ses.parts[i]).song) : b.title, s: none ? 'Skipped' : String(b.text).replace(' · ', '. '), why: b.why, role: b.part === 'tech' ? [b.role, b.track].filter(Boolean).join(', ') : '', min: b.min + ' min' };
+  });
+  const rep = E.practiceReport(ST.data, now, tz), today = E.dayOf(now, tz);
+  const week = Array.from({ length: 7 }, (_, i) => { const day = today - 6 + i, d = rep.days.find((x) => x.day === E.dayLabel(day)); return { min: d ? Math.round(d.ms / 60000) : 0, name: i === 6 ? 'Today' : new Date(day * 86400000).toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' }) }; });
   return {
+    list, lesKind, week, wait: wait && { ...wait, left: leftText(wait.left), rows: gdPlan().map((r) => ({ ...r, min: r.min || '' })) }, left: on ? leftText({ ms: sesLeft() }) : '',
+    sit: !on && !wait && lesKind !== 'full' ? gdTodayPlan(card.song, lesKind) : null,
     ses: S.ses, plan: ses, kind, len: sesLen(),
     rows,
     title,
-    piece: card && { ...card, main: !!mainPiece() && mainPiece().id === card.song },
+    piece: card && { ...card, title: songShort(songs, card.song), words: W ? W[E.finalHands(base)] : [], main: !!mainPiece() && mainPiece().id === card.song },
     last, lastWhen: last ? E.whenText(last.t, now, tz) : '', practice: since(practiced(hist, allSongs(), tz), last, now, tz),
     tracks: E.nextPerTrack(ST.data, { songs, now, tzMin: tz, inSession: skillsIn(ses) }),
     songsIn: realSongs().filter((s) => ST.prog.songs[s.id]).length,
   };
 }
+
+export const kindsInfo = () => { const t = todayInfo(); return { cur: t.lesKind, song: t.piece ? t.piece.title : '' }; };
 
 export function mapInfo() {
   syncSk();
@@ -723,6 +738,9 @@ export function sesBlockDone(manual = false, why = '') {
   if (ses.block >= ses.blocks.length - 1 && manual) { sesEnd(true); return; } // Finish pressed
   freeReplan(ses.block + 1); // the sheet names the bars the play-through will really open
   S.sheet = 'lesnext';
+  // 0.104.0: a step that ended by itself goes on by itself in 3 s, like a clean try; after Skip step the choice waits for him
+  ses.auto = !manual && ses.block < ses.blocks.length - 1 ? 3000 : 0; ses.autoAt = performance.now();
+  if (ses.auto) ses.moveTm = setTimeout(() => { if (ses.on && ses.wait && S.sheet === 'lesnext' && !document.hidden) sesGo(ses.block + 1); else ses.auto = 0; }, ses.auto);
   paintSheet();
 }
 
@@ -733,6 +751,7 @@ export function sesMore() {
   const ses = S.ses;
   if (!ses.on) return;
   const b = ses.blocks[ses.block];
+  clearTimeout(ses.moveTm); ses.auto = 0;
   S.sheet = null; paintSheet();
   if (!ses.wait) { sesCarryOn(); return; } // the early-close sheet: keep going
   ses.wait = false;

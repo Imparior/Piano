@@ -486,7 +486,7 @@ export function practiceOutside({ lessons = [], sessions = [], guide = {}, log =
     for (const g of Object.values((v && v.days) || {})) {
       for (const b of (g && g.blocks) || []) {
         if (!Number.isFinite(b.t) || inLesson(b.t) || b.kind === 'break') continue;
-        const o = day(b.t), name = gBlockLine(b).title + ' ' + barsText(b.from, b.to);
+        const o = day(b.t), name = b.kind === 'cold' ? 'First try of ' + barsText(b.from, b.to) : gBlockLine(b).title;
         o.blocks++; o.t = Math.max(o.t, b.t);
         if (b.ok === true) o.clean.push(name); else if (b.ok === false) o.bad.push(name);
         if (!o.by.has(id)) o.by.set(id, { n: 0, from: b.from, to: b.to });

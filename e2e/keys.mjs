@@ -149,7 +149,7 @@ async function answer(page, wrong = false) {
   const tally = await page.evaluate(() => { const S = window.__piano.state(), b = S.ses.blocks[S.ses.block]; return { type: b.run && b.run.type, ms: b.ms, n: b.n }; });
   ok(tally.type === 'keys', 'the block run is the course');
   ok(tally.ms > 1000, 'the block clock runs on the course screen (' + Math.round(tally.ms) + ' ms)');
-  ok(await page.evaluate(() => !!document.querySelector('.ses2')), 'session strip shown');
+  ok(await page.evaluate(() => !!document.querySelector('#lhead')), 'the lesson header shown');
   await shot(page, 'k07-session');
   ok(!errors.length, 'no page errors (session): ' + errors.join(' | '));
   await ctx.close();

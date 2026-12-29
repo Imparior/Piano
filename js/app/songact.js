@@ -215,8 +215,6 @@ export function songAct(x, v, t) {
     case 'guides': { const k = x, on = SC().guides === false; SC()[k] = on; saveCfg(); t.setAttribute('aria-checked', on); ST.dirty = true; paintSong(); return; }
     case 'howto': S.sheet = 'songhow'; paintSheet(); return;
     case 'scope': { const n = sbars().length; P.perfAll = v === 'all'; const r = P.perfAll ? { from: 0, to: n } : (v === 'step' ? P.stp : P.sec) || { from: P.from, to: P.to }; setRange(r.from, r.to); return; }
-    case 'ladopen': cfg.song.ladOpen = !cfg.song.ladOpen; saveCfg(); paintSong(); return; // lesson card: all steps + the whole why (0.40.4)
-    case 'lesctl': cfg.song.lesCtl = !cfg.song.lesCtl; saveCfg(); paintSong(); return; // lesson: show mode / bars / hands (0.40.4)
     case 'kb': { cfg.song.kbOff = !cfg.song.kbOff; saveCfg(); t.setAttribute('aria-checked', !cfg.song.kbOff); const was = $('kbblk').hidden; paintSong(); if (was && !$('kbblk').hidden) mountSong(true); return; }
     case 'tri': if (P) { P.triSel = P.triSel === +v ? null : +v; paintSong(); } return; // a try of the strip: what happened in it (0.45.0)
     case 'mbar': if (P) { P.mapSel = P.mapSel === +v ? null : +v; paintSong(); } return; // a bar of the map: one line why, one button (0.40.0)
