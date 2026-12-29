@@ -18,7 +18,7 @@ const page = await ctx.newPage(), errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 const sleep = (ms) => page.waitForTimeout(ms);
 await page.goto(process.env.URL || 'http://localhost:8123/'); await sleep(400);
-await page.click('.top .chip'); await page.click('[data-act=midi-connect]'); await sleep(200);
+await page.click('[data-go=connect]:visible'); await page.click('[data-act=midi-connect]'); await sleep(200);
 await page.evaluate(() => {
   const P = window.__piano, S = P.state(), E = P.E, data = P.data(), songs = P.allSongs();
   const parts = [{ part: 'piece', min: 8, song: 'shchedryk', mode: 'n', from: 0, to: 4, hands: 'B', why: 'test' }];

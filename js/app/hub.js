@@ -313,5 +313,11 @@ function updateChips() {
     c.firstElementChild.className = 'dot' + (ok ? '' : ' off');
     c.lastElementChild.textContent = ok ? V.midiName(S.midi) : 'No piano';
   });
+  document.querySelectorAll('[data-rail]').forEach((c) => {
+    const ok = V.midiOk(S.midi), full = ok ? V.midiName(S.midi) : 'No piano';
+    c.firstElementChild.className = 'dot' + (ok ? '' : ' off');
+    c.lastElementChild.textContent = V.railName(S.midi);
+    c.title = full; c.setAttribute('aria-label', 'Piano: ' + full);
+  });
   if (S.screen === 'play') $('pstat').textContent = V.playStatus(S.midi);
 }

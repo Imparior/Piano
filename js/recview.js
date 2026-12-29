@@ -40,7 +40,7 @@ export const MODES = [['off', 'Off'], ['man', 'Manual'], ['auto', 'Auto']];
 export const keepText = (c) => [c.full && 'full pieces', c.keep && `tries over ${c.keep} s`].filter(Boolean).join(' and ') || 'nothing, choose it in Settings';
 const autoText = (c) => `A piece you play in Perform or Flow is recorded by itself, from 2 s before the first note to 3 s after the last. Kept: ${keepText(c)}. Learning is not recorded.`;
 export const modeText = (mode, c) => (mode === 'auto' ? autoText(c) : MODE_TEXT[mode] || '');
-const MODE_TEXT = { off: 'Nothing is recorded and the phone lets the microphone go.', man: 'Tap the microphone to start, tap again to stop. One recording can run through many tries and screens.' };
+const MODE_TEXT = { off: 'Nothing is recorded and the phone lets the microphone go.', man: 'Tap the microphone to start, tap again to stop. One recording can go on through many tries and screens.' };
 export const HOW_ALLOW = 'Chrome › site settings of Piano › Microphone › Allow. Then come back here.';
 
 function permLine(v) {

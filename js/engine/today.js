@@ -400,18 +400,18 @@ export function planRows(session, { songs = [], data = {} } = {}) {
 export function dayKind({ data = {}, prog = null, now = 0, tzMin = 0, songs = [] } = {}) {
   const hist = (data.lessons || []).filter((x) => x && Number.isFinite(x.t));
   const times = [...(data.log || []).map((e) => e.t), ...((prog && prog.log) || []).map((r) => r.t), ...hist.map((x) => x.t)].filter(Number.isFinite);
-  if (!times.length) return { kind: 'first', cap: 'First session', note: 'No data yet. Each new thing is shown first, then the help fades; the check before the piece shows what stayed, and the next lesson adapts to you.' };
+  if (!times.length) return { kind: 'first', cap: 'First lesson', note: 'No data yet. Each new thing is shown first, then the help fades; the check before the piece shows what stayed, and the next lesson adapts to you.' };
   const today = dayOf(now, tzMin);
   const doneToday = hist.filter((x) => x.course === 2 && dayOf(x.t, tzMin) === today);
   if (doneToday.length) {
     // only the technique: the piece goes on where it stopped (the note said "does not repeat them" and the plan below
     // it had the same piece and bars again)
     const done = [...new Set(doneToday.flatMap((x) => (x.blocks || []).filter((b, i) => blockPlayed(x, i) && b.skill).map((b) => short((skillOf(b.skill) || { title: '' }).title))).filter(Boolean))];
-    return { kind: 'second', cap: doneToday.length === 1 ? 'Second session today' : 'Session ' + (doneToday.length + 1) + ' today', note: (done.length ? 'Done today: ' + done.slice(0, 5).join(', ') + (done.length > 5 ? ' and ' + (done.length - 5) + ' more' : '') + '. This session takes other technique' : 'This session') + ', its check only skills not checked today, and the piece goes on where you stopped.' };
+    return { kind: 'second', cap: doneToday.length === 1 ? 'Second lesson today' : 'Lesson ' + (doneToday.length + 1) + ' today', note: (done.length ? 'Done today: ' + done.slice(0, 5).join(', ') + (done.length > 5 ? ' and ' + (done.length - 5) + ' more' : '') + '. This lesson takes other technique' : 'This lesson') + ', its check only skills not checked today, and the piece goes on where you stopped.' };
   }
   const last = Math.max(...times.filter((t) => t <= now));
   const gap = today - dayOf(last, tzMin);
-  if (gap >= 7) return { kind: 'brk', cap: 'Back after ' + gap + ' days', gap, last, note: 'Last session was ' + gap + ' days ago. The check comes first: what stayed decides the rest. A skill that fails it goes back to Practiced; nothing is lost.' };
+  if (gap >= 7) return { kind: 'brk', cap: 'Back after ' + gap + ' days', gap, last, note: 'Last lesson was ' + gap + ' days ago. The check comes first: what stayed decides the rest. A skill that fails it goes back to Practiced; nothing is lost.' };
   const days = new Set(times.filter((t) => now - t < 7 * DAY && t <= now).map((t) => dayOf(t, tzMin))).size;
   return { kind: 'normal', cap: 'Built from your last ' + (days === 1 ? 'day' : days + ' days') };
 }
@@ -451,7 +451,7 @@ export function pieceCard(session, { songs = [], prog = null } = {}) {
   const song = songs.find((s) => s.id === p.song);
   if (!song) return null;
   const marks = barMarks(song, prog);
-  const mode = { n: p.hide ? 'with the timeline, hints hidden (Learn)' : 'with the timeline (Learn)', c: 'from memory (Recall)', r: 'in rhythm (Rhythm)', p: 'in one go (Performance)' }[p.mode] || '';
+  const mode = { n: p.hide ? 'with the timeline, hints hidden (Learn)' : 'with the timeline (Learn)', c: 'from memory', r: 'in rhythm (Rhythm)', p: 'in one go (Performance)' }[p.mode] || '';
   if (p.ladder) return { song: song.id, title: short(song.title), long: song.title, step: 'Next lesson: ' + p.ladder.goal.replace(/^Today: /, ''), why: p.why || '', marks, from: p.from, to: p.to, line: barLine(marks), part: p, lesson: true };
   return { song: song.id, title: short(song.title), step: 'Next step: ' + barsText(p.from, p.to) + (p.hands !== 'B' ? ', ' + HAND[p.hands] : '') + ' ' + mode, why: p.why || '', marks, from: p.from, to: p.to, line: barLine(marks), part: p };
 }
@@ -466,7 +466,7 @@ export function whenText(t, now, tzMin = 0) {
   return d <= 0 ? 'today, ' + fmtTime(t, tzMin) : d === 1 ? 'yesterday' : fmtDay(t, tzMin);
 }
 // Practice outside Today's lessons, by day (z31: History ended on the last lesson while he practiced every day in
-// Start Learning and in Songs). sessions = active time (data.sessions), guide = data.guide (Start Learning blocks, kept 14
+// Start Learning and in Songs). sessions = active time (data.sessions), guide = data.guide (Start Learning steps, kept 14
 // days), log = the song runs. What a lesson itself did is left out: its row is already there.
 // [{ d (day number), t (last moment), ms, blocks, clean: [], bad: [], runs, songs: 'Shchedryk, bars 1–16' }], newest first.
 export function practiceOutside({ lessons = [], sessions = [], guide = {}, log = [] } = {}, { songs = [], tzMin = 0 } = {}) {
@@ -508,7 +508,7 @@ export function practiceOutside({ lessons = [], sessions = [], guide = {}, log =
 
 const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
 const practiceMin = (p) => (p.ms >= 30000 ? Math.max(1, Math.round(p.ms / 60000)) : 0);
-const practiceCount = (p) => [p.blocks ? plural(p.blocks, 'Start Learning block') : '', p.runs ? plural(p.runs, 'run') : ''].filter(Boolean).join(' · ');
+const practiceCount = (p) => [p.blocks ? plural(p.blocks, 'Start Learning step') : '', p.runs ? p.runs + (p.runs === 1 ? ' try' : ' tries') : ''].filter(Boolean).join(' · ');
 
 // The Home card when he practiced after the last lesson: the same three lines, from that day.
 export function practiceSum(p) {
@@ -526,7 +526,7 @@ export function historyDays(hist = [], { now = 0, tzMin = 0, practice = [] } = {
     const d = dayOf(x.t, tzMin);
     if (!days.has(d)) days.set(d, { day: (d === dayOf(now, tzMin) ? 'Today · ' : d === dayOf(now, tzMin) - 1 ? 'Yesterday · ' : '') + fmtDay(x.t, tzMin), rows: [] });
     const min = Math.max(1, Math.round((x.ms || 0) / 60000));
-    if (isNew(x)) days.get(d).rows.push({ i, t: (x.min || min) + ' min session', m: fmtTime(x.t, tzMin) + ' · ' + (x.sum ? x.sum.good + (x.sum.bad && !/^Nothing/.test(x.sum.bad) ? '; ' + x.sum.bad : '') : min + ' min') });
+    if (isNew(x)) days.get(d).rows.push({ i, t: (x.min || min) + ' min lesson', m: fmtTime(x.t, tzMin) + ' · ' + (x.sum ? x.sum.good + (x.sum.bad && !/^Nothing/.test(x.sum.bad) ? '; ' + x.sum.bad : '') : min + ' min') });
     else days.get(d).rows.push({ i, old: true, t: 'Lesson ' + x.n + (x.title ? ' · ' + x.title : ''), m: fmtTime(x.t, tzMin) + ' · ' + min + ' min · ' + (x.extra ? 'extra' : x.passed ? 'passed' : x.done === false ? 'ended early' : 'not passed') });
   });
   const label = (d, t) => (d === dayOf(now, tzMin) ? 'Today · ' : d === dayOf(now, tzMin) - 1 ? 'Yesterday · ' : '') + fmtDay(t, tzMin);
@@ -544,9 +544,9 @@ export const SERIES_TEXT = {
   tasks: (c) => (c.of === SERIES.name.of ? 'Note by name: ' + c.need + ' of ' + c.of + ' first try, median under ' + c.med / 1000 + ' s.' : c.each ? 'By name, mixed with two others: ' + c.need + ' of ' + c.of + ', each under ' + c.each / 1000 + ' s.' : c.allow ? 'Three times right without a hint.' : c.need + ' of ' + c.of + ' first try, mixed with known ones.'),
   feel: (c) => 'A By feel round of ' + c.n + ' with at most ' + c.miss + ' miss at ' + c.bpm + ' bpm.',
   drill: (c) => (c.need ? c.n + ' changes at ' + c.bpm + ' bpm, ' + c.need + ' of ' + c.n + ' on the beat.' : 'A round of ' + c.n + ' at ' + c.bpm + ' bpm with at most ' + c.miss + ' miss.'),
-  pattern: (c) => (c.same ? 'Two runs in a row at 85 % on the beat.' : 'Two different patterns in a row at 85 % on the beat.'),
-  runs: (c) => 'Two clean runs in a row' + (c.hands === 'B' ? ', hands together' : '') + ', no hint.',
-  recall: () => 'Two clean runs from memory in a row, without Hint.',
+  pattern: (c) => (c.same ? 'Two tries in a row at 85 % on the beat.' : 'Two different patterns in a row at 85 % on the beat.'),
+  runs: (c) => 'Two clean tries in a row' + (c.hands === 'B' ? ', hands together' : '') + ', no hint.',
+  recall: () => 'Two clean tries from memory in a row, without Hint.',
   tempo: () => 'Two Rhythm passes at 70 % tempo.',
   perf: () => 'Performance without stops: 90 % of the notes and a rhythm pass at 80 % tempo.',
   later: () => 'Not measured by the app yet.',
@@ -559,8 +559,8 @@ export function skillView(data, skill, { now = 0, tzMin = 0, inSession = [] } = 
   const waits = st ? [] : waitsFor(data, skill);
   const code = STATE_CODE[st] || (waits.length ? 'w' : 'n');
   const x = code === 'w' ? 'Needs: ' + waits.map((s) => short(s && s.title)).join(', ')
-    : inSession.includes(skill.id) ? 'In today\'s session'
-      : rec && rec.fail ? 'Missed in a check: back in the next session'
+    : inSession.includes(skill.id) ? 'In today\'s lesson'
+      : rec && rec.fail ? 'Missed in a check: back in the next lesson'
         : coldDue(rec, now, tzMin) ? 'Check due today'
           : code === 'n' ? (skill.check.type === 'later' ? 'Not in the app yet' : 'Ready to start') : '';
   return { id: skill.id, title: skill.title, step: skill.step, track: skill.track, code, x, today: inSession.includes(skill.id) };
@@ -588,7 +588,7 @@ export function nextPerTrack(data, { songs = [], now = 0, tzMin = 0, inSession =
   return skillMap(data, { songs, now, tzMin, inSession, all: true }).filter((t) => t.id !== 'rh').map((t) => {
     const all = t.steps.flatMap((s) => s.skills);
     const pick = all.find((s) => s.today) || all.find((s) => s.code === 'i') || all.find((s) => s.code === 'n') || all.find((s) => s.code === 'w');
-    return { id: t.id, title: t.title, text: pick ? short(pick.title) + (pick.today ? ', in today\'s session' : pick.code === 'i' ? ', started' : pick.code === 'w' ? ' (waits)' : '') : 'Every skill Practiced' };
+    return { id: t.id, title: t.title, text: pick ? short(pick.title) + (pick.today ? ', in today\'s lesson' : pick.code === 'i' ? ', started' : pick.code === 'w' ? ' (waits)' : '') : 'Every skill Practiced' };
   });
 }
 
@@ -619,7 +619,7 @@ export function movedLines(changes = []) {
   for (const c of changes) {
     const s = skillOf(c.id);
     if (!s) continue;
-    const m = c.to === 'P' ? 'Practiced' : c.to === 'R' ? 'Retained' : c.to === 'I' ? 'Introduced' : c.cold === true ? 'Cold check passed' : c.cold === false ? 'Slipped in the first try: back to Practiced' : '';
+    const m = c.to === 'P' ? 'Practiced' : c.to === 'R' ? 'Retained' : c.to === 'I' ? 'Introduced' : c.cold === true ? 'Check passed' : c.cold === false ? 'Slipped in the first try: back to Practiced' : '';
     if (m) seen.set(c.id, { id: c.id, title: s.title, track: trackTitle(s.track), text: m });
   }
   return [...seen.values()];
@@ -646,15 +646,15 @@ export const WARM_GROUPS = [
   ['For your current skills', ['walk', 'skips', 'mirror', 'harp', 'four']],
   ['Scales', ['scale', 'scale-G', 'scale-Am', 'scale-F']],
   ['Left-hand patterns', ['broken', 'alberti', 'waltz', 'canon', 'circle']],
-  ['Free Practice only', ['hanon']],
+  ['Only in Drills', ['hanon']],
 ];
 const warmKey = (w) => (w.circle !== undefined || /^wu-circle/.test(w.id) ? 'circle' : w.id.replace(/^wu-/, ''));
 // { tag, line } of a warm-up: the step of the first skill that drills it and "Offered with <skill>".
 export function warmupWhy(id) {
-  if (id === 'wu-hanon') return { tag: '', line: 'Never offered in a session' };
+  if (id === 'wu-hanon') return { tag: '', line: 'Never offered in a lesson' };
   const mine = (k) => k === id || (/^wu-circle/.test(id) && /^wu-circle/.test(k || ''));
   const s = SKILLS.filter((k) => k.drills.some((d) => (d.kind === 'song' || d.kind === 'scale') && mine(d.song)) || (k.check.songs || []).some(mine)).sort((a, b) => a.step - b.step)[0];
-  return s ? { tag: 'Step ' + s.step, line: 'Offered with ' + s.title } : { tag: '', line: 'Not offered in a session yet' };
+  return s ? { tag: 'Step ' + s.step, line: 'Offered with ' + s.title } : { tag: '', line: 'Not offered in a lesson yet' };
 }
 // list = the warm-ups shown (the Circle entry is today's key). A warm-up outside the groups goes to the first one.
 export function warmupGroups(list) {

@@ -357,7 +357,7 @@ export function paintSong() {
     const n = bs.length, whole = P.from === 0 && P.to === n, pc = E.pieceCheck(s, PV(s), Date.now(), tzNow());
     const ch = E.rangeChips(s, PV(s), P.from, P.to, P.hands);
     const st = whole && P.hands === finH(s) ? (pc.learned ? 'Learned: the first try of the day passed on two days.' : pc.passed ? 'Passed twice in a row. Learned check ' + pc.days.length + ' of 2' + '.' : 'Not passed yet. Learned = first try of the day passes twice, the next day and 4+ days later.') : ch.perf.runs ? 'Passes in a row: ' + ch.perf.streak + '.' : 'Not tried yet.';
-    html = blank('Performance', whole ? 'Whole piece' : SV.barsText(P.from, P.to), (P.to - P.from) + ' bars · ' + SV.HAND_LABEL[P.hands] + ' · ' + Math.round(songBpm(s)) + ' bpm', `<span class="meta" style="margin-top:6px">${hesc(st)}${E.firstTry(PV(s), s.id, P.from, P.to, P.hands, Date.now(), tzNow()) ? ' The next run is the first try today: it counts.' : ' First try today is done: more runs are practice.'}</span>`);
+    html = blank('Performance', whole ? 'Whole piece' : SV.barsText(P.from, P.to), (P.to - P.from) + ' bars · ' + SV.HAND_LABEL[P.hands] + ' · ' + Math.round(songBpm(s)) + ' bpm', `<span class="meta" style="margin-top:6px">${hesc(st)}${E.firstTry(PV(s), s.id, P.from, P.to, P.hands, Date.now(), tzNow()) ? ' The next try is the first one today: it counts.' : ' First try today is done: more tries are practice.'}</span>`);
   } else if (sv === 'staff') {
     // Songs on the staff (0.26.0): grand staff, built only when something on it changed (stfC); the playhead moves below
     const lhC = !!(s.base && scored(s) && cfg.song.lhv === 'chords' && (mode === 'notes' || mode === 'rhythm'));
@@ -552,12 +552,12 @@ export function paintSong() {
       : P.rs === 'wait' ? (P.pm ? 'The piano is clicking. Start on a click when you are ready: the line starts with your first note.' : 'Play the first note when you are ready. The line starts with it.')
       : P.cinEnd && now - (P.lat || 0) < P.cinEnd ? 'Count-in: count ' + E.barClicks(sbars()[P.rb ?? P.from]).map((c) => c.k + 1).join(' ') + ' with the clicks, then play on the next 1 (bar ' + ((P.rb ?? P.from) + 1) + ').'
       : P.snap != null && !P.pm ? `First note ${Math.abs(P.snap)} ms ${P.snap > 0 ? 'before' : 'after'} a click: placed on it.` : mode === 'perf' ? 'Keep going: nothing stops.' : 'Keep going, the line does not wait.';
-  } else if (!txt) txt = mode === 'recall' ? (P.help ? 'Hint used in this run: it does not count.' : P.idx ? 'Keep going.' : 'Start with the first note when ready.') : cur && P.idx === 0 && !P.rn ? (sv === 'staff' ? startLineStaff(cur) : startLine(cur)) : ' ';
+  } else if (!txt) txt = mode === 'recall' ? (P.help ? 'Hint used in this try: it does not count.' : P.idx ? 'Keep going.' : 'Start with the first note when ready.') : cur && P.idx === 0 && !P.rn ? (sv === 'staff' ? startLineStaff(cur) : startLine(cur)) : ' ';
   if (rtOwns(P)) { txt = P.rtFb || ' '; cls = P.rtFbc || ''; } // Rhythm Trainer Listen / See / Tap (0.67.0): their own line
   if (txt && $('rsheet')) txt = txt.replace('list below', 'list in Results'); // play frame: the list waits behind Results
   if (fl) { let h = FLV.flowLine(flm); if (pedOpt && h.includes('Start when you want')) h = pedalHint(P) || h; f.className = 'fb'; if (f.dataset.k !== h) { f.dataset.k = h; f.innerHTML = h; } }
   else { f.className = 'fb ' + cls; f.textContent = txt; }
-  $('sst').textContent = P.rn ? (fl ? 'Passes ' : 'Runs ') + P.rn : '';
+  $('sst').textContent = P.rn ? (fl ? 'Passes ' : 'Tries ') + P.rn : '';
   const bt = [];
   if (fl && flm.loop && flm.res && !flm.live && flm.wait === 'after') bt.push(`<button class="btn" data-act="flow" data-v="res" id="flRes">${flm.show ? 'Hide result' : 'Result'}</button>`);
   if (tm && P.rs === 'done') {

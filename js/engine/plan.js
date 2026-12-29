@@ -12,7 +12,7 @@ export const PATH = [
   { title: 'Both hands', what: 'Melody over long left-hand notes, intervals from 2nd to 5th', crit: 'A phrase with both hands at 80 % tempo without hints, clean again the next day' },
   { title: 'Chords C, F, G, Am', what: 'The four chords of most songs, then G7, Dm, Em and the I – IV – I – V7 – I progression', crit: 'C, F, G and Am steady, the progression in C played clean' },
   { title: 'Scales and keys', what: 'C, G and F scales over one octave, A minor and D minor', crit: 'Each scale with each hand, even, at 80 bpm', soon: true },
-  { title: 'Pieces and reading', what: 'A new piece every week or two, a little sight-reading every day', crit: 'A Book 1 level piece from the page in one session', soon: true },
+  { title: 'Pieces and reading', what: 'A new piece every week or two, a little sight-reading every day', crit: 'A Book 1 level piece from the page in one lesson', soon: true },
 ];
 
 const WHITE = [0, 2, 4, 5, 7, 9, 11];
@@ -64,7 +64,7 @@ export function planSession({ items = {}, prog, songs = [], th = DEFAULT_THRESHO
   const stg = nx ? nx.stage : 4;
   const what = nx ? name(song, p.from, p.to) : 'the whole song';
   const mode = stg === 0 ? 'notes' : 'rhythm';
-  out.push({ id: 'song', title: 'Song', text: `${song.title}: ${what}, ${hl[hands]}: ${['Notes first, then Rhythm', 'Rhythm with the line', 'Rhythm at 80 % without hints', 'one clean run confirms yesterday', 'keep it fresh'][stg]}`, min: 8, song: song.id, from: p.from, to: p.to, hands, mode, hide: stg >= 2 && stg < 4 });
+  out.push({ id: 'song', title: 'Song', text: `${song.title}: ${what}, ${hl[hands]}: ${['Notes first, then Rhythm', 'Rhythm with the line', 'Rhythm at 80 % without hints', 'one clean try confirms yesterday', 'keep it fresh'][stg]}`, min: 8, song: song.id, from: p.from, to: p.to, hands, mode, hide: stg >= 2 && stg < 4 });
   out.push({ id: 'finish', title: 'Finish', text: `Play ${what} once with the metronome`, min: 2, song: song.id, from: p.from, to: p.to, hands, mode: 'rhythm', metro: true });
   return out;
 }

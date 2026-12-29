@@ -335,7 +335,7 @@ async function session() {
   }, parts);
   await page.clock.runFor(300);
   const ses = () => page.evaluate(() => { const S = window.__piano.state(), s = S.ses, b = s.blocks[s.block]; return { screen: S.screen, block: s.block, n: b.n, ok: b.ok, u: b.u, type: b.run && b.run.type, run: b.run && { step: b.run.step, also: b.run.also, mode: b.run.mode, hands: b.run.hands, song: b.run.song }, sheet: S.sheet }; });
-  const strip = async () => !!(await page.$('.ses2')) && /Session/.test(await page.textContent('.ses2'));
+  const strip = async () => !!(await page.$('.ses2')) && /Lesson/.test(await page.textContent('.ses2'));
   // 1. Moves
   let s = await ses();
   ok(s.screen === 'moves' && s.type === 'moves' && s.run.step === 0, 'block 1 runs Moves step 1 ' + JSON.stringify(s));

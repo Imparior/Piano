@@ -59,7 +59,7 @@ export function startRun(keepPm, skip) {
   Object.assign(P, { ped: [], chg: null, eN: 0, eIdx: -1, st: new Map(), rs: 'idle', T: null, click: null, gr: null, job: null, cinEnd: null, kq: null, goNext: false, idx: 0, errs: 0, missed: [], t0: 0, eyeRows: [], sawLetters: false, keys: [], lo: [], wr: [], down: new Map(), extra: new Set(), wrongT: null, wrongM: null, wrongH: null, wrongN: null, wk: null, wkSel: 0, lrev: false, live: false, bad: new Set(), hint: -1, help: false, rev: false, snap: null, lat: 0, fbc: P.fbc === 'ok' ? 'ok' : '', fb: P.steps.length ? (P.fbc === 'ok' ? P.fb : '') : 'No ' + SV.HAND_LABEL[P.hands] + ' notes in these bars' });
   if (!timed()) { P.res = ''; pedalSeed(P); }
   // Recall: Listen played while the review of the last run was up, so this run is help as well (0.23.0)
-  if (P.heard && smode() === 'recall' && P.steps.length) { P.help = true; P.fb = 'Listen counts as help: this run is kept but does not count.'; P.fbc = 'warn'; }
+  if (P.heard && smode() === 'recall' && P.steps.length) { P.help = true; P.fb = 'Listen counts as help: this try is kept but does not count.'; P.fbc = 'warn'; }
   if (P.heard && smode() === 'recall') P.hinted = true;
   P.heard = false;
   // Recall with notes on the screen is practice, not memory (thread F): kept with hint 1
@@ -158,7 +158,7 @@ function leftOut(P, L) {
 
 const leftText = (L) => {
   const one = L.miss.reduce((a, x) => a + x.ids.length, 0) === 1;
-  return (one ? 'One note was left out' : 'Notes were left out') + (smode() === 'recall' ? '. Play on; the list after the run shows ' + (one ? 'it.' : 'them.') : ' (red). Play on.');
+  return (one ? 'One note was left out' : 'Notes were left out') + (smode() === 'recall' ? '. Play on; the list after the try shows ' + (one ? 'it.' : 'them.') : ' (red). Play on.');
 };
 
 // the note a wrong key was put on is played after all: the wrong key belongs to the chord's other note
@@ -264,7 +264,7 @@ export function songKey(m, on, t, vel = 64) {
       const adv = r.adv;
       if (adv && adv.type === 'step') { P.idx = adv.index + 1; if (P.hint >= 0 && P.hint < P.idx) P.hint = -1; appStep(P, adv.index); } // the run goes on: the app's hand moves on too
       const nx = adv ? (adv.type === 'step' ? P.steps[P.idx] : null) : undefined;
-      P.fb = smode() === 'recall' ? 'You played ' + nm(m) + ' (red) · not ' + (adv ? 'that' : 'the next') + ' note. ' + (adv ? 'Play on; the list after the run shows it.' : 'Play on, or tap Hint.') : wrongLearnText(P, st, m, nx);
+      P.fb = smode() === 'recall' ? 'You played ' + nm(m) + ' (red) · not ' + (adv ? 'that' : 'the next') + ' note. ' + (adv ? 'Play on; the list after the try shows it.' : 'Play on, or tap Hint.') : wrongLearnText(P, st, m, nx);
       P.fbc = 'bad';
       P.resKeep = 0;
       // a left-hand chord (0.20.0): say what is wrong with it (not root position, an octave off, another chord)
@@ -314,7 +314,7 @@ export function afterRun(P, ok) {
     // 0.23.0: a loop from memory that misses three times in a row goes to Learn for its bars (it restarted from memory
     // without end); one clean Learn run and the loop is played from memory again, with the same way back
     if (P.loop.relearn && ok && mode === 'notes') { P.nx = { mode: 'c', from: P.from, to: P.to, hands: P.hands, kind: 'loop', reloop: true, why: 'Clean in Learn: ' + SV.barsText(P.from, P.to).toLowerCase() + ' from memory again. Two clean in a row and back to ' + SV.barsText(P.loop.from, P.loop.to).toLowerCase() + '.' }; return; }
-    if (mode === 'recall' && P.loopFail >= 3) { P.nx = { mode: 'n', from: P.from, to: P.to, hands: P.hands, kind: 'loop', relearn: true, why: 'Three misses in a row from memory: ' + SV.barsText(P.from, P.to).toLowerCase() + ' once more in Learn, with the notes shown. One clean run, then from memory again.' }; return; }
+    if (mode === 'recall' && P.loopFail >= 3) { P.nx = { mode: 'n', from: P.from, to: P.to, hands: P.hands, kind: 'loop', relearn: true, why: 'Three misses in a row from memory: ' + SV.barsText(P.from, P.to).toLowerCase() + ' once more in Learn, with the notes shown. One clean try, then from memory again.' }; return; }
     if (P.loopRow >= 2) P.nx = { mode: code, from: P.loop.from, to: P.loop.to, hands: P.loop.hands || P.hands, win: P.loop.win || null, kind: 'back', why: 'Two clean in a row: back to ' + (P.loop.mode === 'perf' && mode !== 'perf' ? 'Performance, ' : '') + SV.barsText(P.loop.from, P.loop.to).toLowerCase() + '.' };
     return; // inside a loop the only proposal is going back; it restarts by itself until then
   }
@@ -338,7 +338,7 @@ export function afterRun(P, ok) {
     // Rhythm: a bar with off-beat notes in 2 of the last 3 runs gets a loop, entered from the bar before
     for (let b = P.from; b < P.to; b++) {
       const x = E.barStat(PV(P.song), P.song.id, b, P.hands, 'r');
-      if (E.struggling(x) && P.to - P.from > 2) { const f = Math.max(0, b - 1); st = { mode: 'r', from: f, to: b + 1, hands: P.hands, kind: 'loop', bar: b, why: 'Bar ' + (b + 1) + ' had off-beat notes in 2 of the last 3 runs. Loop it' + (f < b ? ', entered from bar ' + (f + 1) : '') + '; it restarts by itself. Two clean in a row and you go back to ' + SV.barsText(P.from, P.to).toLowerCase() + '.' }; break; }
+      if (E.struggling(x) && P.to - P.from > 2) { const f = Math.max(0, b - 1); st = { mode: 'r', from: f, to: b + 1, hands: P.hands, kind: 'loop', bar: b, why: 'Bar ' + (b + 1) + ' had off-beat notes in 2 of the last 3 tries. Loop it' + (f < b ? ', entered from bar ' + (f + 1) : '') + '; it restarts by itself. Two clean in a row and you go back to ' + SV.barsText(P.from, P.to).toLowerCase() + '.' }; break; }
     }
   }
   if (!st && mode === 'perf' && !ok && P.lastStops && P.lastStops.length) {
@@ -431,10 +431,10 @@ function finishRun(t) {
   if (!P.off) { P.runs++; (P.rlog || (P.rlog = [])).push({ help: mode === 'recall' && !!P.help, hands: P.hands, mode, stops, e }); } // per counted run: a Hint run (ladder: counts neither way); e = the stored run
   if (mode === 'recall') {
     // every run says at once whether it counted, and why not
-    if (P.fh && !P.hinted) { const fl = E.fadeOf(fadeId()).label.toLowerCase(); P.fb = P.errs ? `Run done with ${fl} on the staff · ${wn || P.errs + ' wrong ' + (P.errs === 1 ? 'key' : 'keys')} (red, list below) · not clean` : `Clean with ${fl} on the staff · practice, not counted as from memory`; P.fbc = P.errs ? 'warn' : 'ok'; }
-    else if (P.help) { P.fb = 'Run done with a Hint or Listen · not counted. Play it once more without help'; P.fbc = 'warn'; }
-    else if (P.errs) { P.fb = `Run done · ${wn || P.errs + ' wrong ' + (P.errs === 1 ? 'key' : 'keys')} (red, list below) · not clean, play it again`; P.fbc = 'warn'; }
-    else if (P.off) { P.fb = 'Clean from memory, but not the bars or hands of this session block · not counted here'; P.fbc = 'warn'; }
+    if (P.fh && !P.hinted) { const fl = E.fadeOf(fadeId()).label.toLowerCase(); P.fb = P.errs ? `Try done with ${fl} on the staff · ${wn || P.errs + ' wrong ' + (P.errs === 1 ? 'key' : 'keys')} (red, list below) · not clean` : `Clean with ${fl} on the staff · practice, not counted as from memory`; P.fbc = P.errs ? 'warn' : 'ok'; }
+    else if (P.help) { P.fb = 'Try done with a Hint or Listen · not counted. Play it once more without help'; P.fbc = 'warn'; }
+    else if (P.errs) { P.fb = `Try done · ${wn || P.errs + ' wrong ' + (P.errs === 1 ? 'key' : 'keys')} (red, list below) · not clean, play it again`; P.fbc = 'warn'; }
+    else if (P.off) { P.fb = 'Clean from memory, but not the bars or hands of this lesson step · not counted here'; P.fbc = 'warn'; }
     else { P.fb = P.gd ? 'Clean from memory' : `Clean from memory · ${Math.min(2, (st.c && st.c.streak) || 0)} of 2`; P.fbc = 'ok'; } // in Start Learning the block's own line counts, a second counter would contradict it
     if (!P.errs && !P.help && !P.off) P.cleans = (P.cleans || 0) + 1;
     if (!P.help) afterRun(P, !P.errs);

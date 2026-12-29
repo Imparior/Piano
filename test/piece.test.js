@@ -84,20 +84,20 @@ test('rule 3: pattern, the phrase in Learn, Recall two bars first, then the phra
   play(p, SHCHEDRYK, step(), { t: ++t });
   play(p, SHCHEDRYK, step(), { t: ++t });
   assert.deepEqual(pick(step()), { mode: 'n', from: 0, to: 4, hands: 'B', kind: 'learn' });
-  assert.match(step().why, /Two clean runs and it goes to memory/);
+  assert.match(step().why, /Two clean tries and it goes to memory/);
   play(p, SHCHEDRYK, step(), { t: ++t });
-  assert.match(step().why, /One clean run and it goes to memory/);
+  assert.match(step().why, /One clean try and it goes to memory/);
   play(p, SHCHEDRYK, step(), { t: ++t });
   // from memory it starts with two bars (Viktor, 2026-12-11)
   assert.deepEqual(pick(step()), { mode: 'c', from: 0, to: 2, hands: 'B', kind: 'recall' });
   assert.equal(step().chunk, true);
-  assert.match(step().why, /two bars at a time: bars 1-2\. One clean run, then the whole phrase/);
+  assert.match(step().why, /two bars at a time: bars 1-2\. One clean try, then the whole phrase/);
   play(p, SHCHEDRYK, step(), { t: ++t });
   // bars 3-4 are the same motif over the same bass: no second pair, the whole phrase
   assert.deepEqual(pick(step()), { mode: 'c', from: 0, to: 4, hands: 'B', kind: 'recall' });
-  assert.match(step().why, /Two clean runs in a row open the next phrase/);
+  assert.match(step().why, /Two clean tries in a row open the next phrase/);
   play(p, SHCHEDRYK, step(), { t: ++t });
-  assert.match(step().why, /One clean run opens the next phrase/);
+  assert.match(step().why, /One clean try opens the next phrase/);
   play(p, SHCHEDRYK, step(), { t: ++t });
   // phrase 2 has no new busy pattern (motif known, bass holds): straight to Learn
   assert.deepEqual(pick(step()), { mode: 'n', from: 4, to: 8, hands: 'B', kind: 'learn' });
@@ -112,7 +112,7 @@ test('Recall in pairs: every pair with a bar not yet clean from memory, a failed
   // Walking bass: the bass moves in bars 6, 7, 8, so both pairs are asked
   let st = nextStep(SHCHEDRYK, p, t);
   assert.deepEqual([st.from, st.to, st.chunk], [4, 6, true]);
-  assert.match(st.why, /bars 5-6\. One clean run, then bars 7-8/);
+  assert.match(st.why, /bars 5-6\. One clean try, then bars 7-8/);
   play(p, SHCHEDRYK, st, { t: ++t, bad: [5] });
   assert.deepEqual([nextStep(SHCHEDRYK, p, t).from, nextStep(SHCHEDRYK, p, t).to], [4, 6]); // not clean: the same pair
   play(p, SHCHEDRYK, st, { t: ++t });
@@ -123,12 +123,12 @@ test('Recall in pairs: every pair with a bar not yet clean from memory, a failed
   st = nextStep(SHCHEDRYK, p, t);
   assert.deepEqual([st.from, st.to, st.chunk], [4, 8, undefined]);
   // every bar was clean once from memory in its pair: one clean run of the whole phrase is the second in a row
-  assert.match(st.why, /bars 5-8 in one go\. One clean run opens the next phrase/);
+  assert.match(st.why, /bars 5-8 in one go\. One clean try opens the next phrase/);
   play(p, SHCHEDRYK, st, { t: ++t, bad: [6] });
   // a slip in the phrase run: that bar needs two clean runs in a row again
-  assert.match(nextStep(SHCHEDRYK, p, t).why, /bars 5-8 in one go\. Two clean runs in a row open the next phrase/);
+  assert.match(nextStep(SHCHEDRYK, p, t).why, /bars 5-8 in one go\. Two clean tries in a row open the next phrase/);
   play(p, SHCHEDRYK, st, { t: ++t });
-  assert.match(nextStep(SHCHEDRYK, p, t).why, /One clean run opens the next phrase/);
+  assert.match(nextStep(SHCHEDRYK, p, t).why, /One clean try opens the next phrase/);
   play(p, SHCHEDRYK, st, { t: ++t });
   assert.equal(nextStep(SHCHEDRYK, p, t).kind, 'joint');
 });
@@ -156,7 +156,7 @@ test('rule 3: bars drilled one by one are still played once as a phrase in Learn
   assert.deepEqual(bells.filter((s) => s.kind === 'pattern').map((s) => s.from), [16, 16, 17, 17, 18, 18, 19, 19]);
   const learn = bells.filter((s) => s.kind === 'learn');
   assert.equal(learn.length, 1); // every bar is clean twice already: once in one piece
-  assert.match(learn[0].why, /bars 17-20\. One clean run and it goes to memory/);
+  assert.match(learn[0].why, /bars 17-20\. One clean try and it goes to memory/);
   assert.deepEqual([step.from, step.to], [16, 18]);
 });
 
@@ -247,7 +247,7 @@ test('rule 6: errors in one bar in 2 of the last 3 runs give a loop from the bar
   // in one piece: once more, then Recall
   const again = nextStep(SHCHEDRYK, p, t);
   assert.equal(again.kind, 'learn');
-  assert.match(again.why, /One clean run and it goes to memory/);
+  assert.match(again.why, /One clean try and it goes to memory/);
   play(p, SHCHEDRYK, again, { t: ++t });
   assert.equal(nextStep(SHCHEDRYK, p, t).kind, 'recall');
 });
@@ -366,7 +366,7 @@ test('rule 6: a hand drilled alone from memory that misses three times goes to L
   for (let k = 0; k < 3; k++) { assert.deepEqual([nextStep(s, p, t).mode, nextStep(s, p, t).hands], ['c', 'R']); play(p, s, one, { t: ++t, bad: [2] }); }
   const back = nextStep(s, p, t);
   assert.deepEqual(pick(back), { mode: 'n', from: 1, to: 3, hands: 'R', kind: 'loop' });
-  assert.match(back.why, /failed 3 times in a row from memory, right hand alone: back to Learn for it, entering from bar 2\. One clean run there/);
+  assert.match(back.why, /failed 3 times in a row from memory, right hand alone: back to Learn for it, entering from bar 2\. One clean try there/);
   play(p, s, back, { t: ++t, bad: [2] });
   assert.equal(nextStep(s, p, t).mode, 'n'); // a Learn run with a mistake does not give Recall back
   play(p, s, back, { t: ++t });
@@ -436,7 +436,7 @@ test('Learn runs made before the Learn mode do not open Recall; they stay on the
   assert.equal(barStates(SHCHEDRYK, p)[1].open, false);
   let st = nextStep(SHCHEDRYK, p, t);
   assert.deepEqual(pick(st), { mode: 'n', from: 0, to: 4, hands: 'B', kind: 'learn' });
-  assert.match(st.why, /Two clean runs and it goes to memory\. Runs from before the Learn mode do not count for this/);
+  assert.match(st.why, /Two clean tries and it goes to memory\. Tries from before the Learn mode do not count for this/);
   assert.equal(rangeStreak(p, 'shchedryk', 0, 4, 'n', 'B'), 0); // the Learn chip of the range starts at 0 of 2
   play(p, SHCHEDRYK, st, { t: (t += 1000) });
   assert.deepEqual(freshLearn(p.songs.shchedryk.bars[0].B.n).rec, '1');

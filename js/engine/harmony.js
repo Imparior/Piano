@@ -25,7 +25,7 @@ export const H_CHORDS = [
 ];
 export const H_BASICS = ['C', 'F', 'G', 'Am'];
 export const H_STEPS = ['Tones', 'Shape and fingers', 'By name', 'Mixed', 'To the metronome', 'In a piece'];
-export const H_STEP_PASS = ['Each tone, then the chord', '4 placements, 2 per hand', 'Every chord first try', '5 of 6 first try, each under 3 s', '7 of 8 on the beat at 60 bpm', 'A clean Learn run of the bars'];
+export const H_STEP_PASS = ['Each tone, then the chord', '4 placements, 2 per hand', 'Every chord first try', '5 of 6 first try, each under 3 s', '7 of 8 on the beat at 60 bpm', 'A clean Learn try of the bars'];
 // Pairs: both directions count apart. The basics always show; the later ones only once both chords are open.
 export const H_PAIRS = [['C', 'F'], ['C', 'G'], ['F', 'G'], ['C', 'Am'], ['G', 'Am'], ['F', 'Am'], ['G7', 'C'], ['Dm', 'G'], ['Am', 'Dm'], ['Em', 'Am']];
 export const H_CHAINS = [['C', 'F', 'G', 'C'], ['C', 'G', 'Am', 'F']];

@@ -42,8 +42,8 @@ export const STAGE_LINE = {
 export const MODE_LINE = {
   notes: 'Learn: the next note waits for you; a wrong key is marked red and you play on. Pauses and repeats are free. Nothing here counts as a performance.',
   recall: 'Learn from memory: the next note waits, the notes are hidden; a wrong key is marked red and you play on. Hint shows one note; a try with a Hint or Listen does not count.',
-  rhythm: 'Perform: the line runs at the set tempo and never waits. Mistakes do not stop it.',
-  perf: 'Perform from memory: the line runs at the set tempo, the notes are hidden. Nothing waits or stops.',
+  rhythm: 'Perform: the line moves at the set tempo and never waits. Mistakes do not stop it.',
+  perf: 'Perform from memory: the line moves at the set tempo, the notes are hidden. Nothing waits or stops.',
 };
 
 /* ---------- bar map ---------- */
@@ -189,10 +189,10 @@ export function progressPanel(r) {
   if (r.ret) {
     const rows = [];
     const g = r.ret.gapH >= 48 ? Math.round(r.ret.gapH / 24) + ' days' : Math.round(r.ret.gapH) + ' h';
-    if (r.ret.before) rows.push(['Last sitting, last ' + r.ret.before.n, fmt(r.ret.before.problem) + ' spots']);
+    if (r.ret.before) rows.push(['Last time, last ' + r.ret.before.n, fmt(r.ret.before.problem) + ' spots']);
     if (r.ret.coldSet) rows.push(['Now, first ' + r.ret.coldSet.n + ' (after ' + g + ')', fmt(r.ret.coldSet.problem) + ' spots']);
     if (r.ret.now) rows.push(['Now, last ' + r.ret.now.n, fmt(r.ret.now.problem) + ' spots']);
-    if (r.ret.cls === 'cold') rows.push(['Back to the last sitting’s level', r.ret.recovery ? 'after ' + r.ret.recovery + (r.ret.recovery === 1 ? ' try' : ' tries') : 'not yet']);
+    if (r.ret.cls === 'cold') rows.push(['Back to last time’s level', r.ret.recovery ? 'after ' + r.ret.recovery + (r.ret.recovery === 1 ? ' try' : ' tries') : 'not yet']);
     keep = `<div>${cap('After a break')}<div class="nrow">${rows.map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}</div></div>`;
   }
   const sp = r.spots.length ? `<div>${cap('Where it goes wrong')}${r.spots.map((s) => `<div class="pspot"><div class="ptx"><b>${esc(s.t)}</b> <span class="mut">${esc(s.d)}</span></div>${s.dr != null ? `<button class="btn" data-act="sg" data-x="dgo" data-v="${s.dr}">Practice this spot</button>` : s.go ? `<button class="btn" data-act="sg" data-x="mgo" data-v="${s.go.mode}:${s.go.from}:${s.go.to}">${esc(s.a)}</button>` : ''}</div>`).join('')}</div>` : '';
@@ -236,7 +236,7 @@ export function bucketFacts(bs) {
   const spotTxt = (x) => (x.problem == null ? '' : x.problem === 1 ? '1 mistake' : fmt(x.problem) + ' mistakes');
   const line = (x) => (!x ? '—' : x.done ? x.done + ' of ' + x.n + ' finished' + (x.problem != null ? ', ' + spotTxt(x) + ' a try' : '') + (x.ms ? ', ' + (x.ms / 1000).toFixed(1) + ' s' : '') : x.n + (x.n === 1 ? ' try, none finished' : ' tries, none finished'));
   if (sn.first) rows.push(['First tries', line(sn.first)]);
-  if (sn.sessionStart) rows.push(['Start of this sitting', line(sn.sessionStart)]);
+  if (sn.sessionStart) rows.push(['Start of this time', line(sn.sessionStart)]);
   if (bs.depth && bs.depth.steps) rows.push(['Deepest', g.depth && !g.depth.ok ? short('depth') : 'step ' + bs.depth.max + ' of ' + bs.depth.steps + (bs.depth.prevMax != null && bs.depth.newMax ? ' (before: ' + bs.depth.prevMax + ')' : '')]);
   if (bs.completion && bs.completion.tries) rows.push(['Finished', bs.completion.done + ' of ' + bs.completion.tries + (bs.completion.empty ? ' (' + bs.completion.empty + ' empty ' + (bs.completion.empty === 1 ? 'start' : 'starts') + ' left out)' : '')]);
   if (sn.bestStable) rows.push(['Best 3 in a row', spotTxt(sn.bestStable) + ', ' + (sn.bestStable.ms / 1000).toFixed(1) + ' s']);

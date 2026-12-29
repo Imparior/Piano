@@ -16,7 +16,7 @@
 // never below 60 unless his own is under 70. Without his own tempo: 75 % of the written, at least 60 bpm (was 60 % = 50.4).
 //
 // Offers (between runs only, never in the middle of one; the caller may switch them off):
-//   up      3 clean runs in a row at this tempo (85 %+ on time, no stop, steady): +4 bpm below 100, +5 from 100
+//   up      3 clean tries in a row at this tempo (85 %+ on time, no stop, steady): +4 bpm below 100, +5 from 100
 //   down    2 lost runs in a row (under 60 % on time, or a stop, or 2+ slips), or late on average more than 15 % of a beat
 //   faster  he plays 8 %+ faster than the click in 2 runs in a row: the set tempo may be too slow for him (asked first: a
 //           run that runs ahead of the click also looks lost)
@@ -142,12 +142,12 @@ export function tempoOffer(runs, bpm, written, o = {}) {
   const d = last(T.down.runs);
   if (d.length === T.down.runs && (d.every(lost) || d.every((r) => r.late != null && r.late > T.down.late))) {
     const to = Math.max(T.down.min, Math.round(bpm) - T.down.by);
-    if (to < bpm) return { kind: 'down', to, why: d.every(lost) ? `The last ${T.down.runs} runs lost the beat.` : `The last ${T.down.runs} runs came late on average.` };
+    if (to < bpm) return { kind: 'down', to, why: d.every(lost) ? `The last ${T.down.runs} tries lost the beat.` : `The last ${T.down.runs} tries came late on average.` };
   }
   const u = last(T.up.runs);
   if (u.length === T.up.runs && u.every(clean)) {
     const to = tempoUp(bpm, written);
-    if (to > bpm) return { kind: 'up', to, why: `${T.up.runs} clean runs in a row at ${Math.round(bpm)} bpm.` };
+    if (to > bpm) return { kind: 'up', to, why: `${T.up.runs} clean tries in a row at ${Math.round(bpm)} bpm.` };
   }
   return null;
 }

@@ -53,7 +53,7 @@ async function answerRound() {
   }
 }
 
-await page.click('.top .chip');
+await page.click('[data-go=connect]:visible');
 await page.click('[data-act=midi-connect]');
 await sleep(200);
 

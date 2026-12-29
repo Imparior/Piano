@@ -118,7 +118,7 @@ test('history: newest first, old lessons marked, sessions with their first line;
   ];
   const days = E.historyDays(hist, { now: NOW, tzMin: TZ });
   assert.match(days[0].day, /^Today · /);
-  assert.equal(days[0].rows[0].t, '20 min session');
+  assert.equal(days[0].rows[0].t, '20 min lesson');
   assert.match(days[0].rows[0].m, /Am: 5 of 5 first try$/);
   assert.ok(days[1].rows[0].old && /^Lesson 2/.test(days[1].rows[0].t) && /not passed/.test(days[1].rows[0].m));
   const rec = { reached: 2, titles: ['First tries', 'E♭', 'Shchedryk'], moved: [{ id: 'kb.black.3', text: 'Practiced' }], blocks: [
@@ -127,7 +127,7 @@ test('history: newest first, old lessons marked, sessions with their first line;
   assert.deepEqual(rows.map((r) => r.res), ['3 of 3 first try', '5 of 5 first try · closed early', 'not reached']);
   assert.equal(rows[1].sub, 'Keyboard · 4 min');
   assert.deepEqual(E.movedOf(rec), [{ title: 'E♭', track: 'Keyboard', text: 'Practiced' }]);
-  assert.deepEqual(E.movedLines([{ id: 'kb.white', cold: true }, { id: 'kb.black.3', from: 'I', to: 'P' }]).map((x) => x.text), ['Cold check passed', 'Practiced']);
+  assert.deepEqual(E.movedLines([{ id: 'kb.white', cold: true }, { id: 'kb.black.3', from: 'I', to: 'P' }]).map((x) => x.text), ['Check passed', 'Practiced']);
 });
 
 // Viktor 2026-12-11: a 4-min B♭ block served B♭, C, B♭, D, B♭, C ... for minutes (the same two fillers every series).

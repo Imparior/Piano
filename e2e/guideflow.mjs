@@ -81,7 +81,7 @@ const next = async () => { await page.click('[data-act=gd][data-x=fnext]'); awai
 
 // connect the piano (the Home chip), then the start screen
 await page.evaluate(() => window.__piano.go('home'));
-await page.click('.top .chip');
+await page.click('[data-go=connect]:visible');
 if (await page.$('[data-act=midi-connect]')) await page.click('[data-act=midi-connect]');
 await sleep(300);
 await page.evaluate(() => window.__piano.go('songs'));

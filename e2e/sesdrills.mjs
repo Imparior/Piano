@@ -55,7 +55,7 @@ async function answerRound(max = 40) {
 
 await page.goto(URL);
 await sleep(400);
-await page.click('.top .chip');
+await page.click('[data-go=connect]:visible');
 await page.click('[data-act=midi-connect]');
 await sleep(200);
 

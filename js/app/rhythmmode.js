@@ -87,7 +87,7 @@ function clockHooks(P) {
       P.live = false; // not logged: the app lost its clock, he did nothing wrong
       tryOff(P);
       startRun();
-      P.fb = 'The sound was paused (screen off or another app), so this run is not counted. Press Start to play again.';
+      P.fb = 'The sound was paused (screen off or another app), so this try is not counted. Press Start to play again.';
       P.fbc = 'warn';
       ST.dirty = true;
     },
@@ -332,7 +332,7 @@ function endPass(t) {
   try { passDone(t, sum, res, key, raw.t, () => { saved = true; dropRaw(); }); } catch (err) {
     noteError(err);
     if (!saved) passLost(raw);
-    else P.fb = 'This run is saved, but its result could not be shown.';
+    else P.fb = 'This try is saved, but its result could not be shown.';
     if (P.job) { TR.stop(P.job); P.job = null; }
     if (P.pm) { P.pm = false; pm.stop(); }
   }
@@ -350,7 +350,7 @@ export function pianoGone() {
   if (P.job) { TR.stop(P.job); P.job = null; }
   if (P.pm) { P.pm = false; pm.stop(); }
   startRun();
-  P.fb = 'The piano disconnected, so this run stops here and is not judged.' + (kept ? ' Your keys are saved.' : '') + ' Connect it and press Start.';
+  P.fb = 'The piano disconnected, so this try stops here and is not judged.' + (kept ? ' Your keys are saved.' : '') + ' Connect it and press Start.';
   P.fbc = 'warn';
   paintSong();
 }
@@ -360,7 +360,7 @@ function passLost(raw) {
   const P = S.sp;
   const kept = logRaw(raw);
   P.res = '';
-  P.fb = kept ? 'The app could not judge this run. Your keys are saved.' : 'The app could not judge this run. Your keys are kept and saved at the next start.';
+  P.fb = kept ? 'The app could not judge this try. Your keys are saved.' : 'The app could not judge this try. Your keys are kept and saved at the next start.';
   P.fbc = 'warn';
 }
 
@@ -407,14 +407,14 @@ function passDone(t, sum, runNow, key, at, saved) {
     const One = one ? one[0].toUpperCase() + one.slice(1) : '';
     let line;
     if (P.win) line = 'Beats ' + winText(P.win) + ': practice for these beats. It does not count toward the bars or the piece.';
-    else if (one) line = (P.first ? 'First try today with the ' + one + ': ' + (pass ? 'passed.' : 'not yet.') : 'Practice run with the ' + one + '.') + ' ' + One + ' alone is practice for the piece: its Performance step is both hands.';
+    else if (one) line = (P.first ? 'First try today with the ' + one + ': ' + (pass ? 'passed.' : 'not yet.') : 'Practice try with the ' + one + '.') + ' ' + One + ' alone is practice for the piece: its Performance step is both hands.';
     else if (!P.first) line = 'Only the first try of the day counts toward learned. This one is kept as practice.';
     else if (!pass) line = 'First try today: counts as not yet.';
     else if (whole) { const pc = E.pieceCheck(s, PV(s), Date.now(), tzNow()); line = pc.learned ? 'First try today: counts. The piece is learned.' : pc.passed ? 'First try today: counts. Learned check ' + pc.days.length + ' of 2.' : 'First try today: counts. Two passes in a row, then checks on later days.'; }
     else line = 'First try today: counts. Next: more bars, then the whole piece.';
     if (!pass && J.why(true)) line = 'Not passed: ' + J.why(true) + '. ' + line;
     const bad = badBars(J);
-    P.res = perfRes(P, { ps: psOf(ps, J, pass), sc, pass, j: J, chip: !P.first ? ['mut', 'Practice run'] : pass ? ['ok', 'Passed'] : ['no', 'Not yet'], line, where: J.text.join(' ') + (wkWhere ? ' ' + wkWhere : ''), worst: bad.length ? bad[0][0] : null, extra: lhr.html });
+    P.res = perfRes(P, { ps: psOf(ps, J, pass), sc, pass, j: J, chip: !P.first ? ['mut', 'Practice try'] : pass ? ['ok', 'Passed'] : ['no', 'Not yet'], line, where: J.text.join(' ') + (wkWhere ? ' ' + wkWhere : ''), worst: bad.length ? bad[0][0] : null, extra: lhr.html });
     P.fb = wk.groups.length ? (pass ? 'Passed' : 'Not yet') + ': ' + E.wrongCount(wk.groups) + ' (list below).' : ''; P.fbc = pass ? 'ok' : 'warn';
     if (pass && !P.off) P.cleans = (P.cleans || 0) + 1; // a passed Performance run is a clean run of a session block
     return;

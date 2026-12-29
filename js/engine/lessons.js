@@ -397,7 +397,7 @@ const chordsLine = (r, was) => Object.entries(r.by).map(([k, v]) => `${itemLabel
 const resText = (b) => {
   const r = b.res;
   if (!r) return 'Skipped';
-  if (r.runs !== undefined) return b.id === 'warm' ? (r.even ? `Even · ${r.tempo} bpm` : r.runs ? `${r.runs} ${r.runs === 1 ? 'round' : 'rounds'} · not even yet` : 'Not played') : b.id === 'play' ? (r.runs ? 'Played' : 'Not played') : r.runs ? `${r.clean} clean of ${r.runs} ${r.runs === 1 ? 'run' : 'runs'}` : 'Not played';
+  if (r.runs !== undefined) return b.id === 'warm' ? (r.even ? `Even · ${r.tempo} bpm` : r.runs ? `${r.runs} ${r.runs === 1 ? 'round' : 'rounds'} · not even yet` : 'Not played') : b.id === 'play' ? (r.runs ? 'Played' : 'Not played') : r.runs ? `${r.clean} clean of ${r.runs} ${r.runs === 1 ? 'try' : 'tries'}` : 'Not played';
   if (r.together !== undefined) return `${r.together} of ${r.n} together`; // lessons stored before 0.11.0
   if (r.by) return chordsLine(r, b.was);
   return r.n ? `${r.ok} of ${r.n} first try` : 'Not played';
@@ -406,7 +406,7 @@ const resText = (b) => {
 export function blockLine(b, r) {
   const head = (b.text || b.title).split(' · ')[0];
   if (!r) return head;
-  if (r.runs !== undefined) return head + ' · ' + r.runs + (r.runs === 1 ? ' run' : ' runs') + ', ' + r.clean + ' clean';
+  if (r.runs !== undefined) return head + ' · ' + r.runs + (r.runs === 1 ? ' try' : ' tries') + ', ' + r.clean + ' clean';
   if (r.together !== undefined) return head + ' · ' + r.together + ' of ' + r.n + ' together';
   return head + ' · ' + r.ok + ' of ' + r.n + ' first try';
 }

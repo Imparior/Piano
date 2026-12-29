@@ -113,7 +113,7 @@ if (blk.i >= 0) {
   await sleep(500);
   s = await st();
   ok(s.scr === 'sread' || s.scr === 'srintro', 'the Reading block opens the staff course: ' + s.scr);
-  ok(!!(await page.$('.ses2')) && /Session/.test(await page.textContent('.ses2')), 'session strip on the course screen');
+  ok(!!(await page.$('.ses2')) && /Lesson/.test(await page.textContent('.ses2')), 'session strip on the course screen');
   ok(await fits(), 'course with the strip fits the width');
   await shot('sr-session');
   await intros();

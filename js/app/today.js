@@ -309,7 +309,7 @@ function judge(b, r, fresh) {
   if (b.afterBack) { b.afterBack = false; if (!ind[0].ok && !b.preAsked && prereqFor(b)) { b.preAsked = true; return ask('prereq'); } }
   // too easy closes early only a block whose skill needs no series today (Practiced before it, or no skill): a skill in
   // the middle of its series waits for "Series passed", else it stays Introduced and the next session asks it again
-  if (tech && kind === 'tasks' && (a.act === 'close' || a.act === 'harder') && !b.closeAsked && (b.done0 || !b.p.skill)) return earlyOn(b, 'Too easy · block closes early');
+  if (tech && kind === 'tasks' && (a.act === 'close' || a.act === 'harder') && !b.closeAsked && (b.done0 || !b.p.skill)) return earlyOn(b, 'Too easy · step ends early');
   if (tech && song && a.act === 'change' && !b.closeAsked) return earlyOn(b, 'Six rounds of the same · enough for now');
   if (a.act === 'back' || a.act === 'prereq' || a.act === 'easier') {
     if (stepOptions(b).length) { b.how = a.how; b.mark = b.res.length; return stepBackOn(b); }
@@ -417,7 +417,7 @@ function pieceMove(b, r) {
   // the strip names the new step and its own rule; the plan's why-line belonged to the step the block started with
   b.adj = E.stepText(st);
   b.why2 = st.why || 'Next step';
-  const what = st.changed === 'repeats' && !two && !one ? 'Six runs of the same bars' : two ? '2 clean in a row' : 'Clean';
+  const what = st.changed === 'repeats' && !two && !one ? 'Six tries of the same bars' : two ? '2 clean in a row' : 'Clean';
   toast(what + ' · next: ' + E.barsText(st.from, st.to));
   paintSesStrip();
   if (S.sp && S.sp.sesRun === r && st.changed !== 'repeats') { S.sp.fb = (mode === 'recall' || r.mode === 'recall' ? 'Clean from memory' : 'Clean') + ' · next: ' + E.barsText(st.from, st.to).toLowerCase(); S.sp.fbc = 'ok'; paintSong(); }
@@ -541,11 +541,11 @@ export function prereqFor(b) {
   if (b.p.part === 'tech') {
     const s = E.skillOf(b.p.skill), pre = s && E.prereqOf(ST.data, s);
     const runs = pre ? E.drillRuns(pre, E.drillFor(pre, SES_DRILLS), { data: ST.data, songs: planSongs(), prog: ST.prog }) : [];
-    return runs.length ? { title: pre.title, text: 'Two minutes on it, then this block goes on, or the next session starts with it', runs: runs.map((x) => (x.type === 'song' ? { ...x, max: 2 } : x)) } : null;
+    return runs.length ? { title: pre.title, text: 'Two minutes on it, then this step goes on, or the next lesson starts with it', runs: runs.map((x) => (x.type === 'song' ? { ...x, max: 2 } : x)) } : null;
   }
   if (b.p.part === 'piece' && r.type === 'song' && (r.mode !== 'notes' || r.hide || r.hands === 'B')) {
     const nr = r.mode !== 'notes' || r.hide ? { ...r, mode: 'notes', hide: false, metro: false, max: 2 } : { ...r, hands: 'R', max: 2 };
-    return { title: E.barsText(r.from, r.to) + (nr.hands === 'R' && r.hands === 'B' ? ', right hand' : ' with the timeline'), text: 'Learn mode, two runs, then this block goes on', runs: [nr] };
+    return { title: E.barsText(r.from, r.to) + (nr.hands === 'R' && r.hands === 'B' ? ', right hand' : ' with the timeline'), text: 'Learn mode, two tries, then this step goes on', runs: [nr] };
   }
   return null;
 }

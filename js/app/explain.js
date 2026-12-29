@@ -55,8 +55,8 @@ export function whyClick() {
   const D = { feel: S.feel, rhy: S.rr, shift: S.sh, moves: S.mv, chfeel: S.cf }[S.screen];
   if (D && !D.started) { toast('Tap ? once the exercise has started'); return; }
   // 0.55.0 (thread G): the song screen and the rhythm course are timed by the music, not paused: ? opens between runs only
-  if (S.screen === 'song' && S.sp && (!['idle', 'done'].includes(S.sp.rs) || (S.sp.flow && S.sp.flow.pass))) { toast('Tap ? before you start or after the run'); return; }
-  if (S.screen === 'rcx' && S.rc && ['run', 'wake'].includes(S.rc.st)) { toast('Tap ? before you start or after the run'); return; }
+  if (S.screen === 'song' && S.sp && (!['idle', 'done'].includes(S.sp.rs) || (S.sp.flow && S.sp.flow.pass))) { toast('Tap ? before you start or after the try'); return; }
+  if (S.screen === 'rcx' && S.rc && ['run', 'wake'].includes(S.rc.st)) { toast('Tap ? before you start or after the try'); return; }
   ({ feel: feelPause, rhy: rhyPause, shift: shPause, moves: mvPause, chfeel: cfPause }[S.screen] || (() => {}))();
   whyOpen({ ...c, user: true });
 }

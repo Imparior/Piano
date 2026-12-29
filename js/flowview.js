@@ -121,8 +121,8 @@ export function flowNext(res, { goodRuns = 0, habitual = null, nBars = 0, offer 
   // Guided (F7): the tempo step from his last runs. A slower click never stands in for the notes or a pause at a bar line.
   let x = rec;
   if (res.guide) {
-    if (offer && offer.kind === 'down' && !(rec.k === 'notes' || (rec.k === 'pause' && rec.line))) return { k: 'slower', tip: `Next: two runs in a row broke off the beat. Try the click a little slower, ${offer.to} bpm.`, label: `Try ${offer.to} bpm`, bpm: offer.to };
-    if (offer && offer.kind === 'up' && (rec.k === 'tempo' || rec.k === 'longer')) return { k: 'faster', tip: `Next: three clean runs at ${res.guide.set} bpm. Try ${offer.to} bpm.`, label: `Try ${offer.to} bpm`, bpm: offer.to };
+    if (offer && offer.kind === 'down' && !(rec.k === 'notes' || (rec.k === 'pause' && rec.line))) return { k: 'slower', tip: `Next: two tries in a row broke off the beat. Try the click a little slower, ${offer.to} bpm.`, label: `Try ${offer.to} bpm`, bpm: offer.to };
+    if (offer && offer.kind === 'up' && (rec.k === 'tempo' || rec.k === 'longer')) return { k: 'faster', tip: `Next: three clean tries at ${res.guide.set} bpm. Try ${offer.to} bpm.`, label: `Try ${offer.to} bpm`, bpm: offer.to };
     if (rec.k === 'tempo') x = { k: 'longer' };
   }
   if (x.k === 'notes') return { k: x.k, tip: 'Next: get the notes of these bars first.', label: 'Practice these bars', go: { from, to, strict: true } };
@@ -154,7 +154,7 @@ function cmpLine(m) {
     own: ['Correct', `at ${own}, without pauses`],
     tgt: [`Correct, ${m.tgt} bpm`, 'the tempo of the song'],
     both: m.playing && c.part != null ? (c.part ? ['Now: correct', `at ${own}`] : ['Now: yours', 'as you played it']) : ['Mine, then correct', 'the same notes, one after the other'],
-    over: ['Together', `yours${m.piano && c.out !== 'phone' ? ' on the piano' : ''}, the correct one soft on the phone. Hear it run ahead where you wait`],
+    over: ['Together', `yours${m.piano && c.out !== 'phone' ? ' on the piano' : ''}, the correct one soft on the phone. Hear it go ahead where you wait`],
   }[c.what];
   return `<b class="hi">${esc(here + name)}.</b> ${esc(what[0].toUpperCase() + what.slice(1))}.`;
 }
@@ -300,7 +300,7 @@ export const lettersBtn = (on) => `<button class="btn lettersbtn" id="letBtn" da
 export function flowFrame(a) {
   // sit = a Flow step of Start Learning (stage F10): the sitting card above the sheet; no Setup, mode switch or Loop
   const { S, s: song, c, x, chip, modeSeg, handSeg, rangeCtl, sw, guides, pedSw = '', lh, guided = false, trans = false, sit = false } = a, open = !!S.fsetup && !sit;
-  const kind = `<div class="seg" id="flMode" role="group" aria-label="Free or with a click">${[['free', 'Free Flow'], ['guided', 'Guided'], ['trans', 'Transitions']].map(([v, t]) => `<button data-act="flow" data-v="mode:${v}" aria-pressed="${v === (trans ? 'trans' : guided ? 'guided' : 'free')}">${t}</button>`).join('')}</div>`;
+  const kind = `<div class="seg" id="flMode" role="group" aria-label="Free or with a click">${[['free', 'Free Flow'], ['guided', 'Guided'], ['trans', 'Joins']].map(([v, t]) => `<button data-act="flow" data-v="mode:${v}" aria-pressed="${v === (trans ? 'trans' : guided ? 'guided' : 'free')}">${t}</button>`).join('')}</div>`;
   const box = (t, h) => `<div class="fsec"><p class="cap">${t}</p>${h}</div>`;
   const setup = `<aside class="fsetup${open ? ' open' : ''}" id="fsetup" aria-label="Setup"><div class="fshead"><b>Setup</b><span class="sp"></span><button class="btn sq" data-act="fsetup" aria-label="Close setup">×</button></div><div class="fsbody">
     <div id="fhint"></div>

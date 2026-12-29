@@ -7,7 +7,7 @@ import { songHash } from '../engine/attempts.js';
 import { writeMidi } from '../engine/midifile.js';
 import { dayN, lenOf, timeOf } from './keep.js';
 
-const MODES = { notes: 'Learn', recall: 'Recall', rhythm: 'Rhythm', perf: 'Perform' };
+const MODES = { notes: 'Learn', recall: 'From memory', rhythm: 'Rhythm', perf: 'Perform' };
 export const HANDS = { B: 'both hands', R: 'right hand', L: 'left hand' };
 const RESULT = ['wrong', 'right', 'extra', 'echo'];
 const TIMING = { early: 'early', late: 'late', short: 'let go too soon' }; // mistakes of Rhythm and Perform besides wrong and missed keys
@@ -41,7 +41,7 @@ export function keysRow(e, song) {
 // Shchedryk_2026-12-24_22-45_M1-69. A name he gave wins over the song's; bars only when one song was played.
 export function fileBase(row, o) {
   const tries = row.tries || [], song = songFor(tries[0], o), one = !!song && tries.every((x) => x.song === tries[0].song);
-  const word = row.renamed ? row.name : one ? titleOf(song) : 'Practice';
+  const word = row.renamed ? row.name : one ? titleOf(song) : 'Drills';
   const slug = word.normalize('NFC').replace(/[^\p{L}\p{N}]+/gu, '_').replace(/^_+|_+$/g, '').slice(0, 60) || 'Recording';
   const d = new Date(timeOf(row));
   const range = one ? `_M${Math.min(...tries.map((x) => x.from)) + 1}-${Math.max(...tries.map((x) => x.to))}` : '';

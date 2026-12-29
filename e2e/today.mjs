@@ -121,7 +121,7 @@ await page.click('[data-act=ses-start]');
 await sleep(500);
 let s = await ses();
 ok(s.on && s.parts[0] === 'cold' && s.run === 'round', 'Start: block 1 is the check, a round of first tries');
-ok(/^Session · ≈20 min/i.test(await text('.ses2 .tag2')) && /^\d:\d\d$/.test(await text('#sesT')) && !(await page.$('.bbar')), 'strip: session length, clock, no bottom bar');
+ok(/^Lesson · ≈20 min/i.test(await text('.ses2 .tag2')) && /^\d:\d\d$/.test(await text('#sesT')) && !(await page.$('.bbar')), 'strip: session length, clock, no bottom bar');
 ok(/Review|First tries/.test(await text('.ses2 .one')) && /First try of the day|first try of the day/i.test(await text('.ses2 .r2')), 'strip names the block and its why: ' + (await text('.ses2 .r2')));
 await shot('t04-check');
 let t = await st();
@@ -209,7 +209,7 @@ const g2 = await gq();
 ok(g2 && g2.id === g1.id && g2.on && g2.gd, 'Resume goes on with the same sitting: ' + JSON.stringify(g2));
 await page.click('.ses2 [data-act=ses-end]');
 await sleep(600);
-ok((await text('.top h1')).startsWith('Session · ended early'), 'End: the summary of a session ended early');
+ok((await text('.top h1')).startsWith('Lesson · ended early'), 'End: the summary of a session ended early');
 const sum = await text('.main');
 ok(/Worked/i.test(sum) && /Not yet/i.test(sum) && /Next time/i.test(sum) && /Blocks/i.test(sum) && /Skills that moved/i.test(sum), 'summary: three lines, blocks, skills that moved');
 ok(/not reached/.test(sum) && /first try/.test(sum), 'blocks show results and what was not reached');
@@ -235,7 +235,7 @@ await page.click('#sheet [data-act=sheet]');
 await sleep(150);
 await page.click('[data-act=hist-ses]');
 await sleep(300);
-ok((await text('.top h1')).startsWith('Session ·') && !(await page.$('[data-act=ses-again]')), 'a past session opens its summary (no "Another 10 min")');
+ok((await text('.top h1')).startsWith('Lesson ·') && !(await page.$('[data-act=ses-again]')), 'a past session opens its summary (no "Another 10 min")');
 
 // ---------- skill map
 await go('skills');

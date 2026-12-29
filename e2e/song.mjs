@@ -145,7 +145,7 @@ s = await sp();
 ok(s.from === 2 && s.to === 6, 'custom bar range 3–6 (transition between phrases): ' + s.from + '-' + s.to);
 await page.$eval('[data-act=song-tempo]', (el) => { el.value = '55'; el.dispatchEvent(new Event('input', { bubbles: true })); });
 ok((await page.textContent('#tpv')) === '55%', 'tempo 55 % (46 bpm)');
-await page.click('.top .chip');
+await page.click('[data-go=connect]:visible');
 await page.waitForTimeout(150);
 await page.goBack();
 await sleep(200);

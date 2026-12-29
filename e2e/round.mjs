@@ -43,7 +43,7 @@ const waitFor = async (fn, ms = 4000) => { const t = Date.now(); while (Date.now
 // 1. connect through the UI
 await shot('01-home-nopiano');
 ok((await page.textContent('.banner')).includes('Piano not connected'), 'home shows "not connected" before MIDI');
-await page.click('.top .chip');
+await page.click('[data-go=connect]:visible');
 await page.click('[data-act=midi-connect]');
 await sleep(200);
 ok((await page.textContent('.blk .h2')).includes('Roland FP-10'), 'connect screen shows the device');

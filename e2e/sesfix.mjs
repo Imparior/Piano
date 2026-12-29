@@ -36,7 +36,7 @@ async function open(fixture, w = W, h = H) {
   await page.goto(URL);
   await page.waitForTimeout(400);
   await page.evaluate(() => window.__piano.go('home'));
-  await page.click('.top .chip');
+  await page.click('[data-go=connect]:visible');
   await page.click('[data-act=midi-connect]');
   await page.waitForTimeout(200);
   return { ctx, page };

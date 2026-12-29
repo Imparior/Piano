@@ -17,7 +17,7 @@ import { fragments } from './guide.js';
 
 export const MEASURES = [
   ['notes', 'Notes', 'Clean tries with the notes on the screen'],
-  ['steadiness', 'Steadiness', 'An even pace, no stops or stumbles inside a run'],
+  ['steadiness', 'Steadiness', 'An even pace, no stops or stumbles inside a try'],
   ['rhythm', 'Rhythm', 'Notes in time with the click'],
   ['memory', 'Memory', 'Clean tries with the notes hidden'],
 ];
@@ -34,7 +34,7 @@ export function measureRows(x) {
 
 export function seamText(state) {
   switch (state) {
-    case 'settled': return 'joined, kept over two sittings';
+    case 'settled': return 'joined, kept over two lessons';
     case 'connected': return 'joined';
     case 'joining': return 'getting smoother';
     case 'open': return 'you stop here';

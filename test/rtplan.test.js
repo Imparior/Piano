@@ -59,7 +59,7 @@ test('rhythmNeed: nothing to say from fewer than 2 judged runs, ok when they wer
   log.push(rr(day(3, 0, 5), 0, 4, { on: 0.6, hit: [midBar(1), midBar(3)] }));
   const w = rhythmNeed(log, SONG, 0, 4, BS, { now: NOW });
   assert.equal(w.state, 'weak');
-  assert.match(w.why, /2 of your last 2 runs/);
+  assert.match(w.why, /2 of your last 2 tries/);
   const ok = memorized().concat(rr(day(3, 0), 0, 4, { on: 0.95 }), rr(day(3, 0, 5), 0, 4, { on: 0.9 }));
   assert.equal(rhythmNeed(ok, SONG, 0, 4, BS, { now: NOW }).state, 'ok');
   // one bad run among good ones is not weak

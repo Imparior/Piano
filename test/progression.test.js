@@ -132,7 +132,7 @@ test('section 5, both hands: depth rises 1 0 4 3 5 5 6 12 of 19, max 12 after 6,
   assert.ok(seam, 'the step into bar 22 is a transition');
   assert.deepEqual([seam.n, seam.first, seam.latest, seam.pct], [2, 19200, 7900, -59]);
   const lines = insights(st, tr, null).map((x) => x.text);
-  assert.deepEqual(lines, ['12 of 19 steps, best before 6; no full run yet', 'Pause before bar 22: 19.2 s to 7.9 s (59 % shorter)']);
+  assert.deepEqual(lines, ['12 of 19 steps, best before 6; no full try yet', 'Pause before bar 22: 19.2 s to 7.9 s (59 % shorter)']);
 });
 
 test('an empty start is neither a try nor a fail; a stop with a wrong key just before it is marked', () => {

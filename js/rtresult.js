@@ -20,7 +20,7 @@ export function stageLine(x) {
   if (x.st === 'guided') return `<div class="rtl">${errSeg}${dots}<span class="meta">You play with the click. Count-in ${x.cinBars > 1 ? x.cinBars + ' bars' : 'one bar'}; the next keys light one beat ahead; a mark after each note shows early or late. ${errTip}</span></div>`;
   const h = x.helps || {};
   return `<div class="rtl"><span class="meta">Helps off, one by one:</span><span class="rthelps">${HELPS.map(([k, l], i) => `<button class="chip${h[k] ? ' on' : ' off'}" aria-pressed="${!!h[k]}" data-act="rte" data-x="help" data-v="${k}">${i + 1}. ${esc(l)}</button>`).join('')}</span></div>
-    <div class="rtl">${errSeg}${dots}<span class="meta">${!h.click ? 'No click: play at your own tempo; the result reads it at that tempo.' : 'After 2 clean runs the next help is offered.'} ${errTip}</span></div>`;
+    <div class="rtl">${errSeg}${dots}<span class="meta">${!h.click ? 'No click: play at your own tempo; the result reads it at that tempo.' : 'After 2 clean tries the next help is offered.'} ${errTip}</span></div>`;
 }
 
 // the stop in Learning: what went wrong and where it counts in from. x: { bar, from, why, ms, twice: { from, to } | null }
@@ -56,7 +56,7 @@ export function tlSvg(x) {
   let s = `<svg class="rttl" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMinYMid meet" role="img" aria-label="Expected and played notes">`;
   for (const b of bars) {
     const u = b.unit || (b.den ? 4 / b.den : 1), n = Math.max(1, Math.round(b.len / u));
-    s += `<rect x="${X(b.t).toFixed(1)}" y="10" width="${(X(b.t + u) - X(b.t)).toFixed(1)}" height="${H - 34}" fill="rgba(227,173,134,.08)"/>`;
+    s += `<rect x="${X(b.t).toFixed(1)}" y="10" width="${(X(b.t + u) - X(b.t)).toFixed(1)}" height="${H - 34}" fill="rgba(232,160,124,.08)"/>`;
     for (let k = 0; k < n; k++) s += `<line x1="${X(b.t + k * u).toFixed(1)}" x2="${X(b.t + k * u).toFixed(1)}" y1="10" y2="${H - 24}" stroke="rgba(255,255,255,${k ? '.16' : '.45'})"/>`;
     s += `<text x="${(X(b.t) + 3).toFixed(1)}" y="${H - 8}" fill="#6c6f78" font-size="11">bar ${b.i + 1}</text>`;
   }
@@ -65,19 +65,19 @@ export function tlSvg(x) {
     for (const h of r.hs) {
       const y = Y[h] || Y.R, xe = X(r.t);
       s += `<circle cx="${xe.toFixed(1)}" cy="${y}" r="5" fill="none" stroke="rgba(255,255,255,.5)"/>`;
-      if (r.miss) { s += `<path d="M${(xe - 4).toFixed(1)} ${y - 4} l8 8 M${(xe + 4).toFixed(1)} ${y - 4} l-8 8" stroke="#fb9393" stroke-width="2"/>`; continue; }
+      if (r.miss) { s += `<path d="M${(xe - 4).toFixed(1)} ${y - 4} l8 8 M${(xe + 4).toFixed(1)} ${y - 4} l-8 8" stroke="#f0857a" stroke-width="2"/>`; continue; }
       if (r.at == null) continue;
-      const xp = Math.max(L, Math.min(W - R, X(r.at))), ok = r.v === 'ok', col = r.wrong ? '#fb9393' : ok ? '#8ccaa8' : '#ecc65f';
+      const xp = Math.max(L, Math.min(W - R, X(r.at))), ok = r.v === 'ok', col = r.wrong ? '#f0857a' : ok ? '#7ed3a1' : '#ecc65f';
       s += `<line x1="${xe.toFixed(1)}" x2="${xp.toFixed(1)}" y1="${y}" y2="${y}" stroke="${col}" stroke-width="2"/><circle cx="${xp.toFixed(1)}" cy="${y}" r="3.8" fill="${col}"/>`;
     }
   }
   for (const h of x.hitches || []) {
     const xe = X(h.beat);
-    s += `<path d="M${(xe - 6).toFixed(1)} 12 L${(xe + 6).toFixed(1)} 12 L${xe.toFixed(1)} 20 Z" fill="#fb9393"/><text x="${(xe + 8).toFixed(1)}" y="19" fill="#fb9393" font-size="11">${sgn(h.ms)}</text>`;
+    s += `<path d="M${(xe - 6).toFixed(1)} 12 L${(xe + 6).toFixed(1)} 12 L${xe.toFixed(1)} 20 Z" fill="#f0857a"/><text x="${(xe + 8).toFixed(1)}" y="19" fill="#f0857a" font-size="11">${sgn(h.ms)}</text>`;
   }
   for (const p of x.stops || []) {
     const xe = X(p.beat);
-    s += `<rect x="${(xe - 7).toFixed(1)}" y="${H - 30}" width="14" height="5" rx="2" fill="#fb9393"/><text x="${(xe + 9).toFixed(1)}" y="${H - 25}" fill="#fb9393" font-size="11">stop ${sec(p.ms)}</text>`;
+    s += `<rect x="${(xe - 7).toFixed(1)}" y="${H - 30}" width="14" height="5" rx="2" fill="#f0857a"/><text x="${(xe + 9).toFixed(1)}" y="${H - 25}" fill="#f0857a" font-size="11">stop ${sec(p.ms)}</text>`;
   }
   return s + '</svg>';
 }
@@ -109,12 +109,12 @@ export function resultSheet(x) {
       tiles += N.tend.late == null ? tile('Early / late', 'Not enough notes to tell', 'needs 3 per beat', true) : tile('Early / late', Math.abs(N.tend.late) < 0.05 ? 'on the beat' : N.tend.late > 0 ? 'a little late' : 'a little early', t ? (t.pos === '&' ? 'the “&”' : 'beat ' + t.pos) + ' ' + sgn(t.ms) : 'about ' + sgn(N.tend.late * x.bm));
     }
   }
-  const tl = J.enough && x.rows.length ? tlSvg(x) + '<div class="rtleg"><span><i class="ring"></i>written</span><span><i style="background:#8ccaa8"></i>on time</span><span><i style="background:#ecc65f"></i>off</span><span><i style="background:#fb9393"></i>wrong key · missed · a slip that cost time</span></div>' : '';
+  const tl = J.enough && x.rows.length ? tlSvg(x) + '<div class="rtleg"><span><i class="ring"></i>written</span><span><i style="background:#7ed3a1"></i>on time</span><span><i style="background:#ecc65f"></i>off</span><span><i style="background:#f0857a"></i>wrong key · missed · a slip that cost time</span></div>' : '';
   const say = (x.say || []).length ? `<ul class="rtsay">${x.say.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : '';
   const offers = [
     x.loop ? `<div class="rtoffer"><span>Practise the move: bars ${x.loop.from + 1}–${x.loop.to}, Guided, Learning.</span><button class="btn sm" data-act="rte" data-x="loop2" data-v="${x.loop.from}">Loop ${x.loop.from + 1}–${x.loop.to}</button></div>` : '',
     x.offer ? `<div class="rtoffer"><span>${esc(x.offer.why)}</span><button class="btn sm pri" data-act="song-tempo-to" data-v="${x.offer.to}">${x.offer.kind === 'down' ? 'Slower' : 'Try'} ${x.offer.to} bpm</button></div>` : '',
-    x.help ? `<div class="rtoffer"><span>Two clean runs with these helps.</span><button class="btn sm pri" data-act="rte" data-x="helpoff" data-v="${x.help.k}">Turn off: ${esc(x.help.label)}</button></div>` : '',
+    x.help ? `<div class="rtoffer"><span>Two clean tries with these helps.</span><button class="btn sm pri" data-act="rte" data-x="helpoff" data-v="${x.help.k}">Turn off: ${esc(x.help.label)}</button></div>` : '',
   ].join('');
   return `<div class="rtres"><button class="btn sq rtx" data-act="sheet" data-v="" aria-label="Close">×</button><div class="h2">${esc(x.title)}</div><div class="meta">${esc(x.sub)}</div>${x.lad || x.conf ? `<div class="meta rtlad">${esc([x.lad, x.conf].filter(Boolean).join(' · '))}</div>` : ''}
    <div class="rtms">${tiles}</div>${tl}${say}${offers}
