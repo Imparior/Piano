@@ -56,6 +56,9 @@ function selected(s) {
   });
   const sig = s.sigs[0], name = alias(s.title);
   const pr = info && info.d && (info.d.reasons || []).length ? E.practiceRange(info.bar, n) : info && { from: info.bar, to: Math.min(n, info.bar + 1) };
+  // Loop bars: the tapped bar with its neighbour, kept inside its phrase (the loop goes back to the phrase)
+  const at = info ? info.bar : 0, ph = info && s.phrases.find((p) => p.from <= at && p.to > at);
+  const lf = ph ? Math.max(ph.from, Math.min(at - 1, ph.to - 2)) : 0, lt = ph ? Math.min(ph.to, lf + 2) : 0;
   return {
     id: s.id, base, title: short(s.title), n, fin,
     sub: [[name, s.composer].filter(Boolean).join(', '), [s.keyName, sig.num + '/' + sig.den, Math.round(s.bpm) + ' bpm'].filter(Boolean).join(', ')].filter(Boolean).join('. ') + '.',
@@ -64,6 +67,7 @@ function selected(s) {
     perf: songPerfLine(s).replace(/^Performance: /, '').replace(/^./, (c) => c.toUpperCase()), takes: takesOf(s).length,
     hands, handTabs: two ? HANDS : null, bars, bar: info ? info.bar : null, detail: info && info.d,
     practice: info && info.d ? { id: s.id, mode: 'notes', from: pr.from, to: pr.to, hands } : null,
+    loop: info && info.d && ph ? { id: s.id, mode: 'notes', from: lf, to: lt, hands, loop: 1 } : null,
     summary, pattern: pat ? pat.name : '', leftHand: !s.songOnly && !s.warm && !s.scale && s.notes.some((x) => x.h === 'L'),
     fingers: fingerRows(s),
   };

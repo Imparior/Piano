@@ -31,7 +31,7 @@ test('practice outside lessons: Start Learning and Songs make a day of History, 
   const H2 = E.historyDays([lesson], { now: t0 + H, tzMin: 0, practice: days });
   assert.deepEqual(H2.map((d) => d.day), ['Today · Dec 20', 'Yesterday · Dec 19']);
   assert.equal(H2[0].rows[0].plain, true);
-  assert.equal(H2[0].rows[0].m, '25 min · 2 Start Learning steps · 2 tries');
+  assert.equal(H2[0].rows[0].m, '25 min · 2 lesson steps · 2 tries');
   assert.equal(H2[1].rows.length, 1, 'the lesson day keeps only the lesson');
   const s = E.practiceSum(p);
   assert.equal(s.min, 25);

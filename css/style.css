@@ -40,6 +40,7 @@ button{cursor:pointer}
 .blk.flush{padding:6px 16px}
 .cap{font-size:13px;line-height:18px;color:var(--ink2);font-weight:600;margin:0 0 8px}
 .blk>.cap{padding-bottom:8px;border-bottom:1px solid var(--line)}
+.scroll.plain .blk{background:none;border-radius:0;padding-left:0;padding-right:0} /* no cards */
 .meta{font-size:12px;color:var(--mut)}
 .h2{font-size:17px;font-weight:600;letter-spacing:-.005em}
 .kpi{font-size:28px;font-weight:600;letter-spacing:-.02em;font-variant-numeric:tabular-nums;line-height:1.1}
@@ -767,13 +768,12 @@ b.neg,.neg{color:var(--neg)}
 /* rhythm course 0.41.0 (mockup "Rhythm course", Viktor 2026-12-13 "Да, как в макете") */
 .rcwrap{display:flex;flex-direction:column;gap:12px;max-width:980px;width:100%;margin:0 auto}
 .rcrun{position:relative}
-.rcsteps{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;flex:none}
-.rcsteps::-webkit-scrollbar{display:none}
-.rcsteps button{flex:none;height:32px;border:0;border-radius:16px;padding:0 11px 0 7px;background:var(--blk);color:var(--mut);font-size:13px;display:flex;align-items:center;gap:6px}
+.rcsteps{display:flex;flex-wrap:wrap;column-gap:16px;flex:none}
+.rcsteps button{position:relative;flex:none;height:44px;border:0;background:none;padding:0;color:var(--ink2);font-size:15px;font-weight:600;display:flex;align-items:center;gap:6px}
 .rcsteps button i{font-style:normal;width:18px;height:18px;border-radius:9px;background:var(--blk2);display:inline-flex;align-items:center;justify-content:center;font-size:11px;color:var(--mut)}
 .rcsteps button.done i{background:var(--pos);color:#10301c}
-.rcsteps button[aria-current="true"]{background:var(--ink);color:#111214}
-.rcsteps button[aria-current="true"] i{background:#111214;color:var(--ink)}
+.rcsteps button[aria-current="true"]{color:var(--ink)}
+.rcsteps button[aria-current="true"]::after{content:"";position:absolute;left:0;right:0;bottom:4px;height:2px;background:var(--acc)}
 .rchead{display:flex;align-items:flex-start;gap:12px}
 .rchead .g{flex:1;min-width:0}
 .rchead .cap{margin:0 0 6px}
@@ -1081,7 +1081,8 @@ button.chip{height:44px}.lhx{min-height:44px}
   .fsub>.sp{display:none}
   .fsub>#showSeg,.fsub>#scopeSeg,.fsub>#flMode,.fsub>.rtchips{flex:1 0 100%;margin-left:-6px}
 }
-@media (max-width:379px){.ftop .seg{gap:0}.fsub{column-gap:8px}.fsub .seg{gap:2px}}
+@media (max-width:699px){.ftop .seg{gap:2px}}
+@media (max-width:399px){.ftop .seg{gap:0}.ftop .seg button{padding:0 3px;font-size:14px}.ftop>.ib.q{width:40px;min-width:40px}.fsub{column-gap:8px}.fsub .seg{gap:2px}}
 .frame>#ladc:empty,.frame>#drillbox:empty{display:none}
 .fstage{flex:1;min-height:0;position:relative;display:flex;flex-direction:column;margin:0 12px;overflow:hidden}
 .fstage>.tlbox{flex:1;min-height:0}
@@ -1224,6 +1225,7 @@ button.chip{height:44px}.lhx{min-height:44px}
 .pn>.sech:first-child{margin-top:0}
 .sech h2{flex:1;margin:0;font-size:13px;line-height:18px;font-weight:600;color:var(--ink2)}
 .tlink{min-height:44px;padding:0;border:0;background:none;font-size:13px;line-height:18px;font-weight:600;color:var(--ink2)}.tlink.on{color:var(--acc)}
+.sgacts{display:inline-flex;gap:20px}
 .seg.lens{flex-wrap:nowrap;justify-content:space-between;max-width:420px;gap:0}.seg.lens button{flex:0 0 auto;padding-left:4px;padding-right:4px;min-width:32px}
 .tgo{margin:12px 0 6px;align-items:center}.tsub{margin:4px 0 0}.tnote{margin:0;padding:10px 0 4px;max-width:60ch}
 .pickb{display:inline-flex;align-items:center;gap:8px}.pickb svg{width:18px;height:18px}
@@ -1233,14 +1235,15 @@ button.chip{height:44px}.lhx{min-height:44px}
 .prow2>.btn.sm{align-self:center;flex:none}.prow2 .rres{text-align:right;max-width:45%}
 .pick.n .okc{color:var(--acc)}
 .tsong{display:block;width:100%;padding:12px 0 14px;border:0;background:none;color:var(--ink);text-align:left}.tsong .big,.tsong .meta{display:block}
-.ribs{display:flex;align-items:flex-end;height:28px;gap:1px;width:100%;margin-top:14px}
-.ribs i{flex:1;min-width:1px;border-radius:1px;background:rgba(255,255,255,.34)}.ribs .w{background:var(--acc)}.ribs .z{background:rgba(255,255,255,.12)}.ribs .x{margin-right:2px}
+.tsong .ribs,.sgrow .ribs{display:flex;align-items:flex-end;height:28px;gap:1px;width:100%;margin-top:14px}
+.tsong .ribs i,.sgrow .ribs i{flex:1;min-width:1px;border-radius:1px;background:rgba(255,255,255,.34)}.tsong .ribs .w,.sgrow .ribs .w{background:var(--acc)}.tsong .ribs .z,.sgrow .ribs .z{background:rgba(255,255,255,.12)}.tsong .ribs .x,.sgrow .ribs .x{margin-right:2px}
 .wbars{display:flex;align-items:flex-end;gap:6px;height:112px;padding-top:12px}
 .wbars div{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px;font-size:12px;line-height:16px;color:var(--ink2);font-variant-numeric:tabular-nums}
 .wbars i{width:100%;max-width:44px;min-height:2px;border-radius:4px;background:rgba(255,255,255,.2)}.wbars .on{color:var(--ink)}.wbars .on i{background:var(--acc)}
 .tline{margin:4px 0 0;font-size:15px;line-height:22px;max-width:52ch}
 .pn .gmap{margin-top:12px}.pn .gwhy{text-align:left}.pn #gbar{background:none;border:0;padding:0;margin-top:16px;box-shadow:none}
 @media (max-width:699px),(orientation:portrait) and (max-width:799px){.scroll.two{display:block}.pn+.pn{border-left:0}}
+@media (max-width:599px){.scroll.two{padding-bottom:calc(72px + env(safe-area-inset-bottom))}} /* clear of the bottom bar */
 @media (max-width:699px){.ftop.top .ltt h1{display:block;font-size:18px;line-height:24px}.ltm{padding:0 4px}.lbtns{flex:1 1 100%}.lbtns:empty{display:none}}
 
 /* Metronome sheet, Find my tempo and the timing hub (0.66.0) */
@@ -1716,6 +1719,9 @@ button.chip{height:44px}.lhx{min-height:44px}
 .dstage .tapbtn{height:64px;background:none;font-size:13px}
 .dstage .srs{width:min(100%,640px);max-height:38vh}
 .dstage .srs.grand{width:min(100%,520px);max-height:42vh}
+@media (min-width:600px) and (max-height:760px){.dstage .srs{max-height:34vh}.dstage .srs.grand{max-height:36vh}} /* Fold open: the answer buttons stay on the screen */
+@media (min-width:600px) and (max-height:760px){.dstage .lhm{gap:6px}.dstage .lhm .prompt{padding-top:0;padding-bottom:0}} /* and the question under the bar (Left hand memory) */
+@media (min-width:600px) and (max-height:760px){.dstage .rcwrap{gap:6px}.dstage .rcstaff{margin:4px 0}.dstage .rcwrap .tapbtn{height:44px}} /* rhythm lesson: the "No piano?" line stays whole */
 .dstage .srbox.intro .srs{width:min(100%,640px)}
 .dstage .staff{display:block;width:min(100%,520px);height:auto;max-height:36vh;margin:0 auto}
 .dstage .staff.phr{width:min(100%,640px)}
@@ -1871,6 +1877,10 @@ button.chip{height:44px}.lhx{min-height:44px}
 .gstart-sc .gstart{margin-top:4px}
 .gstart-sc .gwhy{text-align:left}
 .gstart-sc .blk>.cap+*{margin-top:8px}
+.gstart-sc .glen{gap:0}.gstart-sc .glen button{min-width:0;padding:0} /* all eight lengths on a phone */
+.gstart-sc .gtypes{flex-wrap:wrap;overflow:visible;column-gap:12px}
+.top:has(+.gstart-sc) h1{white-space:normal;font-size:18px;line-height:22px}
+@media (min-width:600px) and (max-height:760px){.gstart-sc .gmapblk{order:1}} /* Fold open: Start stays on the screen, the map under it */
 /* After a try (new look): one number a row, not a two column table */
 .rsheet .res{display:flex;flex-direction:column;gap:0}
 .rsheet .res>div{display:flex;flex-direction:row-reverse;align-items:baseline;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)}

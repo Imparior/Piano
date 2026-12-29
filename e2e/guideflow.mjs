@@ -90,9 +90,9 @@ await sleep(300);
 await planSong(page, 'shchedryk');
 await page.click('[data-act=gd][data-x=type][data-v=flow]');
 await page.click('[data-act=gd][data-x=len][data-v="15"]');
-await page.waitForFunction(() => /without a pause/.test(document.getElementById('gplan').textContent), null, { timeout: 20000 });
+await page.waitForFunction(() => /without a wait/.test(document.getElementById('gplan').textContent), null, { timeout: 20000 });
 const rows = await page.$$eval('#gplan .row', (x) => x.map((r) => r.textContent.replace(/\s+/g, ' ').trim()));
-ok(/^Bars \d+–\d+ once through/.test(rows[0]) && /^Bar 16 into 17 without a pause/.test(rows[1]), 'Flow plan: a known part, then the connection he pauses at: ' + JSON.stringify(rows));
+ok(/^Bars \d+–\d+ once through/.test(rows[0]) && /^Bar 16 into 17 without a wait/.test(rows[1]), 'Flow plan: a known part, then the connection he pauses at: ' + JSON.stringify(rows));
 ok(!rows.some((r) => /Rhythm|bpm|New:/.test(r)), 'no rhythm, tempo or new material in a Flow sitting');
 await shot('flow-start');
 
@@ -120,7 +120,7 @@ ok(/Bar 16 into 17/.test(await text('#lesTitle')), 'the header names it: ' + awa
 await play({ stopAt: 16 });
 await settle();
 g = await gd();
-ok(!g.pend && g.kind === 'flow' && /A pause of \+0\.\d s at the connection/.test(g.msg), 'a stop there: not passed, it says how long: ' + g.msg);
+ok(!g.pend && g.kind === 'flow' && /You waited \+0\.\d s at the bar line/.test(g.msg), 'a stop there: not passed, it says how long: ' + g.msg);
 await shot('flow-pause');
 await sleep(1500);
 await play();
@@ -133,7 +133,7 @@ ok(rec.length === 1 && /\|B\|16>17$/.test(rec[0][0]) && rec[0][1].w.at(-1) === 1
 await next();
 
 g = await gd();
-ok(g.done.some((d) => d[0] === 'flow' && d[1] === 'done' && d[2] === true && d[3] === 'No pause'), 'the connection block is done: ' + JSON.stringify(g.done));
+ok(g.done.some((d) => d[0] === 'flow' && d[1] === 'done' && d[2] === true && d[3] === 'No wait'), 'the connection block is done: ' + JSON.stringify(g.done));
 ok(g.kind === 'flowlisten' && g.step === 'listen', 'then listen and play (one connection was weak): ' + JSON.stringify(g));
 await page.click('[data-act=gd][data-x=got]');
 await page.waitForFunction(() => { const G = window.__piano.gd(); return G.steps[G.si].mode === 'flow' && !G.pend; }, null, { timeout: 9000 });
@@ -147,7 +147,7 @@ l = (await log()).at(-1);
 ok((await log()).length === n1 + 1 && l.ab && l.end === 'choice' && l.keys.length >= 4, 'stopped in the middle: the try is kept: ' + JSON.stringify([l.end, l.keys.length]));
 ok(await page.evaluate(() => window.__piano.state().screen) === 'guidedone', 'summary');
 const sum = await text('.scroll');
-ok(/once through/.test(sum) && /Bar 16 into 17/.test(sum) && /No pause/.test(sum), 'the summary says what each part showed: ' + sum);
+ok(/once through/.test(sum) && /Bar 16 into 17/.test(sum) && /No wait/.test(sum), 'the summary says what each part showed: ' + sum);
 await shot('flow-done');
 const flow = await page.evaluate(() => window.__piano.cfg().flow);
 ok(flow.on === false && flow.mode === 'guided' && flow.loop === true, 'his own Flow settings are as before: ' + JSON.stringify(flow));

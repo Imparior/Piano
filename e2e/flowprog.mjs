@@ -106,7 +106,7 @@ const setup = async (p) => {
   if (open) await p.page.click('#fsetup .fshead .ib'); else if (await p.page.locator('#setupBtn').count()) await p.page.click('#setupBtn');
   await p.sleep(200);
 };
-const HINT = /You pause between bars 16 and 17\. ?Fix 16 into 17/;
+const HINT = /You wait between bars 16 and 17\. ?Fix 16 into 17/;
 const hint = async (p) => (await p.page.locator('#fhint .fhint').count()) ? p.text('fhint') : '';
 const waitHint = (p) => p.page.waitForSelector('#fhint .fhint', { timeout: 15000 });
 // Learn passes of bars 15-18 with a stop of 0.7 s before bar 17
@@ -138,11 +138,11 @@ async function hintAndPanel() {
   ok(HINT.test(await hint(p)), 'the hint: ' + (await hint(p)));
   await p.page.waitForSelector('#fprog .fpline', { timeout: 15000 });
   const t = await p.text('fprog');
-  ok(/Usual pause 0\.[6-8] s/.test(t) && /never without a pause yet/.test(t), 'the bar line: ' + t.slice(0, 400));
+  ok(/Usual wait 0\.[6-8] s/.test(t) && /never without a wait yet/.test(t), 'the bar line: ' + t.slice(0, 400));
   ok(/You often stop here\. 5 tries, 1 day\./.test(t) && /Practice: stopped 5 of 5/.test(t), 'state and the way of playing');
   ok((await p.page.locator('#fprog .fpday').count()) === 1, 'one day, one row');
   ok(/Measured from [A-Z][a-z]{2} \d+\./.test(t), 'since when there is data');
-  ok(!/Fastest steady tempo/.test(t), 'no steady tempo without 3 runs without a pause');
+  ok(!/Fastest steady tempo/.test(t), 'no steady tempo without 3 runs without a wait');
   const opts = await p.page.locator('#fprog select option').allTextContents();
   ok(opts.some((x) => /^15 into 16$/.test(x)) && opts.some((x) => /^16 into 17 · 0\.\d s$/.test(x)), 'the bar lines: ' + opts.join(', '));
   await p.page.locator('#fprog .fpline').scrollIntoViewIfNeeded();

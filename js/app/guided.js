@@ -396,13 +396,13 @@ export function gdFlowRun(P, x, { why = null } = {}) {
     if (j.good == null) { G.msg = 'That one could not be measured. Play it again.'; gdPaint(); return; }
     lessonTry(P, s.spot, j.good);
     ok = j.good;
-    msg = j.good ? 'Across without a pause.' : j.why === 'notes' ? 'A wrong or missed note. Again from the first note.' : j.kind === 'pause' || j.kind === 'stop' ? `A pause of +${(j.ex / 1000).toFixed(1)} s at the connection. Again from the first note.` : 'A pause elsewhere in these notes. Again from the first note.';
-    note = ok ? 'No pause' : 'Still a pause or a slip';
+    msg = j.good ? 'Across without a wait.' : j.why === 'notes' ? 'A wrong or missed note. Again from the first note.' : j.kind === 'pause' || j.kind === 'stop' ? `You waited +${(j.ex / 1000).toFixed(1)} s at the bar line. Again from the first note.` : 'You waited elsewhere in these notes. Again from the first note.';
+    note = ok ? 'No wait' : 'Still a wait or a slip';
   } else {
     const res = { r: x.r, errs: x.errs, missed: x.missed.length, from: x.from, to: P.to, bar: x.bar, end: null, mode: s.recall ? 'recall' : 'notes' };
     const pauses = x.r.gaps.filter((g) => g.kind === 'pause' || g.kind === 'stop').length;
     ok = !pauses && !x.errs;
-    note = [pauses ? `${pauses} ${pauses === 1 ? 'pause' : 'pauses'}` : x.r.conf !== 'low' ? 'No pauses' : 'Played', x.errs ? `${x.errs} wrong` : ''].filter(Boolean).join(', ');
+    note = [pauses ? `${pauses} ${pauses === 1 ? 'wait' : 'waits'}` : x.r.conf !== 'low' ? 'No waits' : 'Played', x.errs ? `${x.errs} wrong` : ''].filter(Boolean).join(', ');
     msg = flowSum(res).title + '.';
   }
   G.note = note; G.msg = msg; G.tries.push({ ok }); G.btries.push({ ok });

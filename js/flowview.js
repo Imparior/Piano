@@ -96,7 +96,7 @@ export function flowLine(m) {
   if (m.res && m.show) return flowSay(m.res);
   if (m.guided) {
     const fol = m.tcfg.mode === 'adaptive' && !(m.clickPiano && m.guide.click);
-    return `${m.clickPiano && m.guide.click ? 'The piano clicks. Come in on any click.' : m.guide.cin === 2 ? 'Two bars of clicks, then you.' : 'One bar of clicks, then you.'} ${fol ? 'The click follows a gradual change, not your pauses.' : 'The click never waits.'}`;
+    return `${m.clickPiano && m.guide.click ? 'The piano clicks. Come in on any click.' : m.guide.cin === 2 ? 'Two bars of clicks, then you.' : 'One bar of clicks, then you.'} ${fol ? 'The click follows a gradual change, not your waits.' : 'The click never waits.'}`;
   }
   if (m.wait === 'after' && m.res) {
     if (m.loop) return b(esc(flowSum(m.res).title) + '.', 'The next pass starts when you play.');

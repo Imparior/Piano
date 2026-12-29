@@ -59,7 +59,7 @@ export function gBlockLine(b) {
     tempo: b.bpm ? `${bars} at ${b.bpm} bpm` : `${bars} in time`,
     rhythm: `Rhythm of ${l}`,
     break: 'Take a break',
-    flow: `${spotWords(b)} without a pause`,
+    flow: `${spotWords(b)} without a wait`,
     flowknown: `${bars} once through`,
     flowlisten: `Listen, then play ${l}`,
     flowlong: `${bars} in one go`,
@@ -99,7 +99,7 @@ export function stepWords(b, s) {
     : s.mode === 'understand' ? 'What stays and what changes. Read it, then play.'
     : s.rt === 'listen' ? 'Listen once, with the click and the count.'
     : s.rt === 'tap' ? `Tap the rhythm on any key, no notes. ${count}`
-    : s.mode === 'flow' ? (s.spot ? `${h}. Play it once across without a pause.` : s.free ? 'Play them as you like. Nothing is judged.' : `${s.recall ? 'From memory' : h}. One time through, nothing stops you.`)
+    : s.mode === 'flow' ? (s.spot ? `${h}. Play it once across without a wait.` : s.free ? 'Play them as you like. Nothing is judged.' : `${s.recall ? 'From memory' : h}. One time through, nothing stops you.`)
     : s.cut ? `${h}. Only ${low(barsLabel(s.from, s.to))} now, then the whole again.`
     : s.mode === 'rhythm' ? `${h}${part}, in time with the click. ${count}`
     : s.seam != null && s.id === 'lvL' && s.win ? `Left hand alone: the last sound of bar ${s.seam}, then the first of bar ${s.seam + 1}.`
