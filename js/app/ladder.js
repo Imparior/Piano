@@ -19,7 +19,7 @@ import { G, gdForecast, gdStop } from './guided.js';
    The plan "Fix abrupt song block in lessons", approved by Viktor 2026-12-11 1:07 PM ET ("Да: лесенка в сессии +
    урок"): the piece block of a session (and Today's "Lesson: <piece>") runs a ladder (js/engine/ladder.js). piece.js
    judges what is learned; the ladder gives the order and the rules inside a step: two misses in a row from memory =
-   one run with the notes, then from memory again; three misses with the notes = the worst bar or one hand until two
+   one try with the notes, then from memory again; three misses with the notes = the worst bar or one hand until two
    clean; never other bars; 8 runs of a step without passing = From the start. No step-back or prerequisite sheets. */
 const ladSong = (b) => allSongs().find((x) => x.id === b.p.song) || findSong(b.p.song);
 
@@ -147,7 +147,7 @@ export function ladInfo() {
   if (!b || !S.sp || !b.runs.includes(S.sp.sesRun)) return null;
   const L = b.lad.L, st = b.lad.st, s = L.steps[st.i] || L.steps[L.steps.length - 1], n = L.steps.indexOf(s) + 1;
   const sub = st.sub === 'notes' ? 'once with the notes' : st.sub === 'hard' && st.hard ? E.ladBars(st.hard.from, st.hard.to) + (st.hard.hands !== s.hands ? ', ' + ({ R: 'right hand', L: 'left hand', B: 'both hands' })[st.hard.hands] : '') + ' with the notes' : '';
-  const warn = st.sub === 'notes' ? 'Two misses in a row from memory: one run with the notes, then from memory again. Same bars, nothing else changes.'
+  const warn = st.sub === 'notes' ? 'Two misses in a row from memory: one try with the notes, then from memory again. Same bars, nothing else changes.'
     : st.sub === 'hard' ? 'Three misses with the notes: this part alone until two clean in a row, then ' + E.ladBars(s.from, s.to) + ' again.'
       : S.ses.over && s.id !== 'start' ? 'Planned time is up: this step finishes, then From the start.' : '';
   const r = b.run || {};
@@ -155,7 +155,7 @@ export function ladInfo() {
   // offers the way back, so the step it names is never mistaken for the bars on screen (Viktor's screenshot 2026-12-13:
   // "2 · Review: bars 1–4" over bars 17–20)
   const P = S.sp, away = !st.end && !b.lad.pend && r.type === 'song' && offBlock(P);
-  const off = away ? 'On screen: ' + E.ladBars(P.from, P.to).replace(/^B/, 'b') + (smode() === 'recall' ? ' from memory' : smode() === 'notes' ? ' with notes' : smode() === 'rhythm' ? ' in rhythm' : ', play-through') + ', not this step. Runs here do not move the lesson.' : '';
+  const off = away ? 'On screen: ' + E.ladBars(P.from, P.to).replace(/^B/, 'b') + (smode() === 'recall' ? ' from memory' : smode() === 'notes' ? ' with notes' : smode() === 'rhythm' ? ' in rhythm' : ', play-through') + ', not this step. Tries here do not move the lesson.' : '';
   return { off, rows: E.ladderRows(L, st), n, title: s.title + ': ' + (s.id === 'new' ? E.ladBars(s.from, s.to) + ' with notes' : s.id === 'join' ? E.ladBars(s.from, s.to) + ' in one go, from memory' : s.id === 'remind' && !st.warm && s.warm ? E.ladBars(s.from, s.to) : s.id === 'start' ? E.ladBars(r.from ?? s.from, r.to ?? s.to) : s.sub),
     sub, count: st.end ? 'Lesson done' : E.ladderCount(L, st), why: s.why, warn, listen: !!r.listen && !st.end, goal: L.goal, open: !!cfg.song.ladOpen, ctl: !!cfg.song.lesCtl };
 }
@@ -281,7 +281,7 @@ export function sesLine(b) {
   const r = b.run, d = runTally(r);
   const n = b.n + (d ? d.n - (r.cn || 0) : 0), ok = b.ok + (d ? d.ok - (r.cok || 0) : 0);
   const song = r && r.type === 'song' && b.p.part !== 'cold';
-  if (!n) return song || (r && (r.type === 'pattern' || r.type === 'rc')) ? 'No runs yet' : 'No answers yet';
+  if (!n) return song || (r && (r.type === 'pattern' || r.type === 'rc')) ? 'No tries yet' : 'No answers yet';
   return ok + ' of ' + n + ' ' + E.unitText(song ? 'clean' : (d && d.u !== 'clean' && d.u) || b.u, n);
 }
 

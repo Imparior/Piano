@@ -288,7 +288,7 @@ export function rcAbort() {
   const R = S.rc;
   if (!R || (R.st !== 'run' && R.st !== 'wake')) return;
   rcHush(); rcPadOff();
-  R.st = 'stopped'; R.fb = ['m', 'Stopped: a run cut short is not stored'];
+  R.st = 'stopped'; R.fb = ['m', 'Stopped: a try cut short is not stored'];
   rcPlanNow();
   if (S.screen === 'rcx') show('rcx');
 }
@@ -311,7 +311,7 @@ function rcEnd() {
     show('rcx');
     return;
   }
-  if (!R.presses.length) { R.st = 'idle'; R.fb = ['m', 'Nothing was played: the run is not counted']; show('rcx'); return; }
+  if (!R.presses.length) { R.st = 'idle'; R.fb = ['m', 'Nothing was played: the try is not counted']; show('rcx'); return; }
   const M = E.rcMatch(P.exp, R.presses, { beatMs: P.beatMs, win: P.win, any: P.anyKey, hold: P.hold });
   const sc = E.rcScore(M, P, R.presses);
   const r = E.rcFinish(ST.data, P, sc, M, R.presses, { now: Date.now(), lat: R.lat, check: R.check });
@@ -372,7 +372,7 @@ export function rcAct(a, v) {
     case 'rc-step': if (R) rcStep(v); return true;
     case 'rc-go': case 'rc-again': if (R && R.st !== 'run') { rcPlanNow(); rcBegin(); } return true;
     case 'rc-listen': if (R && R.st !== 'run') { rcPlanNow(true); rcBegin(); } return true;
-    case 'rc-stop': if (R) { rcHush(); rcPadOff(); R.st = 'idle'; R.fb = ['m', 'Stopped: a run cut short is not stored']; rcPlanNow(); show('rcx'); } return true;
+    case 'rc-stop': if (R) { rcHush(); rcPadOff(); R.st = 'idle'; R.fb = ['m', 'Stopped: a try cut short is not stored']; rcPlanNow(); show('rcx'); } return true;
     case 'rc-cont': if (R && sesOwn(R)) sesDrillDone(''); return true;
     case 'rc-pick': {
       const W = R && R.which;

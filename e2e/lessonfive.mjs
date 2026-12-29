@@ -39,7 +39,7 @@ page.on('pageerror', (e) => errors.push(e.message));
 const sleep = (ms) => page.waitForTimeout(ms);
 await page.goto(process.env.URL || 'http://localhost:8123/'); await sleep(500);
 await page.evaluate(() => window.__piano.go('home'));
-await page.click('.top .chip'); await page.click('[data-act=midi-connect]'); await sleep(200);
+await page.click('[data-go=connect]:visible'); await page.click('[data-act=midi-connect]'); await sleep(200);
 const shot = async (n) => { if (shots) await page.screenshot({ path: `${shots}/${n}.png` }); };
 const gd = () => page.evaluate(() => { const G = window.__piano.gd(); return G && { over: G.over, kind: G.blk && G.blk.kind, run: !!(G.blk && G.blk.run), from: G.blk && G.blk.from, to: G.blk && G.blk.to, si: G.si, steps: (G.steps || []).map((s) => [s.from + 1, s.to, s.hands, s.cut ? 'cut' : ''].join(' ')), tries: G.tries.length, msg: G.msg, done: G.done.map((d) => [d.kind, d.from + 1, d.to, d.ok].join(' ')) }; });
 const text = (sel) => page.evaluate((s) => { const e = document.querySelector(s); return e && e.offsetParent ? e.textContent.replace(/\s+/g, ' ').trim() : null; }, sel);

@@ -161,5 +161,5 @@ test('Perform: the mistakes are those of its judge, not the marks of the run', (
 
 test('names: his own name wins, several songs have no bars', () => {
   assert.equal(fileBase({ ...row, renamed: 1, name: 'First full one / take 2' }, about), 'First_full_one_take_2_2026-12-24_22-45_M1-2');
-  assert.equal(fileBase({ t: row.t, ms: 1000, name: 'Practice, By feel' }, about), 'Practice_2026-12-24_22-45');
+  assert.equal(fileBase({ t: row.t, ms: 1000, name: 'Practice, By feel' }, about), 'Drills_2026-12-24_22-45');
 });

@@ -132,6 +132,7 @@ S.bk = BK.createBackup({
 });
 
 V.setMark((wide) => BK.markHtml(S.bk, wide));
+V.setRail(() => S.midi);
 
 window.__piano.bkReady = window.__piano.arcReady.then(() => S.bk.boot()).then(() => { if (S.screen === 'settings') repaint(); });
 
@@ -140,3 +141,12 @@ window.__piano.bk = S.bk;
 midi.autoConnect();
 
 initSW().then(() => checkUpdate(false));
+
+// Esc closes a sheet that a tap outside closes (design: sheets are side plates).
+addEventListener('keydown', (e) => { if (e.key !== 'Escape' || e.defaultPrevented) return; const bg = document.querySelector('#sheet .sheetbg[data-bg]'); if (bg) { e.preventDefault(); bg.click(); } });
+// A sheet with no control that closes it gets an × in its corner: on a phone it fills the screen and has no outside.
+const sheetRoot = document.getElementById('sheet');
+new MutationObserver(() => {
+  const s = sheetRoot.querySelector('.sheetbg[data-bg]>.sheet');
+  if (s && !s.querySelector('[data-act="sheet"][data-v=""],[data-act$="-close"],[data-v="close"],[aria-label="Close"]')) s.insertAdjacentHTML('afterbegin', '<button class="sclose" data-act="sheet" data-v="" aria-label="Close">×</button>');
+}).observe(sheetRoot, { childList: true, subtree: true });

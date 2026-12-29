@@ -207,7 +207,7 @@ export function blockHtml(bk, S) {
   const [txt, col] = PHASE[B.phase] || PHASE.off;
   const pend = B.pend.att + B.pend.ans + B.pend.rec ? [B.pend.att ? plural(B.pend.att, 'song try', 'song tries') : '', B.pend.ans ? plural(B.pend.ans, 'answer', 'answers') : '', B.pend.rec ? plural(B.pend.rec, 'recording text', 'recording texts') : ''].filter(Boolean).join(', ') : 'None';
   const lr = st.lastRes;
-  const got = lr && lr.pulled && (lr.pulled.items || lr.pulled.runs || lr.pulled.attempts) ? ' · took in ' + [lr.pulled.items ? plural(lr.pulled.items, 'item', 'items') : '', lr.pulled.runs ? plural(lr.pulled.runs, 'song run', 'song runs') : '', lr.pulled.attempts ? plural(lr.pulled.attempts, 'try', 'tries') : ''].filter(Boolean).join(', ') : '';
+  const got = lr && lr.pulled && (lr.pulled.items || lr.pulled.runs || lr.pulled.attempts) ? ' · took in ' + [lr.pulled.items ? plural(lr.pulled.items, 'item', 'items') : '', lr.pulled.runs ? plural(lr.pulled.runs, 'song try', 'song tries') : '', lr.pulled.attempts ? plural(lr.pulled.attempts, 'try', 'tries') : ''].filter(Boolean).join(', ') : '';
   const others = Object.values(st.devices || {}).sort((a, b) => b.last - a.last);
   const snaps = S.bkSnaps;
   return `<div class="blk flush" id="bkBlock">${cap}

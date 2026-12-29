@@ -191,19 +191,19 @@ export const dots = (lv) => `<span class="dots">${lv.map((l, i) => `<i class="${
 /* ---------- Songs modes (0.16.0, redesign stage 2) ---------- */
 // Hand-set song tempo bounds (0.25.1)
 export const BPM_MIN = 20, BPM_MAX = 240;
-export const MODES = [['notes', 'Learn'], ['recall', 'Recall'], ['rhythm', 'Rhythm'], ['perf', 'Performance']];
+export const MODES = [['notes', 'Learn'], ['recall', 'From memory'], ['rhythm', 'Rhythm'], ['perf', 'Performance']];
 const MODE_OF = { n: 'notes', c: 'recall', r: 'rhythm', p: 'perf' };
-export const MODE_LABEL = { notes: 'Learn', recall: 'Recall', rhythm: 'Rhythm', perf: 'Performance' };
+export const MODE_LABEL = { notes: 'Learn', recall: 'From memory', rhythm: 'Rhythm', perf: 'Performance' };
 export const MLINE = {
   notes: 'Notes and fingers on the timeline; letters only while you hold the eye. The next note or chord waits for you; for a chord all its keys count, in any order. A wrong key is marked red and you play on.',
-  recall: 'From memory: no timeline, no marker. Hint shows the next note or chord; a run with a Hint or Listen does not count.',
+  recall: 'From memory: no timeline, no marker. Hint shows the next note or chord; a try with a Hint or Listen does not count.',
   rhythm: 'The line moves at the tempo and does not wait. Graded: on the beat, chord changes on time, note lengths, steady tempo.',
   perf: 'Play it through. Nothing on screen helps, nothing waits or stops. The first try of the day counts.',
 };
 // The same line for the staff view (0.26.0)
 export const MLINE_STAFF = {
   notes: 'Notes and fingers on the staff (letters only while you hold the eye): right hand on the top staff, left hand on the bottom one. The next note or chord waits for you; for a chord all its keys count, in any order. A wrong key is marked red and you play on. Tap a finger number or a note to change the finger.',
-  recall: 'From memory: the staff shows only the bars, each note appears as you play it. Hint shows the next note or chord; a run with a Hint or Listen does not count.',
+  recall: 'From memory: the staff shows only the bars, each note appears as you play it. Hint shows the next note or chord; a try with a Hint or Listen does not count.',
 };
 export const barsText = (from, to) => (to - from === 1 ? 'Bar ' + (from + 1) : 'Bars ' + (from + 1) + '–' + to);
 
@@ -267,9 +267,9 @@ export function vSongs(S, songs, x) {
   }).join('');
   return `<div class="top"><h1>Songs</h1><button class="btn" data-go="recs">Recordings</button><button class="btn" data-act="song-import">Import MIDI</button></div>
   <div class="scroll"><div class="grid g2"><div class="grid">${rows}</div>
-  <div class="grid"><div class="blk"><p class="cap">How it works</p><div class="meta">Each piece has four modes. <b class="hi">Learn</b>: the timeline shows notes and fingers, the next note waits. <b class="hi">Recall</b>: the same from memory; a Hint shows one note, and a run with a Hint does not count. <b class="hi">Rhythm</b>: the line moves; on the beat, lengths and tempo are graded. <b class="hi">Performance</b>: play through, nothing helps or waits.<br><br>Bars that are the same are one pattern (same letter): learned once. The word of a bar comes from your tries of that bar. A piece is learned when the first Performance try of the day passes twice: the next day and 4 or more days later.</div></div>
+  <div class="grid"><div class="blk"><p class="cap">How it works</p><div class="meta">Each piece has four modes. <b class="hi">Learn</b>: the timeline shows notes and fingers, the next note waits. <b class="hi">From memory</b>: the same from memory; a Hint shows one note, and a try with a Hint does not count. <b class="hi">Rhythm</b>: the line moves; on the beat, lengths and tempo are graded. <b class="hi">Performance</b>: play through, nothing helps or waits.<br><br>Bars that are the same are one pattern (same letter): learned once. The word of a bar comes from your tries of that bar. A piece is learned when the first Performance try of the day passes twice: the next day and 4 or more days later.</div></div>
   <div class="blk"><p class="cap">Left hand</p><div class="meta">Every piece keeps one melody and can take several left-hand patterns: Bass note, Root and fifth, Chord on beat 1, Chord on 1 and 3, Broken chord, Alberti, and Waltz in 3/4. Chords are in root position: the lowest key is the chord's name.<br><br>The right hand's progress is kept for every pattern. Left hand and both hands start fresh with a new pattern, but bars that are the same are learned once.<br><br>The app offers the next pattern when the piece passes Performance with the current one. A pattern ahead of your skill map is never locked: it adds a short drill before the piece.</div></div>
-  <div class="blk"><p class="cap">Old songs</p><div class="meta">“Ode to Joy · chords” and “Jingle Bells · broken chords” are left-hand patterns of their pieces now. Their old runs stay in History. Left-hand bars start fresh: the chords changed from close position (F = C F A) to root position (F = F A C).</div></div>
+  <div class="blk"><p class="cap">Old songs</p><div class="meta">“Ode to Joy · chords” and “Jingle Bells · broken chords” are left-hand patterns of their pieces now. Their old tries stay in History. Left-hand bars start fresh: the chords changed from close position (F = C F A) to root position (F = F A C).</div></div>
   <div class="blk"><p class="cap">Import</p><div class="meta">A standard MIDI file (.mid). You choose which track is the right and the left hand; phrases are suggested from bars and rests.</div></div></div></div></div>`;
 }
 
@@ -320,7 +320,7 @@ export function vSong(S, cfg, chip, x) {
   const pedSw = x.pedal == null ? '' : sw('sg', x.pedal, 'Pedal', ' data-x="pedal"');
   let ctl;
   if (m === 'notes') ctl = `<button class="btn" data-act="song-restart" id="runBtn">Restart</button><button class="btn" data-act="song-listen" id="lsBtn">Listen</button>${vseg([['tl', 'Timeline'], ['staff', 'Staff']])}${sw('sg', c.fingers !== false, 'Fingers', ' data-x="fingers"')}${stf ? guides : ''}${tempoCtl}${metroCtl}`;
-  else if (m === 'recall') ctl = `<button class="btn pri" data-act="sg" data-x="hint" id="hintBtn">Hint</button><button class="btn" data-act="song-listen" id="lsBtn">Listen</button><button class="btn" data-act="song-restart" id="runBtn">Restart</button>${vseg([['blank', 'Blank'], ['staff', 'Staff']], !!(x.mem && x.mem.fade !== 'off'))}<span class="meta">Both count as help: the run is kept but not counted.</span>${x.mem ? memCtl(x.mem) : ''}`;
+  else if (m === 'recall') ctl = `<button class="btn pri" data-act="sg" data-x="hint" id="hintBtn">Hint</button><button class="btn" data-act="song-listen" id="lsBtn">Listen</button><button class="btn" data-act="song-restart" id="runBtn">Restart</button>${vseg([['blank', 'Blank'], ['staff', 'Staff']], !!(x.mem && x.mem.fade !== 'off'))}<span class="meta">Both count as help: the try is kept but not counted.</span>${x.mem ? memCtl(x.mem) : ''}`;
   else if (m === 'rhythm' && x.rt && x.rt.own) ctl = `<button class="btn pri" data-act="rt" data-x="go" id="runBtn">${x.rt.main}</button>${tempoCtl}${RT_GEAR}${x.rt.st !== 'see' ? vseg([['tl', 'Timeline'], ['staff', 'Staff'], ['blank', 'Blank']]) : ''}${delay}`; // Rhythm Trainer Listen / See / Tap (0.67.0): the trainer's own Start, always with the click
   else if (m === 'rhythm') ctl = `<button class="btn pri" data-act="song-start" id="runBtn">Start</button><button class="btn" data-act="song-listen" id="lsBtn">Listen</button>${tempoCtl}${metroCtl}${stf ? guides : ''}${vseg([['tl', 'Timeline'], ['staff', 'Staff'], ['blank', 'Blank']])}${delay}`;
   else ctl = `<button class="btn pri" data-act="song-start" id="runBtn">Start</button>${scopeSeg(x)}${tempoCtl}${metroCtl}${delay}`;
@@ -378,7 +378,7 @@ function songFrameHtml(a) {
     set = `${vseg([['tl', 'Timeline'], ['staff', 'Staff']])}<div class="frow">${sw('sg', c.fingers !== false, 'Fingers', ' data-x="fingers"')}${stf ? guides : ''}</div>${tempoPct}${msrc}`;
   } else if (m === 'recall') {
     dock = `<button class="btn pri" data-act="sg" data-x="hint" id="hintBtn">Hint</button><button class="btn" data-act="song-listen" id="lsBtn">Listen</button><button class="btn" data-act="song-restart" id="runBtn">Restart</button>`;
-    set = `${vseg([['blank', 'Blank'], ['staff', 'Staff']], !!(x.mem && x.mem.fade !== 'off'))}<span class="meta">Hint and Listen both count as help: the run is kept but not counted.</span>${x.mem ? memCtl(x.mem) : ''}`;
+    set = `${vseg([['blank', 'Blank'], ['staff', 'Staff']], !!(x.mem && x.mem.fade !== 'off'))}<span class="meta">Hint and Listen both count as help: the try is kept but not counted.</span>${x.mem ? memCtl(x.mem) : ''}`;
   } else if (m === 'rhythm' && x.rt && x.rt.own) {
     dock = `<button class="btn pri" data-act="rt" data-x="go" id="runBtn">${x.rt.main}</button>${bpmSet}${RT_GEAR}`;
     set = `${x.rt.st !== 'see' ? vseg([['tl', 'Timeline'], ['staff', 'Staff'], ['blank', 'Blank']]) : ''}<div class="frow">${stf ? guides : ''}</div>${tempoPct}${delay}`;
@@ -438,7 +438,7 @@ export function rhythmResult(r) {
 
 // Result block of a Performance run. r = perfScore result + { first, line, tempoLine, where }
 export function perfResult(r) {
-  const chip = !r.first ? ['mut', 'Practice run'] : r.pass ? ['ok', 'Pass'] : ['no', 'Not yet'];
+  const chip = !r.first ? ['mut', 'Practice try'] : r.pass ? ['ok', 'Pass'] : ['no', 'Not yet'];
   const st = r.stops.length;
   return `<div class="blk"><div class="vrow"><span class="verdict ${chip[0]}">${chip[1]}</span><span class="meta">${esc(r.line)}</span></div>
    <div class="res"><div><div class="kpi">${Math.round(r.notes * 100)} %</div><div class="meta">right notes</div></div><div><div class="kpi">${Math.round(r.onBeatShare * 100)} %</div><div class="meta">on the beat</div></div><div><div class="kpi">${st}</div><div class="meta">${st ? (st === 1 ? 'stop' : 'stops') + ' · ' + r.stops.map((x) => 'bar ' + (x.bar + 1) + ', ' + (x.ms / 1000).toFixed(1) + ' s').join('; ') : 'stops'}</div></div></div>
@@ -465,10 +465,10 @@ export function barSheet(song, info, words) {
     return `<div class="row"><div class="g"><div class="t"><span class="hand ${h === 'R' ? 'r' : 'l'}">${h === 'R' ? 'Right' : 'Left'}${esc(pn)} · ${esc(x.p)}</span> <span class="meta">${esc(chs + notes(h))}</span></div><div class="meta">${others.length ? `Same as ${others.length === 1 ? 'bar' : 'bars'} ${ranges(others)}: progress is shared (${x.bars.length} bars)` : 'Only in this bar'}${h === 'R' && song.base ? ' · kept for every left-hand pattern' : ''}</div></div>${chip(h)}</div>`;
   };
   const md = (k, l) => { const v = info.modes[k]; return l + ' ' + (v ? v.clean + '/' + v.runs : '—'); };
-  const both = info.both === 'B' ? `<div class="row"><div class="g"><div class="t"><span class="hand b">Both</span></div><div class="meta">Clean runs: ${[md('n', 'Learn'), md('c', 'Recall'), md('r', 'Rhythm'), md('p', 'Performance')].join(' · ')}</div></div>${chip('B')}</div>` : `<div class="row"><div class="g"><div class="meta">Clean runs: ${[md('n', 'Learn'), md('c', 'Recall'), md('r', 'Rhythm'), md('p', 'Performance')].join(' · ')}</div></div></div>`;
+  const both = info.both === 'B' ? `<div class="row"><div class="g"><div class="t"><span class="hand b">Both</span></div><div class="meta">Clean tries: ${[md('n', 'Learn'), md('c', 'From memory'), md('r', 'Rhythm'), md('p', 'Performance')].join(' · ')}</div></div>${chip('B')}</div>` : `<div class="row"><div class="g"><div class="meta">Clean tries: ${[md('n', 'Learn'), md('c', 'From memory'), md('r', 'Rhythm'), md('p', 'Performance')].join(' · ')}</div></div></div>`;
   const from = Math.max(0, info.bar - 1), to = Math.max(from + 2, info.bar + 1);
   return `<div class="h2">Bar ${info.bar + 1}</div><div class="blk flush">${row('R')}${row('L')}${both}</div>
-   <p class="meta" style="margin:0">Per bar, per hand, per mode the app keeps runs, clean runs, errors and the last time. They survive when old runs are trimmed.</p>
+   <p class="meta" style="margin:0">Per bar, per hand, per mode the app keeps tries, clean tries, errors and the last time. They survive when old tries are trimmed.</p>
    <div class="btns eq"><button class="btn" data-act="sheet" data-v="">Close</button><button class="btn pri" data-act="sg" data-x="barloop" data-from="${from}" data-to="${Math.min(to, E.bars(song).length)}">Loop ${barsText(from, Math.min(to, E.bars(song).length)).toLowerCase()}</button></div>`;
 }
 
@@ -481,7 +481,7 @@ export function calSheet(c) {
   if (c.st === 'tap' && !c.ready) body = `<div class="cal"><div class="big">…</div></div><p class="meta" style="margin:0;text-align:center">Waiting for the piano's metronome.</p><div class="btns eq"><button class="btn" data-act="sg" data-x="calstop">Cancel</button></div>`;
   else if (c.st === 'tap') body = `<div class="taps">${Array.from({ length: 8 }, (_, i) => `<i class="${i < c.taps ? 'on' : i === c.taps ? 'now' : ''}"></i>`).join('')}</div><div class="cal"><div class="big">${c.taps} of 8</div></div><p class="meta" style="margin:0;text-align:center">Play any key on the piano exactly with each click${c.piano ? ' of the piano' : ''}.</p><div class="btns eq"><button class="btn" data-act="sg" data-x="calstop">Cancel</button></div>`;
   else if (c.st === 'chk') body = `<div class="cal"><div class="big">${c.chk.after > 0 ? '+' : ''}${c.chk.after} ms</div></div><p class="meta" style="margin:0;text-align:center">Your taps against the ${c.piano ? 'piano' : 'phone'} click: ${Math.abs(c.chk.before)} ms ${c.chk.before >= 0 ? 'after' : 'before'} it as they arrive, ${Math.abs(c.chk.after)} ms ${c.chk.after >= 0 ? 'after' : 'before'} it with the ${c.lat} ms correction (${c.chk.n} taps). Within ±30 ms is good.</p><div class="btns eq"><button class="btn" data-act="sg" data-x="${c.piano ? 'calpm' : 'cal'}">Calibrate again</button><button class="btn pri" data-act="mt-cal">Done</button></div>`;
-  else if (c.st === 'ok') body = `<div class="cal"><div class="big">${c.ms} ms</div></div><p class="meta" style="margin:0;text-align:center">${pmName ? `Your note reaches the app ${c.ms} ms after the piano's click as the app places it` : `Your note reaches the app ${c.ms} ms after the click you hear`} (middle of ${c.n} taps, spread ${c.spread} ms). Saved for this device. ${pmName ? 'Runs with Piano click' : 'Rhythm and Performance'} shift every note by this much.</p><div class="btns eq"><button class="btn" data-act="sg" data-x="${pmName ? 'calpm' : 'cal'}">Again</button><button class="btn pri" data-act="mt-cal">Done</button></div>${more}`;
+  else if (c.st === 'ok') body = `<div class="cal"><div class="big">${c.ms} ms</div></div><p class="meta" style="margin:0;text-align:center">${pmName ? `Your note reaches the app ${c.ms} ms after the piano's click as the app places it` : `Your note reaches the app ${c.ms} ms after the click you hear`} (middle of ${c.n} taps, spread ${c.spread} ms). Saved for this device. ${pmName ? 'Tries with Piano click' : 'Rhythm and Performance'} shift every note by this much.</p><div class="btns eq"><button class="btn" data-act="sg" data-x="${pmName ? 'calpm' : 'cal'}">Again</button><button class="btn pri" data-act="mt-cal">Done</button></div>${more}`;
   else body = `<div class="cal"><div class="big" style="color:var(--warn)">Too uneven</div></div><p class="meta" style="margin:0;text-align:center">${c.n < 6 ? `Only ${c.n} of 8 taps came with a click` : `Taps were spread over ${c.spread} ms`}, so the delay is not clear. Keep ${c.old} ms, or try again and play with the click, not after it.</p><div class="btns eq"><button class="btn" data-act="mt-cal">Keep ${c.old} ms</button><button class="btn pri" data-act="sg" data-x="${c.kind === 'pm' ? 'calpm' : c.kind === 'check' ? 'calchk' : 'cal'}">Try again</button></div>`;
   const intro = pmName ? "The piano's own metronome clicks 8 times. The app only estimates when it clicks, so this measures that and the MIDI delay together. About 10 seconds." : c.kind === 'check' ? 'Play 8 notes with the click. The app shows how far off they are before and after the correction.' : "The app clicks 8 times through this device's speaker. Bluetooth MIDI and the speaker both add delay; this measures both together. About 10 seconds.";
   return `<div class="h2">${what}</div><p class="meta" style="margin:0">${intro}</p>${body}`;
@@ -597,7 +597,7 @@ export function balanceBlock(b, from, n) {
     <div class="two"><span>Melody</span><i class="r" style="width:${b.rh * 2.4}px"></i><b>${b.rh}</b><span>Left hand</span><i class="l" style="width:${b.lh * 2.4}px"></i><b>${b.lh}</b></div>
     <div class="meta">How hard the keys were struck: the median MIDI velocity per hand, 1 to 127.${L ? ` The left hand was louder than the melody in <b class="hi">${L} of ${b.bars.length} bars</b> (yellow). Try the left hand lighter, the melody on top.` : ' The melody was on top in every bar.'}</div>
     <div class="cells" style="grid-template-columns:repeat(${n},1fr)">${cells}</div>
-    <div class="meta" style="font-size:12px">From step 5 this becomes a skill: melody louder in 13 of 16 bars, two runs in a row. The FP-10 sends velocity with every key, so nothing else is needed.</div></div>`;
+    <div class="meta" style="font-size:12px">From step 5 this becomes a skill: melody louder in 13 of 16 bars, two tries in a row. The FP-10 sends velocity with every key, so nothing else is needed.</div></div>`;
 }
 
 // Piece lesson (0.26.0): the ladder card above the bars while a session's lesson runs. l = app.js ladInfo():

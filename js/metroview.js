@@ -23,13 +23,13 @@ export function metroSheet(m) {
   ${row('Sound', m.sound === 'voice' ? '“ONE and TWO and THREE and”, recorded words placed exactly like clicks' : '', seg('mt-snd', m.sound, [['wood', 'Wood'], ['beep', 'Beep'], ['voice', 'Voice']]))}
   ${row('Accent on beat 1', 'beat 1 higher and louder', sw('mt-acc', m.accent, 'Accent on beat 1'))}
   ${row('Subdivision', esc(m.subHelp), seg('mt-sub', m.sub, [['auto', 'Auto'], ['off', 'Off'], ['2', '8ths'], ['3', 'Triplets'], ['4', '16ths']]))}
-  ${row('Count-in', 'before the first note of a run', seg('mt-cin', m.cin, [['auto', 'Auto'], ['0', 'Off'], ['1', '1 bar'], ['2', '2 bars']]))}
+  ${row('Count-in', 'before the first note of a try', seg('mt-cin', m.cin, [['auto', 'Auto'], ['0', 'Off'], ['1', '1 bar'], ['2', '2 bars']]))}
   ${m.srcShow ? row('Clicks from', esc(m.srcHelp), seg('mt-src', m.src, [['phone', 'Phone'], ['piano', 'Piano']])) : ''}
   ${m.hasSong ? row('Hear it', 'two bars of this range with these settings', `<button class="btn${m.hear ? ' pri' : ''}" data-act="mt-hear">${m.hear ? 'Stop' : 'Play'}</button>`) : ''}
   <p class="cap">Volumes</p>
   ${VOLS.map(([k, l]) => `<div class="ms-r"><label class="l" for="mtv-${k}">${l}</label><input type="range" id="mtv-${k}" min="0" max="1" step="0.05" value="${m.vol[k]}" data-act="mt-vol" data-v="${k}"></div>`).join('')}
   <p class="cap">Tempo help</p>
-  ${row('Adaptive tempo', 'Offers +4 after 3 clean runs, −5 after 2 lost runs. Only between runs, never during one.', sw('mt-adapt', m.adapt, 'Adaptive tempo'))}
+  ${row('Adaptive tempo', 'Offers +4 after 3 clean tries, −5 after 2 lost tries. Only between tries, never during one.', sw('mt-adapt', m.adapt, 'Adaptive tempo'))}
   ${m.hasSong ? row('Find my tempo', 'Play bars you know without the click', '<button class="btn" data-act="mt-fmt">Open</button>') : ''}
   ${row('Timing calibration', `Sound ${m.lat == null ? '—' : m.lat + ' ms'} · piano click ${m.latPm == null ? '—' : m.latPm + ' ms'}`, '<button class="btn" data-act="mt-cal">Open</button>')}
   </div>`;
@@ -40,7 +40,7 @@ export function fmtSheet(f) {
   let body;
   if (f.st === 0) {
     body = `<p style="margin:0">Play bars ${f.bars} the way you know them, without the click. Stops to remember are left out and a chord counts once.</p>
-    ${f.known ? `<p class="meta" style="margin:0">Already known from your Learn runs (${f.known.runs} runs): about ${Math.round(f.known.bpm)} bpm.</p>` : ''}
+    ${f.known ? `<p class="meta" style="margin:0">Already known from your Learn tries (${f.known.runs} tries): about ${Math.round(f.known.bpm)} bpm.</p>` : ''}
     <div class="btns eq"><button class="btn" data-act="mt-back">Back</button><button class="btn pri" data-act="mt-fgo">I'm ready · play now</button></div>`;
   } else if (f.st === 1) {
     body = `<p class="ms-listen" style="margin:0">Listening… play bars ${f.bars}.</p>
@@ -81,7 +81,7 @@ export function gapChart(gaps, mpb, bpm) {
 // c: { lat, latPm, chk ({ after, t } | null), canPm, guess }
 export function calHub(c) {
   const r = (k, t, sub, val, again, dis) => row(t, sub, `<b class="ms-val">${val}</b><button class="btn" data-act="sg" data-x="${k}"${dis ? ' disabled' : ''}>${again ? 'Again' : 'Start'}</button>`);
-  return `<div class="ms" data-ms="cal">${head('Timing calibration', 'mt-open')}<p class="meta ms-sub">Once per device and audio output. Run the steps in order; about 10 seconds each.</p>
+  return `<div class="ms" data-ms="cal">${head('Timing calibration', 'mt-open')}<p class="meta ms-sub">Once per device and audio output. Do the steps in order; about 10 seconds each.</p>
   ${r('cal', '1. Sound delay', 'Play any key with 8 phone clicks', c.lat == null ? (c.guess ? 'guess ' + c.guess + ' ms' : '') : c.lat + ' ms', c.lat != null)}
   ${r('calpm', '2. Piano click delay', c.canPm ? 'Play any key with 8 clicks of the FP-10 metronome' : 'Needs the piano connected with piano control', c.latPm == null ? '' : c.latPm + ' ms', c.latPm != null, !c.canPm)}
   ${row('4. Piano notes', 'When the app plays on the piano (Listen, Along): the notes go out after the sound delay so they sit on the click. Piano ahead of the click: −; behind: +', `<b class="ms-val">${c.mo > 0 ? '+' : ''}${c.mo || 0} ms</b><button class="btn" data-act="sg" data-x="mo" data-v="-5" aria-label="Piano notes 5 ms earlier">−</button><button class="btn" data-act="sg" data-x="mo" data-v="5" aria-label="Piano notes 5 ms later">+</button>`)}

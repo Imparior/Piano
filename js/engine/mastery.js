@@ -382,7 +382,7 @@ function nextRule(status, { L, cleanLast, pass, verified }) {
     case 'new': return 'Play it once in Learn.';
     case 'exploring': return `${MASTERY.explore - L.length} more finished in Learn.`;
     case 'learning': return L.length < MASTERY.improve.min ? `${MASTERY.improve.min - L.length} more finished in Learn to see the trend.` : 'Fewer problem notes in the last 3 than in the first 3.';
-    case 'improving': return `${MASTERY.consistent.clean} of the last ${MASTERY.consistent.of} clean in Learn, over two sittings (now ${cleanLast.length}).`;
+    case 'improving': return `${MASTERY.consistent.clean} of the last ${MASTERY.consistent.of} clean in Learn, over two lessons (now ${cleanLast.length}).`;
     case 'consistent': return `The last ${MASTERY.ready.last} clean ones at ${Math.round(MASTERY.ready.pace * 100)} % of the tempo or faster.`;
     case 'ready': return `${Math.max(0, MASTERY.verify.passes - pass.full)} Perform passes at 90 % tempo.`;
     case 'verified': return verified === 70 ? `${Math.max(0, MASTERY.verify.passes - pass.full)} Perform passes at 90 % tempo, or a pass after ${MASTERY.retainH} h.` : `A Perform pass after a break of ${MASTERY.retainH} h or more.`;
@@ -421,9 +421,9 @@ export function songStatus(list, song, opts = {}) {
 
 // Retention of one bucket (or any list of comparable attempts, oldest first). The gap is real hours, not dates.
 // Returns null without two sittings, else { gapH, cls warm|break|cold, before: last 5 of the sitting before,
-// coldSet: first 3 of this sitting (only after a cold gap), now: last 5 of this sitting (when it has more than 3),
-// recovery: finished attempts this sitting took to get back to the sitting before's level (null: not yet),
-// inSession: { first, last } of this sitting, between: { before, now } }. Each side = { n, problem, wrong, ms }.
+// coldSet: first 3 of this lesson (only after a cold gap), now: last 5 of this lesson (when it has more than 3),
+// recovery: finished attempts this lesson took to get back to the sitting before's level (null: not yet),
+// inSession: { first, last } of this lesson, between: { before, now } }. Each side = { n, problem, wrong, ms }.
 export function retention(list) {
   const fin = list.filter((a) => a.counted && a.done && a.stage !== 'explore');
   if (!fin.length) return null;
@@ -554,11 +554,11 @@ export function transitions(list, song, opts = {}) {
 // Up to 3 lines of fact about one bucket, each only past its sample gate. st = bucketStats, trans = transitions (same
 // hands), tr = trouble. Returns [{ code, text, n }]; wording states what the numbers show, never a cause.
 //   row         "4 finished in a row after 6 stops, last 3 clean, 11.8 s to 8.6 s"
-//   depth       "12 of 19 steps, best before 6; no full run yet" (while fewer than 3 runs of the bucket were finished)
+//   depth       "12 of 19 steps, best before 6; no full try yet" (while fewer than 3 runs of the bucket were finished)
 //   switch      "Back to the earlier level 2 tries after other hands"
 //   transition  "Pause before bar 22: 19.2 s to 7.9 s (59 % shorter)"
 //   nextday     "First try after 14 h: 1 mistake, 9.7 s (before: 0, 8.5 s)"
-//   best        "Best level again after 3 tries this sitting"
+//   best        "Best level again after 3 tries this lesson"
 //   hints       "Letters held 0.5 times a try, 92 % of steps without letters"
 export function insights(st, trans = [], tr = null) {
   if (!st) return [];
@@ -571,7 +571,7 @@ export function insights(st, trans = [], tr = null) {
   }
   if (st.gates && st.gates.depth.ok && st.depth && st.depth.steps && (st.depth.newMax || st.depth.dir === 'up') && st.completion && st.completion.done < P.timeNeed) {
     const d = st.depth;
-    const full = st.completion && st.completion.done ? '' : '; no full run yet';
+    const full = st.completion && st.completion.done ? '' : '; no full try yet';
     out.push({ code: 'depth', n: d.series.length, text: d.newMax ? `${d.max} of ${d.steps} steps, best before ${d.prevMax}${full}` : `Steps reached: ${d.series.join(', ')} of ${d.steps}${full}` });
   }
   if (st.afterSwitch && st.afterSwitch.n != null) out.push({ code: 'switch', n: st.afterSwitch.of, text: `Back to the earlier level ${pl(st.afterSwitch.n, 'try')} after other hands` });
@@ -582,7 +582,7 @@ export function insights(st, trans = [], tr = null) {
     const x = st.nextDayFirst, b = x.before;
     out.push({ code: 'nextday', n: 1, text: `First try after ${Math.round(x.gapH)} h: ${pl(Math.round(x.a.problem), 'mistake')}, ${s1(x.a.ms)}${b && b.ms != null ? ` (before: ${Math.round(b.problem * 10) / 10}, ${s1(b.ms)})` : ''}` });
   }
-  if (st.backToBest && st.backToBest.n != null) out.push({ code: 'best', n: st.backToBest.of, text: `Best level again after ${pl(st.backToBest.n, 'try')} this sitting` });
+  if (st.backToBest && st.backToBest.n != null) out.push({ code: 'best', n: st.backToBest.of, text: `Best level again after ${pl(st.backToBest.n, 'try')} this lesson` });
   if (st.hints && st.hints.known >= P.timeNeed && st.hints.share != null) out.push({ code: 'hints', n: st.hints.known, text: `Letters held ${st.hints.perTry} times a try, ${Math.round(st.hints.share * 100)} % of steps without letters` });
   return out.slice(0, 3);
 }

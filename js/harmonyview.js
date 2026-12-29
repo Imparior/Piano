@@ -15,7 +15,7 @@ const WHITE = [0, 2, 4, 5, 7, 9, 11];
 const isW = (m) => WHITE.includes(((m % 12) + 12) % 12);
 
 export const STEP_T = ['Tones', 'Shape and fingers', 'By name', 'Mixed', 'To the metronome', 'In a piece'];
-const STEP_PASS = ['Each tone, then the chord', '4 placements, 2 per hand', 'Every chord first try', '5 of 6 first try, each under 3 s', '7 of 8 on the beat at 60 bpm', 'A clean Learn run of the bars'];
+const STEP_PASS = ['Each tone, then the chord', '4 placements, 2 per hand', 'Every chord first try', '5 of 6 first try, each under 3 s', '7 of 8 on the beat at 60 bpm', 'A clean Learn try of the bars'];
 
 // Default chord: the first open one that is not Practiced yet.
 export const defaultChord = (H) => { const i = H.chords.findIndex((c) => !c.lock && c.now < 5); return i < 0 ? 0 : i; };

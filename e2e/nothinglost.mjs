@@ -74,7 +74,7 @@ await page.evaluate(() => { window.__breakJudge = true; });
 await playRun();
 e = await last();
 ok((await count()) === n0 + 2 && e.end === 'unjudged' && e.keys.length >= 4 && e.pass === undefined, 'the judge broke: the run is in the history with its keys, without a result: ' + JSON.stringify({ end: e.end, keys: (e.keys || []).length }));
-ok((await page.textContent('body')).includes('The app could not judge this run. Your keys are saved.'), 'the screen says so and is not stuck');
+ok((await page.textContent('body')).includes('The app could not judge this try. Your keys are saved.'), 'the screen says so and is not stuck');
 ok((await ls('piano.rawrun')) === null, 'no copy is left over');
 const diary = JSON.parse((await ls('piano.errors')) || '[]');
 ok(diary.length === 1 && /judge broke on purpose/.test(diary[0].msg) && diary[0].scr === 'song' && /^\d+\.\d+/.test(diary[0].v) && diary[0].t > 0, 'the error is in the diary with version, screen and time: ' + JSON.stringify(diary));

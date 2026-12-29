@@ -90,8 +90,8 @@ function label() {
 function noteLabel() { const l = label(); if (l && !labels.some((x) => x.name === l.name)) labels.push(l); }
 function nameOf(list) {
   if (!list.length) return 'Recording';
-  if (list.length === 1) return list[0].song ? list[0].name : 'Practice, ' + list[0].name;
-  return list[0].song && list.every((l) => l.song === list[0].song) ? list[0].title : 'Practice session';
+  if (list.length === 1) return list[0].song ? list[0].name : 'Drills, ' + list[0].name;
+  return list[0].song && list.every((l) => l.song === list[0].song) ? list[0].title : 'Several drills';
 }
 
 /* ---------- the button ---------- */

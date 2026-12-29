@@ -102,8 +102,8 @@ export function seamSpots(song, bs, from, to, hands, seam, max = 3) {
     const rL = hands === 'B' ? seam(b, 'L') : null, rR = hands === 'B' ? seam(b, 'R') : null;
     const lhFirst = !!(rL && rL.state === 'open' && !(rR && rR.state === 'open')) && song.notes.some((n) => n.h === 'L');
     const why = r.state === 'open' ? 'A stop or a wrong first key here in 2 of the last 3 times it was played across.'
-      : r.state === 'joining' ? `Played across ${r.n} ${r.n === 1 ? 'time' : 'times'}, ${r.cleanLong || 0} clean in runs of ${SEAM_LONG}+ bars so far (2 needed).`
-        : 'Played in short runs only: it was never crossed inside a run of ' + SEAM_LONG + '+ bars.';
+      : r.state === 'joining' ? `Played across ${r.n} ${r.n === 1 ? 'time' : 'times'}, ${r.cleanLong || 0} clean in tries of ${SEAM_LONG}+ bars so far (2 needed).`
+        : 'Played in short tries only: it was never crossed inside a try of ' + SEAM_LONG + '+ bars.';
     const at = bs[b].t;
     out.push({ key: 'seam:' + Math.round(at * 48), kind: 'seam', bar: b, beat: 1, at: Math.round(at * 48) / 48, title: `Into bar ${b + 1}`, why: why + (lhFirst ? ' The left hand goes first.' : ''), lhFirst, u: r.state === 'open' ? 3 : r.state === 'joining' ? 2 : 1 });
   }

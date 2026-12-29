@@ -84,7 +84,7 @@ const ENGINE_TITLE = { joint: 'Join phrases', pair: 'Two phrases', section: 'Wit
 function startStep(X, total, lo, hi) {
   const r = startTo(X, total, lo, hi);
   return { id: 'start', mode: 'c', from: r.from, to: r.to, hands: X.F.fin, any: true, need: 1, title: STEP_TITLE.start, sub: ladBars(r.from, r.to),
-    why: "One run, no hints, no stops. Mistakes are shown after; nothing is lost." };
+    why: "One try, no hints, no stops. Mistakes are shown after; nothing is lost." };
 }
 
 // The lesson for the piece now. step = a step to teach instead of the engine's (a fragment that failed its cold check).
@@ -121,7 +121,7 @@ function phraseLesson(song, X, p, total, pat = null) {
     const prev = p.i > 0 ? F.phrases[p.i - 1] : null;
     const lo = prev ? Math.max(prev.from, p.from - LESSON.chunk) : p.from;
     if (p.to - lo <= LESSON.listenMax) steps.push(listenStep(lo, p.to, fin, p.from > lo ? lo : null, p.from));
-    steps.push({ id: 'remind', mode: 'c', warm: true, from: p.from, to: p.to, hands: fin, need: 1, title: STEP_TITLE.remind, sub: ladBars(p.from, p.to), why: 'Once with the notes, then once from memory: no notes, Hint shows one note (a run with Hint does not count).' });
+    steps.push({ id: 'remind', mode: 'c', warm: true, from: p.from, to: p.to, hands: fin, need: 1, title: STEP_TITLE.remind, sub: ladBars(p.from, p.to), why: 'Once with the notes, then once from memory: no notes, Hint shows one note (a try with Hint does not count).' });
     steps.push({ id: 'join', mode: 'c', from: lo, to: p.to, hands: fin, need: LESSON.joinRow, row: true, title: STEP_TITLE.join, sub: ladBars(lo, p.to), why: 'Two clean in a row from memory and ' + p.name + ' is done.' });
     addRhythm(song, X, steps, p.to, pat);
     steps.push(startStep(X, total, lo, p.to));
@@ -133,7 +133,7 @@ function phraseLesson(song, X, p, total, pat = null) {
   const lo = K ? K.from : N.from, hi = N.to;
   const isNew = (() => { for (let b = N.from; b < N.to; b++) if (!known(b, N)) return true; return false; })();
   if (hi - lo <= LESSON.listenMax) steps.push(listenStep(lo, hi, fin, K ? K.from : null, N.from, song, isNew));
-  if (K) steps.push({ id: 'remind', mode: 'c', warm: true, from: K.from, to: K.to, hands: fin, need: 1, title: STEP_TITLE.remind, sub: ladBars(K.from, K.to), why: 'Once with the notes, then once from memory: no notes, Hint shows one note (a run with Hint does not count).' });
+  if (K) steps.push({ id: 'remind', mode: 'c', warm: true, from: K.from, to: K.to, hands: fin, need: 1, title: STEP_TITLE.remind, sub: ladBars(K.from, K.to), why: 'Once with the notes, then once from memory: no notes, Hint shows one note (a try with Hint does not count).' });
   if (isNew) {
     const seq = handSeq(X, N.from, N.to);
     const apart = seq.length > 1 ? ' ' + cap(HAND[seq[0]]) + ' alone first: both hands are busy here, then ' + (seq.length > 2 ? 'the other hand, then ' : '') + 'together.' : '';
@@ -144,7 +144,7 @@ function phraseLesson(song, X, p, total, pat = null) {
   const whole = N.from === p.from && N.to === p.to;
   const memNeed = !K && whole ? LESSON.joinRow : 1;
   steps.push({ id: 'memory', mode: 'c', from: N.from, to: N.to, hands: fin, need: memNeed, row: memNeed > 1, title: STEP_TITLE.memory, sub: ladBars(N.from, N.to),
-    why: 'No notes. ' + (memNeed > 1 ? 'Two clean runs in a row.' : 'One clean run.') + ' Hint shows one note; a run with Hint does not count.' });
+    why: 'No notes. ' + (memNeed > 1 ? 'Two clean tries in a row.' : 'One clean try.') + ' Hint shows one note; a try with Hint does not count.' });
   if (K) {
     const done = hi >= p.to && K.from <= p.from;
     steps.push({ id: 'join', mode: 'c', from: lo, to: hi, hands: fin, need: LESSON.joinRow, row: true, title: STEP_TITLE.join, sub: ladBars(lo, hi),
@@ -293,15 +293,15 @@ function frontLesson(song, prog, X, st, total, pat) {
   if (rv && rv.to <= N.from) {
     const mem = st.mode === 'c';
     steps.push({ id: 'remind', mode: mem ? 'c' : 'n', warm: mem, from: rv.from, to: rv.to, hands: st.hands || F.fin, need: 1, title: 'Review', sub: ladBars(rv.from, rv.to) + (mem ? '' : ' with notes'),
-      why: (mem ? 'Bars you passed: once with the notes, then once from memory (a run with Hint does not count).' : 'Bars you passed, once clean with the notes.') + ' Then the new bars.' });
+      why: (mem ? 'Bars you passed: once with the notes, then once from memory (a try with Hint does not count).' : 'Bars you passed, once clean with the notes.') + ' Then the new bars.' });
   }
   // join: one seam of groups learned apart, before the new bars
   const sm = seamToJoin(song, prog, X, N.from);
   if (sm) {
     const from = Math.max(0, sm.bar - FRONT.seam), to = Math.min(N.from, sm.bar + FRONT.seam);
     if (to - from >= 2) steps.push({ id: 'join', mode: 'n', from, to, hands: F.fin, need: LESSON.joinRow, row: true, title: 'Join', sub: ladBars(from, to) + ' with notes',
-      why: (sm.stop ? 'You stop before bar ' + P1(sm.bar) + ' (about ' + (Math.round(sm.stop.ms / 100) / 10) + ' s in ' + sm.stop.stops + ' of the last ' + sm.stop.runs + ' runs).'
-        : 'Bars ' + P1(sm.bar - 1) + ' and ' + P1(sm.bar) + ' were learned apart, never in one run.') + ' Two clean in a row across the seam, no stop.' });
+      why: (sm.stop ? 'You stop before bar ' + P1(sm.bar) + ' (about ' + (Math.round(sm.stop.ms / 100) / 10) + ' s in ' + sm.stop.stops + ' of the last ' + sm.stop.runs + ' tries).'
+        : 'Bars ' + P1(sm.bar - 1) + ' and ' + P1(sm.bar) + ' were learned apart, never in one try.') + ' Two clean in a row across the join, no stop.' });
   }
   // new bars: right hand, left hand, together
   const busyIn = (h) => { for (let b = N.from; b < N.to; b++) if (F.busy(b, h)) return true; return false; };
@@ -312,7 +312,7 @@ function frontLesson(song, prog, X, st, total, pat) {
     why: 'No clock: the next note waits for you. Two clean in a row.' + apart });
   // through: the new bars joined to the known ones
   if (lead < N.from) steps.push({ id: 'through', mode: 'n', from: lead, to: N.to, hands: F.fin, need: 1, hide: true, title: 'Join old and new', sub: ladBars(lead, N.to) + ' with notes',
-    why: 'The bars you know run into the new ones, no stop at bar ' + P1(N.from) + '. Key names hidden, the keys still light up.' });
+    why: 'The bars you know lead into the new ones, no stop at bar ' + P1(N.from) + '. Key names hidden, the keys still light up.' });
   const rs = rhythmStep(song, X, N.from, known);
   if (rs) steps.push(rs);
   const goal = 'Today: ' + ladBars(N.from, N.to) + ' with notes' + (lead < N.from ? ', joined to ' + nums(lead, N.from) : '');
@@ -437,10 +437,10 @@ export function ladderCount(lesson, st) {
   const s = lesson.steps[st.i];
   if (!s) return '';
   if (st.sub === 'hard') return 'Clean ' + st.srow + ' of ' + LESSON.hardRow + ' in a row';
-  if (st.sub === 'notes') return 'One run with the notes';
+  if (st.sub === 'notes') return 'One try with the notes';
   if (s.mode === 'listen') return 'Listening · nothing counts here';
   if (s.id === 'rhythm') return (s.mode === 'key' ? 'One pass on one key' : 'One pass in rhythm') + ' · try ' + Math.min(st.runs + 1, s.max) + ' of ' + s.max;
-  if (s.any) return s.id === 'start' ? 'One run' : 'One run, it counts as it goes';
+  if (s.any) return s.id === 'start' ? 'One try' : 'One try, it counts as it goes';
   if (s.warm) return (st.warm ? 'With notes ✓' : 'With notes 0 of 1') + ' · from memory ' + st.row + ' of ' + s.need;
   const h = s.seq && s.seq.length > 1 ? cap(s.seq[st.hi] === 'B' ? 'hands together' : HAND[s.seq[st.hi]]) + ': ' : '';
   return h + (s.mode === 'c' ? 'From memory ' : 'Clean ') + st.row + ' of ' + s.need + (s.row && s.need > 1 ? ' in a row' : '');

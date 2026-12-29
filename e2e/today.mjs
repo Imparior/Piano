@@ -57,6 +57,7 @@ page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
 const sleep = (ms) => page.waitForTimeout(ms);
 const over = [];
 const shot = async (n) => {
+  await page.waitForFunction(() => !document.getAnimations().some((a) => a.animationName === 'inr' && a.playState === 'running')); // a sheet slides in from the right: measure it in place
   const o = await page.evaluate(() => [...document.querySelectorAll('.main *, #sheet *')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.right > innerWidth + 1 && !e.closest('.tlbox,.seg,.code,.path,.stripw'); }).length);
   if (o) over.push(n + ':' + o);
   if (shots) await page.screenshot({ path: `${shots}/${n}-${W}.png` });
@@ -77,7 +78,7 @@ const go = async (name) => { await page.evaluate((n) => (location.hash = '#/' + 
 await page.goto(URL);
 await sleep(500);
 ok((await text('.top h1')) === 'Today' && (await text('#planTitle')) === 'First sounds', 'first day: Today with the plan "First sounds"');
-ok(/First session · ≈20 min/i.test(await text('.blk .cap')) && /No data yet/.test(await text('.note')), 'caption and the first-day note');
+ok(/First lesson · ≈20 min/i.test(await text('.blk .cap')) && /No data yet/.test(await text('.note')), 'caption and the first-day note');
 let rows = await page.$$eval('#planRows .prow', (a) => a.map((x) => x.innerText.replace(/\s+/g, ' ')));
 ok(rows.length >= 3 && rows.every((r) => / min$/.test(r)) && rows.some((r) => /^Piece lesson/i.test(r)) && !rows.some((r) => /^Play through/i.test(r)) && rows.every((r) => !/^Piece lesson/i.test(r) || /≈\d+ min$/.test(r)), 'plan rows (0.26.0: a piece lesson, no separate play-through): part tag, title, text, why, minutes: ' + rows.map((r) => r.slice(0, 30)).join(' | '));
 ok(await page.$$eval('#planRows .wy', (a) => a.every((x) => x.textContent.length > 3)), 'every block has its why-line');
@@ -87,7 +88,7 @@ for (const n of [10, 30, 20]) {
   const sum = await page.$$eval('#planRows .min', (a) => a.reduce((s, x) => s + parseInt(x.textContent.replace(/[^\d]/g, '')), 0));
   ok(sum === n, n + ' min: the blocks add up to ' + sum);
 }
-ok(/Last session[\s\S]*Nothing yet/i.test(await text('.main')), 'Last session says nothing yet');
+ok(/Last lesson[\s\S]*Nothing yet/i.test(await text('.main')), 'Last session says nothing yet');
 ok((await page.$$('.trow')).length === 5, 'Skills card: the next skill of each track, not Rhythm (its exercises are optional, 0.78.0)');
 await shot('t01-first-day');
 await page.click('.trow[data-v=rd]');
@@ -121,7 +122,7 @@ await page.click('[data-act=ses-start]');
 await sleep(500);
 let s = await ses();
 ok(s.on && s.parts[0] === 'cold' && s.run === 'round', 'Start: block 1 is the check, a round of first tries');
-ok(/^Session · ≈20 min/i.test(await text('.ses2 .tag2')) && /^\d:\d\d$/.test(await text('#sesT')) && !(await page.$('.bbar')), 'strip: session length, clock, no bottom bar');
+ok(/^Lesson · ≈20 min/i.test(await text('.ses2 .tag2')) && /^\d:\d\d$/.test(await text('#sesT')) && !(await page.$('.bbar')), 'strip: session length, clock, no bottom bar');
 ok(/Review|First tries/.test(await text('.ses2 .one')) && /First try of the day|first try of the day/i.test(await text('.ses2 .r2')), 'strip names the block and its why: ' + (await text('.ses2 .r2')));
 await shot('t04-check');
 let t = await st();
@@ -135,7 +136,7 @@ if (s.run === 'song' && s.block === 0) { // a check run of a song: one run
 }
 ok(s.sheet === 'lesnext' && s.n[0] > 0 && s.ok[0] === s.n[0], 'between blocks: the check counted ' + s.ok[0] + ' of ' + s.n[0] + ' first try');
 let sheet = await text('#sheet');
-ok(/done/i.test(sheet) && /first try|clean/.test(sheet) && /Next: /.test(sheet) && /Keep going/.test(sheet) && !/\+2 min/.test(sheet) && /End session/.test(sheet), 'sheet: result, next block with why, Keep going (no +2 / +5), End session: ' + sheet.replace(/\s+/g, ' ').slice(0, 140));
+ok(/done/i.test(sheet) && /first try|clean/.test(sheet) && /Next: /.test(sheet) && /Keep going/.test(sheet) && !/\+2 min/.test(sheet) && /End lesson/.test(sheet), 'sheet: result, next block with why, Keep going (no +2 / +5), End session: ' + sheet.replace(/\s+/g, ' ').slice(0, 140));
 await shot('t05-between');
 await page.click('[data-act=ses-cont]');
 await sleep(500);
@@ -200,7 +201,7 @@ ok(await page.$('#gdc') !== null && await page.$('.ses2') !== null, 'the sitting
 await shot('t07-piece-guided');
 // leave to Today: the session waits there with Resume
 await go('home');
-ok(/Session in progress/i.test(await text('.blk .cap')) && (await page.$('[data-act=ses-resume]')) && (await page.$('#planRows .prow.now')), 'Today during a session: in progress, Resume, the current block marked');
+ok(/Lesson in progress/i.test(await text('.blk .cap')) && (await page.$('[data-act=ses-resume]')) && (await page.$('#planRows .prow.now')), 'Today during a session: in progress, Resume, the current block marked');
 await shot('t09-today-in-session');
 await page.click('[data-act=ses-resume]');
 await sleep(400);
@@ -209,16 +210,16 @@ const g2 = await gq();
 ok(g2 && g2.id === g1.id && g2.on && g2.gd, 'Resume goes on with the same sitting: ' + JSON.stringify(g2));
 await page.click('.ses2 [data-act=ses-end]');
 await sleep(600);
-ok((await text('.top h1')).startsWith('Session · ended early'), 'End: the summary of a session ended early');
+ok((await text('.top h1')).startsWith('Lesson · ended early'), 'End: the summary of a session ended early');
 const sum = await text('.main');
-ok(/Worked/i.test(sum) && /Not yet/i.test(sum) && /Next time/i.test(sum) && /Blocks/i.test(sum) && /Skills that moved/i.test(sum), 'summary: three lines, blocks, skills that moved');
+ok(/Worked/i.test(sum) && /Not yet/i.test(sum) && /Next time/i.test(sum) && /Steps/i.test(sum) && /Skills that moved/i.test(sum), 'summary: three lines, blocks, skills that moved');
 ok(/not reached/.test(sum) && /first try/.test(sum), 'blocks show results and what was not reached');
 await shot('t10-summary');
 const rec = await page.evaluate(() => { const h = window.__piano.data().lessons; return h[h.length - 1]; });
 ok(rec.course === 2 && rec.n === 0 && rec.blocks.length >= 4 && rec.blocks[0].id === 'cold' && rec.sum && rec.blocks.some((b) => b.track), 'stored: course 2 with blocks, tracks and the three lines');
 await page.click('.btns [data-go=home]');
 await sleep(300);
-ok(/Last session · today/i.test(await text('.main')) && /Second session today/i.test(await text('.blk .cap')), 'Today after it: last session lines, second session of the day');
+ok(/Last lesson · today/i.test(await text('.main')) && /Second lesson today/i.test(await text('.blk .cap')), 'Today after it: last session lines, second session of the day');
 ok(/Done today: /.test(await text('.note')), 'second session note lists what is done today');
 await shot('t11-second');
 
@@ -226,7 +227,7 @@ await shot('t11-second');
 await page.click('[data-go=history]');
 await sleep(300);
 const hist = await text('.main');
-ok(/min session/.test(hist) && /Lesson 1/.test(hist) && /Old course/.test(hist), 'History: the session and the old lesson marked Old course');
+ok(/min lesson/.test(hist) && /Lesson 1/.test(hist) && /Old course/.test(hist), 'History: the session and the old lesson marked Old course');
 await shot('t12-history');
 await page.click('[data-act=hist-old]');
 await sleep(250);
@@ -235,7 +236,7 @@ await page.click('#sheet [data-act=sheet]');
 await sleep(150);
 await page.click('[data-act=hist-ses]');
 await sleep(300);
-ok((await text('.top h1')).startsWith('Session ·') && !(await page.$('[data-act=ses-again]')), 'a past session opens its summary (no "Another 10 min")');
+ok((await text('.top h1')).startsWith('Lesson ·') && !(await page.$('[data-act=ses-again]')), 'a past session opens its summary (no "Another 10 min")');
 
 // ---------- skill map
 await go('skills');

@@ -141,8 +141,8 @@ export function vRcCourse(S, cfg, X, tabRow) {
     ${row('Rhythm', 'Course: from zero, theme by theme', segH('rhythm.src', [['course', 'Course'], ['basics', 'Basics'], ['piece', 'Shchedryk'], ['random', 'Random']], 'course'))}
     ${row('Delay', lat.guess ? 'Not measured yet: ' + lat.ms + ' ms is a guess. Measure it once per device (and again for Bluetooth)' : 'Measured: ' + lat.ms + ' ms between the click you hear and the key the app gets. It is taken off every press', `<button class="btn" data-act="rc-cal">${lat.guess ? 'Measure' : 'Again'}</button>`)}
   </div>`;
-  const list = `<div class="blk rccourse"><p class="cap">Practice › Rhythm › Course</p>${rows}
-    <p class="meta" style="margin:10px 0 0">Every theme: hear it, pick it by ear, repeat it, play it from the notes with the lit count, then without it. Tempo goes up by itself after clean runs.</p></div>`;
+  const list = `<div class="blk rccourse"><p class="cap">Drills › Rhythm › Course</p>${rows}
+    <p class="meta" style="margin:10px 0 0">Every theme: hear it, pick it by ear, repeat it, play it from the notes with the lit count, then without it. Tempo goes up by itself after clean tries.</p></div>`;
   return `<div class="scroll"><div class="grid g21"><div class="grid">${tabRow}${left}</div>${list}</div></div>`;
 }
 
@@ -219,9 +219,9 @@ function resHtml(R, res, data) {
   const what = r.learned ? `Theme learned.${E.rcCurrent(data) ? ' Next theme opens: ' + esc(E.rcUnit(E.rcCurrent(data)).title) + '.' : ''}` : r.up ? `Tempo goes up: ${st.bpm} bpm.` : r.down ? `Tempo goes down: ${st.bpm} bpm.` : r.back ? `Back to ${STEP_LBL(r.to)}: more help.` : '';
   return `<div class="rcres ${sc.pass ? '' : 'no'}"><b>${sc.pass ? 'Pass' : 'Not yet'}: ${sc.hit} of ${sc.total} on time</b>${sc.pass ? '' : ' (85 % passes)'}${sub ? `<div class="meta">${sub}</div>` : ''}
     <div class="meta" style="color:var(--ink);margin-top:6px">${esc(E.rcTip(sc, plan))}</div>${what ? `<div class="meta" style="color:var(--ink);margin-top:4px">${what}</div>` : ''}
-    <details><summary>Details</summary><div class="meta">Average ${sc.played ? sgn(sc.bias) + ' ms' : '—'} from the click, ${sc.played ? sc.mad : '—'} ms off on average${sc.sd != null ? ', gaps even to ±' + sc.sd + ' ms' : ''}. On time = −${plan.win.e} … +${plan.win.l} ms (a natural lead counts as on time). Delay taken off every press: ${res.lat} ms${res.latGuess ? ' (a guess: measure it in Practice › Rhythm)' : ''}.${sc.quiet ? ` Bars 3–4 without the click: ${sc.quiet.hit} of ${sc.quiet.total} on time.` : ''} ${esc(u.title)} · ${plan.bpm} bpm.</div></details></div>`;
+    <details><summary>Details</summary><div class="meta">Average ${sc.played ? sgn(sc.bias) + ' ms' : '—'} from the click, ${sc.played ? sc.mad : '—'} ms off on average${sc.sd != null ? ', gaps even to ±' + sc.sd + ' ms' : ''}. On time = −${plan.win.e} … +${plan.win.l} ms (a natural lead counts as on time). Delay taken off every press: ${res.lat} ms${res.latGuess ? ' (a guess: measure it in Drills › Rhythm)' : ''}.${sc.quiet ? ` Bars 3–4 without the click: ${sc.quiet.hit} of ${sc.quiet.total} on time.` : ''} ${esc(u.title)} · ${plan.bpm} bpm.</div></details></div>`;
 }
 export function overHtml(R) {
-  if (R.st === 'nosound') return `<div class="pausebg"><div class="h2">No sound</div><div class="meta">The phone stopped the app's sound, so the click would be silent. Tap to turn it on: the run starts again from the count-in. Still nothing? Turn up the media volume.</div><div class="btns"><button class="btn" data-act="rc-close">Close</button><button class="btn pri" data-act="rc-sound">Turn sound on</button></div></div>`;
+  if (R.st === 'nosound') return `<div class="pausebg"><div class="h2">No sound</div><div class="meta">The phone stopped the app's sound, so the click would be silent. Tap to turn it on: the try starts again from the count-in. Still nothing? Turn up the media volume.</div><div class="btns"><button class="btn" data-act="rc-close">Close</button><button class="btn pri" data-act="rc-sound">Turn sound on</button></div></div>`;
   return '';
 }

@@ -134,15 +134,15 @@ function facet(R, bar, hands, st, sIn, sOut, ends, tz, touched, lhmR = []) {
 function nextShown(shown, { st, memClean, sIn, sOut, ends, passes, readyDays, rhyDays }) {
   switch (shown) {
     case 'not-started': return 'Play it once with the notes.';
-    case 'learning': return 'Clean tries with the notes, without the eye, over two sittings.';
+    case 'learning': return 'Clean tries with the notes, without the eye, over two lessons.';
     case 'notes': return memClean.length < FACETS.memClean ? `Play it from memory: ${FACETS.memClean - memClean.length} clean ${memClean.length ? 'try' : 'tries'} more, one of them the next day.` : 'One clean try from memory after a break of 12 h or more.';
     case 'memorized': {
       const open = [!ends.first && (!sIn || sIn.state !== 'settled') ? 'into the bar' : null, !ends.last && (!sOut || sOut.state !== 'settled') ? 'out of it' : null].filter(Boolean);
-      return `Play across the seam ${open.join(' and ')} without a stop, in runs of ${SEAM.long} bars or more, on two sittings.`;
+      return `Play across the join ${open.join(' and ')} without a stop, in tries of ${SEAM.long} bars or more, in two lessons.`;
     }
     case 'connected': {
       const more = Math.max(0, FACETS.rhyPass - passes.length);
-      return more ? `${more} more ${more === 1 ? 'pass' : 'passes'} in time in a run of ${SEAM.long} bars or more, steady tempo, on ${FACETS.rhyDays} days.` : `Passes in time on one more day (now ${rhyDays.size} of ${FACETS.rhyDays}).`;
+      return more ? `${more} more ${more === 1 ? 'pass' : 'passes'} in time in a try of ${SEAM.long} bars or more, steady tempo, on ${FACETS.rhyDays} days.` : `Passes in time on one more day (now ${rhyDays.size} of ${FACETS.rhyDays}).`;
     }
     case 'rhythm': return readyDays.size >= FACETS.readyDays && (st.reasons || []).includes('trips') ? st.next : `Passes at ${FACETS.readyTempo} % of the tempo or faster on ${FACETS.readyDays} days (now ${readyDays.size}).`;
     default: return 'Keep it: play it now and then.';
@@ -224,9 +224,9 @@ export function advice(x, range = 'these bars') {
     case 'not-started': return `Start ${range}: listen once, then play them with the notes.`;
     case 'learning': return low('notes') ? `Play ${range} slowly with the notes until they come out clean.` : `Play ${range} with the notes a few more times, without the eye.`;
     case 'notes': return `The notes of ${range} are learned: play them from memory now.`;
-    case 'memorized': return x.open && x.open.length ? `Join the bars at bar ${x.open[0] + 1}: play across it without a stop.` : `Play ${range} from memory inside a longer run, without stops.`;
+    case 'memorized': return x.open && x.open.length ? `Join the bars at bar ${x.open[0] + 1}: play across it without a stop.` : `Play ${range} from memory inside a longer try, without stops.`;
     case 'connected': return low('steadiness') ? `Play ${range} at an even pace with no click first.` : `Play ${range} in time with the click.`;
     case 'rhythm': return `Raise the tempo of ${range} step by step and keep it on another day.`;
-    default: return `Keep ${range}: a run from memory now and then.`;
+    default: return `Keep ${range}: a try from memory now and then.`;
   }
 }

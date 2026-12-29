@@ -19,7 +19,7 @@ export function spotName(bars, s) {
   return `Bar ${s.bar + 1}, ` + (rest < 0.05 ? 'beat ' + n : Math.abs(rest - 0.5) < 0.05 ? 'the “and” after beat ' + n : 'after beat ' + n);
 }
 
-export const trainTitle = (t) => (t.spot ? spotName(t.bars, t.spot) : 'Transitions');
+export const trainTitle = (t) => (t.spot ? spotName(t.bars, t.spot) : 'Joins');
 export const trainMeta = (t) => HAND[t.hands];
 
 /* ---------- the list ---------- */

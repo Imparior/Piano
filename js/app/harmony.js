@@ -26,7 +26,7 @@ S.hmodel = () => {
   for (const c of H.chords) {
     // the bars of the piece had a clean Learn run: the sixth step is done (nothing ever set it before)
     if (c.now === 6 && c.pieceDone && E.stepSixDone(E.hState(ST.data), c.id)) { c.now = 7; c.res = E.hState(ST.data).ch[c.id].res; closed = true; }
-    const sk = (ST.data.skills || {})['ha.name.' + E.hChordKey(c.id).slice(6)]; if (sk && 'PR'.includes(sk.s) && c.now >= 5) c.cold = 'Cold check: tomorrow, then in 4+ days. The first try of the day counts.';
+    const sk = (ST.data.skills || {})['ha.name.' + E.hChordKey(c.id).slice(6)]; if (sk && 'PR'.includes(sk.s) && c.now >= 5) c.cold = 'Check: tomorrow, then in 4+ days. The first try of the day counts.';
   }
   if (closed) saveData();
   return H;

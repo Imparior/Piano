@@ -221,7 +221,7 @@ function raise(P) {
   const F = P.flow, n = F.res && F.res.next;
   if (!n || n.k !== 'faster' || !tempoCfg().raise) return;
   guidedRetune(P, n.bpm);
-  F.res.next = { k: 'raised', tip: `The click is now ${n.bpm} bpm: three clean runs at ${F.res.guide.set} bpm.` };
+  F.res.next = { k: 'raised', tip: `The click is now ${n.bpm} bpm: three clean tries at ${F.res.guide.set} bpm.` };
 }
 
 // From his stored tries with these hands: clean, even tries in a row on these bars, and the places where a pause keeps

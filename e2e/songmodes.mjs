@@ -103,7 +103,7 @@ ok(!!(await page.$('#tl .blank')) && !(await page.$('#tl .nb')), 'Recall: no tim
 ok(/From memory/.test(await text('#tl')), 'Recall panel says From memory');
 s = await sp();
 await press([s.ids[0] + 1]);
-ok(/^You played [A-G][♭♯]?\d \(red\) · not that note\. Play on; the list after the run shows it\./.test(await text('#sfb')), 'wrong key in Recall names the key played, not the note (0.28.0): ' + (await text('#sfb')));
+ok(/^You played [A-G][♭♯]?\d \(red\) · not that note\. Play on; the list after the try shows it\./.test(await text('#sfb')), 'wrong key in Recall names the key played, not the note (0.28.0): ' + (await text('#sfb')));
 await page.click('#hintBtn');
 await sleep(100);
 // the wrong key moved the run on (0.40.3): Hint shows the note that comes now
@@ -163,7 +163,7 @@ await page.evaluate((m) => window.__piano.songMode(m), 'perf');
 await sleep(250);
 s = await sp();
 ok(s.from === 0 && s.to === 4 && s.hands === 'B', 'Performance takes the open bars with both hands: ' + JSON.stringify([s.from, s.to, s.hands]));
-ok(/first try today/.test(await text('#tl .blank')), 'Performance idle panel says the next run is the first try today');
+ok(/first one today/.test(await text('#tl .blank')), 'Performance idle panel says the next run is the first try today');
 await page.click('#runBtn');
 await sleep(300);
 const playPerf = (skipBar) => page.evaluate((skip) => {
@@ -187,7 +187,7 @@ await playPerf(null);
 for (let k = 0; k < 120 && (await sp()).rs !== 'done'; k++) await sleep(250);
 lg = await lastLog();
 ok(lg.mode === 'perf' && lg.pass === true && lg.stops === 0 && lg.notes === 1, 'clean Performance passes: ' + JSON.stringify({ pass: lg.pass, stops: lg.stops, notes: lg.notes }));
-ok(/Practice run/.test(await text('#sres .verdict')), 'a later try today is a practice run');
+ok(/Practice try/.test(await text('#sres .verdict')), 'a later try today is a practice run');
 await shot('10-perf-practice');
 await page.evaluate((m) => window.__piano.songMode(m), 'notes');
 await sleep(200);

@@ -70,7 +70,7 @@ export const PIECE_RULES = {
 export const SCALE_RHYTHM = { rhythmStart: 80, rhythmStep: 10, rhythmMax: 80, rhythmPasses: 2 };
 export const ladderRules = (song) => (song && song.scale ? { ...PIECE_RULES, ...SCALE_RHYTHM } : PIECE_RULES);
 
-export const PIECE_MODES = { n: 'Learn', c: 'Recall', r: 'Rhythm', p: 'Performance' };
+export const PIECE_MODES = { n: 'Learn', c: 'From memory', r: 'Rhythm', p: 'Performance' };
 
 const EPS = 1 / 48;
 // both hands, or the only hand the song has (same rule as songprogress finalHands)
@@ -445,8 +445,8 @@ function loopStep(prog, song, F, p, mode, from, to) {
     }
     const what = barsText(b, end);
     const enter = start < b ? ', entering from bar ' + P1(start) : '';
-    let why = what[0].toUpperCase() + what.slice(1) + ' had mistakes in 2 of the last 3 runs: loop it' + enter + '. Two clean in a row and back to the phrase.';
-    if (back) why = 'Bar ' + P1(b) + ' failed 3 times in a row from memory' + (alone ? ', ' + HAND_TXT[alone] + ' alone' : '') + ': back to Learn for it' + enter + '. ' + (needLearn <= 1 ? 'One clean run' : 'Two clean runs') + ' there, then from memory again.';
+    let why = what[0].toUpperCase() + what.slice(1) + ' had mistakes in 2 of the last 3 tries: loop it' + enter + '. Two clean in a row and back to the phrase.';
+    if (back) why = 'Bar ' + P1(b) + ' failed 3 times in a row from memory' + (alone ? ', ' + HAND_TXT[alone] + ' alone' : '') + ': back to Learn for it' + enter + '. ' + (needLearn <= 1 ? 'One clean try' : 'Two clean tries') + ' there, then from memory again.';
     if (again) why = 'Bar ' + P1(b) + ' is clean in Learn again: now from memory' + enter + '. Two clean in a row and back to the phrase.';
     if (d.apart && !alone) why += ' ' + HAND_TXT[d.hands][0].toUpperCase() + HAND_TXT[d.hands].slice(1) + ' alone first: ' + (d.apart === 'busy' ? 'both hands are busy here.' : 'together failed twice.');
     if (d.slow && m !== 'c') why += ' Slower.'; // from memory there is no tempo to lower
@@ -518,12 +518,12 @@ function phraseStep(prog, song, F, p) {
     let need = joined ? 0 : 1;
     for (const b of playedBars) if (!learnOpen(prog, song, F, b)) need = Math.max(need, PIECE_RULES.learnStreak - Math.min(PIECE_RULES.learnStreak, streakOf(pathStat(prog, song, F, b, 'n', true))));
     return { mode: 'n', from: p.from, to: p.to, hands: F.fin, kind: 'learn', phrase: p.i,
-      why: p.name + ': ' + HAND_TXT[F.fin] + ' in Learn, ' + barsText(p.from, p.to) + '. ' + (need <= 1 ? 'One clean run' : 'Two clean runs') + ' and it goes to memory.' + (old ? ' Runs from before the Learn mode do not count for this.' : '') };
+      why: p.name + ': ' + HAND_TXT[F.fin] + ' in Learn, ' + barsText(p.from, p.to) + '. ' + (need <= 1 ? 'One clean try' : 'Two clean tries') + ' and it goes to memory.' + (old ? ' Tries from before the Learn mode do not count for this.' : '') };
   }
   const ch = recallChunk(prog, song, F, p);
   if (ch) {
     return { mode: 'c', from: ch.from, to: ch.to, hands: F.fin, kind: 'recall', phrase: p.i, chunk: true,
-      why: p.name + ' from memory, two bars at a time: ' + barsText(ch.from, ch.to) + '. One clean run, then ' + (ch.next ? barsText(ch.next.from, ch.next.to) : 'the whole phrase') + '.' };
+      why: p.name + ' from memory, two bars at a time: ' + barsText(ch.from, ch.to) + '. One clean try, then ' + (ch.next ? barsText(ch.next.from, ch.next.to) : 'the whole phrase') + '.' };
   }
   // clean runs still needed: every bar twice in a row, and the phrase once in one piece
   let need = playedWhole(prog, song.id, p.from, p.to, F.fin) ? 0 : 1;
@@ -531,7 +531,7 @@ function phraseStep(prog, song, F, p) {
   const lastPhrase = p.i === F.phrases.length - 1;
   const then = lastPhrase ? (need <= 1 ? ' finishes the last phrase.' : ' finish the last phrase.') : need <= 1 ? ' opens the next phrase.' : ' open the next phrase.';
   return { mode: 'c', from: p.from, to: p.to, hands: F.fin, kind: 'recall', phrase: p.i,
-    why: p.name + ' from memory' + (p.to - p.from > PIECE_RULES.recallChunk ? ', ' + barsText(p.from, p.to) + ' in one go' : '') + '. ' + (need <= 1 ? 'One clean run' : 'Two clean runs in a row') + then };
+    why: p.name + ' from memory' + (p.to - p.from > PIECE_RULES.recallChunk ? ', ' + barsText(p.from, p.to) + ' in one go' : '') + '. ' + (need <= 1 ? 'One clean try' : 'Two clean tries in a row') + then };
 }
 
 // Ready (rule 5): every bar clean twice in a row from memory, and the phrase once in one run (two-bar runs alone
@@ -560,7 +560,7 @@ export function candidates(song, prog, now = 0, opts = {}) {
       const a = ps[p.i - 1];
       const j0 = Math.max(a.from, a.to - 1), j1 = Math.min(p.to, p.from + 1);
       if (!done(j0, j1, 'c')) { out.push({ mode: 'c', from: j0, to: j1, hands: F.fin, kind: 'joint', phrase: p.i, why: 'Join ' + a.name + ' and ' + p.name + ': the last bar and the first bar, from memory.' }); held = true; break; }
-      if (!done(a.from, p.to, 'c')) { out.push({ mode: 'c', from: a.from, to: p.to, hands: F.fin, kind: 'pair', phrase: p.i, why: a.name + ' and ' + p.name + ' in one run, from memory.' }); held = true; break; }
+      if (!done(a.from, p.to, 'c')) { out.push({ mode: 'c', from: a.from, to: p.to, hands: F.fin, kind: 'pair', phrase: p.i, why: a.name + ' and ' + p.name + ' in one try, from memory.' }); held = true; break; }
     }
   }
   // Performance (rule 9): the first section whose phrases are all ready and that has not passed twice. It stands
@@ -638,8 +638,8 @@ export function nextStep(song, prog, now = 0, opts = {}) {
   for (let k = recent.length - 1; k >= 0 && same(recent[k], step); k--) { run++; if (!recent[k].ok && fails === run - 1) fails++; }
   if (run >= PIECE_RULES.maxRepeats) {
     const other = list.find((s) => !same(s, step));
-    if (other) step = { ...other, changed: 'repeats', why: other.why + ' (' + PIECE_RULES.maxRepeats + ' runs of the same thing in a row: something else now.)' };
-    else step = { ...step, slow: true, changed: 'repeats', why: step.why + ' ' + PIECE_RULES.maxRepeats + ' runs of the same thing in a row: play it slower, or take a break.' };
+    if (other) step = { ...other, changed: 'repeats', why: other.why + ' (' + PIECE_RULES.maxRepeats + ' tries of the same thing in a row: something else now.)' };
+    else step = { ...step, slow: true, changed: 'repeats', why: step.why + ' ' + PIECE_RULES.maxRepeats + ' tries of the same thing in a row: play it slower, or take a break.' };
   } else if (fails >= PIECE_RULES.failChange) {
     step = changeStep(song, prog, step);
   }

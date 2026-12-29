@@ -171,7 +171,7 @@ export function fallbackStep(song, prog, drills = DRILLS_NOW) {
     if (bs.every((b) => (barStat(prog, song, b, hands, recall ? 'c' : 'n') || {}).streak >= 2)) continue;
     const learned = bs.every((b) => (barStat(prog, song, b, hands, 'n') || {}).clean >= 1);
     return learned && recall ? { mode: 'c', from: p.from, to: p.to, hands, why: 'Clean with the timeline, not yet from memory' }
-      : { mode: 'n', from: p.from, to: p.to, hands, why: learned ? 'One more clean run, then the next bars' : 'The next bars of the piece' };
+      : { mode: 'n', from: p.from, to: p.to, hands, why: learned ? 'One more clean try, then the next bars' : 'The next bars of the piece' };
   }
   return { mode: drills.includes('perf') ? 'p' : 'n', from: 0, to: total, hands, why: 'Every phrase is known: the whole piece in one go' };
 }
@@ -515,7 +515,7 @@ export function prereqOf(data, skill) {
 
 // ---------- after the session ----------
 // What "ok of n" counts in a block: first tries (tasks), runs clean (pieces), or the drill's own unit (results[i].u).
-export const UNIT = { clean: ['run clean', 'runs clean'], pass: ['run passed', 'runs passed'], beat: ['change on the beat', 'changes on the beat'], moves: ['move clean', 'moves clean'], found: ['found on the beat', 'found on the beat'], first: ['first try', 'first try'], groups: ['group clean', 'groups clean'], landed: ['chord landed', 'chords landed'] };
+export const UNIT = { clean: ['try clean', 'tries clean'], pass: ['try passed', 'tries passed'], beat: ['change on the beat', 'changes on the beat'], moves: ['move clean', 'moves clean'], found: ['found on the beat', 'found on the beat'], first: ['first try', 'first try'], groups: ['group clean', 'groups clean'], landed: ['chord landed', 'chords landed'] };
 export const unitText = (u, n) => (UNIT[u] || UNIT.first)[n === 1 ? 0 : 1];
 const label = (p, songs) => {
   if (p.part === 'tech') return p.title;

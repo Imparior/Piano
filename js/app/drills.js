@@ -88,7 +88,7 @@ const piecePats = () => S.piecePats || (S.piecePats = E.piecePatterns(SHCHEDRYK)
 
 export function rpList() {
   const src = cfg.rhythm.src;
-  const note = (p) => { const s = ST.data.pat && ST.data.pat[p.id]; return s && s.last ? (s.last.pass ? 'last run passed' : 'not yet · ' + Math.round((s.last.on / Math.max(1, s.last.total)) * 100) + ' % on the beat') : 'not tried'; };
+  const note = (p) => { const s = ST.data.pat && ST.data.pat[p.id]; return s && s.last ? (s.last.pass ? 'last try passed' : 'not yet · ' + Math.round((s.last.on / Math.max(1, s.last.total)) * 100) + ' % on the beat') : 'not tried'; };
   const best = (p) => (ST.data.pat && ST.data.pat[p.id] && ST.data.pat[p.id].best) || 0;
   if (src === 'piece') { let first = true; return piecePats().map((p) => { const ok = E.patPassed(ST.data, p.id), st = ok ? 'pass' : first ? ((first = false), 'now') : 'open'; return { ...p, st, best: best(p), note: note(p) }; }); }
   if (src === 'random') { if (!S.rpRnd) S.rpRnd = E.randomPattern(ST.data); return S.rpRnd ? [{ ...S.rpRnd, st: 'open', best: best(S.rpRnd), note: note(S.rpRnd) }] : []; }

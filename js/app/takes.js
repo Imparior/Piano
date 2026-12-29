@@ -16,7 +16,7 @@ export const takePlaying = () => (ST.listen && ST.listen.take) || null;
 export function takesStop() { if (takePlaying()) stopListen(); }
 
 const clock = (ms) => { const s = Math.max(0, Math.round(ms / 1000)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
-const MODE = { perf: 'Perform', recall: 'Recall', rhythm: 'Rhythm' };
+const MODE = { perf: 'Perform', recall: 'From memory', rhythm: 'Rhythm' };
 const HAND = { B: 'both hands', R: 'right hand', L: 'left hand' };
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 

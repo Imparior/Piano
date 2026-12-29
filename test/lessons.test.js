@@ -195,7 +195,7 @@ test('review pool: notes C to G first, chords only after a lesson taught them', 
 });
 
 test('block line for the sheet between blocks', () => {
-  assert.equal(E.blockLine({ title: 'Warm-up', text: 'Five-finger walk · right hand · with the metronome' }, { runs: 4, clean: 3 }), 'Five-finger walk · 4 runs, 3 clean');
+  assert.equal(E.blockLine({ title: 'Warm-up', text: 'Five-finger walk · right hand · with the metronome' }, { runs: 4, clean: 3 }), 'Five-finger walk · 4 tries, 3 clean');
   assert.equal(E.blockLine({ title: 'Review', text: 'Review: notes you have learned' }, { n: 9, ok: 7 }), 'Review: notes you have learned · 7 of 9 first try');
   assert.equal(E.blockLine({ title: 'Weak spot', text: 'Chord together: C major' }, { n: 10, ok: 6, together: 8 }), 'Chord together: C major · 8 of 10 together');
 });

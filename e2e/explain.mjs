@@ -132,7 +132,7 @@ await page.click('.whyfab'); await sleep(200);
 ok(/Читать ноты/.test(await sheetText()), 'its entry opens: ' + (await sheetText()).slice(0, 40));
 await shot('x9-drill-why');
 await page.click('[data-act=why-next]'); await sleep(100);
-await page.click('[data-act=why-close]'); await sleep(150);
+await page.click('.sheet [data-act=why-close]'); await sleep(150);
 ok((await S(() => window.__piano.state().sheet)) == null, 'closes');
 await page.evaluate(() => window.__piano.go('practice'));
 await sleep(150);
@@ -142,7 +142,7 @@ const fs0 = await S(() => { const D = window.__piano.state().feel; return D && D
 if (fs0) {
   await page.click('.whyfab'); await sleep(250);
   ok(await S(() => window.__piano.state().feel.paused), 'By feel is paused while the explanation is open');
-  await page.click('[data-act=why-close]'); await sleep(150);
+  await page.click('.sheet [data-act=why-close]'); await sleep(150);
   ok(await S(() => window.__piano.state().feel.paused), 'and stays paused (Continue is on the screen)');
 } else console.log('SKIP by feel pause (not started after 5 s)');
 ok(await fits(), 'no sideways scroll');

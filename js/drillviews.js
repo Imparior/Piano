@@ -145,7 +145,7 @@ export function vRhy(S) {
    <div class="rlg"><span><i style="background:var(--pos)"></i>on the beat</span><span><i style="background:var(--warn)"></i>early, late or short</span><span><i style="background:var(--neg)"></i>missed or extra</span><span><i style="background:var(--ink);width:3px"></i>your note</span></div>
    <div id="rpause"></div></div>
    <button class="tapbtn" id="tap">No piano? Tap here or press Space</button>
-  </div><div class="side2"><div class="blk"><p class="cap">This run</p><div class="kpi num" id="rk1">—</div><div class="meta">on the beat</div><div class="kpi num" id="rk2" style="margin-top:12px">—</div><div class="meta">lengths held</div></div><div class="blk"><p class="cap">${D.quiet.length ? 'Why bars 3 and 4 are quiet' : 'Metronome'}</p><p class="meta" style="margin:0">${D.quiet.length ? 'The click and the moving line stop for two bars. When the click comes back, the app checks how far your tempo drifted.' : 'Metronome is Steady: every bar clicks.'}</p></div></div></div></div>`;
+  </div><div class="side2"><div class="blk"><p class="cap">This try</p><div class="kpi num" id="rk1">—</div><div class="meta">on the beat</div><div class="kpi num" id="rk2" style="margin-top:12px">—</div><div class="meta">lengths held</div></div><div class="blk"><p class="cap">${D.quiet.length ? 'Why bars 3 and 4 are quiet' : 'Metronome'}</p><p class="meta" style="margin:0">${D.quiet.length ? 'The click and the moving line stop for two bars. When the click comes back, the app checks how far your tempo drifted.' : 'Metronome is Steady: every bar clicks.'}</p></div></div></div></div>`;
 }
 // The bars of a running Rhythm pattern. D = run state (app.js), pos = beats since bar 1 (or -1 before the first key).
 export function rhyBarsHtml(D, pos) {
@@ -164,7 +164,7 @@ export function rhyBarsHtml(D, pos) {
   }).join('');
 }
 export function rhyPauseHtml(D) {
-  return D.paused ? `<div class="pausebg"><div class="h2">Stopped</div><div class="meta">${D.J ? 'The run was stopped before its end: it is stored as not finished.' : 'Nothing was played yet.'}</div><div class="btns"><button class="btn" data-act="rp-close">Close</button><button class="btn pri" data-act="rp-again">Start again</button></div></div>` : '';
+  return D.paused ? `<div class="pausebg"><div class="h2">Stopped</div><div class="meta">${D.J ? 'The try was stopped before its end: it is stored as not finished.' : 'Nothing was played yet.'}</div><div class="btns"><button class="btn" data-act="rp-close">Close</button><button class="btn pri" data-act="rp-again">Start again</button></div></div>` : '';
 }
 export function vRhyDone(S) {
   const M = S.rpSum, sc = M.sc, r = M.r, bpm = M.bpm, share = sc.total ? sc.onBeat / sc.total : 0;
@@ -172,13 +172,13 @@ export function vRhyDone(S) {
   const qFast = sc.qTempo != null && sc.qTempo > bpm * 1.04, qSlow = sc.qTempo != null && sc.qTempo < bpm * 0.96;
   let head;
   if (r.practiced) head = `<div class="banner pos" style="margin:0"><div class="g"><b>Pass. Two different patterns in a row: ${esc(E.TAG_SKILL[r.practiced] || r.practiced)} is Practiced.</b> Next time it is checked cold, on another day.</div></div>`;
-  else if (r.pass && r.second) head = `<div class="banner pos" style="margin:0"><div class="g"><b>Second pass at ${bpm} bpm: next run is ${r.up} bpm.</b></div></div>`;
+  else if (r.pass && r.second) head = `<div class="banner pos" style="margin:0"><div class="g"><b>Second pass at ${bpm} bpm: next try is ${r.up} bpm.</b></div></div>`;
   else if (r.pass) head = `<div class="banner pos" style="margin:0"><div class="g"><b>Pass${sc.missed ? ' with 1 missed note' : ''}.</b> One more pass at ${bpm} bpm and the tempo goes up 10 %.</div></div>`;
   else head = `<div class="banner" style="margin:0"><div class="g"><b>Not yet.</b> ${M.complete === false ? 'Stopped before the end. ' : ''}${E.patWhy(sc)}.${M.drop && qFast ? ' Without the click you sped up.' : M.drop && qSlow ? ' Without the click you slowed down.' : ''}</div></div>`;
   const strip = `<div class="rstrip" style="grid-template-columns:repeat(${sc.per.length},1fr)">${sc.per.map((b, i) => { const f = b.n ? b.on / b.n : 0; const c = f >= 0.85 ? 'var(--pos)' : f >= 0.6 ? 'var(--warn)' : 'var(--neg)'; return `<div class="${b.q ? 'q' : ''}" style="background:${c}">${i + 1}</div>`; }).join('')}</div><div class="rlg">${M.drop ? '<span><i style="box-shadow:inset 0 0 0 1.5px var(--warn)"></i>no click</span>' : ''}<span>colour = share on the beat in that bar</span></div>`;
   const held = E.tempoHeld(sc.qTempo, bpm);
   const q = M.drop ? `${row('Without the click · bars 3–4', sc.qTempo == null ? 'Too few notes there to tell the tempo' : qFast ? `You played at ${sc.qTempo} bpm instead of ${bpm}` : qSlow ? `You slowed to ${sc.qTempo} bpm` : `You kept ${sc.qTempo} bpm`, sc.qTempo == null ? '' : `<span class="chip ${held ? '' : 'acc'}">${held ? 'held' : (sc.qTempo > bpm ? '+' : '') + Math.round(((sc.qTempo - bpm) / bpm) * 100) + ' %'}</span>`)}${row('When the click came back · bar 5', sc.backOff == null ? 'No note there' : Math.abs(sc.backOff) <= 0.15 ? 'You were on the beat' : `You were ${Math.abs(sc.backOff) >= 0.4 ? 'almost half a beat' : 'a little'} ${sc.backOff < 0 ? 'early' : 'late'}`, '')}` : '';
-  const next = r.practiced ? 'Another pattern, or the same rhythm in your piece: Songs › Rhythm.' : r.pass ? (r.second ? `Next run is ${r.up} bpm. Or go on to the next pattern.` : 'Same pattern again: one more pass and the tempo goes up. Or the next pattern.') : `Same pattern, same tempo. Count out loud with the numbers under the notes${M.drop ? ', also in bars 3 and 4' : ''}.`;
+  const next = r.practiced ? 'Another pattern, or the same rhythm in your piece: Songs › Rhythm.' : r.pass ? (r.second ? `Next try is ${r.up} bpm. Or go on to the next pattern.` : 'Same pattern again: one more pass and the tempo goes up. Or the next pattern.') : `Same pattern, same tempo. Count out loud with the numbers under the notes${M.drop ? ', also in bars 3 and 4' : ''}.`;
   return top('Round done', '<button class="btn sq" data-act="rp-back" aria-label="Back">‹</button>', '') + `<div class="scroll"><div class="grid g2"><div class="grid">${head}
    <div class="blk"><p class="cap">Rhythm · ${esc(M.p.name)} · ${bpm} bpm</p><div class="k3">
      <div><div class="kpi num">${sc.onBeat}/${sc.total}</div><div class="meta">on the beat</div></div>
@@ -365,7 +365,7 @@ export function vCheckDone(S) {
    <div class="blk"><p class="cap">Check · 1 minute · ${M.nz ? 'new zones' : 'all notes'}</p><div class="k3"><div><div class="kpi num">${M.ok}/${M.n}</div><div class="meta">first try</div></div><div><div class="kpi num">${M.med ? fmt(M.med) : '—'}</div><div class="meta">median</div></div><div><div class="kpi num">${M.skipped}</div><div class="meta">skipped</div></div></div></div>
   </div><div class="grid">
    <div class="blk flush zones"><p class="cap" style="padding-top:10px">By zone</p>${zones || '<div class="empty">No notes answered.</div>'}</div>
-   <div class="blk"><p class="cap">What happens next</p><p class="meta" style="margin:0">Every answer went to the note stats as a first try on your own. Zones under 9 of 10 come up more often in Notes rounds${M.nz ? ', and black keys come up in By feel with Keys: All' : ''}. Run the check again on another day to see what stays.</p></div>
+   <div class="blk"><p class="cap">What happens next</p><p class="meta" style="margin:0">Every answer went to the note stats as a first try on your own. Zones under 9 of 10 come up more often in Notes rounds${M.nz ? ', and black keys come up in By feel with Keys: All' : ''}. Do the check again on another day to see what stays.</p></div>
    <div class="btns eq"><button class="btn" data-act="ck-back">Notes</button><button class="btn pri" data-act="ck-start">Check again</button></div>
   </div></div></div>`;
 }

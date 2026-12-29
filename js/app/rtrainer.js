@@ -229,7 +229,7 @@ function tapLost(J) {
   if (!R || R.J !== J) return;
   if (P.rtTap) P.rtTap.live = false;
   rtStop(true);
-  P.rtFb = 'The sound was paused (screen off or another app), so this tap run is not counted. Press Start again.';
+  P.rtFb = 'The sound was paused (screen off or another app), so this tap try is not counted. Press Start again.';
   P.rtFbc = 'warn';
   paintSong();
 }

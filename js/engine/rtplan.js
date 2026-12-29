@@ -97,7 +97,7 @@ export function rhythmNeed(log, song, from, to, bs, o = {}) {
   const pct = Math.round(onTime * 100);
   return {
     state: moves ? 'moves' : 'weak', runs: n, onTime, weak: bad.length, moves,
-    why: moves ? `the click loses you going into bar ${top[0] + 1}` : `${bad.length} of your last ${last.length} runs with the click were off the beat (${pct} % on time)`,
+    why: moves ? `the click loses you going into bar ${top[0] + 1}` : `${bad.length} of your last ${last.length} tries with the click were off the beat (${pct} % on time)`,
   };
 }
 

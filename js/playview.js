@@ -12,7 +12,7 @@ const PREV = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3h2v10H3zM
 const NEXT = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M11 3h2v10h-2zM2.500 3.200v9.600L10 8z"/></svg>';
 const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.600l2.600 5.300 5.800.8-4.200 4.100 1 5.800-5.200-2.700-5.200 2.700 1-5.800-4.200-4.100 5.800-.8z"/></svg>';
 const DOTS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5h.01M12 12h.01M12 19h.01"/></svg>';
-export const CK = ['#9aa0ad', '#e3ad86']; // the older take, the newer one
+export const CK = ['#9aa0ad', '#e8a07c']; // the older take, the newer one
 
 const act = (x, v, inner, cls = 'btn', more = '') => `<button class="${cls}" data-act="rec" data-x="${x}" data-v="${esc(v)}"${more}>${inner}</button>`;
 const seg = (x, cur, list) => `<div class="seg recseg">${list.map(([v, n]) => `<button aria-pressed="${String(v) === String(cur)}" data-act="rec" data-x="${x}" data-v="${v}">${n}</button>`).join('')}</div>`;
@@ -72,7 +72,7 @@ export function staffMarks(sys, marks, beatOfBar) {
 /* ---------- canvases ---------- */
 const colours = () => {
   const s = getComputedStyle(document.documentElement), v = (n, d) => (s.getPropertyValue(n) || d).trim();
-  return { ink: v('--ink', '#f1f1f2'), mut: v('--mut', '#aeb1ba'), wave: '#c9cbd1', dim: '#5d606a', acc: v('--acc', '#e3ad86'), neg: v('--neg', '#fb9393'), warn: v('--warn', '#ecc65f') };
+  return { ink: v('--ink', '#f3f3f4'), mut: v('--mut', '#a9acb3'), wave: '#c9cbd1', dim: '#5d606a', acc: v('--acc', '#e8a07c'), neg: v('--neg', '#f0857a'), warn: v('--warn', '#ecc65f') };
 };
 // The canvas at the size it is shown, ready to draw in CSS pixels.
 export function canvas(el) {
@@ -119,7 +119,7 @@ export function drawDetail(el, v) {
   const C = colours(), [x, w, h] = canvas(el), [a, z] = v.win, Y = (q) => ((q - a) / (z - a)) * w;
   const pauses = v.marks.filter((m) => m.k === 'p' && m.to > a && m.at < z);
   for (const m of pauses) { x.fillStyle = 'rgba(236,198,95,.16)'; x.fillRect(Y(m.at), 16, Y(m.to) - Y(m.at), h - 16); }
-  if (v.loop) { x.fillStyle = 'rgba(227,173,134,.16)'; x.fillRect(Y(v.loop[0]), 16, Y(v.loop[1]) - Y(v.loop[0]), h - 16); }
+  if (v.loop) { x.fillStyle = 'rgba(232,160,124,.16)'; x.fillRect(Y(v.loop[0]), 16, Y(v.loop[1]) - Y(v.loop[0]), h - 16); }
   wave(x, v.src, a, z, 0, w, 20, h - 24, C.dim);
   played(x, w, h, Y(v.t), () => wave(x, v.src, a, z, 0, w, 20, h - 24, C.wave));
   for (const b of v.bars) { const q = Y(b.t0); x.fillStyle = 'rgba(255,255,255,.2)'; x.fillRect(q, 4, 1, h - 4); x.fillStyle = C.mut; x.fillText(b.bar + 1, q + 5, 12); }
@@ -139,7 +139,7 @@ export function drawDetail(el, v) {
       const g = Math.max(0, Math.min(w - 18, q - 9));
       x.fillStyle = C.acc; x.fillRect(Math.min(w - 2, q - 1), 16, 2, h - 16);
       x.beginPath(); x.roundRect(g, h / 2 - 8, 18, 28, 6); x.fill();
-      x.fillStyle = '#2b1c10'; x.fillRect(g + 6, h / 2, 1.5, 12); x.fillRect(g + 10.5, h / 2, 1.5, 12);
+      x.fillStyle = '#1a1209'; x.fillRect(g + 6, h / 2, 1.5, 12); x.fillRect(g + 10.5, h / 2, 1.5, 12);
     }
   }
   x.fillStyle = C.ink; x.fillRect(Y(v.t) - 1, 14, 2, h - 14);

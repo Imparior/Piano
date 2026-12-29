@@ -185,7 +185,7 @@ export function songAct(x, v, t) {
     case 'hint':
       if (!P || P.rev || !P.steps.length) return;
       P.hint = Math.min(P.idx, P.steps.length - 1); P.help = true; P.hinted = true; P.wrongT = null; P.wrongM = null;
-      P.fb = 'Hint used: this run is kept but does not count.'; P.fbc = 'warn';
+      P.fb = 'Hint used: this try is kept but does not count.'; P.fbc = 'warn';
       paintSong(); return;
     // letters that stay on: one choice for every song, lessons too (never a block's own setting)
     case 'letters': cfg.song.letters = !cfg.song.letters; saveCfg(); if (P && cfg.song.letters) P.sawLetters = true; ST.dirty = true; paintSong(); return;
@@ -331,8 +331,8 @@ export function listenHelp() {
   const P = S.sp;
   if (!P || smode() !== 'recall') return;
   // while the review of the last run is up the next run has not started: it is marked when it starts (startRun)
-  if (P.rev) { P.heard = true; P.fb = 'Listen counts as help: the next run is kept but does not count.'; P.fbc = 'warn'; return; }
+  if (P.rev) { P.heard = true; P.fb = 'Listen counts as help: the next try is kept but does not count.'; P.fbc = 'warn'; return; }
   P.help = true;
-  P.fb = 'Listen counts as help: this run is kept but does not count.';
+  P.fb = 'Listen counts as help: this try is kept but does not count.';
   P.fbc = 'warn';
 }

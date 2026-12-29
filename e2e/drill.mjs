@@ -29,7 +29,7 @@ page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
 await page.goto(URL);
 await page.waitForTimeout(400);
 await page.evaluate(() => window.__piano.go('home'));
-await page.click('.top .chip');
+await page.click('[data-go=connect]:visible');
 await page.click('[data-act=midi-connect]');
 await page.waitForTimeout(200);
 const sleep = (ms) => page.waitForTimeout(ms);
