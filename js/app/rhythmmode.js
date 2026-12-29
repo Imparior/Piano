@@ -18,7 +18,7 @@ import { lhResult } from './accomp.js';
 import { ladBlock } from './ladder.js';
 import { noteError } from './diary.js';
 import { dropRaw, keepRaw, logRaw } from './rawrun.js';
-import { rtAfter, rtArm, rtBar, rtCin, rtClick, rtGoFrom, rtKeyMark, rtPlay, rtPrep, rtTag, runClock } from './rtstage.js';
+import { placeAt, rtAfter, rtArm, rtBar, rtCin, rtClick, rtGoFrom, rtKeyMark, rtPlay, rtPrep, rtTag, runClock } from './rtstage.js';
 
 // Every switch of the click (the dock's button, the sheet's switch) shows whether it is on
 export function metroMark() {
@@ -303,6 +303,36 @@ function offerOf(P) {
   return E.tempoOffer(runs, Math.round(songBpm(P.song) * 10) / 10, P.song.bpm);
 }
 
+// Perform's rows "Where": the stops and slips first, then the wrong and missed notes, in the order of the piece
+function perfRows(P, J) {
+  const by = new Map(), at = (t) => { const k = Math.round(t * 48); if (!by.has(k)) by.set(k, { t, w: 0, d: [] }); return by.get(k); };
+  const s1 = (ms) => (Math.max(100, Math.abs(ms)) / 1000).toFixed(1) + ' s';
+  for (const x of J.stops) { const q = at(x.beat); q.w += 1000 + x.ms; q.cut = 1; q.d.push('stopped for ' + s1(x.ms)); }
+  for (const x of J.hitches) { const q = at(x.beat); q.w += 500 + Math.abs(x.ms); q.cut = 1; q.d.push((x.ms > 0 ? 'a slip of ' : 'rushed by ') + s1(x.ms)); }
+  for (const o of J.onsets) {
+    if (o.wrong && o.wrong.length) { const q = at(o.t); q.w += 100; q.d.push(o.wrong.length === 1 ? `a wrong key: ${nm(o.wrong[0].got)} for ${nm(o.wrong[0].want)}` : o.wrong.length + ' wrong keys'); }
+    if (o.missed && o.missed.length) { const q = at(o.t); q.w += 50; q.d.push(o.missed.length === 1 ? nm(o.missed[0]) + ' missed' : o.missed.length + ' notes missed'); }
+  }
+  // notes without a stop: one row a bar
+  const bs = sbars(), bars = new Map();
+  for (const [k, q] of [...by]) { if (q.cut) continue; const b = barAt(q.t); bars.set(b, [...(bars.get(b) || []), k]); }
+  for (const [b, ks] of bars) {
+    if (ks.length < 2) continue;
+    const os = J.onsets.filter((o) => ks.includes(Math.round(o.t * 48))), w = os.reduce((n, o) => n + o.wrong.length, 0), m = os.reduce((n, o) => n + o.missed.length, 0);
+    const d = [w ? w + (w === 1 ? ' wrong key' : ' wrong keys') : '', m ? m + (m === 1 ? ' note missed' : ' notes missed') : ''].filter(Boolean).join(', ');
+    const first = by.get(ks[0]);
+    ks.slice(1).forEach((k) => by.delete(k));
+    Object.assign(first, { w: 100 * w + 50 * m, d: [d], bar: b });
+  }
+  const all = [...by.values()].sort((a, b) => b.w - a.w), top = all.slice(0, 5).sort((a, b) => a.t - b.t);
+  const rows = top.map((q) => {
+    const b = barAt(q.t), line = q.cut && b > P.from && P.notes.every((n) => n.t < bs[b].t - 1e-6 || n.t >= q.t - 1e-6), d = q.d.join(', then ');
+    const from = Math.max(0, b - 1);
+    return { t: q.bar != null ? `Bar ${b + 1}` : line ? `Bar ${b} into ${b + 1}` : placeAt(q.t).replace(/^b/, 'B'), d: d[0].toUpperCase() + d.slice(1), act: line ? `data-act="fp" data-v="go:at:${q.t}"` : `data-act="sg" data-x="mgo" data-v="${learnModeOf(curShown())}:${from}:${b + 1}"` };
+  });
+  return { rows, more: all.length - top.length };
+}
+
 // bars by events of the judge (a hitch or a wrong note is one), most first: [[bar, n]]
 function badBars(J) {
   const bad = new Map();
@@ -419,7 +449,10 @@ function passDone(t, sum, runNow, key, at, saved) {
     if (!pass && J.why(true)) line = 'Not passed: ' + J.why(true) + '. ' + line;
     const bad = badBars(J);
     P.res = perfRes(P, { ps: psOf(ps, J, pass), sc, pass, j: J, chip: !P.first ? ['mut', 'Practice try'] : pass ? ['ok', 'Passed'] : ['no', 'Not yet'], line, where: J.text.join(' ') + (wkWhere ? ' ' + wkWhere : ''), worst: bad.length ? bad[0][0] : null, extra: lhr.html });
-    P.fb = wk.groups.length ? (pass ? 'Passed' : 'Not yet') + ': ' + E.wrongCount(wk.groups) + ' (see Details).' : ''; P.fbc = pass ? 'ok' : 'warn';
+    P.pr = { res: P.res, pass, J, why: pass ? '' : J.why(true), ...perfRows(P, J) };
+    const pc = pass && whole && !one && P.first && !P.win ? E.pieceCheck(s, PV(s), Date.now(), tzNow()) : null;
+    P.fb = P.win ? 'Practice for these beats: it does not count for the piece.' : one ? 'One hand is practice for the piece: its try is both hands.' : !P.first ? 'Practice: only the first try of the day counts.' : 'First try of the day: this one counts for the piece.' + (pc ? pc.learned ? ' The piece is learned.' : pc.passed ? ' Learned check ' + pc.days.length + ' of 2.' : '' : '');
+    P.fbc = 'mut';
     if (pass && !P.off) P.cleans = (P.cleans || 0) + 1; // a passed Performance run is a clean run of a session block
     return;
   }

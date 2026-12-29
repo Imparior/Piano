@@ -4,6 +4,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as E from '../js/engine/index.js';
 import * as RV from '../js/rtview.js';
+import * as RR from '../js/rtresult.js';
+import { songStaff } from '../js/staffview.js';
+import { performHero } from '../js/lpview.js';
 import { SHCHEDRYK } from '../js/songs/shchedryk.js';
 
 const S = SHCHEDRYK, bs = E.bars(S);
@@ -106,7 +109,7 @@ test('Tap result: judged by rjudge with pitch ignored; a slip is one event; tend
   const clean = run(() => 0);
   assert.equal(clean.numbers.rhy.on, 16);
   assert.ok(clean.passRhythm);
-  assert.match(RV.tapResult(clean), /^16 of 16 on time\. On average right on the click\./);
+  assert.match(RV.tapResult(clean), /^16 of 16 in time\. On average right on the click\./);
   const slip = run((i) => (i >= 9 ? 300 : 0));
   assert.equal(slip.hitches.length, 1);
   assert.match(RV.tapResult(slip), /one slip/);
@@ -123,4 +126,36 @@ test('markSvg: early to the left of its onset line, late to the right, a missed 
   assert.ok(xOf(RV.markSvg(M, t, -100, 500, false)) < x0);
   assert.ok(xOf(RV.markSvg(M, t, 100, 500, false)) > x0);
   assert.match(RV.markSvg(M, t, 0, 500, false, { miss: true }), /class="lmx miss"/);
+});
+
+test('the lane in the staff: one block per onset on the x of its note, the count under the notes', () => {
+  const ts = RV.tapTargets(S, bs, 16, 20, null, 'B', 'both');
+  const lane = { blocks: ts.map((t, i) => ({ i, t, d: (ts[i + 1] ?? bs[20].t) - t })), counts: ts.map((t) => ({ t, text: '1', on: true })) };
+  const o = { song: S, bars: bs, label: (m) => E.songLabel(S, m), from: 16, to: 20, hands: 'B', widthPx: 860, fingers: true, guides: true, mode: 'rhythm', show: 'all', past: new Set(), cursor: true };
+  const y = songStaff({ ...o, lane }).systems[0], h = y.html;
+  assert.equal((h.match(/class="lb"/g) || []).length, ts.length);
+  assert.equal((h.match(/class="lct on"/g) || []).length, ts.length);
+  const xs = [...h.matchAll(/<g class="lb"[^>]*><rect x="([\d.]+)"[^>]*width="([\d.]+)"/g)].map((m) => [+m[1], +m[2]]);
+  const c = (i) => y.colAt(ts[i]);
+  xs.forEach(([x, w], i) => { assert.ok(x >= c(i).x - 1 && x <= c(i).x + c(i).w / 2, 'block ' + i + ' under its note'); if (xs[i + 1]) assert.ok(x + w < xs[i + 1][0], 'blocks never touch'); });
+  assert.ok(!/class="lb"/.test(songStaff(o).systems[0].html));
+});
+
+test('the line after a try: how many in time, then what went wrong by its place; the reason once', () => {
+  const ns = E.sliceNotes(S, 16, 20, 'B', bs), b0 = bs[16].t, bm = 600, at = (t) => 'beat ' + (t - b0);
+  const run = (f) => { const J = E.judgeRun({ notes: ns, keys: ns.map((n) => ({ t: (n.t - b0) * bm + f(n), m: n.m, hold: n.d * bm * 0.9 })), beatMs: bm, t0: 0, fromBeat: b0, clock: true, bars: bs }); return RR.resultLine({ pass: J.passRhythm, J, at }); };
+  assert.deepEqual(run(() => 0), { head: '16 of 16 in time.', rest: '', cls: 'pos' });
+  assert.deepEqual(run((n) => (n.t - b0 === 4 ? 170 : 0)), { head: '15 of 16 in time.', rest: 'One came late: beat 4.', cls: 'pos' });
+  const slip = run((n) => (n.t >= bs[18].t ? 400 : 0));
+  assert.equal(slip.cls, 'neg');
+  assert.match(slip.rest, /^One slip at beat 6: 400 ms\. Not yet: you stayed 400 ms behind the click/);
+});
+
+test('Perform in words: the stops in the title, the places with a way to practice them, a pass has none', () => {
+  const J = (o) => ({ enough: true, numbers: { notes: { share: 0.98 }, rhy: { share: 0.9, played: 10 }, stops: 0, bpm: 84, stab: 0.03, ...o } });
+  const no = performHero({ pass: false, J: J({ stops: 2 }), why: '2 stops', rows: [{ t: 'Bar 22 into 23', d: 'Stopped for 1.2 s', act: 'data-act="fp" data-v="go:at:66"' }], more: 0 });
+  assert.match(no, /Not yet: 2 stops/); assert.match(no, /Notes and rhythm are fine\. It counts when you play to the end without stopping/);
+  assert.match(no, /<b class="num">98 %<\/b><span>right notes/); assert.match(no, /<b class="num">81–87<\/b><span>bpm/); assert.match(no, /go:at:66">Practice/);
+  const yes = performHero({ pass: true, J: J({}), why: '', rows: [], more: 0 });
+  assert.match(yes, /class="hero">Passed</); assert.ok(!/Where/.test(yes));
 });

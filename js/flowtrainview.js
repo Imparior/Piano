@@ -85,7 +85,7 @@ const HOW = {
 
 export function trainLine(m) {
   const t = m.tr;
-  if (!t.spot) return 'Found in your own playing. You do not have to do them all.';
+  if (!t.spot) return t.list && t.list.length ? 'Found in your own playing. You do not have to do them all.' : 'Pick the two bars you want to join.';
   if (t.listening) return '<b class="hi">Listen.</b> The written notes, slowly.';
   if (m.run) return m.run.waiting ? '<b class="hi">The piano is clicking.</b> Come in on any click.' : m.run.cin ? '<b class="hi">Count-in.</b> Come in on the next ONE.' : told(t) + 'The click goes on: play it again when it comes round.';
   if (m.note) return esc(m.note);

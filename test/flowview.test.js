@@ -20,24 +20,26 @@ const model = (o) => ({ live: false, wait: 'after', loop: false, show: true, not
 
 test('the reference try: the pauses named, the numbers of the hand-off', () => {
   const q = flowSum(pass(F.keys));
-  assert.equal(q.title, 'You pause before every new bar');
+  assert.equal(q.title, 'You wait before every new bar');
   assert.match(q.sub, /^All notes are right and your own tempo is 85 bpm\. About 0\.6 s is lost each time\.$/);
-  assert.deepEqual(q.nums.map((x) => x.join(' ')), ['100% notes', '92% rhythm', '81% no stopping', '0 of 3 bar lines smooth', '100% hands together', '85 bpm, your tempo']);
+  assert.deepEqual(q.nums.map((x) => x.join(' ')), ['100 % right notes', '92 % in time', '0 of 3 bar lines without a wait', '85 your bpm']);
+  assert.deepEqual(q.more, [['No stopping', '81 %']]);
 });
 
 test('few notes: no percentages of the rhythm, the result says why', () => {
   const q = flowSum(pass(F.keys.slice(0, 6)));
   assert.match(q.sub, /Too short to measure the rhythm/);
-  assert.ok(!q.nums.some(([, l]) => /rhythm|stopping|tempo/.test(l)));
+  assert.ok(!q.nums.some(([, l]) => /in time|bar line|bpm/.test(l)));
 });
 
 test('the line of words and the card follow the state', () => {
   const res = pass(F.keys);
-  assert.match(flowLine(model({ wait: 'open', show: false })), /Start when you want/);
+  assert.match(flowLine(model({ wait: 'open', show: false })), /Play when you want, at your own speed/);
   assert.match(flowLine(model({ live: true, res })), /Playing/);
   assert.equal(flowResult(model({ live: true, res })), '');
   assert.match(flowLine(model({ res, loop: true, show: false })), /The next pass starts when you play/);
-  assert.match(flowResult(model({ res })), /You pause before every new bar/);
+  assert.match(flowLine(model({ res })), /<span class="neg">You wait before every new bar\.<\/span> All notes are right\./);
+  assert.match(flowResult(model({ res })), /<b class="num">0 of 3<\/b><span>bar lines without a wait/);
   assert.match(flowLine(model({ note: '<b>', wait: 'open', show: false })), /&lt;b&gt;/);
 });
 

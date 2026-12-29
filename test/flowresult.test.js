@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as E from '../js/engine/index.js';
-import { flowRibbon, flowNext, gapName } from '../js/flowview.js';
+import { flowArcs, flowRibbon, flowNext, gapName, joinArc } from '../js/flowview.js';
 import { SHCHEDRYK as SONG } from '../js/songs/shchedryk.js';
 
 const BARS = E.bars(SONG);
@@ -20,7 +20,20 @@ test('a piece per move, a pause named and put on top', () => {
   assert.equal(last.kind, 'pause');
   assert.equal(last.label, '+0.6 s');
   assert.equal(rib.filter((q) => q.kind !== 'ok').length, 1);
-  assert.equal(gapName(r.gaps[last.i], BARS), 'Bar 18 → 19');
+  assert.equal(gapName(r.gaps[last.i], BARS), 'Bar 18 into 19');
+});
+
+test('the arc over a bar line: red with its time where he waited, green where he went on, copper before the first try', () => {
+  const r = play(600), arcs = flowArcs(r), stop = arcs.filter((a) => a.s === 'stop');
+  assert.deepEqual(arcs.map((a) => a.to), [17, 18, 19].map((b) => BARS[b].t).filter((t) => arcs.some((a) => a.to === t)));
+  assert.equal(stop.length, 1);
+  assert.equal(stop[0].to, BARS[18].t);
+  assert.equal(stop[0].t, '0.6 s');
+  assert.ok(arcs.length > 1 && arcs.every((a) => a === stop[0] || (a.s === 'ok' && a.t === '')));
+  const spot = { at: BARS[18].t, prev: BARS[18].t - 1 };
+  assert.deepEqual(joinArc(spot), [{ from: spot.prev, to: spot.at, s: 'want', t: '' }]);
+  assert.equal(joinArc(spot, r)[0].s, 'stop');
+  assert.equal(joinArc(spot, play())[0].s, 'ok');
 });
 
 test('a short try shows its pauses only', () => {

@@ -65,7 +65,7 @@ const LISTEN = '<button class="btn" data-act="song-listen" id="lsBtn">Listen</bu
 // Performance: which bars. The open bars stay (z25); a step the piece offers elsewhere is one more choice, not a swap.
 function scopeSeg(x) {
   const on = x.perfAll ? 'all' : x.stp && x.stpOn ? 'step' : 'sec';
-  const opts = [['sec', x.sec ? barsText(x.sec.from, x.sec.to) : 'Section'], ...(x.stp ? [['step', 'Next: ' + barsText(x.stp.from, x.stp.to).toLowerCase()]] : []), ['all', 'Whole piece']];
+  const opts = [['sec', 'These bars'], ...(x.stp ? [['step', barsText(x.stp.from, x.stp.to)]] : []), ['all', 'Whole piece']];
   return `<div class="seg" id="scopeSeg">${opts.map(([v, l]) => `<button aria-pressed="${v === on}" data-act="sg" data-x="scope" data-v="${v}">${l}</button>`).join('')}</div>`;
 }
 
@@ -89,13 +89,13 @@ export function songFrame({ S, s, c, m, x, bs, bpm, handSeg }) {
   const start = own ? `<button class="btn pri" data-act="rt" data-x="go" id="runBtn">${x.rt.main}</button>` : '<button class="btn pri" data-act="song-start" id="runBtn">Start</button>';
   const L = m === 'notes' ? LISTEN + RESTART + stepper(bpm) + click(c.metro) + let_
     : m === 'recall' ? `${LISTEN}${RESTART}<button class="btn" data-act="sg" data-x="hint" id="hintBtn">Hint</button>${let_}`
-    : own ? stepper(bpm) + let_ : perf ? stepper(bpm) + click(c.metro) : LISTEN + stepper(bpm) + click(c.metro) + let_;
+    : own ? (x.rt.st === 'tap' ? LISTEN : '') + stepper(bpm) + let_ + (x.rt.pad ? RV.tapPad() : '') : perf ? stepper(bpm) + click(c.metro) : LISTEN + stepper(bpm) + click(c.metro) + let_;
   const dock = `${L}${x.pedal ? PED_BTN : ''}<span class="sp"></span><span id="nxd"></span>${m === 'rhythm' || perf ? (x.les ? start.replace('btn pri', 'btn') : start) : ''}`;
 
   const views = perf ? null : m === 'recall' ? [['staff', 'Staff'], ['blank', 'Blank']] : own && x.rt.st === 'see' ? null : [['staff', 'Staff'], ['tl', 'Timeline'], ...(m === 'rhythm' ? [['blank', 'Blank']] : [])];
   const stf = x.view === 'staff';
   const notes = `${views ? line('View', `<div class="seg" id="viewSeg"${m === 'recall' && x.mem && x.mem.fade !== 'off' ? ' hidden' : ''}>${views.map(([v, l]) => `<button aria-pressed="${x.view === v}" data-act="sg" data-x="view" data-v="${v}">${l}</button>`).join('')}</div>`) : ''}
-    ${m === 'notes' ? line('Fingers', sw('sg', c.fingers !== false, 'Fingers', ' data-x="fingers"'), `1 is the thumb, 5 the little finger, in both hands.${stf ? ' Tap a number or a note to change it.' : ''}`) : ''}
+    ${m === 'notes' || (m === 'rhythm' && stf) ? line('Fingers', sw('sg', c.fingers !== false, 'Fingers', ' data-x="fingers"'), `1 is the thumb, 5 the little finger, in both hands.${stf && m === 'notes' ? ' Tap a number or a note to change it.' : ''}`) : ''}
     ${stf && !perf ? line('Line names G4, C4, F3', sw('sg', c.guides !== false, 'Guides', ' data-x="guides"')) : ''}
     ${line('Piano on the screen', sw('sg', !x.kbOff, 'Screen piano', ' data-x="kb"'))}
     ${x.pedal == null || perf ? '' : line('Pedal marks', sw('sg', x.pedal, 'Pedal', ' data-x="pedal"'), 'Shown under the notes, never graded')}
@@ -103,6 +103,7 @@ export function songFrame({ S, s, c, m, x, bs, bpm, handSeg }) {
     ${m === 'recall' && x.mem ? memCtl(x.mem) : ''}`;
   const free = x.les && !x.guide; // a step of Today's lesson that is not a sitting: its tab, bars and view can be changed for a try
   const setup = plate('fsetup', 'right', x.les ? 'This step' : 'Options', 'fsetup', !!S.fsetup, `${x.les ? stepPlate(x, handSeg, free ? sec('Try it another way', `<div class="btns">${songTabs(tabOf(m, false), { flow: false, scored: x.scored })}</div><div class="btns">${right}</div><div class="btns"><button class="btn" data-act="frange" id="phBtn">Which bars</button></div>`) : '') : ''}${x.gl ? `<div class="btns"><button class="btn gltop" data-act="gd" data-x="open" data-v="${esc(s.id)}">Start lesson</button></div>` : ''}
+    ${x.rt ? sec('Rhythm', `<div class="rtline" id="rtline">${x.rt.line}</div>`, 'rtsec') : ''}
     ${sec('Notes', notes)}
     ${sec('Tries', `${m === 'notes' && x.stage && !x.guide && !x.ladder ? line('Just trying', sw('song-stage', x.stage === 'explore', 'Just trying', ` data-v="${x.stage === 'explore' ? 'practice' : 'explore'}" id="axExplore"`), 'These tries are saved, but do not count') : ''}${goRow('data-act="rec" data-x="mic" id="recRow"', 'Record this try', esc(x.recLine || ''))}<div id="satw"></div>`)}
     ${sec('Practice another way', `<div id="joinw" class="joinw"></div><div id="seamw"></div>${x.lh ? lhBar(x.lh) : ''}`, 'pw')}
@@ -114,8 +115,7 @@ export function songFrame({ S, s, c, m, x, bs, bpm, handSeg }) {
    <div id="ladc">${body}</div>
    <div id="drillbox"></div>
    <div class="fstage tlw" id="fstage"><div class="chln" id="chln" hidden></div>${x.nxp ? '<div class="nxslot" id="nxslot"></div>' : ''}<div class="tlbox" id="tl"></div>${x.rt ? `<div class="rtlane${x.rt.st === 'see' ? ' big' : ''}" id="rtlane"${x.rt.lane ? '' : ' hidden'}></div>` : ''}<div id="fpan"></div>${kbPart(x)}</div>
-   ${x.rt ? `<div class="rtline" id="rtline">${x.rt.line}</div>${x.rt.pad ? RV.tapPad() : ''}` : ''}
-   <div class="fline"><span class="fb" id="sfb" aria-live="polite">&nbsp;</span>${x.les ? '<span class="btns lbtns" id="lesBtns"></span>' : ''}${x.scored && !x.les && (m === 'notes' || m === 'recall') ? '<span id="fhint"></span>' : ''}${x.pedal ? PED_FOOT : ''}<span class="btns" id="sumBtns"></span><button class="btn sm" data-go="connect" id="noPiano"${x.kbCan ? ' hidden' : ''}>Connect the piano</button><span class="tries num" id="sst"></span><button class="btn sm rsshow" data-act="rshide" hidden id="rsShow" aria-expanded="false">Details</button></div>
+   <div class="fline"><span class="fb" id="sfb" aria-live="polite">&nbsp;</span>${x.les ? '<span class="btns lbtns" id="lesBtns"></span>' : ''}${x.scored && !x.les && (m === 'notes' || m === 'recall') ? '<span id="fhint"></span>' : ''}${x.pedal ? PED_FOOT : ''}<span class="btns" id="sumBtns"></span>${x.rt ? '<span class="rtbeats" id="rtbeats" aria-hidden="true" hidden></span>' : ''}<button class="btn sm" data-go="connect" id="noPiano"${x.kbCan ? ' hidden' : ''}>Connect the piano</button><span class="tries num" id="sst"></span>${m === 'rhythm' || perf ? `<button class="tlink det rsshow" data-act="rshide" hidden id="rsShow" aria-expanded="false">Details${RIGHT}</button>` : '<button class="btn sm rsshow" data-act="rshide" hidden id="rsShow" aria-expanded="false">Details</button>'}</div>
    <div class="dock ctl" id="ctl">${dock}</div>
    <aside class="rsheet min" id="rsheet" aria-label="This try"><div class="fshead"><h2>This try</h2><button class="ib rshide" data-act="rshide" aria-label="Close">${CROSS}</button></div><div class="fsbody"><div id="sres"></div><div id="snext"></div>${m === 'rhythm' ? LEGEND : ''}<button class="btn sm" data-act="fsetup" data-v="progress">Progress</button></div></aside>
    ${x.guide ? '' : rangePlate({ P, s, bs, words: x.words, open: !!S.frange })}

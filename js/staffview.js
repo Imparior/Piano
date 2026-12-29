@@ -245,7 +245,7 @@ function laneSvg(lane, { tX, grp, barX, u, y }) {
     const gi = grp.findIndex((q) => b.t < q.B.t + q.B.len - EPS), end = b.t + b.d, barEnd = barX[gi + 1];
     const nx = bs[i + 1] && bs[i + 1].t < end + EPS ? tX(bs[i + 1].t) - 6 : end >= z - EPS ? barEnd + 1 : end >= grp[gi].B.t + grp[gi].B.len - EPS ? barEnd + (grp[gi + 1] ? 6 : 0) : tX(end) - 6;
     const x = tX(b.t) - 6, w = Math.max(10, nx - x - 3);
-    out.push(`<g class="lb" data-b="${b.i}"><rect x="${f1(x)}" y="${f1(y)}" width="${f1(w)}" height="${f1(30 * u)}" rx="${f1(Math.min(6 * u, w / 3))}"/><text class="lw" x="${f1(x + 7 * u)}" y="${f1(y + 20 * u)}"></text></g>`);
+    out.push(`<g class="lb" data-b="${b.i}" data-n="${Math.floor((w / u - 9) / 7)}"><rect x="${f1(x)}" y="${f1(y)}" width="${f1(w)}" height="${f1(30 * u)}" rx="${f1(Math.min(6 * u, w / 3))}"/><text class="lw" x="${f1(x + 7 * u)}" y="${f1(y + 20 * u)}"></text></g>`);
   });
   for (const c of lane.counts) if (inG(c.t)) out.push(`<text class="lct${c.on ? ' on' : ''}" data-c="${Math.round(c.t * 48)}" x="${f1(tX(c.t))}" y="${f1(y + 48 * u)}">${c.text}</text>`);
   return `<g class="lanes">${out.join('')}</g>`;
@@ -419,7 +419,7 @@ function drawSystem(o, grp, ks, { H, lx, Wu, f, si, u, boxH, probe }, named) {
       addRow(rows.name, (n) => o.label(n.m));
       addRow(rows.fing, (n) => E.fOf(n) || ''); // the player's own finger first (0.37.0)
       const mk = vis.map((q) => o.marks && o.marks.get(q.k)).filter(Boolean);
-      if (mk.length) { const was = rows.mark.find((q) => Math.abs(q.x - x0) < 0.5), j = mk.find((q) => q !== 'ok') || 'ok'; if (!was) rows.mark.push({ x: x0, j }); else if (j !== 'ok') was.j = j; }
+      if (mk.length && !o.lane) { const was = rows.mark.find((q) => Math.abs(q.x - x0) < 0.5), j = mk.find((q) => q !== 'ok') || 'ok'; if (!was) rows.mark.push({ x: x0, j }); else if (j !== 'ok') was.j = j; }
     });
     // stems and beams (beams flat at the extreme tip of the run)
     const done = new Set();

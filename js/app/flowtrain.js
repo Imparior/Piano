@@ -279,4 +279,4 @@ export function trainModel(P) {
     running: !!(P.flow && (P.flow.pass || P.flow.g)),
   };
 }
-export const trainShown = () => { const T = spotted(); return T ? { play: playing() ? T.play : null, last: T.last, n: T.n } : null; };
+export const trainShown = () => { const T = spotted(); return T ? { spot: T.spot, play: playing() ? T.play : null, last: T.last, n: T.n } : null; };

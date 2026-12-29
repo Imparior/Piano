@@ -135,6 +135,22 @@ export function performResult(r) {
    <div class="btns"><button class="btn pri" data-act="song-start">Again</button>${r.offer ? `<button class="btn" data-act="song-tempo-to" data-v="${r.offer.to}">${r.offer.kind === 'down' ? 'Slower' : 'Try'} ${r.offer.to} bpm</button>` : ''}${r.loop != null ? `<button class="btn" data-act="sg" data-x="mgo" data-v="${r.loopMode}:${Math.max(0, r.loop - 1)}:${r.loop + 1}">Learn ${esc(barsText(Math.max(0, r.loop - 1), r.loop + 1).toLowerCase())}</button>` : ''}</div></div>${r.extra || ''}`;
 }
 
+// The result of a Perform try in words, on the stage (0.105.0). r: { pass, J (rjudge), why (its first reason), rows [{ t, d, act }], more }
+export function performHero(r) {
+  const N = r.J.numbers, nt = N && N.notes, pc = (x) => Math.round(x * 100), stops = N ? N.stops : 0, st = (n) => n + (n === 1 ? ' stop' : ' stops');
+  const share = nt ? pc(nt.share) : null, time = N && N.rhy.played ? pc(N.rhy.share) : 0;
+  const fine = [share >= 90 ? 'notes' : '', time >= 85 ? 'rhythm' : ''].filter(Boolean).join(' and ');
+  const title = r.pass ? 'Passed' : 'Not yet' + (stops ? ': ' + st(stops) : r.why ? ': ' + r.why.replace(/ \(.*\)$/, '') : '');
+  const say = r.pass ? 'From the first bar to the last without stopping.'
+    : stops ? (fine ? fine[0].toUpperCase() + fine.slice(1) + (fine === 'rhythm' ? ' is fine. ' : ' are fine. ') : '') + 'It counts when you play to the end without stopping.'
+      : 'It counts with 90 % right notes, 85 % in time and no stops.';
+  const b = N && N.bpm, w = b && N.stab ? b * N.stab : 0, lo = Math.round(b - w), hi = Math.round(b + w);
+  const cell = (v, l) => `<div><b class="num">${v}</b><span>${l}</span></div>`;
+  const stat = N ? `<div class="stat">${nt ? cell(share + ' %', 'right notes') : ''}${r.J.enough ? cell(time + ' %', 'in time') : ''}${cell(stops, stops === 1 ? 'stop' : 'stops')}${b ? cell(hi > lo ? lo + '–' + hi : Math.round(b), 'bpm') : ''}</div>` : '';
+  const rows = r.rows.map((x) => `<div class="prow2"><span class="g"><span class="t">${esc(x.t)}</span><span class="meta">${esc(x.d)}</span></span><button class="btn sm" ${x.act}>Practice</button></div>`).join('');
+  return `<div class="phero"><div class="hero">${esc(title)}</div><p>${esc(say)}</p>${stat}${rows ? `<div class="sech"><h2>Where</h2></div>${rows}` : ''}${r.more ? `<div class="meta">${r.more} more ${r.more === 1 ? 'place' : 'places'} below.</div>` : ''}</div>`;
+}
+
 /* ---------- Progress panel ---------- */
 // r: { open, from, to, hands, kind 'learn'|'perform', fin (finished attempts of the bucket), bs, frag (fragment status), word (its word, barword.js),
 //      low (status of its lowest bar), conf (confirmed tempo or null), trend: [{ p, cold }], ret (retention or null),

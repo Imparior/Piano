@@ -100,7 +100,8 @@ export function progAct(v) {
   } else if (v === 'go:hint') {
     const h = model && model.hint;
     if (h) practise(P, h.spot.at, h.hands);
-  } else if (v.startsWith('go:') && model && model.block && model.block.lines) {
+  } else if (v.startsWith('go:at:')) practise(P, +v.slice(6), P.hands); // a stop of a Perform try (0.105.0)
+  else if (v.startsWith('go:') && model && model.block && model.block.lines) {
     const l = model.block.lines.find((x) => x.key === v.slice(3));
     const notes = E.sliceNotes(P.song, 0, sbars().length, P.hands), spot = l && E.spotOfBar(sbars(), notes, l.to - 1);
     if (spot) practise(P, spot.at, P.hands);

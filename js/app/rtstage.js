@@ -7,13 +7,14 @@
 // run (Viktor 2026-12-17: no big card after a try) and the Result sheet with the numbers apart and the timeline.
 import * as E from '../engine/index.js';
 import * as RV from '../rtresult.js';
+import { ICON } from '../frameparts.js';
 import { $, S, cfg, held, saveCfg } from './store.js';
 import { ST } from './state.js';
 import * as TR from './transport.js';
 import { abandon, barAt, metroWant, running, sbars, scored, setRange, smode, songBpm, tempoPct } from './songcore.js';
 import { pm } from './hub.js';
 import { judgeOf } from './rhythmmode.js';
-import { laneClear, laneMark, laneOn, rstOf as stageOf } from './rtrainer.js';
+import { laneClear, laneInStaff, laneMark, laneOn, rstOf as stageOf, stageBtn } from './rtrainer.js';
 
 // The stage of the trainer (stage D keeps it in S.sp.rst; the old Rhythm run is Guided). Only in free Songs practice: a
 // lesson, Guided Learning, a drill or Join hands keep the old Rhythm run.
@@ -196,7 +197,8 @@ export function rtAfter(P, x) {
   }
   P.res = ''; // no card after a try: the short line and the Result sheet
   if (P.nx && P.nx.kind !== 'back') P.nx = null; // nor the Next card of the song path: the trainer stays on these bars (Back from a loop stays)
-  P.fb = RV.shortLine({ pass: x.pass, J, perf: x.perf }) + (x.pass ? '' : J.why(x.perf) ? ' · ' + J.why(x.perf) : '');
+  P.rtj.line = RV.resultLine({ pass: x.pass, J, perf: x.perf, at: placeAt });
+  P.fb = (P.rtj.line.head + ' ' + P.rtj.line.rest).trim();
   P.fbc = x.pass ? 'ok' : 'warn';
   // the bar with the most events (a slip or a wrong note is one) keeps its Loop bar button when no move is offered
   const bad = new Map();
@@ -206,39 +208,52 @@ export function rtAfter(P, x) {
   return true;
 }
 
-// buttons on the line after a run
+// "bar 22, beat 2" of a song beat; between the beats "bar 22, after beat 2"
+export function placeAt(t) {
+  const i = barAt(t), B = sbars()[i], u = E.metreOf(B).unit, k = Math.floor((t - B.t) / u + 1e-3);
+  return `bar ${i + 1}, ${Math.abs(t - B.t - k * u) < 0.03 ? '' : 'after '}beat ${k + 1}`;
+}
+
+// on the line after a run: Details (the numbers, the timeline and every offer)
 export function rtBtns(P) {
   const R = P.rtj;
   if (!rtOn(P) || !R || P.rs !== 'done') return [];
-  const b = ['<button class="btn pri" data-act="rte" data-x="res">Result</button>'];
-  if (R.offer) b.push(`<button class="btn" data-act="song-tempo-to" data-v="${R.offer.to}">${R.offer.kind === 'down' ? 'Slower' : 'Try'} ${R.offer.to} bpm</button>`);
-  if (R.help) b.push(`<button class="btn" data-act="rte" data-x="helpoff" data-v="${R.help.k}">Turn off: ${R.help.label}</button>`);
-  else if (R.loop) b.push(`<button class="btn" data-act="rte" data-x="loop2" data-v="${R.loop.from}">Loop ${R.loop.from + 1}–${R.loop.to}</button>`);
-  return b;
+  return [`<button class="tlink det" data-act="rte" data-x="res">Details${ICON.right}</button>`];
 }
+// the copper button of the dock after a run: after a pass the next help off or the next tab, else the slower tempo or the two bars
+export function rtNext(P) {
+  const R = P.rtj;
+  if (!rtOn(P) || P.rs !== 'done' || !R || R.st !== rstOf(P)) return '';
+  const tempo = R.offer ? `<button class="btn pri" data-act="song-tempo-to" data-v="${R.offer.to}">${R.offer.kind === 'down' ? 'Slower' : 'Try'} ${R.offer.to} bpm</button>` : '';
+  if (R.help) return `<button class="btn pri" data-act="rte" data-x="helpoff" data-v="${R.help.k}">Turn off: ${R.help.label}</button>`;
+  if (R.pass) return P.loop ? '' : stageBtn(R.st) || tempo;
+  if (R.offer && R.offer.kind === 'down') return tempo;
+  return R.loop ? `<button class="btn pri" data-act="rte" data-x="loop2" data-v="${R.loop.from}">Loop ${R.loop.from + 1}–${R.loop.to}</button>` : '';
+}
+export const stopSay = (P) => RV.stopLine(P.rtStop), stopGo = (P) => RV.goBtn(P.rtStop), stopTwice = (P) => RV.stopLoop(P.rtStop);
 
 const HN = { R: 'right hand', L: 'left hand', B: 'both hands' };
 export function rtSheetHtml(P) {
   const R = P.rtj;
   if (!R) return '';
-  const name = { along: 'Along', guided: 'Guided', alone: 'Alone' }[R.st];
+  const name = { along: 'Along', guided: 'With click', alone: 'Alone' }[R.st];
   return RV.resultSheet({ title: `Bars ${R.rb + 1}–${R.to} · ${HN[R.hands]} · ${R.bpm} bpm`, sub: `${name} · ${R.err === 'learn' ? 'Learning' : 'Performance'} · ${R.pass ? 'passed' : 'not yet'}${R.J.clock ? '' : ' · no click: read at your own tempo'}`, J: R.J, pass: R.pass, perf: R.perf, tempoLine: R.tempoLine, lad: R.lad, conf: R.conf, spread: R.spread, rows: R.rows, bars: sbars(), from: R.rb, to: R.to, hitches: R.J.hitches, stops: R.J.stops, bm: R.bm, say: R.say, loop: R.loop, offer: R.offer, help: R.help });
 }
 
 // ---------- the screen ----------
-// #rtline (stage D's element under the lane): the stop banner and the stage line; the beat dots move each frame.
+// #rtline (⋯ since 0.105.0): the stage's settings. The beat dots stand in the line while he plays and no count is on the screen.
 export function rtePaint(P, phT) {
   const el = $('rtline');
   if (!el) return;
   if (!rtOn(P)) { if (el.dataset.rte) { el.dataset.rte = ''; el.dataset.k = ''; } return; }
   const st = rstOf(P), c = rtc(), bs = sbars(), b0 = bs[P.from] || bs[0];
   const M = E.metreOf(b0);
-  const x = { st, al: c.along, fade: c.fade, lv: E.alongLevel(c.along, P.rtLv), helps: c.helps, err: errOf(P), beats: M.beats, cinBars: E.countIn(b0, P.bm || 600, {}).bars };
-  // after a Learning stop the banner says it all: the stage line keeps its switch, not its text (the staff keeps its room, 0.70.0)
-  const html = P.rtStop ? RV.stopLine(P.rtStop) + '<div class="rtq">' + RV.stageLine(x) + '</div>' : RV.stageLine(x);
+  const html = RV.stageLine({ st, al: c.along, fade: c.fade, lv: E.alongLevel(c.along, P.rtLv), helps: c.helps, err: errOf(P), cinBars: E.countIn(b0, P.bm || 600, {}).bars });
   if (el.dataset.k !== html) { el.dataset.k = html; el.dataset.rte = '1'; el.innerHTML = html; }
-  const dots = $('rtbeats');
-  if (dots) {
+  const dots = $('rtbeats'), off = !running(P) || laneInStaff(P);
+  if (dots && dots.hidden !== off) dots.hidden = off;
+  if (dots && !off && dots.children.length !== M.beats) { dots.innerHTML = RV.beatDots(M.beats); dots.dataset.on = ''; }
+  if (dots && !off) {
     let on = -1;
     if (P.job && TR.running(P.job) && (running(P) || P.cinEnd)) {
       const J = P.job, ub = TR.beatAt(J, performance.now()) + (J.ci ? J.ci.beats : 0), k = Math.floor(ub / M.unit + 1e-6);
