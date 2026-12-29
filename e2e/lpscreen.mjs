@@ -52,7 +52,7 @@ for (const W of process.env.W ? [+process.env.W] : [412, 840, 1280]) {
   for (const [sel, mode, a, b] of combos) {
     await page.click(sel); await sleep(300);
     const s = await sp();
-    ok(s.mode === mode && (await stageOf(page)) === a && (await text('#showSeg [aria-pressed=true]')) === b, W + `: ${a} + ${b} = ${mode}`);
+    ok(s.mode === mode && (await stageOf(page)) === a && ((await page.$('#showSeg [aria-pressed=true]')) ? await text('#showSeg [aria-pressed=true]') : '') === b, W + `: ${a} + ${b} = ${mode}`);
   }
   await page.evaluate(() => window.__piano.setRange(16, 20)); await sleep(300);
 
