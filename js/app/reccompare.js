@@ -59,7 +59,7 @@ function paintAll() {
   const box = $('cmBox');
   if (!box) return;
   const [a, b] = C.takes, song = a.pass.song, days = C.takes.map((t) => PV.dayN(timeOf(t.row)));
-  $('cmTop').innerHTML = PV.compareTop(`${String(song.title).split(' (')[0]}, bars ${C.from + 1}–${C.to}, ${HANDS[a.pass.hands] || a.pass.hands}`);
+  $('cmTop').innerHTML = PV.compareTop(`${String(song.title).split(' (')[0]}, ${HANDS[a.pass.hands] || a.pass.hands}, counted in bars ${C.from + 1}–${C.to}`);
   box.innerHTML = PV.compareHtml({
     stats: [M.rangeStats(a.pass, C.from, C.to), M.rangeStats(b.pass, C.from, C.to)],
     takes: C.takes.map((t, i) => ({ id: t.row.id, day: days[i], when: PV.whenShort(timeOf(t.row)), keysOnly: !!t.row.keysOnly })),

@@ -69,7 +69,7 @@ await shot('rc-01-course');
 await page.click('.rccourse .th.now'); await sleep(300);
 let s = await rc();
 ok(s.u === 'halves' && s.step === 'hear', 'Continue opens Half notes at Hear ' + JSON.stringify(s));
-ok(await page.$$eval('.rcsteps button', (b) => b.map((x) => x.textContent.slice(x.querySelector('i').textContent.length).trim()).join(',')) === 'Hear,Which,Repeat,Read,Alone', 'five step chips');
+ok(await page.$$eval('.rcsteps button', (b) => b.map((x) => x.textContent.replace('✓', '').trim()).join(',')) === 'Hear,Which,Repeat,Read,Alone', 'five step chips');
 ok(await page.$$eval('#rcstaff svg.rcst', (x) => x.length) === 1 && (await page.$$eval('#rcstaff ellipse', (x) => x.length)) === 5, 'two bars of real notes on one row (5 note heads)');
 txt = await page.textContent('#rcstaff');
 ok(/LISTEN/.test(txt) && /–/.test(txt) && /LISTEN[\s\S]*1[\s\S]*2/.test(txt), 'counts under the notes: 1 – 2 3 – 4, app bars marked Listen');

@@ -148,7 +148,7 @@ export function vRcCourse(S, cfg, X) {
 const STEP_LBL = (s) => E.RC_STEP[s].name;
 // Big count: the beat (1 2 3 4) where the count is lit, "♪" where you count yourself.
 export function bigCount(P, pos, roleWord = true) {
-  if (pos == null) return P.lit ? { n: '', w: '', cls: '' } : { n: '♪', w: 'no lit count', cls: ' ear' };
+  if (pos == null) return P.lit ? { n: '', w: '', cls: '' } : { n: '♪', w: '', cls: ' ear' };
   const sig = P.sig, end = P.nBars * sig;
   if (pos < 0) { const k = ((Math.floor(pos + 0.02) % sig) + sig) % sig; return { n: String(k + 1), w: 'count-in', cls: k === 0 ? ' one' : '' }; }
   if (pos >= end) return { n: '✓', w: 'done', cls: '' };
@@ -158,15 +158,15 @@ export function bigCount(P, pos, roleWord = true) {
   const w = !roleWord ? '' : P.roles ? (P.roles[bar] === 'app' ? 'listen' : 'you') : P.listen ? 'listen' : 'count';
   return { n: String(k + 1), w, cls: k === 0 ? ' one' : '' };
 }
-const legend = (P) => `<div class="rclegend">${P.app.length || P.listen ? '<span><i style="background:var(--lh)"></i>app plays</span>' : ''}${P.listen ? '' : '<span><i style="background:var(--pos)"></i>on time</span><span><i style="background:var(--warn)"></i>early ← / late →</span><span><i style="background:var(--neg)"></i>missed / extra</span>'}${P.lit ? '<span><i style="background:var(--acc)"></i>count now</span>' : ''}</div>`;
+const legend = (P) => `<div class="rclegend">${P.app.length || P.listen ? '<span><i style="background:var(--mut)"></i>app plays</span>' : ''}${P.listen ? '' : '<span><i style="background:var(--pos)"></i>on time</span><span><i style="background:var(--warn)"></i>early ← / late →</span><span><i style="background:var(--neg)"></i>missed / extra</span>'}${P.lit ? '<span><i style="background:var(--acc)"></i>count now</span>' : ''}</div>`;
 
 export function vRc(S, data, width) {
   const R = S.rc, u = E.rcUnit(R.u), steps = E.rcSteps(u), st = E.rcState(data, R.u), P = R.plan, run = R.st === 'run' || R.st === 'wake';
   const learned = !!st.learned, chips = learned && !u.key ? [...steps, 'keep'] : steps;
-  const chipsHtml = `<div class="rcsteps">${chips.map((s, i) => { const ok = !!st.done[s] || (s !== 'keep' && i < st.at); return `<button data-act="rc-step" data-v="${s}" class="${ok ? 'done' : ''}" aria-current="${R.step === s}"><i>${ok ? '✓' : s === 'keep' ? '+' : i + 1}</i>${STEP_LBL(s)}</button>`; }).join('')}</div>`;
+  const chipsHtml = `<div class="rcsteps">${chips.map((s, i) => { const ok = !!st.done[s] || (s !== 'keep' && i < st.at); return `<button data-act="rc-step" data-v="${s}" class="${ok ? 'done' : ''}" aria-current="${R.step === s}">${ok ? '<i>✓</i>' : ''}${STEP_LBL(s)}</button>`; }).join('')}</div>`;
   const idx = steps.indexOf(R.step);
   const head = `<div class="rchead"><div class="g"><p class="cap">Theme ${u.n} · ${idx >= 0 ? 'step ' + (idx + 1) + ' of ' + steps.length : 'after the theme'}</p>
-    <p class="do">${esc(E.rcDo(u, R.step))}</p>${R.step === 'alone' || R.step === 'keep' ? '<p class="meta">no lit count</p>' : ''}</div>
+    <p class="do">${esc(E.rcDo(u, R.step))}</p>${(R.step === 'alone' || R.step === 'keep') && !/no lit count/i.test(E.rcDo(u, R.step)) ? '<p class="meta">no lit count</p>' : ''}</div>
     ${R.step !== 'which' ? `<div class="rcbig2${(() => { const c = bigCount(P, null); return c.cls; })()}" id="rcbig"><div class="n">${bigCount(P, null).n}</div><div class="w">${bigCount(P, null).w}</div></div>` : ''}</div>`;
   let body = '';
   if (R.step === 'which') body = whichHtml(R, u);
@@ -181,8 +181,8 @@ export function vRc(S, data, width) {
   const pad = R.step !== 'hear' && R.step !== 'which' ? `<button class="tapbtn" id="rctap">${mi ? esc(mi.name) + ' connected: play ' + (u.key ? 'the notes' : 'any key') + '.<br>' : ''}No piano? Hold here or press Space</button>` : '';
   const sub = E.rcPlan(u, { step: 'read', song: S.rcSong }).sub ? `<button class="btn${R.subOn ? ' pri' : ''}" data-act="rc-sub" id="rcsub" aria-pressed="${R.subOn}">&amp; click</button>` : '';
   return dframe({
-    close: 'data-act="rc-close"', title: esc(E.RC_STEP[R.step].title), goal: `${esc(u.title)} · ${u.sig}/4 · ${R.step === 'which' ? 'by ear' : u.key ? 'the notes shown' : 'any key'}`, chip: `${sub}<span class="chip num">${P.bpm} bpm</span>`, why: true, bar: false,
-    stage: `<div class="rcwrap">${chipsHtml}<div class="blk rcrun">${head}${body}<div id="rcover">${overHtml(R)}</div></div>${pad}</div>`,
+    close: 'data-act="rc-close"', title: esc(E.RC_STEP[R.step].title), goal: `${esc(u.title)} · ${u.sig}/4 · <span class="num">${P.bpm} bpm</span> · ${R.step === 'which' ? 'by ear' : u.key ? 'the notes shown' : 'any key'}`, chip: sub, why: true, bar: false,
+    stage: `<div class="rcwrap">${chipsHtml}<div class="rcrun">${head}${body}<div id="rcover">${overHtml(R)}</div></div>${pad}</div>`,
     right: R.step === 'which' ? '' : btns(R, u, steps, st),
   });
   function btns(R, u, steps, st) {

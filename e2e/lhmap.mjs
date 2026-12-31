@@ -53,7 +53,7 @@ let s = await L();
 ok(s && s.fr.from === 4 && s.fr.to === 16 && s.n === 12, 'block = bars 5-16, 12 changes: ' + JSON.stringify(s && [s.fr, s.n]));
 const strip = await page.$$eval('.lhb', (b) => b.map((x) => [x.querySelector('.bn').textContent, x.querySelector('.ps').textContent, x.querySelector('.pt').textContent]));
 ok(strip.length === 12 && strip[0][1] === 'G3' && strip[4][1] === 'E♭3 + G3' && strip[11][1] === 'G3 + D4' && /= bar 14/.test(strip[11][2]), 'strip shows the real positions and the repeat: ' + JSON.stringify([strip[0], strip[4], strip[11]]));
-ok(/same bar through 5.16\. Only the left hand changes/.test(await page.$eval('.lhm .blk .meta', (e) => e.textContent)), 'the right hand note');
+ok(/same bar through 5.16\. Only the left hand changes/.test(await page.$eval('.lhm .lhs + .meta', (e) => e.textContent)), 'the right hand note');
 if (shots) await page.screenshot({ path: shots + '/lhm-next-' + W + '.png' });
 
 // 2. What comes next on bar 13: E♭3 + C4 shown, bar 14 asked

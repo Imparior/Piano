@@ -3,12 +3,13 @@
 // memory") paints the live parts (prompt, keyboard, feedback) by id.
 import { chip } from './views.js';
 import { dframe, dkb } from './drillframe.js';
+import { sec } from './todayview.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 // The bar buttons of the strip (repainted alone after an answer: the counts move).
 export const lhStripHtml = (strip) => strip.map((b) => `<button class="lhb${b.known ? ' kn' : ''}" data-act="lhm-bar" data-v="${b.bar}" aria-pressed="${b.sel}" aria-label="Bar ${b.bar + 1}, ${esc(b.name)}">
-    <span class="bn">Bar ${b.bar + 1}</span><span class="ps">${esc(b.name)}</span><span class="pt">${esc(b.letter)}${b.rep ? ' = bar ' + b.rep : ''}${b.more ? ' · ' + b.more + ' more' : ''}</span>${b.asked ? `<span class="as">${b.known ? '✓ ' : ''}${b.ok}/${b.asked}</span>` : ''}</button>`).join('');
+    <span class="bn">Bar ${b.bar + 1}</span><span class="ps">${esc(b.name)}</span><span class="pt">${[b.rep ? '= bar ' + b.rep : '', b.more ? '+' + b.more + ' more' : ''].filter(Boolean).join(' · ')}</span>${b.asked ? `<span class="as">${b.known ? '✓ ' : ''}${b.ok} of ${b.asked}</span>` : ''}</button>`).join('');
 
 // M = { title, midi, block: { text, prev, next }, strip: [{ bar, name, more, letter, rep, sel, known, asked, ok }], note,
 //       ex: [{ id, label, on }], open: { line, btn } | null }
@@ -17,12 +18,12 @@ export function vLhm(S, M) {
   const exs = M.ex.map((x) => `<button class="lhx${x.on ? ' now' : ''}" data-act="lhm-ex" data-v="${x.id}" aria-pressed="${x.on}">${esc(x.label)}</button>`).join('');
   const nav = (M.block.prev || M.block.next) ? `<div class="lhn"><button class="btn sm ghost" data-act="lhm-block" data-v="-1"${M.block.prev ? '' : ' disabled'} aria-label="Earlier bars">‹</button><button class="btn sm ghost" data-act="lhm-block" data-v="1"${M.block.next ? '' : ' disabled'} aria-label="Later bars">›</button></div>` : '';
   const open = M.open
-    ? `<div class="blk lhopen"><div class="prompt"><div class="k">${esc(M.open.k)}</div><div class="big sm">${esc(M.open.title)}</div><div class="s">${esc(M.open.line)}</div></div><div class="btns"><button class="btn pri" data-act="lhm-open-ex">${esc(M.open.btn)}</button></div><p class="meta" style="margin:0">Opens the existing practice screen on these bars. Nothing about the notes changes.</p></div>`
-    : `<div class="blk lhtask"><div class="prompt lhp"><div class="k" id="lhk"></div><div class="big sm" id="lhbig"></div><div class="s" id="lhs2"></div></div><div id="lhres"></div></div>`;
+    ? `<div class="lhopen"><div class="prompt"><div class="k">${esc(M.open.k)}</div><div class="big sm">${esc(M.open.title)}</div><div class="s">${esc(M.open.line)}</div></div><div class="btns"><button class="btn pri" data-act="lhm-open-ex">${esc(M.open.btn)}</button></div><p class="meta" style="margin:0">Opens the existing practice screen on these bars. Nothing about the notes changes.</p></div>`
+    : `<div class="lhtask"><div class="prompt lhp"><div class="k" id="lhk"></div><div class="big sm" id="lhbig"></div><div class="s" id="lhs2"></div></div><div id="lhres"></div></div>`;
   return dframe({
     close: 'data-act="lhm-back"', label: 'Back', title: 'Left hand from memory', goal: `${esc(M.title)} · ${esc(M.block.text)}`, chip: chip(S.midi), bar: false,
     stage: `<div class="lhm">
-   <div class="blk"><div class="lhh"><p class="cap">Positions by bar</p>${nav}</div>
+   <div>${sec('Positions by bar', nav)}
     <div class="lhs" id="lhs">${strip}</div><p class="meta">${esc(M.note)}</p></div>
    <div class="lhxs" role="group" aria-label="Exercises">${exs}</div>
    ${open}

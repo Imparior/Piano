@@ -100,7 +100,7 @@ let l = await recs();
 const r = l[0];
 await page.evaluate(() => window.__piano.go('recs'));
 await page.waitForFunction(() => document.querySelectorAll('.recrow').length === 2, null, { timeout: 10000 });
-ok(await page.locator('.recrow .rectag').count() === 1, 'the try from before the microphone shows as Keys only');
+ok(await page.locator('.recrow', { hasText: 'keys only' }).count() === 1, 'the try from before the microphone shows as Keys only');
 ok((await page.locator('.reccard').count()) >= 2 && /Week \d/.test(await page.textContent('.recweeks')), 'one take a week on top');
 await shot('1-library');
 await page.click('[data-x="filt"][data-v="ses"]');
