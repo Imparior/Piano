@@ -40,7 +40,7 @@ export function closePlayer() {
   P = null;
 }
 
-export const playScreen = () => `<div class="top ftop pltop" id="plTop"><button class="btn sq" data-go="recs" aria-label="Back">‹</button><h1>Recording</h1></div><div class="pl" id="plBox"><p class="meta recp">Opening…</p></div>`;
+export const playScreen = () => `<div class="top ftop pltop" id="plTop">${PV.backBtn}<div class="ltt"><h1>Recording</h1></div></div><div class="pl" id="plBox"><p class="meta recp">Opening…</p></div>`;
 
 export async function playMount() {
   const id = S.recPl;

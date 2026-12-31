@@ -55,7 +55,7 @@ for (const [W, H] of process.env.W ? [[+process.env.W, +(process.env.H || 727)]]
   ok(s.length === 3 && Math.abs(s[1][2] - s[0][2] - 500) < 5 && Math.abs(s[2][2] - s[1][2] - 500) < 5, 'and his timing');
   ok((await page.textContent('#sheet .take:nth-child(1) button')) === 'Play' && (await stuck()).length === 0, 'at the end: Play again, no key left down');
   // Stop, the other row, Close
-  for (const [how, act] of [['Stop', () => page.click('#sheet .take:nth-child(1) button')], ['Close', () => page.click('#sheet button:has-text("Close")')]]) {
+  for (const [how, act] of [['Stop', () => page.click('#sheet .take:nth-child(1) button')], ['Close', () => page.click('#sheet [aria-label="Close"]')]]) {
     await page.evaluate(() => { window.__sent.length = 0; });
     await page.click('#sheet .take:nth-child(1) button'); await sleep(300);
     await act(); await sleep(1500);

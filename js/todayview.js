@@ -63,7 +63,7 @@ export function vToday(S, T, banner = '') {
 }
 
 /* ---------- the end of a lesson ---------- */
-const endRow = (r) => `<div class="prow2"><span class="no ${r.ok ? 'okc' : r.ok === false ? 'noc' : ''}">${r.ok ? ICON.ok : r.ok === false ? ICON.x : ''}</span><div class="g"><div class="t">${txt(r.t)}</div>${r.s ? `<div class="meta">${txt(r.s)}</div>` : ''}</div>${r.btn || (r.res ? `<span class="meta num rres">${esc(r.res)}</span>` : '')}</div>`;
+export const endRow = (r) => `<div class="prow2"><span class="no ${r.ok ? 'okc' : r.ok === false ? 'noc' : ''}">${r.ok ? ICON.ok : r.ok === false ? ICON.x : ''}</span><div class="g"><div class="t">${txt(r.t)}</div>${r.s ? `<div class="meta">${txt(r.s)}</div>` : ''}</div>${r.btn || (r.res ? `<span class="meta num rres">${esc(r.res)}</span>` : '')}</div>`;
 const group = (cap, rows) => (rows.length ? sec(cap) + `<div class="plrows">${rows.map(endRow).join('')}</div>` : '');
 export const heroMin = (min, of) => (of ? `${min} of ${of} min` : `${min} min`);
 
@@ -83,7 +83,7 @@ const well = (t) => { const m = /^(\d+) of (\d+)/.exec(t); return m && +m[1] / +
 // A lesson from Today (or a past one from History). rec = its record, rows = E.recordRows, name = the song of a piece-only lesson
 export function vSesEnd(rec, rows, { fresh, moved, when = '' }) {
   const sum = rec.sum || {}, min = Math.max(1, Math.round((rec.ms || 0) / 60000)), of = rec.min && rec.min !== min ? rec.min : 0, piece = rec.kind === 'piece', lad = rec.ladder;
-  const done = rows.filter((r) => r.res !== 'not reached').length;
+  const done = rows.filter((r) => r.res !== 'not reached' && r.res !== 'skipped').length;
   const line = `${when ? when + '. ' : ''}${done === rows.length ? (rows.length === 1 ? 'The step is done.' : `All ${rows.length} steps done.`) : `${done} of ${rows.length} steps done.`}${sum.next ? ' ' + String(sum.next).replace(/\.?$/, '.') : ''}`;
   const facts = [...(sum.fresh ? [{ t: 'New today', s: sum.fresh }] : []), { t: 'Worked', s: E.sumText(sum.good), ok: true }, { t: 'Not yet', s: sum.bad, ok: /^Nothing/.test(sum.bad || '') ? undefined : false }].filter((r) => r.s);
   return two(`<div class="hero">${heroMin(min, of)}</div><p class="tline">${txt(line)}</p>

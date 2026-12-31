@@ -113,7 +113,9 @@ export function songWords(s) {
 
 export const curShown = () => (LP.AXIS[smode()] || LP.AXIS.notes)[1];
 
-export const learnModeOf = (shown) => (shown ? 'notes' : 'recall');
+// Learn for a "practice this" button: From memory only when he is there already (Viktor 2026-12-26: it never opens
+// by itself). Perform shows no notes either, so the count of shown notes does not decide it.
+export const learnModeOf = (mode) => (mode === 'recall' ? 'recall' : 'notes');
 
 const barStOf = (c, b, h) => (c.rest[h][b] ? null : (c.status.bars[b] && c.status.bars[b][h]) || { status: 'new', attention: false, reasons: [], why: 'Not played yet.', next: 'Play it once in Learn.' });
 
@@ -154,6 +156,7 @@ export function drillGo(i) {
   const d = E.drillStart(P.song, spot, frag, sbars());
   const L = d.levels[0];
   // the way back keeps the range, hands, beat window, tempo and the mode (and the Performance bars) it was started from
+  S.fsetup = false; // the pick closes Options: the drill's own panel stands above the notes
   const back = { from: P.from, to: P.to, hands: P.hands, win: P.win || null, tempo: tempoPct(P.song), drill: 1, ...(was !== mode ? { mode: was, ...(was === 'perf' ? { pre: P.pre } : {}) } : {}) };
   const lh = spot.lhFirst && P.hands === 'B'; // a seam where the left hand stops: the ladder starts with the left hand alone, the way back is both hands
   goStep({ mode, from: L.from, to: L.to, hands: lh ? 'L' : P.hands, win: L.win }, back);
@@ -184,7 +187,7 @@ function mapHtml(P) {
   const s = P.song, c = mst(s), n = sbars().length;
   const dsp = P.mapSel != null ? dspotsOf(P).find((x) => x.bar === P.mapSel) : null;
   const W = songWords(s);
-  return LP.mapBox({ cut: openCuts(facetsOf(s), P.hands), dr: dsp ? dsp.i : null, n, st: Array.from({ length: n }, (_, b) => barStOf(c, b, P.hands)), w: W[P.hands], marks: W.marks[P.hands], from: P.from, to: P.to, hands: P.hands, sel: P.mapSel ?? null, cur: { shown: curShown() }, cols: Math.max(8, Math.min(12, n)) });
+  return LP.mapBox({ cut: openCuts(facetsOf(s), P.hands), dr: dsp ? dsp.i : null, n, st: Array.from({ length: n }, (_, b) => barStOf(c, b, P.hands)), w: W[P.hands], marks: W.marks[P.hands], from: P.from, to: P.to, hands: P.hands, sel: P.mapSel ?? null, cur: { shown: curShown(), mem: smode() === 'recall' }, cols: Math.max(8, Math.min(12, n)) });
 }
 
 // After a Learn try: this try against its bucket (same bars, hands, Learn, notes shown or not)
@@ -224,7 +227,7 @@ function panelHtml(P) {
   const bk = mine.filter((a) => a.kind === kind && a.shown === shown && (kind === 'learn' || a.band === band));
   const bs = E.bucketStats(bk, { tz: tzNow(), others: c.list }), fin = bk.filter((a) => a.done);
   const conf = E.bucketStats(mine.filter((a) => a.kind === 'perform'), { tz: tzNow() }).tempoConfirmed;
-  const lm = learnModeOf(shown), spots = [];
+  const lm = learnModeOf(mode), spots = [];
   if (cfg.song.pp) {
     const T = E.trouble(c.list, s, { hands: P.hands, status: c.status, barList: sb });
     const inR = (b) => b >= P.from && b < P.to;
@@ -271,6 +274,7 @@ function rsSync(fresh) {
 // it, so the line he reads never moves. With the screen piano on there is one row (the current line) above the keys.
 // the stage the staff fills (0.70.4): its height and rows, so a short range is drawn big enough to fill it (staffview)
 function frameRows1(box) { return !!box.closest('.kbon') && !$('kbblk').hidden; }
+const FLOW_WORDS = 60; // a Flow result takes this much more under the staff on a wide screen: kept free while he plays when there is room, so the notes stay where they were
 let fitH = 0, refit = false; // the height the staff was last laid out for
 function frameFit(box) { fitH = box.clientHeight; return box.closest('.frame') ? { fitH, rows: frameRows1(box) ? 1 : 2 } : {}; }
 // flat (a Flow result): nothing is being read, two lines in the order of the sheet; a longer range scrolls under the finger
@@ -430,8 +434,9 @@ export function paintSong() {
     const wrongs = wkG ? wkG.flatMap((g, i) => g.played.slice(0, 2).map((m, k) => ({ t: g.t, m, h: g.h, k, sel: i === P.wkSel }))) : null;
     const fd = mode === 'recall' ? fadeId() : 'off', fo = E.fadeOf(fd); // Recall help level (thread F): what the staff shows while the try is on
     const fshow = fd === 'off' || !live ? null : fo.notes === 'all' ? 'all' : new Set([...E.firstOnsets(s, bs, P.from, P.to, P.hands, P.win), ...played]);
-    const o = { song: s, bars: bs, label: (m) => E.songLabel(s, m), from: P.from, to: P.to, hands: P.hands, win: P.win, widthPx: box.clientWidth || 360, ...frameFit(box), names: false, eye: true, fingers: ((mode === 'notes' || mode === 'rhythm' || fl) && fing) || (fd !== 'off' && fo.fingers && fing), guides: c.guides !== false, chords: s.base && scored(s) ? E.harmSegs(s) : null, lhChords: lhC, mode: mode === 'recall' ? 'recall' : mode === 'rhythm' ? 'rhythm' : 'learn', ph: true, cursor: fl || !!lane, lane, arcs: fl ? flv.arcs || null : seamArc(P), fedit: mode === 'notes' && fing && !lhC && !(fl && flv.rib), ribbon: fl && flv.rib && !(pedOpt && pedOpt.marks) ? flv.rib.pieces : null, pedal: pedOpt ? pedOpt.draw : null, beats: fl && flm.guided && flm.guide.beats ? countsOf(P).flatMap((b) => b.items) : null, fsel: P.fsel ? new Set(P.fsel.ns) : null, curT, wrong, ghost, show: fl ? 'all' : fshow || (live ? played : 'all'), past: fl ? flv.right || new Set() : mode === 'rhythm' || (mode === 'recall' && !live) ? new Set() : played, hint, bad: fl ? flv.miss || null : wkG && !tm ? new Set(wkG.map((g) => g.n)) : (mode === 'recall' && P.rev) || (mode === 'notes' && P.live) ? P.bad : null, marks: mode === 'rhythm' ? marks : null, wrongs };
-    const key = [pedOpt ? pedOpt.sig : '', s.id, o.arcs ? o.arcs.map((a) => a.to + a.s + a.t).join() : '', fl ? 'flow' + (ghost ? ghost.size : '') + (flv.rib ? ':' + flv.rib.id + (flv.right ? 'r' : '') : '') + (flm.guided && flm.guide.beats ? 'b' : '') : '', P.from, P.to, P.hands, P.win ? P.win.join('-') : '', o.widthPx, o.fitH, o.rows, mode, fd, o.names, o.fingers, o.guides, lhC, lane ? lane.k : '', ST.fpRev, P.fsel ? P.fsel.k : '', curT, wrong ? wrong.m + wrong.h + wrong.t : '', live, P.rev, lane ? '' : [...played].map((n) => s.notes.indexOf(n)).join('.'), [...hint].length && P.hint, P.rev || (mode === 'notes' && P.live) ? P.bad.size : 0, [...marks.values()].join(''), wrongs ? wrongs.map((q) => q.t + ':' + q.m + (q.sel ? '*' : '')).join(',') : ''].join('|');
+    const o0w = box.clientWidth || 360;
+    const o = { song: s, bars: bs, label: (m) => E.songLabel(s, m), from: P.from, to: P.to, hands: P.hands, win: P.win, widthPx: o0w, ...frameFit(box), names: false, eye: true, fingers: ((mode === 'notes' || mode === 'rhythm' || fl) && fing) || (fd !== 'off' && fo.fingers && fing), guides: c.guides !== false, chords: s.base && scored(s) ? E.harmSegs(s) : null, lhChords: lhC, mode: mode === 'recall' ? 'recall' : mode === 'rhythm' ? 'rhythm' : 'learn', ph: true, cursor: fl || !!lane, lane, arcs: fl ? flv.arcs || null : seamArc(P), fedit: mode === 'notes' && fing && !lhC && !(fl && flv.rib), ribbon: fl && flv.rib && !(pedOpt && pedOpt.marks) ? flv.rib.pieces : null, pedal: pedOpt ? pedOpt.draw : null, beats: fl && flm.guided && flm.guide.beats ? countsOf(P).flatMap((b) => b.items) : null, fsel: P.fsel ? new Set(P.fsel.ns) : null, curT, wrong, ghost, padB: fl && !flv.rib && o0w >= 600 ? FLOW_WORDS : 0, show: fl ? 'all' : fshow || (live ? played : 'all'), past: fl ? flv.right || new Set() : mode === 'rhythm' || (mode === 'recall' && !live) ? new Set() : played, hint, bad: fl ? flv.miss || null : wkG && !tm ? new Set(wkG.map((g) => g.n)) : (mode === 'recall' && P.rev) || (mode === 'notes' && P.live) ? P.bad : null, marks: mode === 'rhythm' ? marks : null, wrongs };
+    const key = [pedOpt ? pedOpt.sig : '', s.id, o.arcs ? o.arcs.map((a) => a.to + a.s + a.t).join() : '', fl ? 'flow' + (ghost ? ghost.size : '') + (flv.rib ? ':' + flv.rib.id + (flv.right ? 'r' : '') : '') + (flm.guided && flm.guide.beats ? 'b' : '') : '', P.from, P.to, P.hands, P.win ? P.win.join('-') : '', o.widthPx, o.fitH, o.rows, o.padB, mode, fd, o.names, o.fingers, o.guides, lhC, lane ? lane.k : '', ST.fpRev, P.fsel ? P.fsel.k : '', curT, wrong ? wrong.m + wrong.h + wrong.t : '', live, P.rev, lane ? '' : [...played].map((n) => s.notes.indexOf(n)).join('.'), [...hint].length && P.hint, P.rev || (mode === 'notes' && P.live) ? P.bad.size : 0, [...marks.values()].join(''), wrongs ? wrongs.map((q) => q.t + ':' + q.m + (q.sel ? '*' : '')).join(',') : ''].join('|');
     if (!ST.stfC || ST.stfC.k !== key) ST.stfC = { k: key, r: STF.songStaff(o), si: -1 };
     html = `<div class="stbox${ST.stfC.r.systems.length > 2 ? ' many' : ''}">${ST.stfC.r.systems.map((q) => q.html).join('')}</div>`;
     stf = { t: phT != null ? phT : fl && flv.clock != null ? flv.clock : P.playT, cur: fl ? flv.look : curT };
@@ -590,8 +595,11 @@ export function paintSong() {
       // play frame (0.62.0): "Not joined yet" seam buttons live in Setup; the running drill panel stays above the staff
       const sw2 = $('seamw'), seam = !!sw2 && !(d && l);
       const tg = seam ? sw2 : db, other = seam ? db : sw2;
-      if (tg.dataset.k !== h) { tg.dataset.k = h; tg.innerHTML = h; }
-      if (other && other.dataset.k) { other.dataset.k = ''; other.innerHTML = ''; }
+      // the Join hands step stands above the notes while it runs, like the drill panel
+      const jl = d && l ? '' : SV.joinLine(joinInfo()), box = tg === db ? jl + h : h;
+      if (tg.dataset.k !== box) { tg.dataset.k = box; tg.innerHTML = box; }
+      const rest = tg === db ? '' : jl;
+      if (other && other.dataset.k !== (other === db ? rest : '')) { other.dataset.k = other === db ? rest : ''; other.innerHTML = other.dataset.k; }
     } }
   // the lesson's ladder card (0.26.0): repainted when its step, count or warning changes
   const jw = $('joinw');

@@ -68,7 +68,7 @@ ok(await page.evaluate(() => window.__piano.state().screen) === 'guide', 'start 
 const cells = await page.$$eval('.gmap i', (x) => x.length);
 ok(cells === 69, 'bar map has 69 bars: ' + cells);
 let rows = await page.$$eval('#gplan .row', (x) => x.map((r) => r.textContent.replace(/\s+/g, ' ').trim()));
-ok(rows.length >= 1 && /^New: bars 1–4/.test(rows[0]), 'first plan on an empty history starts with new material: ' + JSON.stringify(rows));
+ok(rows.length >= 1 && /^1 ?New: bars 1–4/.test(rows[0]), 'first plan on an empty history starts with new material: ' + JSON.stringify(rows));
 ok(await page.$('[data-act=gd][data-x=len][aria-pressed=true][data-v="30"]') !== null, 'default length 30');
 if (shots) await page.screenshot({ path: shots + '/guide-start-' + W + '.png' });
 await click('[data-act=gd][data-x=len][data-v="5"]');
@@ -230,7 +230,7 @@ ok(!!(await page.$('.gmap')) && (await page.$$('.gmap i')).length >= 60, 'summar
 ok(/New: bars 1–4/.test(sum || '') && /Go on, \d+ min/.test(sum || ''), 'summary: what is clean, and Go on with the minutes left');
 await click('.gmap i[data-v="2"]');
 const bb = await text('#gbar');
-ok(/Bar 3 ·/.test(bb || '') && /Notes/.test(bb || '') && /Steadiness/.test(bb || '') && /Rhythm/.test(bb || '') && /Memory/.test(bb || '') && /Next for/.test(bb || ''), 'map: tap a bar shows the four measures and one sentence: ' + (bb || '').slice(0, 160));
+ok(/Bar 3 ·/.test(bb || '') && /Right notes/.test(bb || '') && /No stops/.test(bb || '') && /In time/.test(bb || '') && /From memory/.test(bb || '') && /Next for/.test(bb || ''), 'map: tap a bar shows the four measures and one sentence: ' + (bb || '').slice(0, 160));
 ok((await page.$$('#gbar .gm')).length === 4, 'map: exactly four measures');
 if (shots) await page.screenshot({ path: shots + '/guide-map-' + W + '.png' });
 const d = await page.evaluate(() => { const D = window.__piano.data(), g = (D.guide || {}).shchedryk; const days = g && Object.values(g.days); return days && days[0].blocks.map((b) => b.kind + ':' + b.end + ':' + b.tries); });

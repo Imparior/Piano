@@ -14,6 +14,7 @@
 //            play               Listen: the written notes sound { at, lit }
 //            buf, keyT, bm      keys that did not start a pass, the last key's time, ms per beat for the next pass
 //            g }                the guided run that is going (flowguide.js), null = none
+import { inSes } from './today.js';
 import * as E from '../engine/index.js';
 import { S, cfg, held, saveCfg, saveProg, songLog } from './store.js';
 import { ST } from './state.js';
@@ -285,7 +286,7 @@ function practise(P, from, to) {
 // A stored try (Progress: the strip of the last tries), read again from its keys and laid on its bars
 function showTry(id) {
   const P = S.sp;
-  if (!P || P.o || P.gd || S.ses.on) return;
+  if (!P || P.o || P.gd || inSes(P)) return;
   const row = songLog().find((e) => e && E.attemptId(e) === id), r = row && E.flowOfRow(row, P.song, null, E.tolRules(tempoCfg().tol));
   if (!r || !r.evs.length) return;
   compareStop();

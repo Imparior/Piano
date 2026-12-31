@@ -33,7 +33,7 @@ export function stepBody(g) {
 export function stepSay(g) {
   const s = g.step || {};
   if (g.pend) return g.say ? { t: g.say, cls: g.sayOk ? 'ok' : s.cut ? 'warn' : '' } : null;
-  if (g.offer && g.offer.length) return { t: 'Three tries with a slip or a stop. Make it easier?', cls: '', btns: g.offer.map((o) => chip('offer', esc(E.OFFER_TITLE[o]), o)).join('') + chip('nooffer', 'Keep trying') };
+  if (g.offer && g.offer.length) { const n = (g.list || []).filter((ok) => !ok).length; return { t: `${n > 3 ? n + ' tries' : 'Three tries'} with a slip or a stop. Make it easier?`, cls: '', btns: g.offer.map((o) => chip('offer', esc(E.OFFER_TITLE[o]), o)).join('') + chip('nooffer', 'Keep trying') }; }
   const whole = s.cut ? gd('whole', 'Whole again', 'btn sm', '', ' id="gdWhole"') : s.mine ? gd('unmemory', 'Back to notes', 'btn sm', '', ' id="gdUnmem"') : '';
   if (g.msg) return { t: g.msg, cls: g.msgOk ? 'ok' : 'warn', btns: whole };
   if (s.mode === 'listen') return { t: g.listening ? 'Playing. Follow the notes.' : 'The bars play once by themselves.', cls: '' };

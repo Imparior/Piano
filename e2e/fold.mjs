@@ -79,7 +79,7 @@ for (const [W, H] of sizes) {
   ok(await noScroll(), 'whole piece, both hands: still no scroll');
   // page turn A: the line he reads never moves; at most two lines on screen
   const rows = () => page.evaluate(() => [...document.querySelectorAll('#tl svg.staff.song')].map((g, i) => ({ i, row: g.dataset.row, top: Math.round(g.getBoundingClientRect().top) })).filter((x) => x.row !== 'off'));
-  let moved = 0, maxShown = 0, seen = new Set(), last = null;
+  let moved = 0, alone = 0, maxShown = 0, seen = new Set(), last = null;
   for (let k = 0; k < 130; k++) {
     if (!(await step())) break;
     await sleep(30);
@@ -88,6 +88,7 @@ for (const [W, H] of sizes) {
     const now = rs.find((x) => x.row === 'now');
     if (now) {
       seen.add(now.i);
+      if (!rs.some((x) => x.i === now.i + 1)) alone++;
       if (last && now.i === last.next?.i && now.top !== last.next.top) moved++; // the next line became current: it must not jump
       if (last && now.i === last.now.i && now.top !== last.now.top) moved++;
       last = { now, next: rs.find((x) => x.row === 'next') };
@@ -96,6 +97,7 @@ for (const [W, H] of sizes) {
   }
   ok(seen.size >= 3, 'played across ' + seen.size + ' staff lines');
   ok(moved === 0, 'the line being read never moves (' + moved + ' jumps)');
+  ok(alone === 0, 'the line after it is always in view (Viktor 2026-12-31): ' + alone + ' times alone');
   ok(maxShown <= 2, 'at most two lines shown: ' + maxShown);
   ok(await noScroll(), 'after playing on: still no scroll');
   await shot('playing');

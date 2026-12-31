@@ -27,7 +27,7 @@ import { seamWindow, bars as barList, sliceNotes } from './song.js';
 
 export const KIND_TITLE = { cold: 'Cold check', recheck: 'Recheck', seam: 'Transitions', lh: 'Left hand order', join: 'Join hands', learn: 'Go on', new: 'New material', tempo: 'Tempo', rhythm: 'Rhythm', control: 'Control', break: 'Break', flow: 'Connection', flowknown: 'Known part', flowlisten: 'Listen and play', flowlong: 'Longer part', flowplay: 'Play freely' };
 export const STEP_TITLE = { listen: 'Listen', rtlisten: 'Listen', rttap: 'Tap', rtguided: 'Play with the click', understand: 'Understand', R: 'Right hand', L: 'Left hand', B: 'Both hands', memory: 'Memory', rhythm: 'Rhythm', connect: 'Connect', mem: 'From memory', play: 'Play', jump: 'Jump' };
-export const TYPES = [['normal', 'Normal', 'A short look back, then new bars.'], ['flow', 'Without stopping', 'Bars you know: the places where you wait.'], ['light', 'Easy, nothing new', 'Bars you know, for a tired evening.'], ['song', 'Song only', 'Only this song, no general drills.']];
+export const TYPES = [['normal', 'Full lesson', 'A short look back, then new bars.'], ['flow', 'Without stopping', 'Bars you know: the places where you wait.'], ['light', 'Easy, nothing new', 'Bars you know, for a tired evening.'], ['song', 'Only this song', 'Only this song, no general drills.']];
 export const OFFER_TITLE = { smaller: 'Fewer bars', letters: 'With notes', hands: 'Hands apart' };
 export const HAND_WORD = { R: 'right hand', L: 'left hand', B: 'both hands' };
 
@@ -105,7 +105,7 @@ export function stepWords(b, s) {
     : s.seam != null && s.id === 'lvL' && s.win ? `Left hand alone: the last sound of bar ${s.seam}, then the first of bar ${s.seam + 1}.`
     : s.seam != null && s.id === 'connect' ? `${h}, ${low(barsLabel(s.from, s.to))}.${s.from < s.seam ? ` Bar ${s.seam} only leads in: a slip there does not count.` : ` ${count}`}`
     : s.seam != null && s.win ? `${h}. The last beat of bar ${s.seam}, then the first of bar ${s.seam + 1}.`
-    : s.seam != null ? `${h}. ${s.once ? 'One try,' : 'Play it once'} without stopping at the bar line.`
+    : s.seam != null ? `${h}. ${s.once ? 'One try,' : 'Play it once'} without stopping${s.to - s.from > 1 ? ' at the bar line' : ''}.`
     : s.mode === 'recall' ? `${s.hands === 'L' && b.kind === 'lh' ? 'Left hand from memory' : 'From memory'}${part}. ${count}`
     : `${h}${part}${s.once ? ', with the notes' : ''}. ${count}`;
   return { title, goal };

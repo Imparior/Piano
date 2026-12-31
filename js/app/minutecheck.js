@@ -68,7 +68,7 @@ function ckTick() {
   if (!C || C.done || S.screen !== 'check') { clearInterval(ckClock); return; }
   if (!ckSync()) return;
   const left = Math.max(0, CK_MS - (performance.now() - C.start));
-  const el = $('ckclock'); if (el) el.textContent = '0:' + String(Math.ceil(left / 1000)).padStart(2, '0');
+  const el = $('ckclock'); if (el) el.textContent = left > 59000 ? '1:00' : '0:' + String(Math.ceil(left / 1000)).padStart(2, '0');
   const pb = $('pbar'); if (pb) pb.style.width = ((CK_MS - left) / CK_MS) * 100 + '%';
   const f = $('tf'); if (f && C.st === 'wait' && !C.fb) { f.className = 'fb' + (C.idle ? ' warn' : ''); f.textContent = C.idle ? 'No key for 10 s: the minute waits for you' : ' '; }
   if (left <= 0 && C.st === 'wait') ckFinish();
@@ -159,7 +159,7 @@ function ckPaint() {
   $('ckskip').disabled = C.st !== 'wait';
   $('sAcc').textContent = own.length ? firsts + ' of ' + own.length + ' first try' : '';
   $('sMed').textContent = med ? 'median ' + V.fmt(med) : '';
-  $('sAcc2').textContent = own.length ? firsts + '/' + own.length : '—';
+  $('sAcc2').textContent = own.length ? firsts + ' of ' + own.length : '—';
   $('alog').innerHTML = DV.checkLog(own);
 }
 

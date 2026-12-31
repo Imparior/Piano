@@ -5,6 +5,7 @@ import * as E from './engine/index.js';
 import { GLYPHS } from './glyphs.js';
 import { chip, fmt } from './views.js';
 import { dframe, dkb, psec, pnum } from './drillframe.js';
+import { endView, endRows, endText } from './endview.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 // outlines are 360 units per staff space, the advance widths w are on 250
@@ -78,7 +79,6 @@ export function srStaff(o) {
   return out.join('') + '</svg>';
 }
 
-const top = (t, left, right) => `<div class="top">${left || ''}<h1>${t}</h1>${right === undefined ? '' : right}</div>`;
 const row = (t, m, right) => `<div class="row"><div class="g"><div class="t">${t}</div>${m ? `<div class="meta">${m}</div>` : ''}</div>${right || ''}</div>`;
 // The six help stages of a note as dots: filled = reached.
 export const levelDots = (lv) => `<span class="lvd" title="${esc(E.SR_LEVELS[lv] || '')}">${[1, 2, 3, 4, 5, 6].map((i) => `<i class="${i <= lv ? 'on' : ''}"></i>`).join('')}</span>`;
@@ -91,7 +91,7 @@ export function vSread(S) {
     stage: `<div class="blk"><div class="prompt"><div class="k" id="sk"></div><div class="srlv" id="slv"></div><div class="srbox" id="sst"></div><div class="s" id="ss"></div>
     <div class="btns eq srdir" id="sdir" hidden><button class="btn" data-act="sr-dir" data-v="down">↓ Lower</button><button class="btn" data-act="sr-dir" data-v="same">= Same</button><button class="btn" data-act="sr-dir" data-v="up">↑ Higher</button></div></div></div>`,
     line: '<div class="fb" id="sf">&nbsp;</div>', kb: '<div class="dkb"><div class="kb" id="kbw"></div></div>',
-    left: '<button class="btn ghost" data-act="sr-show" id="sshow">Show me</button>', right: '<button class="btn pri" data-act="sr-next" id="snext" hidden>Next</button>',
+    left: '<button class="btn" data-act="sr-show" id="sshow">Show me</button>', right: '<button class="btn pri" data-act="sr-next" id="snext" hidden>Next</button>',
     plate: psec('', pnum('sAcc', 'Right first try, without help')) + psec('Help on each note', '<div id="snotes"></div>'),
   });
 }
@@ -105,24 +105,22 @@ export function vSreadIntro(S) {
     close: 'data-act="sr-iclose"', title: esc(def.t || 'The staff'), goal: `<span class="num">${I.k + 1} of ${I.ids.length}</span>`, chip: chip(S.midi), bar: false,
     stage: '<div class="blk"><div class="prompt"><div class="k" id="ik"></div><div class="srbox intro" id="ist"></div><div class="s" id="ii"></div></div></div>',
     line: '<div class="fb" id="if">&nbsp;</div>', kb: dkb('ikb'),
-    left: '<button class="btn ghost" data-act="sr-ilisten" id="ilisten">Listen</button>', right: '<button class="btn pri" data-act="sr-inext" id="inext" disabled>Next</button>',
+    left: '<button class="btn" data-act="sr-ilisten" id="ilisten">Listen</button>', right: '<button class="btn pri" data-act="sr-inext" id="inext" disabled>Next</button>',
   });
 }
 
 // The result of a round.
 export function vSreadDone(S) {
   const M = S.srSum, u = E.srUnit(M.unit) || {};
-  const head = `<div class="banner${M.share >= 0.9 && M.n ? ' pos' : ''}" style="margin:0"><div class="g"><b>${M.n ? M.ok + ' of ' + M.n + ' right first try without help.' : 'Taught with help this round.'}</b> ${esc(M.verdict)}</div></div>`;
-  const ups = M.ups.map((x) => `<span class="chip pos">${esc(x.name)} · ${esc(E.SR_LEVELS[x.lv])}</span>`).join('') + M.downs.map((x) => `<span class="chip acc">${esc(x.name)} · help back</span>`).join('');
-  const mix = M.mix.slice(0, 4).map((x) => `<span class="chip acc">${esc(x.want)} played as ${esc(x.got)}${x.n > 1 ? ' · ' + x.n + '×' : ''}</span>`).join('');
-  return top('Round done', '<button class="btn sq" data-act="sr-back" aria-label="Back">‹</button>', '') + `<div class="scroll"><div class="grid g2"><div class="grid">${head}
-   <div class="blk"><p class="cap">Staff course · ${esc(u.t || '')}</p><div class="k3"><div><div class="kpi num">${M.n ? M.ok + '/' + M.n : '—'}</div><div class="meta">first try, no help</div></div><div><div class="kpi num">${M.helped}</div><div class="meta">with help</div></div><div><div class="kpi num">${M.med ? fmt(M.med) : '—'}</div><div class="meta">median answer</div></div></div></div>
-   <div class="blk"><p class="cap">Help changed</p>${ups ? `<div class="chips">${ups}</div>` : '<div class="empty">No change this round.</div>'}${M.wait.length ? `<p class="why">Tomorrow: ${esc(M.wait.join(', '))} once more without help, to see if it stayed.</p>` : ''}</div>
-   <div class="blk"><p class="cap">Mixed up</p>${mix ? `<div class="chips">${mix}</div>` : '<div class="empty">Nothing mixed up.</div>'}</div>
-  </div><div class="grid">
-   <div class="blk flush"><p class="cap" style="padding-top:10px">Help on each note</p>${notesList(M.notes)}</div>
-   <div class="btns eq"><button class="btn" data-act="sr-back">Course</button><button class="btn pri" data-act="sr-start" data-v="${esc(M.next || M.unit)}">${M.next && M.next !== M.unit ? 'Next: ' + esc((E.srUnit(M.next) || {}).t || '') : 'Another round'}</button></div>
-  </div></div></div>`;
+  const ups = M.ups.map((x) => ({ t: x.name, s: E.SR_LEVELS[x.lv], ok: true })).concat(M.downs.map((x) => ({ t: x.name, s: 'help back', ok: false })));
+  const mix = M.mix.slice(0, 4).map((x) => ({ t: `${x.want} played as ${x.got}`, ok: false, res: x.n > 1 ? x.n + ' times' : '' }));
+  return endView({
+    name: 'Staff course', sub: esc(u.t || ''), back: 'data-act="sr-back"', big: M.n ? `${M.ok} of ${M.n}` : 'Taught', unit: M.n ? 'right first try, no help' : 'with help this round', line: esc(M.verdict),
+    btns: `<button class="btn pri" data-act="sr-start" data-v="${esc(M.next || M.unit)}">${M.next && M.next !== M.unit ? 'Next: ' + esc((E.srUnit(M.next) || {}).t || '') : 'Another round'}</button>`,
+    facts: [['With help', M.helped], ['Median time', M.med ? fmt(M.med) : '—']],
+    left: [['Help changed', endRows(ups, 'No change this round.') + (M.wait.length ? endText(`Tomorrow: ${esc(M.wait.join(', '))} once more without help, to see if it stayed.`) : '')], ['Mixed up', endRows(mix, 'Nothing mixed up.')]],
+    right: [['Help on each note', notesList(M.notes)]],
+  });
 }
 
 // Drills › Staff course: the units with their state, the explanations, Start ({ text, start, note, body }).

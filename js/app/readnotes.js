@@ -122,7 +122,7 @@ export function paintRead() {
   $('rskip').disabled = !!R.done || R.show;
   const n = readCounted(R);
   $('pbar').style.width = (n / R.total) * 100 + '%';
-  $('pcount').textContent = Math.min(n + (R.again ? 0 : 1), R.total) + ' / ' + R.total;
+  $('pcount').textContent = Math.min(n + (R.again ? 0 : 1), R.total) + ' of ' + R.total;
   const own = R.results.filter((r) => !r.again), firsts = own.filter((r) => r.first).length;
   const acc = own.length ? Math.round((firsts / own.length) * 100) + '%' : '—';
   const med = E.median(R.results.filter((r) => !r.skipped).map((r) => r.ms));

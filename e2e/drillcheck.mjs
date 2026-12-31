@@ -188,7 +188,7 @@ async function open({ W = 412, H = 915, seed = null, settings = {} } = {}) {
   ok(r.kind === 'feel' && r.n === 21 && r.ni === 20 && r.oki === 19, 'the round stores the first-try numbers without the note that came back: ' + JSON.stringify(r));
   const item = await st(`data.items['pitch:${late}']`);
   ok(item && item.err === 0, 'a note that only ran out of time is not an error of that key: ' + JSON.stringify(item && { n: item.n, err: item.err }));
-  ok(new RegExp('late').test(await text('.chips')), 'Missed or slow lists the late note: ' + (await text('.chips')));
+  ok(new RegExp('late').test(await text('.edone')), 'Missed or slow lists the late note: ' + (await text('.edone')));
   // the next step starts near this tempo, not at 30 bpm again
   const sum = await st('({ unlock: S.feelSum.unlock, up: S.feelSum.up })');
   await page.evaluate(() => window.__piano.feelStart(1));
@@ -377,7 +377,7 @@ async function open({ W = 412, H = 915, seed = null, settings = {} } = {}) {
     for (let g = 0; g < 200 && (await st('S.screen')) === 'rhy'; g++) await run(50);
     const r = await st('({ pass: S.rpSum.sc.pass, missed: S.rpSum.sc.missed })');
     ok(r.pass === want && r.missed === skip.length, `Rhythm: ${skip.length} missed note(s) = ${want ? 'pass' : 'not yet'} (one missed note failed a run until 0.22.5)`);
-    if (!want) ok(/2 missed notes \(at most 1\)/.test(await text('.banner')), 'Rhythm: Not yet says why: ' + (await text('.banner')));
+    if (!want) ok(/2 missed notes \(at most 1\)/.test(await text('.eline')), 'Rhythm: Not yet says why: ' + (await text('.eline')));
   }
   await A.ctx.close();
 }
@@ -391,7 +391,7 @@ async function open({ W = 412, H = 915, seed = null, settings = {} } = {}) {
   const all = await A.text('#sheet');
   const weak = all.slice(all.search(/weak points/i), all.search(/history/i));
   ok(/G/.test(weak) && !/1 of 1 first try/.test(weak), 'Progress: Weak points lists G (1 of 3), not C and E at 1 of 1: ' + weak);
-  ok(/median time · 7 days\s*1,8 s/i.test(all), 'Progress: Median time is the task rounds\' 1,8 s, not mixed with By feel 0,6 s');
+  ok(/median time · 7 days\s*1.8 s/i.test(all), 'Progress: Median time is the task rounds\' 1,8 s, not mixed with By feel 0.6 s');
   await A.ctx.close();
 }
 {

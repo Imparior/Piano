@@ -97,7 +97,7 @@ export const MODE_CODE = { notes: 'n', recall: 'c', rhythm: 'r', perf: 'p' };
 // the app plays the bar before first). The next left-hand position (previewAt) shows in the last beat before a seam.
 export const fadeId = () => { const f = SC().fade; return smode() === 'recall' && !flowOn() && E.FADE_IDS.includes(f) ? f : 'off'; };
 
-export const memInfo = (P) => smode() !== 'recall' || flowOn() || !scored(P.song) || P.o || inSes(P) ? null : { fade: fadeId(), auto: !!SC().fadeAuto, start: ['random', 'lead'].includes(SC().rstart) ? SC().rstart : 'start', canStart: !S.ses.on && !P.o && !P.loop && !P.drill && !P.join && (!P.win || !!P.mst) && E.startBars(P.song, E.bars(P.song), P.from, P.to, P.hands).length > 0, line: memLine() };
+export const memInfo = (P) => smode() !== 'recall' || flowOn() || !scored(P.song) || P.o || inSes(P) ? null : { fade: fadeId(), auto: !!SC().fadeAuto, start: ['random', 'lead'].includes(SC().rstart) ? SC().rstart : 'start', canStart: !P.o && !P.loop && !P.drill && !P.join && (!P.win || !!P.mst) && E.startBars(P.song, E.bars(P.song), P.from, P.to, P.hands).length > 0, line: memLine() };
 
 // the slot above the staff for the next left-hand position: only where it can show (Learn and Rhythm on the staff, a left hand to move)
 export const nxSlot = (P) => (smode() === 'notes' || smode() === 'rhythm') && sview() === 'staff' && P.hands !== 'R' && scored(P.song) && P.song.notes.some((n) => n.h === 'L');

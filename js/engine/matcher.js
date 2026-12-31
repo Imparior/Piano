@@ -96,6 +96,7 @@ export function createMatcher({ windowMs = 250, echoMs = 0, moveOn = false } = {
   let got = new Set(); // moveOn: ids of this step played right in earlier strikes
   let slips = 0; // moveOn: wrong keys counted in this step
   let swap = null; // moveOn: { m, id } the wrong key of this strike and the note it stands for
+  let spill = -Infinity; // moveOn: when a wrong key last closed a step: the other keys of that strike close no more
   let slow = false; // moveOn: the player waited longer than ON_MS before this key
   let alt = null; // moveOn: { from, i, got, miss } the reading one step ahead: where it began, its step, the ids played there, a mistake not counted yet
   let slipAt = []; // moveOn: the steps with a wrong or a left-out note
@@ -349,6 +350,13 @@ export function createMatcher({ windowMs = 250, echoMs = 0, moveOn = false } = {
 
   function judge(m, id, t, wait) {
     if (moveOn) { const on = goOn(m, id, t); if (on) return on; }
+    // one wrong chord is one mistake: its other keys are wrong too, but stand for no further note (lessons check of
+    // 0.107.2: three keys at once ran a short join to its end and used up a try)
+    if (moveOn && t - spill <= SAME_MS && !step.ids.includes(id) && !step.neutral.includes(id) && !(fix && (fix.lost.has(id) || fix.ids.has(id))) && !(steps[si + 1] && steps[si + 1].ids && steps[si + 1].ids.includes(id))) { // (a note of the chord just closed, or of the next one, is left to the rules below)
+      held.set(m, 'bad');
+      errs++;
+      return { type: 'wrong', reason: 'note', midi: m, id, errs };
+    }
     if (fix) {
       const f = fix;
       fix = null; // any other key ends the window
@@ -386,7 +394,7 @@ export function createMatcher({ windowMs = 250, echoMs = 0, moveOn = false } = {
       if (wait && !cand) r.wait = true;
       else if (moveOn && !cand) {
         const fill = nearestOpen(m, t);
-        if (fill != null) { filled.add(fill); swap = { m, id: fill }; r.fill = fill; const adv = check(t); if (adv && (adv.type === 'step' || adv.type === 'done')) r.adv = adv; }
+        if (fill != null) { filled.add(fill); swap = { m, id: fill }; r.fill = fill; const adv = check(t); if (adv && (adv.type === 'step' || adv.type === 'done')) { r.adv = adv; spill = t; } }
       }
       return r;
     }
@@ -427,6 +435,7 @@ export function createMatcher({ windowMs = 250, echoMs = 0, moveOn = false } = {
       steps = task.steps;
       lastGood = null;
       errs = 0;
+      spill = -Infinity;
       trace = [];
       echo = null;
       fix = null;

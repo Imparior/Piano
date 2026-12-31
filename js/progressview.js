@@ -20,7 +20,7 @@ const bare = (label) => label.replace(/^(Today|Yesterday) · /, '');
 function dayRow(x, today) {
   const parts = [], cnt = x.tasks || x.n || 0;
   if (cnt) parts.push(plural(cnt, 'task') + (x.n ? ' · ' + Math.round((x.ok / x.n) * 100) + '%' : ''));
-  if (x.runs) parts.push(x.runs + (x.runs === 1 ? ' song try' : ' song tries'));
+  if (x.runs) parts.push(x.runs + (x.runs === 1 ? ' finished song try' : ' finished song tries'));
   if (x.lessons) parts.push(plural(x.lessons, 'lesson'));
   const split = x.splitMs ? ' · piano ' + dur(x.pianoMs) + (x.splitMs > x.pianoMs ? ' · app ' + dur(x.splitMs - x.pianoMs) : '') + (x.ms > x.splitMs ? ' · ' + dur(x.ms - x.splitMs) + ' not split' : '') : '';
   return `<button class="prow2 pick dayrow" data-go="history"><span class="g"><span class="t">${esc(dayTitle(x.day, today))}</span><span class="meta">${(parts.length ? parts.join(' · ') : x.keys ? 'Keys only' : 'No exercises') + split}</span></span><span class="num dtime">${x.estMs ? '~' : ''}${dur(x.ms)}</span></button>`;
@@ -39,21 +39,21 @@ export function timeHtml(S, rep, today) {
     return (p > 0 ? `<b class="sp" style="height:${f(p)}%"></b>` : '') + (a > 0 ? `<b class="sa" style="height:${f(a)}%"></b>` : '') + (u > 0 ? `<b class="su" style="height:${f(u)}%"></b>` : ''); }; // column-reverse: first = bottom
   const tip = (x) => (x.splitMs ? ` · piano ${dur(x.pianoMs)} · app ${dur(x.splitMs - x.pianoMs)}` : '');
   const bars = last.map((x) => `<div class="db${x.day === today ? ' now' : ''}" title="${esc(dayTitle(x.day, today))} · ${dur(x.ms)}${tip(x)}"><i style="height:${x.ms ? Math.max(4, Math.round((x.ms / mx) * 100)) : 0}%">${x.ms ? seg(x) : ''}</i><span>${+x.day.slice(8)}</span></div>`).join('');
-  const anySplit = rep.splitMs > 0;
-  const legend = anySplit ? `<div class="dleg meta"><span><i class="sp"></i>Piano</span><span><i class="sa"></i>App only</span>${last.some((x) => x.ms > (x.splitMs || 0)) ? '<span><i class="su"></i>Not split</span>' : ''}</div>` : '';
-  const split = anySplit ? `<p class="meta ptsplit">Piano <b class="num">${dur(rep.pianoMs)}</b> · app only <b class="num">${dur(rep.splitMs - rep.pianoMs)}</b>${rep.totalMs > rep.splitMs ? ` · ${dur(rep.totalMs - rep.splitMs)} not split` : ''}</p>` : '<p class="meta ptsplit">Piano and app time are split from now on</p>';
-  const week = rep.weekMs ? `${dur(rep.weekMs)} in the last 7 days, about ${dur(Math.round(rep.weekMs / 7))} a day` : 'Nothing in the last 7 days';
-  const streak = `${plural(rep.streak, 'day')} in a row${rep.today ? ', including today' : rep.streak ? ', practise today to keep it' : ''}`;
+  const week = rep.weekMs ? `, ${dur(Math.round(rep.weekMs / 7))} a day this week` : '';
+  const streak = rep.streak ? `${plural(rep.streak, 'day')} in a row${rep.today ? '' : ', practise today to keep it'}` : 'Practise today to start a row';
   const shown = S.daysAll ? rep.days : rep.days.slice(0, 14);
   const more = rep.days.length > 14 ? `<div class="btns tgo"><button class="btn" data-act="days-all">${S.daysAll ? 'Show last 14 days' : 'Show all ' + rep.days.length + ' days'}</button></div>` : '';
   return `<div class="ptime"><p class="meta">Time at the piano</p><div class="hero num" id="ptTotal">${dur(rep.totalMs)}</div>
-    <p class="meta">since ${esc(short(rep.since, today))}, ${plural(rep.activeDays, 'day')}. ${streak}.</p><p class="meta ptweek">${week}.</p>${split}${rep.estimatedMs ? `<p class="meta">${dur(rep.estimatedMs)} of it is an estimate (~ = before time was measured)</p>` : ''}
-    <div class="dbars" role="img" aria-label="Practice minutes per day, last 14 days">${bars}</div>${legend}</div>
+    <p class="meta ptweek">since ${esc(short(rep.since, today))}. ${streak}${week}.</p>
+    <div class="dbars" role="img" aria-label="Practice minutes per day, last 14 days">${bars}</div></div>
     <div class="pdays">${sec('Days')}<div class="plrows">${shown.map((x) => dayRow(x, today)).join('')}</div>${more}</div>`;
 }
 
 const hardRow = (r) => `<div class="prow2 hard"><span class="g"><span class="t">${esc(r.t)}</span><span class="meta">${esc(r.why)}</span></span><button class="btn sm" data-act="${r.act}"${Object.entries(r.data).map(([k, v]) => ` data-${k}="${esc(v)}"`).join('')}>Practice</button></div>`;
 const skillRow = (t) => `<button class="prow2 skl" data-act="map" data-v="${esc(t.id)}"><span class="g"><span class="t">${esc(t.title)}</span></span><span class="mtr" aria-hidden="true"><i style="width:${t.total ? (t.known / t.total) * 100 : 0}%"></i></span><span class="meta num skn">${t.known} of ${t.total}</span></button>`;
+
+// What the total is made of (in "Your data": the page itself shows one line)
+const parts = (rep) => (rep.splitMs > 0 ? `<p class="meta tnote ptsplit">Piano <b class="num">${dur(rep.pianoMs)}</b>, app only <b class="num">${dur(rep.splitMs - rep.pianoMs)}</b>${rep.totalMs > rep.splitMs ? `, ${dur(rep.totalMs - rep.splitMs)} not split` : ''}. In the last 7 days ${dur(rep.weekMs)}.${rep.estimatedMs ? ` ${dur(rep.estimatedMs)} is an estimate (~ = before time was measured).` : ''}</p>` : '');
 
 // x = progressInfo(): { rep, today, hard: [{ t, why, act, data }], tracks: [{ id, title, known, total }] }
 export function vProgress(S, x) {
@@ -65,8 +65,8 @@ export function vProgress(S, x) {
 }
 
 const act = (t, m, data) => `<button class="prow2 pick" ${data}><span class="g"><span class="t">${t}</span>${m ? `<span class="meta">${m}</span>` : ''}</span>${ICON.right}</button>`;
-export const moreSheet = () => plateBody('progmore', 'Your data', `<div class="plrows">${act('Back up progress', 'Copy as JSON', 'data-act="sheet" data-v="export"')}${act('Restore', 'Adds to what is here, deletes nothing', 'data-act="sheet" data-v="import"')}${act('Export all statistics', 'Every attempt and setting as JSON', 'data-act="export-stats"')}${act('Answers and rounds', 'First try, notes, weak points, the last rounds', 'data-act="sheet" data-v="progans"')}</div>
-  <p class="meta tnote">Time counts only when you are active: keys or taps in any mode. A pause over 1 min between them, or the app in the background, is not counted. Piano = time between keys of the real piano; app only = the rest (taps, on-screen keys, reading). Time from before the two were measured apart counts as piano. Each day is by this device's clock. ~ = estimated from saved answers and tries.</p>`);
+export const moreSheet = (rep) => plateBody('progmore', 'Your data', `<div class="plrows">${act('Back up progress', 'Copy as JSON', 'data-act="sheet" data-v="export"')}${act('Restore', 'Adds to what is here, deletes nothing', 'data-act="sheet" data-v="import"')}${act('Export all statistics', 'Every attempt and setting as JSON', 'data-act="export-stats"')}${act('Answers and rounds', 'First try, notes, weak points, the last rounds', 'data-act="sheet" data-v="progans"')}</div>
+  ${rep ? parts(rep) : ''}<p class="meta tnote">Time counts only when you are active: keys or taps in any mode. A pause over 1 min between them, or the app in the background, is not counted. Piano = time between keys of the real piano; app only = the rest (taps, on-screen keys, reading). Time from before the two were measured apart counts as piano. Each day is by this device's clock. ~ = estimated from saved answers and tries.</p>`);
 
 const pct = (a, b) => (b ? Math.round((a / b) * 100) + '%' : '—');
 const roundRow = (r) => `<div class="prow2"><span class="g"><span class="t">${KIND_LABEL[r.kind] || r.kind}</span><span class="meta">${when(r.t) + (r.ni !== undefined && r.ni < r.n ? ` · ${r.n - r.ni} not on your own` : '')}</span></span><span class="meta num">${r.ni !== undefined ? pct(r.oki, r.ni) : pct(r.ok, r.n)}</span><span class="meta num" style="width:48px;text-align:right">${r.med ? fmt(r.med) : '—'}</span></div>`;

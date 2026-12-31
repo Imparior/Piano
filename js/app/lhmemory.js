@@ -2,7 +2,7 @@
 import * as E from '../engine/index.js';
 import * as LV from '../lhview.js';
 import { $, S, findSong, realSongs, saveData, toast } from './store.js';
-import { mainPiece } from './today.js';
+import { inSes, mainPiece } from './today.js';
 import { go, mountKb, show } from './screens.js';
 import { PV, openSong } from './songcore.js';
 import { ST } from './state.js';
@@ -19,7 +19,7 @@ export let lhTm = 0;
 
 const LH_OK_MS = 450, LH_FIX_MS = 1100;
 
-export const lhmOk = () => { const P = S.sp; return !!P && !S.ses.on && !P.song.warm && !P.song.scale && E.sliceNotes(P.song, P.from, P.to, 'L').length > 0; }; // the bars on screen have a left hand
+export const lhmOk = () => { const P = S.sp; return !!P && !inSes(P) && !P.song.warm && !P.song.scale && E.sliceNotes(P.song, P.from, P.to, 'L').length > 0; }; // the bars on screen have a left hand
 
 export function lhmInit(song, bar, ex) {
   const map = E.lhBars(song, E.bars(song)), fr = E.lhBlockOf(map, bar);

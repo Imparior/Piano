@@ -38,8 +38,9 @@ test('Shifts result: missed moves are marked missed, the slowest landed move slo
   const res = [{ ok: false, ms: 0, move: 'C4 → G4 · up a fifth', why: 'narrow' }, { ok: true, ms: 900, move: 'C4 → G4 · up a fifth' }, { ok: true, ms: 2600, move: 'G4 → C5 · up a fourth' }, { ok: true, ms: 1200, move: 'C5 → C4 · down an octave' }];
   const data = {}, r = E.shiftFinish(data, 0, 30, res);
   const h = DV.vShiftDone({ shSum: { ...r, step: 0, n: res.length, open: 1 } });
-  const rows = h.split('class="row"').slice(1).filter((x) => /Landed/.test(x));
-  assert.match(rows[0], /C4 → G4[\s\S]*the hand was too narrow[\s\S]*>missed</);
-  assert.match(rows.find((x) => /G4 → C5/.test(x)), />slowest</);
-  assert.equal(rows.filter((x) => />slowest</.test(x)).length, 1);
+  const rows = h.split('class="prow2"').slice(1).filter((x) => /Landed/.test(x));
+  assert.match(rows[0], /C4 → G4[\s\S]*the hand was too narrow/);
+  assert.match(rows[0], /class="no noc"/); // the ✗ mark
+  assert.match(rows.find((x) => /G4 → C5/.test(x)), />slowest, /);
+  assert.equal(rows.filter((x) => />slowest, /.test(x)).length, 1);
 });

@@ -61,14 +61,12 @@ export function sheetBody(v) {
    ${v.metro ? '<div class="recbox w"><div class="recl"><div class="g">The metronome is on<div class="meta">The microphone will hear its click</div></div><button class="btn" data-act="rec" data-x="metro">Turn off</button></div></div>' : '<p class="meta recp">The microphone hears everything in the room: the metronome, Listen, taps on the screen.</p>'}
    <div><button class="row" data-go="recs"><div class="g"><div class="t">Recordings</div><div class="meta">${v.n} on this phone</div></div><span class="meta">›</span></button><button class="row" data-act="rec" data-x="settings"><div class="g"><div class="t">What to keep, quality, storage</div><div class="meta">In Settings</div></div><span class="meta">›</span></button></div>`;
 }
-export const sheetHtml = (v) => `<div class="ms rs" role="dialog" aria-label="Recording"><div class="ms-h"><div class="h2">Recording</div><span class="sp"></span><button class="btn sq ghost" data-act="sheet" data-v="" aria-label="Close">×</button></div><div class="recsheet" id="recSheet">${sheetBody(v)}</div></div>`;
+export const sheetHtml = (v) => `<div class="ms rs" role="dialog" aria-label="Recording"><div class="ms-h"><div class="h2">Recording</div><span class="sp"></span><button class="ib" data-act="sheet" data-v="" aria-label="Close">${ICON.x}</button></div><div class="recsheet" id="recSheet">${sheetBody(v)}</div></div>`;
 
 const CUT = { mic: 'the phone took the microphone', silent: 'the phone cut the sound', hidden: 'the app was left', full: 'no room was left', store: 'it could not be saved further', stall: 'the phone stopped recording', self: 'the phone stopped recording', cut: 'the app was closed' };
 
-const DOTS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5h.01M12 12h.01M12 19h.01"/></svg>';
 const act = (x, v, inner, cls = 'btn', more = '') => `<button class="${cls}" data-act="rec" data-x="${x}" data-v="${esc(v)}"${more}>${inner}</button>`;
 const errText = (n) => (n == null ? '' : n === 1 ? '1 mistake' : `${n} mistakes`);
-const KEYSTAG = '<span class="rectag">Keys only</span>';
 const playBtn = (x, play) => {
   const r = x.r, on = play === r.id;
   return act(r.keysOnly ? 'keys' : 'play', r.id, on ? STOP : PLAY, 'recpl' + (on ? ' on' : ''), ` aria-label="${on ? 'Stop' : 'Play'} ${esc(r.name)}"`);
@@ -80,7 +78,7 @@ function weekRow(w, play) {
   const x = w.take;
   if (!x) return `<div class="reccard nx"><span class="wn">Week ${w.n}</span><span class="meta">${w.next ? `From ${w.next}. The best full take of the week lands here by itself` : w.now ? 'The best full take of the week lands here by itself' : 'No full take'}</span></div>`;
   const r = x.r, st = !!(r.star || r.wk);
-  return `<div class="reccard">${playBtn(x, play)}${act('popen', r.id, `<span class="nm">${esc(r.name)}${r.keysOnly ? KEYSTAG : ''}</span><span class="meta"><span class="wn">Week ${w.n}</span> · <span class="wd">Day ${dayN(timeOf(r))}</span> · ${dayText(timeOf(r))}</span>`, 'wopen', ` aria-label="Open ${esc(r.name)}"`)}<span class="v len">${clock(x.len)}</span>${starBtn(r, st)}${act('more', r.id, DOTS, 'recib recdots', ` aria-label="More about ${esc(r.name)}"`)}<i class="prg"></i></div>`;
+  return `<div class="reccard">${playBtn(x, play)}${act('popen', r.id, `<span class="nm">${esc(r.name)}</span><span class="meta"><span class="wn">Week ${w.n}</span> · <span class="wd">Day ${dayN(timeOf(r))}</span> · ${dayText(timeOf(r))}${r.keysOnly ? ' · keys only' : ''}</span>`, 'wopen', ` aria-label="Open ${esc(r.name)}"`)}<span class="v len">${clock(x.len)}</span>${starBtn(r, st)}${act('more', r.id, ICON.more, 'recib recdots', ` aria-label="More about ${esc(r.name)}"`)}<i class="prg"></i></div>`;
 }
 
 const starBtn = (r, st) => (r.keysOnly ? '<span class="recib"></span>' : act('star', r.id, STAR, 'recib' + (st ? ' st1' : ''), ` aria-pressed="${st}" aria-label="${st ? 'Remove the star from' : 'Star'} ${esc(r.name)}"`));
@@ -88,8 +86,8 @@ const starBtn = (r, st) => (r.keysOnly ? '<span class="recib"></span>' : act('st
 function recRow(x, play) {
   const r = x.r, st = !!(r.star || r.wk), n = (r.tries || []).length;
   const bits = [`${when(timeOf(r))} · day ${dayN(timeOf(r))}`, n > 1 ? `${n} tries` : '', !r.keysOnly && !x.keys ? 'sound only' : ''].filter(Boolean);
-  const small = [errText(x.errs), x.bpm ? `${x.bpm} bpm` : ''].filter(Boolean).join(', ');
-  return `<div class="recrow" data-rec="${esc(r.id)}">${playBtn(x, play)}<button class="g recopen" data-act="rec" data-x="popen" data-v="${esc(r.id)}"><div class="nm">${esc(r.name)}${r.keysOnly ? KEYSTAG : ''}</div><div class="meta">${r.wk ? `<span class="recwk">Week ${r.wk}</span>` : ''}${esc(bits.join(' · ') + (small ? `. ${small}` : ''))}</div>${CUT[r.why] ? `<div class="meta recwhy">Ended early: ${CUT[r.why]}</div>` : ''}</button><span class="v len">${clock(x.len)}</span>${starBtn(r, st)}${act('more', r.id, DOTS, 'recib recdots', ` aria-label="More about ${esc(r.name)}"`)}<i class="prg"></i></div>`;
+  const small = [errText(x.errs), x.bpm ? `${x.bpm} bpm` : '', r.keysOnly ? 'keys only' : ''].filter(Boolean).join(', ');
+  return `<div class="recrow" data-rec="${esc(r.id)}">${playBtn(x, play)}<button class="g recopen" data-act="rec" data-x="popen" data-v="${esc(r.id)}"><div class="nm">${esc(r.name)}</div><div class="meta">${r.wk ? `<span class="recwk">Week ${r.wk}</span>` : ''}<span class="nb">${esc(bits.join(' · ') + (small ? '.' : ''))}</span>${small ? ` <span class="nb">${esc(small)}</span>` : ''}</div>${CUT[r.why] ? `<div class="meta recwhy">Ended early: ${CUT[r.why]}</div>` : ''}</button><span class="v len">${clock(x.len)}</span>${starBtn(r, st)}${act('more', r.id, ICON.more, 'recib recdots', ` aria-label="More about ${esc(r.name)}"`)}<i class="prg"></i></div>`;
 }
 
 const FILTERS = [['all', 'All'], ['full', 'Full pieces'], ['star', 'Starred'], ['ses', 'By hand']];
@@ -110,7 +108,7 @@ export const recsTabs = (filt) => `<div class="seg recfilt" id="recFilt">${FILTE
 export const vRecs = (chip, v) => `<div class="top rectop"><button class="ib" data-go="songs" aria-label="Back">${ICON.back}</button><h1>Recordings</h1>${recsTabs(v.filt)}<span class="sp"></span>${chip}</div><div class="scroll" id="recsBox">${recsHtml(v)}</div>`;
 
 /* ---------- the sheets of one recording ---------- */
-const panel = (title, body) => `<div class="ms rs" role="dialog" aria-label="${esc(title)}"><div class="ms-h"><div class="h2">${esc(title)}</div><span class="sp"></span><button class="btn sq ghost" data-act="sheet" data-v="" aria-label="Close">×</button></div><div class="recsheet">${body}</div></div>`;
+const panel = (title, body) => `<div class="ms rs" role="dialog" aria-label="${esc(title)}"><div class="ms-h"><div class="h2">${esc(title)}</div><span class="sp"></span><button class="ib" data-act="sheet" data-v="" aria-label="Close">${ICON.x}</button></div><div class="recsheet">${body}</div></div>`;
 export const gonePanel = () => panel('Recording', '<p class="meta">This recording is not there any more.</p>');
 
 export function moreHtml(x) {
@@ -179,7 +177,7 @@ function syncText(r) {
 }
 
 // The limit is reached and he wants to be asked: l = what would go
-export const limitHtml = ({ lim, list, bytes }) => `<div class="ms rs" role="dialog" aria-label="${lim} GB is reached"><div class="ms-h"><div class="h2">${lim} GB is reached</div><span class="sp"></span><button class="btn sq ghost" data-act="sheet" data-v="" aria-label="Close">×</button></div><div class="recsheet">
+export const limitHtml = ({ lim, list, bytes }) => `<div class="ms rs" role="dialog" aria-label="${lim} GB is reached"><div class="ms-h"><div class="h2">${lim} GB is reached</div><span class="sp"></span><button class="ib" data-act="sheet" data-v="" aria-label="Close">${ICON.x}</button></div><div class="recsheet">
   ${list.length ? `<p class="meta recp">These are the oldest ones without a star that were recorded by themselves. Starred and manual recordings are not on the list.</p>
   <div class="reclim">${list.map((r) => `<div class="row"><div class="g"><div class="t">${esc(r.name)}</div><div class="meta">${when(timeOf(r))} · ${clock(lenOf(r))}</div></div><span class="meta">${size(r.bytes)}</span></div>`).join('')}</div>
   <button class="btn del" data-act="rec" data-x="limgo">Delete these ${list.length}, ${size(bytes)}</button>` : '<p class="meta recp">Everything left has a star or was recorded by hand, so nothing goes by itself. Delete some in Recordings or raise the limit.</p>'}

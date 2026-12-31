@@ -3,7 +3,7 @@ import { pedalSignal } from './pedalui.js';
 import * as E from '../engine/index.js';
 import * as SV from '../songview.js';
 import { S, allSongs, cfg, fpOn, held, saveCfg, songLog, toast } from './store.js';
-import { PV, SC, abandon, armed, barAt, flowOff, hesc, openSong, perfRange, running, sbars, scored, setRange, smode, tempoPct, timed } from './songcore.js';
+import { PV, SC, abandon, armed, barAt, flowOff, hesc, openSong, perfRange, running, sbars, scored, setRange, smode, tempoPct, timed, sview } from './songcore.js';
 import { tzNow } from './today.js';
 import { ST } from './state.js';
 import { noteError } from './diary.js';
@@ -32,7 +32,7 @@ export function patStates(s) {
 export function lhInfo(s) {
   if (!s.base || !scored(s)) return null;
   const st = patStates(s).find((x) => x.id === s.pat);
-  return st && { name: st.name, step: st.step, st: st.st, label: st.label, view: cfg.song.lhv === 'chords' ? 'chords' : 'keys', pedal: !!cfg.song.pedal };
+  return st && { name: st.name, step: st.step, st: st.st, label: st.label, view: cfg.song.lhv === 'chords' ? 'chords' : 'keys', staff: sview() !== 'tl', pedal: !!cfg.song.pedal };
 }
 
 // Songs list: the left-hand line, and when the piece is learned with its pattern, the next pattern on the ladder.
@@ -95,7 +95,7 @@ export function chordSheetHtml(s) {
   const base = lhBase(s), seen = new Map();
   for (const c of E.harmSegs(base)) if (!seen.has(c.c)) { const ch = E.chordOf(c.c, base.lhp.onBass ? c.bass : null); if (ch) seen.set(c.c, { name: ch.name, keys: E.triad(ch) }); }
   const ch = [...seen.values()], move = base.lhp.onBass ? 'Every chord stands on the written bass note, so the hand follows the bass line ' + E.harmSegs(base).map((c) => c.c).filter((c, i, a) => i === 0 || a[i - 1] !== c).slice(0, 6).join(' ') + ' …'
-    : ch.length > 1 ? `${ch[0].name} → ${ch[1].name}: the left hand moves from ${E.noteLabel(ch[0].keys[0])} to ${E.noteLabel(ch[1].keys[0])}, the shape stays the same. That move is the Shifts drill in Drills › Notes.` : '';
+    : ch.length > 1 ? `${ch[0].name} → ${ch[1].name}: the left hand moves from ${E.noteLabel(ch[0].keys[0])} to ${E.noteLabel(ch[1].keys[0])}, the shape stays the same. That move is the Shifts drill in Drills.` : '';
   return SV.chordSheet(base, ch, move);
 }
 

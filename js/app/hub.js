@@ -320,5 +320,5 @@ function updateChips() {
     c.lastElementChild.textContent = V.railName(S.midi);
     c.title = full; c.setAttribute('aria-label', 'Piano: ' + full);
   });
-  if (S.screen === 'play') $('pstat').textContent = V.playStatus(S.midi);
+  if (S.screen === 'play') paintPlay(); // the line on the page, and the sheet when it is open
 }

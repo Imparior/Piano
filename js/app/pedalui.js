@@ -2,6 +2,7 @@
 // card, the sheets (how to change, one bar, one change) and their sounds. Off (cfg.song.pedal) = none of it is drawn.
 // Never graded: nothing here reaches a bar status, a clean run, a lesson or a trainer (engine/pedal.js).
 
+import { inSes } from './today.js';
 import * as E from '../engine/index.js';
 import * as PV from '../pedalview.js';
 import { $, S, cfg, saveCfg, savePe, toast } from './store.js';
@@ -24,7 +25,7 @@ function model(P) {
 
 // The lane and the verdicts belong to free practice: not to lessons, Start Learning or the Transition Trainer.
 export function pedalShows(P) {
-  if (!cfg.song.pedal || !P || S.screen !== 'song' || S.ses.on || P.gd || P.gflow) return false;
+  if (!cfg.song.pedal || !P || S.screen !== 'song' || inSes(P) || P.gd || P.gflow) return false;
   if (flowOn() && cfg.flow.mode === 'trans') return false;
   return model(P).segs.length > 0;
 }

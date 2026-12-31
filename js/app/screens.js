@@ -1,4 +1,5 @@
 // js/app/screens.js: Screen router: show / go / unmount, sheets, the on-screen keyboard mount and free play.. Split out of js/app.js (0.60.1), no behaviour change.
+import { closeX } from '../frameparts.js';
 import { pedalLeave, pedalSheetHtml } from './pedalui.js';
 import * as V from '../views.js';
 import * as E from '../engine/index.js';
@@ -99,7 +100,7 @@ const BODY = {
   progress: () => PGV.vProgress(S, progressInfo()),
   settings: () => V.vSettings(S, cfg),
   songs: () => SGV.vSongs(S, songsInfo()),
-  song: () => { S.pianoClick = pianoClick(); const P = S.sp; return SV.vSong(S, { ...cfg, song: SC() }, { letters: !!cfg.song.letters, pedal: !P || inSes(P) || P.gd || P.gflow ? null : !!cfg.song.pedal, mode: smode(), stage: stageNow(P), flow: P.gflow ? true : scored(P.song) && !P.o && !P.gd && !S.ses.on ? flowOn() : undefined, sit: !!P.gflow, guided: !P.gflow && cfg.flow.mode === 'guided', trans: !P.gflow && cfg.flow.mode === 'trans', scored: scored(P.song), words: scored(P.song) ? songWords(P.song)[P.hands] : null, recLine: recLine(), lh: lhInfo(P.song), sec: P.sec, stp: P.stp, stpOn: !!P.stp && P.from === P.stp.from && P.to === P.stp.to, perfAll: P.perfAll, view: sview(), ladder: ladInfo(), guide: gdInfo(), les: lesOn('song'), gl: scored(P.song) && !P.song.warm && !S.ses.on && !gdOn(), kbCan: V.midiOk(S.midi), kbOff: kbOff(), mem: memInfo(P), nxp: nxSlot(P), rt: rtInfo(P), tempoPct: tempoPct(P.song) }); },
+  song: () => { S.pianoClick = pianoClick(); const P = S.sp; return SV.vSong(S, { ...cfg, song: SC() }, { letters: !!cfg.song.letters, pedal: !P || inSes(P) || P.gd || P.gflow ? null : !!cfg.song.pedal, mode: smode(), stage: stageNow(P), flow: P.gflow ? true : scored(P.song) && !P.o && !P.gd && !inSes(P) ? flowOn() : undefined, sit: !!P.gflow, guided: !P.gflow && cfg.flow.mode === 'guided', trans: !P.gflow && cfg.flow.mode === 'trans', scored: scored(P.song), words: scored(P.song) ? songWords(P.song)[P.hands] : null, recLine: recLine(), lh: lhInfo(P.song), sec: P.sec, stp: P.stp, stpOn: !!P.stp && P.from === P.stp.from && P.to === P.stp.to, perfAll: P.perfAll, view: sview(), ladder: ladInfo(), guide: gdInfo(), les: lesOn('song'), gl: scored(P.song) && !P.song.warm && !inSes(P) && !gdOn(), kbCan: V.midiOk(S.midi), kbOff: kbOff(), mem: memInfo(P), nxp: nxSlot(P), rt: rtInfo(P), tempoPct: tempoPct(P.song) }); },
   hsum: () => HV.vHSum(S.hsum, E.H_BUILD),
   beat: () => HV.vBeat(S.beat, V.chip(S.midi)),
   recs: () => recsBody(),
@@ -162,7 +163,7 @@ export function show(name) {
   if (name !== 'warmups') stopPreview();
   recsLeave(name);
   if (name !== 'song') S.fsetup = S.frange = false; // the plates open closed on the next piece
-  if (S.screen === 'song' && name === 'songs' && S.sp && !S.sp.gflow && flowOn()) { flowOff(); saveCfg(); } // ‹ leaves in one tap: the piece opens in Learn next time
+  if (S.screen === 'song' && ['songs', 'home', 'progress', 'practice'].includes(name) && S.sp && !S.sp.gflow && flowOn()) { flowOff(); saveCfg(); } // ‹ and back leave in one tap: the piece opens in Learn next time
   if (S.screen === 'song' && name === 'songs' && S.sp) S.sgSel = S.sp.song.base || S.sp.song.id; // back on the list: the song just left is picked
   if (name === 'songs' && !['songs', 'song', 'guide', 'lhm', 'recs'].includes(S.screen)) S.sgDet = false; // from another screen a phone shows the list
   S.screen = name;
@@ -264,7 +265,7 @@ export function paintSheet() {
   if (msh) { $('sheet').innerHTML = `<div class="sheetbg" data-act="sheet" data-v="" data-bg><div class="sheet">${msh}</div></div>`; return; }
   if (S.sheet !== 'songpat' && ST.listen && ST.listen.pat) stopListen(); // the picker's Listen ends with its sheet
   if (S.sheet !== 'takes') takesStop(); // so does an old take
-  const bg = (h) => `<div class="sheetbg" data-act="sheet" data-v="" data-bg><div class="sheet">${h}</div></div>`;
+  const bg = (h) => `<div class="sheetbg" data-act="sheet" data-v="" data-bg><div class="sheet">${closeX(h)}</div></div>`;
   if (S.sheet === 'why' && S.why) { whyPaint(); return; }
   if (/^ped/.test(S.sheet || '') && S.screen === 'song' && S.sp) { const h = pedalSheetHtml(S.sp); if (h) { $('sheet').innerHTML = bg(h); return; } S.sheet = null; }
   if (S.sheet === 'songbar' && S.sp && S.barInfo) { $('sheet').innerHTML = bg(SV.barSheet(S.sp.song, S.barInfo, songWords(S.sp.song))); return; }
@@ -276,7 +277,7 @@ export function paintSheet() {
   if (['rec', 'reclim', 'recmore', 'recren', 'recexp', 'recpick', 'recsync'].includes(S.sheet)) { $('sheet').innerHTML = bg(recSheetHtml()); return; } // the microphone (audio stage 3)
   if (S.sheet === 'takes') { $('sheet').innerHTML = bg(takesSheetHtml()); return; } // old tries of a piece (stage 0 of recordings)
   if (S.sheet === 'songmore' || S.sheet === 'songfing') { const x = songSheetInfo(); if (x) { $('sheet').innerHTML = bg(S.sheet === 'songmore' ? SGV.moreSheet(x) : SGV.fingersSheet(x)); return; } S.sheet = null; }
-  if (S.sheet === 'progmore') { $('sheet').innerHTML = bg(PGV.moreSheet()); return; }
+  if (S.sheet === 'progmore') { $('sheet').innerHTML = bg(PGV.moreSheet(progressInfo().rep)); return; }
   if (S.sheet === 'freeconn') { $('sheet').innerHTML = bg(V.connSheet()); paintPlay(); return; }
   if (S.sheet === 'progans') { $('sheet').innerHTML = bg(PGV.answersSheet(ST.data, cfg)); return; }
   if (S.sheet === 'songsabout') { $('sheet').innerHTML = bg(SGV.aboutSheet()); return; }
@@ -284,7 +285,7 @@ export function paintSheet() {
   if (S.sheet === 'songpat' && S.sp && S.sp.song.base) { $('sheet').innerHTML = bg(SV.patSheet(lhBase(S.sp.song), patStates(S.sp.song), S.sp.song.pat, S.patSel || S.sp.song.pat)); return; }
   if (S.sheet === 'songchords' && S.sp && S.sp.song.base) { $('sheet').innerHTML = bg(chordSheetHtml(S.sp.song)); return; }
   const ss = sesSheet();
-  $('sheet').innerHTML = ss ? `<div class="sheetbg"${ss.bg ? ' data-act="sheet" data-v="" data-bg' : ''}><div class="sheet">${ss.html}</div></div>` : S.sheet === 'songimp' && S.imp ? `<div class="sheetbg" data-act="sheet" data-v="" data-bg><div class="sheet">${SV.vImportSheet(S)}</div></div>` : V.vSheet(S, ST.data);
+  $('sheet').innerHTML = ss ? `<div class="sheetbg"${ss.bg ? ' data-act="sheet" data-v="" data-bg' : ''}><div class="sheet">${closeX(ss.html)}</div></div>` : S.sheet === 'songimp' && S.imp ? `<div class="sheetbg" data-act="sheet" data-v="" data-bg><div class="sheet">${SV.vImportSheet(S)}</div></div>` : closeX(V.vSheet(S, ST.data));
 }
 
 // Sheets of Today, the session, the skill map and history.

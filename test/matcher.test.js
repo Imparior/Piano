@@ -186,6 +186,22 @@ test('pair: a wrong key still counts, the two keys may be an octave or more apar
 
 // 0.40.3, Viktor 2026-12-13: on the song screen a wrong key no longer holds the run
 const ex = (...ids) => ({ ids, exact: true });
+// lessons check of 0.107.2, finding 5: three keys struck at once ran a three-note join to its end and used up a try
+test('moveOn: one wrong chord takes one note, not the whole fragment', () => {
+  const m = createMatcher({ moveOn: true });
+  m.startTask({ steps: [ex(62), ex(60), ex(64)] });
+  m.press(70, 0); m.press(72, 10); m.press(74, 20);
+  assert.equal(m.stepIndex, 1);
+  assert.equal(m.errs, 3);
+  m.release(70); m.release(72); m.release(74);
+  assert.equal(m.press(60, 600).type, 'step');
+  assert.equal(m.press(64, 900).type, 'done');
+  // two wrong keys one after another are still two notes passed
+  m.startTask({ steps: [ex(62), ex(60), ex(64)] });
+  m.press(70, 0); m.release(70); m.press(72, 400);
+  assert.equal(m.stepIndex, 2);
+});
+
 test('moveOn: a wrong key on a one-note step counts and moves on', () => {
   const m = createMatcher({ moveOn: true });
   m.startTask({ steps: [ex(62), ex(60), ex(62)] });

@@ -58,7 +58,7 @@ function lineOf(r) {
   const tries = r.tries || [], e = tries[0] && hist.get(tries[0].id);
   return {
     r,
-    len: r.keysOnly ? lengthOf(hist.get(tries[0].id) || { keys: [] }) : lenOf(r),
+    len: lenOf(r), // the same number as in the player
     errs: tries.length ? tries.reduce((a, x) => a + (x.errs || 0), 0) : null,
     bpm: e && tries.length === 1 ? averageBpm(e) : null, // a session of several tries has no tempo of its own
     keys: r.keysOnly ? tries[0].n : (r.ev || []).filter((k) => k[1] >= 0 && k[2] > 0 && k[0] >= (r.from || 0)).length,

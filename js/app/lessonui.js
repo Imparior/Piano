@@ -32,6 +32,11 @@ export function sesLeft() {
 export const leftText = (x) => (!x ? '' : x.none ? Math.floor(x.ms / MIN) + ' min' : x.ms <= 0 ? 'Time is up' : Math.ceil(x.ms / MIN) + ' min left');
 
 const songName = (t) => String(t || '').split(',')[0].split(' (')[0];
+// The plan names a first try by its skill ("Five-finger position from C"): a warm-up piece drilling it is not renamed.
+const coldName = (b, s) => {
+  const it = s.warm && (b.p.items || []).map((x) => E.skillOf(x.skill)).find((k) => k && k.drills.some((d) => d.song === s.id));
+  return it ? it.title : songName(s.title);
+};
 
 // { title, goal, left, over, clock, segs, n, of, more, last, say } or null when no lesson runs on this screen
 export function lesInfo(name = S.screen) {
@@ -42,8 +47,8 @@ export function lesInfo(name = S.screen) {
     return { src: 'gd', g, title: g ? g.title : 'Lesson', goal: g ? g.goal : '', left: leftText(left), over: !left.none && left.ms <= 0, clock: 'gdclock', segs: Array.from({ length: of }, (_, i) => ({ w: 1, st: i < G.n - 1 ? 'd' : i === G.n - 1 ? 'n' : '' })), n: G.n, of, more: true, open };
   }
   const ses = S.ses, b = ses.blocks[ses.block], l = song && !g ? ladInfo() : null, last = ses.block === ses.blocks.length - 1, ms = sesLeft();
-  const title = g ? g.title : l ? l.title : ['cold', 'check'].includes(b.part) ? `Do you still know ${song ? songName(S.sp.song.title) : 'it'}?` : b.title;
-  const goal = g ? g.goal : l ? [l.sub ? l.sub[0].toUpperCase() + l.sub.slice(1) + '.' : '', l.count].filter(Boolean).join(' ') : String(b.adj || b.text || '');
+  const title = g ? g.title : l ? l.title : ['cold', 'check'].includes(b.part) ? `Do you still know ${song ? coldName(b, S.sp.song) : b.title || 'it'}?` : b.title;
+  const goal = g ? g.goal : l ? [l.sub ? l.sub[0].toUpperCase() + l.sub.slice(1) + '.' : '', l.count].filter(Boolean).join(' ') : String(b.adj || (b.text === title ? '' : b.text) || ''); // the goal line never repeats the title
   return { src: g ? 'gd' : l ? 'lad' : song ? 'song' : 'drill', g, l, title, goal, left: leftText({ ms }), over: ms <= 0, clock: 'sesT', segs: ses.blocks.map((x, i) => ({ w: x.min + 1, st: i < ses.block ? 'd' : i === ses.block ? 'n' : '' })), n: ses.block + 1, of: ses.blocks.length, more: song, open, last,
     say: ses.over && !last ? 'This step had its minutes. It ends after this round.' : '', stepOver: ses.over };
 }

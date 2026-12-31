@@ -6,10 +6,10 @@ import { rcAct } from './rhythmcourse.js';
 import { $, S, cfg, saveCfg, saveData, toast } from './store.js';
 import { go, show } from './screens.js';
 import { ST } from './state.js';
-import { shClose, shDone, shPause, shResume, shStart } from './shifts.js';
-import { mvClose, mvDone, mvPause, mvResume, mvStart } from './moves.js';
+import { shBpm, shClose, shDone, shPause, shResume, shStart } from './shifts.js';
+import { mvBpm, mvClose, mvDone, mvPause, mvResume, mvStart } from './moves.js';
 import { kcClose, kcListen, kcShow, kcStart } from './keycourse.js';
-import { cfClose, cfDone, cfPause, cfResume, cfStart } from './chfeel.js';
+import { cfBpm, cfClose, cfDone, cfPause, cfResume, cfStart } from './chfeel.js';
 import { rp2Close, rp2Next, rp2Show, rp2Start } from './readpiano.js';
 import { ckSkip, ckStart, ckStop } from './minutecheck.js';
 import { courseInfo } from './staffcourse.js';
@@ -39,6 +39,7 @@ export function drillAct(a, v) {
     case 'sh-step': { const lad = E.shiftLadder(ST.data.shift); if (+v >= lad.open) toast('Opens after a round with at most 1 miss at ' + E.SHIFT.GOAL + ' bpm on step ' + lad.open); else { S.shiftSel = +v; show('practice'); } return true; }
     case 'sh-start': shStart(+v); return true;
     case 'sh-pause': shPause(); return true;
+    case 'sh-bpm': shBpm(+v); return true;
     case 'sh-resume': shResume(); return true;
     case 'sh-end': if (S.sh.res.length) shDone(false); else shClose(); return true;
     case 'sh-close': shClose(); return true;
@@ -46,6 +47,7 @@ export function drillAct(a, v) {
     case 'mv-step': { const lad = E.moveLadder(ST.data.feel); if (+v >= lad.open) toast('Opens after a round with at most ' + E.MOVE.SLIP + ' miss at ' + E.MOVE.GOAL + ' bpm on step ' + lad.open); else { S.moveSel = +v; show('practice'); } return true; }
     case 'mv-start': mvStart(+v); return true;
     case 'mv-pause': mvPause(); return true;
+    case 'mv-bpm': mvBpm(+v); return true;
     case 'mv-resume': mvResume(); return true;
     case 'mv-end': if (S.mv.res.length) mvDone(false); else mvClose(); return true;
     case 'mv-close': mvClose(); return true;
@@ -60,6 +62,7 @@ export function drillAct(a, v) {
     case 'cf-step': { const lad = E.chfLadder(ST.data); if (+v >= lad.open) toast(+v === E.CHF_STEPS.length - 1 && !E.chfChords(ST.data, +v) ? 'Opens when G7, Dm or Em is Practiced in Steps' : 'Opens after a round with at most ' + E.CHF.SLIP + ' miss at ' + E.CHF.GOAL + ' bpm on step ' + lad.open); else { S.chfSel = +v; show('practice'); } return true; }
     case 'cf-start': cfStart(+v); return true;
     case 'cf-pause': cfPause(); return true;
+    case 'cf-bpm': cfBpm(+v); return true;
     case 'cf-resume': cfResume(); return true;
     case 'cf-end': if (S.cf.res.length) cfDone(false); else cfClose(); return true;
     case 'cf-close': cfClose(); return true;
@@ -239,7 +242,7 @@ function rhyPiano(D, now) {
   if (now >= D.t0 + total * D.beat - 30) pmFree(D);
 }
 
-const lenWords = (d) => (d === 0.5 ? 'half a beat' : d === 1 ? '1 beat' : String(d).replace('.', ',') + ' beats');
+const lenWords = (d) => (d === 0.5 ? 'half a beat' : d === 1 ? '1 beat' : String(d) + ' beats');
 
 export function rhyKey(m, on, t) {
   const D = S.rr;
@@ -281,8 +284,8 @@ function rhyPaint() {
   else if (quietNow) { fl.className = 'fl warn'; fl.textContent = 'No click: count in your head, keep going'; }
   else if (D.fb) { fl.className = 'fl ' + D.fb[0]; fl.textContent = D.fb[1]; }
   const st = D.J ? D.J.states.filter((s) => s.j) : [], on = st.filter((s) => s.j === 'ok').length, held = st.filter((s) => s.j !== 'miss' && s.rel !== null && !s.short).length;
-  $('rk1').textContent = st.length ? `${on}/${st.length}` : '—';
-  $('rk2').textContent = st.length ? `${held}/${st.length}` : '—';
+  $('rk1').textContent = st.length ? `${on} of ${st.length}` : '—';
+  $('rk2').textContent = st.length ? `${held} of ${st.length}` : '—';
   $('rprog').style.width = (D.t0 == null ? 0 : Math.min(100, (pos / (E.PAT.RUN_BARS * sig)) * 100)) + '%';
   $('rcount').textContent = D.t0 == null ? 'waiting' : `bar ${Math.min(E.PAT.RUN_BARS, Math.max(1, bi + 1))} of ${E.PAT.RUN_BARS}`;
   $('rpause').innerHTML = DV.rhyPauseHtml(D);

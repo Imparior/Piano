@@ -64,6 +64,8 @@ const mk = async (seed) => {
 };
 const shot = async (page, n) => { if (shots) await page.screenshot({ path: `${shots}/${n}-${W}.png` }); };
 
+// Piano / app time: in the sheet Your data (the ⋯ of Progress)
+const splitOf = async (page) => { await page.click('[data-act=sheet][data-v=progmore]'); const t = await page.textContent('.ptsplit'); await page.click('#sheet .ms-h .ib'); return t; };
 // A. new user: nothing counted, then two key presses 1.5 s apart count as played time
 {
   const { ctx, page, errors } = await mk(false);
@@ -91,7 +93,7 @@ const shot = async (page, n) => { if (shots) await page.screenshot({ path: `${sh
   await page.click('[data-go=progress]:visible');
   s = await page.evaluate(() => __piano.data().sessions);
   ok(s[0].pms === pms0 && s[0].pk === 2 && (!key || s[0].keys > k0) && s[0].ms > pms0 + 1000, 'taps and on-screen keys: app time grows, piano time stays (' + s[0].pms + ' of ' + s[0].ms + ' ms)' + (key ? '' : ' [no on-screen key found, taps only]'));
-  ok(/Piano .* app only/.test(await page.textContent('.ptime')), 'total tile splits piano and app time');
+  ok(/Piano .* app only/.test(await splitOf(page)), 'Your data splits piano and app time');
   // the app goes to the background: the time until his next input is not counted (0.35.0)
   const away = async (h) => page.evaluate((h) => { Object.defineProperty(document, 'hidden', { value: h, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }, h);
   await away(true);
@@ -114,7 +116,7 @@ const shot = async (page, n) => { if (shots) await page.screenshot({ path: `${sh
   const total = await page.textContent('#ptTotal');
   ok(/^\d+ h \d\d min$/.test(total.trim()) && exp.totalMs > 3600000, 'total is shown as h min: ' + total.trim());
   ok(exp.activeDays >= 14 && exp.streak >= 3, 'seed: ' + exp.activeDays + ' days, streak ' + exp.streak);
-  ok(/in the last 7 days/.test(await page.textContent('.ptweek')) && /days? in a row/.test(await page.textContent('.ptime')), 'total, the last 7 days and days in a row');
+  ok(/^since .+\. \d+ days? in a row.*, .+ a day this week\.$/.test((await page.textContent('.ptweek')).trim()), 'one line: since, days in a row, a day this week: ' + await page.textContent('.ptweek'));
   const rows = await page.$$eval('.pdays .dayrow .t', (a) => a.map((x) => x.textContent.trim()));
   ok(rows[0].startsWith('Today ·') && rows[1].startsWith('Yesterday ·'), 'newest day first: ' + rows.slice(0, 3).join(' | '));
   const dayRows = (await page.$$('.pdays .dayrow')).length;
@@ -122,11 +124,11 @@ const shot = async (page, n) => { if (shots) await page.screenshot({ path: `${sh
   ok((await page.textContent('[data-act=days-all]')).startsWith('Show all'), 'button offers all days');
   const meta = await page.textContent('.pdays .dayrow .meta');
   ok(/\d+ tasks? · \d+%/.test(meta), 'day row has tasks and accuracy: ' + meta);
-  const pt = await page.textContent('.ptime');
+  const pt = await splitOf(page);
   ok(exp.pianoMs > 0 && exp.splitMs > exp.pianoMs && exp.totalMs === exp.splitMs && exp.oldMs > 0, 'report: piano ' + exp.pianoMs + ' (old ' + exp.oldMs + '), split ' + exp.splitMs + ', total ' + exp.totalMs);
-  ok(pt.includes('Piano') && pt.includes('app only') && !pt.includes('not split'), 'total tile: piano, app only; old unsplit time counts as piano (0.35.0)');
+  ok(pt.includes('Piano') && pt.includes('app only') && !pt.includes('not split'), 'Your data: piano, app only; old unsplit time counts as piano (0.35.0)');
   ok((await page.$$('.dbars .sp')).length >= 10 && (await page.$$('.dbars .su')).length === 0 && (await page.$$('.dbars .sa')).length >= 3, 'bars show piano and app parts, no not-split part');
-  ok((await page.textContent('.dleg')).includes('App only'), 'bar legend');
+  ok(await page.$$eval('.dbars .db:not(.now) .sp', (a) => new Set(a.map((x) => getComputedStyle(x).backgroundColor)).size === 1) && await page.$eval('.dbars .db.now .sp', (x) => getComputedStyle(x).backgroundColor !== getComputedStyle(document.querySelector('.dbars .db:not(.now) .sp')).backgroundColor), 'bars: grey, copper only today');
   ok(/piano \d+ min · app \d+ min/.test(meta), 'today row has piano and app time: ' + meta);
   await shot(page, 'p1-progress-top');
   await page.click('[data-act=days-all]');
@@ -154,10 +156,11 @@ const shot = async (page, n) => { if (shots) await page.screenshot({ path: `${sh
   const rows = await page.$$eval('.pdays', (a) => [...a[0].querySelectorAll('.dayrow')].map((r) => [r.querySelector('.t').textContent.trim(), r.querySelector('.meta').textContent.trim(), r.querySelector('.dtime').textContent.trim()]));
   const y = rows.find((r) => r[0].startsWith('Yesterday'));
   ok(y && y[2].startsWith('~') && /\d+ h|\d+ min/.test(y[2]), 'yesterday has an estimated time: ' + JSON.stringify(y));
-  ok(y && /300 tasks/.test(y[1]) && /%/.test(y[1]) && /6 song tries/.test(y[1]) && !/Keys only/.test(y[1]), 'yesterday row shows tasks, accuracy and song runs: ' + (y && y[1]));
+  ok(y && /300 tasks/.test(y[1]) && /%/.test(y[1]) && /6 finished song tries/.test(y[1]) && !/Keys only/.test(y[1]), 'yesterday row shows tasks, accuracy and song runs: ' + (y && y[1]));
   await shot(page, 'p3-legacy-estimate');
-  ok((await page.textContent('.ptime')).includes('estimate'), 'total says part of it is an estimate');
-  ok((await page.textContent('.ptime')).includes('~ = before time was measured'), 'the ~ is explained');
+  const leg = await splitOf(page);
+  ok(leg.includes('estimate'), 'Your data says part of it is an estimate');
+  ok(leg.includes('~ = before time was measured'), 'the ~ is explained');
   const st = await page.evaluate(() => { const d = __piano.data(); return { est: d.est, n: d.sessions.filter((s) => s.est).length, saved: JSON.parse(localStorage.getItem('piano.data.v1')).est }; });
   ok(st.est === 1 && st.n >= 1 && st.saved === 1, 'estimated sessions are stored once: ' + JSON.stringify(st));
   await page.reload(); await page.waitForTimeout(400);

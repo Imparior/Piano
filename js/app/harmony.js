@@ -107,7 +107,7 @@ export function hPaint(R) {
   f.textContent = R.fb || hl || how || ' ';
   const n = counted(R);
   $('pbar').style.width = (n / R.total) * 100 + '%';
-  $('pcount').textContent = Math.min(n + (R.again || R.done || R.show ? 0 : 1), R.total) + ' / ' + R.total;
+  $('pcount').textContent = Math.min(n + (R.again || R.done || R.show ? 0 : 1), R.total) + ' of ' + R.total;
   const hb = $('hintBtn');
   hb.textContent = R.hs ? 'Hint ' + (R.hs >= 3 ? 2 : 1) + '/2' : 'Hint';
   hb.disabled = !!T.show || R.hs >= 3 || R.done || !!R.show;
@@ -115,9 +115,9 @@ export function hPaint(R) {
   $('nextBtn').hidden = !((R.done && !cfg.autoNext) || R.show);
   const own = R.results.filter((r) => !(r.dep && r.dep.length) && !r.again && !r.teach), firsts = own.filter((r) => r.first).length;
   const med = E.median(own.filter((r) => r.first).map((r) => r.ms));
-  $('sAcc').textContent = own.length ? firsts + '/' + own.length + ' first try' : R.teach ? 'Learning step: not scored' : '';
+  $('sAcc').textContent = own.length ? firsts + ' of ' + own.length + ' first try' : R.teach ? 'Learning step: not scored' : '';
   $('sMed').textContent = med ? 'median ' + V.fmt(med) : '';
-  $('sAcc2').textContent = own.length ? firsts + '/' + own.length : '—';
+  $('sAcc2').textContent = own.length ? firsts + ' of ' + own.length : '—';
   $('sAccL').textContent = 'first try, counted answers';
   $('alog').innerHTML = HV.hAnswers(R.results);
   const [o, labels, fg] = hView(R);
@@ -338,11 +338,11 @@ export function beatPaint() {
   if (!el || !D) return;
   const nCh = D.seq.length - 1, done = Math.max(0, D.i - 1);
   $('pbar').style.width = Math.round((done / nCh) * 100) + '%';
-  $('pcount').textContent = (D.type === 'step5' ? 'landing ' : 'change ') + Math.min(done + (D.started ? 1 : 0), nCh) + '/' + nCh;
+  $('pcount').textContent = (D.type === 'step5' ? 'landing ' : 'change ') + Math.min(done + (D.started ? 1 : 0), nCh) + ' of ' + nCh;
   el.innerHTML = HV.beatPanel(D, Object.fromEntries(D.seq.map((c) => [c, c + ' is ' + beatNames(c) + ' · play it on any click to start'])));
   const dots = $('bdots'); if (dots) dots.innerHTML = HV.beatDots(D, D.beatN);
   const ch = D.marks.slice(1).filter(Boolean), on = ch.filter((m) => m.k === 'ok').length, med = E.median(ch.filter((m) => m.ms > 0).map((m) => m.ms));
-  $('sOn').textContent = ch.length ? on + '/' + ch.length : '—';
+  $('sOn').textContent = ch.length ? on + ' of ' + ch.length : '—';
   // one chord (step 5): how far from the click the landings are; the change time means nothing there (it read "0,0 s")
   const offs = ch.filter((m) => Number.isFinite(m.off) && m.k !== 'wrong').map((m) => Math.abs(m.off));
   $('sMs').textContent = D.type === 'step5' ? (offs.length ? Math.round(E.median(offs)) + ' ms' : '—') : med ? V.fmt(med) : '—';

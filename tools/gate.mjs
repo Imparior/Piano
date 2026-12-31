@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(os.tmpdir(), 'piano-gate');
 const PORT = +(process.env.PORT || 9900), WORKERS = +(process.env.WORKERS || 4), LIMIT = 600e3;
-const BROWSER = ['song', 'front', 'wrongkeys', 'clock', 'rtlane', 'guided', 'guidepaused', 'staff', 'fold', 'stagefix', 'memmodes', 'recallrun', 'today',
+const BROWSER = ['song', 'front', 'wrongkeys', 'clock', 'rtlane', 'guided', 'guidepaused', 'funcs1231', 'lessons1231', 'staff', 'fold', 'stagefix', 'memmodes', 'recallrun', 'today',
   'guidebars', 'archive', 'pedal', 'backupaudit', 'staffpatch', 'winrange', 'backup', 'read', 'hands', 'attempts', 'songbpm', 'lesson',
   'mainpiece', 'takes', 'recorder', 'recauto', 'reclib', 'recplayer', 'eye', 'skiprhythm', 'strips', 'breakoffer', 'w0fixes', 'nothinglost', 'pwa', 'forget', 'ownpace', 'words', 'screens', 'flowhist', 'flow', 'flowtrain', 'flowprog', 'guideflow', 'guidesession', 'lessonfive'];
 const ENV = { guidebars: { W: '1000', H: '720' }, eye: { W: '882' }, strips: { W: '882' } };

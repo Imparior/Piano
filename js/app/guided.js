@@ -197,6 +197,21 @@ export function gdWork(id, t) {
   } catch (err) { addLog('guide work: ' + err.message); return null; }
 }
 
+// A Start Learning sitting as plain data, for paused.js (Today's piece block starts its own sitting again).
+export function gdSave() {
+  if (!gdOn() || G.sesRun) return null;
+  const { moveTm, moveFn, sesRun, held, ...g } = G;
+  return g;
+}
+
+export function gdRestore(x) {
+  if (gdOn() || !findSong(x.song)) return;
+  G = { ...x, moveTm: 0, moveFn: null, moveAt: 0, sesRun: null, held: null, over: false, last: performance.now() };
+  if (G.pend) Object.assign(G, { pend: false, blk0: G.blk || G.blk0, blk: null, say: '', nextT: '' }); // the task just ended: the planner picks the next
+  clearInterval(gdTm);
+  gdTm = setInterval(gdTick, 500);
+}
+
 // Start a sitting. o = { minutes, type, sesRun, work } (a session's piece block passes its own).
 export function gdStart(id, o = {}) {
   const s = findSong(id);
@@ -247,7 +262,7 @@ function gdNextBlock() {
 function gdBlock(b) {
   const song = gdSong();
   G.blk = b; G.n++; G.steps = E.blockSteps(b, song); G.si = 0; G.tries = []; G.btries = []; G.bms = 0; G.more = false; G.note = ''; G.whyNot = ''; G.offer = null; G.timeUp = false; G.paused = false;
-  if (G.n > G.of) G.of = G.n;
+  G.of = Math.max(G.n, gdPlan().length); // "Step 2 of 5" counts what the list under it shows, not the first plan of the sitting
   gdStepOpen();
 }
 
@@ -467,6 +482,7 @@ function gdBlockEnd(end, ok, hold0 = GD_HOLD, kept = end) { // kept: how the blo
   // time up: the end screen names the steps not passed (they come back in a later sitting)
   const left = end === 'time' ? G.steps.slice(G.si).filter((s) => !['listen', 'understand'].includes(s.mode) && !s.mine).map((s) => s.title) : null;
   const note = kept === 'done' && E.FLOW_KINDS.includes(b.kind) ? G.note : '';
+  if (G.sesRun && G.btries.length && b.from != null && b.to != null) (G.sesRun.ranges || (G.sesRun.ranges = [])).push([b.from, b.to]); // the Today record names these
   G.done.push({ ...b, end: kept, ok, tries: G.btries.length, ms: G.bms, t: Date.now(), atMin: Math.round(G.ms / 60000), ...(left ? { left } : {}), ...(note ? { note } : {}), ...(ok === false && G.whyNot ? { whyNot: G.whyNot } : {}) });
   ST.data.guide = ST.data.guide || {};
   ST.data.guide[song.id] = E.guideRecord(ST.data.guide[song.id], b, { end: kept, ok, tries: G.btries.length, minutes }, Date.now(), tzNow());
@@ -492,6 +508,7 @@ function gdTempoBack() {
 function gdFinish(byChoice) {
   if (!G) return;
   G.over = true; G.ended = !!byChoice; G.endT = Date.now();
+  if (ST.savePaused) ST.savePaused();
   gdTempoBack();
   clearInterval(gdTm); clearTimeout(G.moveTm);
   compareStop();
@@ -557,7 +574,17 @@ export function gdPlan() {
 export function gdWaiting() {
   if (!gdOn() || G.sesRun) return null;
   const b = G.blk || G.blk0, s = gdSong();
-  return { song: s ? s.title.split(' (')[0] : '', title: b ? E.gBlockLine(b).title : '', n: G.n, of: Math.max(G.of, G.n), left: gdLeft() };
+  // the line and the list below it say the same: the steps that fit in what is left, their minutes add up to it
+  const left = gdLeft(), all = gdPlan(), rows = [];
+  let room = left.none ? Infinity : Math.max(1, Math.ceil(left.ms / 60000));
+  for (const r of all) {
+    const m = parseInt(r.min, 10);
+    if (r.st || !Number.isFinite(m)) { rows.push(r); if (r.st === 'n' && m) { rows[rows.length - 1] = { ...r, min: Math.min(m, room) + ' min' }; room -= Math.min(m, room); } continue; }
+    if (room <= 0) break;
+    rows.push({ ...r, min: Math.min(m, room) + ' min' }); room -= Math.min(m, room);
+  }
+  const at = rows.findIndex((r) => r.st === 'n');
+  return { song: s ? s.title.split(' (')[0] : '', title: b ? E.gBlockLine(b).title : '', n: at >= 0 ? at + 1 : rows.filter((r) => r.st === 'd').length, of: rows.length, left, rows };
 }
 
 export function gdAct(x, v) {
@@ -629,7 +656,7 @@ export function gdDoneInfo() {
   if (!g) return null;
   const s = findSong(g.song);
   // his minutes: 0.104.0 says how many of them were played, and goes on with the rest when the planner has something
-  const min = Math.max(1, Math.round(g.ms / 60000)), rest = g.minutes == null ? 0 : Math.round(g.minutes - g.ms / 60000);
+  const min = Math.max(1, Math.round(g.ms / 60000)), rest = g.minutes == null ? 0 : Math.max(0, Math.min(Math.round(g.minutes - g.ms / 60000), g.minutes - min)); // never "1 of 15 min" with "15 minutes are left"
   let nx = '';
   try { const nb = E.guideNext(gdCtx(g.song), { minutes: rest >= 2 ? rest : 10, type: g.type, now: Date.now(), start: Date.now(), done: [] }); if (nb) nx = E.gBlockLine(nb).title; } catch (err) { addLog('guide: ' + err.message); }
   let changes = [], bars = [], sel = null, detail = null;

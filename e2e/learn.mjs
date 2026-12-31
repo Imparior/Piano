@@ -55,7 +55,7 @@ ok(rows.length >= 3 && /New|First|C D E|groups|Listen/i.test(rows.join(' ')) && 
 await shot('01-today');
 await page.evaluate(() => (location.hash = '#/path'));
 await sleep(150);
-ok((await page.$$eval('.row', (a) => a.length)) === 6 && (await page.textContent('.lvchip.lv1')).startsWith('Now'), 'Path lists six stages, the first is Now');
+ok((await page.$$eval('.row', (a) => a.length)) === 6 && (await page.textContent('.row .meta.num')).startsWith('Now'), 'Path lists six stages, the first is Now');
 await shot('02-path');
 await page.goBack();
 await sleep(150);

@@ -63,7 +63,7 @@ await sleep(150);
 ok(/Chord on beat 1 on C/.test(await text('.sheet .pdet')) && /C3 \(5\) · E3 \(3\) · G3 \(1\)/.test(await text('.sheet .pdet')), 'detail: C = C3 E3 G3, fingers 5 3 1: ' + (await text('.sheet .pdet b')));
 await page.click('.sheet .prow[data-v=broken]');
 await sleep(150);
-ok(/Ahead of your map/.test(await text('.sheet .prow[data-v=broken]')) && /Use anyway/.test(await text('.sheet .btns')), 'Broken chord is ahead of the map: Use anyway');
+ok(/ahead of your map/.test(await text('.sheet .prow[data-v=broken]')) && /Use anyway/.test(await text('.sheet .btns')), 'Broken chord is ahead of the map: Use anyway');
 await shot('02-pick-pattern');
 await page.click('.sheet .prow[data-v=chord1]');
 await sleep(100);
@@ -72,7 +72,7 @@ await sleep(400);
 let s = await sp();
 ok(s.id === 'ode~chord1' && s.hands === 'L' && s.from === 0 && s.to === 4, 'Use: Ode with Chord on beat 1, Learn bars 1–4 left hand: ' + JSON.stringify(s));
 ok(JSON.stringify(s.ids.slice().sort()) === JSON.stringify([48, 52, 55]), 'first step is C in root position C3 E3 G3: ' + s.ids);
-ok(/Chord on beat 1/.test(await text('.lhbar .lhpick')) && /New in this piece/.test(await text('.lhbar')), 'Left hand bar: Chord on beat 1, New in this piece');
+ok(/Chord on beat 1/.test(await text('.lhbar .lhpick')) && /new in this piece/.test(await text('.lhbar')), 'Left hand bar: Chord on beat 1, New in this piece');
 ok((await page.$$('#tl .chn')).length >= 4, 'chord lane on the timeline');
 
 // ---------- Chord feedback in Learn ----------

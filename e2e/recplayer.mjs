@@ -254,7 +254,7 @@ await page.evaluate(() => new Promise((res) => {
   };
 }));
 await page.reload();
-await page.waitForFunction(() => window.__piano && document.querySelector('.recrow .rectag'), null, { timeout: 15000 }).catch(() => {});
+await page.waitForFunction(() => window.__piano && /keys only/.test((document.querySelector('.reclist') || {}).textContent), null, { timeout: 15000 }).catch(() => {});
 const old = await page.evaluate(() => { const r = document.querySelector('.recrow[data-rec^="try:"]'); return r && r.dataset.rec; });
 ok(!!old, 'a try without sound is in the list');
 if (old) {

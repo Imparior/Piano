@@ -1,11 +1,12 @@
 // js/app/moves.js: Moves and Groups of four (By feel).. Split out of js/app.js (0.60.1), no behaviour change.
 import * as E from '../engine/index.js';
 import * as V from '../views.js';
+import { setBeats } from '../drillframe.js';
 import * as DV from '../drillviews.js';
 import { $, S, saveData } from './store.js';
 import { ST } from './state.js';
 import { go, show } from './screens.js';
-import { FEEL_GRACE, OK_NEXT, idleStop, okDue } from './byfeel.js';
+import { FEEL_GRACE, OK_NEXT, idleStop, newBpm, okDue } from './byfeel.js';
 import { flushSession, touch } from './hub.js';
 import { sesDrillDone, sesOwn } from './today.js';
 
@@ -21,15 +22,17 @@ const mvBeat = () => 60000 / S.mv.bpm;
 export function mvStop() { cancelAnimationFrame(mvRaf); clearTimeout(mvTm); if (S.mv) clearTimeout(S.mv.graceTm); }
 
 // force: a session starts the step its skill needs even when the ladder has not opened it
-export function mvStart(step, force) {
+export function mvStart(step, force, bpm) {
   mvStop();
   const lad = E.moveLadder(ST.data.feel);
   step = Math.max(0, Math.min(step || 0, force ? E.MOVE_STEPS.length - 1 : lad.open - 1));
   S.moveSel = step;
   const grp = !!E.MOVE_STEPS[step].group;
-  S.mv = { step, grp, bpm: E.moveStep(lad, step, ST.data.feel).bpm, G: E.moveGen(step), total: grp ? E.MOVE.GROUPS : E.MOVE.ROUND, served: 0, extra: 0, res: [], st: 'count', count: 3, paused: false, started: false, finished: false, cur: null, frac: 0, ms: 0, wrong: null, grace: null, graceTm: 0, idle: 0, keyT: performance.now(), away: false, k: 0, lastKey: 0, nms: [], beatIx: -1, endAt: 0 };
+  S.mv = { step, grp, force, bpm: bpm || E.moveStep(lad, step, ST.data.feel).bpm, G: E.moveGen(step), total: grp ? E.MOVE.GROUPS : E.MOVE.ROUND, served: 0, extra: 0, res: [], st: 'count', count: 3, paused: false, started: false, finished: false, cur: null, frac: 0, ms: 0, wrong: null, grace: null, graceTm: 0, idle: 0, keyT: performance.now(), away: false, k: 0, lastKey: 0, nms: [], beatIx: -1, endAt: 0 };
   if (S.screen === 'moves') show('moves'); else go('moves');
 }
+
+export function mvBpm(d) { const D = S.mv; if (D && !D.finished) mvStart(D.step, D.force, newBpm(D, d)); }
 
 export function mvCount() {
   const D = S.mv;
@@ -43,8 +46,9 @@ function mvNext() {
   const D = S.mv;
   mvStop();
   if (D.served >= D.total) return mvDone(true);
-  D.cur = D.grp ? E.groupNext(D.G) : E.moveNext(D.G);
+  D.cur = D.grp ? E.groupNext(D.G) : D.nx || E.moveNext(D.G);
   D.served++;
+  D.nx = D.grp || D.served >= D.total ? null : E.moveNext(D.G); // the next note stands under the bars, so the hand can get ready
   D.st = 'wait'; D.t0 = performance.now(); D.frac = 0; D.ms = 0; D.wrong = null; D.grace = null; D.k = 0; D.lastKey = D.t0; D.nms = []; D.beatIx = 0; D.endAt = 0;
   mvPaint(true);
   mvLoop();
@@ -63,8 +67,7 @@ function mvLoop() {
       D.frac = Math.min(1, (t - D.k * b) / b);
     } else {
       D.frac = Math.min(1, t / b);
-      const p = $('prg');
-      if (p) { p.setAttribute('stroke-dashoffset', V.FEEL_C * (1 - D.frac)); if (D.st === 'wait') p.setAttribute('class', 'pr' + (D.frac > 0.75 ? ' warn' : '')); }
+      setBeats($('prg'), D.frac);
       if (okDue(D)) return mvNext();
       if (t >= b) { if (D.st === 'wait' && !D.grace) return mvMiss(null); if (D.st === 'ok') return mvNext(); }
     }
@@ -123,11 +126,11 @@ export function mvPaint(pulse) {
   const done = D.res.length, clean = D.res.filter((r) => r.ok).length;
   const okMs = D.grp ? D.res.flatMap((r) => r.nms) : D.res.filter((r) => r.ok).map((r) => r.ms), med = E.median(okMs), fast = okMs.filter((x) => x < E.MOVE.UNDER).length;
   $('pbar').style.width = Math.round((done / D.total) * 100) + '%';
-  $('pcount').textContent = (D.grp ? 'group ' : '') + Math.min(done + 1, D.total) + '/' + D.total;
-  $('sAcc').textContent = done ? clean + '/' + done + (D.grp ? ' groups clean' : ' clean') : '';
+  $('pcount').textContent = (D.grp ? 'group ' : '') + Math.min(done + 1, D.total) + ' of ' + D.total;
+  $('sAcc').textContent = done ? clean + ' of ' + done + (D.grp ? ' groups clean' : ' clean') : '';
   $('sMed').textContent = med ? 'median ' + V.fmt(med) + (D.grp ? ' a note' : '') : '';
-  $('sAcc2').textContent = done ? clean + '/' + done : '—';
-  $('sFast').textContent = okMs.length ? fast + '/' + okMs.length : '—';
+  $('sAcc2').textContent = done ? clean + ' of ' + done : '—';
+  $('sFast').textContent = okMs.length ? fast + ' of ' + okMs.length : '—';
   if (done) $('alog').innerHTML = DV.movesLog(D.res);
   const pb = $('pauseBtn');
   if (pb) pb.disabled = !!D.paused;

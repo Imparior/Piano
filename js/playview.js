@@ -2,6 +2,7 @@
 // their canvases, the lit keyboard, the tempo of every bar and the two sheets ("Compare with", "Sound and keys").
 // Strings and canvas calls only; js/app/recplayer.js and reccompare.js hold the state. Look: the mockup of 2026-12-25.
 import { clock, dayN, esc } from './recview.js';
+import { ICON } from './frameparts.js';
 import { BIN, barBpm, timeOfPos } from './rec/playmodel.js';
 import { mistakeText } from './rec/report.js';
 
@@ -11,7 +12,6 @@ const PAUSE = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.500h3v1
 const PREV = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3h2v10H3zM13.500 3.200v9.600L6 8z"/></svg>';
 const NEXT = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M11 3h2v10h-2zM2.500 3.200v9.600L10 8z"/></svg>';
 const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.600l2.600 5.300 5.800.8-4.200 4.100 1 5.800-5.200-2.700-5.200 2.700 1-5.800-4.200-4.100 5.800-.8z"/></svg>';
-const DOTS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5h.01M12 12h.01M12 19h.01"/></svg>';
 export const CK = ['#9aa0ad', '#e8a07c']; // the older take, the newer one
 
 const act = (x, v, inner, cls = 'btn', more = '') => `<button class="${cls}" data-act="rec" data-x="${x}" data-v="${esc(v)}"${more}>${inner}</button>`;
@@ -22,8 +22,11 @@ export const whenShort = (t) => `${day(t)}, ${hour(t)}`;
 
 /* ---------- the player ---------- */
 // h: { id, name, meta, star (bool | null = cannot be starred), canCompare }
+// A line breaks between its parts, never inside one
+const nb = (t) => String(t).split(' · ').map((x, i, a) => `<span class="nb">${esc(x)}${i < a.length - 1 ? ' ·' : ''}</span>`).join(' ');
+export const backBtn = `<button class="ib" data-go="recs" aria-label="Back">${ICON.back}</button>`;
 export function playTop(h) {
-  return `<button class="btn sq" data-go="recs" aria-label="Back">‹</button><div class="ftt"><h1>${esc(h.name)}</h1><div class="fst"><span class="meta">${esc(h.meta)}</span></div></div>${h.star == null ? '' : act('star', h.id, STAR, 'recib' + (h.star ? ' st1' : ''), ` aria-pressed="${h.star}" aria-label="Star"`)}${h.canCompare ? act('cmpw', h.id, 'Compare', 'btn wide') : ''}${act('exp', h.id, 'Export', 'btn wide')}${act('more', h.id, DOTS, 'recib recdots', ' aria-label="More"')}`;
+  return `${backBtn}<div class="ltt"><h1>${esc(h.name)}</h1><span class="lgoal fst">${nb(h.meta)}</span></div>${h.star == null ? '' : act('star', h.id, STAR, 'recib' + (h.star ? ' st1' : ''), ` aria-pressed="${h.star}" aria-label="Star"`)}${h.canCompare ? act('cmpw', h.id, 'Compare', 'btn wide') : ''}${act('exp', h.id, 'Export', 'btn wide')}${act('more', h.id, ICON.more, 'recib recdots', ' aria-label="More"')}`;
 }
 export function playBody(v) {
   return `${v.staff ? '<div class="pstaff"><div class="sv" id="plStaff"></div><div class="plsay" id="plSay"></div></div>' : '<div class="pstaff plno"><div class="plsay" id="plSay"></div></div>'}
@@ -72,7 +75,7 @@ export function staffMarks(sys, marks, beatOfBar) {
 /* ---------- canvases ---------- */
 const colours = () => {
   const s = getComputedStyle(document.documentElement), v = (n, d) => (s.getPropertyValue(n) || d).trim();
-  return { ink: v('--ink', '#f3f3f4'), mut: v('--mut', '#a9acb3'), wave: '#c9cbd1', dim: '#5d606a', acc: v('--acc', '#e8a07c'), neg: v('--neg', '#f0857a'), warn: v('--warn', '#ecc65f') };
+  return { ink: v('--ink', '#f3f3f4'), mut: v('--mut', '#a9acb3'), wave: '#c9cbd1', dim: '#5d606a', acc: v('--acc', '#e8a07c'), neg: v('--neg', '#f0857a'), warn: v('--warn', '#e8a07c') };
 };
 // The canvas at the size it is shown, ready to draw in CSS pixels.
 export function canvas(el) {
@@ -118,7 +121,7 @@ export function drawOverview(el, v) {
 export function drawDetail(el, v) {
   const C = colours(), [x, w, h] = canvas(el), [a, z] = v.win, Y = (q) => ((q - a) / (z - a)) * w;
   const pauses = v.marks.filter((m) => m.k === 'p' && m.to > a && m.at < z);
-  for (const m of pauses) { x.fillStyle = 'rgba(236,198,95,.16)'; x.fillRect(Y(m.at), 16, Y(m.to) - Y(m.at), h - 16); }
+  for (const m of pauses) { x.fillStyle = 'rgba(255,255,255,.09)'; x.fillRect(Y(m.at), 16, Y(m.to) - Y(m.at), h - 16); }
   if (v.loop) { x.fillStyle = 'rgba(232,160,124,.16)'; x.fillRect(Y(v.loop[0]), 16, Y(v.loop[1]) - Y(v.loop[0]), h - 16); }
   wave(x, v.src, a, z, 0, w, 20, h - 24, C.dim);
   played(x, w, h, Y(v.t), () => wave(x, v.src, a, z, 0, w, 20, h - 24, C.wave));
@@ -175,7 +178,7 @@ export function compareHtml(v) {
    <div class="cw ctempo"><div class="ln"><b>Tempo of every bar</b><span class="meta" id="cmBt"></span></div><canvas id="cm2"></canvas></div>
    <div class="pdock">${act('cm-pp', '', v.playing ? PAUSE : PLAY, 'pp', ' id="cmPp" aria-label="Play"')}<span class="tm" id="cmTm"></span><span class="sp"></span><span class="meta">Listen to</span>${seg('cm-hear', v.hear, [[0, v.labels[0]], [1, v.labels[1]]])}</div>`;
 }
-export const compareTop = (title) => `<button class="btn sq" data-go="recs" aria-label="Back">‹</button><div class="ftt"><h1>Compare</h1><div class="fst"><span class="meta">${esc(title)}</span></div></div>`;
+export const compareTop = (title) => `${backBtn}<div class="ltt"><h1>Compare</h1><span class="lgoal fst">${esc(title)}</span></div>`;
 
 // One take on the bar axis [from, to). v: { src, pass, from, to, pos, colour, on }
 export function drawTake(el, v) {
@@ -194,7 +197,7 @@ export function drawTake(el, v) {
   for (const m of v.pass.mistakes) if (m.bar >= v.from && m.bar < v.to) { x.fillStyle = C.neg; x.fillRect((at(m.at) - v.from) * bw - 1, 14, 2, h - 14); }
   for (const m of v.pass.pauses) {
     const a = Math.max(v.from, at(m.at)), z = Math.min(v.to, at(m.to));
-    if (z > a) { x.fillStyle = 'rgba(236,198,95,.22)'; x.fillRect((a - v.from) * bw, 14, (z - a) * bw, h - 14); }
+    if (z > a) { x.fillStyle = 'rgba(255,255,255,.12)'; x.fillRect((a - v.from) * bw, 14, (z - a) * bw, h - 14); }
   }
   x.fillStyle = C.ink; x.fillRect((v.pos - v.from) * bw - 1, 12, 2, h - 12);
 }
@@ -216,10 +219,10 @@ export function drawTempo(el, v) {
 export const barTime = (pass, from, pos) => timeOfPos(pass, pos) - timeOfPos(pass, from);
 
 /* ---------- sheets ---------- */
-const panel = (title, body) => `<div class="ms rs" role="dialog" aria-label="${esc(title)}"><div class="ms-h"><div class="h2">${esc(title)}</div><span class="sp"></span><button class="btn sq ghost" data-act="sheet" data-v="" aria-label="Close">×</button></div><div class="recsheet">${body}</div></div>`;
+const panel = (title, body) => `<div class="ms rs" role="dialog" aria-label="${esc(title)}"><div class="ms-h"><div class="h2">${esc(title)}</div><span class="sp"></span><button class="ib" data-act="sheet" data-v="" aria-label="Close">${ICON.x}</button></div><div class="recsheet">${body}</div></div>`;
 // list: [{ id, name, meta, bars }]
 export function pickHtml(list, opening) {
-  const rows = list.map((c) => act('cm-pick', c.id, `<div class="g"><div class="t">${esc(c.name)}</div><div class="meta">${esc(c.meta)}</div></div><span class="meta">${c.bars}</span>`, 'row')).join('');
+  const rows = list.map((c) => act('cm-pick', c.id, `<div class="g"><div class="t">${esc(c.name)}</div><div class="meta">${nb(c.meta)}</div></div><span class="meta">${c.bars}</span>`, 'row')).join('');
   return panel('Compare with', rows ? `<p class="meta recp">Recordings with the same bars, the same song and hands.</p><div>${rows}</div>` : `<p class="meta recp">${opening ? 'Opening…' : 'No other recording has these bars yet. Play them again with the microphone on.'}</p>`);
 }
 // v: { nudge, note, on }

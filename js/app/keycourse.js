@@ -86,9 +86,9 @@ export function kcPaint() {
   $('kclisten').disabled = T.key.startsWith('kgrp:');
   $('kclv').innerHTML = KV.kcLevelBox(T);
   const own = R.res.filter((r) => !r.dep.length);
-  $('sAcc2').textContent = own.length ? own.filter((r) => r.first).length + '/' + own.length : '—';
-  $('pbar').style.width = Math.round((Math.min(R.n, R.total) / R.total) * 100) + '%';
-  $('pcount').textContent = Math.min(R.n, R.total) + '/' + R.total;
+  $('sAcc2').textContent = own.length ? own.filter((r) => r.first).length + ' of ' + own.length : '—';
+  $('pbar').style.width = Math.round((Math.min(R.n - (T.st === 'wait' ? 1 : 0), R.total) / R.total) * 100) + '%';
+  $('pcount').textContent = Math.min(R.n, R.total) + ' of ' + R.total;
   if (R.res.length) $('alog').innerHTML = KV.kcLog(R.res);
 }
 

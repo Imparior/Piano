@@ -11,6 +11,7 @@
 //   mark under the lane, early left of its line and late right; after the run the fair judge (rjudge.js, pitch cost 0) says
 //   how many were on time, the tendency, and a slip as one event.
 // All sound is on the one clock (transport.js): one job at a time, so a trainer job and a run never overlap.
+import { inSes } from './today.js';
 import * as E from '../engine/index.js';
 import * as RV from '../rtview.js';
 import * as SV from '../songview.js';
@@ -36,7 +37,7 @@ export function rstOf(P = S.sp) {
   if (!P) return 'guided';
   const k = rstKey(P);
   // a Rhythm block of Guided Practice opens on its own step (W3-F)
-  if (P.rstK !== k) { P.rstK = k; P.rst = P.o && P.o.rtst ? P.o.rtst : S.ses.on || P.o ? 'guided' : (cfg.song.rst || {})[k] || 'guided'; }
+  if (P.rstK !== k) { P.rstK = k; P.rst = P.o && P.o.rtst ? P.o.rtst : inSes(P) || P.o ? 'guided' : (cfg.song.rst || {})[k] || 'guided'; }
   return RV.RT_IDS.includes(P.rst) ? P.rst : 'guided';
 }
 // the stage runs here (Listen, See, Tap) and not as a Rhythm run
@@ -73,7 +74,7 @@ export function setRst(v) {
   rtStop();
   rstOf(P);
   P.rst = v;
-  if (!(S.ses.on || P.o)) { (cfg.song.rst || (cfg.song.rst = {}))[rstKey(P)] = v; saveCfg(); }
+  if (!(inSes(P) || P.o)) { (cfg.song.rst || (cfg.song.rst = {}))[rstKey(P)] = v; saveCfg(); }
   P.rtTap = null; P.rtFb = ''; P.rtFbc = ''; P.rtSeen = '';
   show('song');
 }
@@ -84,7 +85,7 @@ export function rtInfo(P = S.sp) {
   const st = rstOf(P), own = RV.RT_OWN.includes(st);
   const lh = P.hands === 'B' ? cfg.song.rlh || 'B' : P.hands;
   const tm = tapMode(P);
-  return { st, own, on: !(P.o && !P.o.rtst) && !S.ses.on && !P.drill && !P.join, sug: rtSuggest(P), lane: laneOn(P), main: own ? mainLabel(P, st) : null,
+  return { st, own, on: !(P.o && !P.o.rtst) && !inSes(P) && !P.drill && !P.join, sug: rtSuggest(P), lane: laneOn(P), main: own ? mainLabel(P, st) : null,
     line: own ? RV.rtLine({ st, bars: SV.barsText(P.from, P.to).toLowerCase(), lh, tap: tm, hands: P.hands }) : '', pad: st === 'tap' };
 }
 const mainLabel = (P, st) => { const on = !!P.rtJob && TR.running(P.rtJob.J); if (st === 'see') return on && P.rtJob.kind === 'see' ? 'Pause' : 'Play'; return on && P.rtJob.kind === st ? 'Stop' : st === 'listen' ? 'Listen' : P.rtTap && P.rtTap.res ? 'Again' : 'Start'; };

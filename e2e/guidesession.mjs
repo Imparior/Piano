@@ -39,10 +39,10 @@ await page.evaluate(async () => {
 });
 const play = async (pauseAt = -1) => { // pauseAt = the step he stops before, 2.6 s: over a dotted half at 84 bpm (2.14 s), a shorter gap there is no stop
   await sleep(1000);
-  const run0 = await page.evaluate(() => window.__piano.state().sp.rn);
+  const run0 = await page.evaluate(() => window.__piano.state().sp.rn), n0 = await page.evaluate(() => window.__piano.gd().sesRun.tally.n);
   for (let k = 0; k < 60; k++) {
     const ids = await page.evaluate(() => { const P = window.__piano.state().sp; return P.steps[P.idx] ? P.steps[P.idx].ids : []; });
-    if (await page.evaluate((n) => window.__piano.state().sp.rn > n, run0)) break; // the run is over
+    if (await page.evaluate(([n, t]) => window.__piano.state().sp.rn > n || window.__piano.gd().sesRun.tally.n > t, [run0, n0])) break; // the run is over: one run only, also on a step of four chords
     if (k === pauseAt) await sleep(2600);
     await page.evaluate((a) => a.forEach((m) => __fake.on(m)), ids); await sleep(40);
     await page.evaluate((a) => a.forEach((m) => __fake.off(m)), ids); await sleep(130);
@@ -63,7 +63,8 @@ await play();
 a = await at();
 ok(a.tally.n === 2 && a.tally.ok === 2, 'a run of the next block counts too: ' + JSON.stringify(a));
 // right notes with a pause are not called Clean, and the step waits for a run without one
-await sleep(1500);
+await page.waitForFunction(() => { const G = window.__piano.gd(); return !G.tries.length; }, null, { timeout: 10000 }).catch(() => ok(false, 'the next step comes by itself after a clean one')); // a key during the change of steps would be a wrong key
+await sleep(500);
 await play(3);
 const b = await page.evaluate(() => { const G = window.__piano.gd(), P = window.__piano.state().sp; return { fb: P.fb, msg: G.msg, passed: G.tries.some((t) => t.ok), n: G.tries.length }; });
 ok(/^You stopped for \d\.\d s (before|in) bar \d+\. Play it again\.$/.test(b.fb) && !b.passed && b.n === 1, 'a pause is named with its place and does not pass: ' + JSON.stringify(b));

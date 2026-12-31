@@ -1,19 +1,19 @@
 // Screens of the Rhythm and Keyboard drills (redesign stage 5, mockup W1-F approved 2026-12-10): Rhythm patterns, Shifts,
 // Read notes answered on the piano, the Notes one-minute check. Pure string builders, like views.js; app.js paints live parts.
 import * as E from './engine/index.js';
-import { chip, fmt, staff } from './views.js';
-import { dframe, dkb, psec, pnum } from './drillframe.js';
+import { chip, fmt } from './views.js';
+import { beats, dframe, dkb, psec, pnum, tempoStep } from './drillframe.js';
+import { accAt, glyphAt } from './glyphs.js';
+import { endView, endRows, endText } from './endview.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const row = (t, m, right) => `<div class="row"><div class="g"><div class="t">${t}</div>${m ? `<div class="meta">${m}</div>` : ''}</div>${right || ''}</div>`;
-const top = (t, left, right) => `<div class="top">${left || ''}<h1>${t}</h1>${right === undefined ? '' : right}</div>`;
 // seg with labels as markup (the NEW mark); values are plain
 export const segH = (path, opts, cur) => `<div class="seg">${opts.map(([v, l]) => `<button aria-pressed="${String(v) === String(cur)}" data-act="cfg" data-p="${path}" data-v="${esc(v)}">${l}</button>`).join('')}</div>`;
 export const NW = '<span class="nw">NEW</span>';
-export const NEW = '<span class="ntag">New</span>';
 export const LOCK = '<svg class="lock-i" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
-const pcent = (a, b) => (b ? Math.round((a / b) * 100) : 0) + ' %';
-const handTag = (h) => (h === 'r' ? '<span class="hand r">Right hand</span>' : h === 'l' ? '<span class="hand l">Left hand</span>' : '<span class="hand r">Both hands</span>');
+const handTag = (h) => `<div class="hnd hand">${h === 'r' ? 'Right hand' : h === 'l' ? 'Left hand' : 'Both hands'}</div>`;
+const stepT = (i, t) => `step ${i + 1}, ${esc(t).replace(/(^|· )([RLBG])(?=[a-z])/g, (m, a, b) => a + b.toLowerCase()).replace(/ · /g, ', ')}`;
 const logRows = (a) => a.slice(-8).reverse().map(([t, ok, ms]) => `<div class="row" style="min-height:40px"><div class="g">${esc(t)}</div><span class="meta num">${ms ? fmt(ms) : ok === null ? 'skipped' : 'late'}</span><span style="color:var(--${ok ? 'pos' : 'neg'});width:14px;text-align:right">${ok ? '✓' : '×'}</span></div>`).join('');
 
 // A step list (By feel, Shifts, Read on the piano): done ✓, now, locked; right side text by the caller.
@@ -65,12 +65,9 @@ export function tempoWords(M, beatMs, unit = 'beat') {
     short: 'A round ended from the pause sheet is stored but does not change the tempo.',
   }[M.why] || '';
   const cap = M.up > M.bpm ? 'went up' : M.up < M.bpm ? 'went down' : 'stays';
+  if (['ten', 'five', 'jump'].includes(M.why) && M.up === M.bpm) return { head: `${ms}: ${M.bpm} bpm is the fastest here.`, why: `${on}: fast enough to go faster, but ${M.bpm} bpm is the top tempo.`, cap, cls: '' }; // never "120 → 120 bpm, so +10"
   return { head, why, cap, cls: M.up > M.bpm ? 'pos' : M.up < M.bpm ? 'neg' : '' };
 }
-const trendBars = (hist, med) => {
-  const h = med ? hist.concat(med) : hist.slice(), mx = Math.max(...h, 2500);
-  return h.map((v, i) => { const now = med && i === h.length - 1; return `<div class="db${now ? ' now' : ''}"><span class="v num">${(v / 1000).toFixed(1).replace('.', ',')}</span><i style="height:${Math.max(6, Math.round((v / mx) * 78))}%"></i><span>${now ? 'Now' : '−' + (h.length - 1 - i)}</span></div>`; }).join('');
-};
 
 /* ================= Rhythm patterns ================= */
 const cnt = (b) => (Number.isInteger(b) ? String(b + 1) : '&');
@@ -123,7 +120,7 @@ export function vRhySetup(S, cfg, list, sel, bpm) {
     ${row('Key', 'Play any one key, any hand. Only the timing counts here', '<span class="meta">Any key</span>')}
     ${p ? row('Tempo', 'Quarter note = 1 beat', `<div class="btns" style="flex-wrap:nowrap;align-items:center"><button class="btn sq" data-act="rp-bpm" data-v="-5" aria-label="Slower">−</button><span class="num" style="min-width:64px;text-align:center;font-weight:600">${bpm} bpm</span><button class="btn sq" data-act="rp-bpm" data-v="5" aria-label="Faster">+</button></div>`) : ''}
   </div>`;
-  const pats = `<div class="blk flush plist"><p class="cap">${src === 'piece' ? 'Patterns · Shchedryk · 3/4' : src === 'random' ? 'Patterns · random' : 'Patterns · basics'}</p>${list.length ? `<div class="lad">${rows}</div>` : '<div class="empty">Pass a pattern of Basics first: random bars use only what you have passed.</div>'}
+  const pats = `<div class="blk flush plist"><p class="cap">${src === 'piece' ? 'Patterns · Shchedryk · 3/4' : src === 'random' ? 'Patterns · random' : 'Patterns · basics'}</p>${list.length ? `<div class="lad">${rows}</div>` : '<div class="empty">Pass one of the Basic patterns first: random bars use only what you have passed.</div>'}
     ${src === 'random' ? (list.length ? '<div class="btns" style="margin:8px 0"><button class="btn" data-act="rp-new">New pattern</button></div>' : '') : '<p class="meta">Two different patterns passed in a row make the rhythm skill Practiced.</p>'}</div>`;
   const look = p ? `<div class="blk"><p class="cap">${esc(p.name)} · ${p.sig}/4</p>
     <div class="pbig rbars" style="grid-template-columns:repeat(${p.bars.length},1fr)">${p.bars.map((b) => `<div class="rbar">${barSvg(b, p.sig)}</div>`).join('')}</div>
@@ -135,8 +132,8 @@ export function vRhySetup(S, cfg, list, sel, bpm) {
 export function vRhy(S) {
   const D = S.rr, p = D.p;
   return dframe({
-    close: 'data-act="rp-close"', why: true, title: 'Play the rhythm', goal: `${esc(p.name)} · ${p.sig}/4 · any one key · <span class="num" id="rcount"></span>`, chip: `<span class="chip acc num bpm">${D.bpm} bpm</span>`, barId: 'rprog',
-    stage: `<div class="rrun"><div class="rhead"><span class="mstate" id="mst"></span></div>
+    close: 'data-act="rp-close"', why: true, title: 'Play the rhythm', goal: `${esc(p.name)} · ${p.sig}/4 · any one key · <span class="num" id="rcount"></span><span class="num bpm"> · ${D.bpm} bpm</span>`, barId: 'rprog',
+    stage: `<div class="rrun"><p class="mstate" id="mst"></p>
    <div class="rbars" id="rbars"></div>
    <div class="rbeats" id="rbeats">${Array.from({ length: p.sig }, () => '<i></i>').join('')}</div>
    <div class="rlg"><span><i style="background:var(--pos)"></i>on the beat</span><span><i style="background:var(--warn)"></i>early, late or short</span><span><i style="background:var(--neg)"></i>missed or extra</span><span><i style="background:var(--ink);width:3px"></i>your note</span></div>
@@ -167,30 +164,25 @@ export function rhyPauseHtml(D) {
   return D.paused ? `<div class="pausebg"><div class="h2">Stopped</div><div class="meta">${D.J ? 'The try was stopped before its end: it is stored as not finished.' : 'Nothing was played yet.'}</div><div class="btns"><button class="btn" data-act="rp-close">Close</button><button class="btn pri" data-act="rp-again">Start again</button></div></div>` : '';
 }
 export function vRhyDone(S) {
-  const M = S.rpSum, sc = M.sc, r = M.r, bpm = M.bpm, share = sc.total ? sc.onBeat / sc.total : 0;
+  const M = S.rpSum, sc = M.sc, r = M.r, bpm = M.bpm;
   const tw = { steady: ['pos', 'steady'], rushing: ['warn', 'rushing'], dragging: ['warn', 'dragging'] }[sc.tempo] || ['mut', '—'];
   const qFast = sc.qTempo != null && sc.qTempo > bpm * 1.04, qSlow = sc.qTempo != null && sc.qTempo < bpm * 0.96;
   let head;
-  if (r.practiced) head = `<div class="banner pos" style="margin:0"><div class="g"><b>Pass. Two different patterns in a row: ${esc(E.TAG_SKILL[r.practiced] || r.practiced)} is Practiced.</b> Next time it is checked cold, on another day.</div></div>`;
-  else if (r.pass && r.second) head = `<div class="banner pos" style="margin:0"><div class="g"><b>Second pass at ${bpm} bpm: next try is ${r.up} bpm.</b></div></div>`;
-  else if (r.pass) head = `<div class="banner pos" style="margin:0"><div class="g"><b>Pass${sc.missed ? ' with 1 missed note' : ''}.</b> One more pass at ${bpm} bpm and the tempo goes up 10 %.</div></div>`;
-  else head = `<div class="banner" style="margin:0"><div class="g"><b>Not yet.</b> ${M.complete === false ? 'Stopped before the end. ' : ''}${E.patWhy(sc)}.${M.drop && qFast ? ' Without the click you sped up.' : M.drop && qSlow ? ' Without the click you slowed down.' : ''}</div></div>`;
+  if (r.practiced) head = `<b>Pass. Two different patterns in a row: ${esc(E.TAG_SKILL[r.practiced] || r.practiced)} is Practiced.</b> Next time it is checked cold, on another day.`;
+  else if (r.pass && r.second) head = `<b>Second pass at ${bpm} bpm: next try is ${r.up} bpm.</b>`;
+  else if (r.pass) head = `<b>Pass${sc.missed ? ' with 1 missed note' : ''}.</b> One more pass at ${bpm} bpm and the tempo goes up 10 %.`;
+  else head = `<b>Not yet.</b> ${M.complete === false ? 'Stopped before the end. ' : ''}${E.patWhy(sc)}.${M.drop && qFast ? ' Without the click you sped up.' : M.drop && qSlow ? ' Without the click you slowed down.' : ''}`;
   const strip = `<div class="rstrip" style="grid-template-columns:repeat(${sc.per.length},1fr)">${sc.per.map((b, i) => { const f = b.n ? b.on / b.n : 0; const c = f >= 0.85 ? 'var(--pos)' : f >= 0.6 ? 'var(--warn)' : 'var(--neg)'; return `<div class="${b.q ? 'q' : ''}" style="background:${c}">${i + 1}</div>`; }).join('')}</div><div class="rlg">${M.drop ? '<span><i style="box-shadow:inset 0 0 0 1.5px var(--warn)"></i>no click</span>' : ''}<span>colour = share on the beat in that bar</span></div>`;
   const held = E.tempoHeld(sc.qTempo, bpm);
   const q = M.drop ? `${row('Without the click · bars 3–4', sc.qTempo == null ? 'Too few notes there to tell the tempo' : qFast ? `You played at ${sc.qTempo} bpm instead of ${bpm}` : qSlow ? `You slowed to ${sc.qTempo} bpm` : `You kept ${sc.qTempo} bpm`, sc.qTempo == null ? '' : `<span class="chip ${held ? '' : 'acc'}">${held ? 'held' : (sc.qTempo > bpm ? '+' : '') + Math.round(((sc.qTempo - bpm) / bpm) * 100) + ' %'}</span>`)}${row('When the click came back · bar 5', sc.backOff == null ? 'No note there' : Math.abs(sc.backOff) <= 0.15 ? 'You were on the beat' : `You were ${Math.abs(sc.backOff) >= 0.4 ? 'almost half a beat' : 'a little'} ${sc.backOff < 0 ? 'early' : 'late'}`, '')}` : '';
   const next = r.practiced ? 'Another pattern, or the same rhythm in your piece: Songs › Rhythm.' : r.pass ? (r.second ? `Next try is ${r.up} bpm. Or go on to the next pattern.` : 'Same pattern again: one more pass and the tempo goes up. Or the next pattern.') : `Same pattern, same tempo. Count out loud with the numbers under the notes${M.drop ? ', also in bars 3 and 4' : ''}.`;
-  return top('Round done', '<button class="btn sq" data-act="rp-back" aria-label="Back">‹</button>', '') + `<div class="scroll"><div class="grid g2"><div class="grid">${head}
-   <div class="blk"><p class="cap">Rhythm · ${esc(M.p.name)} · ${bpm} bpm</p><div class="k3">
-     <div><div class="kpi num">${sc.onBeat}/${sc.total}</div><div class="meta">on the beat</div></div>
-     <div><div class="kpi num">${sc.lengthsHeld}/${sc.total}</div><div class="meta">lengths held</div></div>
-     <div><div class="kpi" style="font-size:22px;padding-top:4px;color:var(--${tw[0]})">${tw[1]}</div><div class="meta">tempo</div></div></div>
-     <p class="meta" style="margin:10px 0 0">${sc.missed} missed · ${sc.extra} extra. Pass: at most ${E.PAT.MAX_MISS} missed, at most 1 extra, 85 % on the beat.</p></div>
-   <div class="blk"><p class="cap">Bar by bar</p>${strip}</div>
-  </div><div class="grid">
-   ${q ? `<div class="blk flush"><p class="cap" style="padding-top:10px">Metronome drop-out ${NEW}</p>${q}</div>` : ''}
-   <div class="blk"><p class="cap">Next</p><p class="meta" style="margin:0">${next}</p></div>
-   <div class="btns eq"><button class="btn" data-act="rp-back">Patterns</button><button class="btn${r.pass && M.hasNext ? '' : ' pri'}" data-act="rp-again">Again${r.up !== bpm ? ' · ' + r.up + ' bpm' : ''}</button>${r.pass && M.hasNext ? '<button class="btn pri" data-act="rp-nextpat">Next pattern</button>' : ''}</div>
-  </div></div></div>`;
+  return endView({
+    name: 'Basic patterns', sub: `${esc(M.p.name)}, ${bpm} bpm`, back: 'data-act="rp-back"', big: `${sc.onBeat} of ${sc.total}`, unit: 'on the beat', line: head,
+    btns: `${r.pass && M.hasNext ? '<button class="btn pri" data-act="rp-nextpat">Next pattern</button>' : ''}<button class="btn${r.pass && M.hasNext ? '' : ' pri'}" data-act="rp-again">Again${r.up !== bpm ? ' · ' + r.up + ' bpm' : ''}</button>`,
+    facts: [['Lengths held', `${sc.lengthsHeld} of ${sc.total}`], ['Tempo', tw[1]], ['Missed notes', sc.missed], ['Extra notes', sc.extra]],
+    left: [['Next', endText(next)]],
+    right: [['Bar by bar', strip], q && ['Without the click', q], ['What passes', endText(`At most ${E.PAT.MAX_MISS} missed, at most 1 extra, 85 % on the beat.`)]],
+  });
 }
 
 /* ================= Shifts ================= */
@@ -206,14 +198,12 @@ export function vShiftSetup(S, data) {
 export function vShift(S) {
   const D = S.sh;
   return dframe({
-    close: 'data-act="sh-close"', why: true, title: 'Move there and land on the beat', goal: `<span id="pcount" class="num"></span> · a move every ${fmt(E.moveMs(D.bpm))}`, chip: `<span class="chip acc num bpm">${D.bpm} bpm</span>`,
-    stage: '<div class="blk feel shift" id="feel"></div>',
-    left: '<button class="btn" data-act="sh-pause" id="pauseBtn">Pause</button>',
+    close: 'data-act="sh-close"', why: true, title: 'Move there and land on the beat', goal: `<span id="pcount" class="num"></span> · ${stepT(D.step, E.SHIFT_STEPS[D.step].t)} · a move every ${fmt(E.moveMs(D.bpm))}<span class="num bpm"> · ${D.bpm} bpm</span>`,
+    stage: '<div class="feel shift" id="feel"></div>',
+    left: '<button class="btn" data-act="sh-pause" id="pauseBtn">Pause</button>' + tempoStep('sh-bpm', D.bpm),
     plate: psec('', pnum('sAcc2', 'Clean so far') + '<div class="stats"><span id="sAcc"></span><span id="sMed"></span></div>') + psec('Moves', '<div id="alog"><div class="empty">Each move shows here with its time.</div></div>'),
   });
 }
-const ring = (frac, cls) => `<svg viewBox="0 0 100 100"><circle class="tr" cx="50" cy="50" r="46"/><circle class="pr ${cls || ''}" cx="50" cy="50" r="46" stroke-dasharray="${FEEL_C}" stroke-dashoffset="${FEEL_C * (1 - frac)}" id="prg"/></svg>`;
-const FEEL_C = 2 * Math.PI * 46;
 // Small keyboard of a range, static: marks { midi: ok|bad|tgt }, fingers { midi: n }.
 export function kbSvg(lo, hi, marks = {}, fingers = {}) {
   const W = 22, H = 84, isB = (m) => [1, 3, 6, 8, 10].includes(m % 12);
@@ -229,16 +219,15 @@ export function kbSvg(lo, hi, marks = {}, fingers = {}) {
   return `<svg viewBox="-1 -1 ${x + 2} ${H + 2}">${wk}${bk}</svg>`;
 }
 export function shiftCard(D) {
-  const s = E.SHIFT_STEPS[D.step];
-  if (D.st === 'count') return `<div class="k">Get ready · eyes on the screen</div><div class="ring beat" id="ring">${ring(0)}<div class="nname cnt">${D.count}</div></div><div class="fl m">${esc(s.t)} · ${D.bpm} bpm · first move on the next beat</div>`;
+  if (D.st === 'count') return `<div class="hnd">Get ready</div><div class="fbig beat" id="ring"><div class="nname cnt">${D.count}</div></div>${beats()}<div class="shnext">&nbsp;</div><div class="fl m">First move on the next beat. Eyes on the screen.</div>`;
   const x = D.cur, nx = D.q[D.i], st = D.st, bad = st === 'bad' || st === 'late', c = st === 'ok' ? 'ok' : bad ? 'bad' : '';
   const one = x.kind === 'bass';
   const where = one ? `fifth finger · ${E.pitchName(x.keys[0])}` : x.kind === 'both' ? `left ${E.pitchName(x.root)} · thumb ${E.pitchName(x.thumb)} · pinky ${E.pitchName(x.pinky)}` : `thumb ${E.pitchName(x.thumb)} · pinky ${E.pitchName(x.pinky)}`;
-  const fl = st === 'ok' ? `<div class="fl ok">Landed in ${fmt(D.ms)}</div>` : st === 'late' ? `<div class="fl bad">Too late · ${esc(x.title)}${one ? '' : ' position'} is here</div>` : st === 'bad' ? `<div class="fl bad">${esc(D.why)}</div>` : `<div class="fl m">${one ? 'Land the key' : x.kind === 'both' ? 'Land both hands' : 'Land thumb and pinky'} before the ring closes</div>`;
+  const fl = st === 'ok' ? `<div class="fl ok">Landed in ${fmt(D.ms)}</div>` : st === 'late' ? `<div class="fl bad">Too late · ${esc(x.title)}${one ? '' : ' position'} is here</div>` : st === 'bad' ? `<div class="fl bad">${esc(D.why)}</div>` : `<div class="fl m">${one ? 'Land the key' : x.kind === 'both' ? 'Land both hands' : 'Land thumb and pinky'}. Do not look at your hands.</div>`;
   const marks = {};
   if (bad) { for (const k of x.keys) marks[k] = 'tgt'; for (const k of D.pressed || []) marks[k] = x.keys.includes(k) ? 'ok' : 'bad'; }
   const lo = Math.min(...x.keys, ...(D.pressed || [])) - 2, kb = bad ? (() => { const a = Math.floor(lo / 12) * 12, b = Math.max(a + 23, Math.ceil((Math.max(...x.keys, ...(D.pressed || [])) + 1) / 12) * 12 - 1); return `<div class="reveal"><div class="kb">${kbSvg(a, b, marks, x.fingers)}</div></div>`; })() : '';
-  let h = `<div class="k">Shifts · step ${D.step + 1} · ${esc(s.t.split(' · ')[1] || s.t)}</div>${handTag(x.hand)}<div class="ring" id="ring">${ring(D.frac || 0, c)}<div style="text-align:center"><div class="pos ${c}" style="color:${c === 'ok' ? 'var(--pos)' : c === 'bad' ? 'var(--neg)' : ''}">${esc(x.title.replace(/\d/, ''))}${/\d/.test(x.title) ? `<sub>${x.title.match(/\d/)[0]}</sub>` : ''}</div>${one ? '' : '<div class="posw">position</div>'}<div class="meta" style="margin-top:6px">${where}</div></div></div>${fl}${nx ? `<div class="shnext">Next: <b>${esc(nx.title)}</b>${nx.kind === 'bass' ? '' : ' position'}</div>` : '<div class="shnext">Last move</div>'}${kb}`;
+  let h = `${handTag(x.hand)}<div class="fbig" id="ring"><div style="text-align:center"><div class="pos ${c}" style="color:${c === 'ok' ? 'var(--pos)' : c === 'bad' ? 'var(--neg)' : ''}">${esc(x.title.replace(/\d/, ''))}${/\d/.test(x.title) ? `<sub>${x.title.match(/\d/)[0]}</sub>` : ''}</div>${one ? '' : '<div class="posw">position</div>'}<div class="meta" style="margin-top:6px">${where}</div></div></div>${beats(D.frac || 0, c)}${nx ? `<div class="shnext">Next: <b>${esc(nx.title)}</b>${nx.kind === 'bass' ? '' : ' position'}</div>` : '<div class="shnext">Last move</div>'}${fl}${kb}`;
   if (D.paused) h += `<div class="pausebg"><div class="h2">Paused</div><div class="meta">${D.away ? 'No key for 3 moves, so the round waits for you. ' : ''}${D.res.length} of ${D.q.length} moves</div><div class="btns"><button class="btn" data-act="sh-end">End round</button><button class="btn pri" data-act="sh-resume">Resume</button></div></div>`;
   return h;
 }
@@ -249,16 +238,15 @@ export function vShiftDone(S) {
   // rows: the moves that missed first, then by time; the chip says which is which (until 0.22.4 the first row was
   // always marked "slowest", also when it was a missed move with the fastest time)
   const WHY = { narrow: 'the hand was too narrow', wide: 'the hand was too wide', low: 'the hand was one key too low', high: 'the hand was one key too high', thumb: 'the thumb was off', partial: 'only a part of the hand landed', extra: 'an extra key went down', late: 'too late' };
-  const slow = M.slow.slice(0, 5).map((x) => row(esc(x.move), `Landed ${x.ok} of ${x.n}${x.ok < x.n ? ': ' + (WHY[x.whys.find((y) => WHY[y])] || 'a wrong landing') : ''}${x.med ? ', median ' + fmt(x.med) : ''}`, x.ok < x.n ? '<span class="chip acc">missed</span>' : x.slowest ? '<span class="chip acc">slowest</span>' : `<span class="meta num">${x.med ? fmt(x.med) : '—'}</span>`)).join('');
+  const slow = M.slow.slice(0, 5).map((x) => ({ t: x.move, s: `Landed ${x.ok} of ${x.n}${x.ok < x.n ? ': ' + (WHY[x.whys.find((y) => WHY[y])] || 'a wrong landing') : ''}`, ok: x.ok === x.n, res: (x.ok === x.n && x.slowest ? 'slowest, ' : '') + (x.med ? fmt(x.med) : '—') }));
   const pri = M.unlock != null ? `<button class="btn pri" data-act="sh-start" data-v="${M.unlock}">Step ${M.unlock + 1}</button><button class="btn" data-act="sh-start" data-v="${M.step}">Stay on step ${M.step + 1}</button>` : `<button class="btn pri" data-act="sh-start" data-v="${M.step}">Another round · ${M.up} bpm</button>`;
-  return top('Round done', '<button class="btn sq" data-act="sh-back" aria-label="Back">‹</button>', '') + `<div class="scroll"><div class="grid g2"><div class="grid">
-   <div class="banner ${M.unlock != null ? 'pos' : w.cls}" style="margin:0"><div class="g"><b>${head}</b>${M.unlock == null && M.step === M.open - 1 && M.step < E.SHIFT_STEPS.length - 1 ? ` Step ${M.step + 2} opens after a round with at most 1 miss at ${E.SHIFT.GOAL} bpm or faster.` : ''}</div></div>
-   <div class="blk"><p class="cap">Shifts · step ${M.step + 1} · ${esc(s.t)}</p><div class="k3"><div><div class="kpi num">${M.hits}/${M.n}</div><div class="meta">landed</div></div><div><div class="kpi num">${M.med ? fmt(M.med) : '—'}</div><div class="meta">median move</div></div><div><div class="kpi num">${M.off}</div><div class="meta">one key off</div></div></div></div>
-   <div class="blk"><p class="cap">Why the tempo ${w.cap}</p>${beatShare(M.moveMs, M.med, 'move')}<p class="why">A move gets 2 beats: ${fmt(M.moveMs)} at ${M.bpm} bpm. ${w.why}</p></div>
-  </div><div class="grid">
-   <div class="blk flush"><p class="cap" style="padding-top:10px">Missed and slowest moves ${NEW}</p>${slow || '<div class="empty">No moves.</div>'}</div>
-   <div class="btns eq"><button class="btn" data-act="sh-back">Steps</button>${pri}</div>
-  </div></div></div>`;
+  return endView({
+    name: 'Shifts', sub: `step ${M.step + 1}, ${esc(s.t).replace(' · ', ', ')}`, back: 'data-act="sh-back"', big: `${M.hits} of ${M.n}`, unit: 'landed',
+    line: `<b>${head}</b>${M.unlock == null && M.step === M.open - 1 && M.step < E.SHIFT_STEPS.length - 1 ? ` Step ${M.step + 2} opens after a round with at most 1 miss at ${E.SHIFT.GOAL} bpm or faster.` : ''}`,
+    btns: pri, facts: [['Median time of a move', M.med ? fmt(M.med) : '—'], ['One key off', M.off]],
+    left: [[`Why the tempo ${w.cap}`, `${beatShare(M.moveMs, M.med, 'move')}<p class="why">A move gets 2 beats: ${fmt(M.moveMs)} at ${M.bpm} bpm. ${w.why}</p>`]],
+    right: [['Missed first, then slowest', endRows(slow, 'No moves.')]],
+  });
 }
 
 /* ================= Read notes on the piano ================= */
@@ -282,8 +270,8 @@ export function phraseStaff(notes, k, wrong, barAt = [], showNames = false, clef
   const o = [`<svg class="staff one phr" style="width:min(100%,${Math.round(w * 2.3)}px)" viewBox="5 ${clef === 'treble' ? -8 : 52} ${w - 5} 112" role="img" aria-label="${clef === 'treble' ? 'Treble' : 'Bass'} staff">`];
   for (const st of lines) o.push(`<line class="sl" x1="10" x2="${w - 6}" y1="${y(st)}" y2="${y(st)}"/>`);
   o.push(`<line class="sl" x1="10" x2="10" y1="${t0}" y2="${t1}"/><line class="sl" x1="${w - 6}" x2="${w - 6}" y1="${t0}" y2="${t1}"/>`);
-  if (clef === 'treble') o.push('<path class="clef" transform="translate(20,25)" d="M9,54 C5,58 12,63 14,56 L10,-6 C9,-15 17,-17 17,-6 C17,5 2,13 2,27 C2,38 11,43 16,40 C23,36 21,26 14,25 C8,24 5,31 10,35"/>');
-  else o.push('<path class="clef" transform="translate(20,85)" d="M5,12 C4,4 15,1 19,9 C23,19 12,29 3,35"/><circle class="cd" cx="25.5" cy="97" r="2.8"/><circle class="cd" cx="48" cy="90" r="2.2"/><circle class="cd" cx="48" cy="100" r="2.2"/>');
+  if (clef === 'treble') o.push(glyphAt('gClef', 17, 55, 'clef'));
+  else o.push(glyphAt('fClef', 17, 95, 'clef'));
   const ledg = (x, st) => {
     const out = [];
     if (clef === 'treble') { if (st <= 0) for (let l = 0; l >= st; l -= 2) out.push(l); if (st >= 12) for (let l = 12; l <= st; l += 2) out.push(l); }
@@ -294,10 +282,13 @@ export function phraseStaff(notes, k, wrong, barAt = [], showNames = false, clef
   notes.forEach(({ m, name }, i) => {
     const st = stOf(m, name), x = x0 + gap * i + gap / 2, acc = /♯/.test(name) ? '♯' : /♭/.test(name) ? '♭' : '';
     o.push(ledg(x, st));
-    if (acc) o.push(`<text class="acc" x="${x - 15}" y="${y(st) + 6}" style="font-size:15px">${acc}</text>`);
+    if (acc) o.push(accAt(acc, x - 9, y(st)));
     o.push(`<ellipse class="nh ${i < k ? 'done' : ''}" cx="${x}" cy="${y(st)}" rx="7.2" ry="5.2" transform="rotate(-20 ${x} ${y(st)})"/>`);
     if (i === k) o.push(`<path class="car" d="M${x - 5} ${cy} L${x + 5} ${cy} L${x} ${cy - 6} Z"/>`);
-    if (i === k && wrong != null) { const ws = stOf(wrong, E.noteName(wrong, /♭/.test(name) ? 'flat' : 'sharp')); o.push(ledg(x + 15, ws) + `<ellipse class="nh wr" cx="${x + 15}" cy="${y(ws)}" rx="6" ry="4.4" opacity=".85" transform="rotate(-20 ${x + 15} ${y(ws)})"/>`); }
+    if (i === k && wrong != null) { // the key he pressed, with its sign: in the same column, left of the note when it stands right there
+      const wn = E.noteName(wrong, /♭/.test(name) ? 'flat' : 'sharp'), ws = stOf(wrong, wn), wx = Math.abs(ws - st) > 1 ? x : x - (acc ? 27 : 16), wa = /♯/.test(wn) ? '♯' : /♭/.test(wn) ? '♭' : '';
+      o.push(ledg(wx, ws) + `<ellipse class="nh wr" cx="${wx}" cy="${y(ws)}" rx="6.6" ry="4.8" transform="rotate(-20 ${wx} ${y(ws)})"/>${wa ? accAt(wa, wx - (wx === x && acc && Math.abs(ws - st) < 5 ? 20 : 9), y(ws), 'acc wr') : ''}`);
+    }
     if (showNames || i < k) o.push(`<text class="nl" x="${x}" y="${ty}" style="fill:${i < k ? 'var(--pos)' : 'var(--acc)'}">${esc(name)}</text>`);
     if (barAt.includes(i) && i < n - 1) o.push(`<line class="bl" x1="${x + gap / 2}" x2="${x + gap / 2}" y1="${t0}" y2="${t1}"/>`);
   });
@@ -308,7 +299,7 @@ export function vReadP(S) {
     close: 'data-act="rp2-close"', why: true, title: 'Play the notes, left to right', goal: '<span id="pcount" class="num"></span> · exact octave · first try counts', chip: chip(S.midi),
     stage: '<div class="blk"><div class="prompt"><div class="k" id="rk"></div><div id="rstaff"></div><div class="s" id="rs"></div></div></div>',
     line: '<div class="fb" id="rf">&nbsp;</div>', kb: dkb(),
-    left: '<button class="btn ghost" data-act="rp2-show" id="rshow">Don\'t know</button>', right: '<button class="btn pri" data-act="rp2-next" id="rnext" hidden>Next phrase</button>',
+    right: '<button class="btn" data-act="rp2-show" id="rshow">Don\'t know</button><button class="btn pri" data-act="rp2-next" id="rnext" hidden>Next phrase</button>',
     plate: psec('', '<div class="frow"><span class="g">Right first try<small id="sAccL">phrases right first try</small></span><span class="kpi num" id="sAcc2">—</span></div>' + pnum('sMed2', 'Median per note'))
       + psec('', '<p class="cap" id="alogCap">Phrases</p><div id="alog"></div>'),
   });
@@ -316,18 +307,18 @@ export function vReadP(S) {
 export const readpLog = (res) => logRows(res.map((r) => [r.title, r.first, r.skipped ? 0 : r.ms]));
 export function vReadPDone(S) {
   const M = S.rpdSum, st = E.READP_STEPS[M.step], unit = M.step === 0 ? 'notes' : 'phrases';
-  const head = M.unlock != null ? `<div class="banner pos" style="margin:0"><div class="g"><b>${M.first} of ${M.n} ${unit} right first try. Step ${M.unlock + 1} is open: ${esc(E.READP_STEPS[M.unlock].t)}.</b></div></div>`
-    : `<div class="banner${M.share >= 0.9 ? ' pos' : ''}" style="margin:0"><div class="g"><b>${M.first} of ${M.n} ${unit} right first try.</b>${M.step === M.open - 1 && M.step < E.READP_STEPS.length - 1 ? ` Step ${M.step + 2} (${esc(E.READP_STEPS[M.step + 1].t.toLowerCase())}) opens at 9 of 10.` : ''}</div></div>`;
-  const mix = M.mix.slice(0, 4).map((x) => `<span class="chip acc">${esc(E.noteName(x.m, 'flat'))} played as ${esc(E.noteName(x.as, 'flat'))}${x.n > 1 ? ' · ' + x.n + '×' : ''}</span>`).join('') + M.slow.slice(0, 2).map((x) => `<span class="chip">${esc(x.name)} · slow, ${fmt(x.ms)}</span>`).join('');
+  const head = M.unlock != null ? `<b>Step ${M.unlock + 1} is open: ${esc(E.READP_STEPS[M.unlock].t)}.</b>`
+    : M.step === M.open - 1 && M.step < E.READP_STEPS.length - 1 ? `Step ${M.step + 2} (${esc(E.READP_STEPS[M.step + 1].t.toLowerCase())}) opens at 9 of 10.` : '';
+  const mix = M.mix.slice(0, 4).map((x) => ({ t: `${E.noteName(x.m, 'flat')} played as ${E.noteName(x.as, 'flat')}`, ok: false, res: x.n > 1 ? x.n + ' times' : '' })).concat(M.slow.slice(0, 2).map((x) => ({ t: x.name, s: 'slow', ok: true, res: fmt(x.ms) })));
   const top1 = M.mix[0];
   const why = top1 && E.stageOf(top1.m) >= 0 ? `${esc(E.noteName(top1.m, 'flat'))} sits on ${esc(E.whereText(top1.m))}.${top1.n > 1 ? ' ' + (top1.n === 2 ? 'Twice' : top1.n + ' times') + ' you played' : ' You played'} ${esc(E.noteName(top1.as, 'flat'))}${E.isWhite(top1.as) && E.stageOf(top1.as) >= 0 ? ', on ' + esc(E.whereText(top1.as, E.clefOf(top1.m))) : ''}.` : '';
-  return top('Round done', '<button class="btn sq" data-act="rp2-back" aria-label="Back">‹</button>', '') + `<div class="scroll"><div class="grid g2"><div class="grid">${head}
-   <div class="blk"><p class="cap">Read notes · ${esc(st.t.toLowerCase())}</p><div class="k3"><div><div class="kpi num">${M.first}/${M.n}</div><div class="meta">${unit} first try</div></div><div><div class="kpi num">${M.notes}</div><div class="meta">notes played</div></div><div><div class="kpi num">${M.med ? fmt(M.med) : '—'}</div><div class="meta">median per note</div></div></div></div>
-   <div class="blk"><p class="cap">Mixed up</p>${mix ? `<div class="chips">${mix}</div>${why ? `<p class="why">${why}</p>` : ''}` : '<div class="empty">Nothing mixed up.</div>'}</div>
-  </div><div class="grid">
-   <div class="blk"><p class="cap">Counts toward ${NEW}</p>${M.step === 0 ? row('Landmarks on the staff', 'Middle C, treble G and bass F, played from the staff', '') : row('Staff reading · phrases', 'Practiced at 5 of 6 phrases right first try', `<span class="meta num">${M.first} of ${M.n}</span>`)}${row('Note names', 'A right key is a right name too: every note played first try also goes to the note stats', '')}</div>
-   <div class="btns eq"><button class="btn" data-act="rp2-back">Steps</button>${M.again ? '<button class="btn" data-act="rp2-again">Practice these now</button>' : ''}<button class="btn pri" data-act="rp2-start" data-v="${M.unlock != null ? M.unlock : M.step}">${M.unlock != null ? 'Step ' + (M.unlock + 1) : 'Another round'}</button></div>
-  </div></div></div>`;
+  return endView({
+    name: 'Phrases on the piano', sub: esc(st.t.toLowerCase()), back: 'data-act="rp2-back"', big: `${M.first} of ${M.n}`, unit: `${unit} right first try`, line: head,
+    btns: `<button class="btn pri" data-act="rp2-start" data-v="${M.unlock != null ? M.unlock : M.step}">${M.unlock != null ? 'Step ' + (M.unlock + 1) : 'Another round'}</button>${M.again ? '<button class="btn" data-act="rp2-again">Practice these now</button>' : ''}`,
+    facts: [['Notes played', M.notes], ['Median time of a note', M.med ? fmt(M.med) : '—']],
+    right: [['Mixed up', endRows(mix, 'Nothing mixed up.') + (why && M.mix.length ? endText(why) : '')],
+      ['Counts toward', endRows([M.step === 0 ? { t: 'Landmarks on the staff', s: 'Middle C, treble G and bass F, played from the staff' } : { t: 'Staff reading, phrases', s: 'Practiced at 5 of 6 phrases right first try', res: `${M.first} of ${M.n}` }, { t: 'Note names', s: 'A right key is a right name too: every note played first try also goes to the note stats' }])]],
+  });
 }
 
 /* ================= Notes Classic · one-minute check ================= */
@@ -355,14 +346,14 @@ export function vCheckDone(S) {
   const zones = M.zones.map((z) => row(esc(z.title), z.mix ? esc(z.mix) : '', `<span class="meta num">${z.ok} of ${z.n}${z.med ? ' · ' + fmt(z.med) : ''}</span>`)).join('');
   const weak = M.zones.filter((z) => z.n && z.ok / z.n < 0.9), fine = M.zones.filter((z) => z.n >= 3 && z.ok === z.n);
   const verdict = M.zones.length > 1 ? (weak.length ? ` ${weak.map((z) => z.title).join(', ')} need${weak.length === 1 ? 's' : ''} more time${fine.length ? '; ' + fine.map((z) => z.title.toLowerCase()).join(', ') + ' ' + (fine.length === 1 ? 'is' : 'are') + ' fine' : ''}.` : ' Every zone was right first try.') : '';
-  return top('Round done', '<button class="btn sq" data-act="ck-back" aria-label="Back">‹</button>', '') + `<div class="scroll"><div class="grid g2"><div class="grid">
-   <div class="banner${M.n && M.ok / M.n >= 0.9 ? ' pos' : ''}" style="margin:0"><div class="g"><b>${M.n} note${M.n === 1 ? '' : 's'} in a minute, ${M.ok} right first try.</b>${verdict}</div></div>
-   <div class="blk"><p class="cap">Check · 1 minute · ${M.nz ? 'new zones' : 'all notes'}</p><div class="k3"><div><div class="kpi num">${M.ok}/${M.n}</div><div class="meta">first try</div></div><div><div class="kpi num">${M.med ? fmt(M.med) : '—'}</div><div class="meta">median</div></div><div><div class="kpi num">${M.skipped}</div><div class="meta">skipped</div></div></div></div>
-  </div><div class="grid">
-   <div class="blk flush zones"><p class="cap" style="padding-top:10px">By zone</p>${zones || '<div class="empty">No notes answered.</div>'}</div>
-   <div class="blk"><p class="cap">What happens next</p><p class="meta" style="margin:0">Every answer went to the note stats as a first try on your own. Zones under 9 of 10 come up more often in Notes rounds${M.nz ? ', and black keys come up in By feel with Keys: All' : ''}. Do the check again on another day to see what stays.</p></div>
-   <div class="btns eq"><button class="btn" data-act="ck-back">Notes</button><button class="btn pri" data-act="ck-start">Check again</button></div>
-  </div></div></div>`;
+  return endView({
+    name: 'One-minute check', sub: M.nz ? 'new zones' : 'all notes', back: 'data-act="ck-back"', big: `${M.ok} of ${M.n}`, unit: 'right first try',
+    line: `<b>${M.n} note${M.n === 1 ? '' : 's'} in a minute.</b>${verdict}`,
+    btns: '<button class="btn pri" data-act="ck-start">Check again</button>',
+    facts: [['Median time of a note', M.med ? fmt(M.med) : '—'], ['Skipped', M.skipped]],
+    left: [['What happens next', endText(`Every answer went to the note stats as a first try on your own. Zones under 9 of 10 come up more often in Notes rounds${M.nz ? ', and black keys come up in By feel with Keys: All' : ''}. Do the check again on another day to see what stays.`)]],
+    right: [['By zone', zones ? `<div class="zones">${zones}</div>` : endText('No notes answered.')]],
+  });
 }
 
 /* ================= Moves and Groups of four (0.24.0): Notes › By feel › Task Moves ================= */
@@ -382,9 +373,9 @@ export function vMovesSetup(S, data) {
 export function vMoves(S) {
   const D = S.mv;
   return dframe({
-    close: 'data-act="mv-close"', why: true, title: D.grp ? 'Play four notes, one a beat' : 'Play each note on the beat', goal: `<span id="pcount" class="num"></span> · eyes on the screen`, chip: `<span class="chip acc num bpm">${D.bpm} bpm</span>`,
-    stage: '<div class="blk feel" id="feel"></div>',
-    left: '<button class="btn" data-act="mv-pause" id="pauseBtn">Pause</button>',
+    close: 'data-act="mv-close"', why: true, title: D.grp ? 'Play four notes, one a beat' : 'Play each note on the beat', goal: `<span id="pcount" class="num"></span> · ${stepT(D.step, E.MOVE_STEPS[D.step].t)}<span class="num bpm"> · ${D.bpm} bpm</span>`,
+    stage: '<div class="feel" id="feel"></div>',
+    left: '<button class="btn" data-act="mv-pause" id="pauseBtn">Pause</button>' + tempoStep('mv-bpm', D.bpm),
     plate: psec('', pnum('sAcc2', D.grp ? 'Groups clean' : 'Clean so far') + pnum('sFast', 'Notes under 1 s') + `<div class="stats"><span id="sAcc"></span><span class="num">beat ${fmt(60000 / D.bpm)}</span><span id="sMed"></span></div>`)
       + psec(D.grp ? 'Groups' : 'Moves', `<div id="alog"><div class="empty">Each ${D.grp ? 'group' : 'move'} shows here with its time.</div></div>`),
   });
@@ -397,9 +388,9 @@ function moveKb(step, marks) {
   return `<div class="reveal"><div class="kb">${kbSvg(lo, Math.max(s.hi, lo + 11), marks)}</div></div>`;
 }
 export function movesCard(D, arrows = true) {
-  const s = E.MOVE_STEPS[D.step], k = `<div class="k">Moves · step ${D.step + 1} · ${esc(s.t.split(' · ').slice(1).join(' · ') || s.t)}</div>`;
+  const s = E.MOVE_STEPS[D.step];
   let h;
-  if (D.st === 'count') h = `<div class="k">Get ready · eyes on the screen</div><div class="ring beat" id="ring">${ring(0)}<div class="nname cnt">${D.count}</div></div><div class="fl m">${esc(s.text.split(' · ').pop())} · ${D.bpm} bpm · ${D.grp ? 'first group' : 'first note'} on the next beat</div>`;
+  if (D.st === 'count') h = `<div class="hnd">Get ready</div><div class="fbig beat" id="ring"><div class="nname cnt">${D.count}</div></div>${beats()}<div class="shnext">${esc(s.text.split(' · ').pop())}</div><div class="fl m">${D.grp ? 'First group' : 'First note'} on the next beat. Eyes on the screen.</div>`;
   else if (D.grp) {
     const g = D.cur, st = D.st, bad = st === 'bad' || st === 'late';
     const cells = g.notes.map((m, j) => { const cls = bad && j === D.k ? 'bad' : j < D.k || st === 'ok' ? 'ok' : j === D.k ? 'now' : ''; return `<div class="${cls}">${pnSub(m)}<small>${j === 0 ? 'start' : arrows ? E.moveWord(g.mvs[j]) : '&nbsp;'}</small></div>`; }).join('');
@@ -410,7 +401,7 @@ export function movesCard(D, arrows = true) {
         : st === 'late' ? `<div class="fl bad">Too late · ${pn(want)} was due on beat ${D.k + 1}. This group comes back later</div>`
           : `<div class="fl m">One note per beat · read ahead while you play</div>`;
     const marks = {}; if (bad) { g.notes.forEach((m) => (marks[m] = 'tgt')); if (D.wrong != null) marks[D.wrong] = 'bad'; }
-    h = `${k}${handTag(s.hand)}<div class="grp4">${cells}</div><div class="bdots">${dots}</div>${fl}${bad ? moveKb(D.step, marks) : ''}`;
+    h = `${handTag(s.hand)}<div class="grp4">${cells}</div><div class="bdots">${dots}</div>${fl}${bad ? moveKb(D.step, marks) : ''}`;
   } else {
     const x = D.cur, st = D.st, bad = st === 'bad' || st === 'late', c = st === 'ok' ? 'ok' : bad ? 'bad' : '';
     const again = bad && (D.res || []).filter((r) => !r.ok && r.m === x.m).length >= 2; // keyboard only for a note missed twice
@@ -418,10 +409,10 @@ export function movesCard(D, arrows = true) {
     const fl = st === 'ok' ? `<div class="fl ok">${fmt(D.ms)}${D.ms < E.MOVE.UNDER ? ' · under 1 s' : D.ms > E.MOVE.FAST ? ' · slow' : ''}</div>`
       : st === 'late' ? `<div class="fl bad">Too late · ${pn(x.m)} is ${say}</div>`
         : st === 'bad' ? `<div class="fl bad">You played ${pn(D.wrong)} · ${pn(x.m)} is ${say}</div>`
-          : '<div class="fl m">Play before the ring closes</div>';
+          : '<div class="fl m">Do not look at your hands.</div>';
     const marks = { [x.m]: 'tgt' }; if (D.wrong != null) marks[D.wrong] = 'bad';
     const chip = x.mv ? `<div><span class="ichip${bad ? ' dim' : ''}">${E.moveWord(x.mv)}</span> <span class="from">from <b>${pn(x.from)}</b></span></div>` : '<div><span class="ichip dim">start</span> <span class="from">then each note moves from the one before</span></div>';
-    h = `${k}${handTag(s.hand)}<div class="ring" id="ring">${ring(D.frac || 0, c)}<div class="nname ${c}">${pnSub(x.m)}</div></div>${chip}${fl}${again ? moveKb(D.step, marks) : ''}`;
+    h = `${handTag(s.hand)}<div class="fbig" id="ring"><div class="nname ${c}">${pnSub(x.m)}</div></div>${chip}${beats(D.frac || 0, c)}<div class="shnext">${D.nx ? `Next: <b>${pn(D.nx.m)}</b>` : 'Last note'}</div>${fl}${again ? moveKb(D.step, marks) : ''}`;
   }
   if (D.paused) h += `<div class="pausebg"><div class="h2">Paused</div><div class="meta">${D.away ? 'No key for 3 notes, so the round waits for you. ' : ''}${D.res.length} of ${D.total} ${D.grp ? 'groups' : 'notes'} played</div><div class="btns"><button class="btn" data-act="mv-end">End round</button><button class="btn pri" data-act="mv-resume">Resume</button></div></div>`;
   return h;
@@ -433,18 +424,15 @@ export function vMovesDone(S) {
   const opens = M.unlock == null && M.step === M.open - 1 && M.step < E.MOVE_STEPS.length - 1 ? (M.bpm >= E.MOVE.GOAL ? ` Step ${M.step + 2} opens after a round with at most ${E.MOVE.SLIP} miss.` : ` Step ${M.step + 2} opens at ${E.MOVE.GOAL} bpm.`) : '';
   const UP = (mv) => (mv.d > 0 ? 'Up ' : 'Down ') + (mv.s === 1 ? 'a step' : 'a ' + E.SIZE_WORD[mv.s]);
   const list = M.grp
-    ? (M.missed.length ? M.missed.slice(0, 6).map((r) => row(esc(r.notes.map(E.pitchName).join(' ')), r.late ? `Too late on note ${r.k + 1}` : `Note ${r.k + 1}: ${esc(E.pitchName(r.wrong))} instead of ${esc(E.pitchName(r.notes[r.k]))}`, '<span class="chip acc">missed</span>')).join('') : '<div class="empty">Every group was clean.</div>')
-    : (M.groups.length ? M.groups.slice(0, 8).map((x) => row(UP(x.mv), `${x.ok} of ${x.n}${x.ok < x.n ? ': ' + x.miss.slice(0, 2).map((r) => E.pitchName(r.from) + ' → ' + E.pitchName(r.m) + (r.late ? ' late' : r.wrong != null ? ' (' + E.pitchName(r.wrong) + ')' : '')).join(', ') : ''}`, x.ok < x.n ? '<span class="chip acc">missed</span>' : `<span class="meta num">${x.med ? fmt(x.med) : '—'}</span>`)).join('') : '<div class="empty">No moves.</div>');
+    ? endRows(M.missed.slice(0, 6).map((r) => ({ t: r.notes.map(E.pitchName).join(' '), s: r.late ? `Too late on note ${r.k + 1}` : `Note ${r.k + 1}: ${E.pitchName(r.wrong)} instead of ${E.pitchName(r.notes[r.k])}`, ok: false })), 'Every group was clean.')
+    : endRows(M.groups.slice(0, 8).map((x) => ({ t: UP(x.mv), s: `${x.ok} of ${x.n}${x.ok < x.n ? ': ' + x.miss.slice(0, 2).map((r) => E.pitchName(r.from) + ' → ' + E.pitchName(r.m) + (r.late ? ' late' : r.wrong != null ? ' (' + E.pitchName(r.wrong) + ')' : '')).join(', ') : ''}`, ok: x.ok === x.n, res: x.med ? fmt(x.med) : '—' })), 'No moves.');
   const pri = M.unlock != null ? `<button class="btn pri" data-act="mv-start" data-v="${M.unlock}">Step ${M.unlock + 1}</button><button class="btn" data-act="mv-start" data-v="${M.step}">Stay on step ${M.step + 1}</button>` : `<button class="btn pri" data-act="mv-start" data-v="${M.step}">Another round · ${M.up} bpm</button>`;
-  return top('Round done', '<button class="btn sq" data-act="mv-back" aria-label="Back">‹</button>', '') + `<div class="scroll"><div class="grid g2"><div class="grid">
-   <div class="banner ${M.unlock != null ? 'pos' : w.cls}" style="margin:0"><div class="g"><b>${head}</b>${opens}</div></div>
-   <div class="blk"><p class="cap">Moves · step ${M.step + 1} · ${esc(s.t)}</p><div class="k3"><div><div class="kpi num">${M.okAll}/${M.rounds}</div><div class="meta">${M.grp ? 'groups clean' : 'clean'}</div></div><div><div class="kpi num">${M.med ? fmt(M.med) : '—'}</div><div class="meta">median${M.grp ? ' a note' : ''}</div></div><div><div class="kpi num">${M.fast}</div><div class="meta">under 1 s</div></div></div></div>
-   <div class="blk"><p class="cap">Why the tempo ${w.cap}</p>${beatShare(beat, M.med)}<p class="why">${w.why}</p></div>
-  </div><div class="grid">
-   <div class="blk flush"><p class="cap" style="padding-top:10px">${M.grp ? 'Missed groups' : 'Moves · missed first, then slowest'}</p>${list}</div>
-   <div class="blk"><p class="cap">Counts toward</p>${row(esc(MOVE_SKILL[M.step]), `Practiced: a round with at most ${E.MOVE.SLIP} miss at ${E.MOVE.PRACTICED} bpm`, `<span class="meta num">${Math.min(Math.max(M.bpm, M.up), E.MOVE.PRACTICED)} of ${E.MOVE.PRACTICED} bpm</span>`)}</div>
-   <div class="btns eq"><button class="btn" data-act="mv-back">Steps</button>${pri}</div>
-  </div></div></div>`;
+  return endView({
+    name: 'Moves', sub: `step ${M.step + 1}, ${esc(s.t).replace(' · ', ', ')}`, back: 'data-act="mv-back"', big: `${M.okAll} of ${M.rounds}`, unit: M.grp ? 'groups clean' : 'clean', line: `<b>${head}</b>${opens}`, btns: pri,
+    facts: [[`Median time${M.grp ? ' of a note' : ''}`, M.med ? fmt(M.med) : '—'], ['Under 1 s', M.fast]],
+    left: [[`Why the tempo ${w.cap}`, `${beatShare(beat, M.med)}<p class="why">${w.why}</p>`]],
+    right: [[M.grp ? 'Missed groups' : 'Missed first, then slowest', list], ['Counts toward', endRows([{ t: MOVE_SKILL[M.step], s: `Practiced: a round with at most ${E.MOVE.SLIP} miss at ${E.MOVE.PRACTICED} bpm`, res: `${Math.min(Math.max(M.bpm, M.up), E.MOVE.PRACTICED)} of ${E.MOVE.PRACTICED} bpm` }])]],
+  });
 }
 
 /* ================= Chords by feel (0.24.0): Practice › Chords › By feel ================= */
@@ -471,17 +459,16 @@ export function chfSetup(S, data) {
 export function vChf(S) {
   const D = S.cf;
   return dframe({
-    close: 'data-act="cf-close"', why: true, title: 'Play each chord on the beat', goal: `<span id="pcount" class="num"></span> · a chord every ${fmt(E.chordMs(D.bpm))}`, chip: `<span class="chip acc num bpm">${D.bpm} bpm</span>`,
-    stage: '<div class="blk feel shift" id="feel"></div>',
-    left: '<button class="btn" data-act="cf-pause" id="pauseBtn">Pause</button>',
+    close: 'data-act="cf-close"', why: true, title: 'Play each chord on the beat', goal: `<span id="pcount" class="num"></span> · ${stepT(D.step, E.CHF_STEPS[D.step].t)} · a chord every ${fmt(E.chordMs(D.bpm))}<span class="num bpm"> · ${D.bpm} bpm</span>`,
+    stage: '<div class="feel shift" id="feel"></div>',
+    left: '<button class="btn" data-act="cf-pause" id="pauseBtn">Pause</button>' + tempoStep('cf-bpm', D.bpm),
     plate: psec('', pnum('sAcc2', 'Landed') + '<div class="stats"><span id="sAcc"></span><span id="sMed"></span></div>') + psec('Changes', '<div id="alog"><div class="empty">Each chord shows here with its time.</div></div>'),
   });
 }
 export function chfCard(D) {
-  const s = E.CHF_STEPS[D.step];
-  if (D.st === 'count') return `<div class="k">Get ready · eyes on the screen</div><div class="ring beat" id="ring">${ring(0)}<div class="nname cnt">${D.count}</div></div><div class="fl m">${esc(s.t)} · ${D.bpm} bpm · first chord on the next beat</div>`;
+  if (D.st === 'count') return `<div class="hnd">Get ready</div><div class="fbig beat" id="ring"><div class="nname cnt">${D.count}</div></div>${beats()}<div class="shnext">&nbsp;</div><div class="fl m">First chord on the next beat. Eyes on the screen.</div>`;
   const x = D.cur, nx = D.q[D.i], st = D.st, bad = st === 'bad' || st === 'late', c = st === 'ok' ? 'ok' : bad ? 'bad' : '';
-  const fl = st === 'ok' ? `<div class="fl ok">Landed ${fmt(D.ms)} after it showed</div>` : st === 'late' ? `<div class="fl bad">Too late · ${esc(x.id)}</div>` : st === 'bad' ? `<div class="fl bad">${esc(D.why)}</div>` : '<div class="fl m">Land all keys together before the ring closes</div>';
+  const fl = st === 'ok' ? `<div class="fl ok">Landed ${fmt(D.ms)} after it showed</div>` : st === 'late' ? `<div class="fl bad">Too late · ${esc(x.id)}</div>` : st === 'bad' ? `<div class="fl bad">${esc(D.why)}</div>` : '<div class="fl m">Land all keys together. Do not look at your hands.</div>';
   let kb = '';
   if (bad && D.res.filter((r) => !r.ok && r.to === x.id + (E.CHF_STEPS[D.step].octs.length > 1 ? x.oct : '')).length >= 2) { // keyboard only for a chord missed twice
     const marks = {};
@@ -490,7 +477,7 @@ export function chfCard(D) {
     const all = [...x.keys, ...(D.pressed || [])], a = Math.floor((Math.min(...all) - 1) / 12) * 12, b = Math.max(a + 23, Math.ceil((Math.max(...all) + 1) / 12) * 12 - 1);
     kb = `<div class="reveal"><div class="kb">${kbSvg(a, b, marks, x.fingers)}</div></div>`;
   }
-  let h = `<div class="k">Chords by feel · step ${D.step + 1} · ${esc(s.t.split(' · ')[1] || s.t)}</div>${handTag(x.hand)}<div class="ring" id="ring">${ring(D.frac || 0, c)}<div style="text-align:center"><div class="chname ${c}">${esc(x.id)}</div><div class="meta" style="margin-top:4px">root ${E.chfPitch(x.root)}</div></div></div>${fl}${nx ? `<div class="shnext">Next: <b>${esc(nx.id)}</b>${E.CHF_STEPS[D.step].octs.length > 1 ? ' · root ' + E.chfPitch(nx.root) : ''}</div>` : '<div class="shnext">Last chord</div>'}${kb}`;
+  let h = `${handTag(x.hand)}<div class="fbig" id="ring"><div style="text-align:center"><div class="chname ${c}">${esc(x.id)}</div><div class="meta" style="margin-top:4px">root ${E.chfPitch(x.root)}</div></div></div>${beats(D.frac || 0, c)}${nx ? `<div class="shnext">Next: <b>${esc(nx.id)}</b>${E.CHF_STEPS[D.step].octs.length > 1 ? ' · root ' + E.chfPitch(nx.root) : ''}</div>` : '<div class="shnext">Last chord</div>'}${fl}${kb}`;
   if (D.paused) h += `<div class="pausebg"><div class="h2">Paused</div><div class="meta">${D.away ? 'No key for 3 chords, so the round waits for you. ' : ''}${D.res.length} of ${D.q.length} chords</div><div class="btns"><button class="btn" data-act="cf-end">End round</button><button class="btn pri" data-act="cf-resume">Resume</button></div></div>`;
   return h;
 }
@@ -499,16 +486,13 @@ export function vChfDone(S) {
   const M = S.cfSum, s = E.CHF_STEPS[M.step], w = tempoWords(M, M.moveMs, 'chord time');
   const head = M.unlock != null ? `Step ${M.unlock + 1} is open: ${esc(E.CHF_STEPS[M.unlock].t)}.${M.up !== M.bpm ? ` And ${M.bpm} → ${M.up} bpm here.` : ''}` : w.head;
   const WHY = { partial: 'not all keys', octave: 'wrong octave', bass: 'not root position', extra: 'an extra key', wrong: 'another chord', late: 'too late' };
-  const slow = M.slow.slice(0, 6).map((x) => row(esc(x.move), `${x.ok} of ${x.n}${x.ok < x.n ? ': ' + (WHY[x.whys[0]] || 'missed') : ''}`, x.ok < x.n ? '<span class="chip acc">missed</span>' : `<span class="meta num">${x.med ? fmt(x.med) : '—'}</span>`)).join('');
+  const slow = M.slow.slice(0, 6).map((x) => ({ t: x.move, s: `${x.ok} of ${x.n}${x.ok < x.n ? ': ' + (WHY[x.whys[0]] || 'missed') : ''}`, ok: x.ok === x.n, res: x.med ? fmt(x.med) : '—' }));
   const last = M.step === E.CHF_STEPS.length - 1, opens = M.unlock == null && M.step === M.open - 1 && !last ? (M.step + 1 === E.CHF_STEPS.length - 1 ? ` Step ${M.step + 2} opens after a round with at most ${E.CHF.SLIP} miss at ${E.CHF.GOAL} bpm, once G7, Dm or Em is Practiced in Steps.` : ` Step ${M.step + 2} opens after a round with at most ${E.CHF.SLIP} miss at ${E.CHF.GOAL} bpm or faster.`) : '';
   const pri = M.unlock != null ? `<button class="btn pri" data-act="cf-start" data-v="${M.unlock}">Step ${M.unlock + 1}</button><button class="btn" data-act="cf-start" data-v="${M.step}">Stay on step ${M.step + 1}</button>` : `<button class="btn pri" data-act="cf-start" data-v="${M.step}">Another round · ${M.up} bpm</button>`;
-  return top('Round done', '<button class="btn sq" data-act="cf-back" aria-label="Back">‹</button>', '') + `<div class="scroll"><div class="grid g2"><div class="grid">
-   <div class="banner ${M.unlock != null ? 'pos' : w.cls}" style="margin:0"><div class="g"><b>${head}</b>${opens}</div></div>
-   <div class="blk"><p class="cap">Chords by feel · step ${M.step + 1} · ${esc(s.t)}</p><div class="k3"><div><div class="kpi num">${M.hits}/${M.rounds}</div><div class="meta">landed</div></div><div><div class="kpi num">${M.med ? fmt(M.med) : '—'}</div><div class="meta">median</div></div><div><div class="kpi num">${M.octs}</div><div class="meta">wrong octave</div></div></div></div>
-   <div class="blk"><p class="cap">Why the tempo ${w.cap}</p>${beatShare(M.moveMs, M.med, 'chord time (2 beats)')}<p class="why">${w.why}</p></div>
-  </div><div class="grid">
-   <div class="blk flush"><p class="cap" style="padding-top:10px">Changes · missed first, then slowest</p>${slow || '<div class="empty">No changes.</div>'}</div>
-   <div class="blk"><p class="cap">Counts toward</p>${row(esc(CHF_SKILL[M.step]), `Practiced: a round with at most ${E.CHF.SLIP} miss at ${E.CHF.PRACTICED} bpm`, `<span class="meta num">${Math.min(Math.max(M.bpm, M.up), E.CHF.PRACTICED)} of ${E.CHF.PRACTICED} bpm</span>`)}</div>
-   <div class="btns eq"><button class="btn" data-act="cf-back">Steps</button>${pri}</div>
-  </div></div></div>`;
+  return endView({
+    name: 'Chords by feel', sub: `step ${M.step + 1}, ${esc(s.t).replace(' · ', ', ')}`, back: 'data-act="cf-back"', big: `${M.hits} of ${M.rounds}`, unit: 'landed', line: `<b>${head}</b>${opens}`, btns: pri,
+    facts: [['Median time', M.med ? fmt(M.med) : '—'], ['Wrong octave', M.octs]],
+    left: [[`Why the tempo ${w.cap}`, `${beatShare(M.moveMs, M.med, 'chord time (2 beats)')}<p class="why">${w.why}</p>`]],
+    right: [['Missed first, then slowest', endRows(slow, 'No changes.')], ['Counts toward', endRows([{ t: CHF_SKILL[M.step], s: `Practiced: a round with at most ${E.CHF.SLIP} miss at ${E.CHF.PRACTICED} bpm`, res: `${Math.min(Math.max(M.bpm, M.up), E.CHF.PRACTICED)} of ${E.CHF.PRACTICED} bpm` }])]],
+  });
 }

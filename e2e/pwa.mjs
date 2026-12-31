@@ -34,7 +34,7 @@ await page.evaluate(() => { location.hash = '#/home'; });
 await ctx.setOffline(false);
 await page.goto(BASE + '#/settings');
 const txt = () => page.textContent('body');
-ok((await txt()).includes('Check for updates') && (await txt()).includes('Version ' + CUR), 'settings shows version and Check for updates');
+ok(await page.isVisible('[data-act=check-update]') && (await txt()).includes('Version ' + CUR), 'settings shows version and the Check button');
 if (shots) await page.screenshot({ path: shots + '/settings-current.png' });
 await page.click('[data-act="check-update"]');
 await page.waitForTimeout(800);

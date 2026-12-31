@@ -5,7 +5,7 @@
   --ink:#f3f3f4;--ink2:#a9acb3;--mut:var(--ink2);--dim:#9a9da5;
   --line:rgba(255,255,255,.08);--line2:rgba(255,255,255,.16);--edge:rgba(255,255,255,.10);
   --acc:#e8a07c;--accfill:#e8a07c;--accink:#1a1209;--accsoft:rgba(232,160,124,.15);
-  --pos:#7ed3a1;--neg:#f0857a;--warn:#ecc65f;--sel:#f3f3f4;--selink:#111214;
+  --pos:#7ed3a1;--neg:#f0857a;--warn:var(--acc);--sel:#f3f3f4;--selink:#111214;
   --gtint:var(--group);--gshadow:0 0 40px rgba(0,0,0,.35);--sp-ease:cubic-bezier(.3,.8,.2,1);
   --wk:#e9e8e4;--wkline:#9a9ca3;--bk:#141518;--keyink:#55575d;
   --rh:#7fcf9c;--rhink:#10301c;--lh:#86aef0;--lhink:#0f2347;color-scheme:dark}
@@ -251,8 +251,8 @@ textarea.code{height:110px;resize:none;color:var(--ink)}
 .pchips span{font-size:14px;font-weight:600;padding:4px 12px;border-radius:10px;background:var(--blk2);color:var(--mut)}
 .pchips span.cur{background:var(--accfill);color:var(--accink)}.pchips span.done{background:color-mix(in srgb,var(--pos) 18%,transparent);color:var(--pos)}
 .staff{display:block;margin:0 auto;width:min(100%,330px);height:auto}
-.staff .sl{stroke:var(--mut);stroke-width:1.1}
-.staff .clef{fill:none;stroke:var(--ink);stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.staff .sl{stroke:var(--mut);stroke-width:.8}
+.staff .clef{fill:var(--ink)}
 .staff .cd,.staff .nh,.staff .acc{fill:var(--ink)}
 .staff .acc{font:500 17px 'Inter Tight',sans-serif;text-anchor:middle}
 /* read notes */
@@ -617,7 +617,7 @@ textarea.code{height:110px;resize:none;color:var(--ink)}
 .shnext b{color:var(--ink);font-weight:600}
 /* read phrases */
 .staff .nh.done{fill:var(--pos)}
-.staff .nh.wr{fill:var(--neg)}
+.staff .nh.wr,.staff .acc.wr{fill:var(--neg)}
 .staff .car{fill:var(--acc)}
 .staff .bl{stroke:var(--mut);stroke-width:1.1}
 .staff .nl{font:600 9px 'Inter Tight',sans-serif;fill:var(--acc);text-anchor:middle}
@@ -697,6 +697,7 @@ textarea.code{height:110px;resize:none;color:var(--ink)}
 .lb rect{fill:rgba(255,255,255,.13)}
 .lb.miss .lw,.lb.slip .lw{fill:var(--ink)}
 .lb.ok rect{fill:rgba(126,211,161,.6)}.lb.cur rect,.lb.late rect,.lb.early rect{fill:var(--acc)}.lb.miss rect,.lb.slip rect{fill:rgba(240,133,122,.6)}.lb.short rect{fill:rgba(126,211,161,.3)}
+.staff.song .lanes.low .lw{font-size:calc(11*var(--u,1px))}
 .staff.song .lw{font:600 calc(13*var(--u,1px)) 'Inter Tight',sans-serif;fill:var(--accink)}
 .staff.song .lct{font:500 calc(13*var(--u,1px)) 'Inter Tight',sans-serif;fill:var(--ink2);text-anchor:middle}.staff.song .lct.on{fill:var(--ink);font-weight:600}.staff.song .lct.now{fill:var(--acc)}
 .staff.song .hl{font:600 calc(14*var(--u,1px)) 'Inter Tight',sans-serif;fill:var(--acc)}
@@ -705,7 +706,9 @@ textarea.code{height:110px;resize:none;color:var(--ink)}
 .staff.song path.nh{vector-effect:non-scaling-stroke} /* the heads are scaled outlines: without it their line is too thin to see */
 .staff.song .wrg .nh,.staff.song .wrg .acc{fill:var(--neg)}
 .staff.song .wrg .led{stroke:var(--neg)}
-.staff.song .wl{font:600 calc(14*var(--u,1px)) 'Inter Tight',sans-serif;fill:var(--neg)}
+.staff.song .wl{font:600 var(--lf,11px) 'Inter Tight',sans-serif;fill:var(--neg)}
+.staff.song .wl.m{text-anchor:middle}
+.staff.song .wrg :is(.nh,.acc,.wl){stroke:var(--bg);stroke-width:3px;paint-order:stroke;stroke-linejoin:round;vector-effect:non-scaling-stroke} /* a wrong key stands out from the notes around it */
 .staff.song .rest{fill:#8d9097}
 .staff.song .rest .rst{fill:none;stroke:#8d9097;stroke-width:1.6}
 .staff.song .col{fill:rgba(232,160,124,.13)}
@@ -719,7 +722,7 @@ textarea.code{height:110px;resize:none;color:var(--ink)}
 .btn.sm{height:32px;padding:0 12px;font-size:13px;border-radius:8px}
 .vseg{align-self:center}
 .sh-top{display:flex;align-items:center;justify-content:space-between;gap:10px}
-.howto{display:flex;flex-direction:column;gap:14px;overflow-y:auto;max-height:70vh}
+.howto{display:flex;flex-direction:column;gap:14px;overflow-y:auto;flex:1 1 auto;min-height:0}
 .hw{display:flex;flex-direction:column;gap:6px;padding-top:12px;border-top:1px solid var(--line)}
 .hw:first-child{border-top:0;padding-top:0}
 .hw .meta{font-size:13px;line-height:1.45}
@@ -844,7 +847,7 @@ svg.rcst .cn.on{font-size:17px;font-weight:600;fill:var(--accink)}
 .srs{display:block;margin:4px auto 2px;width:min(100%,400px);height:auto;overflow:visible}
 .srs.grand{width:min(100%,340px)}
 .srbox.intro .srs{width:min(100%,460px)}
-.srs .sl{stroke:var(--mut);stroke-width:1.1}
+.srs .sl{stroke:var(--mut);stroke-width:.8}
 .srs .sl.hi{stroke:var(--acc);stroke-width:2.2}
 .srs .gl{fill:var(--ink)}
 .srs .gl.tgt{fill:var(--acc)}.srs .gl.ok{fill:var(--pos)}.srs .gl.bad{fill:var(--neg)}
@@ -931,11 +934,9 @@ svg.rcst .cn.on{font-size:17px;font-weight:600;fill:var(--accink)}
 .pspot .ptx{flex:1 1 240px;min-width:0}
 /* the eye button (0.44.0): letters on the song screen only while it is held. The letters are drawn all the time but hidden
    (visibility, never display), so showing them cannot move the staff or the timeline; the box takes the class `eye` */
-.staff.song .eyt{font:600 8px 'Inter Tight',sans-serif;fill:#17181b}
-.staff.song .eyt.in{text-anchor:middle}.staff.song .eyt.a{font-size:7.4px}
-.staff.song .eyt.out{font-size:calc(11*var(--u,1px))}
-.staff.song .eyt.out,.staff.song .eyt.hol{fill:var(--ink)}
-.staff.song .eyt.hol.past{fill:var(--pos)}.staff.song .eyt.hol.cur,.staff.song .eyt.out.cur{fill:var(--acc)}
+.staff.song .eyt{font:600 var(--lf,11px) 'Inter Tight',sans-serif;fill:var(--ink)} /* always beside its note, one look at every size */
+.staff.song .eyt.lf{text-anchor:end}
+.staff.song .eyt.past{fill:var(--pos)}.staff.song .eyt.cur{fill:var(--acc)}
 .staff.song .eyl,.tl .eyl{visibility:hidden}
 .tlbox.eye .eyl{visibility:visible}
 
@@ -1107,7 +1108,6 @@ button.chip{height:44px}.lhx{min-height:44px}
 .fline .btns{flex:none;flex-wrap:nowrap}.fline .btns:empty{display:none}
 .fline .btns .btn{height:32px;padding:0 12px;font-size:13px;border-radius:8px}
 .fline .tries{flex:none;font-size:13px;line-height:18px;font-weight:600;color:var(--ink2);white-space:nowrap}
-.fline .btn.rsshow.new{color:var(--acc)}
 .tlink[hidden]{display:none!important}
 .fhint{display:inline-flex;align-items:center;gap:8px;color:var(--ink2);font-size:14px;line-height:18px}
 .dock{flex:none;display:flex;align-items:center;gap:8px;padding:6px 12px 12px;min-width:0}
@@ -1125,6 +1125,7 @@ button.chip{height:44px}.lhx{min-height:44px}
 .stepper select option{color:#111;background:#fff}
 @media (max-width:699px){
   .fline{flex-wrap:wrap}.fline .fb{flex:1 1 200px}
+  .fstage~.fline{min-height:64px} /* room for two lines of words from the start: the notes do not move when the words change */
   .dock{flex-wrap:wrap;padding:6px 8px 8px;gap:6px}
   .dock .btn{padding:0 9px}
   .stepper button{width:36px}
@@ -1434,6 +1435,8 @@ button.chip{height:44px}.lhx{min-height:44px}
 .stat span{font-size:13px;line-height:18px;color:var(--ink2)}
 .stat .sp{flex:1 1 0}
 @media (max-width:599px){.stat{gap:6px 14px}.stat div{min-width:0}.stat span{white-space:nowrap}}
+@media (max-width:599px){.flres .stat{gap:6px 12px;align-items:flex-start}.flres .stat div{max-width:72px}.flres .stat span{display:block;white-space:normal;line-height:16px}.flres .stat .sp{display:none}.flres .stat .tlink{margin-left:auto;min-width:0}} /* the four numbers of a Flow result in one row: the notes keep the height */
+@media (max-width:389px){.flres .stat{gap:6px 8px}.flres .stat div{max-width:58px}}
 .stat .tlink,.tlink.det{display:inline-flex;align-items:center;gap:2px;min-height:44px;font-weight:500}.tlink>svg{flex:none;width:18px;height:18px;color:var(--ink2);fill:none;stroke:currentColor;stroke-width:1.8}
 .fline .fb :is(.hi,.pos,.neg){font-weight:500}.fline .fb b.pos,.fline .fb .pos{color:var(--pos)}
 .flow .staff.song .nt .nh.bad{stroke:var(--neg)}.flow .staff.song .nt .nh.bad:not(.o){fill:var(--neg)}
@@ -1497,7 +1500,7 @@ button.chip{height:44px}.lhx{min-height:44px}
 .foot[hidden]{display:none}
 .foot i{width:22px;height:8px;border-radius:4px;background:var(--line);transition:transform .06s}
 .foot.dn{color:var(--ink)}.foot.dn i{background:var(--acc);transform:translateY(3px)}
-.pedsheet{display:flex;flex-direction:column;gap:10px;overflow-y:auto;max-height:70vh}
+.pedsheet{display:flex;flex-direction:column;gap:10px;overflow-y:auto;flex:1 1 auto;min-height:0}
 .pedsheet p{margin:0}
 .pedsheet .zoom{width:100%;flex:none;display:block}
 .pedsheet .zoom text{font-size:11px;font-weight:500;fill:var(--mut)}
@@ -1886,3 +1889,151 @@ button.chip{height:44px}.lhx{min-height:44px}
 .rsheet .res>div{display:flex;flex-direction:row-reverse;align-items:baseline;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)}
 .rsheet .res .kpi{font-size:17px}
 .pedsheet details summary{min-height:44px;display:flex;align-items:center;font-size:13px;font-weight:600;color:var(--ink2);border-top:1px solid var(--line);cursor:pointer}
+
+/* ---------- The screen that ends a round (js/endview.js, check 1231 part 3): the number, one line, Again + Done, rows ---------- */
+.main.les>.ehead{display:none}
+.edone .hero{margin-top:2px}.edone .hunit{font-size:20px;line-height:28px;font-weight:500;color:var(--ink2);letter-spacing:-.01em}
+.eline{margin:4px 0 0;font-size:15px;line-height:22px;max-width:52ch}.eline b{font-weight:600}
+.edone .tgo{margin:14px 0 10px}
+.edone .efacts{border-top:1px solid var(--line)}
+.edone .why{display:block;max-height:none;overflow:visible;font-size:13px;line-height:18px;color:var(--ink2);margin:8px 0 0}
+.edone .chip{height:auto;min-height:0;padding:0;background:none;border-radius:0;font-size:13px;color:var(--ink2)}
+.edone .rows{margin:0;padding:0;background:none}
+.edone .bar{margin:4px 0 8px}
+/* one beat as a bar, light to dark: the lighter the part, the more the tempo goes up; the white line is his time */
+.bshare{height:28px}.bshare i,.bshare i b{font-style:normal}
+.bshare i b,.bshare .z0 b,.bshare .z1 b{color:var(--ink)}
+.bshare .z0{background:rgba(255,255,255,.26)}.bshare .z1{background:rgba(255,255,255,.18)}.bshare .z2{background:rgba(255,255,255,.11)}.bshare .z3{background:rgba(255,255,255,.05)}.bshare .z3 b{color:var(--ink2)}
+.edone .prow2 .no:empty{display:none}
+.edone .tgo{gap:8px 6px}.edone .tgo .btn{padding:0 12px}
+.edone .tline{max-width:none;margin:0}.edone .tline:last-of-type{border-bottom:0}
+
+/* ---------- Played without looking (By feel, Moves, Shifts, Chords by feel): the name, two short bars for its time, what is next ---------- */
+.fbig{display:grid;place-items:center;text-align:center}.fbig.beat{animation:beat .28s cubic-bezier(.34,1.5,.64,1)}
+.dstage .feel .nname,.dstage .feel .chname{font-size:clamp(88px,22vh,176px);line-height:1;letter-spacing:-.03em}
+.dstage .feel .nname.long{font-size:clamp(56px,14vh,104px)}
+.hnd,.hnd.hand{padding:0;background:none;font-size:15px;line-height:20px;font-weight:500;color:var(--ink2)}
+.beats{display:flex;gap:10px;margin-top:4px}.beats i{width:44px;height:6px;border-radius:3px;overflow:hidden;background:rgba(255,255,255,.14)}
+.beats b{display:block;width:0;height:100%;border-radius:3px;background:var(--acc)}.beats.ok b{background:var(--pos)}.beats.bad b{background:var(--neg)}
+.feel .shnext{font-size:15px;line-height:20px;color:var(--ink2);min-height:20px}
+.dstage .feel{padding-bottom:36px}.dstage .feel>.fl{position:absolute;left:0;right:0;bottom:6px;font-size:15px;line-height:20px;color:var(--ink2)}
+.dstage .feel>.fl.ok{color:var(--pos)}.dstage .feel>.fl.bad{color:var(--neg)}
+.dstage .feel .ichip{height:auto;padding:0;background:none;color:var(--ink);font-size:15px}.dstage .feel .ichip.dim{color:var(--ink2)}.dstage .feel .from{font-size:15px;color:var(--ink2)}
+.dstage .bdots i{width:44px;height:6px;border-radius:3px}
+.main.les .dstep{display:none}
+.stepper .v:not(button){display:grid;place-items:center}
+
+/* ---- Rhythm and Left hand from memory in the new design (2026-12-31): no plates, no outlines, no hatching; note blocks are grey,
+   copper is the bar or beat of now and what was off the beat, green right, red wrong ---- */
+.rrun .mstate{display:block;height:auto;min-height:20px;padding:0;margin:0 0 8px;background:none;font-size:14px;font-weight:500;color:var(--ink2)}
+.rrun .mstate.on{background:none;color:var(--ink2)}
+.rrun .mstate.off{background:none;color:var(--acc)}
+.rrun .mstate.back{background:none;color:var(--ink)}
+.rbars{gap:16px 20px}
+.rbar{border-radius:0;background:none;padding:6px 0 2px;border-top:2px solid var(--line)}
+.rbar.now,.rbar.quiet.now{box-shadow:none;border-top-color:var(--acc)}
+.rbar.quiet{box-shadow:none;background:none}
+.rbar .ql{fill:var(--mut);font-weight:500}
+.rbar .bt{stroke:var(--line);stroke-dasharray:none}
+.rbar .nb,.pmini .nb{fill:var(--blk2);stroke:none}
+.rbar.quiet .nb:not(.ok):not(.early):not(.late):not(.short):not(.miss){opacity:.6}
+.rbar .nb.ok{fill:color-mix(in srgb,var(--pos) 30%,transparent);stroke:none}
+.rbar .nb.early,.rbar .nb.late,.rbar .nb.short{fill:color-mix(in srgb,var(--acc) 30%,transparent);stroke:none}
+.rbar .nb.miss{fill:color-mix(in srgb,var(--neg) 26%,transparent);stroke:none}
+.rcsteps button{gap:5px}
+.rcsteps button i,.rcsteps button.done i{width:auto;height:auto;border-radius:0;background:none;color:var(--mut);font-size:13px}
+.rcstaff{background:none;border-radius:0;padding:6px 0 4px}
+svg.rcst .hnd.r,svg.rcst .hnd.l,svg.rcst .rl.app{fill:var(--mut)}
+svg.rcst .appbg{fill:rgba(255,255,255,.035)}
+.rcwhich{gap:20px}
+.rcwhich button{border-radius:0;background:none;padding:8px 0;box-shadow:inset 0 -2px 0 var(--line)}
+.rcwhich button.play{box-shadow:inset 0 -2px 0 var(--ink)}
+.rcwhich button.right{box-shadow:inset 0 -2px 0 var(--pos)}
+.rcwhich button.wrong{box-shadow:inset 0 -2px 0 var(--neg)}
+.rcwhich .lb{font-size:14px;color:var(--ink2)}
+.rcres,.rcres.no{border-radius:0;padding:0;background:none}
+.rccourse .num,.rccourse .th.done .num,.rccourse .th.now .num{width:20px;height:auto;border-radius:0;background:none;color:var(--mut);font-size:14px;justify-content:flex-start}
+.rccourse .th.now .num,.rccourse .th.now .t{color:var(--ink);font-weight:600}
+.rccourse .sd i.ok{background:var(--mut)}
+.rclegend i{width:8px;height:8px}
+.lhm{gap:18px}
+.lhm .sech{margin-top:0}
+.lhs{display:grid;grid-auto-flow:column;grid-auto-columns:calc((100% - 54px) / 10);gap:6px;scroll-snap-type:x proximity}
+.lhb{width:auto;min-width:0;border-radius:0;background:none;padding:8px 2px;scroll-snap-align:start;border-top:2px solid var(--line)}
+.lhb[aria-pressed="true"]{box-shadow:none;border-top-color:var(--acc)}
+.lhb .bn{font-size:12px;color:var(--mut)}
+.lhb .ps{font-size:14px}
+.lhb .pt,.lhb .as,.lhb.kn .as{font-size:12px;color:var(--mut)}
+.lhxs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+.lhxs::-webkit-scrollbar{display:none}
+.lhx{flex:none;min-height:44px;white-space:nowrap}
+@media (max-width:599px){.lhs{grid-auto-columns:calc((100% - 24px) / 5)}}
+@media (max-width:599px){
+  .rcsteps{flex-wrap:nowrap;overflow-x:auto;column-gap:12px;scrollbar-width:none}
+  .rbar svg{overflow:visible}
+  .rbar .bn,.rbar .ql{font-size:17px}
+  .rbar .ct{font-size:18px}
+}
+
+/* ---- Recordings, the player and Compare in the new design (2026-12-31): no plates, the title on every width, ordinary buttons ---- */
+.pltop.top{height:auto;min-height:56px}
+.pltop .ltt h1{white-space:nowrap}
+.recdots svg{fill:currentColor;stroke:none}
+.pl{gap:14px;padding-left:16px;padding-right:16px}
+.pstaff,.pwave,.pkb,.cw{background:none;border-radius:0;padding:0}
+.pwave{border-top:1px solid var(--line);padding-top:10px}
+.plsay{padding:3px 0}
+.pdock{gap:10px;padding-bottom:4px}
+.pdock .btn,.pdock .btn.sq,.pdock .seg{height:40px}
+.pdock .pp{width:56px;height:40px;border-radius:10px;background:var(--acc)}
+.cw{border-top:1px solid var(--line);padding-top:10px}
+.cw.hear{box-shadow:none;border-top-color:var(--acc)}
+.cw .key{width:14px;height:3px;border-radius:2px}
+.ct{gap:0 20px}
+.ct>div{background:none;border-radius:0;padding:0}
+.recrow .meta,.reccard .meta{text-wrap:pretty}
+.reccard .wn,.reccard .wd{white-space:nowrap}
+.nb{display:inline-block;max-width:100%}
+@media (max-width:599px){.reccard span.recib{display:none}}
+/* Titles keep the tails of g and y: the line is taller than the letters where the text is cut at the edge */
+.top h1{line-height:1.35}
+
+/* ---- Left hand patterns, bar details, the start of a song lesson (2026-12-31): grey bars, copper only for the picked or the weak ---- */
+.mini{background:none;border-radius:0}
+.mini .n{fill:var(--mut);opacity:.8}
+.prow[aria-pressed="true"]{background:none;border-radius:0;border-top-color:var(--line)}
+.prow[aria-pressed="true"]+.prow{border-top-color:var(--line)}
+.prow[aria-pressed="true"] .mini .n{fill:var(--acc);opacity:1}
+.prow[aria-pressed="true"] .t{color:var(--acc)}
+.prow.cur .t::after{content:none}
+.gmb{height:5px;border-radius:3px;background:var(--blk2)}
+.gmb i,.gmb i.good,.gmb i.mid{border-radius:3px;background:var(--mut)}
+.gmb i.low{background:var(--acc)}
+.btn.gstart{width:auto;align-self:flex-start;justify-self:start;min-width:140px}
+.gfoot{text-align:left}
+.gprev{background:none;border-radius:0;padding:0}
+.gstart-sc .row>.no{width:20px;flex:none;color:var(--mut);font-size:14px;font-variant-numeric:tabular-nums}
+
+/* ---- Progress and the lists on a wide screen (2026-12-31): grey bars, copper only today; the lists start under the title ---- */
+.dbars i .sp,.dbars i .sa,.dbars i .su{background:var(--mut);opacity:.55}
+.dbars .db.now .sp,.dbars .db.now .sa,.dbars .db.now .su{background:var(--acc);opacity:1}
+.scroll.one{max-width:none;margin:0}
+
+/* ---- A drill inside a lesson (2026-12-31): the lesson's header and its progress line only; under them how far the round is and the tempo ---- */
+.main.les>.dprog{display:none}
+.main.les .dhead .bpm{display:inline}
+.ddock>.ldock>.sp{display:none} /* Next and Skip step stand together in the right corner */
+.nxp{background:none;border-radius:0;padding:4px 0}
+.rtc.sug::after{top:auto;left:7px;right:7px;bottom:5px;width:auto;height:2px;border-radius:1px;background:var(--line2)} /* the stage to do next: a grey line, the open one a copper line */
+@media (max-width:599px){.dock #runBtn.pri{margin-left:auto}}
+
+/* ---- Buttons of a sheet (2026-12-31): as wide as their words, the copper one first ---- */
+.sheet .btns,.sheet .btns.eq{justify-content:flex-start}
+.sheet .btns>.btn,.sheet .btns.eq>.btn{flex:0 1 auto;width:auto}
+.sheet .btns:not(.tgo)>.btn.pri{order:-1}
+.sheet>.btn{align-self:flex-start;width:auto}
+.edone>.pn:last-child:empty{display:none}
+
+/* ---- Song screen (2026-12-31): the Join hands line is text, not a plate; mistakes are copper like everywhere ---- */
+.frame>#drillbox>*{background:none;border-radius:0;padding-left:0;padding-right:0}
+.atb.y span,.atleg i.y{background:var(--acc)}

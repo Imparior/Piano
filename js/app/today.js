@@ -137,12 +137,12 @@ export function todayInfo() {
   const lesKind = card && SIT_TYPE[cfg.lesKind] ? cfg.lesKind : 'full';
   const list = rows.map((b, i) => {
     const piece = b.part === 'piece' || b.lad || b.lesson, st = !on ? '' : i < S.ses.block ? 'd' : i === S.ses.block ? 'n' : '', none = st === 'd' && !b.n;
-    return { st, no: none, t: piece ? songShort(songs, (b.p || ses.parts[i]).song) : b.title, s: none ? 'Skipped' : String(b.text).replace(' · ', '. '), why: b.why, role: b.part === 'tech' ? [b.role, b.track].filter(Boolean).join(', ') : '', min: b.min + ' min' };
+    return { st, no: none, t: piece ? songShort(songs, (b.p || ses.parts[i]).song) : b.title, s: none ? 'Skipped' : b.text === b.title ? '' : String(b.text).replace(' · ', '. '), why: b.why, role: b.part === 'tech' ? [b.role, b.track].filter(Boolean).join(', ') : '', min: b.min + ' min' };
   });
   const rep = E.practiceReport(ST.data, now, tz), today = E.dayOf(now, tz);
   const week = Array.from({ length: 7 }, (_, i) => { const day = today - 6 + i, d = rep.days.find((x) => x.day === E.dayLabel(day)); return { min: d ? Math.round(d.ms / 60000) : 0, name: i === 6 ? 'Today' : new Date(day * 86400000).toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' }) }; });
   return {
-    list, lesKind, week, wait: wait && { ...wait, left: leftText(wait.left), rows: gdPlan().map((r) => ({ ...r, min: r.min || '' })) }, left: on ? leftText({ ms: sesLeft() }) : '',
+    list, lesKind, week, wait: wait && { ...wait, left: leftText(wait.left), rows: wait.rows.map((r) => ({ ...r, min: r.min || '' })) }, left: on ? leftText({ ms: sesLeft() }) : '',
     sit: !on && !wait && lesKind !== 'full' ? gdTodayPlan(card.song, lesKind) : null,
     ses: S.ses, plan: ses, kind, len: sesLen(),
     rows,
@@ -251,6 +251,28 @@ export function sesStart(only) {
   clearInterval(sesTm);
   sesTm = setInterval(sesTick, 500);
   sesGo(0);
+}
+
+// The open lesson as plain data, for paused.js; null = none. Clock values of performance.now() are kept as what is left.
+export function sesSave() {
+  const ses = S.ses;
+  if (!ses || !ses.on) return null;
+  return { ...ses, moveTm: null, bEnd: 0, bLeft: ses.bEnd ? ses.bEnd - performance.now() : 0, sheetAt: 0, autoAt: 0, auto: 0,
+    blocks: ses.blocks.map((b) => { const at = b.run ? b.runs.indexOf(b.run) : -1; return { ...b, run: at < 0 ? b.run : null, runAt: at }; }) };
+}
+
+export function sesRestore({ bLeft, ...x }) {
+  if (S.ses.on) return;
+  const now = performance.now();
+  const blocks = x.blocks.map(({ runAt, ...b }) => {
+    if (runAt >= 0) b.run = b.runs[runAt];
+    // the run starts anew: nothing of it is waiting to end; a piece block's sitting gets the minutes that are left
+    if (b.run) Object.assign(b.run, { doneAt: 0, ending: false }, b.run.type === 'guide' && b.ms > 60000 ? { min: Math.max(2, b.run.min - Math.floor(b.ms / 60000)) } : {});
+    return b;
+  });
+  S.ses = { ...x, blocks, last: now, bEnd: bLeft ? now + bLeft : 0 };
+  clearInterval(sesTm);
+  sesTm = setInterval(sesTick, 500);
 }
 
 export function sesTick() {

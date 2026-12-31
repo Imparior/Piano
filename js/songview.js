@@ -1,6 +1,7 @@
 // Song screens: static two-hand timeline (SVG string) and the song list / practice / import markup.
 // Pure string builders, no DOM access. The timeline never moves: the whole range is visible, the current step is highlighted.
 import * as E from './engine/index.js';
+import { ICON } from './frameparts.js';
 import * as FLV from './flowview.js';
 import * as FR from './frameview.js';
 import { PED_H } from './pedalview.js';
@@ -200,7 +201,7 @@ export function stepWords(st) {
   const mode = MODE_OF[st.mode] || 'notes';
   const where = barsText(st.from, st.to) + ' · ' + HAND_LABEL[st.hands];
   const title = st.kind === 'loop' ? 'Loop ' + barsText(st.from, st.to).toLowerCase() : st.kind === 'joint' ? 'Joint · ' + barsText(st.from, st.to).toLowerCase() : where + (mode === 'recall' ? ', from memory' : '');
-  const btn = st.kind === 'loop' ? 'Start the loop' : st.kind === 'pattern' ? 'Learn ' + barsText(st.from, st.to).toLowerCase() + ', ' + HAND_LABEL[st.hands] : st.kind === 'joint' ? 'Play ' + barsText(st.from, st.to).toLowerCase() : 'Start ' + MODE_LABEL[mode];
+  const btn = st.kind === 'loop' ? 'Start the loop' : st.kind === 'pattern' ? 'Learn ' + barsText(st.from, st.to).toLowerCase() + ', ' + HAND_LABEL[st.hands] : st.kind === 'joint' ? 'Play ' + barsText(st.from, st.to).toLowerCase() : `Start ${mode === 'recall' ? 'from memory' : MODE_LABEL[mode]}, ${barsText(st.from, st.to).toLowerCase()}`;
   return { cap: 'Next · ' + MODE_LABEL[mode], title: st.kind === 'loop' || st.kind === 'joint' ? title + ' · ' + HAND_LABEL[st.hands] : title, btn, mode };
 }
 
@@ -297,7 +298,6 @@ export function vImportSheet(S) {
 
 /* ---------- Accompaniment (0.20.0, redesign stage 6; mockup approved 2026-12-10) ---------- */
 const DOWN = '<path d="M6 9l6 6 6-6"/>';
-const TAGC = { ok: 'ok', now: 'now', ahead: 'ahead', ready: '' };
 // Memory modes of Recall (thread F): the help the staff gives (Notes, Heads, First notes, None; a try with notes on the screen is
 // practice, only None is from memory), whether the help fades by itself, and where a try starts. m = { fade, auto, start,
 // canStart (the range has a bar to start from), line (what the level shows), hint (one line under it) }
@@ -330,9 +330,9 @@ export function nextPosHtml(keys, names, bar) {
 
 // The "Left hand" bar on the song screen. lh = { name, step, st, label, view: 'keys'|'chords', pedal }
 export function lhBar(lh) {
-  return `<div class="lhbar"><p class="cap">Left hand</p><button class="lhpick" data-act="sg" data-x="pats">${esc(lh.name)}<svg viewBox="0 0 24 24">${DOWN}</svg></button><span class="stag">Step ${lh.step}</span><span class="stag ${TAGC[lh.st] || ''}">${esc(lh.label)}</span><span class="sp"></span>
+  return `<div class="lhbar"><p class="cap">Left hand</p><button class="lhpick" data-act="sg" data-x="pats">${esc(lh.name)}<svg viewBox="0 0 24 24">${DOWN}</svg></button><span class="meta">Step ${lh.step}, ${esc(lh.label.toLowerCase())}</span><span class="sp"></span>
     <button class="btn ghost" data-act="sg" data-x="chords">Chords</button>
-    <div class="seg">${[['keys', 'Keys'], ['chords', 'Chord names']].map(([v, l]) => `<button aria-pressed="${lh.view === v}" data-act="sg" data-x="lhview" data-v="${v}">${l}</button>`).join('')}</div>
+    <div class="seg">${[['keys', 'Keys'], ['chords', 'Chord names']].map(([v, l]) => `<button aria-pressed="${lh.view === v}" data-act="sg" data-x="lhview" data-v="${v}">${l}</button>`).join('')}</div>${lh.staff ? '<span class="meta">Chord names are written in the Timeline view</span>' : ''}
     <span class="tog meta">Pedal<button class="sw" role="switch" aria-checked="${!!lh.pedal}" data-act="sg" data-x="pedal" aria-label="Pedal"></button></span></div>`;
 }
 
@@ -360,14 +360,14 @@ function miniPat(song, pid) {
 
 // Pattern picker. states = E.patternStates(...); cur = pattern in use; sel = the row tapped.
 export function patSheet(song, states, cur, sel) {
-  const rows = states.map((x) => `<button class="prow${x.id === cur ? ' cur' : ''}" aria-pressed="${x.id === sel}" data-act="sg" data-x="psel" data-v="${x.id}">${miniPat(song, x.id)}<div><div class="t">${esc(x.name)} <span class="stag">Step ${x.step}</span><span class="stag ${TAGC[x.st] || ''}">${esc(x.label)}</span></div><div class="d">${esc(x.d)}</div>${x.st === 'ahead' && x.id === sel ? `<div class="w">Needs ${esc(x.waits.join(', '))}. You can still use it: the app puts a 2-minute drill of it right before the piece.</div>` : ''}</div><span class="btn ghost" data-act="sg" data-x="plisten" data-v="${x.id}">Listen</span></button>`).join('');
+  const rows = states.map((x) => `<button class="prow${x.id === cur ? ' cur' : ''}" aria-pressed="${x.id === sel}" data-act="sg" data-x="psel" data-v="${x.id}">${miniPat(song, x.id)}<div><div class="t">${esc(x.name)}</div><div class="meta">Step ${x.step}, ${esc(x.label.toLowerCase())}${x.id === cur ? ', in use' : ''}</div><div class="d">${esc(x.d)}</div>${x.st === 'ahead' && x.id === sel ? `<div class="w">Needs ${esc(x.waits.join(', '))}. You can still use it: the app puts a 2-minute drill of it right before the piece.</div>` : ''}</div><span class="btn ghost" data-act="sg" data-x="plisten" data-v="${x.id}">Listen</span></button>`).join('');
   const x = states.find((q) => q.id === sel) || states[0];
   const seg = E.harmSegs(song)[0], ns = E.lhNotes(song, x.id).filter((n) => n.t < seg.t + seg.d - 1e-6), fg = {}, st = {};
   ns.forEach((n) => { fg[n.m] = n.f; st[n.m] = 'lh'; });
   const keys = ns.filter((n, i, a) => a.findIndex((q) => q.m === n.m) === i).map((n) => E.songLabel(song, n.m) + ' (' + n.f + ')').join(' · ');
   const lo = Math.min(40, ...ns.map((n) => n.m)), hi = Math.max(64, ...ns.map((n) => n.m));
   const use = x.id === cur ? '<button class="btn" data-act="sheet" data-v="">Keep</button>' : `<button class="btn pri" data-act="sg" data-x="puse" data-v="${x.id}">${x.st === 'ahead' ? 'Use anyway · adds a short drill' : 'Use ' + esc(x.name)}</button>`;
-  return `<div class="h2">Left hand in ${esc(song.title)}</div><p class="meta" style="margin:0">Pick how the left hand accompanies the melody. Listen plays bars 1–4 with the melody. Progress is kept per pattern; switching back loses nothing.</p>
+  return `<div class="ms-h"><h2 class="h2">Left hand in ${esc(song.title)}</h2><span class="sp"></span><button class="ib" data-act="sheet" data-v="" aria-label="Close">${ICON.x}</button></div><p class="meta" style="margin:0">Pick how the left hand accompanies the melody. Listen plays bars 1–4 with the melody. Progress is kept per pattern; switching back loses nothing.</p>
    <div class="plist">${rows}</div>
    <div class="pdet"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b>${esc(x.name)} on ${esc(seg.c)}</b><span class="meta">${esc(keys)}</span></div><div class="kb">${miniKb(st, fg, lo - (lo % 12 === 0 ? 0 : 0), hi)}</div>
    <div class="meta">Right hand stays as learned. Left hand and both hands start fresh for this pattern; bars that are the same are learned once.</div></div>
@@ -384,7 +384,7 @@ export function chordSheet(song, chords, move) {
 export function balanceBlock(b, from, n) {
   const cells = Array.from({ length: n }, (_, i) => `<span class="${b.loud.includes(from + i) ? 'w' : b.bars.includes(from + i) ? 'k' : ''}"></span>`).join('');
   const L = b.loud.length;
-  return `<div class="obs"><div class="hd"><b>Balance</b><span class="stag">Observation, not graded</span></div>
+  return `<div class="obs"><div class="hd"><b>Balance</b><span class="meta">not graded</span></div>
     <div class="two"><span>Melody</span><i class="r" style="width:${b.rh * 2.4}px"></i><b>${b.rh}</b><span>Left hand</span><i class="l" style="width:${b.lh * 2.4}px"></i><b>${b.lh}</b></div>
     <div class="meta">How hard the keys were struck: the median MIDI velocity per hand, 1 to 127.${L ? ` The left hand was louder than the melody in <b class="hi">${L} of ${b.bars.length} bars</b> (yellow). Try the left hand lighter, the melody on top.` : ' The melody was on top in every bar.'}</div>
     <div class="cells" style="grid-template-columns:repeat(${n},1fr)">${cells}</div>
@@ -405,6 +405,13 @@ export function drillPanel(x) {
   return `<div class="blk drillc"><p class="cap" style="margin:0">Trouble spot</p><div class="dt">${esc(x.title)}</div><div class="meta">${esc(x.why)}</div><div class="dchips">${chips}</div>
    <div class="meta">${x.last ? 'This is the fragment you started from.' : 'Grows one size after ' + x.need + ' clean tries in a row. Now: ' + x.row + ' of ' + x.need + '.'}</div>${x.grew ? `<div class="meta">${esc(x.grew)}</div>` : ''}
    <div class="btns"><button class="btn" data-act="song-unloop">Back to ${esc(x.back.toLowerCase())}</button></div></div>`;
+}
+
+// The running Join hands step above the notes: what is played, how far he is, and the next step once this one is done.
+export function joinLine(j) {
+  if (!j || !j.status) return '';
+  const nx = j.done && j.steps.find((s) => s.sug);
+  return `<div class="blk drillc jnline"><div class="meta">Join hands · ${esc(j.where)} · ${esc(j.status)}</div>${nx ? `<div class="btns"><button class="btn pri" data-act="jn-pick" data-v="${nx.id}">Next: ${esc(nx.label)}</button></div>` : ''}</div>`;
 }
 
 // Join hands (0.47.0): the button and, when open, the six steps. j = { open, where, status, line, steps: [{ id, label, sub, on, sug }] }

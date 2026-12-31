@@ -88,7 +88,7 @@ for (let i = 0; i < 20; i++) {
 ok(staleLabels === 0, 'task label always matches the task (no stale label after auto-next)');
 await waitFor(async () => (await st()).screen === 'summary', 3000);
 ok((await st()).screen === 'summary', 'round of 20 ends on the summary screen');
-ok((await page.evaluate(() => document.querySelectorAll('.kpi')[0].textContent)) === '100%', 'summary: 100% first try');
+ok((await page.evaluate(() => document.querySelector('.edone .efacts .num').textContent)) === '100%', 'summary: 100% first try');
 await shot('05-summary');
 let stored = await page.evaluate(() => JSON.parse(localStorage.getItem('piano.data.v1')));
 ok(stored.rounds.length === 1 && stored.rounds[0].n === 20 && stored.rounds[0].ok === 20, 'round saved to localStorage (20/20)');

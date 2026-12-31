@@ -16,10 +16,10 @@ import { WORD_NAME, barFacet, wordOf } from './barword.js';
 import { fragments } from './guide.js';
 
 export const MEASURES = [
-  ['notes', 'Notes', 'Clean tries with the notes on the screen'],
-  ['steadiness', 'Steadiness', 'An even pace, no stops or stumbles inside a try'],
-  ['rhythm', 'Rhythm', 'Notes in time with the click'],
-  ['memory', 'Memory', 'Clean tries with the notes hidden'],
+  ['notes', 'Right notes', 'Clean tries with the notes on the screen'],
+  ['steadiness', 'No stops', 'An even pace, no stops or stumbles inside a try'],
+  ['rhythm', 'In time', 'Notes in time with the click'],
+  ['memory', 'From memory', 'Clean tries with the notes hidden'],
 ];
 
 const level = (v) => (v == null ? 'none' : v >= FACETS.good ? 'good' : v >= 0.5 ? 'mid' : 'low');

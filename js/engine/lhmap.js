@@ -113,13 +113,13 @@ export const lhChangeBars = (c) => (c.bars.length > 1 ? 'bars ' + lhBarsText(c.b
 
 // ---------- the exercises ----------
 export const LHM_EX = [
-  { id: 'all', label: 'Whole left hand', kind: 'open', line: 'Opens Learn with the left hand on these bars.' },
-  { id: 'chg', label: 'Only the changes', kind: 'task', line: 'Play only the first sound of each bar, in order. No clock; the app shows the bar number, not the notes.' },
-  { id: 'next', label: 'What comes next', kind: 'task', line: 'The position of one bar is shown. Play the first sound of the next bar. Nothing else is shown until you try.' },
+  { id: 'all', label: 'Whole hand', kind: 'open', line: 'Opens Learn with the left hand on these bars.' },
+  { id: 'chg', label: 'Changes', kind: 'task', line: 'Play only the first sound of each bar, in order. No clock; the app shows the bar number, not the notes.' },
+  { id: 'next', label: 'Next bar', kind: 'task', line: 'The position of one bar is shown. Play the first sound of the next bar. Nothing else is shown until you try.' },
   { id: 'rand', label: 'Start anywhere', kind: 'task', line: 'The app names a learned bar. Play from its first sound and go on, bar by bar. No keys are shown.' },
-  { id: 'lr', label: 'With app right hand', kind: 'open', join: 'left', line: 'Opens Join hands: you play the left hand, the app sounds the right hand.' },
-  { id: 'rl', label: 'Right, app plays left', kind: 'open', join: 'right', line: 'Opens Join hands: you play the right hand, the app sounds the left hand.' },
-  { id: 'seq', label: 'Rebuild from memory', kind: 'task', line: 'Play three to six positions in order from memory. Nothing is shown; the result tells which one was missing.' },
+  { id: 'lr', label: 'App plays right', kind: 'open', join: 'left', line: 'Opens Join hands: you play the left hand, the app sounds the right hand.' },
+  { id: 'rl', label: 'App plays left', kind: 'open', join: 'right', line: 'Opens Join hands: you play the right hand, the app sounds the left hand.' },
+  { id: 'seq', label: 'Rebuild', kind: 'task', line: 'Play three to six positions in order from memory. Nothing is shown; the result tells which one was missing.' },
 ];
 export const lhEx = (id) => LHM_EX.find((x) => x.id === id) || LHM_EX[2];
 
