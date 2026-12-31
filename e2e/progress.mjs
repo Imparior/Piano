@@ -154,7 +154,7 @@ const shot = async (page, n) => { if (shots) await page.screenshot({ path: `${sh
   const rows = await page.$$eval('.pdays', (a) => [...a[0].querySelectorAll('.dayrow')].map((r) => [r.querySelector('.t').textContent.trim(), r.querySelector('.meta').textContent.trim(), r.querySelector('.dtime').textContent.trim()]));
   const y = rows.find((r) => r[0].startsWith('Yesterday'));
   ok(y && y[2].startsWith('~') && /\d+ h|\d+ min/.test(y[2]), 'yesterday has an estimated time: ' + JSON.stringify(y));
-  ok(y && /300 tasks/.test(y[1]) && /%/.test(y[1]) && /6 song tries/.test(y[1]) && !/Keys only/.test(y[1]), 'yesterday row shows tasks, accuracy and song runs: ' + (y && y[1]));
+  ok(y && /300 tasks/.test(y[1]) && /%/.test(y[1]) && /6 finished song tries/.test(y[1]) && !/Keys only/.test(y[1]), 'yesterday row shows tasks, accuracy and song runs: ' + (y && y[1]));
   await shot(page, 'p3-legacy-estimate');
   ok((await page.textContent('.ptime')).includes('estimate'), 'total says part of it is an estimate');
   ok((await page.textContent('.ptime')).includes('~ = before time was measured'), 'the ~ is explained');
