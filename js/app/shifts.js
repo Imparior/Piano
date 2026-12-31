@@ -1,11 +1,12 @@
 // js/app/shifts.js: Shifts drill.. Split out of js/app.js (0.60.1), no behaviour change.
 import * as E from '../engine/index.js';
 import * as V from '../views.js';
+import { setBeats } from '../drillframe.js';
 import * as DV from '../drillviews.js';
 import { $, S, cfg, saveData } from './store.js';
 import { ST } from './state.js';
 import { go, show } from './screens.js';
-import { OK_NEXT, idleStop, okDue } from './byfeel.js';
+import { OK_NEXT, idleStop, newBpm, okDue } from './byfeel.js';
 import { flushSession, touch } from './hub.js';
 import { sesDrillDone, sesOwn } from './today.js';
 
@@ -17,14 +18,16 @@ const shBeat = () => 60000 / S.sh.bpm;
 export function shStop() { cancelAnimationFrame(shRaf); clearTimeout(shTm); if (S.sh) clearTimeout(S.sh.winTm); }
 
 // force: a session starts the step its skill needs even when the ladder has not opened it (the skill map decides there)
-export function shStart(step, force) {
+export function shStart(step, force, bpm) {
   shStop();
   const lad = E.shiftLadder(ST.data.shift);
   step = Math.max(0, Math.min(step || 0, force ? E.SHIFT_STEPS.length - 1 : lad.open - 1));
   S.shiftSel = step;
-  S.sh = { step, bpm: E.shiftStep(lad, step).bpm, q: E.shiftRound(step), i: 0, res: [], st: 'count', count: 3, paused: false, started: false, finished: false, cur: null, prev: null, frac: 0, ms: 0, pressed: [], why: '', win: null, winTm: 0, idle: 0, keyT: performance.now(), away: false };
+  S.sh = { step, force, bpm: bpm || E.shiftStep(lad, step).bpm, q: E.shiftRound(step), i: 0, res: [], st: 'count', count: 3, paused: false, started: false, finished: false, cur: null, prev: null, frac: 0, ms: 0, pressed: [], why: '', win: null, winTm: 0, idle: 0, keyT: performance.now(), away: false };
   if (S.screen === 'shift') show('shift'); else go('shift');
 }
+
+export function shBpm(d) { const D = S.sh; if (D && !D.finished) shStart(D.step, D.force, newBpm(D, d)); }
 
 export function shCount() {
   const D = S.sh;
@@ -49,8 +52,7 @@ function shLoop() {
     if (D.paused || S.sh !== D || S.screen !== 'shift') return;
     const t = performance.now() - D.t0;
     D.frac = Math.min(1, t / mv);
-    const p = $('prg');
-    if (p) { p.setAttribute('stroke-dashoffset', V.FEEL_C * (1 - D.frac)); if (D.st === 'wait') p.setAttribute('class', 'pr' + (D.frac > 0.75 ? ' warn' : '')); }
+    setBeats($('prg'), D.frac);
     if (okDue(D)) return shNext();
     if (t >= mv) { if (D.st === 'wait' && !D.win) return shJudge(null); if (D.st === 'ok') return shNext(); }
     shRaf = requestAnimationFrame(f);
@@ -90,10 +92,10 @@ export function shPaint(pulse) {
   if (pulse) { const r = $('ring'); if (r) { r.classList.remove('beat'); void r.offsetWidth; r.classList.add('beat'); } }
   const done = D.res.length, clean = D.res.filter((r) => r.ok).length, med = E.median(D.res.filter((r) => r.ok).map((r) => r.ms));
   $('pbar').style.width = Math.round((done / D.q.length) * 100) + '%';
-  $('pcount').textContent = Math.min(done + 1, D.q.length) + '/' + D.q.length;
-  $('sAcc').textContent = done ? clean + '/' + done + ' clean' : '';
+  $('pcount').textContent = Math.min(done + 1, D.q.length) + ' of ' + D.q.length;
+  $('sAcc').textContent = done ? clean + ' of ' + done + ' clean' : '';
   $('sMed').textContent = med ? 'median ' + V.fmt(med) : '';
-  $('sAcc2').textContent = done ? clean + '/' + done : '—';
+  $('sAcc2').textContent = done ? clean + ' of ' + done : '—';
   if (done) $('alog').innerHTML = DV.shiftLog(D.res);
   const pb = $('pauseBtn');
   if (pb) pb.disabled = !!D.paused;

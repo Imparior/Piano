@@ -86,7 +86,7 @@ for (const m of [48, 52, 55]) await page.evaluate((m) => __fake.off(m), m);
 await sleep(60);
 await tap([48, 52, 55]);
 await waitFor(async () => (await screen()) === 'hsum', 3000);
-ok((await screen()) === 'hsum' && /Tones: done/.test(await page.textContent('.banner')), 'step 1 summary: ' + (await page.textContent('.banner')));
+ok((await screen()) === 'hsum' && /Tones: done/.test(await page.textContent('.eline')), 'step 1 summary: ' + (await page.textContent('.eline')));
 ok((await H()).ch.C.now === 2, 'C at step 2');
 const l1 = await page.evaluate(() => window.__piano.data().log.slice(-1)[0]);
 ok(l1.key === 'chord:major:C' && l1.dep.includes('teach') && l1.mode === 'harmony', 'teaching attempt logged as dep teach');
@@ -131,13 +131,13 @@ ok((await page.$$eval('#kbw rect.ok', (a) => a.length)) === 3, 'an any-octave an
 await sleep(1200);
 await answerRound();
 await waitFor(async () => (await screen()) === 'hsum', 6000);
-ok(/Not yet: 3 of 3/.test(await page.textContent('.banner')) || /Not yet/.test(await page.textContent('.banner')), 'one miss: step 3 not passed: ' + (await page.textContent('.banner')));
+ok(/Not yet: 3 of 3/.test(await page.textContent('.eline')) || /Not yet/.test(await page.textContent('.eline')), 'one miss: step 3 not passed: ' + (await page.textContent('.eline')));
 ok((await H()).ch.C.now === 3, 'C stays at step 3');
 await page.click('[data-act=h-again]');
 await sleep(250);
 await answerRound();
 await waitFor(async () => (await screen()) === 'hsum', 6000);
-ok(/Step 4 is open/.test(await page.textContent('.banner')), 'clean round: step 4 open');
+ok(/Step 4 is open/.test(await page.textContent('.eline')), 'clean round: step 4 open');
 
 // step 4: mixed. F and G were never shown (step 1): they are not asked for; C comes between single notes
 await go('practice');
@@ -159,8 +159,8 @@ ok((await page.textContent('#hintBtn')) === 'Hint 2/2' && (await page.$$eval('#k
 await shot('h05-mixed-hint-fold');
 await answerRound();
 await waitFor(async () => (await screen()) === 'hsum', 8000);
-ok(/C is Practiced. 5 of 6 first try/.test(await page.textContent('.banner')), 'step 4: 5 of 6 first try passes, the hinted one is not first try: ' + (await page.textContent('.banner')));
-ok(/after a hint/.test(await page.textContent('.chips')), 'summary lists it as not counted');
+ok(/C is Practiced. 5 of 6 first try/.test(await page.textContent('.eline')), 'step 4: 5 of 6 first try passes, the hinted one is not first try: ' + (await page.textContent('.eline')));
+ok(/after a hint/.test(await page.textContent('.edone')), 'summary lists it as not counted');
 await shot('h06-mixed-sum-fold');
 const lg = await page.evaluate(() => window.__piano.data().log.slice(-6));
 ok(lg.every((e) => Array.isArray(e.dep) && e.mode === 'harmony'), 'harmony attempts always carry dep');
@@ -190,7 +190,7 @@ await sleep(plan.bm * 2 * 3.2);
 await shot('h09-beat-run-fold');
 await waitFor(async () => (await screen()) === 'bsum', plan.bm * 20);
 ok((await screen()) === 'bsum', 'round ends with the summary');
-ok(/7 of 8 on the beat/.test(await page.textContent('.banner')) && /40 → 60 bpm/.test(await page.textContent('.banner')), '7 of 8: the next round is at 60, not 45: ' + (await page.textContent('.banner')));
+ok(/7 of 8 on the beat/.test(await page.textContent('.eline')) && /40 → 60 bpm/.test(await page.textContent('.eline')), '7 of 8: the next round is at 60, not 45: ' + (await page.textContent('.eline')));
 ok((await page.$$eval('.tline', (a) => a.length)) === 2, 'by change, each direction apart');
 await shot('h10-beat-sum-fold');
 const hh = await H();
@@ -231,7 +231,7 @@ await shot('h12-build-wrong-fold');
 await sleep(2700);
 await answerRound();
 await waitFor(async () => (await screen()) === 'hsum', 8000);
-ok(/Step 2 is open: Fifth/.test(await page.textContent('.banner')), '11 of 12: step 2 open: ' + (await page.textContent('.banner')));
+ok(/Step 2 is open: Fifth/.test(await page.textContent('.eline')), '11 of 12: step 2 open: ' + (await page.textContent('.eline')));
 ok((await H()).build.now === 2, 'build at step 2');
 // the missed task came back in the round (every task of the step has the same base key, so it never did) ...
 const bl = await page.evaluate(() => window.__piano.data().log.filter((e) => e.key === 'build:third'));
@@ -296,7 +296,7 @@ await sleep(p5 * 2 * 2.5);
 await page.click('#bhint');
 await shot('h13-step5-hint-fold');
 await waitFor(async () => (await screen()) === 'bsum', p5 * 20);
-ok(/with a hint/.test(await page.textContent('.banner')), 'a hinted round is not counted: ' + (await page.textContent('.banner')));
+ok(/with a hint/.test(await page.textContent('.eline')), 'a hinted round is not counted: ' + (await page.textContent('.eline')));
 ok(!(await H()).ch.C.bpm, 'tempo unchanged');
 
 // step 5 is one chord: it starts at 60 bpm and one good round passes it (it crawled 40, 45, 50, 55, 60)
@@ -310,10 +310,10 @@ await page.evaluate(() => { window.__piano.state().beat.lat = 300; });
 const f5 = await firstClick();
 await page.evaluate((f) => { const D = window.__piano.state().beat; for (let i = 0; i < 9; i++) window.__fake.at(f + i * 2 * D.beatMs + 300, [48, 52, 55], D.beatMs); }, f5);
 await waitFor(async () => (await screen()) === 'bsum', 30000);
-ok(/Step 5 passed: 8 of 8 on the beat at 60 bpm/.test(await page.textContent('.banner')), 'one round at 60 passes step 5, keys 300 ms after the click with a 300 ms delay set are on the beat: ' + (await page.textContent('.banner')));
+ok(/Step 5 passed: 8 of 8 on the beat at 60 bpm/.test(await page.textContent('.eline')), 'one round at 60 passes step 5, keys 300 ms after the click with a 300 ms delay set are on the beat: ' + (await page.textContent('.eline')));
 ok((await H()).ch.C.now === 6, 'C at step 6');
-const k5 = await page.$$eval('.blk .kpi.num', (a) => a.map((x) => x.textContent + ' ' + x.nextElementSibling.textContent));
-ok(/^\d+ ms median distance from the click$/.test(k5[1]), 'the step 5 summary gives the distance from the click in ms (it showed "0,0 s" as a change time): ' + k5[1]);
+const k5 = await page.$$eval('.edone .efacts .frow', (a) => a.map((x) => x.lastElementChild.textContent + ' ' + x.firstElementChild.textContent));
+ok(/^\d+ ms Median distance from the click$/.test(k5[0]), 'the step 5 summary gives the distance from the click in ms (it showed "0,0 s" as a change time): ' + k5[0]);
 // step 6 opens the piece with whole chords in the left hand, whatever pattern is picked for it in Songs
 await page.evaluate(() => { const c = window.__piano.cfg(); c.song.lh = { ...(c.song.lh || {}), jingle: 'bass' }; });
 await go('practice');

@@ -3,10 +3,10 @@
 import * as E from './engine/index.js';
 import { chip, fmt } from './views.js';
 import { dframe, dkb, psec, pnum } from './drillframe.js';
+import { endView, endText } from './endview.js';
 import { LOCK } from './drillviews.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const top = (t, left, right) => `<div class="top">${left || ''}<h1>${t}</h1>${right === undefined ? '' : right}</div>`;
 
 // What each level means, short (the setup card and the side panel).
 export const LV_TEXT = ['', 'Name and the key lit', 'Name only', 'No keys on the screen, another place', 'Mixed with what you know'];
@@ -58,12 +58,10 @@ export function vKcDone(S) {
     : M.up.length ? `${M.up.map((b) => esc(b.name)).join(', ')}: less help next time.` : M.n && M.ok === M.n ? 'Every first try right.' : 'Keep going: the keys you missed get their help back for a while.';
   const items = M.items.map((b) => `<div class="row"><div class="g"><div class="t">${esc(b.name)}</div><div class="meta">${esc(LV_TEXT[b.to] || '')}${b.to > b.from ? ' · up from ' + esc(E.KC_LEVELS[b.from]) : b.to < b.from ? ' · help back' : ''}</div></div>${lvDots(b.to)}<span class="meta num" style="min-width:52px;text-align:right">${b.ok} of ${b.n}</span></div>`).join('');
   const nextBtn = M.opened != null && M.opened < E.KC_STEPS.length ? `<button class="btn pri" data-act="kc-start" data-v="${M.opened}">Step ${M.opened + 1}</button>` : M.opened != null ? '<button class="btn pri" data-act="kc-feel">By feel</button>' : `<button class="btn pri" data-act="kc-start" data-v="${M.step}">Another round</button>`;
-  return top('Round done', '<button class="btn sq" data-act="kc-back" aria-label="Back">‹</button>', '') + `<div class="scroll"><div class="grid g2"><div class="grid">
-   <div class="banner${M.opened != null || M.up.length ? ' pos' : ''}" style="margin:0"><div class="g"><b>${head}</b></div></div>
-   <div class="blk"><p class="cap">Step ${M.step + 1} · ${esc(s.t)}</p><div class="k3"><div><div class="kpi num">${M.ok}/${M.n}</div><div class="meta">first try on your own</div></div><div><div class="kpi num">${M.taught}</div><div class="meta">shown with the key lit</div></div><div><div class="kpi num">${M.hints}</div><div class="meta">after Show</div></div></div></div>
-   <div class="blk"><p class="cap">What counts</p><p class="meta" style="margin:0">Only a first try without Show counts toward the skill map: 9 of 10 over two rounds. Shown keys and tries after Show are practice, never mastery.</p></div>
-  </div><div class="grid">
-   <div class="blk flush"><p class="cap" style="padding-top:10px">Keys in this round</p>${items || '<div class="empty">No answers.</div>'}</div>
-   <div class="btns eq"><button class="btn" data-act="kc-back">Steps</button>${nextBtn}</div>
-  </div></div></div>`;
+  return endView({
+    name: 'Learn the keys', sub: `step ${M.step + 1}, ${esc(s.t).replace(' · ', ', ')}`, back: 'data-act="kc-back"', big: `${M.ok} of ${M.n}`, unit: 'right first try, on your own', line: `<b>${head}</b>`, btns: nextBtn,
+    facts: [['Shown with the key lit', M.taught], ['After Show', M.hints]],
+    left: [['What counts', endText('Only a first try without Show counts toward the skill map: 9 of 10 over two rounds. Shown keys and tries after Show are practice, never mastery.')]],
+    right: [['Keys in this round', items ? `<div class="rows">${items}</div>` : endText('No answers.')]],
+  });
 }

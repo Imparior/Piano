@@ -1,6 +1,7 @@
 // js/app/byfeel.js: By feel: notes on a beat without looking.. Split out of js/app.js (0.60.1), no behaviour change.
 import * as E from '../engine/index.js';
 import * as V from '../views.js';
+import { setBeats } from '../drillframe.js';
 import { $, S, cfg, saveData } from './store.js';
 import { ST } from './state.js';
 import { go, show } from './screens.js';
@@ -34,15 +35,19 @@ function feelStop() { cancelAnimationFrame(feelRaf); clearTimeout(feelTm); if (S
 
 // force (a session's choice, as shStart): the step the skill asks for, also when the Practice ladder has not opened it
 // yet; feelFinish opens nothing from a step above the ladder.
-export function feelStart(step, force) {
+export function feelStart(step, force, bpm) {
   feelStop();
   const keys = cfg.feel.keys === 'All' ? 'All' : 'White', lad = E.feelLadder(ST.data.feel, keys);
   step = Math.max(0, Math.min(step || 0, force ? E.LADDER.length - 1 : lad.open - 1));
   S.feelSel = step;
   const q = E.feelRound(step, keys);
-  S.feel = { step, keys, bpm: E.feelStep(lad, step).bpm, q, i: 0, total: q.length, res: [], st: 'count', count: 3, paused: false, started: false, finished: false, cur: null, frac: 0, ms: 0, wrong: null, grace: null, graceTm: 0, idle: 0, keyT: performance.now(), away: false };
+  S.feel = { step, keys, force, bpm: bpm || E.feelStep(lad, step).bpm, q, i: 0, total: q.length, res: [], st: 'count', count: 3, paused: false, started: false, finished: false, cur: null, frac: 0, ms: 0, wrong: null, grace: null, graceTm: 0, idle: 0, keyT: performance.now(), away: false };
   if (S.screen === 'feel') show('feel'); else go('feel');
 }
+
+// − 30 + in the dock: the same step again at another tempo (what was answered stays in the log)
+export const newBpm = (D, d) => Math.max(E.FEEL.MIN, Math.min(E.FEEL.MAX, D.bpm + d));
+export function feelBpm(d) { const D = S.feel; if (D && !D.finished) feelStart(D.step, D.force, newBpm(D, d)); }
 
 export function feelCount() {
   const D = S.feel;
@@ -67,8 +72,7 @@ function feelLoop() {
     if (D.paused || S.feel !== D || S.screen !== 'feel') return;
     const t = performance.now() - D.t0, b = feelBeat();
     D.frac = Math.min(1, t / b);
-    const p = $('prg');
-    if (p) { p.setAttribute('stroke-dashoffset', V.FEEL_C * (1 - D.frac)); if (D.st === 'wait') p.setAttribute('class', 'pr' + (D.frac > 0.75 ? ' warn' : '')); }
+    setBeats($('prg'), D.frac);
     if (okDue(D)) return feelNext();
     if (t >= b) { if (D.st === 'wait' && !D.grace) return feelMiss(null); if (D.st === 'ok') return feelNext(); }
     feelRaf = requestAnimationFrame(f);
@@ -127,11 +131,11 @@ export function feelPaint(pulse) {
   const done = D.res.length, clean = D.res.filter((r) => r.ok).length, fast = D.res.filter((r) => r.ok && r.ms < E.FEEL.UNDER).length;
   const med = E.median(D.res.filter((r) => r.ok).map((r) => r.ms));
   $('pbar').style.width = Math.round((done / D.total) * 100) + '%';
-  $('pcount').textContent = Math.min(done + 1, D.total) + '/' + D.total;
-  $('sAcc').textContent = done ? clean + '/' + done + ' clean' : '';
+  $('pcount').textContent = Math.min(done + 1, D.total) + ' of ' + D.total;
+  $('sAcc').textContent = done ? clean + ' of ' + done + ' clean' : '';
   $('sMed').textContent = med ? 'median ' + V.fmt(med) : '';
-  $('sAcc2').textContent = done ? clean + '/' + done : '—';
-  $('sFast').textContent = done ? fast + '/' + done : '—';
+  $('sAcc2').textContent = done ? clean + ' of ' + done : '—';
+  $('sFast').textContent = done ? fast + ' of ' + done : '—';
   if (done) $('alog').innerHTML = V.feelLog(D.res, cfg.blackNames);
   const pb = $('pauseBtn');
   if (pb) pb.disabled = !!D.paused;

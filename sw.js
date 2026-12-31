@@ -13,6 +13,7 @@ const FILES = [
   'js/frameparts.js',
   'js/lessonview.js',
   'js/todayview.js',
+  'js/endview.js',
   'js/app/accomp.js',
   'js/app/byfeel.js',
   'js/app/chfeel.js',

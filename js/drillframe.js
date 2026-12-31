@@ -25,3 +25,10 @@ export const dkb = (id = 'kbblk', cls = '') => `<div class="dkb${cls ? ' ' + cls
 // a number of the round in the plate
 export const pnum = (id, label, extra = '') => `<div class="frow"><span class="g">${label}</span><span class="kpi num"${id ? ` id="${id}"` : ''}>—</span>${extra}</div>`;
 export const psec = (cap, html) => `<section class="fsec">${cap ? `<p class="cap">${cap}</p>` : ''}${html}</section>`;
+
+// The time a note (or a move) has, as two short bars that fill one after the other (mockup "played without looking"; a ring until 0.107)
+export const beats = (frac = 0, cls = '') => `<div class="beats ${cls}" id="prg"><i><b style="width:${half(frac, 0)}%"></b></i><i><b style="width:${half(frac, 1)}%"></b></i></div>`;
+const half = (frac, i) => Math.round(Math.max(0, Math.min(1, frac * 2 - i)) * 100);
+export function setBeats(el, frac) { if (el) [...el.querySelectorAll('b')].forEach((b, i) => { b.style.width = half(frac, i) + '%'; }); }
+// − 30 + of a drill on the beat. A new tempo starts the round again; a lesson sets its own tempo (hidden there by CSS)
+export const tempoStep = (act, bpm) => `<span class="stepper dstep" role="group" aria-label="Tempo"><button data-act="${act}" data-v="-5" aria-label="5 bpm slower">−</button><span class="v num">${bpm}</span><button data-act="${act}" data-v="5" aria-label="5 bpm faster">+</button></span>`;

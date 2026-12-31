@@ -1,11 +1,12 @@
 // js/app/chfeel.js: Chords by feel.. Split out of js/app.js (0.60.1), no behaviour change.
 import * as E from '../engine/index.js';
 import * as V from '../views.js';
+import { setBeats } from '../drillframe.js';
 import * as DV from '../drillviews.js';
 import { $, S, cfg, saveData, toast } from './store.js';
 import { ST } from './state.js';
 import { go, show } from './screens.js';
-import { OK_NEXT, idleStop, okDue } from './byfeel.js';
+import { OK_NEXT, idleStop, newBpm, okDue } from './byfeel.js';
 import { flushSession, touch } from './hub.js';
 import { sesDrillDone, sesOwn } from './today.js';
 
@@ -20,17 +21,19 @@ const cfBeat = () => 60000 / S.cf.bpm;
 export function cfStop() { cancelAnimationFrame(cfRaf); clearTimeout(cfTm); if (S.cf) clearTimeout(S.cf.winTm); }
 
 // also = chords the skill map has Practiced by name (a Today session); returns false when there are not two chords
-export function cfStart(step, force, also = []) {
+export function cfStart(step, force, also = [], bpm = 0) {
   cfStop();
   const lad = E.chfLadder(ST.data);
   step = Math.max(0, Math.min(step || 0, force ? E.CHF_STEPS.length - 1 : lad.open - 1));
   const q = E.chfRound(ST.data, step, Math.random, also);
   if (q.length < 2) { toast('Chords by feel needs ' + E.CHF.NEED + ' chords Practiced in Steps'); return false; }
   S.chfSel = step;
-  S.cf = { step, bpm: E.chfStep(lad, step, ST.data).bpm, q, i: 0, extra: 0, res: [], st: 'count', count: 3, paused: false, started: false, finished: false, cur: null, prev: null, frac: 0, ms: 0, pressed: [], why: '', win: null, winTm: 0, idle: 0, keyT: performance.now(), away: false, also };
+  S.cf = { step, force, also, bpm: bpm || E.chfStep(lad, step, ST.data).bpm, q, i: 0, extra: 0, res: [], st: 'count', count: 3, paused: false, started: false, finished: false, cur: null, prev: null, frac: 0, ms: 0, pressed: [], why: '', win: null, winTm: 0, idle: 0, keyT: performance.now(), away: false, also };
   if (S.screen === 'chfeel') show('chfeel'); else go('chfeel');
   return true;
 }
+
+export function cfBpm(d) { const D = S.cf; if (D && !D.finished) cfStart(D.step, D.force, D.also, newBpm(D, d)); }
 
 export function cfCount() {
   const D = S.cf;
@@ -55,8 +58,7 @@ function cfLoop() {
     if (D.paused || S.cf !== D || S.screen !== 'chfeel') return;
     const t = performance.now() - D.t0;
     D.frac = Math.min(1, t / mv);
-    const p = $('prg');
-    if (p) { p.setAttribute('stroke-dashoffset', V.FEEL_C * (1 - D.frac)); if (D.st === 'wait') p.setAttribute('class', 'pr' + (D.frac > 0.75 ? ' warn' : '')); }
+    setBeats($('prg'), D.frac);
     if (okDue(D)) return cfNext();
     if (t >= mv) { if (D.st === 'wait' && !D.win) return cfJudge(null); if (D.st === 'ok') return cfNext(); }
     cfRaf = requestAnimationFrame(f);
@@ -97,10 +99,10 @@ export function cfPaint(pulse) {
   if (pulse) { const r = $('ring'); if (r) { r.classList.remove('beat'); void r.offsetWidth; r.classList.add('beat'); } }
   const done = D.res.length, clean = D.res.filter((r) => r.ok).length, med = E.median(D.res.filter((r) => r.ok).map((r) => r.ms));
   $('pbar').style.width = Math.round((done / D.q.length) * 100) + '%';
-  $('pcount').textContent = Math.min(done + 1, D.q.length) + '/' + D.q.length;
-  $('sAcc').textContent = done ? clean + '/' + done + ' landed' : '';
+  $('pcount').textContent = Math.min(done + 1, D.q.length) + ' of ' + D.q.length;
+  $('sAcc').textContent = done ? clean + ' of ' + done + ' landed' : '';
   $('sMed').textContent = med ? 'median ' + V.fmt(med) : '';
-  $('sAcc2').textContent = done ? clean + '/' + done : '—';
+  $('sAcc2').textContent = done ? clean + ' of ' + done : '—';
   if (done) $('alog').innerHTML = DV.chfLog(D.res);
   const pb = $('pauseBtn');
   if (pb) pb.disabled = !!D.paused;

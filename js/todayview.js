@@ -63,7 +63,7 @@ export function vToday(S, T, banner = '') {
 }
 
 /* ---------- the end of a lesson ---------- */
-const endRow = (r) => `<div class="prow2"><span class="no ${r.ok ? 'okc' : r.ok === false ? 'noc' : ''}">${r.ok ? ICON.ok : r.ok === false ? ICON.x : ''}</span><div class="g"><div class="t">${txt(r.t)}</div>${r.s ? `<div class="meta">${txt(r.s)}</div>` : ''}</div>${r.btn || (r.res ? `<span class="meta num rres">${esc(r.res)}</span>` : '')}</div>`;
+export const endRow = (r) => `<div class="prow2"><span class="no ${r.ok ? 'okc' : r.ok === false ? 'noc' : ''}">${r.ok ? ICON.ok : r.ok === false ? ICON.x : ''}</span><div class="g"><div class="t">${txt(r.t)}</div>${r.s ? `<div class="meta">${txt(r.s)}</div>` : ''}</div>${r.btn || (r.res ? `<span class="meta num rres">${esc(r.res)}</span>` : '')}</div>`;
 const group = (cap, rows) => (rows.length ? sec(cap) + `<div class="plrows">${rows.map(endRow).join('')}</div>` : '');
 export const heroMin = (min, of) => (of ? `${min} of ${of} min` : `${min} min`);
 

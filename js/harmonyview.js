@@ -2,9 +2,10 @@
 // summaries and the chords-on-the-beat screen. Pure string builders, as in the approved Harmony mockup.
 // H = hModel() from js/engine/harmony.js.
 import { dframe, dkb, psec, pnum } from './drillframe.js';
+import { endView, endRows, endText } from './endview.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const fmt = (ms) => (ms / 1000).toFixed(1).replace('.', ',') + ' s';
+const fmt = (ms) => (ms / 1000).toFixed(1) + ' s';
 const row = (t, m, right) => `<div class="row"><div class="g"><div class="t">${t}</div>${m ? `<div class="meta">${m}</div>` : ''}</div>${right || ''}</div>`;
 const seg = (path, opts, cur) => `<div class="seg">${opts.map(([v, l]) => `<button aria-pressed="${String(v) === String(cur)}" data-act="cfg" data-p="${path}" data-v="${esc(v)}">${esc(l)}</button>`).join('')}</div>`;
 const LOCK = '<svg class="lock-i" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
@@ -167,29 +168,25 @@ const depWord = (d) => (d.includes('hint') ? 'after a hint' : d.includes('same')
 export function vHSum(M, BUILD) {
   const nextStep = M.step + 1;
   let verdict;
-  if (M.teach) verdict = `<div class="banner pos" style="margin:0"><div class="g"><b>${esc(STEP_T[M.step - 1])}: done.</b> ${M.step === 1 ? M.id + ' is Introduced. Next: shape and fingers, still with the keys shown.' : 'Next: ' + M.id + ' by name, keys hidden.'}</div></div>`;
-  else if (M.pass && M.kind === 'chord' && M.step === 4) verdict = `<div class="banner pos" style="margin:0"><div class="g"><b>${M.id} is Practiced.</b> ${M.first} of ${M.n} first try, each under 3 s. Step 5 is open; changes with ${M.id} count from now.</div></div>`;
-  else if (M.pass) verdict = `<div class="banner pos" style="margin:0"><div class="g"><b>${M.kind === 'build' && nextStep > BUILD.length ? 'All five steps done.' : 'Step ' + nextStep + ' is open' + (M.kind === 'build' && BUILD[nextStep - 1] ? ': ' + BUILD[nextStep - 1].t : '') + '.'}</b> ${M.first} of ${M.n} first try${M.notes && M.first < M.n ? ': every chord by name right, a slipped built chord does not hold the step back' : ''}.</div></div>`;
+  if (M.teach) verdict = `<b>${esc(STEP_T[M.step - 1])}: done.</b> ${M.step === 1 ? M.id + ' is Introduced. Next: shape and fingers, still with the keys shown.' : 'Next: ' + M.id + ' by name, keys hidden.'}`;
+  else if (M.pass && M.kind === 'chord' && M.step === 4) verdict = `<b>${M.id} is Practiced.</b> ${M.first} of ${M.n} first try, each under 3 s. Step 5 is open; changes with ${M.id} count from now.`;
+  else if (M.pass) verdict = `<b>${M.kind === 'build' && nextStep > BUILD.length ? 'All five steps done.' : 'Step ' + nextStep + ' is open' + (M.kind === 'build' && BUILD[nextStep - 1] ? ': ' + BUILD[nextStep - 1].t : '') + '.'}</b> ${M.first} of ${M.n} first try${M.notes && M.first < M.n ? ': every chord by name right, a slipped built chord does not hold the step back' : ''}.`;
   // the chords decide steps 3 and 4 (single notes between them are fillers); step 4 also needs each under 3 s
   else if (M.kind === 'chord' && M.cn !== undefined) {
     const ch = M.notes ? ' chords' : '', slow = M.step === 4 && M.fast < M.cfirst ? ', ' + M.fast + ' of them under 3 s' : '';
     const rule = M.step === 3 ? 'when every chord is right first try' + (M.notes ? '; the chords built from a root do not count' : '')
       : M.need < M.cn ? 'at ' + M.need + ' of ' + M.cn + ch + ' first try, each under 3 s' + (M.notes ? '; the chords built from a root do not count' : '')
         : 'when all ' + M.cn + ch + ' are right first try, each under 3 s' + (M.notes ? '; the chords built from a root do not count' : '');
-    verdict = `<div class="banner" style="margin:0"><div class="g"><b>Not yet: ${M.cfirst} of ${M.cn}${ch} first try${slow}.</b> Step ${M.step} passes ${rule}.</div></div>`;
-  } else verdict = `<div class="banner" style="margin:0"><div class="g"><b>Not yet: ${M.first} of ${M.n} first try.</b> ${M.kind === 'chord' ? 'Step ' + M.step + ' passes at ' + STEP_PASS[M.step - 1] : 'The next step opens at 10 of 12'}.${M.kind === 'build' && M.miss && M.miss.length ? ' The missed ones come first next round.' : ''}</div></div>`;
-  const kpis = M.teach ? `<div><div class="kpi num">${M.step === 2 ? '4' : '1'}</div><div class="meta">${M.step === 2 ? 'placements' : 'chord'}</div></div><div><div class="kpi">—</div><div class="meta">not scored</div></div><div><div class="kpi">—</div><div class="meta">with help</div></div>`
-    : `<div><div class="kpi num">${M.first}/${M.n}</div><div class="meta">first try</div></div><div><div class="kpi num">${M.med ? fmt(M.med) : '—'}</div><div class="meta">median</div></div><div><div class="kpi num">${M.dep.length}</div><div class="meta">not counted</div></div>`;
-  const dep = M.dep.length ? `<div class="blk"><p class="cap">Not counted</p><div class="chips">${M.dep.map((r) => `<span class="chip">${esc(r.title)} · ${depWord(r.dep)}</span>`).join('')}</div><p class="meta" style="margin:10px 0 0">These are in the log, marked. Only answers without help or a miss before them count.</p></div>` : '';
+    verdict = `<b>Not yet: ${M.cfirst} of ${M.cn}${ch} first try${slow}.</b> Step ${M.step} passes ${rule}.`;
+  } else verdict = `<b>Not yet: ${M.first} of ${M.n} first try.</b> ${M.kind === 'chord' ? 'Step ' + M.step + ' passes at ' + STEP_PASS[M.step - 1] : 'The next step opens at 10 of 12'}.${M.kind === 'build' && M.miss && M.miss.length ? ' The missed ones come first next round.' : ''}`;
   const pri = M.pass && M.kind === 'chord' && nextStep <= 5 ? `<button class="btn pri" data-act="h-cstart" data-v="${nextStep}" data-id="${M.id}">Step ${nextStep}${nextStep === 5 ? ' · metronome' : ''}</button>`
     : M.pass && M.kind === 'build' && nextStep <= BUILD.length ? `<button class="btn pri" data-act="h-bdstart" data-v="${nextStep}">Step ${nextStep}</button>`
       : `<button class="btn pri" data-act="h-again">Another round</button>`;
-  return `<div class="top"><button class="btn sq" data-act="h-back" aria-label="Back">‹</button><h1>Round done</h1></div><div class="scroll"><div class="grid g2"><div class="grid">
-   ${verdict}
-   <div class="blk"><p class="cap">${esc(M.what)}</p><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">${kpis}</div></div>
-   ${dep}
-   <div class="btns eq"><button class="btn" data-act="h-back">${M.kind === 'chord' ? 'Chords' : 'Steps'}</button>${pri}</div>
-  </div></div></div>`;
+  return endView({
+    name: M.kind === 'chord' ? 'Chords' : 'Build a chord', sub: esc(M.what).replace(/ · /g, ', '), back: 'data-act="h-back"', big: M.teach ? 'Shown' : `${M.first} of ${M.n}`, unit: M.teach ? 'with help, not scored' : 'right first try', line: verdict, btns: pri,
+    facts: M.teach ? [M.step === 2 ? ['Placements', 4] : ['Chords', 1]] : [['Median time', M.med ? fmt(M.med) : '—'], ['Not counted', M.dep.length]],
+    right: M.dep.length ? [['Not counted', endRows(M.dep.map((r) => ({ t: r.title, res: depWord(r.dep) }))) + endText('These are in the log, marked. Only answers without help or a miss before them count.')]] : [],
+  });
 }
 
 // ---------- chords on the beat ----------
@@ -246,30 +243,29 @@ export function vBeatSum(M, R) {
   const step5 = M.type === 'step5', up = M.next;
   let verdict;
   const slower = M.counts && up < M.bpm ? `Next round is slower: ${M.bpm} → ${up} bpm.` : `Tempo stays at ${M.bpm} bpm.`;
-  if (!M.full) verdict = `<div class="banner" style="margin:0"><div class="g"><b>Ended early: ${M.on} of ${M.n} on the beat.</b> Only a full round of 8 counts. Tempo stays at ${M.bpm} bpm.</div></div>`;
-  else if (M.easy) verdict = `<div class="banner" style="margin:0"><div class="g"><b>${M.on} of ${M.n} on the beat, a warm-up round.</b> ${M.every !== 2 ? 'A chord every 4 beats' : 'The right hand alone'} does not count toward Practiced: counted rounds are a chord every 2 beats, left or both hands. Tempo stays at ${M.bpm} bpm.</div></div>`;
-  else if (M.hint) verdict = `<div class="banner" style="margin:0"><div class="g"><b>${M.on} of ${M.n} on the beat, with a hint.</b> A round with a hint does not count. Tempo stays at ${M.bpm} bpm.</div></div>`;
-  else if (step5) verdict = M.done ? `<div class="banner pos" style="margin:0"><div class="g"><b>Step 5 passed: ${M.on} of ${M.n} on the beat at ${M.bpm} bpm.</b> Step 6 is open: ${esc(M.key)} in a piece.</div></div>`
-    : M.pass ? `<div class="banner pos" style="margin:0"><div class="g"><b>${M.on} of ${M.n} on the beat.</b> ${M.bpm >= R.goal ? 'Step 5 is already passed.' : 'Next round ' + up + ' bpm. Step 5 passes at 7 of 8 at ' + R.goal + ' bpm.'}</div></div>`
-      : `<div class="banner" style="margin:0"><div class="g"><b>Not yet: ${M.on} of ${M.n} on the beat.</b> ${slower} Step 5 passes at 7 of 8 at ${R.goal} bpm.</div></div>`;
+  if (!M.full) verdict = `<b>Ended early: ${M.on} of ${M.n} on the beat.</b> Only a full round of 8 counts. Tempo stays at ${M.bpm} bpm.`;
+  else if (M.easy) verdict = `<b>${M.on} of ${M.n} on the beat, a warm-up round.</b> ${M.every !== 2 ? 'A chord every 4 beats' : 'The right hand alone'} does not count toward Practiced: counted rounds are a chord every 2 beats, left or both hands. Tempo stays at ${M.bpm} bpm.`;
+  else if (M.hint) verdict = `<b>${M.on} of ${M.n} on the beat, with a hint.</b> A round with a hint does not count. Tempo stays at ${M.bpm} bpm.`;
+  else if (step5) verdict = M.done ? `<b>Step 5 passed: ${M.on} of ${M.n} on the beat at ${M.bpm} bpm.</b> Step 6 is open: ${esc(M.key)} in a piece.`
+    : M.pass ? `<b>${M.on} of ${M.n} on the beat.</b> ${M.bpm >= R.goal ? 'Step 5 is already passed.' : 'Next round ' + up + ' bpm. Step 5 passes at 7 of 8 at ' + R.goal + ' bpm.'}`
+      : `<b>Not yet: ${M.on} of ${M.n} on the beat.</b> ${slower} Step 5 passes at 7 of 8 at ${R.goal} bpm.`;
   // a pair is judged on each direction's last 8 changes, so it can get there on a round of 6 of 8: say why it is Practiced
-  else if (M.practiced) verdict = `<div class="banner pos" style="margin:0"><div class="g"><b>${esc(M.title)} is Practiced.</b> ${M.type === 'pair' && M.on < R.need ? 'Each direction has 7 of its last 8 changes on the beat at ' + R.goal + ' bpm; this round ' + M.on + ' of ' + M.n + '.' : M.on + ' of ' + M.n + ' on the beat at ' + M.bpm + ' bpm.'}</div></div>`;
-  else if (M.pass && M.bpm >= R.goal) verdict = `<div class="banner pos" style="margin:0"><div class="g"><b>${M.on} of ${M.n} on the beat at ${M.bpm} bpm.</b> ${M.type === 'pair' ? pairLeft(M, R) : 'Rounds now keep it fresh.'}</div></div>`;
-  else if (M.pass) verdict = `<div class="banner pos" style="margin:0"><div class="g"><b>${M.on} of ${M.n} on the beat.</b> Next round is faster: ${M.bpm} → ${up} bpm. ${M.type === 'chain' ? '7 of 8 at ' + R.goal + ' bpm and the chain is Practiced.' : 'At ' + R.goal + ' bpm the pair is Practiced when each direction has 7 of its last 8 on the beat.'}</div></div>`;
-  else verdict = `<div class="banner" style="margin:0"><div class="g"><b>Not yet: ${M.on} of ${M.n} on the beat.</b> ${slower} 7 of 8 on the beat ${M.bpm >= R.goal ? 'counts for Practiced' : 'goes straight to ' + R.goal + ' bpm'}.</div></div>`;
+  else if (M.practiced) verdict = `<b>${esc(M.title)} is Practiced.</b> ${M.type === 'pair' && M.on < R.need ? 'Each direction has 7 of its last 8 changes on the beat at ' + R.goal + ' bpm; this round ' + M.on + ' of ' + M.n + '.' : M.on + ' of ' + M.n + ' on the beat at ' + M.bpm + ' bpm.'}`;
+  else if (M.pass && M.bpm >= R.goal) verdict = `<b>${M.on} of ${M.n} on the beat at ${M.bpm} bpm.</b> ${M.type === 'pair' ? pairLeft(M, R) : 'Rounds now keep it fresh.'}`;
+  else if (M.pass) verdict = `<b>${M.on} of ${M.n} on the beat.</b> Next round is faster: ${M.bpm} → ${up} bpm. ${M.type === 'chain' ? '7 of 8 at ' + R.goal + ' bpm and the chain is Practiced.' : 'At ' + R.goal + ' bpm the pair is Practiced when each direction has 7 of its last 8 on the beat.'}`;
+  else verdict = `<b>Not yet: ${M.on} of ${M.n} on the beat.</b> ${slower} 7 of 8 on the beat ${M.bpm >= R.goal ? 'counts for Practiced' : 'goes straight to ' + R.goal + ' bpm'}.`;
   const rows = Object.entries(M.by).map(([k, v]) => ({ k, ...v, med: median(v.ms) }));
   const worst = rows.slice().sort((a, b) => a.on / a.n - b.on / b.n || b.med - a.med)[0];
   const tl = rows.map((r) => `<div class="tline"><b>${r.k}</b><div class="bar ${r.on / r.n >= 0.875 ? 'ok' : 'weak'}"><i style="width:${Math.round((r.on / r.n) * 100)}%"></i></div><span class="meta">${r.on} of ${r.n}</span><span class="meta" style="width:44px;text-align:right">${r.med ? fmt(r.med) : '—'}</span></div>`).join('');
-  const slips = M.marks.map((m, j) => (m && j && m.k !== 'ok' ? `<span class="chip acc">${step5 ? M.seq[j] + ' · landing ' + j : M.seq[j - 1] + ' → ' + M.seq[j]} · ${m.k === 'late' ? Math.round(m.off) + ' ms late' : m.k === 'early' ? (m.far ? 'far too early' : Math.round(-m.off) + ' ms early') : m.k === 'wrong' ? 'wrong chord' : 'missed'}</span>` : '')).join('');
+  const slips = M.marks.map((m, j) => (m && j && m.k !== 'ok' ? { t: step5 ? `${M.seq[j]}, landing ${j}` : M.seq[j - 1] + ' → ' + M.seq[j], ok: false, res: m.k === 'late' ? Math.round(m.off) + ' ms late' : m.k === 'early' ? (m.far ? 'far too early' : Math.round(-m.off) + ' ms early') : m.k === 'wrong' ? 'wrong chord' : 'missed' } : null)).filter(Boolean);
   const strip = M.seq.map((c, j) => { const m = M.marks[j], k = m ? m.k : ''; return `<span class="${k}">${c}<i>${k === 'start' ? 'start' : k === 'ok' ? '✓' : k === 'wrong' ? '×' : k || '&nbsp;'}</i></span>`; }).join('');
   const again = M.full && !M.hint ? up : M.bpm;
-  return `<div class="top"><button class="btn sq" data-act="h-back" aria-label="Back">‹</button><h1>Round done</h1></div><div class="scroll"><div class="grid g2"><div class="grid">
-   ${verdict}
-   <div class="blk"><p class="cap">${esc(M.title)} · ${M.bpm} bpm · a chord every ${M.every} beats</p><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px"><div><div class="kpi num">${M.on}/${M.n}</div><div class="meta">on the beat</div></div><div><div class="kpi num">${step5 ? (Number.isFinite(M.off) && M.n ? Math.round(M.off) + ' ms' : '—') : M.ms ? fmt(M.ms) : '—'}</div><div class="meta">${step5 ? 'median distance from the click' : 'median change'}</div></div><div><div class="kpi num">${M.bpm}</div><div class="meta">bpm</div></div></div><div class="cstrip" style="justify-content:flex-start;margin-top:14px">${strip}</div><p class="meta" style="margin:8px 0 0">The first chord only sets the start and is not judged.</p></div>
-  </div><div class="grid">
-   ${step5 ? '' : `<div class="blk"><p class="cap">By change · each direction apart</p>${tl || '<div class="empty">No changes yet.</div>'}${worst && worst.on < worst.n ? `<p class="meta" style="margin:10px 0 0">Weakest: ${worst.k}. It counts on its own; the other direction does not cover it.</p>` : ''}</div>`}
-   <div class="blk"><p class="cap">Off the beat or wrong</p>${slips ? `<div class="chips">${slips}</div>` : '<div class="empty">Every change was on the beat.</div>'}</div>
-   <div class="btns eq"><button class="btn" data-act="h-back">${step5 ? 'Chords' : M.type === 'chain' ? 'Changes' : 'Pairs'}</button>${M.done ? `<button class="btn pri" data-act="h-cstart" data-v="6" data-id="${esc(M.key)}">Step 6 · in a piece</button>` : `<button class="btn pri" data-act="h-bagain">Another round · ${again} bpm</button>`}</div>
-  </div></div></div>`;
+  return endView({
+    name: step5 ? 'Chords' : 'Changes', sub: `${esc(M.title).replace(/ · /g, ', ')}, ${M.bpm} bpm, a chord every ${M.every} beats`, back: 'data-act="h-back"', big: `${M.on} of ${M.n}`, unit: 'on the beat', line: verdict,
+    btns: M.done ? `<button class="btn pri" data-act="h-cstart" data-v="6" data-id="${esc(M.key)}">Step 6 · in a piece</button>` : `<button class="btn pri" data-act="h-bagain">Another round · ${again} bpm</button>`,
+    facts: [step5 ? ['Median distance from the click', Number.isFinite(M.off) && M.n ? Math.round(M.off) + ' ms' : '—'] : ['Median time of a change', M.ms ? fmt(M.ms) : '—'], ['Tempo', M.bpm + ' bpm']],
+    left: [['Chord by chord', `<div class="cstrip" style="justify-content:flex-start;margin-top:12px">${strip}</div>${endText('The first chord only sets the start and is not judged.')}`]],
+    right: [step5 ? null : ['By change, each direction apart', (tl || endText('No changes yet.')) + (worst && worst.on < worst.n ? endText(`Weakest: ${worst.k}. It counts on its own; the other direction does not cover it.`) : '')], ['Off the beat or wrong', endRows(slips, 'Every change was on the beat.')]],
+  });
 }
 function median(a) { if (!a.length) return 0; const b = [...a].sort((x, y) => x - y), m = b.length >> 1; return b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2; }

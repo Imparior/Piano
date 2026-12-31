@@ -8,7 +8,7 @@ import { importSong, metro, metroOn, pickMidiFile, pmSet, startListen, stopListe
 import { go, paintPlay, paintSheet, plateSet, platesShut, show } from './screens.js';
 import { $, LIB_KEY, S, allSongs, arc, arcIds, cfg, fpOn, getPath, held, replaceCfg, saveCfg, saveData, saveFp, savePe, saveProg, setPath, toast, write } from './store.js';
 import { setCfg, tempoChanged } from './events.js';
-import { feelClose, feelDone, feelPause, feelResume, feelStart } from './byfeel.js';
+import { feelBpm, feelClose, feelDone, feelPause, feelResume, feelStart } from './byfeel.js';
 import { listenTask, nextTask, paintTrain, skip, startRound } from './trainer.js';
 import { readAnswer, readSkip, readStart } from './readnotes.js';
 import { prereqGo, sesBlockDone, sesGo, sesMore, sesStart, stepBack, stepOptions, tzNow } from './today.js';
@@ -97,6 +97,7 @@ document.addEventListener('click', async (e) => {
     case 'feel-step': { const lad = E.feelLadder(ST.data.feel, cfg.feel.keys); if (+v >= lad.open) toast('Opens after a round with at most ' + E.FEEL.SLIP + ' miss at ' + E.FEEL.GOAL + ' bpm on step ' + lad.open); else { S.feelSel = +v; show('practice'); } break; }
     case 'feel-start': feelStart(+v); break;
     case 'feel-pause': feelPause(); break;
+    case 'feel-bpm': feelBpm(+v); break;
     case 'feel-resume': feelResume(); break;
     case 'feel-end': if (S.feel.res.length) feelDone(false); else feelClose(); break;
     case 'feel-close': feelClose(); break;

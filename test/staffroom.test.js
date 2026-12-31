@@ -79,7 +79,7 @@ test('Flow result on a phone: all four bars', () => {
 
 test('Phrases: a black key pressed by mistake has its sign', () => {
   const ns = [{ m: 53, name: 'F3' }, { m: 50, name: 'D3' }];
-  assert.match(phraseStaff(ns, 0, 61, [], false, 'bass'), /class="acc wr"[^>]*>♯</);
-  assert.match(phraseStaff(ns, 0, 54, [], false, 'bass'), /class="acc wr"[^>]*>♯</);
+  assert.match(phraseStaff(ns, 0, 61, [], false, 'bass'), /<path class="acc wr"/);
+  assert.match(phraseStaff(ns, 0, 54, [], false, 'bass'), /<path class="acc wr"/);
   assert.ok(!/acc wr/.test(phraseStaff(ns, 0, 52, [], false, 'bass')));
 });

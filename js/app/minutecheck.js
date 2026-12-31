@@ -159,7 +159,7 @@ function ckPaint() {
   $('ckskip').disabled = C.st !== 'wait';
   $('sAcc').textContent = own.length ? firsts + ' of ' + own.length + ' first try' : '';
   $('sMed').textContent = med ? 'median ' + V.fmt(med) : '';
-  $('sAcc2').textContent = own.length ? firsts + '/' + own.length : '—';
+  $('sAcc2').textContent = own.length ? firsts + ' of ' + own.length : '—';
   $('alog').innerHTML = DV.checkLog(own);
 }
 

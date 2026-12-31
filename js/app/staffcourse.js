@@ -175,8 +175,8 @@ export function srPaint() {
   $('snext').hidden = X.st !== 'done';
   const own = srOwn(X), n = X.res.length;
   $('pbar').style.width = Math.min(100, (E.SR_DRILLS.includes(E.srUnit(X.unit).kind) && !X.R.check ? own.length : n) / X.total * 100) + '%';
-  $('pcount').textContent = Math.min(n + (X.st === 'done' ? 0 : 1), Math.max(X.total, n + 1)) + '/' + X.total;
-  $('sAcc').textContent = own.length ? own.filter((r) => r.ok).length + '/' + own.length : '—';
+  $('pcount').textContent = Math.min(n + (X.st === 'done' ? 0 : 1), Math.max(X.total, n + 1)) + ' of ' + X.total;
+  $('sAcc').textContent = own.length ? own.filter((r) => r.ok).length + ' of ' + own.length : '—';
   const u = E.srUnit(X.unit);
   $('snotes').innerHTML = DSR.notesList(u.kind === 'notes' ? u.notes.map((m) => { const nk = E.nkOf(u.clef, m); return { name: E.noteName(m), lv: E.srLevel(E.srState(ST.data), nk) }; }) : []);
 }

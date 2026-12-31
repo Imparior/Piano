@@ -74,7 +74,7 @@ ok(r.n === 1 && !r.done && r.errs === 0, 'next note came by itself');
 const t0 = Date.now();
 let k2 = r.key;
 await press(r.letter);
-ok(/^Correct · .* · first try$/.test(await text('rf')), 'right: "Correct · 1,0 s · first try"');
+ok(/^Correct · .* · first try$/.test(await text('rf')), 'right: "Correct · 1.0 s · first try"');
 await shot('06-read-correct');
 await sleep(600);
 r = await R();

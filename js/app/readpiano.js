@@ -143,9 +143,9 @@ export function rp2Paint() {
   $('rnext').hidden = R.st !== 'done';
   const n = rp2Counted(R), own = R.res.filter((r) => !r.again), firsts = own.filter((r) => r.first).length;
   $('pbar').style.width = (n / R.total) * 100 + '%';
-  $('pcount').textContent = Math.min(n + (R.again || R.st === 'done' ? 0 : 1), R.total) + '/' + R.total;
+  $('pcount').textContent = Math.min(n + (R.again || R.st === 'done' ? 0 : 1), R.total) + ' of ' + R.total;
   const med = E.median(R.res.flatMap((r) => r.per));
-  $('sAcc2').textContent = own.length ? firsts + '/' + own.length : '—';
+  $('sAcc2').textContent = own.length ? firsts + ' of ' + own.length : '—';
   $('sAccL').textContent = R.step === 0 ? 'notes right first try' : 'phrases right first try';
   $('sMed2').textContent = med ? V.fmt(med) : '—';
   $('alog').innerHTML = DV.readpLog(R.res);
