@@ -65,6 +65,7 @@ export function tempoWords(M, beatMs, unit = 'beat') {
     short: 'A round ended from the pause sheet is stored but does not change the tempo.',
   }[M.why] || '';
   const cap = M.up > M.bpm ? 'went up' : M.up < M.bpm ? 'went down' : 'stays';
+  if (['ten', 'five', 'jump'].includes(M.why) && M.up === M.bpm) return { head: `${ms}: ${M.bpm} bpm is the fastest here.`, why: `${on}: fast enough to go faster, but ${M.bpm} bpm is the top tempo.`, cap, cls: '' }; // never "120 → 120 bpm, so +10"
   return { head, why, cap, cls: M.up > M.bpm ? 'pos' : M.up < M.bpm ? 'neg' : '' };
 }
 const trendBars = (hist, med) => {

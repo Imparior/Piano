@@ -210,7 +210,7 @@ export function nextRhythm(tags, { data = {}, songs = [], rnd = Math.random } = 
 export function drillRuns(skill, drill, { data = {}, songs = [], cold = false, n = 1, rnd = Math.random, avoid = null, prog = null } = {}) {
   if (!drill) return [];
   const kind = drill.kind;
-  if (kind === 'feel') return [{ type: 'feel', step: drill.step || 0, max: 1 }];
+  if (kind === 'feel') return [{ type: 'feel', step: drill.step || 0, ...(cold ? { max: 1 } : {}) }]; // a practice round is judged like every drill: it ends on a passed series
   if (kind === 'keys') {
     // keyboard course (0.33.0): a cold check of note keys is a first try in the merged task round (the plain trainer);
     // the black key groups have no task there, so their check is a short course round with no help (check)

@@ -247,7 +247,7 @@ function gdNextBlock() {
 function gdBlock(b) {
   const song = gdSong();
   G.blk = b; G.n++; G.steps = E.blockSteps(b, song); G.si = 0; G.tries = []; G.btries = []; G.bms = 0; G.more = false; G.note = ''; G.whyNot = ''; G.offer = null; G.timeUp = false; G.paused = false;
-  if (G.n > G.of) G.of = G.n;
+  G.of = Math.max(G.n, gdPlan().length); // "Step 2 of 5" counts what the list under it shows, not the first plan of the sitting
   gdStepOpen();
 }
 
