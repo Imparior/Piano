@@ -253,6 +253,28 @@ export function sesStart(only) {
   sesGo(0);
 }
 
+// The open lesson as plain data, for paused.js; null = none. Clock values of performance.now() are kept as what is left.
+export function sesSave() {
+  const ses = S.ses;
+  if (!ses || !ses.on) return null;
+  return { ...ses, moveTm: null, bEnd: 0, bLeft: ses.bEnd ? ses.bEnd - performance.now() : 0, sheetAt: 0, autoAt: 0, auto: 0,
+    blocks: ses.blocks.map((b) => { const at = b.run ? b.runs.indexOf(b.run) : -1; return { ...b, run: at < 0 ? b.run : null, runAt: at }; }) };
+}
+
+export function sesRestore({ bLeft, ...x }) {
+  if (S.ses.on) return;
+  const now = performance.now();
+  const blocks = x.blocks.map(({ runAt, ...b }) => {
+    if (runAt >= 0) b.run = b.runs[runAt];
+    // the run starts anew: nothing of it is waiting to end; a piece block's sitting gets the minutes that are left
+    if (b.run) Object.assign(b.run, { doneAt: 0, ending: false }, b.run.type === 'guide' && b.ms > 60000 ? { min: Math.max(2, b.run.min - Math.floor(b.ms / 60000)) } : {});
+    return b;
+  });
+  S.ses = { ...x, blocks, last: now, bEnd: bLeft ? now + bLeft : 0 };
+  clearInterval(sesTm);
+  sesTm = setInterval(sesTick, 500);
+}
+
 export function sesTick() {
   const ses = S.ses;
   if (!ses.on) { clearInterval(sesTm); return; }

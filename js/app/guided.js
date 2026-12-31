@@ -197,6 +197,21 @@ export function gdWork(id, t) {
   } catch (err) { addLog('guide work: ' + err.message); return null; }
 }
 
+// A Start Learning sitting as plain data, for paused.js (Today's piece block starts its own sitting again).
+export function gdSave() {
+  if (!gdOn() || G.sesRun) return null;
+  const { moveTm, moveFn, sesRun, held, ...g } = G;
+  return g;
+}
+
+export function gdRestore(x) {
+  if (gdOn() || !findSong(x.song)) return;
+  G = { ...x, moveTm: 0, moveFn: null, moveAt: 0, sesRun: null, held: null, over: false, last: performance.now() };
+  if (G.pend) Object.assign(G, { pend: false, blk0: G.blk || G.blk0, blk: null, say: '', nextT: '' }); // the task just ended: the planner picks the next
+  clearInterval(gdTm);
+  gdTm = setInterval(gdTick, 500);
+}
+
 // Start a sitting. o = { minutes, type, sesRun, work } (a session's piece block passes its own).
 export function gdStart(id, o = {}) {
   const s = findSong(id);
@@ -493,6 +508,7 @@ function gdTempoBack() {
 function gdFinish(byChoice) {
   if (!G) return;
   G.over = true; G.ended = !!byChoice; G.endT = Date.now();
+  if (ST.savePaused) ST.savePaused();
   gdTempoBack();
   clearInterval(gdTm); clearTimeout(G.moveTm);
   compareStop();

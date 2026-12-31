@@ -41,6 +41,7 @@ const FILES = [
   'js/app/rhythmmode.js',
   'js/app/diary.js',
   'js/app/rawrun.js',
+  'js/app/paused.js',
   'js/app/screens.js',
   'js/app/shifts.js',
   'js/app/songact.js',

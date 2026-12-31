@@ -235,6 +235,7 @@ export function sesEnd(done) {
   if (b) collectRun(b);
   stopActivity();
   ses.on = false;
+  if (ST.savePaused) ST.savePaused(); // ended: nothing waits after a restart
   clearInterval(sesTm);
   clearTimeout(ses.moveTm);
   S.sheet = null;
