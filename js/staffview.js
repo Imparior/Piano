@@ -233,9 +233,13 @@ export function songStaff(o) {
     const ck = [song.id, o.from, o.to, o.hands, o.widthPx, o.fitH, o.rows, o.guides, o.fingers, o.lhChords, !!o.chords, o.mode, !!o.ribbon, !!o.beats, !!o.pedal, !!(o.arcs && o.arcs.length), !!o.lane, !!o.eye].join('|');
     let F = FIT.get(ck);
     if (!F) {
-      const mb = o.widthPx >= 1500 ? 8 : o.widthPx >= 600 ? 4 : 2, low = o.widthPx < 600 ? 0.85 : 1;
+      const mb = o.widthPx >= 1500 ? 8 : o.widthPx >= 600 ? 4 : 2, low0 = o.widthPx < 600 ? 0.85 : 1;
       const ht = () => Math.max(...draw(group(wu(), mb), { probe: true }).map((q) => q.box.h));
       const lay = () => {
+        // a single dense bar wider than the screen (Nuvole Bianche on a phone): a smaller staff with words of the usual size
+        let low = low0;
+        const wide = () => { scale = low; prep(1 / low); return barInfo.some((bi) => fitsW0([bi]) > wu()); };
+        while (low > 0.6 && wide()) low -= 0.05;
         scale = low;
         const n0 = group(wu(), mb).systems.length;
         for (let q = 2.4; q > low + 1e-6; q -= 0.05) { scale = q; if (group(wu(), mb).systems.length <= n0) break; scale = low; }
@@ -367,6 +371,22 @@ function voices(hn, grp, h) {
   }
   return { groups, beamOf, trip, barOf };
 }
+// small notes keep readable letters, so the letters of a third would touch: they move apart just enough (q.ly, units)
+function spreadLetters(groups, u) {
+  const need = letF(u) * 0.73 + 1;
+  for (const G of groups) for (const left of [false, true]) {
+    if (groups.find((Q) => Math.abs(Q.t - G.t) < EPS) !== G) continue; // once an onset; a unison of two voices keeps one place
+    const qs = groups.filter((Q) => Math.abs(Q.t - G.t) < EPS).flatMap((Q) => Q.heads).filter((q) => !q.xn.tie && q.left === left).sort((a, b) => b.xn.st - a.xn.st);
+    let c = [];
+    const flush = () => { // a run of letters that would touch: at even steps round its own middle
+      const mid = c.reduce((s, q) => s - q.xn.st * 5, 0) / (c.length || 1);
+      if (c.length > 1) c.forEach((q, i) => { for (const z of qs) if (z.xn.st === q.xn.st) z.ly = mid + (i - (c.length - 1) / 2) * need + q.xn.st * 5; });
+      c = [];
+    };
+    for (const q of qs) { if (c.length && (c.at(-1).xn.st - q.xn.st) * 5 >= need) flush(); if (!c.length || c.at(-1).xn.st !== q.xn.st) c.push(q); }
+    flush();
+  }
+}
 // how far the heads of an onset reach left and right of it, in units
 function reach(heads, u, letters) {
   let l = 6, r = 6;
@@ -436,6 +456,7 @@ function drawSystem(o, grp, ks, { H, lx, Wu, f, si, u, boxH, probe }, named) {
     const off = handOff(h);
     const hn = named.filter((xn) => xn.n.h === h && grp.some((bi) => bi.ns.includes(xn)));
     const { groups, beamOf, trip, barOf } = voices(hn, grp, h);
+    if (o.eye) spreadLetters(groups, u);
     const rows = { name: [], fing: [], mark: [] };
     const stems = [];
     const headAt = new Map(); // piece -> its head { x, y }: ties are drawn after every head is placed
@@ -463,7 +484,7 @@ function drawSystem(o, grp, ks, { H, lx, Wu, f, si, u, boxH, probe }, named) {
         headAt.set(xn, { x: hd.x, y: hd.y, dir });
         if (o.eye && !xn.tie && !slash) {
           const cl = `${goff ? ' off' : ''}${o.past && o.past.has(xn.k) && !now ? ' past' : ''}${now ? ' cur' : ''}`, nm = xn.letter + (xn.alt ? ACC_CH[xn.alt] : '');
-          eyeT.push(`<text class="eyt${hd.q.left ? ' lf' : ''}${cl}" data-n="${nm}" x="${f1(x0 + hd.q.lx)}" y="${f1(hd.y + letF(u) * 0.36)}">${nm}</text>`);
+          eyeT.push(`<text class="eyt${hd.q.left ? ' lf' : ''}${cl}" data-n="${nm}" x="${f1(x0 + hd.q.lx)}" y="${f1(hd.y + (hd.q.ly || 0) + letF(u) * 0.36)}">${nm}</text>`);
         }
         // ledger lines
         const led = [];
@@ -712,7 +733,7 @@ function drawSystem(o, grp, ks, { H, lx, Wu, f, si, u, boxH, probe }, named) {
     for (const q of o.beats) if (q.t >= a - EPS && q.t < z - EPS) out.push(`<text class="bt${q.part ? ' sub' : ''}" data-t="${Math.round(q.t * 48)}" x="${tX(q.t)}" y="${yz + 14}">${q.text}</text>`);
   }
   if (o.ribbon) {
-    const y = yz + 4 + (o.beats ? BEAT_H : 0), a = grp[0].B.t, z = grp[grp.length - 1].B.t + grp[grp.length - 1].B.len;
+    const hitH = Math.max(42, 46 * u), y = yz + 4 + (o.beats ? BEAT_H : 0), a = grp[0].B.t, z = grp[grp.length - 1].B.t + grp[grp.length - 1].B.len;
     for (const q of o.ribbon) {
       if (q.to < a - EPS || q.to >= z - EPS) continue;
       const x1 = tX(q.to) - HEAD_L - 4, x0 = q.from >= a - EPS ? Math.min(tX(q.from) - HEAD_L, x1 - 6) : Math.max(lx + 2, x1 - 30);
@@ -720,7 +741,7 @@ function drawSystem(o, grp, ks, { H, lx, Wu, f, si, u, boxH, probe }, named) {
       // early, and a wait inside a bar (q.arc = the arc over the bar line says this one)
       const red = q.kind === 'pause' || q.kind === 'stop', mid = (x0 + x1) / 2;
       const tail = q.label && !q.arc ? `<text class="rbt" x="${red ? mid : x1 + HEAD_L + 4}" y="${y + 14 * u}">${escS(q.label)}</text>` : '';
-      out.push(`<g class="rib k-${q.kind}" data-i="${q.i}"><rect class="rb" x="${x0}" y="${y + (red ? 0 : 3)}" width="${x1 - x0}" height="${red ? 12 : 6}" rx="3"/>${tail}<rect class="rbhit" data-act="flow" data-v="gap:${q.i}" x="${x0 - 2}" y="${y - 6}" width="${Math.max(24, x1 - x0 + 4)}" height="42"><title>Timing of this move</title></rect></g>`);
+      out.push(`<g class="rib k-${q.kind}" data-i="${q.i}"><rect class="rb" x="${x0}" y="${y + (red ? 0 : 3)}" width="${x1 - x0}" height="${red ? 12 : 6}" rx="3"/>${tail}<rect class="rbhit" data-act="flow" data-v="gap:${q.i}" x="${x0 - 2}" y="${f1(y + 18 - hitH)}" width="${Math.max(24, x1 - x0 + 4)}" height="${f1(hitH)}"><title>Timing of this move</title></rect></g>`);
     }
   }
   for (const a of arcs) out.push(arcSvg(a, { tX, lx, endX, u, y: arcY, inLine }));
