@@ -235,6 +235,21 @@ test('planner: weak left-hand order in bars 13-16 brings a left hand block', () 
   assert.deepEqual([lh.from, lh.to], [12, 16]);
 });
 
+// lessons check of 0.107.2, finding 1: "Go on, 4 min" ended after one clean run with the same button again
+test('a short sitting goes on with the next goal while 2 minutes or more are left', () => {
+  const log = learned18({ stopAt: 4 });
+  const ctx = guideContext(SONG, log, { now: day(2, 1), tz: TZ });
+  const at = (sec, done) => sit({ minutes: 4, start: day(2, 1), now: day(2, 1) + sec * 1000, done });
+  const first = guideNext(ctx, at(0, []));
+  assert.equal(first.minutes, 4);
+  const done = [{ ...first, t: day(2, 1) + 7000, end: 'done', ok: true, tries: 1 }];
+  const next = guideNext(ctx, at(7, done));
+  assert.ok(next, 'a second goal after a 7 s clean run');
+  assert.ok(next.minutes <= 3.9 && next.minutes >= 2, 'it takes the time that is left: ' + next.minutes);
+  assert.ok(!(next.kind === first.kind && next.from === first.from && next.to === first.to), 'not the goal just played');
+  assert.equal(guideNext(ctx, at(150, done)), null, '1.5 min left: over');
+});
+
 test('lengths: 5 min one goal, no control try at the end, a longer sitting brings more new bars', () => {
   const log = learned18({ stopAt: 4 });
   const ctx = guideContext(SONG, log, { now: day(2, 1), tz: TZ });

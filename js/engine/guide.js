@@ -458,11 +458,13 @@ export function guideNext(ctx, sit = {}) {
   const ctlDone = done.some((d) => d.kind === 'control');
   const fill = type !== 'light' ? fillBlock(ctx, sit, done) : null;
   const run = type !== 'light' ? runBlock(ctx, sit, done) : null; // what stopped him in his last whole run comes first
-  // 5 minutes: one goal, never one try of a few seconds while bars that cost him time are waiting
+  // 5 minutes: one goal at a time, never one try of a few seconds while bars that cost him time are waiting. The goal
+  // takes all the time that is left (a Rhythm block too, 0.70.0); one passed early is followed by the next one, so
+  // "Go on, 4 min" is about 4 minutes and not one clean run.
   if (minutes != null && minutes <= 5) {
-    if (done.length) return null;
+    if (done.length && left < GUIDE.minBlock) return null;
     const one = run || pick(notDone.filter((c) => c.unfinished)) || pick(notDone.filter((c) => !c.review)) || (fill && fill.loss ? fill : null) || pick(notDone) || fill;
-    return one ? finish({ ...one, minutes }, ctx) : null; // the one goal of a short sitting takes all of it (a Rhythm block too, 0.70.0)
+    return one ? finish({ ...one, minutes: done.length ? Math.floor(left * 2) / 2 : minutes }, ctx) : null;
   }
   const reserve = withCtl && !ctlDone ? GUIDE.est.control : 0;
   if (left - reserve < GUIDE.minBlock) {

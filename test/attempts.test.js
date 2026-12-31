@@ -142,6 +142,7 @@ test('classes after the fact: echo (old runs), ahead, graze, slip, other, stalle
   x = L(r.keys, 'L');
   assert.equal(x.events[0].wrong, 0);
   assert.ok(x.events[0].retries >= 1); // a stall is a retry, not an error
+  assert.ok(!x.events[0].problem, 'and no mistake: the lesson calls such a run clean, so does the bar map (lessons check of 0.107.2)');
 });
 
 test('hesitation: a gap shorter than the written note is not a stop, however fast the other keys came', () => {
@@ -149,6 +150,16 @@ test('hesitation: a gap shorter than the written note is not a stop, however fas
   const lh = (first) => readAttempt(entry({ hands: 'L', range: '0-4', ms: first + 300, keys: [0, first, first + 100, first + 200].flatMap((ms, i) => [48, 52, 55].map((m) => [ms, m, 64, 60, i * 4, 1])) }), { song: SONG });
   assert.equal(lh(900).hes, 0);
   assert.equal(lh(2600).hes, 1);
+});
+
+// lessons check of 0.107.2, finding 8: a short join passed as clean with a 2.6 s stop right on the join
+test('hesitation: a fragment of 2 or 3 steps is held against the written time', () => {
+  const at = (...ms) => readAttempt(entry({ win: [0, ms.length], keys: ms.map((t, i) => [t, RH[i], 64, 200, i, 1]), ms: ms[ms.length - 1] }), { song: SONG });
+  assert.equal(at(0, 3300, 4000).hes, 1, 'the stop before the second step');
+  assert.equal(at(0, 700, 3300).hes, 1, 'the stop before the third step');
+  assert.equal(at(0, 2600).hes, 1, 'two steps, one gap');
+  assert.equal(at(0, 700, 1400).hes, 0, 'at tempo');
+  assert.equal(at(0, 1500, 3000).hes, 0, 'evenly at half tempo is no stop');
 });
 
 test('hesitation: a long gap before an event against the run\'s own pace', () => {

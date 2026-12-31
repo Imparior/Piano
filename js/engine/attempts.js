@@ -18,7 +18,7 @@
 // hesitation (the gap before the event over 2.5 x the run's own pace per written beat and at least 700 ms;
 // never a gap shorter than the written note at the piece's own tempo).
 //   left   notes of the step nobody played while the player went on (run field lo).
-// Problem event = an event with a wrong note, an ahead key, a retry or a note left out. A clean Learn attempt = finished, no problem
+// Problem event = an event with a wrong note, an ahead key or a note left out. A clean Learn attempt = finished, no problem
 // event, no hesitation. Perform attempts are read from the graded result (rhythm issues, extra keys, pass, stops);
 // hand sync and chord spread come from W1-B (perform.js perfFields, stored as e.pf: sync, spread, syncOut) when the run has them.
 //
@@ -220,10 +220,20 @@ export function learnEvents(e, ctx = {}) {
   const pr = median(gaps.map((g) => g.r));
   // a gap shorter than the written note at the piece's own tempo is no hesitation, however fast the other keys came (0.100.1)
   const full = ctx.song && ctx.song.bpm ? 60000 / ctx.song.bpm : 0;
-  if (done.length >= MASTERY.hes.minEvents && gaps.length >= 3 && pr != null) {
-    for (const g of gaps) if (g.dt >= MASTERY.hes.minMs && g.dt >= MASTERY.hes.ratio * pr * g.db && g.dt > full * g.db) g.x.hes = Math.round(g.dt - pr * g.db);
+  // A fragment of 2 or 3 steps (a short join) has no own pace to speak of: each gap is held against the written one at the
+  // piece's tempo, or against the fastest other gap when he plays slower than written. Else a 2.6 s stop right on the
+  // join passed as clean.
+  const short = beats.length < MASTERY.hes.minEvents, own = !short && done.length >= MASTERY.hes.minEvents && gaps.length >= 3;
+  if (own ? pr != null : short && full > 0) {
+    for (const g of gaps) {
+      const rest = own ? null : gaps.filter((o) => o !== g).map((o) => o.r);
+      const pace = own ? pr : Math.max(full, rest.length ? Math.min(...rest) : 0);
+      if (g.dt >= MASTERY.hes.minMs && g.dt >= MASTERY.hes.ratio * pace * g.db && g.dt > full * g.db) g.x.hes = Math.round(g.dt - (own ? pr : pace) * g.db);
+    }
   }
-  for (const x of ev.values()) x.problem = x.wrong > 0 || x.ahead > 0 || x.retries > 0 || x.left > 0;
+  // A new try with no wrong key in it (a right key struck again, a chord tried key by key) is no mistake: the lesson
+  // calls such a run clean, so the bar map does too (lessons check of 0.107.2). retries still says it happened.
+  for (const x of ev.values()) x.problem = x.wrong > 0 || x.ahead > 0 || x.left > 0;
   // real pace: written beats over the time taken, as a share of the original tempo
   let pace = null;
   const orig = ctx.song && ctx.song.bpm ? ctx.song.bpm : e.bpm && e.tempo ? (e.bpm * 100) / e.tempo : null;
