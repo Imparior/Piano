@@ -617,7 +617,7 @@ textarea.code{height:110px;resize:none;color:var(--ink)}
 .shnext b{color:var(--ink);font-weight:600}
 /* read phrases */
 .staff .nh.done{fill:var(--pos)}
-.staff .nh.wr{fill:var(--neg)}
+.staff .nh.wr,.staff .acc.wr{fill:var(--neg)}
 .staff .car{fill:var(--acc)}
 .staff .bl{stroke:var(--mut);stroke-width:1.1}
 .staff .nl{font:600 9px 'Inter Tight',sans-serif;fill:var(--acc);text-anchor:middle}
@@ -697,6 +697,7 @@ textarea.code{height:110px;resize:none;color:var(--ink)}
 .lb rect{fill:rgba(255,255,255,.13)}
 .lb.miss .lw,.lb.slip .lw{fill:var(--ink)}
 .lb.ok rect{fill:rgba(126,211,161,.6)}.lb.cur rect,.lb.late rect,.lb.early rect{fill:var(--acc)}.lb.miss rect,.lb.slip rect{fill:rgba(240,133,122,.6)}.lb.short rect{fill:rgba(126,211,161,.3)}
+.staff.song .lanes.low .lw{font-size:calc(11*var(--u,1px))}
 .staff.song .lw{font:600 calc(13*var(--u,1px)) 'Inter Tight',sans-serif;fill:var(--accink)}
 .staff.song .lct{font:500 calc(13*var(--u,1px)) 'Inter Tight',sans-serif;fill:var(--ink2);text-anchor:middle}.staff.song .lct.on{fill:var(--ink);font-weight:600}.staff.song .lct.now{fill:var(--acc)}
 .staff.song .hl{font:600 calc(14*var(--u,1px)) 'Inter Tight',sans-serif;fill:var(--acc)}
@@ -705,7 +706,9 @@ textarea.code{height:110px;resize:none;color:var(--ink)}
 .staff.song path.nh{vector-effect:non-scaling-stroke} /* the heads are scaled outlines: without it their line is too thin to see */
 .staff.song .wrg .nh,.staff.song .wrg .acc{fill:var(--neg)}
 .staff.song .wrg .led{stroke:var(--neg)}
-.staff.song .wl{font:600 calc(14*var(--u,1px)) 'Inter Tight',sans-serif;fill:var(--neg)}
+.staff.song .wl{font:600 var(--lf,11px) 'Inter Tight',sans-serif;fill:var(--neg)}
+.staff.song .wl.m{text-anchor:middle}
+.staff.song .wrg :is(.nh,.acc,.wl){stroke:var(--bg);stroke-width:3px;paint-order:stroke;stroke-linejoin:round;vector-effect:non-scaling-stroke} /* a wrong key stands out from the notes around it */
 .staff.song .rest{fill:#8d9097}
 .staff.song .rest .rst{fill:none;stroke:#8d9097;stroke-width:1.6}
 .staff.song .col{fill:rgba(232,160,124,.13)}
@@ -931,11 +934,9 @@ svg.rcst .cn.on{font-size:17px;font-weight:600;fill:var(--accink)}
 .pspot .ptx{flex:1 1 240px;min-width:0}
 /* the eye button (0.44.0): letters on the song screen only while it is held. The letters are drawn all the time but hidden
    (visibility, never display), so showing them cannot move the staff or the timeline; the box takes the class `eye` */
-.staff.song .eyt{font:600 8px 'Inter Tight',sans-serif;fill:#17181b}
-.staff.song .eyt.in{text-anchor:middle}.staff.song .eyt.a{font-size:7.4px}
-.staff.song .eyt.out{font-size:calc(11*var(--u,1px))}
-.staff.song .eyt.out,.staff.song .eyt.hol{fill:var(--ink)}
-.staff.song .eyt.hol.past{fill:var(--pos)}.staff.song .eyt.hol.cur,.staff.song .eyt.out.cur{fill:var(--acc)}
+.staff.song .eyt{font:600 var(--lf,11px) 'Inter Tight',sans-serif;fill:var(--ink)} /* always beside its note, one look at every size */
+.staff.song .eyt.lf{text-anchor:end}
+.staff.song .eyt.past{fill:var(--pos)}.staff.song .eyt.cur{fill:var(--acc)}
 .staff.song .eyl,.tl .eyl{visibility:hidden}
 .tlbox.eye .eyl{visibility:visible}
 
@@ -1125,6 +1126,7 @@ button.chip{height:44px}.lhx{min-height:44px}
 .stepper select option{color:#111;background:#fff}
 @media (max-width:699px){
   .fline{flex-wrap:wrap}.fline .fb{flex:1 1 200px}
+  .fstage~.fline{min-height:64px} /* room for two lines of words from the start: the notes do not move when the words change */
   .dock{flex-wrap:wrap;padding:6px 8px 8px;gap:6px}
   .dock .btn{padding:0 9px}
   .stepper button{width:36px}
@@ -1434,6 +1436,8 @@ button.chip{height:44px}.lhx{min-height:44px}
 .stat span{font-size:13px;line-height:18px;color:var(--ink2)}
 .stat .sp{flex:1 1 0}
 @media (max-width:599px){.stat{gap:6px 14px}.stat div{min-width:0}.stat span{white-space:nowrap}}
+@media (max-width:599px){.flres .stat{gap:6px 12px;align-items:flex-start}.flres .stat div{max-width:72px}.flres .stat span{display:block;white-space:normal;line-height:16px}.flres .stat .sp{display:none}.flres .stat .tlink{margin-left:auto;min-width:0}} /* the four numbers of a Flow result in one row: the notes keep the height */
+@media (max-width:389px){.flres .stat{gap:6px 8px}.flres .stat div{max-width:58px}}
 .stat .tlink,.tlink.det{display:inline-flex;align-items:center;gap:2px;min-height:44px;font-weight:500}.tlink>svg{flex:none;width:18px;height:18px;color:var(--ink2);fill:none;stroke:currentColor;stroke-width:1.8}
 .fline .fb :is(.hi,.pos,.neg){font-weight:500}.fline .fb b.pos,.fline .fb .pos{color:var(--pos)}
 .flow .staff.song .nt .nh.bad{stroke:var(--neg)}.flow .staff.song .nt .nh.bad:not(.o){fill:var(--neg)}

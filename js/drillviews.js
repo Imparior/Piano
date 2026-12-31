@@ -298,7 +298,10 @@ export function phraseStaff(notes, k, wrong, barAt = [], showNames = false, clef
     if (acc) o.push(`<text class="acc" x="${x - 15}" y="${y(st) + 6}" style="font-size:15px">${acc}</text>`);
     o.push(`<ellipse class="nh ${i < k ? 'done' : ''}" cx="${x}" cy="${y(st)}" rx="7.2" ry="5.2" transform="rotate(-20 ${x} ${y(st)})"/>`);
     if (i === k) o.push(`<path class="car" d="M${x - 5} ${cy} L${x + 5} ${cy} L${x} ${cy - 6} Z"/>`);
-    if (i === k && wrong != null) { const ws = stOf(wrong, E.noteName(wrong, /♭/.test(name) ? 'flat' : 'sharp')); o.push(ledg(x + 15, ws) + `<ellipse class="nh wr" cx="${x + 15}" cy="${y(ws)}" rx="6" ry="4.4" opacity=".85" transform="rotate(-20 ${x + 15} ${y(ws)})"/>`); }
+    if (i === k && wrong != null) { // the key he pressed, with its sign: in the same column, left of the note when it stands right there
+      const wn = E.noteName(wrong, /♭/.test(name) ? 'flat' : 'sharp'), ws = stOf(wrong, wn), wx = Math.abs(ws - st) > 1 ? x : x - (acc ? 27 : 16), wa = /♯/.test(wn) ? '♯' : /♭/.test(wn) ? '♭' : '';
+      o.push(ledg(wx, ws) + `<ellipse class="nh wr" cx="${wx}" cy="${y(ws)}" rx="6.6" ry="4.8" transform="rotate(-20 ${wx} ${y(ws)})"/>${wa ? `<text class="acc wr" x="${wx - (wx === x && acc && Math.abs(ws - st) < 5 ? 26 : 15)}" y="${y(ws) + 6}" style="font-size:15px">${wa}</text>` : ''}`);
+    }
     if (showNames || i < k) o.push(`<text class="nl" x="${x}" y="${ty}" style="fill:${i < k ? 'var(--pos)' : 'var(--acc)'}">${esc(name)}</text>`);
     if (barAt.includes(i) && i < n - 1) o.push(`<line class="bl" x1="${x + gap / 2}" x2="${x + gap / 2}" y1="${t0}" y2="${t1}"/>`);
   });
