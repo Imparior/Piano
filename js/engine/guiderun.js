@@ -105,7 +105,7 @@ export function stepWords(b, s) {
     : s.seam != null && s.id === 'lvL' && s.win ? `Left hand alone: the last sound of bar ${s.seam}, then the first of bar ${s.seam + 1}.`
     : s.seam != null && s.id === 'connect' ? `${h}, ${low(barsLabel(s.from, s.to))}.${s.from < s.seam ? ` Bar ${s.seam} only leads in: a slip there does not count.` : ` ${count}`}`
     : s.seam != null && s.win ? `${h}. The last beat of bar ${s.seam}, then the first of bar ${s.seam + 1}.`
-    : s.seam != null ? `${h}. ${s.once ? 'One try,' : 'Play it once'} without stopping at the bar line.`
+    : s.seam != null ? `${h}. ${s.once ? 'One try,' : 'Play it once'} without stopping${s.to - s.from > 1 ? ' at the bar line' : ''}.`
     : s.mode === 'recall' ? `${s.hands === 'L' && b.kind === 'lh' ? 'Left hand from memory' : 'From memory'}${part}. ${count}`
     : `${h}${part}${s.once ? ', with the notes' : ''}. ${count}`;
   return { title, goal };

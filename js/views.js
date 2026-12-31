@@ -310,7 +310,7 @@ function pianoMetroRows(S, cfg) {
   else if (!midiOk(m) || !m.outputId) meta = 'Choose the piano as input and output.';
   else if (p.phase === 'ask') meta = 'Asking the piano…';
   else if (p.phase === 'none') meta = 'No Roland piano answered. Songs use the app click.';
-  else if (p.ready) meta = esc(p.name) + ' answered' + (p.rtt != null ? ' · round trip ' + p.rtt + ' ms' : '') + (p.read != null ? ' · its metronome reads ' + (p.read ? 'on' : 'off') : '') + '. Songs: the Metronome switch now uses the piano.';
+  else if (p.ready) meta = esc(p.name) + ' answered' + (p.rtt != null ? ' · round trip ' + p.rtt + ' ms' : '') + (p.read != null ? ' · its metronome reads ' + (p.read ? 'on' : 'off') : '') + '. Songs: the Click button now uses the piano.';
   else meta = 'Waiting for the piano.';
   return row('Click comes from', meta, `<div class="seg" role="group" aria-label="Click comes from">${from}</div>`) + (cfg.pianoMetro && p.ready ? tapRow('data-act="pm-test"', 'Test the piano click', '8 clicks at 80 bpm', '<span class="meta">›</span>') : '');
 }

@@ -177,6 +177,7 @@ export function sesEarlyNext() {
 export function sesSkip() {
   const ses = S.ses, b = ses.blocks[ses.block];
   collectRun(b);
+  b.closed = 'skip'; // the record says skipped, not "not reached"
   stopActivity();
   ses.changes.push(...syncSk(true));
   sesStore(false);

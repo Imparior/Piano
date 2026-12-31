@@ -451,7 +451,7 @@ function finishRun(t) {
     if (P.loop && !P.nx) loopAgain(P, 1600);
     return;
   }
-  P.fb = P.errs ? `${wn || P.errs + ' wrong ' + (P.errs === 1 ? 'key' : 'keys')} (red). The first note starts again.` : stops ? stopLine(e, stops) : P.gd ? 'Clean' : `Clean, no stops${st.n.streak > 1 ? ', ' + st.n.streak + ' in a row' : ''}. Play it again or take the next bars.`;
+  P.fb = P.errs ? `${wn || P.errs + ' wrong ' + (P.errs === 1 ? 'key' : 'keys')} (red). The first note starts again.` : stops ? stopLine(e, stops) : P.gd ? 'Clean' : `Clean, no stops${st.n.streak > 1 && !P.drill ? ', ' + st.n.streak + ' in a row' : ''}. Play it again or take the next bars.`;
   if (exEnd) P.fb += ' From now on the tries count.';
   P.fbc = P.errs ? 'bad' : stops ? 'warn' : 'ok';
   P.resKeep = t + 2500;

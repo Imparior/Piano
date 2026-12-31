@@ -124,7 +124,7 @@ export function vRhySetup(S, cfg, list, sel, bpm) {
     ${row('Key', 'Play any one key, any hand. Only the timing counts here', '<span class="meta">Any key</span>')}
     ${p ? row('Tempo', 'Quarter note = 1 beat', `<div class="btns" style="flex-wrap:nowrap;align-items:center"><button class="btn sq" data-act="rp-bpm" data-v="-5" aria-label="Slower">−</button><span class="num" style="min-width:64px;text-align:center;font-weight:600">${bpm} bpm</span><button class="btn sq" data-act="rp-bpm" data-v="5" aria-label="Faster">+</button></div>`) : ''}
   </div>`;
-  const pats = `<div class="blk flush plist"><p class="cap">${src === 'piece' ? 'Patterns · Shchedryk · 3/4' : src === 'random' ? 'Patterns · random' : 'Patterns · basics'}</p>${list.length ? `<div class="lad">${rows}</div>` : '<div class="empty">Pass a pattern of Basics first: random bars use only what you have passed.</div>'}
+  const pats = `<div class="blk flush plist"><p class="cap">${src === 'piece' ? 'Patterns · Shchedryk · 3/4' : src === 'random' ? 'Patterns · random' : 'Patterns · basics'}</p>${list.length ? `<div class="lad">${rows}</div>` : '<div class="empty">Pass one of the Basic patterns first: random bars use only what you have passed.</div>'}
     ${src === 'random' ? (list.length ? '<div class="btns" style="margin:8px 0"><button class="btn" data-act="rp-new">New pattern</button></div>' : '') : '<p class="meta">Two different patterns passed in a row make the rhythm skill Practiced.</p>'}</div>`;
   const look = p ? `<div class="blk"><p class="cap">${esc(p.name)} · ${p.sig}/4</p>
     <div class="pbig rbars" style="grid-template-columns:repeat(${p.bars.length},1fr)">${p.bars.map((b) => `<div class="rbar">${barSvg(b, p.sig)}</div>`).join('')}</div>

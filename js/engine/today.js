@@ -636,7 +636,7 @@ export function recordRows(rec, songs = []) {
     const title = (rec.titles && rec.titles[i]) || (b.id === 'cold' ? 'First tries' : b.id === 'check' ? 'Check without help' : s ? s.title : b.song ? songTitle(songs, b.song) : b.id);
     const sub = (b.id === 'tech' ? trackTitle(b.track) : PART_TAG[b.id] || '') + ' · ' + b.min + ' min';
     const gone = rec.reached !== undefined && i >= rec.reached;
-    const res = gone ? 'not reached' : b.n ? b.ok + ' of ' + b.n + ' ' + unitText(song ? 'clean' : b.u, b.n) + (b.closed === 'early' ? ' · closed early' : '') : b.ms > 20000 ? 'played, nothing counted' : 'not reached';
+    const res = gone ? 'not reached' : b.n ? b.ok + ' of ' + b.n + ' ' + unitText(song ? 'clean' : b.u, b.n) + (b.closed === 'early' ? ' · closed early' : '') : b.ms > 20000 ? 'played, nothing counted' : b.closed === 'skip' ? 'skipped' : 'not reached';
     return { title, sub, res };
   });
 }

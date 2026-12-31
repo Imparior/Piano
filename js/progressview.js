@@ -20,7 +20,7 @@ const bare = (label) => label.replace(/^(Today|Yesterday) · /, '');
 function dayRow(x, today) {
   const parts = [], cnt = x.tasks || x.n || 0;
   if (cnt) parts.push(plural(cnt, 'task') + (x.n ? ' · ' + Math.round((x.ok / x.n) * 100) + '%' : ''));
-  if (x.runs) parts.push(x.runs + (x.runs === 1 ? ' song try' : ' song tries'));
+  if (x.runs) parts.push(x.runs + (x.runs === 1 ? ' finished song try' : ' finished song tries'));
   if (x.lessons) parts.push(plural(x.lessons, 'lesson'));
   const split = x.splitMs ? ' · piano ' + dur(x.pianoMs) + (x.splitMs > x.pianoMs ? ' · app ' + dur(x.splitMs - x.pianoMs) : '') + (x.ms > x.splitMs ? ' · ' + dur(x.ms - x.splitMs) + ' not split' : '') : '';
   return `<button class="prow2 pick dayrow" data-go="history"><span class="g"><span class="t">${esc(dayTitle(x.day, today))}</span><span class="meta">${(parts.length ? parts.join(' · ') : x.keys ? 'Keys only' : 'No exercises') + split}</span></span><span class="num dtime">${x.estMs ? '~' : ''}${dur(x.ms)}</span></button>`;

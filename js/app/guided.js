@@ -646,7 +646,7 @@ export function gdDoneInfo() {
   if (!g) return null;
   const s = findSong(g.song);
   // his minutes: 0.104.0 says how many of them were played, and goes on with the rest when the planner has something
-  const min = Math.max(1, Math.round(g.ms / 60000)), rest = g.minutes == null ? 0 : Math.round(g.minutes - g.ms / 60000);
+  const min = Math.max(1, Math.round(g.ms / 60000)), rest = g.minutes == null ? 0 : Math.max(0, Math.min(Math.round(g.minutes - g.ms / 60000), g.minutes - min)); // never "1 of 15 min" with "15 minutes are left"
   let nx = '';
   try { const nb = E.guideNext(gdCtx(g.song), { minutes: rest >= 2 ? rest : 10, type: g.type, now: Date.now(), start: Date.now(), done: [] }); if (nb) nx = E.gBlockLine(nb).title; } catch (err) { addLog('guide: ' + err.message); }
   let changes = [], bars = [], sel = null, detail = null;

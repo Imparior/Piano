@@ -451,7 +451,7 @@ function passDone(t, sum, runNow, key, at, saved) {
     P.res = perfRes(P, { ps: psOf(ps, J, pass), sc, pass, j: J, chip: !P.first ? ['mut', 'Practice try'] : pass ? ['ok', 'Passed'] : ['no', 'Not yet'], line, where: J.text.join(' ') + (wkWhere ? ' ' + wkWhere : ''), worst: bad.length ? bad[0][0] : null, extra: lhr.html });
     P.pr = { res: P.res, pass, J, why: pass ? '' : J.why(true), ...perfRows(P, J) };
     const pc = pass && whole && !one && P.first && !P.win ? E.pieceCheck(s, PV(s), Date.now(), tzNow()) : null;
-    P.fb = P.win ? 'Practice for these beats: it does not count for the piece.' : one ? 'One hand is practice for the piece: its try is both hands.' : !P.first ? 'Practice: only the first try of the day counts.' : 'First try of the day: this one counts for the piece.' + (pc ? pc.learned ? ' The piece is learned.' : pc.passed ? ' Learned check ' + pc.days.length + ' of 2.' : '' : '');
+    P.fb = P.win ? 'Practice for these beats: it does not count for the piece.' : one ? 'One hand is practice for the piece: its try is both hands.' : !P.first ? 'Practice: only the first try of the day counts.' : !pass ? 'First try of the day: not yet.' : 'First try of the day: this one counts for the piece.' + (pc ? pc.learned ? ' The piece is learned.' : pc.passed ? ' Learned check ' + pc.days.length + ' of 2.' : '' : '');
     P.fbc = 'mut';
     if (pass && !P.off) P.cleans = (P.cleans || 0) + 1; // a passed Performance run is a clean run of a session block
     return;
