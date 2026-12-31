@@ -142,7 +142,7 @@ export function todayInfo() {
   const rep = E.practiceReport(ST.data, now, tz), today = E.dayOf(now, tz);
   const week = Array.from({ length: 7 }, (_, i) => { const day = today - 6 + i, d = rep.days.find((x) => x.day === E.dayLabel(day)); return { min: d ? Math.round(d.ms / 60000) : 0, name: i === 6 ? 'Today' : new Date(day * 86400000).toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' }) }; });
   return {
-    list, lesKind, week, wait: wait && { ...wait, left: leftText(wait.left), rows: gdPlan().map((r) => ({ ...r, min: r.min || '' })) }, left: on ? leftText({ ms: sesLeft() }) : '',
+    list, lesKind, week, wait: wait && { ...wait, left: leftText(wait.left), rows: wait.rows.map((r) => ({ ...r, min: r.min || '' })) }, left: on ? leftText({ ms: sesLeft() }) : '',
     sit: !on && !wait && lesKind !== 'full' ? gdTodayPlan(card.song, lesKind) : null,
     ses: S.ses, plan: ses, kind, len: sesLen(),
     rows,

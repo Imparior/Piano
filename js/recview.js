@@ -61,7 +61,7 @@ export function sheetBody(v) {
    ${v.metro ? '<div class="recbox w"><div class="recl"><div class="g">The metronome is on<div class="meta">The microphone will hear its click</div></div><button class="btn" data-act="rec" data-x="metro">Turn off</button></div></div>' : '<p class="meta recp">The microphone hears everything in the room: the metronome, Listen, taps on the screen.</p>'}
    <div><button class="row" data-go="recs"><div class="g"><div class="t">Recordings</div><div class="meta">${v.n} on this phone</div></div><span class="meta">›</span></button><button class="row" data-act="rec" data-x="settings"><div class="g"><div class="t">What to keep, quality, storage</div><div class="meta">In Settings</div></div><span class="meta">›</span></button></div>`;
 }
-export const sheetHtml = (v) => `<div class="ms rs" role="dialog" aria-label="Recording"><div class="ms-h"><div class="h2">Recording</div><span class="sp"></span><button class="btn sq ghost" data-act="sheet" data-v="" aria-label="Close">×</button></div><div class="recsheet" id="recSheet">${sheetBody(v)}</div></div>`;
+export const sheetHtml = (v) => `<div class="ms rs" role="dialog" aria-label="Recording"><div class="ms-h"><div class="h2">Recording</div><span class="sp"></span><button class="ib" data-act="sheet" data-v="" aria-label="Close">${ICON.x}</button></div><div class="recsheet" id="recSheet">${sheetBody(v)}</div></div>`;
 
 const CUT = { mic: 'the phone took the microphone', silent: 'the phone cut the sound', hidden: 'the app was left', full: 'no room was left', store: 'it could not be saved further', stall: 'the phone stopped recording', self: 'the phone stopped recording', cut: 'the app was closed' };
 
@@ -108,7 +108,7 @@ export const recsTabs = (filt) => `<div class="seg recfilt" id="recFilt">${FILTE
 export const vRecs = (chip, v) => `<div class="top rectop"><button class="ib" data-go="songs" aria-label="Back">${ICON.back}</button><h1>Recordings</h1>${recsTabs(v.filt)}<span class="sp"></span>${chip}</div><div class="scroll" id="recsBox">${recsHtml(v)}</div>`;
 
 /* ---------- the sheets of one recording ---------- */
-const panel = (title, body) => `<div class="ms rs" role="dialog" aria-label="${esc(title)}"><div class="ms-h"><div class="h2">${esc(title)}</div><span class="sp"></span><button class="btn sq ghost" data-act="sheet" data-v="" aria-label="Close">×</button></div><div class="recsheet">${body}</div></div>`;
+const panel = (title, body) => `<div class="ms rs" role="dialog" aria-label="${esc(title)}"><div class="ms-h"><div class="h2">${esc(title)}</div><span class="sp"></span><button class="ib" data-act="sheet" data-v="" aria-label="Close">${ICON.x}</button></div><div class="recsheet">${body}</div></div>`;
 export const gonePanel = () => panel('Recording', '<p class="meta">This recording is not there any more.</p>');
 
 export function moreHtml(x) {
@@ -177,7 +177,7 @@ function syncText(r) {
 }
 
 // The limit is reached and he wants to be asked: l = what would go
-export const limitHtml = ({ lim, list, bytes }) => `<div class="ms rs" role="dialog" aria-label="${lim} GB is reached"><div class="ms-h"><div class="h2">${lim} GB is reached</div><span class="sp"></span><button class="btn sq ghost" data-act="sheet" data-v="" aria-label="Close">×</button></div><div class="recsheet">
+export const limitHtml = ({ lim, list, bytes }) => `<div class="ms rs" role="dialog" aria-label="${lim} GB is reached"><div class="ms-h"><div class="h2">${lim} GB is reached</div><span class="sp"></span><button class="ib" data-act="sheet" data-v="" aria-label="Close">${ICON.x}</button></div><div class="recsheet">
   ${list.length ? `<p class="meta recp">These are the oldest ones without a star that were recorded by themselves. Starred and manual recordings are not on the list.</p>
   <div class="reclim">${list.map((r) => `<div class="row"><div class="g"><div class="t">${esc(r.name)}</div><div class="meta">${when(timeOf(r))} · ${clock(lenOf(r))}</div></div><span class="meta">${size(r.bytes)}</span></div>`).join('')}</div>
   <button class="btn del" data-act="rec" data-x="limgo">Delete these ${list.length}, ${size(bytes)}</button>` : '<p class="meta recp">Everything left has a star or was recorded by hand, so nothing goes by itself. Delete some in Recordings or raise the limit.</p>'}

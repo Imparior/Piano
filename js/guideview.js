@@ -7,7 +7,6 @@ import { REASON, markLegend } from './lpview.js';
 import { barGrid, barLegend } from './barmap.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const DOT = { cold: '#f3f3f4', recheck: '#f3f3f4', control: '#f3f3f4', join: '#f0857a', lh: '#86aef0', join: '#ecc65f', learn: '#e8a07c', new: '#e8a07c', keep: '#7ed3a1', tempo: '#7ed3a1', break: '#6c6f78', flow: '#f0857a', flowknown: '#f3f3f4', flowlisten: '#86aef0', flowlong: '#7ed3a1', flowplay: '#7ed3a1' };
 export const lenLabel = (n) => (n == null ? '∞' : String(n));
 const clock = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 export const sitClock = (g) => clock(g.ms) + (g.minutes == null ? '' : ' of ' + g.minutes + ' min');
@@ -33,7 +32,7 @@ export function barBlock(d) {
 
 // the blocks of one try take seconds (his three cold checks: 55 s), not the 2 minutes the planner books for them (z30)
 const mins = (b) => (['cold', 'recheck', 'control'].includes(b.kind) ? '<1 min' : b.min ? b.min + ' min' : '');
-const row = (b) => `<div class="row"><i class="gdot" style="background:${DOT[b.kind] || '#6c6f78'}"></i><div class="g"><div class="t">${esc(b.title)}</div><div class="meta">${esc(b.sub)}</div></div><span class="meta num min">${mins(b)}</span></div>`;
+const row = (b, i) => `<div class="row"><span class="no">${i + 1}</span><div class="g"><div class="t">${esc(b.title)}</div><div class="meta">${esc(b.sub)}</div></div><span class="meta num min">${mins(b)}</span></div>`;
 
 // x = { title, bars, len, type, rows, total, forecast, prev, live, chip, empty }
 export function vGuideStart(x) {
@@ -43,20 +42,20 @@ export function vGuideStart(x) {
   const prev = x.prev ? `<div class="gprev"><b>${esc(x.prev.title)}</b><span class="meta">${esc(x.prev.text)}</span></div>` : '';
   const live = x.live;
   const go = live
-    ? `<div class="blk gprev"><b>Lesson in progress · ${esc(live.clock)}</b><span class="meta">${esc(live.now)}</span><div class="btns" style="margin-top:10px"><button class="btn" data-act="gd" data-x="finish">Finish now</button><button class="btn pri" data-act="gd" data-x="resume">Resume</button></div></div>`
-    : `<button class="btn pri lg gstart" data-act="gd" data-x="start" ${x.rows.length ? '' : 'disabled'}>Start lesson</button><p class="meta gfoot">${x.type === 'flow' ? 'One try moves on. A join stays until one time across without a wait. You can stop at any moment.' : 'The plan changes during the lesson: one clean try moves on, after three failed ones the app takes the bars that stop you, then the whole again.'}</p>`;
+    ? `<div class="gprev glive"><b>Lesson in progress · ${esc(live.clock)}</b><span class="meta">${esc(live.now)}</span><div class="btns" style="margin-top:10px"><button class="btn" data-act="gd" data-x="finish">Finish now</button><button class="btn pri" data-act="gd" data-x="resume">Resume</button></div></div>`
+    : `<button class="btn pri gstart" data-act="gd" data-x="start" ${x.rows.length ? '' : 'disabled'}>Start lesson</button><p class="meta gfoot">${x.type === 'flow' ? 'One try moves on. A join stays until one time across without a wait. You can stop at any moment.' : 'The plan changes during the lesson: one clean try moves on, after three failed ones the app takes the bars that stop you, then the whole again.'}</p>`;
   const plan = x.rows.length
     ? x.rows.map(row).join('') + (x.forecast ? '<div class="meta" style="margin-top:6px">No limit: the next step is chosen when one ends. This is the first half hour.</div>' : '')
     : `<div class="meta">${esc(x.empty || 'Nothing to plan right now.')}</div>`;
   return `<div class="top"><button class="ib" data-act="gd" data-x="back" aria-label="Back">${ICON.back}</button><h1>${esc(x.title)}</h1><button class="tlink" data-act="gd" data-x="free">Free practice</button></div>
   <div class="scroll gstart-sc"><div class="grid g21"><div class="grid">
-    <div class="blk gmapblk"><p class="cap">Where you are · ${x.bars.length} bars · tap a bar</p>${barMap(x.bars, x.sel)}</div>
-    <div class="blk"><p class="cap">How long now · your last choice is kept</p><div class="seg glen">${lens}</div>
+    <div class="blk"><p class="cap">How long</p><div class="seg glen">${lens}</div>
       <div class="seg gtypes">${types}</div><p class="meta" style="margin:8px 0 0">${esc(tinfo)}</p></div>
     ${go}
     ${prev}
+    <div class="blk gmapblk"><p class="cap">Where you are · ${x.bars.length} bars · tap a bar</p>${barMap(x.bars, x.sel)}</div>
   </div><div class="grid">
-    <div class="blk"><p class="cap">Plan · built from your last tries${x.total ? ' · ≈' + x.total + ' min' : ''}</p><div class="rows" id="gplan">${plan}</div></div>
+    <div class="blk"><p class="cap">What is in it${x.total ? ' · about ' + x.total + ' min' : ''}</p><div class="rows" id="gplan">${plan}</div></div>
     ${barBlock(x.detail)}
   </div></div></div>`;
 }

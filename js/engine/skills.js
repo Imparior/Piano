@@ -27,8 +27,8 @@ import { bars, sliceNotes } from './song.js';
 import { detectChord, chordTitle } from './theory.js';
 
 export const TRACKS = [
-  { id: 'kb', title: 'Keyboard' }, { id: 'rh', title: 'Rhythm' }, { id: 'ha', title: 'Harmony' },
-  { id: 'co', title: 'Coordination' }, { id: 're', title: 'Repertoire' }, { id: 'rd', title: 'Reading' },
+  { id: 'kb', title: 'Keyboard' }, { id: 'rh', title: 'Rhythm' }, { id: 'ha', title: 'Chords' },
+  { id: 'co', title: 'Both hands' }, { id: 're', title: 'Songs' }, { id: 'rd', title: 'Reading' },
 ];
 export const trackTitle = (id) => (TRACKS.find((t) => t.id === id) || {}).title || id;
 export const MAP_STEPS = ['First sounds', 'Melody over a bass', 'Chords in the left hand', 'Moving accompaniment', 'Expression and independence'];

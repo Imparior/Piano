@@ -574,7 +574,17 @@ export function gdPlan() {
 export function gdWaiting() {
   if (!gdOn() || G.sesRun) return null;
   const b = G.blk || G.blk0, s = gdSong();
-  return { song: s ? s.title.split(' (')[0] : '', title: b ? E.gBlockLine(b).title : '', n: G.n, of: Math.max(G.of, G.n), left: gdLeft() };
+  // the line and the list below it say the same: the steps that fit in what is left, their minutes add up to it
+  const left = gdLeft(), all = gdPlan(), rows = [];
+  let room = left.none ? Infinity : Math.max(1, Math.ceil(left.ms / 60000));
+  for (const r of all) {
+    const m = parseInt(r.min, 10);
+    if (r.st || !Number.isFinite(m)) { rows.push(r); if (r.st === 'n' && m) { rows[rows.length - 1] = { ...r, min: Math.min(m, room) + ' min' }; room -= Math.min(m, room); } continue; }
+    if (room <= 0) break;
+    rows.push({ ...r, min: Math.min(m, room) + ' min' }); room -= Math.min(m, room);
+  }
+  const at = rows.findIndex((r) => r.st === 'n');
+  return { song: s ? s.title.split(' (')[0] : '', title: b ? E.gBlockLine(b).title : '', n: at >= 0 ? at + 1 : rows.filter((r) => r.st === 'd').length, of: rows.length, left, rows };
 }
 
 export function gdAct(x, v) {

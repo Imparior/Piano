@@ -1998,3 +1998,24 @@ svg.rcst .appbg{fill:rgba(255,255,255,.035)}
 @media (max-width:599px){.reccard span.recib{display:none}}
 /* Titles keep the tails of g and y: the line is taller than the letters where the text is cut at the edge */
 .top h1{line-height:1.35}
+
+/* ---- Left hand patterns, bar details, the start of a song lesson (2026-12-31): grey bars, copper only for the picked or the weak ---- */
+.mini{background:none;border-radius:0}
+.mini .n{fill:var(--mut);opacity:.8}
+.prow[aria-pressed="true"]{background:none;border-radius:0;border-top-color:var(--line)}
+.prow[aria-pressed="true"]+.prow{border-top-color:var(--line)}
+.prow[aria-pressed="true"] .mini .n{fill:var(--acc);opacity:1}
+.prow[aria-pressed="true"] .t{color:var(--acc)}
+.prow.cur .t::after{content:none}
+.gmb{height:5px;border-radius:3px;background:var(--blk2)}
+.gmb i,.gmb i.good,.gmb i.mid{border-radius:3px;background:var(--mut)}
+.gmb i.low{background:var(--acc)}
+.btn.gstart{width:auto;align-self:flex-start;justify-self:start;min-width:140px}
+.gfoot{text-align:left}
+.gprev{background:none;border-radius:0;padding:0}
+.gstart-sc .row>.no{width:20px;flex:none;color:var(--mut);font-size:14px;font-variant-numeric:tabular-nums}
+
+/* ---- Progress and the lists on a wide screen (2026-12-31): grey bars, copper only today; the lists start under the title ---- */
+.dbars i .sp,.dbars i .sa,.dbars i .su{background:var(--mut);opacity:.55}
+.dbars .db.now .sp,.dbars .db.now .sa,.dbars .db.now .su{background:var(--acc);opacity:1}
+.scroll.one{max-width:none;margin:0}

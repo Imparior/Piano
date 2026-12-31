@@ -95,7 +95,7 @@ export function chordSheetHtml(s) {
   const base = lhBase(s), seen = new Map();
   for (const c of E.harmSegs(base)) if (!seen.has(c.c)) { const ch = E.chordOf(c.c, base.lhp.onBass ? c.bass : null); if (ch) seen.set(c.c, { name: ch.name, keys: E.triad(ch) }); }
   const ch = [...seen.values()], move = base.lhp.onBass ? 'Every chord stands on the written bass note, so the hand follows the bass line ' + E.harmSegs(base).map((c) => c.c).filter((c, i, a) => i === 0 || a[i - 1] !== c).slice(0, 6).join(' ') + ' …'
-    : ch.length > 1 ? `${ch[0].name} → ${ch[1].name}: the left hand moves from ${E.noteLabel(ch[0].keys[0])} to ${E.noteLabel(ch[1].keys[0])}, the shape stays the same. That move is the Shifts drill in Drills › Notes.` : '';
+    : ch.length > 1 ? `${ch[0].name} → ${ch[1].name}: the left hand moves from ${E.noteLabel(ch[0].keys[0])} to ${E.noteLabel(ch[1].keys[0])}, the shape stays the same. That move is the Shifts drill in Drills.` : '';
   return SV.chordSheet(base, ch, move);
 }
 

@@ -276,7 +276,7 @@ export function paintSheet() {
   if (['rec', 'reclim', 'recmore', 'recren', 'recexp', 'recpick', 'recsync'].includes(S.sheet)) { $('sheet').innerHTML = bg(recSheetHtml()); return; } // the microphone (audio stage 3)
   if (S.sheet === 'takes') { $('sheet').innerHTML = bg(takesSheetHtml()); return; } // old tries of a piece (stage 0 of recordings)
   if (S.sheet === 'songmore' || S.sheet === 'songfing') { const x = songSheetInfo(); if (x) { $('sheet').innerHTML = bg(S.sheet === 'songmore' ? SGV.moreSheet(x) : SGV.fingersSheet(x)); return; } S.sheet = null; }
-  if (S.sheet === 'progmore') { $('sheet').innerHTML = bg(PGV.moreSheet()); return; }
+  if (S.sheet === 'progmore') { $('sheet').innerHTML = bg(PGV.moreSheet(progressInfo().rep)); return; }
   if (S.sheet === 'freeconn') { $('sheet').innerHTML = bg(V.connSheet()); paintPlay(); return; }
   if (S.sheet === 'progans') { $('sheet').innerHTML = bg(PGV.answersSheet(ST.data, cfg)); return; }
   if (S.sheet === 'songsabout') { $('sheet').innerHTML = bg(SGV.aboutSheet()); return; }

@@ -219,7 +219,7 @@ export function drawTempo(el, v) {
 export const barTime = (pass, from, pos) => timeOfPos(pass, pos) - timeOfPos(pass, from);
 
 /* ---------- sheets ---------- */
-const panel = (title, body) => `<div class="ms rs" role="dialog" aria-label="${esc(title)}"><div class="ms-h"><div class="h2">${esc(title)}</div><span class="sp"></span><button class="btn sq ghost" data-act="sheet" data-v="" aria-label="Close">×</button></div><div class="recsheet">${body}</div></div>`;
+const panel = (title, body) => `<div class="ms rs" role="dialog" aria-label="${esc(title)}"><div class="ms-h"><div class="h2">${esc(title)}</div><span class="sp"></span><button class="ib" data-act="sheet" data-v="" aria-label="Close">${ICON.x}</button></div><div class="recsheet">${body}</div></div>`;
 // list: [{ id, name, meta, bars }]
 export function pickHtml(list, opening) {
   const rows = list.map((c) => act('cm-pick', c.id, `<div class="g"><div class="t">${esc(c.name)}</div><div class="meta">${nb(c.meta)}</div></div><span class="meta">${c.bars}</span>`, 'row')).join('');

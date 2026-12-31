@@ -4,6 +4,7 @@
 // wrong. 5 units per step (10 a staff space), clefs, accidentals and filled heads from the Bravura font (glyphs.js). Pure
 // string builder, no DOM; notes are matched by object identity (the app's song notes), not by key strings.
 import * as E from './engine/index.js';
+import { ICON } from './frameparts.js';
 import { GLYPHS } from './glyphs.js';
 const EPS = 1 / 48;
 const KEYSIG = { 'C major': 0, 'A minor': 0, 'G major': 1, 'E minor': 1, 'D major': 2, 'B minor': 2, 'A major': 3, 'F♯ minor': 3, 'E major': 4, 'C♯ minor': 4, 'B major': 5, 'G♯ minor': 5, 'F♯ major': 6, 'D♯ minor': 6, 'F major': -1, 'D minor': -1, 'B♭ major': -2, 'G minor': -2, 'E♭ major': -3, 'C minor': -3, 'A♭ major': -4, 'F minor': -4, 'D♭ major': -5, 'B♭ minor': -5, 'G♭ major': -6, 'E♭ minor': -6 };
@@ -763,7 +764,7 @@ export function howToHtml() {
     const bs = E.bars(s);
     return songStaff({ song: s, bars: bs, label: (m) => E.songLabel(s, m), from: 0, to: bs.length, hands: 'B', widthPx: 300, names: o.names !== false, fingers: false, guides: o.guides !== false, chords: [], show: 'all', past: new Set(), mode: 'learn' }).systems.map((q) => q.html).join('');
   };
-  return `<div class="sh-top"><div class="h2">How to read the staff</div><button class="btn sq" data-act="sheet" data-v="" aria-label="Close">×</button></div>
+  return `<div class="sh-top"><div class="h2">How to read the staff</div><button class="ib" data-act="sheet" data-v="" aria-label="Close">${ICON.x}</button></div>
   <div class="howto">
    <div class="hw"><p class="cap">Two staves, two hands</p><div class="meta">Top staff = <b>right hand</b>, bottom staff = <b>left hand</b>. Notes one above the other are played together.</div></div>
    <div class="hw"><p class="cap">Where octave 4 is</p>${mk('C4:1 G4:1 Bb4:1 C5:1', 'F3:2 C3:2', { flats: true })}<div class="hkb kb" id="hkb"></div><div class="meta">Three landmarks, shown by <b>Guides</b>: the treble clef curls around the <b>G4</b> line; the two dots of the bass clef sit around the <b>F3</b> line; <b>middle C (C4)</b> is the short line just under the top staff and just above the bottom one. The middle line of the top staff is B4, so Shchedryk's B♭4 sits right there: octave 4.</div></div>
