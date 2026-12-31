@@ -2025,7 +2025,7 @@ svg.rcst .appbg{fill:rgba(255,255,255,.035)}
 .ddock>.ldock>.sp{display:none} /* Next and Skip step stand together in the right corner */
 .nxp{background:none;border-radius:0;padding:4px 0}
 .rtc.sug::after{top:auto;left:7px;right:7px;bottom:5px;width:auto;height:2px;border-radius:1px;background:var(--line2)} /* the stage to do next: a grey line, the open one a copper line */
-@media (max-width:599px){.dock #runBtn{margin-left:auto}}
+@media (max-width:599px){.dock #runBtn.pri{margin-left:auto}}
 
 /* ---- Buttons of a sheet (2026-12-31): as wide as their words, the copper one first ---- */
 .sheet .btns,.sheet .btns.eq{justify-content:flex-start}
@@ -2033,3 +2033,7 @@ svg.rcst .appbg{fill:rgba(255,255,255,.035)}
 .sheet .btns:not(.tgo)>.btn.pri{order:-1}
 .sheet>.btn{align-self:flex-start;width:auto}
 .edone>.pn:last-child:empty{display:none}
+
+/* ---- Song screen (2026-12-31): the Join hands line is text, not a plate; mistakes are copper like everywhere ---- */
+.frame>#drillbox>*{background:none;border-radius:0;padding-left:0;padding-right:0}
+.atb.y span,.atleg i.y{background:var(--acc)}
