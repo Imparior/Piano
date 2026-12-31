@@ -365,7 +365,7 @@ export function paintTrain() {
   f.textContent = R.fb || hl || how || ' ';
   const n = counted(R);
   $('pbar').style.width = (n / R.total) * 100 + '%';
-  $('pcount').textContent = Math.min(n + (R.again || R.done || R.show ? 0 : 1), R.total) + ' / ' + R.total; // the number of the task on the screen (it used to jump ahead once the task was answered)
+  $('pcount').textContent = Math.min(n + (R.again || R.done || R.show ? 0 : 1), R.total) + ' of ' + R.total; // the number of the task on the screen (it used to jump ahead once the task was answered)
   $('hintBtn').textContent = 'Hint' + (R.hs ? ' · ' + (T.h ? (R.hs >= 3 ? 2 : 1) + '/2' : R.hs + '/3') : '');
   $('whyBtn').hidden = !!R.check || !E.typeOf(R.task) || R.done || !!R.show; $('hintBtn').hidden = !!R.check || !!R.keys; $('listenBtn').hidden = !!R.check && !R.done && !R.show;
   $('nextBtn').hidden = !((R.done && !cfg.autoNext) || R.show);

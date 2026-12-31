@@ -132,7 +132,7 @@ export function vRhySetup(S, cfg, list, sel, bpm) {
 export function vRhy(S) {
   const D = S.rr, p = D.p;
   return dframe({
-    close: 'data-act="rp-close"', why: true, title: 'Play the rhythm', goal: `${esc(p.name)} · ${p.sig}/4 · any one key · <span class="num" id="rcount"></span>`, chip: `<span class="chip acc num bpm">${D.bpm} bpm</span>`, barId: 'rprog',
+    close: 'data-act="rp-close"', why: true, title: 'Play the rhythm', goal: `${esc(p.name)} · ${p.sig}/4 · any one key · <span class="num" id="rcount"></span><span class="num bpm"> · ${D.bpm} bpm</span>`, barId: 'rprog',
     stage: `<div class="rrun"><p class="mstate" id="mst"></p>
    <div class="rbars" id="rbars"></div>
    <div class="rbeats" id="rbeats">${Array.from({ length: p.sig }, () => '<i></i>').join('')}</div>

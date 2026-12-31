@@ -92,7 +92,7 @@ await page.click('[data-act=gd][data-x=type][data-v=flow]');
 await page.click('[data-act=gd][data-x=len][data-v="15"]');
 await page.waitForFunction(() => /without a wait/.test(document.getElementById('gplan').textContent), null, { timeout: 20000 });
 const rows = await page.$$eval('#gplan .row', (x) => x.map((r) => r.textContent.replace(/\s+/g, ' ').trim()));
-ok(/^Bars \d+–\d+ once through/.test(rows[0]) && /^Bar 16 into 17 without a wait/.test(rows[1]), 'Flow plan: a known part, then the connection he pauses at: ' + JSON.stringify(rows));
+ok(/^1 ?Bars \d+–\d+ once through/.test(rows[0]) && /^2 ?Bar 16 into 17 without a wait/.test(rows[1]), 'Flow plan: a known part, then the connection he pauses at: ' + JSON.stringify(rows));
 ok(!rows.some((r) => /Rhythm|bpm|New:/.test(r)), 'no rhythm, tempo or new material in a Flow sitting');
 await shot('flow-start');
 

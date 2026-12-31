@@ -10,7 +10,7 @@ import { ICON, plateBody } from './frameparts.js';
 import * as DR from './drillsview.js';
 import { accAt, glyphAt } from './glyphs.js';
 
-export const APP_VERSION = '0.107.2';
+export const APP_VERSION = '0.108.0';
 export const KIND_LABEL = { feel: 'Notes by feel', note: 'Notes', interval: 'Intervals', chord: 'Chords', build: 'Build a chord', weak: 'Weak points', mix: 'Mixed drills', again: 'Repeat of missed', read: 'Read notes', staff: 'Play from the staff', keys: 'Keyboard step by step', pat: 'Rhythm pattern', shift: 'Shifts', readp: 'Read notes on the piano', check: 'Notes · 1 min check' };
 const I = {
   home: '<path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>',
@@ -22,7 +22,7 @@ const I = {
 };
 const ic = (n) => `<svg viewBox="0 0 24 24">${I[n]}</svg>`;
 export const NAV = [['home', 'Today', 'home'], ['songs', 'Songs', 'music'], ['practice', 'Drills', 'practice'], ['play', 'Free play', 'play'], ['progress', 'Progress', 'chart'], ['settings', 'Settings', 'gear']];
-export const NAV_OF = { home: 'home', path: 'home', connect: 'settings', train: 'practice', summary: 'practice', lessons: 'home', warmups: 'practice', lesdone: 'home', sesdone: 'home', skills: 'progress', history: 'progress', read: 'practice', readdone: 'practice', feel: 'practice', feeldone: 'practice', rhy: 'practice', rhydone: 'practice', shift: 'practice', shiftdone: 'practice', readp: 'practice', readpdone: 'practice', check: 'practice', checkdone: 'practice', keys: 'practice', keysdone: 'practice', practice: 'practice', hsum: 'practice', beat: 'practice', bsum: 'practice', moves: 'practice', movesdone: 'practice', chfeel: 'practice', chfeeldone: 'practice', sread: 'practice', srintro: 'practice', sreaddone: 'practice', rcx: 'practice', rcxdone: 'practice', play: 'play', progress: 'progress', settings: 'settings', songs: 'songs', song: 'songs', lhm: 'practice', recs: 'songs', recplay: 'songs', reccmp: 'songs' };
+export const NAV_OF = { home: 'home', path: 'progress', connect: 'settings', train: 'practice', summary: 'practice', lessons: 'home', warmups: 'practice', lesdone: 'home', sesdone: 'home', skills: 'progress', history: 'progress', read: 'practice', readdone: 'practice', feel: 'practice', feeldone: 'practice', rhy: 'practice', rhydone: 'practice', shift: 'practice', shiftdone: 'practice', readp: 'practice', readpdone: 'practice', check: 'practice', checkdone: 'practice', keys: 'practice', keysdone: 'practice', practice: 'practice', hsum: 'practice', beat: 'practice', bsum: 'practice', moves: 'practice', movesdone: 'practice', chfeel: 'practice', chfeeldone: 'practice', sread: 'practice', srintro: 'practice', sreaddone: 'practice', rcx: 'practice', rcxdone: 'practice', play: 'play', progress: 'progress', settings: 'settings', songs: 'songs', song: 'songs', lhm: 'practice', recs: 'songs', recplay: 'songs', reccmp: 'songs' };
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 export const fmt = (ms) => (ms / 1000).toFixed(1) + ' s';
@@ -181,8 +181,8 @@ export function vLessonDone(S, D) {
 }
 
 export function vPath(S, path) {
-  const chipOf = (p) => `<span class="lvchip ${p.state === 'done' ? 'lv2' : p.state === 'now' ? 'lv1' : ''}">${p.state === 'done' ? 'Done' : p.state === 'now' ? 'Now' + (p.of > 1 ? ' · ' + p.got + '/' + p.of : '') : p.soon ? 'Not in the app yet' : 'Later'}</span>`;
-  return top('Your path', back(), '') + `<div class="scroll"><div class="blk flush">${path.stages.map((p, i) => row(`${i + 1} · ${esc(p.title)}`, `${esc(p.what)}<br><b>To move on:</b> ${esc(p.crit)}`, chipOf(p))).join('')}</div>
+  const chipOf = (p) => `<span class="meta num">${p.state === 'done' ? 'Done' : p.state === 'now' ? 'Now' + (p.of > 1 ? ', ' + p.got + ' of ' + p.of : '') : p.soon ? 'Not in the app yet' : 'Later'}</span>`;
+  return top('Your path', back(), '') + `<div class="scroll one"><div>${path.stages.map((p, i) => row(`${i + 1} · ${esc(p.title)}`, `${esc(p.what)}<br><b>To move on:</b> ${esc(p.crit)}`, chipOf(p))).join('')}</div>
    <div class="meta" style="padding:0 4px">Drills and Songs stay open at every stage. The path only decides what Today suggests.</div></div>`;
 }
 

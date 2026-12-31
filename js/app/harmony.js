@@ -107,7 +107,7 @@ export function hPaint(R) {
   f.textContent = R.fb || hl || how || ' ';
   const n = counted(R);
   $('pbar').style.width = (n / R.total) * 100 + '%';
-  $('pcount').textContent = Math.min(n + (R.again || R.done || R.show ? 0 : 1), R.total) + ' / ' + R.total;
+  $('pcount').textContent = Math.min(n + (R.again || R.done || R.show ? 0 : 1), R.total) + ' of ' + R.total;
   const hb = $('hintBtn');
   hb.textContent = R.hs ? 'Hint ' + (R.hs >= 3 ? 2 : 1) + '/2' : 'Hint';
   hb.disabled = !!T.show || R.hs >= 3 || R.done || !!R.show;
