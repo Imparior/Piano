@@ -3,7 +3,7 @@ import { pedalSignal } from './pedalui.js';
 import * as E from '../engine/index.js';
 import * as SV from '../songview.js';
 import { S, allSongs, cfg, fpOn, held, saveCfg, songLog, toast } from './store.js';
-import { PV, SC, abandon, armed, barAt, flowOff, hesc, openSong, perfRange, running, sbars, scored, setRange, smode, tempoPct, timed } from './songcore.js';
+import { PV, SC, abandon, armed, barAt, flowOff, hesc, openSong, perfRange, running, sbars, scored, setRange, smode, tempoPct, timed, sview } from './songcore.js';
 import { tzNow } from './today.js';
 import { ST } from './state.js';
 import { noteError } from './diary.js';
@@ -32,7 +32,7 @@ export function patStates(s) {
 export function lhInfo(s) {
   if (!s.base || !scored(s)) return null;
   const st = patStates(s).find((x) => x.id === s.pat);
-  return st && { name: st.name, step: st.step, st: st.st, label: st.label, view: cfg.song.lhv === 'chords' ? 'chords' : 'keys', pedal: !!cfg.song.pedal };
+  return st && { name: st.name, step: st.step, st: st.st, label: st.label, view: cfg.song.lhv === 'chords' ? 'chords' : 'keys', staff: sview() !== 'tl', pedal: !!cfg.song.pedal };
 }
 
 // Songs list: the left-hand line, and when the piece is learned with its pattern, the next pattern on the ladder.

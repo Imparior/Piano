@@ -332,7 +332,7 @@ export function nextPosHtml(keys, names, bar) {
 export function lhBar(lh) {
   return `<div class="lhbar"><p class="cap">Left hand</p><button class="lhpick" data-act="sg" data-x="pats">${esc(lh.name)}<svg viewBox="0 0 24 24">${DOWN}</svg></button><span class="stag">Step ${lh.step}</span><span class="stag ${TAGC[lh.st] || ''}">${esc(lh.label)}</span><span class="sp"></span>
     <button class="btn ghost" data-act="sg" data-x="chords">Chords</button>
-    <div class="seg">${[['keys', 'Keys'], ['chords', 'Chord names']].map(([v, l]) => `<button aria-pressed="${lh.view === v}" data-act="sg" data-x="lhview" data-v="${v}">${l}</button>`).join('')}</div>
+    <div class="seg">${[['keys', 'Keys'], ['chords', 'Chord names']].map(([v, l]) => `<button aria-pressed="${lh.view === v}" data-act="sg" data-x="lhview" data-v="${v}">${l}</button>`).join('')}</div>${lh.staff ? '<span class="meta">Chord names are written in the Timeline view</span>' : ''}
     <span class="tog meta">Pedal<button class="sw" role="switch" aria-checked="${!!lh.pedal}" data-act="sg" data-x="pedal" aria-label="Pedal"></button></span></div>`;
 }
 
