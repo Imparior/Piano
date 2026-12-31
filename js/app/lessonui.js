@@ -47,7 +47,7 @@ export function lesInfo(name = S.screen) {
     return { src: 'gd', g, title: g ? g.title : 'Lesson', goal: g ? g.goal : '', left: leftText(left), over: !left.none && left.ms <= 0, clock: 'gdclock', segs: Array.from({ length: of }, (_, i) => ({ w: 1, st: i < G.n - 1 ? 'd' : i === G.n - 1 ? 'n' : '' })), n: G.n, of, more: true, open };
   }
   const ses = S.ses, b = ses.blocks[ses.block], l = song && !g ? ladInfo() : null, last = ses.block === ses.blocks.length - 1, ms = sesLeft();
-  const title = g ? g.title : l ? l.title : ['cold', 'check'].includes(b.part) ? `Do you still know ${song ? coldName(b, S.sp.song) : 'it'}?` : b.title;
+  const title = g ? g.title : l ? l.title : ['cold', 'check'].includes(b.part) ? `Do you still know ${song ? coldName(b, S.sp.song) : b.title || 'it'}?` : b.title;
   const goal = g ? g.goal : l ? [l.sub ? l.sub[0].toUpperCase() + l.sub.slice(1) + '.' : '', l.count].filter(Boolean).join(' ') : String(b.adj || (b.text === title ? '' : b.text) || ''); // the goal line never repeats the title
   return { src: g ? 'gd' : l ? 'lad' : song ? 'song' : 'drill', g, l, title, goal, left: leftText({ ms }), over: ms <= 0, clock: 'sesT', segs: ses.blocks.map((x, i) => ({ w: x.min + 1, st: i < ses.block ? 'd' : i === ses.block ? 'n' : '' })), n: ses.block + 1, of: ses.blocks.length, more: song, open, last,
     say: ses.over && !last ? 'This step had its minutes. It ends after this round.' : '', stepOver: ses.over };

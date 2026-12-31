@@ -201,7 +201,7 @@ export function stepWords(st) {
   const mode = MODE_OF[st.mode] || 'notes';
   const where = barsText(st.from, st.to) + ' · ' + HAND_LABEL[st.hands];
   const title = st.kind === 'loop' ? 'Loop ' + barsText(st.from, st.to).toLowerCase() : st.kind === 'joint' ? 'Joint · ' + barsText(st.from, st.to).toLowerCase() : where + (mode === 'recall' ? ', from memory' : '');
-  const btn = st.kind === 'loop' ? 'Start the loop' : st.kind === 'pattern' ? 'Learn ' + barsText(st.from, st.to).toLowerCase() + ', ' + HAND_LABEL[st.hands] : st.kind === 'joint' ? 'Play ' + barsText(st.from, st.to).toLowerCase() : 'Start ' + MODE_LABEL[mode];
+  const btn = st.kind === 'loop' ? 'Start the loop' : st.kind === 'pattern' ? 'Learn ' + barsText(st.from, st.to).toLowerCase() + ', ' + HAND_LABEL[st.hands] : st.kind === 'joint' ? 'Play ' + barsText(st.from, st.to).toLowerCase() : `Start ${mode === 'recall' ? 'from memory' : MODE_LABEL[mode]}, ${barsText(st.from, st.to).toLowerCase()}`;
   return { cap: 'Next · ' + MODE_LABEL[mode], title: st.kind === 'loop' || st.kind === 'joint' ? title + ' · ' + HAND_LABEL[st.hands] : title, btn, mode };
 }
 

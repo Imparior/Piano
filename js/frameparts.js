@@ -15,3 +15,8 @@ export const ICON = {
 };
 // The head of a sheet: its title and ×
 export const plateBody = (id, title, body) => `<div class="ms-h"><h2 class="h2">${title}</h2><span class="sp"></span><button class="ib" data-act="sheet" data-v="" aria-label="Close">${ICON.x}</button></div><div class="shb" id="sh-${id}">${body}</div>`;
+
+// A sheet closes the same way everywhere: × beside its title, no wide Close button at the end (2026-12-31)
+const CLOSE = '<button class="btn" data-act="sheet" data-v="">Close</button>';
+export const closeX = (h) => (h.includes(CLOSE)
+  ? h.replace(CLOSE, '').replace(/<div class="h2">([\s\S]*?)<\/div>/, `<div class="ms-h"><h2 class="h2">$1</h2><span class="sp"></span><button class="ib" data-act="sheet" data-v="" aria-label="Close">${ICON.x}</button></div>`) : h);

@@ -299,7 +299,7 @@ export function vReadP(S) {
     close: 'data-act="rp2-close"', why: true, title: 'Play the notes, left to right', goal: '<span id="pcount" class="num"></span> · exact octave · first try counts', chip: chip(S.midi),
     stage: '<div class="blk"><div class="prompt"><div class="k" id="rk"></div><div id="rstaff"></div><div class="s" id="rs"></div></div></div>',
     line: '<div class="fb" id="rf">&nbsp;</div>', kb: dkb(),
-    left: '<button class="btn ghost" data-act="rp2-show" id="rshow">Don\'t know</button>', right: '<button class="btn pri" data-act="rp2-next" id="rnext" hidden>Next phrase</button>',
+    right: '<button class="btn" data-act="rp2-show" id="rshow">Don\'t know</button><button class="btn pri" data-act="rp2-next" id="rnext" hidden>Next phrase</button>',
     plate: psec('', '<div class="frow"><span class="g">Right first try<small id="sAccL">phrases right first try</small></span><span class="kpi num" id="sAcc2">—</span></div>' + pnum('sMed2', 'Median per note'))
       + psec('', '<p class="cap" id="alogCap">Phrases</p><div id="alog"></div>'),
   });

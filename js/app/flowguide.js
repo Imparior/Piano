@@ -317,6 +317,7 @@ export function countPaint(P, at = null) {
   const c = countsOf(P)[(at ? at.bar : P.from) - P.from];
   if (!c) return;
   const k = c.words.join(' ');
+  el.style.visibility = at ? '' : 'hidden'; // before a run the count stands under the notes only
   if (el.dataset.k !== k) { el.dataset.k = k; el.innerHTML = c.words.map((w) => `<span>${w}</span>`).join(''); }
   [...el.children].forEach((e, i) => { const on = !!at && i === at.k; if (e.classList.contains('on') !== on) e.classList.toggle('on', on); });
 }

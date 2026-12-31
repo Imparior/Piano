@@ -91,7 +91,7 @@ export function vSread(S) {
     stage: `<div class="blk"><div class="prompt"><div class="k" id="sk"></div><div class="srlv" id="slv"></div><div class="srbox" id="sst"></div><div class="s" id="ss"></div>
     <div class="btns eq srdir" id="sdir" hidden><button class="btn" data-act="sr-dir" data-v="down">↓ Lower</button><button class="btn" data-act="sr-dir" data-v="same">= Same</button><button class="btn" data-act="sr-dir" data-v="up">↑ Higher</button></div></div></div>`,
     line: '<div class="fb" id="sf">&nbsp;</div>', kb: '<div class="dkb"><div class="kb" id="kbw"></div></div>',
-    left: '<button class="btn ghost" data-act="sr-show" id="sshow">Show me</button>', right: '<button class="btn pri" data-act="sr-next" id="snext" hidden>Next</button>',
+    left: '<button class="btn" data-act="sr-show" id="sshow">Show me</button>', right: '<button class="btn pri" data-act="sr-next" id="snext" hidden>Next</button>',
     plate: psec('', pnum('sAcc', 'Right first try, without help')) + psec('Help on each note', '<div id="snotes"></div>'),
   });
 }
@@ -105,7 +105,7 @@ export function vSreadIntro(S) {
     close: 'data-act="sr-iclose"', title: esc(def.t || 'The staff'), goal: `<span class="num">${I.k + 1} of ${I.ids.length}</span>`, chip: chip(S.midi), bar: false,
     stage: '<div class="blk"><div class="prompt"><div class="k" id="ik"></div><div class="srbox intro" id="ist"></div><div class="s" id="ii"></div></div></div>',
     line: '<div class="fb" id="if">&nbsp;</div>', kb: dkb('ikb'),
-    left: '<button class="btn ghost" data-act="sr-ilisten" id="ilisten">Listen</button>', right: '<button class="btn pri" data-act="sr-inext" id="inext" disabled>Next</button>',
+    left: '<button class="btn" data-act="sr-ilisten" id="ilisten">Listen</button>', right: '<button class="btn pri" data-act="sr-inext" id="inext" disabled>Next</button>',
   });
 }
 

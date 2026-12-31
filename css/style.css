@@ -1108,7 +1108,6 @@ button.chip{height:44px}.lhx{min-height:44px}
 .fline .btns{flex:none;flex-wrap:nowrap}.fline .btns:empty{display:none}
 .fline .btns .btn{height:32px;padding:0 12px;font-size:13px;border-radius:8px}
 .fline .tries{flex:none;font-size:13px;line-height:18px;font-weight:600;color:var(--ink2);white-space:nowrap}
-.fline .btn.rsshow.new{color:var(--acc)}
 .tlink[hidden]{display:none!important}
 .fhint{display:inline-flex;align-items:center;gap:8px;color:var(--ink2);font-size:14px;line-height:18px}
 .dock{flex:none;display:flex;align-items:center;gap:8px;padding:6px 12px 12px;min-width:0}
@@ -2019,3 +2018,18 @@ svg.rcst .appbg{fill:rgba(255,255,255,.035)}
 .dbars i .sp,.dbars i .sa,.dbars i .su{background:var(--mut);opacity:.55}
 .dbars .db.now .sp,.dbars .db.now .sa,.dbars .db.now .su{background:var(--acc);opacity:1}
 .scroll.one{max-width:none;margin:0}
+
+/* ---- A drill inside a lesson (2026-12-31): the lesson's header and its progress line only; under them how far the round is and the tempo ---- */
+.main.les>.dprog{display:none}
+.main.les .dhead .bpm{display:inline}
+.ddock>.ldock>.sp{display:none} /* Next and Skip step stand together in the right corner */
+.nxp{background:none;border-radius:0;padding:4px 0}
+.rtc.sug::after{top:auto;left:7px;right:7px;bottom:5px;width:auto;height:2px;border-radius:1px;background:var(--line2)} /* the stage to do next: a grey line, the open one a copper line */
+@media (max-width:599px){.dock #runBtn{margin-left:auto}}
+
+/* ---- Buttons of a sheet (2026-12-31): as wide as their words, the copper one first ---- */
+.sheet .btns,.sheet .btns.eq{justify-content:flex-start}
+.sheet .btns>.btn,.sheet .btns.eq>.btn{flex:0 1 auto;width:auto}
+.sheet .btns:not(.tgo)>.btn.pri{order:-1}
+.sheet>.btn{align-self:flex-start;width:auto}
+.edone>.pn:last-child:empty{display:none}

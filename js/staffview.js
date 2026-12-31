@@ -188,7 +188,8 @@ export function songStaff(o) {
   };
   const kn = Math.abs(ks.n);
   const gut = () => (o.guides ? 24 : 4) / scale; // the room of the guide names, in px
-  const head = (first) => gut() + 35 + kn * 9.5 + (first ? 20 : 0) + 6;
+  const wide = barInfo.some((x) => x.B.num >= 10) ? 8 : 0; // 12/8: two digits stand clear of the last flat
+  const head = (first) => gut() + 35 + kn * 9.5 + (first ? 20 + wide : 0) + 6;
   const fitsW0 = (grp) => head(grp[0].tsig) + grp.reduce((a, x, i) => a + x.nat + (i && x.tsig ? TSW : 0), 0);
   // wide screens: a bigger staff, up to 8 bars on a line
   if (o.widthPx >= 1100) { prep(1 / scale); const nat8 = fitsW0(barInfo.slice(0, 8).map((x, i) => (i ? x : { ...x, tsig: true }))); scale = Math.max(1.4, Math.min(2, o.widthPx / (nat8 * 1.25))); }
@@ -450,7 +451,7 @@ function drawSystem(o, grp, ks, { H, lx, Wu, f, si, u, boxH, probe }, named) {
     // time signature: at the line's start (kx) and after a bar line where the metre changes
     grp.forEach((bi, gi) => {
       if (!bi.tsig) return;
-      const tx = gi ? barX[gi] + 4 + TSW / 2 : kx + 9;
+      const tx = gi ? barX[gi] + 4 + TSW / 2 : kx + 9 + (bi.B.num >= 10 ? 6 : 0);
       g.push(`<text class="tsg" x="${f1(tx)}" y="17">${bi.B.num}</text><text class="tsg" x="${f1(tx)}" y="37">${bi.B.den}</text>`);
     });
     // notes: groups by onset

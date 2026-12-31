@@ -137,7 +137,7 @@ export function todayInfo() {
   const lesKind = card && SIT_TYPE[cfg.lesKind] ? cfg.lesKind : 'full';
   const list = rows.map((b, i) => {
     const piece = b.part === 'piece' || b.lad || b.lesson, st = !on ? '' : i < S.ses.block ? 'd' : i === S.ses.block ? 'n' : '', none = st === 'd' && !b.n;
-    return { st, no: none, t: piece ? songShort(songs, (b.p || ses.parts[i]).song) : b.title, s: none ? 'Skipped' : String(b.text).replace(' · ', '. '), why: b.why, role: b.part === 'tech' ? [b.role, b.track].filter(Boolean).join(', ') : '', min: b.min + ' min' };
+    return { st, no: none, t: piece ? songShort(songs, (b.p || ses.parts[i]).song) : b.title, s: none ? 'Skipped' : b.text === b.title ? '' : String(b.text).replace(' · ', '. '), why: b.why, role: b.part === 'tech' ? [b.role, b.track].filter(Boolean).join(', ') : '', min: b.min + ' min' };
   });
   const rep = E.practiceReport(ST.data, now, tz), today = E.dayOf(now, tz);
   const week = Array.from({ length: 7 }, (_, i) => { const day = today - 6 + i, d = rep.days.find((x) => x.day === E.dayLabel(day)); return { min: d ? Math.round(d.ms / 60000) : 0, name: i === 6 ? 'Today' : new Date(day * 86400000).toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' }) }; });
