@@ -210,11 +210,14 @@ export function sesStore(done) {
   const results = ses.blocks.map((x, i) => (i > ses.block ? {} : { ms: Math.round(x.ms), n: x.n, ok: x.ok, ...(x.u ? { u: x.u } : {}), ...(x.closed ? { closed: x.closed } : {}) }));
   const at = hist.findIndex((x) => x && x.course === 2 && x.t === ses.t0);
   if (!results.some((r) => r.n || r.ms > 20000)) { if (at >= 0) hist.splice(at, 1); return null; }
-  const gen = { ...ses.gen, t: ses.t0, parts: ses.blocks.map((x) => x.p) };
+  // a piece block run by the planner goes where the sitting takes it: its record names the bars played, not the first plan
+  const played = ses.blocks.map((x) => (x.gdr ? (x.runs || []).flatMap((r) => r.ranges || []) : []));
+  const parts = ses.blocks.map((x, i) => (played[i].length ? { ...x.p, from: Math.min(...played[i].map((r) => r[0])), to: Math.max(...played[i].map((r) => r[1])), played: E.playedText(played[i]) } : x.p));
+  const gen = { ...ses.gen, t: ses.t0, parts };
   const rec = E.sessionRecord(gen, results, Date.now());
   rec.done = !!done;
   rec.reached = ses.block + 1;
-  rec.titles = ses.blocks.map((x) => x.title);
+  rec.titles = ses.blocks.map((x, i) => { const s = played[i].length && allSongs().find((y) => y.id === x.p.song); return s ? E.shortTitle(s) + ', ' + parts[i].played : x.title; });
   // the piece lesson's ladder as it went (sesdone "Today's ladder", History)
   const lb = ses.blocks.find((x, i) => x.lad && i <= ses.block);
   const lrows = (x) => E.ladderRows(x.L, x.st).map((y) => ({ t: y.t, sub: y.sub, k: y.k === 'cur' && x.st.end ? 'done' : y.k }));

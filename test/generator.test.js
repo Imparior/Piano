@@ -630,3 +630,15 @@ test('lean lesson: a piece he chose has the piece and at most three more section
   // without his choice nothing changes: same as before
   assert.deepEqual(buildSession({ ...base, main: null }).parts.map((p) => p.part), plain.parts.map((p) => p.part));
 });
+
+// lessons check of 0.107.2, finding 4: the Today end screen named the first plan's bars, not the ones played
+test('the session record and its summary name the bars that were really played', async () => {
+  const { playedText, sessionSummary, sessionRecord } = await import('../js/engine/generator.js');
+  assert.equal(playedText([[56, 60], [23, 25]]), 'bars 24–25, 57–60');
+  assert.equal(playedText([[24, 25], [24, 25]]), 'bar 25');
+  assert.equal(playedText([[0, 4], [2, 8]]), 'bars 1–8');
+  const session = { t: 1, min: 10, parts: [{ part: 'piece', song: 's', mode: 'n', from: 56, to: 60, hands: 'B', min: 6, played: playedText([[56, 60], [23, 25]]) }] };
+  const results = [{ ms: 60000, n: 3, ok: 3 }];
+  assert.match(sessionSummary(session, results, { songs: [{ id: 's', title: 'Shchedryk (arr.)' }] }).good, /Shchedryk, bars 24–25, 57–60: 3 of 3 tries clean/);
+  assert.equal(sessionRecord(session, results, 2).blocks[0].played, 'bars 24–25, 57–60');
+});

@@ -467,6 +467,7 @@ function gdBlockEnd(end, ok, hold0 = GD_HOLD, kept = end) { // kept: how the blo
   // time up: the end screen names the steps not passed (they come back in a later sitting)
   const left = end === 'time' ? G.steps.slice(G.si).filter((s) => !['listen', 'understand'].includes(s.mode) && !s.mine).map((s) => s.title) : null;
   const note = kept === 'done' && E.FLOW_KINDS.includes(b.kind) ? G.note : '';
+  if (G.sesRun && G.btries.length && b.from != null && b.to != null) (G.sesRun.ranges || (G.sesRun.ranges = [])).push([b.from, b.to]); // the Today record names these
   G.done.push({ ...b, end: kept, ok, tries: G.btries.length, ms: G.bms, t: Date.now(), atMin: Math.round(G.ms / 60000), ...(left ? { left } : {}), ...(note ? { note } : {}), ...(ok === false && G.whyNot ? { whyNot: G.whyNot } : {}) });
   ST.data.guide = ST.data.guide || {};
   ST.data.guide[song.id] = E.guideRecord(ST.data.guide[song.id], b, { end: kept, ok, tries: G.btries.length, minutes }, Date.now(), tzNow());

@@ -60,7 +60,7 @@ const isPracticed = (data, id) => practiced(data, id) || !!(data.known && data.k
 // Rough seconds one cold check takes, to fill the cold part.
 const COLD_SEC = { tasks: 8, feel: 30, drill: 25, pattern: 30, runs: 40, recall: 45, perf: 60, tempo: 45 };
 
-const shortTitle = (s) => s.title.split(' (')[0].split(' · ')[0];
+export const shortTitle = (s) => s.title.split(' (')[0].split(' · ')[0];
 export const barsText = (from, to) => (to - from === 1 ? 'bar ' + (from + 1) : 'bars ' + (from + 1) + '–' + to);
 const ago = (t, now, tzMin) => { const d = dayOf(now, tzMin) - dayOf(t, tzMin); return d <= 0 ? 'today' : d === 1 ? 'yesterday' : d + ' days ago'; };
 const real = (s) => !s.warm && !s.drill;
@@ -517,12 +517,20 @@ export function prereqOf(data, skill) {
 // What "ok of n" counts in a block: first tries (tasks), runs clean (pieces), or the drill's own unit (results[i].u).
 export const UNIT = { clean: ['try clean', 'tries clean'], pass: ['try passed', 'tries passed'], beat: ['change on the beat', 'changes on the beat'], moves: ['move clean', 'moves clean'], found: ['found on the beat', 'found on the beat'], first: ['first try', 'first try'], groups: ['group clean', 'groups clean'], landed: ['chord landed', 'chords landed'] };
 export const unitText = (u, n) => (UNIT[u] || UNIT.first)[n === 1 ? 0 : 1];
+// "bars 24–25, 57–60": the bars that were really played (ranges [from, to), touching ones joined).
+export function playedText(ranges) {
+  const out = [];
+  for (const [a, z] of [...ranges].sort((x, y) => x[0] - y[0] || x[1] - y[1])) { const l = out[out.length - 1]; if (l && a <= l[1]) l[1] = Math.max(l[1], z); else out.push([a, z]); }
+  if (!out.length) return '';
+  const one = out.length === 1 && out[0][1] - out[0][0] === 1;
+  return (one ? 'bar ' : 'bars ') + out.map(([a, z]) => (z - a === 1 ? a + 1 : (a + 1) + '–' + z)).join(', ');
+}
 const label = (p, songs) => {
   if (p.part === 'tech') return p.title;
   if (p.part === 'cold') return 'First tries';
   if (p.part === 'check') return 'Check without help'; // it has no bars (0.100.1: the summary said "bars NaN–undefined")
   const s = (songs || []).find((x) => x.id === p.song);
-  return (s ? shortTitle(s) + ', ' : '') + barsText(p.from, p.to) + (p.part === 'free' ? ' without hints' : '');
+  return (s ? shortTitle(s) + ', ' : '') + (p.played || barsText(p.from, p.to)) + (p.part === 'free' ? ' without hints' : ''); // played: what his lesson really went through, not the first plan
 };
 const score = (r) => (r && r.n ? (r.ok || 0) / r.n : null);
 
@@ -532,7 +540,7 @@ export function sessionRecord(session, results = [], now = Date.now()) {
   const blocks = session.parts.map((p, i) => {
     const r = results[i] || {};
     return { id: p.part, ...(p.track ? { track: p.track } : {}), ...(p.sec ? { sec: p.sec } : {}), ...(p.calm ? { calm: 1 } : {}), ...(p.skill ? { skill: p.skill, src: p.src } : {}), ...(p.items ? { skills: p.items.map((x) => x.skill) } : {}),
-      ...(p.song ? { song: p.song, mode: p.mode, range: p.from + '-' + p.to, hands: p.hands } : {}), text: p.why, min: p.min, ms: r.ms || 0, n: r.n || 0, ok: r.ok || 0, ...(r.u ? { u: r.u } : {}), ...(r.closed ? { closed: r.closed } : {}) };
+      ...(p.song ? { song: p.song, mode: p.mode, range: p.from + '-' + p.to, hands: p.hands } : {}), ...(p.played ? { played: p.played } : {}), text: p.why, min: p.min, ms: r.ms || 0, n: r.n || 0, ok: r.ok || 0, ...(r.u ? { u: r.u } : {}), ...(r.closed ? { closed: r.closed } : {}) };
   });
   return { t: session.t, course: 2, n: 0, min: session.min, ...(session.kind ? { kind: session.kind } : {}), ms: blocks.reduce((a, b) => a + b.ms, 0), end: now, blocks };
 }
