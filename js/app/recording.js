@@ -7,7 +7,7 @@ import * as RV from '../recview.js';
 import * as E from '../engine/index.js';
 import { ST } from './state.js';
 import { $, S, cfg, saveCfg } from './store.js';
-import { BUSY } from './today.js';
+import { BUSY, inSes } from './today.js';
 import { go, paintSheet, show } from './screens.js';
 import { flowOn, SC, smode } from './songcore.js';
 import { ladInfo } from './ladder.js';
@@ -220,9 +220,9 @@ async function done(row, why, lost, o = {}) {
 /* ---------- Auto: every song try by itself (audio stage 4) ---------- */
 // Auto records a piece he performs: the Perform tab (Rhythm, Performance) and Flow. Learning is never recorded by itself,
 // not in Explore, Practice, a lesson or Start Learning (Viktor 2026-12-26). Record now in the sheet works everywhere.
-function autoPlay() {
+export function autoPlay() {
   const P = S.screen === 'song' && S.sp;
-  if (!P || S.ses.on || P.gd || P.gflow || ladInfo()) return false;
+  if (!P || inSes(P) || P.gd || P.gflow || ladInfo()) return false;
   const m = smode();
   return m === 'rhythm' || m === 'perf' || flowOn();
 }

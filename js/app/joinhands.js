@@ -1,4 +1,6 @@
 // js/app/joinhands.js: Join hands.. Split out of js/app.js (0.60.1), no behaviour change.
+import { plateSet } from './screens.js';
+import { inSes } from './today.js';
 import * as E from '../engine/index.js';
 import * as SV from '../songview.js';
 import { S, saveCfg } from './store.js';
@@ -88,11 +90,12 @@ export function appTimed(P, b0) {
   }
 }
 
-const joinOk = (P) => !S.ses.on && !P.song.warm && !P.song.scale && E.sliceNotes(P.song, P.from, P.to, 'L').length > 0 && E.sliceNotes(P.song, P.from, P.to, 'R').length > 0;
+const joinOk = (P) => !inSes(P) && !P.song.warm && !P.song.scale && E.sliceNotes(P.song, P.from, P.to, 'L').length > 0 && E.sliceNotes(P.song, P.from, P.to, 'R').length > 0;
 
 export function joinPick(id) {
   const P = S.sp, step = E.JOIN_STEPS.find((x) => x.id === id);
   if (!P || !step) return;
+  plateSet('fsetup', false); // the pick closes Options: the step and its count stand above the notes
   stopListen();
   const base = P.jn ? P.jn.base : { from: P.from, to: P.to };
   const seq = E.joinSeq(P.song, base.from, base.to, step.unit || 'whole', sbars());
@@ -143,5 +146,5 @@ export function joinInfo() {
   const fin = !!(J && done.has(J.id) && J.i === J.seq.length - 1);
   const piece = J && J.seq.length > 1 ? 'piece ' + (J.i + 1) + ' of ' + J.seq.length + ' · ' : '';
   const status = !J ? '' : cur.label + ' · ' + (fin ? 'done: pick the next step' : J.pend ? 'clean twice · next piece (' + (J.i + 1) + ' of ' + J.seq.length + ') on Start' : piece + 'clean ' + J.clean + ' of ' + E.JOIN_CLEAN) + (P.join ? ' · app sounds the ' + (E.joinApp(P.join) === 'L' ? 'left' : 'right') + ' hand' : '');
-  return { open: !!P.jopen, where: SV.barsText(base.from, base.to), status, line: (cur || E.JOIN_STEPS[0]).line, steps: E.JOIN_STEPS.map((x) => ({ id: x.id, label: x.label, sub: x.sub, on: !!J && J.id === x.id, sug: x.id === sug && !(J && J.id === x.id) })) };
+  return { done: fin, open: !!P.jopen, where: SV.barsText(base.from, base.to), status, line: (cur || E.JOIN_STEPS[0]).line, steps: E.JOIN_STEPS.map((x) => ({ id: x.id, label: x.label, sub: x.sub, on: !!J && J.id === x.id, sug: x.id === sug && !(J && J.id === x.id) })) };
 }

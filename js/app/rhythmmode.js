@@ -8,7 +8,7 @@ import * as TR from './transport.js';
 import { PV, SC, armed, barAt, beatMsOf, finH, latGuess, latMs, metroWant, perBarOf, pidOf, running, sbars, scored, smode, songBpm, sview, tempoPct, timed, unitOf, winText } from './songcore.js';
 import { afterRun, nm, runRes, startRun } from './songrun.js';
 import { audio, stopListen } from './listen.js';
-import { sesBlockDone, tzNow } from './today.js';
+import { inSes, sesBlockDone, tzNow } from './today.js';
 import { pianoClick, pm, pmGo, touch } from './hub.js';
 import { ST } from './state.js';
 import { appTimed } from './joinhands.js';
@@ -259,7 +259,7 @@ function judgeTempo(P, J) {
 
 function perfRes(P, r) {
   const sb = sbars(), sh = curShown();
-  return LP.performResult({ from: P.from, to: P.to, hands: P.hands, tempo: tempoPct(P.song), bpm: Math.round(songBpm(P.song)), ps: r.ps, pass: r.pass, chip: r.chip, conf: confText(P), line: r.line, where: r.where || '', chg: P.chg, tempoLine: r.j ? judgeTempo(P, r.j) : perfTempo(P, r.sc), barT: (b) => sb[b].t, loop: r.worst, loopMode: learnModeOf(sh), extra: r.extra, j: r.j || null, offer: r.offer || null });
+  return LP.performResult({ from: P.from, to: P.to, hands: P.hands, tempo: tempoPct(P.song), bpm: Math.round(songBpm(P.song)), ps: r.ps, pass: r.pass, chip: r.chip, conf: confText(P), line: r.line, where: r.where || '', chg: P.chg, tempoLine: r.j ? judgeTempo(P, r.j) : perfTempo(P, r.sc), barT: (b) => sb[b].t, loop: r.worst, loopMode: learnModeOf(smode()), extra: r.extra, j: r.j || null, offer: r.offer || null });
 }
 
 // The fair judge of a finished run (rjudge.js, W1 B of the Rhythm Trainer plan): one slip is one event, a wrong key on time
@@ -328,7 +328,7 @@ function perfRows(P, J) {
   const rows = top.map((q) => {
     const b = barAt(q.t), line = q.cut && b > P.from && P.notes.every((n) => n.t < bs[b].t - 1e-6 || n.t >= q.t - 1e-6), d = q.d.join(', then ');
     const from = Math.max(0, b - 1);
-    return { t: q.bar != null ? `Bar ${b + 1}` : line ? `Bar ${b} into ${b + 1}` : placeAt(q.t).replace(/^b/, 'B'), d: d[0].toUpperCase() + d.slice(1), act: line ? `data-act="fp" data-v="go:at:${q.t}"` : `data-act="sg" data-x="mgo" data-v="${learnModeOf(curShown())}:${from}:${b + 1}"` };
+    return { t: q.bar != null ? `Bar ${b + 1}` : line ? `Bar ${b} into ${b + 1}` : placeAt(q.t).replace(/^b/, 'B'), d: d[0].toUpperCase() + d.slice(1), act: line ? `data-act="fp" data-v="go:at:${q.t}"` : `data-act="sg" data-x="mgo" data-v="${learnModeOf(smode())}:${from}:${b + 1}"` };
   });
   return { rows, more: all.length - top.length };
 }
@@ -427,15 +427,15 @@ function passDone(t, sum, runNow, key, at, saved) {
   P.lastStops = perf ? ps.stops : null;
   afterRun(P, pass);
   // a loop restarts by itself: the result marks stay about 2 s, then the run starts again. Stop / leaving the screen / changing the range clears P.tm.
-  if (P.loop && !P.nx && !(S.ses.on && S.ses.over) && P.job && TR.running(P.job) && seamless(P)) P.goNext = true; // on the clock: no pause (after this pass's result)
-  else if (P.loop && !P.nx && !(S.ses.on && S.ses.over)) {
+  if (P.loop && !P.nx && !(inSes(P) && S.ses.over) && P.job && TR.running(P.job) && seamless(P)) P.goNext = true; // on the clock: no pause (after this pass's result)
+  else if (P.loop && !P.nx && !(inSes(P) && S.ses.over)) {
     if (P.job) { TR.stop(P.job); P.job = null; }
     P.tm = setTimeout(() => {
       if (S.sp !== P || S.screen !== 'song' || !timed() || P.rs !== 'done' || !P.loop) return;
       rhythmStart(); paintSong();
     }, 2000);
   }
-  if (S.ses.on && S.ses.over && !ladBlock()) setTimeout(() => { if (S.sp === P && S.screen === 'song') sesBlockDone(); }, 1500);
+  if (inSes(P) && S.ses.over && !ladBlock()) setTimeout(() => { if (S.sp === P && S.screen === 'song') sesBlockDone(); }, 1500);
   if (perf) {
     const n = sbars().length, whole = P.from === 0 && P.to === n, one = P.hands !== finH(s) ? SV.HAND_LABEL[P.hands] : '';
     const One = one ? one[0].toUpperCase() + one.slice(1) : '';

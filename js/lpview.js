@@ -44,7 +44,7 @@ export const REASON = {
 };
 // What a tap on a bar offers: one line why, one button. { title, why, btn, go: { mode, from, to } }
 export function barOffer(bar, x, n, cur, w) {
-  const lk = barLook(x, w), learnMode = cur.shown ? 'notes' : 'recall', perfMode = cur.shown ? 'rhythm' : 'perf';
+  const lk = barLook(x, w), learnMode = cur.mem ? 'recall' : 'notes', perfMode = cur.shown ? 'rhythm' : 'perf';
   const title = 'Bar ' + (bar + 1) + ' · ' + lk.word;
   if (!x) return { title, why: 'This hand does not play in this bar.', btn: null };
   if (x.attention) {
@@ -59,7 +59,7 @@ export function barOffer(bar, x, n, cur, w) {
 }
 const lc = (s) => s[0].toLowerCase() + s.slice(1);
 
-// o: { n bars, st: [status per bar for the hands shown, null = rest], w: [word per bar], marks: [mark per bar], from, to, hands, open, sel (bar or null), cur: { shown },
+// o: { n bars, st: [status per bar for the hands shown, null = rest], w: [word per bar], marks: [mark per bar], from, to, hands, open, sel (bar or null), cur: { shown, mem },
 //      cols (cells per row) }
 export function mapBox(o) {
   const looks = o.st.map((x, b) => barLook(x, o.w[b], o.marks[b]));

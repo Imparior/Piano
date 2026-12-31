@@ -5,6 +5,7 @@
 // (Along: the app's hand and its fade; Alone: the reference), whether it clicks (Alone without the click = his own tempo),
 // the Learning stop and its count-in from the bar, what lights on the screen piano, and the result: one short line after a
 // run (Viktor 2026-12-17: no big card after a try) and the Result sheet with the numbers apart and the timeline.
+import { inSes } from './today.js';
 import * as E from '../engine/index.js';
 import * as RV from '../rtresult.js';
 import { ICON } from '../frameparts.js';
@@ -19,7 +20,7 @@ import { laneClear, laneInStaff, laneMark, laneOn, rstOf as stageOf, stageBtn } 
 // The stage of the trainer (stage D keeps it in S.sp.rst; the old Rhythm run is Guided). Only in free Songs practice: a
 // lesson, Guided Learning, a drill or Join hands keep the old Rhythm run.
 export const rstOf = (P) => (P && smode() === 'rhythm' ? stageOf(P) : null);
-export const rtOn = (P) => !!P && E.RT_STAGES.includes(rstOf(P)) && (!P.o || !!P.o.rtst) && !S.ses.on && !P.drill && !P.join && !P.jn && scored(P.song);
+export const rtOn = (P) => !!P && E.RT_STAGES.includes(rstOf(P)) && (!P.o || !!P.o.rtst) && !inSes(P) && !P.drill && !P.join && !P.jn && scored(P.song);
 export const rtc = () => E.rtDefaults(cfg.song.rt || {});
 function rtSave(ch) { cfg.song.rt = { ...(cfg.song.rt || {}), ...ch }; saveCfg(); }
 const errOf = (P) => rtc().err[rstOf(P)] || 'learn';

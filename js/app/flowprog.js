@@ -3,6 +3,7 @@
 // (Setup), Practice (opens the Transition Trainer), Not now (quiet for 7 days, data.flow.off[piece]), and the marks
 // "held inside the piece" for trained connections after a Learn, Memory or Perform try.
 // Nothing is shown or read while a run is going: Learn shows nothing new after a try (Viktor 2026-12-18).
+import { inSes } from './today.js';
 import * as E from '../engine/index.js';
 import { platesShut } from './screens.js';
 import { $, S, cfg, findSong, histHooks, histKey, saveCfg, saveData } from './store.js';
@@ -34,7 +35,7 @@ async function read(key) {
 
 // the weakest connection whose notes are known, for these hands, else for both
 function hintOf(P) {
-  if (P.o || P.gd || S.ses.on || P.drill || P.join || quietUntil(P) > Date.now()) return null;
+  if (P.o || P.gd || inSes(P) || P.drill || P.join || quietUntil(P) > Date.now()) return null;
   for (const hands of P.hands === 'B' ? ['B'] : [P.hands, 'B']) {
     // "consistently": seen 5 times or more. A bar line crossed 3 times with long stops is him finding the notes (his 24 → 25)
     const w = trainList(P, recs, hands).weak.find((x) => x.passed && x.of >= E.FLOW_HIST.weakOf);
@@ -69,7 +70,7 @@ export function paintProg(P) {
     const hk = histKey();
     if (recsKey !== hk) read(hk);
     const open = !!cfg.song.pp;
-    const key = [P.song.id, P.hands, P.from, P.to, recsKey, quietUntil(P), open, pick, !!(P.o || P.gd || S.ses.on || P.drill || P.join), dayNow(), JSON.stringify((ST.data.flow || {}).s || 0)].join();
+    const key = [P.song.id, P.hands, P.from, P.to, recsKey, quietUntil(P), open, pick, !!(P.o || P.gd || inSes(P) || P.drill || P.join), dayNow(), JSON.stringify((ST.data.flow || {}).s || 0)].join();
     if (key !== modelKey) {
       modelKey = key;
       model = { hint: recs ? hintOf(P) : null };

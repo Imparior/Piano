@@ -407,6 +407,13 @@ export function drillPanel(x) {
    <div class="btns"><button class="btn" data-act="song-unloop">Back to ${esc(x.back.toLowerCase())}</button></div></div>`;
 }
 
+// The running Join hands step above the notes: what is played, how far he is, and the next step once this one is done.
+export function joinLine(j) {
+  if (!j || !j.status) return '';
+  const nx = j.done && j.steps.find((s) => s.sug);
+  return `<div class="blk drillc jnline"><div class="meta">Join hands · ${esc(j.where)} · ${esc(j.status)}</div>${nx ? `<div class="btns"><button class="btn pri" data-act="jn-pick" data-v="${nx.id}">Next: ${esc(nx.label)}</button></div>` : ''}</div>`;
+}
+
 // Join hands (0.47.0): the button and, when open, the six steps. j = { open, where, status, line, steps: [{ id, label, sub, on, sug }] }
 // lhm (0.51.0): the piece has a left hand to practise on its own, the Left hand memory button sits in the same row.
 export function joinBlock(j, lhm) {

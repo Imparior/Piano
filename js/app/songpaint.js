@@ -113,7 +113,9 @@ export function songWords(s) {
 
 export const curShown = () => (LP.AXIS[smode()] || LP.AXIS.notes)[1];
 
-export const learnModeOf = (shown) => (shown ? 'notes' : 'recall');
+// Learn for a "practice this" button: From memory only when he is there already (Viktor 2026-12-26: it never opens
+// by itself). Perform shows no notes either, so the count of shown notes does not decide it.
+export const learnModeOf = (mode) => (mode === 'recall' ? 'recall' : 'notes');
 
 const barStOf = (c, b, h) => (c.rest[h][b] ? null : (c.status.bars[b] && c.status.bars[b][h]) || { status: 'new', attention: false, reasons: [], why: 'Not played yet.', next: 'Play it once in Learn.' });
 
@@ -154,6 +156,7 @@ export function drillGo(i) {
   const d = E.drillStart(P.song, spot, frag, sbars());
   const L = d.levels[0];
   // the way back keeps the range, hands, beat window, tempo and the mode (and the Performance bars) it was started from
+  S.fsetup = false; // the pick closes Options: the drill's own panel stands above the notes
   const back = { from: P.from, to: P.to, hands: P.hands, win: P.win || null, tempo: tempoPct(P.song), drill: 1, ...(was !== mode ? { mode: was, ...(was === 'perf' ? { pre: P.pre } : {}) } : {}) };
   const lh = spot.lhFirst && P.hands === 'B'; // a seam where the left hand stops: the ladder starts with the left hand alone, the way back is both hands
   goStep({ mode, from: L.from, to: L.to, hands: lh ? 'L' : P.hands, win: L.win }, back);
@@ -184,7 +187,7 @@ function mapHtml(P) {
   const s = P.song, c = mst(s), n = sbars().length;
   const dsp = P.mapSel != null ? dspotsOf(P).find((x) => x.bar === P.mapSel) : null;
   const W = songWords(s);
-  return LP.mapBox({ cut: openCuts(facetsOf(s), P.hands), dr: dsp ? dsp.i : null, n, st: Array.from({ length: n }, (_, b) => barStOf(c, b, P.hands)), w: W[P.hands], marks: W.marks[P.hands], from: P.from, to: P.to, hands: P.hands, sel: P.mapSel ?? null, cur: { shown: curShown() }, cols: Math.max(8, Math.min(12, n)) });
+  return LP.mapBox({ cut: openCuts(facetsOf(s), P.hands), dr: dsp ? dsp.i : null, n, st: Array.from({ length: n }, (_, b) => barStOf(c, b, P.hands)), w: W[P.hands], marks: W.marks[P.hands], from: P.from, to: P.to, hands: P.hands, sel: P.mapSel ?? null, cur: { shown: curShown(), mem: smode() === 'recall' }, cols: Math.max(8, Math.min(12, n)) });
 }
 
 // After a Learn try: this try against its bucket (same bars, hands, Learn, notes shown or not)
@@ -224,7 +227,7 @@ function panelHtml(P) {
   const bk = mine.filter((a) => a.kind === kind && a.shown === shown && (kind === 'learn' || a.band === band));
   const bs = E.bucketStats(bk, { tz: tzNow(), others: c.list }), fin = bk.filter((a) => a.done);
   const conf = E.bucketStats(mine.filter((a) => a.kind === 'perform'), { tz: tzNow() }).tempoConfirmed;
-  const lm = learnModeOf(shown), spots = [];
+  const lm = learnModeOf(mode), spots = [];
   if (cfg.song.pp) {
     const T = E.trouble(c.list, s, { hands: P.hands, status: c.status, barList: sb });
     const inR = (b) => b >= P.from && b < P.to;
@@ -590,8 +593,11 @@ export function paintSong() {
       // play frame (0.62.0): "Not joined yet" seam buttons live in Setup; the running drill panel stays above the staff
       const sw2 = $('seamw'), seam = !!sw2 && !(d && l);
       const tg = seam ? sw2 : db, other = seam ? db : sw2;
-      if (tg.dataset.k !== h) { tg.dataset.k = h; tg.innerHTML = h; }
-      if (other && other.dataset.k) { other.dataset.k = ''; other.innerHTML = ''; }
+      // the Join hands step stands above the notes while it runs, like the drill panel
+      const jl = d && l ? '' : SV.joinLine(joinInfo()), box = tg === db ? jl + h : h;
+      if (tg.dataset.k !== box) { tg.dataset.k = box; tg.innerHTML = box; }
+      const rest = tg === db ? '' : jl;
+      if (other && other.dataset.k !== (other === db ? rest : '')) { other.dataset.k = other === db ? rest : ''; other.innerHTML = other.dataset.k; }
     } }
   // the lesson's ladder card (0.26.0): repainted when its step, count or warning changes
   const jw = $('joinw');

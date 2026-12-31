@@ -23,8 +23,8 @@ const pickId = (list) => {
 };
 
 // The changed fingers of a song (n.pf): where, what, the written one
-function fingerRows(s) {
-  const bs = E.bars(s), of = (n) => Math.max(0, bs.findIndex((b) => n.t >= b.t - 1e-6 && n.t < b.t + b.d - 1e-6));
+export function fingerRows(s) {
+  const bs = E.bars(s), of = (n) => Math.max(0, bs.findIndex((b) => n.t >= b.t - 1e-6 && n.t < b.t + b.len - 1e-6));
   return s.notes.filter((n) => n.pf).map((n) => { const bar = of(n); return { bar, hands: n.h, title: `Bar ${bar + 1}, ${n.h === 'R' ? 'right' : 'left'} hand: ${E.songLabel(s, n.m)}`, sub: `Finger ${n.pf}, written ${n.f || 'none'}` }; });
 }
 
